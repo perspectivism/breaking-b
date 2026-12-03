@@ -1,0 +1,42 @@
+# lychee link checker configuration (docs.yml offline, docs-external-links.yml
+# with the network). Flags such as --offline and --include-fragments are
+# given by each workflow.
+
+exclude = [
+  # planned-docs: link targets that do not exist yet, the documents Spec 2
+  # creates (linked from README.md). Spec 2 removes each entry when it
+  # creates the document, and this list must be empty at Spec 2's
+  # milestone F1. Exclude nothing else. Each entry is anchored to the
+  # repository root: /work in the pinned image (scripts/dev/run-tool.sh),
+  # /workspaces/<folder> in the dev container.
+  '^file:///(work|workspaces/[^/]+)/CONTRIBUTING\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/SECURITY\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/accessibility\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/adr/README\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/ai-features\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/api\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/architecture/database\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/architecture/overview\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/architecture/scaling\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/bulk-and-edi\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/data-licensing\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/data-pipeline\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/deployment/README\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/deployment/azd\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/deployment/azure\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/deployment/database-access\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/deployment/docker-compose\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/deployment/first-run\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/deployment/helm\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/deployment/teardown\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/glossary\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/known-limitations\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/mcp\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/payment-systems/README\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/pricing-explanations\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/reference/dataset-inventory\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/runbooks/README\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/search\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/security/access-control\.md(#.*)?$',
+  '^file:///(work|workspaces/[^/]+)/docs/security/threat-model\.md(#.*)?$',
+]

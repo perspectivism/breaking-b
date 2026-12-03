@@ -78,6 +78,34 @@ Completed in D5. Until then, see the headers of the scripts in `scripts/guards/`
 
 `.claude/settings.json` and `.claude/hooks/guard-bash.js` were verified against the Claude Code 2.1.334 documentation (settings, permissions, hooks and sandboxing) on 2026-12-02. [ADR 0001](adr/0001-shared-guard-scripts.md) describes how the guards read staged content.
 
+### Continuous integration
+
+The workflows in `.github/workflows/` run the same scripts as the hooks. They run on GitHub only after the maintainer pushes; until then, run the same commands locally. Every action is pinned to a full commit hash with a version comment, and every job gets read-only repository access.
+
+| Workflow | Runs on | Checks |
+| --- | --- | --- |
+| `guards.yml` | push, pull request | Every commit the push or pull request introduces: forbidden files, Current Procedural Terminology (CPT) content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh` |
+| `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli |
+| `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
+
+`.github/dependabot.yml` opens weekly, grouped updates for the actions and the dev container features.
+
+`scripts/ci/select-commits.sh` chooses the commits: for a pull request, those not reachable from its base; for a push, those after the previous tip. When the previous tip is unknown (a new branch, or a force push whose old tip is gone), it takes every commit not reachable from the default branch, and for the default branch itself every commit reachable from the pushed tip. Each commit is checked against its first parent, so material added in one commit and removed in a later one is still found. The secret scan for each commit uses that commit's `.gitleaks.toml`.
+
+The tools run from the images pinned in `scripts/dev/run-tool.sh`; CI sets `RUN_TOOL_IMAGE=1` so the runner's own versions are never used. To run the checks locally from the repository root:
+
+```bash
+# Per-commit checks, for example every commit on the current branch
+scripts/ci/scan-commits.sh $(git rev-list --reverse HEAD)
+scripts/ci/test-select-commits.sh
+scripts/guards/check-host-config.sh
+# Links and anchors, and Mermaid (repeat for each file with a diagram)
+scripts/dev/run-tool.sh lychee --offline --include-fragments --no-progress --config lychee.toml -- <Markdown files>
+scripts/dev/run-tool.sh mmdc -i README.md -o /tmp/README.md
+```
+
+`lychee.toml` excludes only the `planned-docs` list: documents Spec 2 creates that `README.md` already links to. Spec 2 removes each entry when it creates the document, and the list is empty at its milestone F1.
+
 ## Related
 
 - [AGENTS.md](../AGENTS.md)

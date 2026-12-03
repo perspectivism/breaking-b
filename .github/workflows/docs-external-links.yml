@@ -1,0 +1,41 @@
+# Weekly external link check. It runs on a schedule or by hand, never on
+# a push or pull request, so a broken external link fails this run and is
+# reported without blocking builds. Spec 1 D4.
+name: External links
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  external-links:
+    name: External links
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check external links in all Markdown
+        run: |
+          # The lychee image pinned in scripts/dev/run-tool.sh, here with network access.
+          image="$(sed -n 's/^LYCHEE_IMAGE="\(.*\)"$/\1/p' scripts/dev/run-tool.sh)"
+          if [ -z "$image" ]; then
+            echo "::error::no LYCHEE_IMAGE in scripts/dev/run-tool.sh"
+            exit 1
+          fi
+          git ls-files -z -- '*.md' |
+            xargs -0 docker run --rm --read-only --tmpfs /tmp \
+              --cap-drop ALL --security-opt no-new-privileges \
+              --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -v "$PWD:/work:ro" -w /work \
+              "$image" --no-progress --mode plain --config lychee.toml --

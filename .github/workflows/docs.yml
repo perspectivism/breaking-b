@@ -1,0 +1,65 @@
+# Documentation checks: relative links and anchors, and Mermaid diagrams.
+# The tools run from the images pinned in scripts/dev/run-tool.sh, as on
+# the maintainer's machine. Spec 1 D4.
+name: Docs
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUN_TOOL_IMAGE: "1"
+
+jobs:
+  links:
+    name: Links and anchors
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check relative links and anchors in all Markdown
+        run: |
+          git ls-files -z -- '*.md' |
+            xargs -0 scripts/dev/run-tool.sh lychee --offline --include-fragments --no-progress --config lychee.toml --
+
+  mermaid:
+    name: Mermaid diagrams
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Render every Mermaid block
+        run: |
+          failed=0
+          rendered=0
+          while IFS= read -r -d '' file; do
+            # mermaid-cli reads only backtick fences; a tilde fence would go unchecked.
+            if grep -Eq '^[[:space:]]*~~~[[:space:]]*mermaid' "$file"; then
+              echo "::error file=${file}::use a backtick fence for Mermaid blocks"
+              failed=1
+            fi
+            grep -Eq '^[[:space:]]*```[[:space:]]*mermaid' "$file" || continue
+            out="/tmp/$(printf '%s' "$file" | tr '/' '_')"
+            if scripts/dev/run-tool.sh mmdc -i "$file" -o "$out"; then
+              rendered=$((rendered + 1))
+            else
+              echo "::error file=${file}::a Mermaid diagram failed to render"
+              failed=1
+            fi
+          done < <(git ls-files -z -- '*.md')
+          echo "${rendered} file(s) with Mermaid diagrams rendered"
+          exit "$failed"

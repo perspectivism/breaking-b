@@ -17,6 +17,8 @@
 # It runs on the maintainer's machine, outside the Claude Code Bash
 # sandbox (it needs Docker), so Claude Code asks before each run. Inside
 # the dev container the tools are installed natively and no image runs.
+# With RUN_TOOL_IMAGE=1 the pinned image runs even when a native binary
+# exists; CI sets it so the runner's own tool versions are never used.
 # =====================================================================
 set -euo pipefail
 
@@ -39,7 +41,7 @@ esac
 repo_root="$(git rev-parse --show-toplevel)"
 cd -- "$repo_root"
 
-if command -v "$tool" >/dev/null 2>&1; then
+if [ "${RUN_TOOL_IMAGE:-0}" != 1 ] && command -v "$tool" >/dev/null 2>&1; then
   exec "$tool" "$@"
 fi
 

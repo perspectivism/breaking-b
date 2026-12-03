@@ -1,0 +1,127 @@
+# Guard checks for every commit a push or pull request introduces: the
+# same scripts the git hooks run (ADR 0001). Spec 1 D4.
+name: Guards
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # The shared gitleaks pin: .githooks/pre-commit, scripts/dev/install-gitleaks.sh
+  # and the dev container use the same version (scripts/guards/test-guards.sh
+  # fails if they disagree).
+  GITLEAKS_VERSION: "8.30.1"
+
+jobs:
+  commits:
+    name: Per-commit checks
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (shared pin)
+        run: |
+          GITLEAKS_INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-gitleaks.sh
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Check the gitleaks version
+        run: |
+          reported="$(gitleaks version)"
+          if [ "${reported#v}" != "$GITLEAKS_VERSION" ]; then
+            echo "::error::gitleaks reports ${reported}, expected ${GITLEAKS_VERSION}"
+            exit 1
+          fi
+          echo "gitleaks ${reported#v}"
+
+      - name: Select the commits to check
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            scripts/ci/select-commits.sh pull_request "$PR_BASE" "$PR_HEAD" >"$RUNNER_TEMP/commits.txt"
+          else
+            scripts/ci/select-commits.sh push "$BEFORE" "$AFTER" "$REF" "$DEFAULT_BRANCH" >"$RUNNER_TEMP/commits.txt"
+          fi
+          echo "$(wc -l <"$RUNNER_TEMP/commits.txt") commit(s) selected"
+
+      - name: Check every selected commit
+        run: |
+          mapfile -t commits <"$RUNNER_TEMP/commits.txt"
+          scripts/ci/scan-commits.sh "${commits[@]}"
+
+  host-config:
+    name: Host-run configuration
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install yq and helm (shared pins)
+        run: |
+          INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-host-tools.sh yq helm
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Check the host-run configuration
+        run: scripts/guards/check-host-config.sh
+
+  shellcheck:
+    name: Shell scripts
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run shellcheck on all scripts and hooks
+        env:
+          RUN_TOOL_IMAGE: "1"
+        run: git ls-files -z -- '*.sh' '.githooks/*' | xargs -0 scripts/dev/run-tool.sh shellcheck
+
+  tests:
+    name: Guard tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+
+      - name: Install gitleaks, yq and helm (shared pins)
+        run: |
+          GITLEAKS_INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-gitleaks.sh
+          INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-host-tools.sh yq helm
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Guard tests
+        run: scripts/guards/test-guards.sh
+
+      - name: Commit-selection tests
+        run: scripts/ci/test-select-commits.sh
