@@ -13,7 +13,7 @@ How to set up, build and test Breaking B.
 - [Azure and Model Context Protocol servers](#azure-and-model-context-protocol-servers)
 - [Bash sandbox](#bash-sandbox)
 - [Sandbox fallback](#sandbox-fallback)
-- [Claude Code in the extension or the CLI](#claude-code-in-the-extension-or-the-cli)
+- [Claude Code in the extension or the terminal](#claude-code-in-the-extension-or-the-terminal)
 - [Working outside the container](#working-outside-the-container)
 - [Host-run files](#host-run-files)
 - [Troubleshooting](#troubleshooting)
@@ -23,7 +23,7 @@ How to set up, build and test Breaking B.
 
 The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Git in the container reads only the repository's own configuration, so host Git settings and credential helpers never apply there; you push from the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology.
 
-Open the repository in Visual Studio Code (VS Code) and run **Dev Containers: Reopen in Container**. The first start runs `scripts/dev/post-create.sh`: it activates the git hooks, checks that no credentials are present, prints every tool version and runs the guard tests (10 minutes in the Spec 1 D5 run on 2026-12-03, on a 16-CPU WSL 2 host). Claude Code's configuration lives in a named volume, so a container rebuild keeps your sign-in.
+Open the repository in Visual Studio Code (VS Code) and run **Dev Containers: Reopen in Container**. The first start runs `scripts/dev/post-create.sh`: it activates the git hooks, checks that no credentials are present, prints every tool version and runs the guard tests (10 minutes in the Spec 1 D5 run on 2026-12-03). Claude Code's configuration lives in a named volume, so a container rebuild keeps your sign-in.
 
 ### Host requirements
 
@@ -57,7 +57,7 @@ Feature versions are also locked by digest in `.devcontainer/devcontainer-lock.j
 | Set | Where it is listed | Extensions |
 | --- | --- | --- |
 | Core: installed in the container on every start | `customizations.vscode.extensions` in `.devcontainer/devcontainer.json` | Angular, ESLint, EditorConfig, Prettier, GitHub Actions, Bicep, C#, Playwright, YAML Ain't Markup Language (YAML) |
-| Host only: never in the container | `.vscode/extensions.json` | Container Tools, PostgreSQL, Dev Containers, Windows Subsystem for Linux (WSL) |
+| Host only: never in the container | `.vscode/extensions.json` | Container Tools, PostgreSQL, Dev Containers, WSL |
 | Optional: install by choice | `.vscode/extensions.json` | Claude Code, Azure Developer CLI, Azure Resources, C# Dev Kit, Azure Kubernetes Service (AKS), Kubernetes, Foundry Toolkit, Codex |
 
 Each extension has one home. Host-only extensions stay on the host because Docker and the Compose database live there. The dev container features would also add Azure CLI Tools and the Azure Tools pack; `devcontainer.json` opts out of both with a leading `-`. The `claude-code` feature adds the Claude Code extension in the container.
@@ -110,7 +110,7 @@ Run the guard tests from the repository root:
 scripts/guards/test-guards.sh
 ```
 
-They build temporary repositories, run once per available awk (mawk, gawk and BusyBox in the container) and need git, Node.js, `jq`, `yq`, `helm` and the pinned gitleaks, all present in the dev container. A full run took 10 minutes in the dev container in the Spec 1 D5 run (2026-12-03, 16-CPU WSL 2 host).
+They build temporary repositories, run once per available awk (mawk, gawk and BusyBox in the container) and need git, Node.js, `jq`, `yq`, `helm` and the pinned gitleaks, all present in the dev container. A full run took 10 minutes in the dev container in the Spec 1 D5 run (2026-12-03).
 
 `.claude/settings.json` and `.claude/hooks/guard-bash.js` were verified against the Claude Code 2.1.334 documentation (settings, permissions, hooks and sandboxing) on 2026-12-02. `guard-bash.js` matches command text, so a command that merely mentions a hook bypass or a write to `.githooks/` is blocked; put such text in a file.
 
@@ -174,13 +174,27 @@ Commands that need the host's Docker run outside the sandbox: the patterns in `s
 
 `allowUnsandboxedCommands` is off, so a command that fails in the sandbox is never retried outside it, and `autoAllowBashIfSandboxed` is off, so sandboxed commands still follow the permission mode and the `allow`, `ask` and `deny` rules. To see the sandbox's state and its effective paths, run `/sandbox` in a session.
 
+### Guard-file lock
+
+Since the Spec 1 hand-off, sandboxed commands cannot write the files that enforce the rules, and edits to them through Claude Code's file tools ask first: `sandbox.filesystem.denyWrite` and matching `Edit(/<path>)` ask rules in `.claude/settings.json` cover `.githooks/`, the five checkers in `scripts/guards/` (all but `test-guards.sh`, which stays editable), `scripts/dev/install-gitleaks.sh`, `install-host-tools.sh` and `run-tool.sh`, `.personal-info-allow`, `.gitleaks.toml`, `.github/workflows/guards.yml` and the two scripts it delegates to, `scripts/ci/select-commits.sh` and `scan-commits.sh`.
+
+Probed on the host on 2026-12-03, with the sandbox active:
+
+- Sandboxed writes failed for every locked file, for a new file in `.githooks/`, and for `.claude/hooks/guard-bash.js`, a new file in `.claude/hooks/`, `.claude/settings.json`, `.git/config` and a new file in `.git/hooks/`, which the sandbox protects by itself.
+- Other new files in `.claude/` are writable. In that session `.claude/skills`, `.claude/agents` and `.claude/commands` were character devices (`/dev/null`) that the sandbox mounted over them, not folders, so they were not write-probed.
+- A sandboxed commit in a temporary worktree succeeded, and the hook reported `gitleaks 8.30.1 (native)`. The worktree was a Claude Code session worktree under `.claude/worktrees/`, not one under the sandbox's temporary directory as Spec 1 D6 describes: sandboxed git cannot write `.git/worktrees` except for the session's own worktrees, so `git worktree add` fails there. It shared the repository's hooks setting and was removed afterwards.
+
+The lock binds only sandboxed commands. Commands that ran outside the sandbox during Spec 1, each approved when asked: `docker info`, `docker run` of a probe script against the built dev container image, `scripts/dev/run-tool.sh` (`shellcheck`, `lychee`, `mmdc`), and the pinned Dev Containers CLI (`build`, `up`, `exec`). An approved Docker run is outside the lock: it can write anything the host user can, so approving one is a separate trust decision.
+
+To change a protected file later, approve Claude Code's edit prompt or edit the file yourself. Run checkouts, merges, rebases and stash pops that touch protected files in your own terminal; inside the sandbox they fail partway.
+
 ## Sandbox fallback
 
 The sandbox needs bubblewrap to create a namespace. On the host it works. Inside the dev container, the Spec 1 D5 probe (`bwrap --ro-bind / / --dev /dev --proc /proc true`, run in a regular container shell on 2026-12-03) failed with "No permissions to create new namespace": the container runs under Docker's default seccomp filter with no added capabilities, which likely blocks it. The container's security settings were not changed to make it run.
 
 Spec 2 milestone A0 repeats the check in a signed-in Claude Code session in the container. If the sandbox is unavailable there, Claude Code runs commands without it (`failIfUnavailable` is false): the guard-file write locks, the secret-path read blocks for commands and the per-command network isolation do not exist in the container, and only the commit hooks in the writable checkout and CI after a push remain. Setting `failIfUnavailable: true` makes Claude Code stop at startup instead; it does not fix the cause. A0 stops for your decision before any further work.
 
-## Claude Code in the extension or the CLI
+## Claude Code in the extension or the terminal
 
 Claude Code runs the same way in the VS Code extension and in a terminal inside the container (`claude`). Sign in inside the container; the sign-in is stored in the container's configuration volume.
 

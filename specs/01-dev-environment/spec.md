@@ -206,7 +206,7 @@ Complete `docs/development.md` (initial version) with a table of contents: the d
    - Reopen in Container, sign in to Claude Code inside the container, **do not run `az login`**; confirm with `/mcp` that the Microsoft Learn MCP server is connected and that a question using it gets an answer
    - Paste `specs/02-application/starter-prompt.md`
 3. **Lock the guard files.** From here on, sandboxed commands cannot change the files that enforce the rules, and edits through Claude Code's file tools ask first. Add to `.claude/settings.json`:
-   - `sandbox.filesystem.denyWrite`: `./.githooks`, `./scripts/guards/check-commit-msg.sh`, `./scripts/guards/check-cpt.sh`, `./scripts/guards/check-files.sh`, `./scripts/guards/check-personal.sh`, `./scripts/guards/check-host-config.sh`, `./scripts/dev/install-gitleaks.sh`, `./scripts/dev/install-host-tools.sh`, `./scripts/dev/run-tool.sh`, `./.personal-info-allow`, `./.gitleaks.toml` and `./.github/workflows/guards.yml`. On Linux only a trailing `/**` works as a wildcard in these lists, so name files exactly.
+   - `sandbox.filesystem.denyWrite`: `./.githooks`, `./scripts/guards/check-commit-msg.sh`, `./scripts/guards/check-cpt.sh`, `./scripts/guards/check-files.sh`, `./scripts/guards/check-personal.sh`, `./scripts/guards/check-host-config.sh`, `./scripts/dev/install-gitleaks.sh`, `./scripts/dev/install-host-tools.sh`, `./scripts/dev/run-tool.sh`, `./.personal-info-allow`, `./.gitleaks.toml`, `./.github/workflows/guards.yml`, and the CI scripts it delegates to, `./scripts/ci/select-commits.sh` and `./scripts/ci/scan-commits.sh`. On Linux only a trailing `/**` works as a wildcard in these lists, so name files exactly.
    - matching `ask` rules: `Edit(/.githooks/**)` and `Edit(/<path>)` for each file above (a leading `/` anchors the rule to the project root).
    - `scripts/guards/test-guards.sh` stays editable. The sandbox already protects `.git/hooks`, `.git/config`, and (per the current Claude Code sandboxing docs) the `.claude` settings files and the `.claude/skills`, `.claude/agents`, `.claude/commands` and `.claude/hooks` directories; other new files in `.claude/` are writable. Record what the probes in step 4 establish for these paths, not what the docs say.
 4. **Verify the commit path and the lock** (the lock's paths are anchored to the project root and temporary directories are writable, so the lock can only be probed in the working tree):
@@ -216,7 +216,7 @@ Complete `docs/development.md` (initial version) with a table of contents: the d
 5. Run the gate and make the final checkpoint commit. Only after it succeeds, set the status to `COMPLETE` with the commit hash, then print the hand-off message:
    > Dev container ready. Next: Reopen in Container, sign in to Claude Code, then paste `specs/02-application/starter-prompt.md`. Do not run `az login`.
 
-   If the D5 bubblewrap probe failed, add one line to the message: Spec 2 A0 will find the sandbox unavailable in the container and stop for your decision; read the sandbox fallback section of `docs/development.md` first.
+   If the D5 bubblewrap probe failed, add one line to the message: D5's namespace probe failed; Spec 2 A0 checks again in the signed-in container and stops for your decision if the sandbox is unavailable. Read the sandbox fallback section of `docs/development.md` first.
 
 ## 4. Gate (applies to every milestone from D1)
 

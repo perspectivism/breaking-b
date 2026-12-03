@@ -82,7 +82,12 @@ version() {
 version dotnet     dotnet --version
 version node       node --version
 version npm        npm --version
-version az         az version --query '"azure-cli"' -o tsv
+# The Azure CLI writes its configuration on first run. A disposable
+# directory keeps ~/.azure absent, so the credential check above passes
+# when this script runs again in the same container.
+az_config="$(mktemp -d)"
+AZURE_CONFIG_DIR="$az_config" version az az version --query '"azure-cli"' -o tsv
+rm -rf -- "${az_config:?}"
 version bicep      bicep --version
 version azd        azd version
 version kubectl    kubectl version --client

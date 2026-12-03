@@ -90,7 +90,21 @@
       "Bash(npx --yes @devcontainers/cli@0.91.0 *)",
       "Bash(rm -rf *)",
       "Bash(scripts/ai-setup.sh *)",
-      "Bash(scripts/dev/run-tool.sh *)"
+      "Bash(scripts/dev/run-tool.sh *)",
+      "Edit(/.githooks/**)",
+      "Edit(/.github/workflows/guards.yml)",
+      "Edit(/.gitleaks.toml)",
+      "Edit(/.personal-info-allow)",
+      "Edit(/scripts/ci/scan-commits.sh)",
+      "Edit(/scripts/ci/select-commits.sh)",
+      "Edit(/scripts/dev/install-gitleaks.sh)",
+      "Edit(/scripts/dev/install-host-tools.sh)",
+      "Edit(/scripts/dev/run-tool.sh)",
+      "Edit(/scripts/guards/check-commit-msg.sh)",
+      "Edit(/scripts/guards/check-cpt.sh)",
+      "Edit(/scripts/guards/check-files.sh)",
+      "Edit(/scripts/guards/check-host-config.sh)",
+      "Edit(/scripts/guards/check-personal.sh)"
     ],
     "deny": [
       "Bash(az login *)",
@@ -157,6 +171,24 @@
       "npx --yes @devcontainers/cli@0.91.0 up *",
       "scripts/dev/run-tool.sh *"
     ],
-    "failIfUnavailable": false
+    "failIfUnavailable": false,
+    "filesystem": {
+      "denyWrite": [
+        "./.githooks",
+        "./.github/workflows/guards.yml",
+        "./.gitleaks.toml",
+        "./.personal-info-allow",
+        "./scripts/ci/scan-commits.sh",
+        "./scripts/ci/select-commits.sh",
+        "./scripts/dev/install-gitleaks.sh",
+        "./scripts/dev/install-host-tools.sh",
+        "./scripts/dev/run-tool.sh",
+        "./scripts/guards/check-commit-msg.sh",
+        "./scripts/guards/check-cpt.sh",
+        "./scripts/guards/check-files.sh",
+        "./scripts/guards/check-host-config.sh",
+        "./scripts/guards/check-personal.sh"
+      ]
+    }
   }
 }
