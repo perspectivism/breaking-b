@@ -121,7 +121,7 @@ The workflows in `.github/workflows/` run the same scripts as the hooks. They ru
 | Workflow | Runs on | Checks |
 | --- | --- | --- |
 | `guards.yml` | push, pull request | Every commit the push or pull request introduces: forbidden files, CPT content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh` |
-| `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli |
+| `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli, and rejects a Mermaid fence written other than ` ```mermaid `, which mermaid-cli would skip unchecked |
 | `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
 
 `.github/dependabot.yml` opens weekly, grouped updates for the actions and the dev container features.

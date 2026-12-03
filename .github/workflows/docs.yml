@@ -44,15 +44,23 @@ jobs:
 
       - name: Render every Mermaid block
         run: |
+          # The list is written first, so a failing git ls-files stops the step
+          # instead of leaving nothing to check.
+          git ls-files -z -- '*.md' >"$RUNNER_TEMP/markdown.list"
           failed=0
           rendered=0
           while IFS= read -r -d '' file; do
-            # mermaid-cli reads only backtick fences; a tilde fence would go unchecked.
-            if grep -Eq '^[[:space:]]*~~~[[:space:]]*mermaid' "$file"; then
-              echo "::error file=${file}::use a backtick fence for Mermaid blocks"
+            # GitHub renders any fence whose info string starts with "mermaid";
+            # mermaid-cli 12.0.1 renders only three backticks followed directly by
+            # "mermaid" and silently skips other forms (tildes, a space, longer
+            # fences, extra words), so those would go unchecked.
+            other="$(grep -E '^[[:space:]]*(`{3,}|~{3,})[[:space:]]*mermaid' "$file" |
+              grep -Ev '^[[:space:]]*```mermaid[[:space:]]*$' || true)"
+            if [ -n "$other" ]; then
+              echo "::error file=${file}::write Mermaid fences exactly as \`\`\`mermaid"
               failed=1
             fi
-            grep -Eq '^[[:space:]]*```[[:space:]]*mermaid' "$file" || continue
+            grep -Eq '^[[:space:]]*```mermaid[[:space:]]*$' "$file" || continue
             out="/tmp/$(printf '%s' "$file" | tr '/' '_')"
             if scripts/dev/run-tool.sh mmdc -i "$file" -o "$out"; then
               rendered=$((rendered + 1))
@@ -60,6 +68,6 @@ jobs:
               echo "::error file=${file}::a Mermaid diagram failed to render"
               failed=1
             fi
-          done < <(git ls-files -z -- '*.md')
+          done <"$RUNNER_TEMP/markdown.list"
           echo "${rendered} file(s) with Mermaid diagrams rendered"
           exit "$failed"
