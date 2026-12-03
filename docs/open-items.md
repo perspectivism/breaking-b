@@ -34,10 +34,13 @@ Decisions and actions that wait for the maintainer. Agents add items here instea
    - The `vscode` user in the base image has passwordless `sudo`. "Unprivileged" in [ADR 0002](adr/0002-dev-container-topology.md) means no Docker privileges; decide whether to keep `sudo`.
    - The [development guide](development.md) table of contents lists top-level sections only.
 10. **Spec wording for Git credential isolation.** Spec 1 D2 asks to turn off Git credential sharing, agent forwarding and `.gitconfig` copying with the Dev Containers setting names, and to list user-only settings as manual steps. Those settings are machine-wide, so the dev container neutralizes the same things for this project instead (Manual steps below). Update the spec text if you agree.
+11. **Azure MCP server permissions (D3 gate, 2026-12-02).** The development guide's Azure MCP instructions add the server with full access, and the `az` ask rules do not cover MCP tool calls. Options for the deployment phase: start the server in its documented read-only mode (Azure MCP server start parameters; confirm the flag name then), add an `ask` rule for `mcp__azure` tools in local settings, or both. Also unconfirmed: the default scope when adding a server through `/mcp` in the VS Code extension (the guide uses `claude mcp add`, which defaults to local scope).
 
 ## Manual steps
 
-None are required. The dev container keeps host Git configuration, Git credentials and the SSH agent out for this project only, with no change to VS Code user settings ([ADR 0002](adr/0002-dev-container-topology.md)):
+1. **Approve the project Model Context Protocol (MCP) server.** When you start an interactive Claude Code session in this repository, Claude Code asks you to approve `microsoft-learn` from `.mcp.json`; approve it, then run `/mcp` and check that it shows as connected. If you dismissed or rejected the prompt, run `claude mcp reset-project-choices` and start a new session. Spec 1 D3 checked the endpoint with an MCP `initialize` request.
+
+No settings changes are required. The dev container keeps host Git configuration, Git credentials and the SSH agent out for this project only, with no change to VS Code user settings ([ADR 0002](adr/0002-dev-container-topology.md)):
 
 - `containerEnv` sets `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`, so git in the container ignores a copied `.gitconfig` and any credential helper the Dev Containers extension adds to the global or system configuration; only the repository's own configuration (`user.name`, `user.email`, the hooks path) applies. `post-create.sh` checks this.
 - `remoteEnv` clears `SSH_AUTH_SOCK` for VS Code's processes in the container.

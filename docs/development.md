@@ -5,6 +5,7 @@ How to set up, build and test Breaking B. Spec 1 milestone D5 completes this pag
 ## Contents
 
 - [Dev container](#dev-container)
+- [Model Context Protocol servers](#model-context-protocol-servers)
 - [Guards](#guards)
 - [Related](#related)
 
@@ -58,6 +59,18 @@ Claude Code's Bash sandbox runs each command in its own network namespace, so a 
 ```bash
 scripts/dev/with-test-db.sh psql -c 'SELECT extversion FROM pg_extension WHERE extname = $$vector$$'
 ```
+
+## Model Context Protocol servers
+
+The repository's `.mcp.json` adds one Model Context Protocol (MCP) server for Claude Code: the Microsoft Learn MCP server (`https://learn.microsoft.com/api/mcp`, Streamable Hypertext Transfer Protocol (HTTP), no sign-in). Agents use it to check current Azure, .NET, Azure Kubernetes Service (AKS), Bicep and Foundry details instead of relying on memory. Claude Code asks for approval when an interactive session starts, before it uses a project server; approve it then, and check with `/mcp` that it shows as connected (see [open items](open-items.md#manual-steps)).
+
+No server that needs Azure credentials is configured in the repository. For the deployment phase, add the Azure MCP server for yourself only, at local scope (stored in your own Claude Code configuration, not in `.mcp.json`), after you have signed in with `az login`:
+
+```bash
+claude mcp add azure -- npx -y @azure/mcp@<version> server start
+```
+
+Pin a stable release from the `@azure/mcp` npm release list in place of `<version>` (the Azure documentation shows only `@latest`); `claude mcp add` writes to local scope by default. The `ask` rules for `az` commands in `.claude/settings.json` do not cover MCP tool calls, so an added Azure MCP server can change resources without those prompts; keep it only for the deployment session. Remove it with `claude mcp remove azure` when the deployment work is done. Agents never run `az login`.
 
 ## Guards
 
