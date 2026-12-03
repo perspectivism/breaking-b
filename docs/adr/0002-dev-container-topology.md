@@ -59,6 +59,7 @@ Chosen option 1.
 - Bad: each test command pays the database start-up cost (initdb and start).
 - Bad: Kubernetes tests and `docker compose` cannot run from the container; the maintainer runs them on the host.
 - Neutral: the container carries PostgreSQL server binaries used only by the test runner.
+- Bad: in the Spec 1 D5 probe, bubblewrap could not create a namespace in the container, which runs under Docker's default seccomp filter with no added capabilities, so the sandbox driver is not yet met. The container's security settings were not loosened; Spec 2 A0 confirms the result in a signed-in session and the maintainer decides ([sandbox fallback](../development.md#sandbox-fallback), [open items](../open-items.md#decisions)).
 
 ## Related
 

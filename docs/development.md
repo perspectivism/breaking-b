@@ -1,22 +1,34 @@
 # Development
 
-How to set up, build and test Breaking B. Spec 1 milestone D5 completes this page.
+How to set up, build and test Breaking B.
 
 ## Contents
 
 - [Dev container](#dev-container)
-- [Model Context Protocol servers](#model-context-protocol-servers)
+- [Local workflows](#local-workflows)
+- [Disposable test databases](#disposable-test-databases)
+- [Kubernetes tests from the host](#kubernetes-tests-from-the-host)
 - [Guards](#guards)
+- [Commits and pushes](#commits-and-pushes)
+- [Azure and Model Context Protocol servers](#azure-and-model-context-protocol-servers)
+- [Bash sandbox](#bash-sandbox)
+- [Sandbox fallback](#sandbox-fallback)
+- [Claude Code in the extension or the CLI](#claude-code-in-the-extension-or-the-cli)
+- [Working outside the container](#working-outside-the-container)
+- [Host-run files](#host-run-files)
+- [Troubleshooting](#troubleshooting)
 - [Related](#related)
 
 ## Dev container
 
-The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Git in the container reads only the repository's own configuration, so host Git settings and credential helpers never apply there; you push from the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology. D5 completes this section.
+The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Git in the container reads only the repository's own configuration, so host Git settings and credential helpers never apply there; you push from the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology.
+
+Open the repository in Visual Studio Code (VS Code) and run **Dev Containers: Reopen in Container**. The first start runs `scripts/dev/post-create.sh`: it activates the git hooks, checks that no credentials are present, prints every tool version and runs the guard tests (10 minutes in the Spec 1 D5 run on 2026-12-03, on a 16-CPU WSL 2 host). Claude Code's configuration lives in a named volume, so a container rebuild keeps your sign-in.
 
 ### Host requirements
 
 - Docker with at least 4 central processing units (CPUs) and 8 gigabytes (GB) of memory for the Compose stack; 16 GB recommended when the host also runs `kind`. These values are provisional, to be replaced with values measured by the Spec 2 host test.
-- Visual Studio Code (VS Code) 1.121 or later, which previews Mermaid diagrams without an extension, with the Dev Containers extension.
+- VS Code 1.121 or later, which previews Mermaid diagrams without an extension, with the Dev Containers extension.
 
 ### Tools
 
@@ -34,11 +46,11 @@ Pinned in `.devcontainer/Dockerfile` and `.devcontainer/devcontainer.json`. Down
 | `kubectl`, `helm`, `yq` | 1.37.3, 4.3.2, 4.54.3 | `scripts/dev/install-host-tools.sh` (the host and continuous integration (CI) pins) |
 | gitleaks | 8.30.1 | `scripts/dev/install-gitleaks.sh` (the hook's pin) |
 | `shellcheck`, `lychee`, `k6` | 0.11.0, 0.24.2, 2.4.0 | Dockerfile |
-| PostgreSQL server and `psql`, pgvector | 18, 0.8.7 | PGDG repository |
+| PostgreSQL server and `psql`, pgvector | 18 (18.7 at the last build), 0.8.7 | PGDG repository |
 | `jq`, `gawk`, `busybox`, `mawk`, `bubblewrap`, `socat` | Ubuntu 24.04 packages | Dockerfile |
-| Claude Code | latest at build time | `claude-code` feature 1.0.5 (it has no version option; Claude Code updates itself) |
+| Claude Code | latest at build time (2.1.335 on 2026-12-03) | `claude-code` feature 1.0.5 (it has no version option; Claude Code updates itself) |
 
-Feature versions are also locked by digest in `.devcontainer/devcontainer-lock.json`, which the Dev Containers CLI writes and updates. `kind` runs on the host, not in the container.
+Feature versions are also locked by digest in `.devcontainer/devcontainer-lock.json`, which the Dev Containers CLI writes and updates. `kind` runs on the host, not in the container. mermaid-cli is not in the container ([open items](open-items.md#decisions)).
 
 ### Extensions
 
@@ -52,31 +64,55 @@ Each extension has one home. Host-only extensions stay on the host because Docke
 
 C# Dev Kit is optional because of its license: it uses the Visual Studio Community license model, free for individuals, academic and open-source work and commercial teams of up to five developers; larger organizations need a Visual Studio Professional or Enterprise subscription ([C# Dev Kit frequently asked questions](https://code.visualstudio.com/docs/csharp/cs-dev-kit-faq), retrieved 2026-12-02). The build needs only the .NET SDK (`dotnet build`, `dotnet test`).
 
-### Disposable test databases
+## Local workflows
 
-Claude Code's Bash sandbox runs each command in its own network namespace, so a sandboxed test cannot reach the Compose database or a server started by another command. `scripts/dev/with-test-db.sh <command>` starts PostgreSQL with pgvector inside the same command, on `127.0.0.1` with trust authentication, runs the command with `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `TEST_DATABASE_URL` and `TEST_DATABASE_CONNECTION_STRING` set, and removes the instance afterwards:
+| Workflow | Where it runs | What it is for |
+| --- | --- | --- |
+| Try Breaking B: `docker compose up` | A terminal on the host | The app, workers, PostgreSQL, Prometheus and Grafana in Docker Compose (Spec 2), for trying Breaking B and for browser use while developing |
+| Build and test | The dev container | Code, unit and integration tests (with [disposable test databases](#disposable-test-databases)), linting, docs checks and commits |
+| Kubernetes tests | A terminal on the host | The `kind` cluster and the host test (Spec 2), with the tools from `scripts/dev/install-host-tools.sh` |
+
+Only the host runs Docker. The dev container has no Docker socket and no Docker CLI: access to the host's Docker is equivalent to root on the host, which would undo the container's isolation and the Claude Code sandbox inside it. Commands that need Docker therefore run on the host, where you see and approve them.
+
+Local Uniform Resource Locators (URLs): `docker compose up` will print the app, application programming interface (API) docs, Grafana and PostgreSQL addresses when it starts. Every port is published on `127.0.0.1` only; `scripts/guards/check-host-config.sh` rejects a port published on all interfaces. Spec 2 (LOC-01) creates `compose.yaml` and defines the ports.
+
+## Disposable test databases
+
+Claude Code's Bash sandbox runs each command in its own network namespace, so a sandboxed test cannot reach the Compose database on the host or a server started by another command. `scripts/dev/with-test-db.sh <command>` starts PostgreSQL with pgvector inside the same command, on `127.0.0.1` with trust authentication and no Unix socket, runs the command with `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `TEST_DATABASE_URL` and `TEST_DATABASE_CONNECTION_STRING` set, and removes the instance and its files afterwards, also when the command fails (its exit code is passed through):
 
 ```bash
 scripts/dev/with-test-db.sh psql -c 'SELECT extversion FROM pg_extension WHERE extname = $$vector$$'
 ```
 
-## Model Context Protocol servers
+## Kubernetes tests from the host
 
-The repository's `.mcp.json` adds one Model Context Protocol (MCP) server for Claude Code: the Microsoft Learn MCP server (`https://learn.microsoft.com/api/mcp`, Streamable Hypertext Transfer Protocol (HTTP), no sign-in). Agents use it to check current Azure, .NET, Azure Kubernetes Service (AKS), Bicep and Foundry details instead of relying on memory. Claude Code asks for approval when an interactive session starts, before it uses a project server; approve it then, and check with `/mcp` that it shows as connected (see [open items](open-items.md#manual-steps)).
-
-No server that needs Azure credentials is configured in the repository. For the deployment phase, add the Azure MCP server for yourself only, at local scope (stored in your own Claude Code configuration, not in `.mcp.json`), after you have signed in with `az login`:
+Run these in a terminal on the host, not through Claude Code: `kind` needs the host's Docker, and a command Claude Code runs in its sandbox cannot reach the Docker socket. Install the pinned tools once with `scripts/dev/install-host-tools.sh` (into `~/.local/bin`, no `sudo`). Use a unique cluster name and a temporary kubeconfig, so your own clusters and `~/.kube/config` stay untouched, and delete only a cluster this run created:
 
 ```bash
-claude mcp add azure -- npx -y @azure/mcp@<version> server start
+name="breakingb-check-$(date +%s)"
+kcfg="$(mktemp)"
+if kind create cluster --name "$name" --kubeconfig "$kcfg" --wait 120s; then
+  kubectl --kubeconfig "$kcfg" get nodes
+  kind delete cluster --name "$name" --kubeconfig "$kcfg"
+fi
+rm -f "$kcfg"
 ```
 
-Pin a stable release from the `@azure/mcp` npm release list in place of `<version>` (the Azure documentation shows only `@latest`); `claude mcp add` writes to local scope by default. The `ask` rules for `az` commands in `.claude/settings.json` do not cover MCP tool calls, so an added Azure MCP server can change resources without those prompts; keep it only for the deployment session. Remove it with `claude mcp remove azure` when the deployment work is done. Agents never run `az login`.
+The Spec 2 host test follows the same rules and also leaves your Compose stack and ports untouched.
 
 ## Guards
 
-Completed in D5. Until then, see the headers of the scripts in `scripts/guards/` and run `scripts/guards/test-guards.sh`.
+The git hooks in `.githooks/` are thin wrappers around the checks in `scripts/guards/`, which CI runs too ([ADR 0001](adr/0001-shared-guard-scripts.md)): forbidden files and raw Centers for Medicare & Medicaid Services (CMS) data files (`check-files.sh`), Current Procedural Terminology (CPT) content (`check-cpt.sh`; the shapes it checks are listed once, in the header of [`check-cpt.sh`](../scripts/guards/check-cpt.sh)), personal information and commit identity (`check-personal.sh`), commit messages (`check-commit-msg.sh`), host-run configuration (`check-host-config.sh`) and secrets (gitleaks, in the pre-commit hook). Each script's header describes what it blocks.
 
-`.claude/settings.json` and `.claude/hooks/guard-bash.js` were verified against the Claude Code 2.1.334 documentation (settings, permissions, hooks and sandboxing) on 2026-12-02. [ADR 0001](adr/0001-shared-guard-scripts.md) describes how the guards read staged content.
+Run the guard tests from the repository root:
+
+```bash
+scripts/guards/test-guards.sh
+```
+
+They build temporary repositories, run once per available awk (mawk, gawk and BusyBox in the container) and need git, Node.js, `jq`, `yq`, `helm` and the pinned gitleaks, all present in the dev container. A full run took 10 minutes in the dev container in the Spec 1 D5 run (2026-12-03, 16-CPU WSL 2 host).
+
+`.claude/settings.json` and `.claude/hooks/guard-bash.js` were verified against the Claude Code 2.1.334 documentation (settings, permissions, hooks and sandboxing) on 2026-12-02. `guard-bash.js` matches command text, so a command that merely mentions a hook bypass or a write to `.githooks/` is blocked; put such text in a file.
 
 ### Continuous integration
 
@@ -84,7 +120,7 @@ The workflows in `.github/workflows/` run the same scripts as the hooks. They ru
 
 | Workflow | Runs on | Checks |
 | --- | --- | --- |
-| `guards.yml` | push, pull request | Every commit the push or pull request introduces: forbidden files, Current Procedural Terminology (CPT) content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh` |
+| `guards.yml` | push, pull request | Every commit the push or pull request introduces: forbidden files, CPT content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh` |
 | `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli |
 | `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
 
@@ -92,22 +128,92 @@ The workflows in `.github/workflows/` run the same scripts as the hooks. They ru
 
 `scripts/ci/select-commits.sh` chooses the commits: for a pull request, those not reachable from its base; for a push, those after the previous tip. When the previous tip is unknown (a new branch, or a force push whose old tip is gone), it takes every commit not reachable from the default branch, and for the default branch itself every commit reachable from the pushed tip. Each commit is checked against its first parent, so material added in one commit and removed in a later one is still found. The secret scan for each commit uses that commit's `.gitleaks.toml`.
 
-The tools run from the images pinned in `scripts/dev/run-tool.sh`; CI sets `RUN_TOOL_IMAGE=1` so the runner's own versions are never used. To run the checks locally from the repository root:
+The tools run from the images pinned in `scripts/dev/run-tool.sh` (natively in the dev container); CI sets `RUN_TOOL_IMAGE=1` so the runner's own versions are never used. To run the checks locally from the repository root:
 
 ```bash
 # Per-commit checks, for example every commit on the current branch
 scripts/ci/scan-commits.sh $(git rev-list --reverse HEAD)
 scripts/ci/test-select-commits.sh
 scripts/guards/check-host-config.sh
-# Links and anchors, and Mermaid (repeat for each file with a diagram)
+# Links and anchors, and Mermaid (repeat for each file with a diagram; needs Docker)
 scripts/dev/run-tool.sh lychee --offline --include-fragments --no-progress --config lychee.toml -- <Markdown files>
 scripts/dev/run-tool.sh mmdc -i README.md -o /tmp/README.md
 ```
 
 `lychee.toml` excludes only the `planned-docs` list: documents Spec 2 creates that `README.md` already links to. Spec 2 removes each entry when it creates the document, and the list is empty at its milestone F1.
 
+## Commits and pushes
+
+The agent commits locally, in the container, at each checkpoint; the hooks run there as for any commit. The maintainer pushes from the host: the container has no Git credentials, no credential helper applies there, and agents never push or add remotes. In a clone where the maintainer enabled the opt-ins ([specs/README.md](../specs/README.md#step-by-step), step 1), the hooks require GitHub no-reply author and committer emails and reject artificial intelligence (AI) attribution.
+
+Checkpoint commits are unsigned: the container has no signing key and no signing configuration. If a branch requires signed commits, sign them on the host when publishing, for example by rebasing the unpublished commits with signing turned on, before you push.
+
+## Azure and Model Context Protocol servers
+
+Build runs never sign in to Azure: agents never run `az login`, and autonomous runs build against fakes and recorded responses. Building, linting and `what-if` previews are fine when the maintainer has signed in; deploying, changing or deleting Azure resources needs the maintainer's explicit request in the current session.
+
+The repository's `.mcp.json` adds one Model Context Protocol (MCP) server for Claude Code: the Microsoft Learn MCP server (`https://learn.microsoft.com/api/mcp`, Streamable Hypertext Transfer Protocol (HTTP), no sign-in). Agents use it to check current Azure, .NET, AKS, Bicep and Foundry details instead of relying on memory. Claude Code asks for approval when an interactive session starts, before it uses a project server; approve it then, and check with `/mcp` that it shows as connected (see [open items](open-items.md#manual-steps)). Before approval, `claude mcp list` shows it as pending approval.
+
+No server that needs Azure credentials is configured in the repository. For the deployment phase, add the Azure MCP server for yourself only, at local scope (stored in your own Claude Code configuration, not in `.mcp.json`), after you have signed in with `az login`:
+
+```bash
+claude mcp add azure -- npx -y @azure/mcp@<version> server start
+```
+
+Pin a stable release from the `@azure/mcp` npm release list in place of `<version>` (the Azure documentation shows only `@latest`); `claude mcp add` writes to local scope by default. The `ask` rules for `az` commands in `.claude/settings.json` do not cover MCP tool calls, so an added Azure MCP server can change resources without those prompts; keep it only for the deployment session. Remove it with `claude mcp remove azure` when the deployment work is done.
+
+## Bash sandbox
+
+`.claude/settings.json` turns on Claude Code's Bash sandbox (bubblewrap and `socat` on Linux and WSL). Each Bash command, and every process it starts, runs with:
+
+- writes limited to the project and temporary directories; Claude Code's own settings, `.claude/hooks/`, `.git/config` and `.git/hooks` stay read-only
+- no reads of secret paths (keys, kubeconfigs, `.env` files, cloud credentials; the deny rules in `.claude/settings.json`)
+- its own network namespace, with outbound traffic through Claude Code's filtering proxy, so it cannot reach servers on the host or started by other commands
+
+Commands that need the host's Docker run outside the sandbox: the patterns in `sandbox.excludedCommands` (`docker`, the pinned Dev Containers CLI `npx --yes @devcontainers/cli@0.91.0` with `build`, `exec` or `up`, and `scripts/dev/run-tool.sh`). Matching `ask` rules make Claude Code ask before each one; approve only what you expect. A call leaves the sandbox only if every command in it matches; a redirect to a file, a `cd` or a command substitution keeps the whole call sandboxed, where Docker is unreachable. Other host tools that need Docker, such as `kind`, are not excluded; run them in your own terminal.
+
+`allowUnsandboxedCommands` is off, so a command that fails in the sandbox is never retried outside it, and `autoAllowBashIfSandboxed` is off, so sandboxed commands still follow the permission mode and the `allow`, `ask` and `deny` rules. To see the sandbox's state and its effective paths, run `/sandbox` in a session.
+
+## Sandbox fallback
+
+The sandbox needs bubblewrap to create a namespace. On the host it works. Inside the dev container, the Spec 1 D5 probe (`bwrap --ro-bind / / --dev /dev --proc /proc true`, run in a regular container shell on 2026-12-03) failed with "No permissions to create new namespace": the container runs under Docker's default seccomp filter with no added capabilities, which likely blocks it. The container's security settings were not changed to make it run.
+
+Spec 2 milestone A0 repeats the check in a signed-in Claude Code session in the container. If the sandbox is unavailable there, Claude Code runs commands without it (`failIfUnavailable` is false): the guard-file write locks, the secret-path read blocks for commands and the per-command network isolation do not exist in the container, and only the commit hooks in the writable checkout and CI after a push remain. Setting `failIfUnavailable: true` makes Claude Code stop at startup instead; it does not fix the cause. A0 stops for your decision before any further work.
+
+## Claude Code in the extension or the CLI
+
+Claude Code runs the same way in the VS Code extension and in a terminal inside the container (`claude`). Sign in inside the container; the sign-in is stored in the container's configuration volume.
+
+- **Permission modes:** `default` (Manual: asks before edits and commands), `acceptEdits`, `plan`, `auto` (background safety checks instead of prompts), `dontAsk` (denies anything not pre-approved) and `bypassPermissions` (no checks; not for this project). Switch with Shift+Tab in the CLI or the mode indicator in the extension. Deny rules block in every mode.
+- **`/sandbox`:** shows whether the sandbox runs and which paths it protects.
+- **`/mcp`:** approves and checks MCP servers; the Microsoft Learn server should show as connected.
+- **Resuming:** `claude --continue` resumes the most recent session in the current directory, `claude --resume` lists sessions to choose from, and `/resume` does the same inside a session. A spec run also resumes from its `progress.md` when you paste the starter prompt again.
+
+## Working outside the container
+
+Contributors who work entirely inside the dev container need nothing else. Working on the host directly needs:
+
+- the core extensions listed in `.devcontainer/devcontainer.json`
+- the pinned gitleaks from `scripts/dev/install-gitleaks.sh`, which checks the version it installs: the commit hook requires that exact version
+- `bubblewrap` and `socat`, only for Claude Code's sandbox on Linux or WSL
+- the host tools from `scripts/dev/install-host-tools.sh` for the [Kubernetes tests](#kubernetes-tests-from-the-host)
+- `git config core.hooksPath .githooks`, once per clone, so the hooks run
+
+## Host-run files
+
+The dev container configuration, `compose.yaml`, Dockerfiles, host scripts and the `kind` configuration run on the maintainer's machine, outside every sandbox, with the host's Docker. `scripts/guards/check-host-config.sh` checks the configuration in the hook and in CI (no privileged containers, no Docker socket, no host paths outside the repository, ports on `127.0.0.1` only); the maintainer reviews host scripts and Dockerfiles before running them. The Kubernetes host test leaves the maintainer's Compose stack, ports and kubeconfig untouched.
+
+## Troubleshooting
+
+- **Slow or broken file access on Windows:** keep the repository on the WSL filesystem (for example `/home/<you>/projects/`), not under `/mnt/c/`. Files under `/mnt/` are slow in containers and lose Linux permissions, such as the hooks' executable bit.
+- **Out of memory:** raise Docker's memory limit (Docker Desktop resources, or the WSL memory limit) to at least the [host requirements](#host-requirements).
+- **Line endings:** `.gitattributes` and `.editorconfig` keep files at line feed (LF), except Windows-native scripts. A script with carriage returns fails to run; check `git ls-files --eol <file>` and renormalize with `git add --renormalize <file>`.
+- **Diagrams:** preview Mermaid with **Markdown: Open Preview**, built into VS Code 1.121 and later. If diagrams do not render, disable other Mermaid extensions for this workspace.
+
 ## Related
 
 - [AGENTS.md](../AGENTS.md)
+- [ADR 0001: shared guard scripts](adr/0001-shared-guard-scripts.md)
+- [ADR 0002: dev container topology](adr/0002-dev-container-topology.md)
 - [Open items](open-items.md)
 - [Spec 1: dev environment](../specs/01-dev-environment/spec.md)
