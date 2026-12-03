@@ -51,7 +51,7 @@ jobs:
           rendered=0
           while IFS= read -r -d '' file; do
             # GitHub renders any fence whose info string starts with "mermaid";
-            # mermaid-cli 12.0.1 renders only three backticks followed directly by
+            # mermaid-cli 12.0.0 (image tag 12.0.1) renders only three backticks followed directly by
             # "mermaid" and silently skips other forms (tildes, a space, longer
             # fences, extra words), so those would go unchecked.
             other="$(grep -E '^[[:space:]]*(`{3,}|~{3,})[[:space:]]*mermaid' "$file" |

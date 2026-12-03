@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "description": "mermaid-cli for the dev container, with the versions in the image that scripts/dev/run-tool.sh and CI use",
+  "dependencies": {
+    "@mermaid-js/mermaid-cli": "12.0.0",
+    "puppeteer": "25.16.0"
+  },
+  "overrides": {
+    "mermaid": "12.2.0"
+  }
+}

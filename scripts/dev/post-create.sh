@@ -7,7 +7,8 @@
 # 3. Verifies that no host or database credentials reached the
 #    container (checks names and paths only; never reads or prints a
 #    value).
-# 4. Verifies each tool and prints its version.
+# 4. Verifies each tool and prints its version, and renders a test
+#    Mermaid diagram.
 # 5. Runs the guard tests.
 # Any failure stops here with a message; the container still opens.
 # =====================================================================
@@ -98,6 +99,7 @@ version yq         yq --version
 version gitleaks   gitleaks version
 version shellcheck shellcheck --version
 version lychee     lychee --version
+version mmdc       mmdc --version
 version mawk       mawk -W version
 version gawk       gawk --version
 version busybox    busybox
@@ -109,6 +111,17 @@ version pgvector   sed -n "s/^default_version = '\(.*\)'/pgvector \1/p" /usr/sha
 version k6         k6 version
 version claude     claude --version
 [ "$missing" -eq 0 ] || fail "tools are missing (listed above)."
+
+# ---------------------------------------------------------------------
+step "Mermaid rendering"
+mermaid_check="$(mktemp -d)"
+printf 'flowchart LR\n  A --> B\n' >"$mermaid_check/check.mmd"
+if ! mmdc -q -i "$mermaid_check/check.mmd" -o "$mermaid_check/check.svg" || [ ! -s "$mermaid_check/check.svg" ]; then
+  rm -rf -- "${mermaid_check:?}"
+  fail "mermaid-cli could not render a test diagram."
+fi
+rm -rf -- "${mermaid_check:?}"
+echo "mmdc rendered a test diagram"
 
 # ---------------------------------------------------------------------
 step "Guard tests"

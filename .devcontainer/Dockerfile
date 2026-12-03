@@ -12,6 +12,20 @@
 # by SHA-256 or by the publisher's signing key. Versions are listed in
 # docs/development.md.
 # =====================================================================
+
+# mermaid-cli and its dependencies from the committed lock file
+# (.devcontainer/mermaid-cli; npm ci checks every package's integrity
+# hash), the versions in the image scripts/dev/run-tool.sh and CI use.
+# Built in a Node.js stage because the node feature installs after this
+# Dockerfile. No install scripts run and puppeteer downloads no browser;
+# the browser is installed in the main stage below.
+FROM docker.io/library/node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS mermaid-cli
+WORKDIR /opt/mermaid-cli
+COPY .devcontainer/mermaid-cli/package.json .devcontainer/mermaid-cli/package-lock.json ./
+RUN PUPPETEER_SKIP_DOWNLOAD=true npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+# The dev container image. It must stay the last stage: the Dev
+# Containers CLI adds the features on top of it.
 FROM mcr.microsoft.com/devcontainers/base:3.0.14-noble@sha256:88171bb581e19bbb45db77a16a3a5475e2f9ddce025b044c2e5a69a6a1e24fa1
 
 # The shared pins: install-gitleaks.sh and the pre-commit hook hold the
@@ -27,6 +41,9 @@ ARG BICEP_VERSION=0.49.2
 ARG PG_MAJOR=18
 ARG PGVECTOR_VERSION=0.8.7
 ARG PGDG_FINGERPRINT=B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+# The chrome-headless-shell version puppeteer 25.16.0 pins (its
+# revisions.js), so mermaid-cli renders with the browser it expects.
+ARG CHROME_HEADLESS_SHELL_VERSION=156.0.8078.47
 ARG TARGETARCH
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -96,6 +113,39 @@ RUN case "${TARGETARCH:-amd64}" in \
  && install -m 0755 "$tmp/bicep" /usr/local/bin/bicep \
  && rm -rf "$tmp"
 
+# Mermaid rendering for the docs checks: Chrome for Testing's
+# chrome-headless-shell and the libraries it links against (found with
+# ldd on this base image), plus fonts for diagram text. Chrome for
+# Testing publishes no checksums; the SHA-256 digests below were computed
+# from the official downloads on 2026-12-03. The mmdc wrapper runs the
+# mermaid-cli built above with this browser. It passes --no-sandbox, as
+# the CI image does: Chrome's own sandbox needs user namespaces, which
+# the container does not allow, and it renders only repository Markdown.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      fonts-liberation libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 \
+      libdbus-1-3 libgbm1 libnspr4 libnss3 libx11-6 libxcb1 libxcomposite1 libxdamage1 \
+      libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
+ && rm -rf /var/lib/apt/lists/*
+RUN case "${TARGETARCH:-amd64}" in \
+      amd64) cs_plat=linux64;     cs_sha=0d5acc62c3e213f8c87d3c298d66ffcf9a236d12ea4b9f85318bf85dbc279daa ;; \
+      arm64) cs_plat=linux-arm64; cs_sha=955059fa7020d7be85eb503e21339fd4d718f51f5996d3b60633fbf908bda132 ;; \
+      *) echo "Unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+ && tmp="$(mktemp -d)" \
+ && curl -fsSL -o "$tmp/shell.zip" "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_HEADLESS_SHELL_VERSION}/${cs_plat}/chrome-headless-shell-${cs_plat}.zip" \
+ && echo "${cs_sha}  $tmp/shell.zip" | sha256sum -c - \
+ && busybox unzip -q "$tmp/shell.zip" -d "$tmp" \
+ && mv "$tmp/chrome-headless-shell-${cs_plat}" /opt/chrome-headless-shell \
+ && chmod -R a+rX /opt/chrome-headless-shell \
+ && chmod 0755 /opt/chrome-headless-shell/chrome-headless-shell \
+ && rm -rf "$tmp"
+COPY --from=mermaid-cli /opt/mermaid-cli /opt/mermaid-cli
+COPY .devcontainer/mermaid-cli/puppeteer-config.json /opt/mermaid-cli/
+RUN printf '%s\n' '#!/bin/sh' \
+      'exec node /opt/mermaid-cli/node_modules/@mermaid-js/mermaid-cli/src/cli.js -p /opt/mermaid-cli/puppeteer-config.json "$@"' \
+      >/usr/local/bin/mmdc \
+ && chmod 0755 /usr/local/bin/mmdc
 
 # Mount point for the Claude Code configuration volume (devcontainer.json).
 # Docker gives a new named volume the owner of its mount point in the
