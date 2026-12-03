@@ -10,7 +10,7 @@ How to set up, build and test Breaking B. Spec 1 milestone D5 completes this pag
 
 ## Dev container
 
-The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology. D5 completes this section.
+The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Git in the container reads only the repository's own configuration, so host Git settings and credential helpers never apply there; you push from the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology. D5 completes this section.
 
 ### Host requirements
 

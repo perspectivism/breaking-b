@@ -30,7 +30,12 @@
   "remoteUser": "vscode",
   "containerEnv": {
     "AZURE_BICEP_USE_BINARY_FROM_PATH": "true",
-    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1"
+  },
+  "remoteEnv": {
+    "SSH_AUTH_SOCK": ""
   },
   "mounts": [
     "source=breaking-b-claude-config-${devcontainerId},target=/home/vscode/.claude,type=volume"

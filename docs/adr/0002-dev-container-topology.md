@@ -43,6 +43,8 @@ Chosen option 1.
 
 **The host owns Docker.** The dev container is one image built from `.devcontainer/Dockerfile`: unprivileged, with no Docker socket, no Docker-in-Docker, no host credential mounts (`~/.azure`, `~/.ssh`, `~/.kube`, Docker or `gh` configuration) and no database credentials. It does not join a Compose project. `scripts/dev/post-create.sh` checks that none of these reached the container. `sandbox.enableWeakerNestedSandbox` stays off; turning it on needs its own architecture decision record (ADR).
 
+**No host Git credentials, scoped to this project.** Commits are made in the container and pushed from the host, so the container needs only the repository's local `user.name` and `user.email`. The Dev Containers settings that stop credential and agent forwarding are machine-wide user settings, so the container neutralizes them instead: `containerEnv` sets `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1` (git ignores a copied `.gitconfig` and injected credential helpers), `remoteEnv` clears `SSH_AUTH_SOCK`, and `.vscode/settings.json` turns off the editor's Git credential sharing. Spec 2 A0 checks the attached session ([open items](../open-items.md#manual-steps)).
+
 **Disposable test databases.** A sandboxed command cannot reach the Compose database or a server another command started, so `scripts/dev/with-test-db.sh <command>` starts PostgreSQL with pgvector inside the same command: a fresh data directory under `$TMPDIR`, listening only on `127.0.0.1` on a free port, Unix sockets disabled, trust authentication on that loopback (no credential exists), `CREATE EXTENSION vector`, then the command, then removal of the instance and its files on success, failure or interruption. The command receives `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `TEST_DATABASE_URL` (a `postgresql://` Uniform Resource Locator) and `TEST_DATABASE_CONNECTION_STRING` (Npgsql form). Integration tests (Spec 2 TST-09) and continuous integration (CI) use it; browser use goes through host Compose.
 
 **Versions.** PostgreSQL 18 with pgvector 0.8.7: 18 is the newest major generally available on Azure Database for PostgreSQL Flexible Server, and Azure supports pgvector 0.8.7 on it (Microsoft Learn, retrieved 2026-12-02). Both come from the PostgreSQL Global Development Group (PGDG) apt repository, whose signing key the Dockerfile checks by fingerprint.
@@ -51,7 +53,7 @@ Chosen option 1.
 
 ### Consequences
 
-- Good: an agent in the container cannot reach Docker or the Compose database, and no host credential is mounted. Editor credential sharing is off in `.vscode/settings.json`; agent forwarding and Git configuration copying are off once the maintainer applies the user settings in [open items](../open-items.md#manual-steps).
+- Good: an agent in the container cannot reach Docker or the Compose database, no host credential is mounted, and host Git configuration and credentials are ignored, all scoped to this project (no machine-wide user settings).
 - Good: tests are hermetic; parallel runs get separate instances and ports.
 - Good: one image to build and pin; no Compose coupling between building and trying.
 - Bad: each test command pays the database start-up cost (initdb and start).

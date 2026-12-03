@@ -51,15 +51,18 @@ done < <(compgen -e | sort -u | grep -E \
   '^(PGPASSWORD|PGPASSFILE|DATABASE_URL|ConnectionStrings__.*|AZURE_CLIENT_SECRET|AZURE_CLIENT_CERTIFICATE_PATH|ARM_CLIENT_SECRET|GITHUB_TOKEN|GH_TOKEN|GH_ENTERPRISE_TOKEN|KUBECONFIG|DOCKER_HOST|ANTHROPIC_API_KEY)$' || true)
 [ "$problems" -eq 0 ] || fail "host or database credentials are mounted or set in the container (listed above). Remove them from the container configuration; see ADR 0002."
 echo "none found"
-# The Dev Containers extension can copy the host's .gitconfig and forward
-# agents when VS Code attaches; those are user settings on the host
-# (docs/open-items.md, Manual steps), checked by Spec 2 A0.
-if [ -e "$HOME/.gitconfig" ]; then
-  warn "$HOME/.gitconfig exists: the host Git configuration was copied in. Set dev.containers.copyGitConfig to false in your VS Code user settings."
+# The Dev Containers extension can copy the host's .gitconfig and add
+# credential helpers to the global or system git configuration when VS
+# Code attaches. devcontainer.json keeps both out for this project:
+# containerEnv makes git ignore global and system configuration, so only
+# the repository's own configuration applies (ADR 0002).
+if [ "${GIT_CONFIG_GLOBAL:-}" != /dev/null ] || [ "${GIT_CONFIG_NOSYSTEM:-}" != 1 ]; then
+  fail "git would read global or system configuration (GIT_CONFIG_GLOBAL and GIT_CONFIG_NOSYSTEM are not set as in devcontainer.json)."
 fi
-if [ -n "${SSH_AUTH_SOCK:-}" ]; then
-  warn "an SSH agent is forwarded (SSH_AUTH_SOCK is set)."
+if [ -n "$(git config --show-origin --get-regexp '^credential\.' 2>/dev/null)" ]; then
+  fail "a git credential helper is configured; the container must have none."
 fi
+echo "git: repository configuration only, no credential helper"
 
 # ---------------------------------------------------------------------
 step "Tools"

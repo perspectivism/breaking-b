@@ -25,28 +25,28 @@ Decisions and actions that wait for the maintainer. Agents add items here instea
    - The Bash guard's `cp` rule also blocks copying hooks out of `.githooks/` (a false positive).
 
 9. **Dev container review findings recorded, not fixed (D2 gate, 2026-12-02).**
-   - The image build ignores a `.dockerignore` next to the Dockerfile: with features, the Dev Containers CLI builds from a generated Dockerfile, so the whole repository root is the build context (only the two install scripts are copied into the image). A root `.dockerignore` would also apply to the Spec 2 application builds, so it was not added; decide before any `COPY` of more than named files.
+   - The image build ignores a `.dockerignore` next to the Dockerfile: with features, the Dev Containers command-line interface (CLI) builds from a generated Dockerfile, so the whole repository root is the build context (only the two install scripts are copied into the image). A root `.dockerignore` would also apply to the Spec 2 application builds, so it was not added; decide before any `COPY` of more than named files.
    - The PostgreSQL Global Development Group (PGDG) key check compares the first key fingerprint in the downloaded file; it does not assert that the file holds exactly one key.
    - `post-create.sh` checks that each tool is on `PATH` and prints its version; it does not compare versions with the pins, and a missing `vector.control` prints no version instead of failing.
-   - Not pinned: Ubuntu packages (jq, gawk, busybox, bubblewrap, socat), the PostgreSQL 18 minor version, and the Claude Code command-line interface (CLI), which the official `claude-code` feature installs at its latest version (the spec requires the feature; it has no version option).
+   - Not pinned: Ubuntu packages (jq, gawk, busybox, bubblewrap, socat), the PostgreSQL 18 minor version, and the Claude Code CLI, which the official `claude-code` feature installs at its latest version (the spec requires the feature; it has no version option).
    - `with-test-db.sh` stops the server only when `pg_ctl` reported a start; a start that times out while the server keeps starting leaves it running until its own lock-file check stops it. On a signal it waits for the test command to finish before cleaning up.
-   - `post-create.sh` only warns about a copied `.gitconfig` and a forwarded SSH agent, and does not check GPG forwarding (Spec 2 A0 checks the attached session).
+   - `post-create.sh` checks that git ignores host configuration; it cannot check Secure Shell (SSH) or GNU Privacy Guard (GPG) agent forwarding, which happens when Visual Studio Code (VS Code) attaches (Spec 2 A0 checks the attached session).
    - The `vscode` user in the base image has passwordless `sudo`. "Unprivileged" in [ADR 0002](adr/0002-dev-container-topology.md) means no Docker privileges; decide whether to keep `sudo`.
    - The [development guide](development.md) table of contents lists top-level sections only.
+10. **Spec wording for Git credential isolation.** Spec 1 D2 asks to turn off Git credential sharing, agent forwarding and `.gitconfig` copying with the Dev Containers setting names, and to list user-only settings as manual steps. Those settings are machine-wide, so the dev container neutralizes the same things for this project instead (Manual steps below). Update the spec text if you agree.
 
 ## Manual steps
 
-Settings that agents cannot make, because they live in the maintainer's Visual Studio Code (VS Code) user settings (the Dev Containers extension reads them only there, as machine-scoped settings). Without them, the editor shares host Git credentials and configuration with the dev container ([Spec 1 D2](../specs/01-dev-environment/spec.md#d2-dev-container)). Spec 2 A0 checks the attached session.
+None are required. The dev container keeps host Git configuration, Git credentials and the SSH agent out for this project only, with no change to VS Code user settings ([ADR 0002](adr/0002-dev-container-topology.md)):
 
-1. In VS Code user settings (`settings.json`), set the following. Their scope is machine or application, so they cannot go in the repository's workspace settings.
-   ```json
-   "dev.containers.copyGitConfig": false,
-   "dev.containers.dockerCredentialHelper": false,
-   "dev.containers.forwardWSLServices": false,
-   "dev.containers.gitCredentialHelperConfigLocation": "none"
-   ```
-   `forwardWSLServices` stops the Secure Shell (SSH) and GNU Privacy Guard (GPG) agents in Windows Subsystem for Linux (WSL) from being forwarded into the container (it applies on Windows hosts only). The workspace settings already turn off the editor's credential sharing for Git in terminals (`git.terminalAuthentication`, `github.gitAuthentication`).
-2. SSH and GPG signing agents on Linux and macOS hosts: no setting stops the forwarding there. The extension forwards the host's SSH agent when VS Code starts with `SSH_AUTH_SOCK` set, and the GPG agent when the container has `gpgconf`. The image has `gpgconf` (checked 2026-12-02): the Azure command-line interface (CLI), GitHub CLI and Node.js features need it while they install, after the Dockerfile has run. On such hosts, start VS Code without an SSH agent in its environment and without a running GPG agent; checkpoint commits are unsigned either way. Spec 2 A0 reports what it finds.
+- `containerEnv` sets `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`, so git in the container ignores a copied `.gitconfig` and any credential helper the Dev Containers extension adds to the global or system configuration; only the repository's own configuration (`user.name`, `user.email`, the hooks path) applies. `post-create.sh` checks this.
+- `remoteEnv` clears `SSH_AUTH_SOCK` for VS Code's processes in the container.
+- `.vscode/settings.json` turns off the editor's Git credential sharing (`git.terminalAuthentication`, `github.gitAuthentication`).
+- The container has no Docker, so the Docker credential helper has nothing to serve.
+
+What remains, checked by Spec 2 A0 in the attached session: whether the SSH agent socket still reaches processes that `remoteEnv` does not cover, and the GPG agent socket, which the extension forwards because the image has `gpgconf` (the Azure CLI, GitHub CLI and Node.js features need it while they install). With no signing configuration in effect, nothing in the container uses the GPG agent; checkpoint commits are unsigned.
+
+The extension's own settings (`dev.containers.copyGitConfig`, `dev.containers.gitCredentialHelperConfigLocation`, `dev.containers.dockerCredentialHelper`, `dev.containers.forwardWSLServices`) would stop the forwarding at the source, but their scope is machine or application, so they apply to every project; they are not needed for this one.
 
 ## Related
 
