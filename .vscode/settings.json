@@ -13,6 +13,8 @@
   },
   "files.insertFinalNewline": true,
   "files.trimTrailingWhitespace": true,
+  "git.terminalAuthentication": false,
+  "github.gitAuthentication": false,
   "markdown.validate.enabled": true,
   "search.exclude": {
     "**/bin": true,

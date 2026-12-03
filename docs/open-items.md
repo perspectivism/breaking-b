@@ -5,6 +5,7 @@ Decisions and actions that wait for the maintainer. Agents add items here instea
 ## Contents
 
 - [Decisions](#decisions)
+- [Manual steps](#manual-steps)
 - [Related](#related)
 
 ## Decisions
@@ -22,6 +23,30 @@ Decisions and actions that wait for the maintainer. Agents add items here instea
    - A CSV with carriage-return-only line endings (an older spreadsheet export format) is read as one line, so its columns are not checked.
    - `check-host-config.sh` discovery stops with "could not read" when a tracked YAML Ain't Markup Language (YAML) file has an unstaged deletion (a false block, not a pass); the kind probe misses `kind : Cluster` and JavaScript Object Notation (JSON) or flow forms.
    - The Bash guard's `cp` rule also blocks copying hooks out of `.githooks/` (a false positive).
+
+9. **Dev container review findings recorded, not fixed (D2 gate, 2026-12-02).**
+   - The image build ignores a `.dockerignore` next to the Dockerfile: with features, the Dev Containers CLI builds from a generated Dockerfile, so the whole repository root is the build context (only the two install scripts are copied into the image). A root `.dockerignore` would also apply to the Spec 2 application builds, so it was not added; decide before any `COPY` of more than named files.
+   - The PostgreSQL Global Development Group (PGDG) key check compares the first key fingerprint in the downloaded file; it does not assert that the file holds exactly one key.
+   - `post-create.sh` checks that each tool is on `PATH` and prints its version; it does not compare versions with the pins, and a missing `vector.control` prints no version instead of failing.
+   - Not pinned: Ubuntu packages (jq, gawk, busybox, bubblewrap, socat), the PostgreSQL 18 minor version, and the Claude Code command-line interface (CLI), which the official `claude-code` feature installs at its latest version (the spec requires the feature; it has no version option).
+   - `with-test-db.sh` stops the server only when `pg_ctl` reported a start; a start that times out while the server keeps starting leaves it running until its own lock-file check stops it. On a signal it waits for the test command to finish before cleaning up.
+   - `post-create.sh` only warns about a copied `.gitconfig` and a forwarded SSH agent, and does not check GPG forwarding (Spec 2 A0 checks the attached session).
+   - The `vscode` user in the base image has passwordless `sudo`. "Unprivileged" in [ADR 0002](adr/0002-dev-container-topology.md) means no Docker privileges; decide whether to keep `sudo`.
+   - The [development guide](development.md) table of contents lists top-level sections only.
+
+## Manual steps
+
+Settings that agents cannot make, because they live in the maintainer's Visual Studio Code (VS Code) user settings (the Dev Containers extension reads them only there, as machine-scoped settings). Without them, the editor shares host Git credentials and configuration with the dev container ([Spec 1 D2](../specs/01-dev-environment/spec.md#d2-dev-container)). Spec 2 A0 checks the attached session.
+
+1. In VS Code user settings (`settings.json`), set the following. Their scope is machine or application, so they cannot go in the repository's workspace settings.
+   ```json
+   "dev.containers.copyGitConfig": false,
+   "dev.containers.dockerCredentialHelper": false,
+   "dev.containers.forwardWSLServices": false,
+   "dev.containers.gitCredentialHelperConfigLocation": "none"
+   ```
+   `forwardWSLServices` stops the Secure Shell (SSH) and GNU Privacy Guard (GPG) agents in Windows Subsystem for Linux (WSL) from being forwarded into the container (it applies on Windows hosts only). The workspace settings already turn off the editor's credential sharing for Git in terminals (`git.terminalAuthentication`, `github.gitAuthentication`).
+2. SSH and GPG signing agents on Linux and macOS hosts: no setting stops the forwarding there. The extension forwards the host's SSH agent when VS Code starts with `SSH_AUTH_SOCK` set, and the GPG agent when the container has `gpgconf`. The image has `gpgconf` (checked 2026-12-02): the Azure command-line interface (CLI), GitHub CLI and Node.js features need it while they install, after the Dockerfile has run. On such hosts, start VS Code without an SSH agent in its environment and without a running GPG agent; checkpoint commits are unsigned either way. Spec 2 A0 reports what it finds.
 
 ## Related
 

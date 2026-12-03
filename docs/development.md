@@ -1,6 +1,6 @@
 # Development
 
-How to set up, build and test Breaking B. This page is a stub; Spec 1 milestone D5 completes it.
+How to set up, build and test Breaking B. Spec 1 milestone D5 completes this page.
 
 ## Contents
 
@@ -10,13 +10,60 @@ How to set up, build and test Breaking B. This page is a stub; Spec 1 milestone 
 
 ## Dev container
 
-Completed in D5.
+The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology. D5 completes this section.
+
+### Host requirements
+
+- Docker with at least 4 central processing units (CPUs) and 8 gigabytes (GB) of memory for the Compose stack; 16 GB recommended when the host also runs `kind`. These values are provisional, to be replaced with values measured by the Spec 2 host test.
+- Visual Studio Code (VS Code) 1.121 or later, which previews Mermaid diagrams without an extension, with the Dev Containers extension.
+
+### Tools
+
+Pinned in `.devcontainer/Dockerfile` and `.devcontainer/devcontainer.json`. Downloads are verified by Secure Hash Algorithm (SHA)-256 checksum or, for the PostgreSQL Global Development Group (PGDG) repository, by its signing key's fingerprint.
+
+| Tool | Version | Source |
+| --- | --- | --- |
+| Base image | `mcr.microsoft.com/devcontainers/base` 3.0.14 (Ubuntu 24.04), by digest | Dockerfile |
+| .NET software development kit (SDK) | 10.0.404 | `dotnet` feature |
+| Node.js long-term support (LTS), npm | 26.14.0 | `node` feature |
+| Azure command-line interface (CLI) | 2.94.0 | `azure-cli` feature |
+| Bicep | 0.49.2 | Dockerfile (the feature's download has no checksum); `AZURE_BICEP_USE_BINARY_FROM_PATH` points `az bicep` at it |
+| Azure Developer CLI (`azd`) | 1.40.0 | `azd` feature |
+| GitHub CLI (`gh`) | 2.106.0 | `github-cli` feature |
+| `kubectl`, `helm`, `yq` | 1.37.3, 4.3.2, 4.54.3 | `scripts/dev/install-host-tools.sh` (the host and continuous integration (CI) pins) |
+| gitleaks | 8.30.1 | `scripts/dev/install-gitleaks.sh` (the hook's pin) |
+| `shellcheck`, `lychee`, `k6` | 0.11.0, 0.24.2, 2.4.0 | Dockerfile |
+| PostgreSQL server and `psql`, pgvector | 18, 0.8.7 | PGDG repository |
+| `jq`, `gawk`, `busybox`, `mawk`, `bubblewrap`, `socat` | Ubuntu 24.04 packages | Dockerfile |
+| Claude Code | latest at build time | `claude-code` feature 1.0.5 (it has no version option; Claude Code updates itself) |
+
+Feature versions are also locked by digest in `.devcontainer/devcontainer-lock.json`, which the Dev Containers CLI writes and updates. `kind` runs on the host, not in the container.
+
+### Extensions
+
+| Set | Where it is listed | Extensions |
+| --- | --- | --- |
+| Core: installed in the container on every start | `customizations.vscode.extensions` in `.devcontainer/devcontainer.json` | Angular, ESLint, EditorConfig, Prettier, GitHub Actions, Bicep, C#, Playwright, YAML Ain't Markup Language (YAML) |
+| Host only: never in the container | `.vscode/extensions.json` | Container Tools, PostgreSQL, Dev Containers, Windows Subsystem for Linux (WSL) |
+| Optional: install by choice | `.vscode/extensions.json` | Claude Code, Azure Developer CLI, Azure Resources, C# Dev Kit, Azure Kubernetes Service (AKS), Kubernetes, Foundry Toolkit, Codex |
+
+Each extension has one home. Host-only extensions stay on the host because Docker and the Compose database live there. The dev container features would also add Azure CLI Tools and the Azure Tools pack; `devcontainer.json` opts out of both with a leading `-`. The `claude-code` feature adds the Claude Code extension in the container.
+
+C# Dev Kit is optional because of its license: it uses the Visual Studio Community license model, free for individuals, academic and open-source work and commercial teams of up to five developers; larger organizations need a Visual Studio Professional or Enterprise subscription ([C# Dev Kit frequently asked questions](https://code.visualstudio.com/docs/csharp/cs-dev-kit-faq), retrieved 2026-12-02). The build needs only the .NET SDK (`dotnet build`, `dotnet test`).
+
+### Disposable test databases
+
+Claude Code's Bash sandbox runs each command in its own network namespace, so a sandboxed test cannot reach the Compose database or a server started by another command. `scripts/dev/with-test-db.sh <command>` starts PostgreSQL with pgvector inside the same command, on `127.0.0.1` with trust authentication, runs the command with `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `TEST_DATABASE_URL` and `TEST_DATABASE_CONNECTION_STRING` set, and removes the instance afterwards:
+
+```bash
+scripts/dev/with-test-db.sh psql -c 'SELECT extversion FROM pg_extension WHERE extname = $$vector$$'
+```
 
 ## Guards
 
 Completed in D5. Until then, see the headers of the scripts in `scripts/guards/` and run `scripts/guards/test-guards.sh`.
 
-`.claude/settings.json` and `.claude/hooks/guard-bash.js` were verified against the Claude Code 2.1.334 documentation (settings, permissions, hooks and sandboxing) on 2026-12-02. Architecture decision record (ADR) [0001](adr/0001-shared-guard-scripts.md) describes how the guards read staged content.
+`.claude/settings.json` and `.claude/hooks/guard-bash.js` were verified against the Claude Code 2.1.334 documentation (settings, permissions, hooks and sandboxing) on 2026-12-02. [ADR 0001](adr/0001-shared-guard-scripts.md) describes how the guards read staged content.
 
 ## Related
 
