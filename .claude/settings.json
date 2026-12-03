@@ -91,6 +91,7 @@
       "Bash(rm -rf *)",
       "Bash(scripts/ai-setup.sh *)",
       "Bash(scripts/dev/run-tool.sh *)",
+      "Edit(/.devcontainer/devcontainer.json)",
       "Edit(/.githooks/**)",
       "Edit(/.github/workflows/guards.yml)",
       "Edit(/.gitleaks.toml)",
@@ -99,6 +100,7 @@
       "Edit(/scripts/ci/select-commits.sh)",
       "Edit(/scripts/dev/install-gitleaks.sh)",
       "Edit(/scripts/dev/install-host-tools.sh)",
+      "Edit(/scripts/dev/post-create.sh)",
       "Edit(/scripts/dev/run-tool.sh)",
       "Edit(/scripts/guards/check-commit-msg.sh)",
       "Edit(/scripts/guards/check-cpt.sh)",
@@ -174,6 +176,7 @@
     "failIfUnavailable": false,
     "filesystem": {
       "denyWrite": [
+        "./.devcontainer/devcontainer.json",
         "./.githooks",
         "./.github/workflows/guards.yml",
         "./.gitleaks.toml",
@@ -182,6 +185,7 @@
         "./scripts/ci/select-commits.sh",
         "./scripts/dev/install-gitleaks.sh",
         "./scripts/dev/install-host-tools.sh",
+        "./scripts/dev/post-create.sh",
         "./scripts/dev/run-tool.sh",
         "./scripts/guards/check-commit-msg.sh",
         "./scripts/guards/check-cpt.sh",

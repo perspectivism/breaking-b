@@ -178,7 +178,7 @@ Commands that need the host's Docker run outside the sandbox: the patterns in `s
 
 ### Guard-file lock
 
-Since the Spec 1 hand-off, sandboxed commands cannot write the files that enforce the rules, and edits to them through Claude Code's file tools ask first: `sandbox.filesystem.denyWrite` and matching `Edit(/<path>)` ask rules in `.claude/settings.json` cover `.githooks/`, the five checkers in `scripts/guards/` (all but `test-guards.sh`, which stays editable), `scripts/dev/install-gitleaks.sh`, `install-host-tools.sh` and `run-tool.sh`, `.personal-info-allow`, `.gitleaks.toml`, `.github/workflows/guards.yml` and the two scripts it delegates to, `scripts/ci/select-commits.sh` and `scan-commits.sh`.
+Since the Spec 1 hand-off, sandboxed commands cannot write the files that enforce the rules, and edits to them through Claude Code's file tools ask first: `sandbox.filesystem.denyWrite` and matching `Edit(/<path>)` ask rules in `.claude/settings.json` cover `.githooks/`, the five checkers in `scripts/guards/` (all but `test-guards.sh`, which stays editable), `scripts/dev/install-gitleaks.sh`, `install-host-tools.sh`, `run-tool.sh` and `post-create.sh`, `.devcontainer/devcontainer.json` (the last two set the hooks path and the container's Git isolation, and run outside the sandbox when the container is created; the Dockerfile stays editable), `.personal-info-allow`, `.gitleaks.toml`, `.github/workflows/guards.yml` and the two scripts it delegates to, `scripts/ci/select-commits.sh` and `scan-commits.sh`.
 
 Probed on the host on 2026-12-03, with the sandbox active:
 
