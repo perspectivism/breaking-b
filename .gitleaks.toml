@@ -1,0 +1,11 @@
+# gitleaks configuration for Breaking B (gitleaks 8.30.1; the pin lives in
+# .githooks/pre-commit and scripts/dev/install-gitleaks.sh).
+#
+# Extends the default rules built into the pinned release. Allowlists are
+# added only for clearly synthetic fixtures, each scoped to its path and
+# with a description; there are none yet. The guard tests build their
+# test secret at runtime, so no file in this repository contains one.
+title = "Breaking B"
+
+[extend]
+useDefault = true

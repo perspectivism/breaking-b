@@ -1,0 +1,18 @@
+# Exceptions for the personal-information guard (scripts/guards/check-personal.sh).
+#
+# Each exception exempts one exact token wherever it appears; every other
+# finding on the same line still blocks. The guard reads the staged
+# version of this file (the committed version in CI), so an unstaged edit
+# exempts nothing. There is no whole-line marker and no file-wide
+# exemption; "path:" lines are ignored.
+#
+# Format, one entry per line, no spaces:
+#   email:<exact address>   an address that is meant to be public, such as
+#                           a project contact address
+#   guid:<lowercase GUID>   only for public constants, such as Azure
+#                           built-in role definition IDs. Verify each
+#                           against the Azure built-in roles page and put
+#                           a comment naming the role on the line above.
+#
+# Placeholders (example.com addresses, no-reply addresses, the all-zero
+# GUID, documentation IP ranges, /home/<you>/) never need an entry.

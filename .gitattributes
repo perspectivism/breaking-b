@@ -1,0 +1,60 @@
+# Normalize line endings to LF everywhere except Windows-native scripts
+# (CRLF, below; .editorconfig matches). This repository is developed
+# across Windows, WSL and Linux containers; LF avoids broken scripts and
+# noisy diffs.
+* text=auto eol=lf
+
+# Shell scripts and git hooks must always be LF or they fail to execute.
+*.sh text eol=lf
+.githooks/* text eol=lf
+
+# Windows-native scripts, if any are added later.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Source and config
+*.bicep text
+*.bicepparam text
+*.cs text diff=csharp
+*.csproj text
+*.css text diff=css
+*.html text diff=html
+*.js text
+*.json text
+*.md text diff=markdown
+*.props text
+*.scss text
+*.sln text
+*.slnx text
+*.sql text
+*.targets text
+*.toml text
+*.ts text
+*.yaml text
+*.yml text
+
+# Binary files: never touch line endings or attempt text diffs.
+*.eot binary
+*.gif binary
+*.gz binary
+*.ico binary
+*.jpeg binary
+*.jpg binary
+*.pdf binary
+*.png binary
+*.tgz binary
+*.ttf binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.xls binary
+*.xlsx binary
+*.zip binary
+
+# Generated docs whose sources are reviewed separately: collapsed in
+# GitHub pull request diffs (display only). CI regenerates them and
+# fails on drift. The accuracy report stays visible on purpose.
+docs/adr/README.md linguist-generated=true
+docs/glossary.md linguist-generated=true
+docs/reference/** linguist-generated=true

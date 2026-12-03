@@ -1,0 +1,126 @@
+# =====================================================================
+# Secrets and credentials: never commit these.
+# .gitignore is a convenience, not a security control. The pre-commit
+# hook (.githooks/pre-commit), CI secret scanning, and GitHub push
+# protection are the enforcement layers.
+# =====================================================================
+*-secret.yaml
+*-secrets.yaml
+*.azureProfile
+*.cer
+*.crt
+*.jks
+*.key
+*.keystore
+*.kubeconfig
+*.local.bicepparam
+*.p12
+*.parameters.local.json
+*.pem
+*.pfx
+*.publishsettings
+*.secret
+*.secrets
+*.snk
+.azure/
+.env
+.env.*
+.kube/
+.netrc
+.npmrc
+.pypirc
+appsettings.*.local.json
+appsettings.Local.json
+credentials*.json
+deploy.env
+deployment-outputs*.json
+id_ecdsa*
+id_ed25519*
+id_rsa*
+kubeconfig*
+secrets/
+service-account*.json
+token*.txt
+!.env.example
+!deploy.env.example
+
+# =====================================================================
+# Licensed and raw CMS content: never commit.
+# Raw CMS downloads can contain CPT content (AMA-licensed). Raw files
+# are downloaded at runtime by the application, never stored in git.
+# =====================================================================
+**/licensed-data/
+*.cpt.*
+cpt/
+data/cms/
+data/licensed/
+data/raw/
+
+# =====================================================================
+# .NET
+# =====================================================================
+*.coverage
+*.suo
+*.trx
+*.user
+*.userprefs
+.vs/
+artifacts/
+bin/
+coverage*.json
+coverage*.xml
+obj/
+TestResults/
+
+# =====================================================================
+# Node / Angular
+# =====================================================================
+*.tsbuildinfo
+.angular/
+coverage/
+dist/
+node_modules/
+
+# =====================================================================
+# Playwright and test output
+# =====================================================================
+.playwright/
+blob-report/
+playwright-report/
+test-results/
+
+# =====================================================================
+# Helm / Kubernetes
+# =====================================================================
+deploy/helm/**/charts/*.tgz
+
+# =====================================================================
+# Local tooling, logs, scratch
+# =====================================================================
+*.log
+*.swp
+.DS_Store
+.tmp/
+Thumbs.db
+tmp/
+
+# =====================================================================
+# Spec run working logs: local only. Durable information lives in ADRs
+# and docs (see specs/README.md).
+# =====================================================================
+specs/**/progress.md
+
+# =====================================================================
+# Claude Code: keep shared project settings, ignore personal ones
+# =====================================================================
+.claude/*.local.*
+.claude/settings.local.json
+
+# =====================================================================
+# VS Code: keep shared config, ignore personal state
+# =====================================================================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/settings.json
+!.vscode/tasks.json

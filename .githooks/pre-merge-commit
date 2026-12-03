@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Breaking B pre-merge-commit guard
+#
+# git merge runs this hook instead of pre-commit for automatic merge
+# commits. Run the same checks (identity and staged content).
+# There is no supported bypass. Do not use --no-verify.
+# =====================================================================
+set -euo pipefail
+exec "$(dirname "$0")/pre-commit" "$@"

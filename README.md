@@ -1,0 +1,177 @@
+# Breaking B
+
+<!-- Badges activate once the repository is pushed and each workflow has run once. -->
+[![Continuous integration](https://github.com/perspectivism/breaking-b/actions/workflows/ci.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/ci.yml)
+[![Accuracy (Level II codes)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml)
+[![License: AGPL-3.0-only](https://img.shields.io/github/license/perspectivism/breaking-b)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/perspectivism/breaking-b)](https://github.com/perspectivism/breaking-b/releases)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/perspectivism/breaking-b/badge)](https://securityscorecards.dev/viewer/?uri=github.com/perspectivism/breaking-b)
+[![CodeQL](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml)
+
+**Open-source Medicare Part B estimates with the math shown.** Search a code or description, enter a date of service and location, and Breaking B finds every Medicare payment system that applies, applies the Centers for Medicare & Medicaid Services (CMS) payment rules, and shows the estimated Medicare payment and patient responsibility, with every step of the calculation and the CMS source of each value.
+
+Price a service, an encounter or a whole claim file uploaded as comma-separated values (CSV) or electronic data interchange (EDI), in the web app or through the Representational State Transfer (REST) application programming interface (API). Artificial intelligence (AI) agents can price services and encounters through the Model Context Protocol (MCP) server. Optional AI improves everyday-language search and answers questions about the estimates you enter, citing the calculation and CMS documents. AI explains; it never calculates.
+
+> **Status:** specification phase. Features below are marked **Available** only when they ship with passing tests; the Quick start commands work from the first release.
+
+Breaking B is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by the Centers for Medicare & Medicaid Services (CMS).
+
+## Contents
+
+- [Why Breaking B](#why-breaking-b)
+- [How it works](#how-it-works)
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Using the MCP server](#using-the-mcp-server)
+- [Scaling](#scaling)
+- [Remove Breaking B](#remove-breaking-b)
+- [Code set licensing](#code-set-licensing)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Why Breaking B
+
+**Free and open source.** No Medicare fee schedule expertise required: search a code or description and Breaking B works out which payment systems apply.
+
+- **One place for Part B pricing.** Physician fee schedule, hospital outpatient (Outpatient Prospective Payment System, OPPS), ambulatory surgical center (ASC), anesthesia, ambulance, durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), clinical lab and Part B drugs, priced side by side instead of across separate files and tools. Results are Original Medicare Part B estimates, not adjudicated payments: Breaking B prices contractor-priced services from Medicare contractor fee schedules where it has them, flags the rest, and says which checks it could not complete. Current Procedural Terminology (CPT) content requires a license: [Code set licensing](#code-set-licensing).
+- **Every number explained.** Each result shows the formula with the real values substituted, every adjustment in the order CMS applies it, the dataset version, the source file and row each value came from, and a link to the CMS source.
+- **Historical pricing.** Prices are calculated against the data in effect on the date of service, so past claims price correctly after CMS publishes new rates.
+- **Built for people and systems.** A web app for billing teams, a REST API and bulk CSV and EDI (837P, 837I outpatient) pricing for systems, and an MCP server for AI agents.
+- **Kept current automatically.** Breaking B checks CMS for new and corrected releases, validates them, and keeps serving the last good version if anything looks wrong. When a publisher moves a source, optional AI can help an Admin find its new location.
+
+**Why not just ask an AI?** Large language models can explain Medicare payment concepts, but they cannot reliably price a claim: they may not have current fee schedule data, they produce confident but invented dollar amounts, they can answer the same question differently twice, and they leave no audit trail. Breaking B is deterministic: the same inputs and data version always produce the same result, with every step shown.
+
+**How Breaking B works with AI.** Through the MCP server, an AI agent gets exact, sourced numbers from Breaking B and handles the explanation. Inside the app, *Ask about this price* answers questions about a specific calculation, citing the calculation steps and CMS documents. Answers are grounded in an index of official CMS documents using retrieval-augmented generation (RAG). When Breaking B has no code, description or rate for a service, it first offers to load the official CMS data that covers it; an optional paid web lookup can then find what is still missing and shows where it came from, and a web rate enters an estimate only if you choose to use it.
+
+## How it works
+
+```mermaid
+flowchart TD
+  U["User or AI agent"] --> S["Search a code, description or term"]
+  S -.-> L["Optional paid web lookup<br/>for missing codes and rates, with sources"]
+  U --> F["Upload CSV or EDI file<br/>(837P, or 837I outpatient)"]
+  F --> X["Extract pricing inputs<br/>raw file never stored"]
+  S --> I["Enter date of service, units,<br/>location when required<br/>(extra fields appear only when needed)"]
+  X --> W["Pricing worksheet<br/>review flagged claims"]
+  I --> W
+  W --> E["Pricing engine<br/>finds every applicable payment system"]
+  E --> R["Applies CMS rules and adjustments"]
+  R --> B["Results: step-by-step math<br/>Estimated Medicare payment · patient responsibility · charge review · sources"]
+  B --> Q["Ask about this price<br/>AI explains, with citations<br/>(uploads: general questions only;<br/>claim details stay in Breaking B)"]
+  B --> O["Download results (bulk jobs)"]
+  B --> C["Optional: compare with an 835 remittance<br/>payment reconciliation report"]
+  D[("Versioned CMS and contractor data<br/>updated automatically")] -.-> E
+```
+
+The diagram shows the pricing path for users and AI agents. Every entry point, including the REST API, administration, ingestion and deployment, is listed in [Spec 2, section 3](specs/02-application/spec.md#3-canonical-entry-points).
+
+Architecture details: [docs/architecture/overview.md](docs/architecture/overview.md) · Data pipeline: [docs/data-pipeline.md](docs/data-pipeline.md)
+
+## Features
+
+| Feature | Status | Details |
+|---|---|---|
+| Unified search: codes, descriptions, everyday terms | Planned | [docs/search.md](docs/search.md) |
+| Pricing across all applicable payment systems, side by side | Planned | [docs/payment-systems/](docs/payment-systems/README.md) |
+| Step-by-step math with CMS sources | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Medicare payment and patient responsibility breakdown | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| CMS coverage and payment status indicators, shown as reference information | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| *Ask about this price*, grounded in the calculation | Planned | [docs/ai-features.md](docs/ai-features.md) |
+| Glossary popovers for every acronym | Planned | [docs/glossary.md](docs/glossary.md) |
+| Historical pricing by date of service | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Worksheet with pasted rows, undo and repricing | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Contractor-priced services from Medicare contractor fee schedules | Planned | [docs/payment-systems/](docs/payment-systems/README.md) |
+| Web lookup for missing codes, descriptions and rates, with sources | Planned | [docs/ai-features.md](docs/ai-features.md) |
+| Bulk CSV pricing | Planned | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| EDI pricing (837P, 837I outpatient) | Planned | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| Charge review: submitted charges compared with fee schedule amounts | Planned | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| Reference amounts and published prices for services Medicare doesn't pay | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Payment reconciliation from 835 remittances | Planned | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| REST API (OpenAPI) and MCP server | Planned | [docs/api.md](docs/api.md) · [docs/mcp.md](docs/mcp.md) |
+| Automatic CMS updates with validation and versioning | Planned | [docs/data-pipeline.md](docs/data-pipeline.md) |
+| Data catalog: load any year CMS lists, then reprice | Planned | [docs/data-pipeline.md](docs/data-pipeline.md) |
+| Entra ID sign-in with Admin and User roles | Planned | [docs/security/access-control.md](docs/security/access-control.md) |
+| Accessibility: built to Web Content Accessibility Guidelines (WCAG) 2.2 AA | Planned | [docs/accessibility.md](docs/accessibility.md) |
+
+<!-- Screenshots are added as features ship. They show Level II codes only. -->
+
+## Quick start
+
+### Deploy to Azure
+
+**Needs:** an Azure subscription where you can create resources and app registrations.
+
+In [Azure Cloud Shell](https://shell.azure.com) (Bash), run:
+
+```bash
+curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.0.0/deploy.sh | bash # x-release-please-version
+```
+
+Accept the defaults, confirm the cost estimate, and the script prints your web addresses. The version is pinned and updated with each release; to read the script before running it, download it from the release first. [Options, costs and details](docs/deployment/azure.md)
+
+### Run locally
+
+**Needs:** Docker and git.
+
+```bash
+git clone https://github.com/perspectivism/breaking-b && cd breaking-b
+docker compose up
+```
+
+The web addresses print on startup. [Details](docs/deployment/docker-compose.md)
+
+### AI features (optional)
+
+`deploy.sh` asks whether to enable them in Azure. Locally, run `scripts/ai-setup.sh`. [Details](docs/ai-features.md#local-setup)
+
+**More:** [Azure Developer CLI (azd)](docs/deployment/azd.md) · [Helm](docs/deployment/helm.md) · [First-run setup](docs/deployment/first-run.md) · [Database access](docs/deployment/database-access.md)
+
+## Using the MCP server
+
+<!-- Filled in when the MCP server ships: available tools and a copy-paste client configuration. -->
+See [docs/mcp.md](docs/mcp.md).
+
+## Scaling
+
+<!-- Filled in with measured load-test results and size presets. No unmeasured numbers. -->
+See [docs/architecture/scaling.md](docs/architecture/scaling.md).
+
+## Remove Breaking B
+
+In Azure Cloud Shell:
+
+```bash
+curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.0.0/teardown.sh | bash # x-release-please-version
+```
+
+The script lists everything it will delete and asks for confirmation. Details: [docs/deployment/teardown.md](docs/deployment/teardown.md)
+
+## Code set licensing
+
+Current Procedural Terminology (CPT) codes are Level I of the Healthcare Common Procedure Coding System (HCPCS).
+
+**CPT® licensing.** Breaking B's source and release images ship without CPT content. CPT is copyrighted by the American Medical Association (AMA). The application can download CMS files containing CPT codes and descriptions, which are subject to AMA license terms. Users are responsible for ensuring they hold the appropriate licenses for their use of CPT content, including with AI features.
+
+Details on CMS public data and CPT handling: [docs/data-licensing.md](docs/data-licensing.md)
+
+## Documentation
+
+- [Architecture overview](docs/architecture/overview.md) · [Database design](docs/architecture/database.md) · [Scaling](docs/architecture/scaling.md)
+- [Architecture decision records](docs/adr/README.md)
+- [Threat model](docs/security/threat-model.md) · [Security policy](SECURITY.md)
+- [Deployment](docs/deployment/README.md) · [Runbooks](docs/runbooks/README.md)
+- [Dataset inventory](docs/reference/dataset-inventory.md) · [Known limitations](docs/known-limitations.md)
+
+## Development
+
+Develop in the dev container on your machine. Setup, tests and conventions: [docs/development.md](docs/development.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Contributors sign a Contributor License Agreement on their first pull request.
+
+## License
+
+Breaking B is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`).

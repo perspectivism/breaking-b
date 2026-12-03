@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Breaking B commit-msg guard
+#
+# A thin wrapper around scripts/guards/check-commit-msg.sh, which CI
+# also runs:
+# 1. In a clone that opted in (breakingb.rejectAiAttribution=true in
+#    .git/config), rejects AI attribution in commit messages from any
+#    tool (Co-Authored-By trailers, "Generated with ..." lines, session
+#    links). Elsewhere attribution is the committer's choice.
+# 2. Enforces Conventional Commits for the subject line, which drives
+#    the changelog and release versioning. This applies to every clone.
+#
+# A missing guard script, or one that differs from its staged version,
+# blocks the commit.
+# There is no supported bypass. Do not use --no-verify.
+# =====================================================================
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+script="$repo_root/scripts/guards/check-commit-msg.sh"
+if [ ! -f "$script" ]; then
+  printf '\033[31m%s\033[0m\n' "BLOCKED: scripts/guards/check-commit-msg.sh is missing." >&2
+  exit 1
+fi
+# The check that runs must be the one the commit records.
+if [ "$(git rev-parse -q --verify :0:scripts/guards/check-commit-msg.sh || true)" != "$(git hash-object --no-filters -- "$script")" ]; then
+  printf '\033[31m%s\033[0m\n' "BLOCKED: scripts/guards/check-commit-msg.sh differs from its staged version; stage the change or discard it." >&2
+  exit 1
+fi
+exec bash "$script" "$1"

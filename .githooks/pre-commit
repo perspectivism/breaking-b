@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Breaking B pre-commit guard (also run for merges by pre-merge-commit)
+#
+# A thin wrapper: the checks live in scripts/guards/, so the hook and CI
+# run identical logic. Blocks a commit when:
+#   0. In a clone that opted in (breakingb.requireNoreplyEmail=true in
+#      .git/config), the effective author or committer email is not a
+#      GitHub no-reply address (checked for every commit, including empty
+#      ones). Other clones get a warning; contributors choose their email.
+#      (scripts/guards/check-personal.sh)
+# or the staged changes contain:
+#   1. Forbidden files (secrets, keys, kubeconfigs, local deploy config)
+#      or raw CMS / licensed data files (scripts/guards/check-files.sh)
+#   2. CPT content in any staged text file; the shapes and where they are
+#      checked are listed once, in scripts/guards/check-cpt.sh
+#   3. Personal information: home-directory paths, personal email
+#      addresses, the local username or hostname, Azure subscription and
+#      tenant IDs, public IPv4 and IPv6 addresses
+#      (scripts/guards/check-personal.sh)
+#   4. Secrets detected by gitleaks (below)
+#
+# Findings report the path, line and category only, never the matched
+# content. Allowlist and scanner configuration files are read from the
+# index (the staged version). Every scan reads the staged content by
+# object ID, so no diff driver, text conversion or attribute in the
+# working tree changes what is scanned.
+# A missing guard script, or a guard script or hook that differs from
+# its staged version, blocks the commit: the checks that run are the
+# ones the commit records.
+#
+# Activated by the maintainer once per clone (see specs/README.md) and by
+# scripts/dev/post-create.sh in the dev container.
+# There is no supported bypass. Do not use --no-verify.
+# Portable: bash 4.4+, git, and any POSIX awk (mawk, gawk, busybox).
+# =====================================================================
+set -uo pipefail
+
+red()  { printf '\033[31m%s\033[0m\n' "$*" >&2; }
+info() { printf '%s\n' "$*" >&2; }
+
+repo_root="$(git rev-parse --show-toplevel)" || exit 1
+cd "$repo_root" || exit 1
+
+failed=0
+
+# indexed <path>: true when the working-tree file is in the index and
+# identical to it, so what enforces this commit is what it records.
+indexed() {
+  local blob work
+  blob="$(git rev-parse -q --verify ":0:$1")" || return 1
+  work="$(git hash-object --no-filters -- "$1")" || return 1
+  [ "$blob" = "$work" ]
+}
+
+guard() {
+  local script="scripts/guards/$1"
+  shift
+  if [ ! -f "$script" ]; then
+    red "BLOCKED: $script is missing."
+    failed=1
+    return
+  fi
+  if ! indexed "$script"; then
+    red "BLOCKED: $script differs from its staged version; stage the change or discard it."
+    failed=1
+    return
+  fi
+  bash "$script" "$@" || failed=1
+}
+
+# The hooks themselves (commit-msg runs after this one). Git silently
+# skips a hook that is missing or not executable, so each required hook
+# must be staged as executable (mode 100755), exist and be executable in
+# the working tree, and match its staged version; so must any other file
+# in .githooks/.
+for hook in pre-commit pre-merge-commit commit-msg; do
+  mode="$(git ls-files -s -- ".githooks/$hook" | cut -d' ' -f1)"
+  if [ "$mode" != 100755 ] || [ ! -f ".githooks/$hook" ] || [ ! -x ".githooks/$hook" ]; then
+    red "BLOCKED: .githooks/$hook must be staged and present as an executable file."
+    failed=1
+  fi
+done
+for hook in .githooks/*; do
+  [ -f "$hook" ] || continue
+  if ! indexed "$hook"; then
+    red "BLOCKED: $hook differs from its staged version; stage the change or discard it."
+    failed=1
+  fi
+done
+
+# Identity runs for every commit, including empty ones.
+guard check-personal.sh --staged
+
+tmp="$(mktemp -d)" || { red "BLOCKED: no temporary directory."; exit 1; }
+trap 'rm -rf -- "${tmp:?}"' EXIT
+base="$(git rev-parse -q --verify 'HEAD^{tree}' || git hash-object -t tree /dev/null)"
+if ! git diff-index --cached -z --raw --no-abbrev --no-renames --diff-filter=ACMRT "$base" >"$tmp/list"; then
+  red "BLOCKED: the staged files could not be listed."
+  exit 1
+fi
+if [ ! -s "$tmp/list" ]; then
+  [ "$failed" -ne 0 ] && { red "Commit blocked by .githooks/pre-commit."; exit 1; }
+  exit 0
+fi
+
+guard check-files.sh --staged
+guard check-cpt.sh --staged
+
+# ---------------------------------------------------------------------
+# Secret scanning (gitleaks). Missing scanner = blocked commit.
+#    A native gitleaks must be the pinned version; install it with
+#    scripts/dev/install-gitleaks.sh (same pin). The Docker fallback is
+#    pinned by digest, mounts only the export (read-only), runs no git
+#    and has no network access; it cannot run inside the Claude Code Bash
+#    sandbox. The image is fixed here and never read from the
+#    environment, so the reported scanner is always the pinned one; tests
+#    substitute scanners only through PATH. One version is shared by this hook,
+#    scripts/dev/install-gitleaks.sh, the dev container, and the guard
+#    CI workflow; scripts/guards/test-guards.sh fails if they disagree.
+#    The scanner used is reported so tests can check the commit path.
+#    It scans an export of the staged files (their blobs, read by object
+#    ID; a symlink as its target text), so attributes, diff drivers and
+#    an index other than .git/index (git commit -a, git commit <paths>)
+#    cannot change what is scanned. The rules come from the staged
+#    .gitleaks.toml (the default rules if there is none), passed with
+#    --config; the environment variables that would replace it are
+#    cleared, no .gitleaksignore is read (check-files.sh blocks one) and
+#    inline gitleaks:allow comments are ignored (ADR 0001).
+# ---------------------------------------------------------------------
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+mkdir -p "$tmp/scan" "$tmp/cfg"
+export_ok=1
+while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+  read -r _ mode _ blob _ <<<"${meta#:}"
+  [ "$mode" = 160000 ] && continue
+  case "/$path" in */.gitleaksignore) continue ;; esac
+  if ! mkdir -p -- "$tmp/scan/$(dirname -- "$path")" || ! git cat-file blob "$blob" >"$tmp/scan/$path"; then
+    export_ok=0
+    break
+  fi
+done <"$tmp/list"
+if git cat-file -e :0:.gitleaks.toml 2>/dev/null; then
+  git cat-file blob :0:.gitleaks.toml >"$tmp/cfg/gitleaks.toml" || export_ok=0
+else
+  printf '[extend]\nuseDefault = true\n' >"$tmp/cfg/gitleaks.toml" || export_ok=0
+fi
+GITLEAKS_VERSION="8.30.1"
+GITLEAKS_IMAGE="ghcr.io/gitleaks/gitleaks:v${GITLEAKS_VERSION}@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  native_version="$(gitleaks version 2>/dev/null | head -n 1 || true)"
+  native_version="${native_version#v}"
+  if [ "$export_ok" -ne 1 ]; then
+    red "BLOCKED: the staged files could not be exported for the secret scan."
+    failed=1
+  elif [ "$native_version" != "$GITLEAKS_VERSION" ]; then
+    red "BLOCKED: the installed gitleaks is not the pinned version ${GITLEAKS_VERSION}."
+    info "Install the pinned version:  scripts/dev/install-gitleaks.sh"
+    failed=1
+  elif ! gitleaks dir "$tmp/scan" --config "$tmp/cfg/gitleaks.toml" --gitleaks-ignore-path "$tmp/cfg" \
+      --ignore-gitleaks-allow --redact --no-banner; then
+    red "BLOCKED (gitleaks found a possible secret)."
+    failed=1
+  else
+    info "Secret scan: gitleaks ${GITLEAKS_VERSION} (native)"
+  fi
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  if [ "$export_ok" -ne 1 ]; then
+    red "BLOCKED: the staged files could not be exported for the secret scan."
+    failed=1
+  elif ! docker run --rm --network none \
+      -v "$tmp/scan:/scan:ro" -v "$tmp/cfg:/cfg:ro" \
+      --user "$(id -u):$(id -g)" \
+      "$GITLEAKS_IMAGE" dir /scan --config /cfg/gitleaks.toml --gitleaks-ignore-path /cfg \
+      --ignore-gitleaks-allow --redact --no-banner; then
+    red "BLOCKED (gitleaks found a possible secret)."
+    failed=1
+  else
+    info "Secret scan: gitleaks ${GITLEAKS_VERSION} (pinned container image)"
+  fi
+else
+  red "BLOCKED: gitleaks is not installed and Docker is not available."
+  info "Install the pinned version:  scripts/dev/install-gitleaks.sh"
+  failed=1
+fi
+
+if [ "$failed" -ne 0 ]; then
+  red "Commit blocked by .githooks/pre-commit."
+  exit 1
+fi
+exit 0
