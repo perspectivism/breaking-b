@@ -12,7 +12,7 @@ How to set up, build and test Breaking B.
 - [Commits and pushes](#commits-and-pushes)
 - [Azure and Model Context Protocol servers](#azure-and-model-context-protocol-servers)
 - [Bash sandbox](#bash-sandbox)
-- [Sandbox fallback](#sandbox-fallback)
+- [No Bash sandbox in the container](#no-bash-sandbox-in-the-container)
 - [Claude Code in the extension or the terminal](#claude-code-in-the-extension-or-the-terminal)
 - [Working outside the container](#working-outside-the-container)
 - [Host-run files](#host-run-files)
@@ -23,7 +23,7 @@ How to set up, build and test Breaking B.
 
 The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Git in the container reads only the repository's own configuration, so host Git settings and credential helpers never apply there; you push from the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology.
 
-Open the repository in Visual Studio Code (VS Code) and run **Dev Containers: Reopen in Container**. The first start runs `scripts/dev/post-create.sh`: it activates the git hooks, checks that no credentials are present, prints every tool version and runs the guard tests (10 minutes in the Spec 1 D5 run on 2026-12-03). Claude Code's configuration lives in a named volume, so a container rebuild keeps your sign-in.
+Open the repository in Visual Studio Code (VS Code) and run **Dev Containers: Reopen in Container**. The first start runs `scripts/dev/post-create.sh`: it activates the git hooks, checks that no credentials are present and prints every tool version. The Claude Code and Codex configurations live in named volumes, so a container rebuild keeps your sign-ins; any command run in the container can read them.
 
 ### Host requirements
 
@@ -57,9 +57,9 @@ Feature versions are also locked by digest in `.devcontainer/devcontainer-lock.j
 
 | Set | Where it is listed | Extensions |
 | --- | --- | --- |
-| Core: installed in the container on every start | `customizations.vscode.extensions` in `.devcontainer/devcontainer.json` | Angular, ESLint, EditorConfig, Prettier, GitHub Actions, Bicep, C#, Playwright, YAML Ain't Markup Language (YAML) |
+| Core: installed in the container on every start | `customizations.vscode.extensions` in `.devcontainer/devcontainer.json` | Angular, ESLint, EditorConfig, Prettier, GitHub Actions, Bicep, C#, Playwright, Codex, YAML Ain't Markup Language (YAML) |
 | Host only: never in the container | `.vscode/extensions.json` | Container Tools, PostgreSQL, Dev Containers, WSL |
-| Optional: install by choice | `.vscode/extensions.json` | Claude Code, Azure Developer CLI, Azure Resources, C# Dev Kit, Azure Kubernetes Service (AKS), Kubernetes, Foundry Toolkit, Codex |
+| Optional: install by choice | `.vscode/extensions.json` | Claude Code, Azure Developer CLI, Azure Resources, C# Dev Kit, Azure Kubernetes Service (AKS), Kubernetes, Foundry Toolkit |
 
 Each extension has one home. Host-only extensions stay on the host because Docker and the Compose database live there. The dev container features would also add Azure CLI Tools and the Azure Tools pack; `devcontainer.json` opts out of both with a leading `-`. The `claude-code` feature adds the Claude Code extension in the container.
 
@@ -105,13 +105,13 @@ The Spec 2 host test follows the same rules and also leaves your Compose stack a
 
 The git hooks in `.githooks/` are thin wrappers around the checks in `scripts/guards/`, which CI runs too ([ADR 0001](adr/0001-shared-guard-scripts.md)): forbidden files and raw Centers for Medicare & Medicaid Services (CMS) data files (`check-files.sh`), Current Procedural Terminology (CPT) content (`check-cpt.sh`; the shapes it checks are listed once, in the header of [`check-cpt.sh`](../scripts/guards/check-cpt.sh)), personal information and commit identity (`check-personal.sh`), commit messages (`check-commit-msg.sh`), host-run configuration (`check-host-config.sh`) and secrets (gitleaks, in the pre-commit hook). Each script's header describes what it blocks.
 
-Run the guard tests from the repository root:
+The guard tests check the guards themselves. Run them only after changing the hooks, the guard or CI scripts, `guard-bash.js` or the tools they use (such as gitleaks, `yq` or Helm); ordinary commits don't need them, because the hooks run on every commit. From the repository root:
 
 ```bash
 scripts/guards/test-guards.sh
 ```
 
-They build temporary repositories, run once per available awk (mawk, gawk and BusyBox in the container) and need git, Node.js, `jq`, `yq`, `helm` and the pinned gitleaks, all present in the dev container. A full run took 10 minutes in the dev container in the Spec 1 D5 run (2026-12-03).
+They build temporary repositories, run one suite per available awk (mawk, gawk and BusyBox in the container) at the same time, and need git, Node.js, `jq`, `yq`, `helm` and the pinned gitleaks, all present in the dev container. A full run took 2 minutes 37 seconds in the dev container (2026-12-07).
 
 `.claude/settings.json` and `.claude/hooks/guard-bash.js` were verified against the Claude Code 2.1.334 documentation (settings, permissions, hooks and sandboxing) on 2026-12-02. `guard-bash.js` matches command text, so a command that merely mentions a hook bypass or a write to `.githooks/` is blocked; put such text in a file.
 
@@ -121,7 +121,7 @@ The workflows in `.github/workflows/` run the same scripts as the hooks. They ru
 
 | Workflow | Runs on | Checks |
 | --- | --- | --- |
-| `guards.yml` | push, pull request | Every commit the push or pull request introduces: forbidden files, CPT content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh` |
+| `guards.yml` | push, pull request; weekly and manual for the checks that don't need new commits | Every commit the push or pull request introduces: forbidden files, CPT content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh`, on a push or pull request only when something they test or use changed |
 | `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli, and rejects a Mermaid fence written other than ` ```mermaid `, which mermaid-cli would skip unchecked |
 | `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
 
@@ -166,7 +166,7 @@ Pin a stable release from the `@azure/mcp` npm release list in place of `<versio
 
 ## Bash sandbox
 
-`.claude/settings.json` turns on Claude Code's Bash sandbox (bubblewrap and `socat` on Linux and WSL). Each Bash command, and every process it starts, runs with:
+`.claude/settings.json` turns on Claude Code's Bash sandbox (bubblewrap and `socat` on Linux and WSL) on the host; it is [off in the dev container](#no-bash-sandbox-in-the-container). With it on, each Bash command, and every process it starts, runs with:
 
 - writes limited to the project and temporary directories; Claude Code's own settings, `.claude/hooks/`, `.git/config` and `.git/hooks` stay read-only
 - no reads of secret paths (keys, kubeconfigs, `.env` files, cloud credentials; the deny rules in `.claude/settings.json`)
@@ -186,15 +186,20 @@ Probed on the host on 2026-12-03, with the sandbox active:
 - Other new files in `.claude/` are writable. In that session `.claude/skills`, `.claude/agents` and `.claude/commands` were character devices (`/dev/null`) that the sandbox mounted over them, not folders, so they were not write-probed.
 - A sandboxed commit in a temporary worktree succeeded, and the hook reported `gitleaks 8.30.1 (native)`. The worktree was a Claude Code session worktree under `.claude/worktrees/`, not one under the sandbox's temporary directory as Spec 1 D6 describes: sandboxed git cannot write `.git/worktrees` except for the session's own worktrees, so `git worktree add` fails there. It shared the repository's hooks setting and was removed afterwards.
 
-The lock binds only sandboxed commands. Commands that ran outside the sandbox during Spec 1, each approved when asked: `docker info`, `docker run` of a probe script against the built dev container image, `scripts/dev/run-tool.sh` (`shellcheck`, `lychee`, `mmdc`), and the pinned Dev Containers CLI (`build`, `up`, `exec`). An approved Docker run is outside the lock: it can write anything the host user can, so approving one is a separate trust decision.
+The lock binds only sandboxed commands, so it does not cover Bash in the [dev container](#no-bash-sandbox-in-the-container). Commands that ran outside the sandbox during Spec 1, each approved when asked: `docker info`, `docker run` of a probe script against the built dev container image, `scripts/dev/run-tool.sh` (`shellcheck`, `lychee`, `mmdc`), and the pinned Dev Containers CLI (`build`, `up`, `exec`). An approved Docker run is outside the lock: it can write anything the host user can, so approving one is a separate trust decision.
 
 To change a protected file later, approve Claude Code's edit prompt or edit the file yourself. Run checkouts, merges, rebases and stash pops that touch protected files in your own terminal; inside the sandbox they fail partway.
 
-## Sandbox fallback
+## No Bash sandbox in the container
 
-The sandbox needs bubblewrap to create a namespace. On the host it works. Inside the dev container, the Spec 1 D5 probe (`bwrap --ro-bind / / --dev /dev --proc /proc true`, run in a regular container shell on 2026-12-03) failed with "No permissions to create new namespace": the container runs under Docker's default seccomp filter with no added capabilities, which likely blocks it. The container's security settings were not changed to make it run.
+The sandbox works on the host but not in the dev container: bubblewrap fails there with "No permissions to create new namespace", likely because of Docker's default seccomp filter, and Bash commands fail with it. The image therefore turns the sandbox off through Claude Code managed settings, in the container only ([ADR 0003](adr/0003-container-without-bash-sandbox.md)). Setting `failIfUnavailable: true` would not fix the cause.
 
-Spec 2 milestone A0 repeats the check in a signed-in Claude Code session in the container. If the sandbox is unavailable there, Claude Code runs commands without it (`failIfUnavailable` is false): the guard-file write locks, the secret-path read blocks for commands and the per-command network isolation do not exist in the container, and only the commit hooks in the writable checkout and CI after a push remain. Setting `failIfUnavailable: true` makes Claude Code stop at startup instead; it does not fix the cause. A0 stops for your decision before any further work.
+In the container, Bash commands have no guard-file write locks, secret-path read blocks or network filter. The permission rules, `guard-bash.js`, the commit hooks and CI after a push remain, and the container has no passwordless `sudo`.
+
+The repository is shared with the host, so a command in the container can change files that later run on your machine:
+
+- **Before using git on the host,** check `.git/config` in an editor (`git diff` does not show it) and review changes to `.githooks/`, `.devcontainer/` and `scripts/`.
+- **Start in Manual permission mode.** Before an unattended run, complete Spec 2 A0, including its Git credential checks.
 
 ## Claude Code in the extension or the terminal
 
@@ -231,5 +236,6 @@ The dev container configuration, `compose.yaml`, Dockerfiles, host scripts and t
 - [AGENTS.md](../AGENTS.md)
 - [ADR 0001: shared guard scripts](adr/0001-shared-guard-scripts.md)
 - [ADR 0002: dev container topology](adr/0002-dev-container-topology.md)
+- [ADR 0003: no Bash sandbox inside the dev container](adr/0003-container-without-bash-sandbox.md)
 - [Open items](open-items.md)
 - [Spec 1: dev environment](../specs/01-dev-environment/spec.md)

@@ -147,8 +147,15 @@ RUN printf '%s\n' '#!/bin/sh' \
       >/usr/local/bin/mmdc \
  && chmod 0755 /usr/local/bin/mmdc
 
-# Mount point for the Claude Code configuration volume (devcontainer.json).
-# Docker gives a new named volume the owner of its mount point in the
-# image, so it must exist and belong to the remote user; otherwise the
-# volume is root-owned and Claude Code cannot save its sign-in.
-RUN install -d -o vscode -g vscode /home/vscode/.claude
+# Bash sandbox off and no passwordless sudo, in this container only (ADR 0003).
+# The directory is created first: COPY --chmod would also apply 0644 to a
+# parent directory it creates, making the file unreadable.
+RUN install -d -m 0755 /etc/claude-code
+COPY --chown=root:root --chmod=0644 .devcontainer/claude-managed-settings.json /etc/claude-code/managed-settings.json
+RUN rm -f /etc/sudoers.d/vscode
+
+# Mount points for the Claude Code and Codex configuration volumes
+# (devcontainer.json). Docker gives a new named volume the owner of its
+# mount point in the image, so each must exist and belong to the remote
+# user; otherwise the volume is root-owned and the sign-in cannot be saved.
+RUN install -d -o vscode -g vscode /home/vscode/.claude /home/vscode/.codex

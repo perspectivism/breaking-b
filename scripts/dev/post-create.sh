@@ -9,7 +9,8 @@
 #    value).
 # 4. Verifies each tool and prints its version, and renders a test
 #    Mermaid diagram.
-# 5. Runs the guard tests.
+# The guard tests are not run here: they are slow and needed only when the
+# guards or their tools change (docs/development.md).
 # Any failure stops here with a message; the container still opens.
 # =====================================================================
 set -euo pipefail
@@ -36,7 +37,29 @@ echo "hooks and scripts marked executable"
 # ---------------------------------------------------------------------
 step "No host or database credentials"
 problems=0
-for path in "$HOME/.azure" "$HOME/.ssh" "$HOME/.kube" "$HOME/.docker/config.json" \
+# VS Code can copy the host's known_hosts (server public keys, not a
+# credential) into ~/.ssh. Succeeds only if ~/.ssh is a real directory
+# that is empty or holds just a regular known_hosts file, and neither is
+# a mount: a mounted host directory could gain a private key later. A
+# check that cannot run counts as a failure.
+ssh_dir_allowed() {
+  local dir extra
+  dir="$(cd -- "$HOME" && pwd -P)/.ssh" || return 1
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
+  # Field 5 of mountinfo is the mount point.
+  awk -v d="$dir" '$5 == d || $5 == d "/known_hosts" { found = 1 } END { exit (found || NR == 0) ? 1 : 0 }' \
+    /proc/self/mountinfo || return 1
+  # find does not follow symlinks, so a symlinked known_hosts is extra.
+  extra="$(find "$dir" -mindepth 1 -maxdepth 1 ! \( -name known_hosts -type f \) -print -quit)" || return 1
+  [ -z "$extra" ]
+}
+if [ -e "$HOME/.ssh" ] || [ -L "$HOME/.ssh" ]; then
+  if ! ssh_dir_allowed; then
+    echo "present: $HOME/.ssh (allowed only if empty or holding just a regular known_hosts file, with no symlink or mount)"
+    problems=1
+  fi
+fi
+for path in "$HOME/.azure" "$HOME/.kube" "$HOME/.docker/config.json" \
             "$HOME/.config/gh" "$HOME/.git-credentials" "$HOME/.netrc" "$HOME/.pgpass" \
             /var/run/docker.sock /run/docker.sock /run/secrets; do
   if [ -e "$path" ]; then
@@ -64,6 +87,12 @@ if [ -n "$(git config --show-origin --get-regexp '^credential\.' 2>/dev/null)" ]
   fail "a git credential helper is configured; the container must have none."
 fi
 echo "git: repository configuration only, no credential helper"
+# The container is the only wall around Bash commands (ADR 0003). Listing
+# works without a password if any sudo rule does.
+if command -v sudo >/dev/null 2>&1 && sudo -n -l >/dev/null 2>&1; then
+  fail "passwordless sudo works; the container must have none. Rebuild the container; see ADR 0003."
+fi
+echo "sudo: not available without a password"
 
 # ---------------------------------------------------------------------
 step "Tools"
@@ -122,9 +151,5 @@ if ! mmdc -q -i "$mermaid_check/check.mmd" -o "$mermaid_check/check.svg" || [ ! 
 fi
 rm -rf -- "${mermaid_check:?}"
 echo "mmdc rendered a test diagram"
-
-# ---------------------------------------------------------------------
-step "Guard tests"
-scripts/guards/test-guards.sh
 
 printf '\npost-create: done.\n'

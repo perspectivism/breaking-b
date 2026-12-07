@@ -1011,7 +1011,8 @@ pins() {
 }
 
 # ---------------------------------------------------------------------
-# Run once per awk implementation
+# Run once per awk implementation, all at the same time: each suite
+# writes only under its own directory.
 # ---------------------------------------------------------------------
 awks=()
 for a in mawk gawk; do command -v "$a" >/dev/null 2>&1 && awks+=("$a"); done
@@ -1023,7 +1024,9 @@ pins > "$TOP/pins.out"
 cat "$TOP/pins.out"
 grep -q '^FAIL' "$TOP/pins.out" && status=1
 
-first=""
+pids=()
+# Background suites ignore Ctrl+C, so stop them here.
+trap 'kill "${pids[@]}" 2>/dev/null; wait; exit 130' INT TERM
 for a in "${awks[@]}"; do
   shim="$TOP/awk-$a"
   mkdir -p "$shim"
@@ -1033,8 +1036,21 @@ for a in "${awks[@]}"; do
   else
     ln -s "$(command -v "$a")" "$shim/awk"
   fi
+  PATH="$shim:$BASE_PATH" suite "$TOP/run-$a" > "$TOP/result-$a.txt" &
+  pids+=("$!")
+done
+echo "running ${#awks[@]} suites at the same time (${awks[*]}); results print as they finish"
+
+first=""
+for i in "${!awks[@]}"; do
+  a="${awks[$i]}"
+  suite_rc=0
+  wait "${pids[$i]}" || suite_rc=$?
   echo "== suite with awk = $a"
-  PATH="$shim:$BASE_PATH" suite "$TOP/run-$a" > "$TOP/result-$a.txt"
+  if [ "$suite_rc" -ne 0 ]; then
+    echo "FAIL the suite under $a stopped before its end (exit $suite_rc)"
+    status=1
+  fi
   grep -v '^      ' "$TOP/result-$a.txt" > "$TOP/summary-$a.txt"
   passed="$(grep -c '^PASS' "$TOP/summary-$a.txt")"
   failed="$(grep -c '^FAIL' "$TOP/summary-$a.txt")"

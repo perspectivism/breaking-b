@@ -1,10 +1,15 @@
 # Guard checks for every commit a push or pull request introduces: the
-# same scripts the git hooks run (ADR 0001). Spec 1 D4.
+# same scripts the git hooks run (ADR 0001). Spec 1 D4. The slow tests of
+# the guards themselves run when the guards change, weekly (the runner
+# image's tools change without a commit) and on demand.
 name: Guards
 
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 permissions: {}
 
@@ -21,6 +26,7 @@ env:
 jobs:
   commits:
     name: Per-commit checks
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -107,21 +113,57 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
+      # The job always runs, so it can be a required check; its slow steps
+      # are skipped only when a diff against a known base shows that nothing
+      # the tests depend on changed.
+      - name: Check whether the guards changed
+        id: guards
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          run=true
+          if [ "$EVENT" = push ] || [ "$EVENT" = pull_request ]; then
+            if [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              if git diff --quiet "$BASE" HEAD -- \
+                .claude/hooks \
+                .devcontainer/Dockerfile \
+                .githooks \
+                .github/workflows/guards.yml \
+                .gitignore \
+                .gitleaks.toml \
+                .personal-info-allow \
+                scripts/ci \
+                scripts/dev/install-gitleaks.sh \
+                scripts/dev/install-host-tools.sh \
+                scripts/guards; then
+                run=false
+              fi
+            fi
+          fi
+          echo "run=$run" >>"$GITHUB_OUTPUT"
+          echo "run the guard tests: $run"
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.guards.outputs.run == 'true'
         with:
           node-version: "26.14.0"
           package-manager-cache: false
 
       - name: Install gitleaks, yq and helm (shared pins)
+        if: steps.guards.outputs.run == 'true'
         run: |
           GITLEAKS_INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-gitleaks.sh
           INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-host-tools.sh yq helm
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
 
       - name: Guard tests
+        if: steps.guards.outputs.run == 'true'
         run: scripts/guards/test-guards.sh
 
       - name: Commit-selection tests
+        if: steps.guards.outputs.run == 'true'
         run: scripts/ci/test-select-commits.sh

@@ -38,7 +38,8 @@
     "SSH_AUTH_SOCK": ""
   },
   "mounts": [
-    "source=breaking-b-claude-config-${devcontainerId},target=/home/vscode/.claude,type=volume"
+    "source=breaking-b-claude-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
+    "source=breaking-b-codex-config-${devcontainerId},target=/home/vscode/.codex,type=volume"
   ],
   "postCreateCommand": "bash scripts/dev/post-create.sh",
   "postStartCommand": "bash scripts/dev/post-start.sh",
@@ -55,8 +56,13 @@
         "ms-azuretools.vscode-bicep",
         "ms-dotnettools.csharp",
         "ms-playwright.playwright",
+        "openai.chatgpt",
         "redhat.vscode-yaml"
-      ]
+      ],
+      "settings": {
+        "redhat.telemetry.enabled": false,
+        "workbench.welcomePage.walkthroughs.openOnInstall": false
+      }
     }
   }
 }
