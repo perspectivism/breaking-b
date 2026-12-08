@@ -206,6 +206,20 @@ public sealed class DrugAndZipTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ING-22")]
+    public async Task Correction_to_the_later_release_replaces_it()
+    {
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,10.5,20\n");
+        Drugs("/files/zip/november.zip", "J0001,d,1 MG,11.5,20\n", "Effective November 15, 2026 through December 31, 2026");
+        Cms.Links(FakeCms.DrugPage, (Revised, "/files/zip/november.zip"), (October, "/files/zip/october.zip"));
+        await _bench.CheckAsync();
+        Drugs("/files/zip/november.zip", "J0001,d,1 MG,11.6,20\n", "Effective November 15, 2026 through December 31, 2026");
+        await _bench.CheckAsync();
+        Assert.Equal([10.5m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-14"));
+        Assert.Equal([11.6m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-15"));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-22")]
     public async Task Release_loaded_late_takes_only_the_dates_left()
     {
         Cms.Fail("https://www.cms.gov/files/zip/october.zip", System.Net.HttpStatusCode.Forbidden);

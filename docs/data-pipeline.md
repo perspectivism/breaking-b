@@ -229,6 +229,7 @@ A request becomes a job that `ingest commands` carries out; later requests for t
 | --- | --- |
 | Wrong prices published | Roll the release back. The release before it serves again at once; the rows stay for audit |
 | Run stopped midway | Nothing: the lock ends with the connection, and the next check resumes. An approval it was carrying out must be given again |
+| Database connection lost | Nothing: requests not done stay queued, and the next check resumes |
 | Publication failed | Nothing. It is one transaction, so either all of a release is in use or none of it |
 | Landing page down or moved | Wait, or edit the definition's landing page |
 | Release held | See [its reason](#release-lifecycle) |

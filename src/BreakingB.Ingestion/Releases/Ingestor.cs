@@ -42,16 +42,23 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
     /// <summary>Checks every dataset that is due. A failure in one does not stop the others.</summary>
     public async Task CheckAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
+        IngestionSettings settings;
+        IReadOnlyList<ActiveDefinition> definitions;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
+            definitions = await DefinitionStore.ActiveAsync(connection);
+        }
+
         var failures = new List<Exception>();
-        var definitions = await DefinitionStore.ActiveAsync(connection);
 
         // What other datasets are checked against comes first.
         foreach (var active in definitions.OrderByDescending(a => definitions.Any(d => d.Definition.DependsOn.Contains(a.Definition.Dataset))))
         {
             try
             {
+                // One each: what happens to a connection ends with its dataset.
+                await using var connection = await database.OpenConnectionAsync(cancellationToken);
                 await CheckAsync(new ReleaseStore(connection), active, settings, cancellationToken);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -63,7 +70,10 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         Report(failures);
     }
 
-    /// <summary>Carries out what people asked for, oldest first. Requests for the same thing are done once.</summary>
+    /// <summary>
+    /// Carries out what people asked for, oldest first. Requests for the same thing are done once.
+    /// Those not done when the connection is lost stay in the queue.
+    /// </summary>
     public async Task RunCommandsAsync(CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
@@ -92,7 +102,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             {
                 problem = await RunAsync(store, definitions.SingleOrDefault(d => d.Definition.Dataset == command.DatasetId), settings, command, cancellationToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            catch (Exception e) when (DatasetLock.IsPossibleOn(connection) && (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
             {
                 problem = "It failed unexpectedly.";
                 _pipeline.Unexpected.Add(e);

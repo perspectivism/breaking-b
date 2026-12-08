@@ -16,9 +16,17 @@ internal sealed class DatasetLock : IAsyncDisposable
         _name = name;
     }
 
+    /// <summary>Whether a connection, and with it any lock, is still there. Dapper would quietly open a lost one again for each statement.</summary>
+    public static bool IsPossibleOn(NpgsqlConnection connection) => connection.State == ConnectionState.Open;
+
     /// <summary>The lock, or null when another process keeps it for longer than <paramref name="patience"/>.</summary>
     public static async Task<DatasetLock?> TakeAsync(NpgsqlConnection connection, string dataset, TimeSpan patience, CancellationToken cancellationToken)
     {
+        if (!IsPossibleOn(connection))
+        {
+            throw new InvalidOperationException("The connection to the database was lost.");
+        }
+
         var name = $"ingest:{dataset}";
         var deadline = DateTime.UtcNow + patience;
         while (!await connection.ExecuteScalarAsync<bool>("SELECT pg_try_advisory_lock(hashtextextended(@name, 0))", new { name }))
@@ -37,7 +45,7 @@ internal sealed class DatasetLock : IAsyncDisposable
     // A pooled connection keeps its session, so closing it is not enough.
     public async ValueTask DisposeAsync()
     {
-        if (_connection.State == ConnectionState.Open)
+        if (IsPossibleOn(_connection))
         {
             await _connection.ExecuteAsync("SELECT pg_advisory_unlock(hashtextextended(@_name, 0))", new { _name });
         }

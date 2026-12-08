@@ -16,7 +16,8 @@ internal sealed record Fetched(DownloadedFile File, Stream Content) : IAsyncDisp
 
 /// <summary>
 /// Takes one release through its lifecycle (ING-06). Whatever goes wrong with the release holds it,
-/// and the releases in use keep serving. The caller has the dataset's lock.
+/// and the releases in use keep serving. The caller has the dataset's lock; without the connection
+/// that keeps it, the release stays where it is and the next check resumes it.
 /// </summary>
 internal sealed class Pipeline(Downloader downloader, FileArchive archive)
 {
@@ -58,7 +59,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             await store.RecordLayoutDiffAsync(release.Id, e.Diff);
             await store.HoldAsync(run.Release, run.Stage, HeldReason.Layout, e.Message, actor);
         }
-        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception e) when (DatasetLock.IsPossibleOn(store.Connection) && (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
         {
             // Whatever it is, it must not stop the other releases. Its message may quote licensed content.
             await store.HoldAsync(run.Release, run.Stage, HeldReason.Error, $"It could not be loaded ({e.GetType().Name}).", actor);

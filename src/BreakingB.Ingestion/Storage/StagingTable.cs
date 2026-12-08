@@ -104,5 +104,7 @@ internal sealed class StagingTable
         _connection.ExecuteAsync(
             $"INSERT INTO ref.{Target.Table} ({Columns}) SELECT {Columns} FROM {Name}; DROP TABLE {Name}", transaction: transaction, commandTimeout: 0);
 
-    public Task DropAsync() => _connection.ExecuteAsync($"DROP TABLE IF EXISTS {Name}");
+    /// <summary>Without the dataset's lock the table stays: another process may be filling it by now.</summary>
+    public Task DropAsync() =>
+        DatasetLock.IsPossibleOn(_connection) ? _connection.ExecuteAsync($"DROP TABLE IF EXISTS {Name}") : Task.CompletedTask;
 }

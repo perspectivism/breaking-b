@@ -166,6 +166,18 @@ internal sealed class Bench : IAsyncDisposable
         await Storage.DefinitionStore.ApproveAsync(connection, edit, "admin");
     }
 
+    /// <summary>Makes the next publication or rollback lose its connection to the database.</summary>
+    public Task LoseConnectionAsync() =>
+        ExecuteAsync(
+            """
+            CREATE SEQUENCE public.bundles;
+            CREATE FUNCTION public.lose_connection() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+              IF nextval('public.bundles') = 1 THEN PERFORM pg_terminate_backend(pg_backend_pid()); END IF;
+              RETURN NEW;
+            END $$;
+            CREATE TRIGGER lose_connection BEFORE INSERT ON release.bundle FOR EACH ROW EXECUTE FUNCTION public.lose_connection();
+            """);
+
     /// <summary>The amounts the current bundle has for a code and date of service.</summary>
     public Task<IReadOnlyList<decimal>> PricesAsync(string table, string amount, string code, string date) =>
         ListAsync<decimal>(

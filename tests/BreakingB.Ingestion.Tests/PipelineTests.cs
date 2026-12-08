@@ -618,6 +618,74 @@ public sealed class PipelineTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ING-10")]
+    public async Task Request_that_fails_does_not_stop_the_next()
+    {
+        await _bench.CheckAsync();
+        await _bench.ExecuteAsync("ALTER TABLE release.bundle ADD CONSTRAINT broken CHECK (cause NOT LIKE '%2026%') NOT VALID");
+        await QueueAsync("roll_back", Cy2026, Cy2027);
+        await Assert.ThrowsAsync<AggregateException>(() => _bench.Ingestor.RunCommandsAsync(Cancel));
+        Assert.Equal(["It failed unexpectedly.", "Done."], await _bench.ListAsync<string>("SELECT detail FROM release.command_outcome ORDER BY command_id"));
+        Assert.Equal([Cy2026], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-10")]
+    public async Task Requests_wait_for_the_database_to_return()
+    {
+        await _bench.CheckAsync();
+        await _bench.LoseConnectionAsync();
+        await QueueAsync("roll_back", Cy2026, Cy2027);
+        await Assert.ThrowsAnyAsync<Npgsql.NpgsqlException>(() => _bench.Ingestor.RunCommandsAsync(Cancel));
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.command_outcome"));
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+
+        await _bench.Ingestor.RunCommandsAsync(Cancel);
+        Assert.Equal(["Done.", "Done."], await _bench.ListAsync<string>("SELECT detail FROM release.command_outcome"));
+        Assert.Empty(await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-10")]
+    public async Task Approval_waits_for_the_database_to_return()
+    {
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        await _bench.CheckAsync();
+        await _bench.LoseConnectionAsync();
+        await Assert.ThrowsAnyAsync<Npgsql.NpgsqlException>(() => _bench.ApproveAsync(Cy2026));
+        Assert.Equal("staged", await _bench.StatusAsync(Cy2026));
+
+        // Another process could have the lock by now, and be filling the same table.
+        Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM pg_tables WHERE schemaname = 'staging'"));
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.command_outcome"));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-10")]
+    public async Task Lost_connection_stops_one_dataset_until_the_next_check()
+    {
+        await using var bench = await Bench.CreateAsync("ambulance", "part-b-drugs");
+        bench.Cms.Links(FakeCms.AmbulancePage, (Cy2026, "/files/zip/cy-2026-file.zip"));
+        bench.Cms.File("/files/zip/cy-2026-file.zip", Ambulance());
+        bench.Cms.Links(FakeCms.DrugPage, ("October 2026 Medicare Part B Payment Limit Files", "/files/zip/october.zip"));
+        bench.Cms.File("/files/zip/october.zip", Files.Release(Files.DrugMember, Files.Drugs("J0001,d,1 MG,10.5,20\n")));
+        await bench.LoseConnectionAsync();
+        await Assert.ThrowsAsync<AggregateException>(bench.CheckAsync);
+        Assert.Equal(["published", "staged"], await bench.ListAsync<string>("SELECT status FROM release.release ORDER BY status"));
+
+        await bench.CheckAsync();
+        Assert.Equal(2, (await bench.InUseAsync()).Count);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-10")]
+    public async Task Lock_needs_a_connection_that_stays()
+    {
+        await using var connection = _bench.Database.Source.CreateConnection();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Storage.DatasetLock.TakeAsync(connection, "ambulance", TimeSpan.Zero, Cancel));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-10")]
     public async Task Two_processes_at_once_load_each_release_once()
     {
         _bench.Time.Advance(TimeSpan.FromDays(1));
@@ -625,6 +693,15 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
         Assert.Equal(2, Cms.FilesSent);
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'"));
+    }
+
+    private async Task QueueAsync(string action, params string[] releases)
+    {
+        foreach (var name in releases)
+        {
+            await _bench.ExecuteAsync(
+                "INSERT INTO ops.release_command (release_id, action, requested_by) SELECT id, @action, 'admin' FROM release.release WHERE name = @name", new { action, name });
+        }
     }
 
     private static byte[] Ambulance(string urban = "$1,234.50") =>
