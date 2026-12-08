@@ -8,9 +8,10 @@ namespace BreakingB.Ingestion.Sources;
 /// <summary>A release as its page lists it.</summary>
 /// <param name="Link">The address on the page: the file, its license page, or a page for the release.</param>
 /// <param name="File">The file, or null when the link is to a page or is not a form Breaking B knows.</param>
+/// <param name="StatedYear">The year the link says the data is for, when it says so.</param>
 /// <param name="NeedsLicense">Whether the link goes through a license page.</param>
 public sealed record ListedRelease(
-    string Name, int Year, DateOnly? Published, Uri LandingPage, Uri Link, Uri? File, bool NeedsLicense);
+    string Name, int Year, int? StatedYear, DateOnly? Published, Uri LandingPage, Uri Link, Uri? File, bool NeedsLicense);
 
 /// <summary>Finds releases on landing pages, so moved and renamed files are still found (ING-11).</summary>
 public static class Discovery
@@ -46,7 +47,14 @@ public static class Discovery
                 : licensed ? definition.LicensePages.Select(l => LicensePageLink.Resolve(l, link)).FirstOrDefault(u => u is not null)
                 : link;
             releases.Add(new ListedRelease(
-                name, Year(match.Groups["year"].Value), Date(published?.Match(around).Groups["date"].Value), page, link, file, licensed));
+                name,
+                Year(match.Groups["year"].Value),
+                match.Groups["stated"] is { Success: true } stated ? Year(stated.Value) : null,
+                Date(published?.Match(around).Groups["date"].Value),
+                page,
+                link,
+                file,
+                licensed));
         }
 
         return [.. releases.DistinctBy(x => x.Link)];

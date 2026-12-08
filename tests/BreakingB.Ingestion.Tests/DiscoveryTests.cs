@@ -7,9 +7,7 @@ namespace BreakingB.Ingestion.Tests;
 [Trait("Req", "ING-11")]
 public sealed class DiscoveryTests
 {
-    private static readonly string Sources = FindSources();
-
-    public static TheoryData<string> Datasets => [.. Directory.GetFiles(Sources, "*.yaml").Select(f => Path.GetFileNameWithoutExtension(f))];
+    public static TheoryData<string> Datasets => [.. Directory.GetFiles(Path.Combine(Repository.Root, "data", "sources"), "*.yaml").Select(f => Path.GetFileNameWithoutExtension(f))];
 
     [Theory]
     [MemberData(nameof(Datasets))]
@@ -114,12 +112,21 @@ public sealed class DiscoveryTests
         Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml));
 
     [Theory]
-    [InlineData("text: '(?<year>\\d{4}'")]
-    [InlineData("text: 'no year'")]
-    [InlineData("text: '(?<year>\\d+)(?=lookahead)'")]
-    public void Definition_with_an_unusable_pattern_is_refused(string links) =>
-        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(
-            $"dataset: x\ntitle: X\nlandingPages: ['https://www.cms.gov/x']\nlinks:\n  {links}\n"));
+    [InlineData("(?<year>\\d{4})", "(?<year>\\d{4}")]
+    [InlineData("(?<year>\\d{4})", "no year")]
+    [InlineData("(?<year>\\d{4})", "(?<year>\\d{4})(?=lookahead)")]
+    [InlineData("dataset: ambulance", "dataset: ambulance\nsurprise: true")]
+    [InlineData("linkYear: true", "linkYear: false")]
+    [InlineData("type: code", "type: guess")]
+    [InlineData("column: HCPCS,", "start: 1,")]
+    [InlineData("minimumBytes: 10000", "minimumBytes: 0")]
+    [InlineData("https://www.cms.gov/medicare/payment/fee", "not an address")]
+    public void One_wrong_field_refuses_the_definition(string right, string wrong)
+    {
+        var yaml = Repository.Source("ambulance");
+        Assert.Contains(right, yaml, StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace(right, wrong, StringComparison.Ordinal)));
+    }
 
     private static IReadOnlyList<ListedRelease> Read(string dataset, string html)
     {
@@ -128,16 +135,5 @@ public sealed class DiscoveryTests
     }
 
     private static SourceDefinition Load(string dataset) =>
-        SourceDefinition.Parse(File.ReadAllText(Path.Combine(Sources, dataset + ".yaml")));
-
-    private static string FindSources()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(directory.FullName, "BreakingB.slnx")))
-        {
-            directory = directory.Parent!;
-        }
-
-        return Path.Combine(directory.FullName, "data", "sources");
-    }
+        SourceDefinition.Parse(Repository.Source(dataset));
 }

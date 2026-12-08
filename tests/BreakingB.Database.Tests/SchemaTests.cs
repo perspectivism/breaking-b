@@ -33,6 +33,16 @@ public sealed class SchemaTests : IAsyncLifetime
     [InlineData("jobs_writer", "SELECT 1 FROM release.release", false)]
     [InlineData("ops_writer", "SELECT 1 FROM release.release", false)]
     [InlineData("ops_writer", "INSERT INTO release.dataset VALUES ('x', 'x')", false)]
+    [InlineData("ops_writer", "INSERT INTO ops.audit_entry (actor, action, subject) VALUES ('x', 'x', 'x')", true)]
+    [InlineData("ops_writer", "UPDATE ops.audit_entry SET actor = ''", false)]
+    [InlineData("ops_writer", "DELETE FROM ops.audit_entry", false)]
+    [InlineData("ops_writer", "UPDATE ops.definition_version SET content = ''", false)]
+    [InlineData("ops_reader", "SELECT 1 FROM ops.setting", true)]
+    [InlineData("ops_reader", "SELECT 1 FROM ops.audit_entry", false)]
+    [InlineData("ops_reader", "INSERT INTO ops.setting VALUES ('x', '{}', now(), 'x')", false)]
+    [InlineData("app_reader", "SELECT 1 FROM ops.setting", false)]
+    [InlineData("ingestion_writer", "UPDATE ops.definition_version SET approved_by = 'x'", false)]
+    [InlineData("ingestion_writer", "INSERT INTO ops.setting VALUES ('x', '{}', now(), 'x')", false)]
     [InlineData("ledger_writer", "SELECT 1 FROM release.release", false)]
     [InlineData("ingestion_writer", "INSERT INTO release.dataset VALUES ('x', 'x')", true)]
     [InlineData("ingestion_writer", "CREATE TABLE staging.x (id int)", true)]
@@ -57,9 +67,9 @@ public sealed class SchemaTests : IAsyncLifetime
 
     [Theory]
     [Trait("Req", "ING-06")]
-    [InlineData("status, held_stage, held_reason", "'held', 'parsed', 'unmatched layout'", true)]
+    [InlineData("status, held_stage, held_reason, held_detail", "'held', 'parsed', 'layout', 'x'", true)]
     [InlineData("status", "'held'", false)]
-    [InlineData("status, held_stage, held_reason", "'parsed', 'parsed', 'x'", false)]
+    [InlineData("status, held_stage, held_reason, held_detail", "'parsed', 'parsed', 'layout', 'x'", false)]
     [InlineData("status", "'published'", false)]
     [InlineData("status, published_at, service_dates", "'published', now(), '[2026-10-01,2027-01-01)'", true)]
     [InlineData("status", "'unknown'", false)]
@@ -68,7 +78,7 @@ public sealed class SchemaTests : IAsyncLifetime
         await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
         await connection.ExecuteAsync("INSERT INTO release.dataset VALUES ('synthetic', 'Synthetic')");
         Task Insert() => connection.ExecuteAsync(
-            $"INSERT INTO release.release (dataset_id, name, {columns}) VALUES ('synthetic', 'r', {values})");
+            $"INSERT INTO release.release (dataset_id, name, year, landing_url, link, {columns}) VALUES ('synthetic', 'r', 2026, 'x', 'x', {values})");
         if (allowed)
         {
             await Insert();
@@ -78,5 +88,30 @@ public sealed class SchemaTests : IAsyncLifetime
             var error = await Assert.ThrowsAsync<PostgresException>(Insert);
             Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
         }
+    }
+
+    [Fact]
+    [Trait("Req", "DB-02")]
+    public async Task Two_rates_for_one_date_in_a_release_are_refused()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
+        await connection.ExecuteAsync("""
+            INSERT INTO release.dataset VALUES ('synthetic', 'Synthetic');
+            INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+              VALUES ('x', '2026-12-08', 'x', true, true, true, true, false);
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link) VALUES ('synthetic', 'a', 2026, 'x', 'x'), ('synthetic', 'b', 2026, 'x', 'x');
+            INSERT INTO release.artifact (release_id, file_name, landing_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+              SELECT r.id, 'x', 'x', repeat('0', 64), 1, 'import', t.id, now() FROM release.release r, release.terms t;
+            """);
+        Task Insert(string release, string dates) => connection.ExecuteAsync($"""
+            INSERT INTO ref.rate_drug (release_id, service_dates, code, payment_limit, not_applicable, artifact_id, source_member, source_row)
+            SELECT r.id, '{dates}', 'TEST-0001', 1, '{"{}"}', a.id, 'x', 1 FROM release.release r JOIN release.artifact a ON a.release_id = r.id WHERE r.name = '{release}'
+            """);
+
+        await Insert("a", "[2026-10-01,2026-11-15)");
+        await Insert("a", "[2026-11-15,2027-01-01)");
+        await Insert("b", "[2026-10-01,2027-01-01)");
+        var error = await Assert.ThrowsAsync<PostgresException>(() => Insert("a", "[2026-12-01,2026-12-02)"));
+        Assert.Equal(PostgresErrorCodes.ExclusionViolation, error.SqlState);
     }
 }

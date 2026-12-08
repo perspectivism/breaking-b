@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.Converters;
 using YamlDotNet.Serialization.NamingConventions;
 
 namespace BreakingB.Ingestion.Sources;
@@ -22,6 +24,19 @@ public sealed class SourceDefinition
     /// <summary>Such as <c>/license/ama?file=&lt;path&gt;</c> (ING-21).</summary>
     public List<string> LicensePages { get; init; } = [];
 
+    /// <summary>Raised with every change, so the newest of the built-in and the approved definitions wins.</summary>
+    public required int Version { get; init; }
+
+    /// <summary>Other datasets needed to price with this one.</summary>
+    public List<string> DependsOn { get; init; } = [];
+
+    public required DownloadRule Download { get; init; }
+
+    public required TermsRule Terms { get; init; }
+
+    /// <summary>How to read the files. Empty: listed in the catalog, not loaded yet.</summary>
+    public List<Reading.FileMapping> Files { get; init; } = [];
+
     /// <summary>Reads a definition; an unknown, missing or malformed field throws <see cref="InvalidDataException"/>.</summary>
     public static SourceDefinition Parse(string yaml)
     {
@@ -30,6 +45,7 @@ public sealed class SourceDefinition
         {
             definition = new DeserializerBuilder()
                 .WithNamingConvention(CamelCaseNamingConvention.Instance)
+                .WithTypeConverter(new DateOnlyConverter(CultureInfo.InvariantCulture, false, "yyyy-MM-dd"))
                 .WithEnforceRequiredMembers()
                 .Build()
                 .Deserialize<SourceDefinition>(yaml) ?? throw new InvalidDataException("The source definition is empty.");
@@ -65,6 +81,19 @@ public sealed class SourceDefinition
             _ = Pattern(pattern);
         }
 
+        if (Download.MinimumBytes <= 0 || Download.MaximumBytes <= Download.MinimumBytes)
+        {
+            throw new InvalidDataException("download needs a minimum and a larger maximum size.");
+        }
+
+        Files.ForEach(f => f.Check());
+
+        // Every file is held to one format so far, and only CSV can be filtered (CPT-09).
+        if (Terms.LevelOne != LevelOneContent.Absent && Files.Any(f => f.Format != Reading.MappedFormat.Csv))
+        {
+            throw new InvalidDataException("Only CSV files can be read from a release that may hold Level I content.");
+        }
+
         if (LicensePages.Any(p => !p.StartsWith('/') || !p.EndsWith("=<path>", StringComparison.Ordinal)))
         {
             throw new InvalidDataException("A license page must look like /page?name=<path>.");
@@ -75,7 +104,10 @@ public sealed class SourceDefinition
 /// <summary>Case-insensitive patterns for a release's link.</summary>
 public sealed class LinkRule
 {
-    /// <summary>The whole link text. The <c>year</c> group is required.</summary>
+    /// <summary>
+    /// The whole link text. The <c>year</c> group is required; a <c>stated</c> group is the year the
+    /// data is for, where the link says so.
+    /// </summary>
     public required string Text { get; init; }
 
     /// <summary>Found in the link's address or the text around it: not a release, such as a preliminary file.</summary>
@@ -83,4 +115,39 @@ public sealed class LinkRule
 
     /// <summary>The publication date in the text around the link, as a <c>date</c> group (month/day/year).</summary>
     public string? Published { get; init; }
+}
+
+/// <summary>What a download must look like (ING-21).</summary>
+public sealed class DownloadRule
+{
+    public required long MinimumBytes { get; init; }
+
+    public required long MaximumBytes { get; init; }
+}
+
+/// <summary>What the source's terms allow (ING-20). Without a verification date, nothing is retrieved.</summary>
+public sealed class TermsRule
+{
+    /// <summary>Where the terms are stated.</summary>
+    public required string Source { get; init; }
+
+    public DateOnly? VerifiedOn { get; init; }
+
+    public bool MayRetrieve { get; init; }
+
+    public bool MayStore { get; init; }
+
+    public bool MayUse { get; init; }
+
+    public bool MayServeFile { get; init; }
+
+    /// <summary>Whether the files hold Level I content. Unknown counts as present (CPT-09).</summary>
+    public LevelOneContent LevelOne { get; init; }
+}
+
+public enum LevelOneContent
+{
+    Unknown,
+    Absent,
+    Present,
 }

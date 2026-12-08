@@ -1,0 +1,199 @@
+using System.Text;
+using BreakingB.Ingestion.Reading;
+using BreakingB.Ingestion.Sources;
+using Xunit;
+
+namespace BreakingB.Ingestion.Tests;
+
+public sealed class MappedFileTests
+{
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "ING-04")]
+    public void Every_record_and_field_keeps_its_place_in_the_source()
+    {
+        var file = Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs("J0001,d,1 MG,10.500,20.000,,,,,,,,\n\nJ0002,d,1 MG,0.250,20.000\n")));
+        Assert.Equal([5, 7], file.Read().Select(r => r.Row));
+        Assert.Equal(Files.DrugMember, file.Member);
+        Assert.Contains(new FieldPosition("payment_limit", "Payment Limit", 4, null, false), file.Positions);
+        Assert.Contains(new FieldPosition("year_quarter", "Year/Quarter", 76, 5, false), Open("zip-locality", Files.Zips(Files.ZipRow())).Positions);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [InlineData("", ValueKind.Missing)]
+    [InlineData("N/A", ValueKind.NotApplicable)]
+    [InlineData("0.000", ValueKind.Missing)]
+    [InlineData("0.001", ValueKind.Present)]
+    public void Drug_limit_keeps_blank_zero_and_not_applicable_apart(string limit, ValueKind expected)
+    {
+        var record = Assert.Single(Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs($"J0001,d,,{limit},0.000\n"))).Read());
+        Assert.Equal(expected, record.Fields["payment_limit"].Kind);
+        Assert.Equal(FieldValue.Of(0.000m), record.Fields["coinsurance_percent"]);
+        Assert.Equal(FieldValue.Missing, record.Fields["dosage"]);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void Ambulance_amounts_are_present_zero_or_not_applicable()
+    {
+        var record = Open("ambulance", Files.Zip(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428", "$0.00")))).Read().Single();
+        Assert.Equal(FieldValue.Of(0.00m), record.Fields["urban"]);
+        Assert.Equal(FieldValue.NotApplicable, record.Fields["super_rural"]);
+        Assert.Equal(FieldValue.Of(1234.50m), Open("ambulance", Files.Zip(Files.AmbulanceMember, Files.Ambulance())).Read().First().Fields["urban"]);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void Blank_where_the_layout_defines_none_is_refused() =>
+        Assert.Contains("row 2: urban is blank", Refused("ambulance", Files.Zip(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428", "")))), StringComparison.Ordinal);
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [InlineData(" ", "urban")]
+    [InlineData("R", "rural")]
+    [InlineData("B", "super_rural")]
+    public void Zip_area_is_read_as_the_layout_defines_it(string indicator, string expected) =>
+        Assert.Equal(FieldValue.Of(expected), Open("zip-locality", Files.Zips(Files.ZipRow(indicator))).Read().Single().Fields["area"]);
+
+    [Fact]
+    [Trait("Req", "ING-12")]
+    public void Reordered_and_renamed_columns_are_read_by_name()
+    {
+        var columns = Files.AmbulanceHeader.Split(',').Reverse().Select(c => c == "HCPCS" ? " hcpcs " : c.Replace("17*", "17", StringComparison.Ordinal));
+        var file = Open("ambulance", Files.Zip(Files.AmbulanceMember, $"{string.Join(',', columns)}\nn/a,n/a,$20.00,$30.00,$10.00,1.000,1.00,A0428,01,CONTR\n"));
+        var record = file.Read().Single();
+        Assert.Equal(FieldValue.Of("A0428"), record.Fields["code"]);
+        Assert.Equal(FieldValue.Of(30.00m), record.Fields["urban"]);
+        Assert.Equal(["rural_miles_1_to_17"], file.Positions.Where(p => p.ByAlias).Select(p => p.Field));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public void Unknown_and_missing_columns_give_a_layout_diff()
+    {
+        var content = Files.Ambulance(Files.AmbulanceRow("A0428") + ",new").Replace("GPCI", "Index", StringComparison.Ordinal).Replace("17*", "17*,Extra", StringComparison.Ordinal);
+        var diff = Assert.Throws<LayoutException>(() => Open("ambulance", Files.Zip(Files.AmbulanceMember, content))).Diff;
+        Assert.Equal(["GPCI"], diff.Missing);
+        Assert.Equal(["Index", "Extra"], diff.Unexpected);
+        Assert.Equal(["new"], diff.Samples["Extra"]);
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    public void Layout_diff_shows_no_licensed_rows()
+    {
+        var rows = $"{Files.LevelOneShape},secret,,1.000,20.000,,,,,,,secret,\nJ0001,open,,1.000,20.000,,,,,,,open,\n";
+        var renamed = Files.DrugHeader.Replace("Notes,,", "Notes,Extra,", StringComparison.Ordinal);
+        var known = Assert.Throws<LayoutException>(() => Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs(rows, renamed)))).Diff;
+        Assert.Equal(["open"], known.Samples["Extra"]);
+
+        var lost = Assert.Throws<LayoutException>(() =>
+            Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs(rows, renamed.Replace("HCPCS Code,", "Cd,", StringComparison.Ordinal))))).Diff;
+        Assert.Empty(lost.Samples);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public void Removed_unused_column_is_a_change_too() =>
+        Assert.Equal(["Blood limit"], Assert.Throws<LayoutException>(() => Open("part-b-drugs", Files.Zip(
+            Files.DrugMember, Files.Drugs("J0001,d,,1.000,20.000\n", Files.DrugHeader.Replace("Blood limit,", "", StringComparison.Ordinal))))).Diff.Missing);
+
+    [Fact]
+    [Trait("Req", "ING-12")]
+    public void Fixed_width_file_must_agree_with_its_published_layout()
+    {
+        var zip = Files.Zip(
+            (Files.ZipMember, Encoding.UTF8.GetBytes(Files.ZipRow())),
+            ("ZIP5lyout.txt", Encoding.UTF8.GetBytes(Files.ZipLayout.Replace("13    14", "14    15", StringComparison.Ordinal))));
+        Assert.Equal(["Pricing Locality 13 14 2"], Assert.Throws<LayoutException>(() => Open("zip-locality", zip)).Diff.Missing);
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    public void Licensed_rows_are_dropped_and_counted_and_never_archived()
+    {
+        var zip = Files.Zip(Files.DrugMember, Files.Drugs($"{Files.LevelOneShape},secret,,1.000,20.000,,,,,,secret,,\nJ0001,about {Files.LevelOneShape},,2.000,20.000\n"));
+        var file = Open("part-b-drugs", zip);
+        var record = Assert.Single(file.Read());
+        Assert.Equal(1, file.LevelOneRowsDropped);
+
+        using var copy = new MemoryStream();
+        file.WriteFiltered(copy);
+        var text = Encoding.UTF8.GetString(copy.ToArray());
+        Assert.DoesNotContain(Files.LevelOneShape, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
+
+        // The copy reads the same, with the same record numbers.
+        Assert.Equal(record.Row, Assert.Single(Open("part-b-drugs", Files.Zip((Files.DrugMember, copy.ToArray()))).Read()).Row);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public void Service_dates_come_from_the_file()
+    {
+        Assert.Equal(
+            new DateSpan(new DateOnly(2026, 11, 15), new DateOnly(2027, 1, 1)),
+            Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs("J0001,d,,1.000,20.000\n", dates: "Effective November 15, 2026 through December 31, 2026"))).ServiceDates(2026, null));
+        Assert.Equal(
+            new DateSpan(new DateOnly(2027, 1, 1), new DateOnly(2027, 4, 1)),
+            Open("zip-locality", Files.Zips(Files.ZipRow(), Files.ZipRow())).ServiceDates(2026, null));
+        Assert.Equal(
+            new DateSpan(new DateOnly(2027, 1, 1), new DateOnly(2028, 1, 1)),
+            Open("ambulance", Files.Zip(Files.AmbulanceMember, Files.Ambulance())).ServiceDates(2027, null));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void Dates_that_disagree_or_are_not_stated_are_refused()
+    {
+        Assert.Throws<ContentException>(() => Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs("J0001,d,,1.000,20.000\n", dates: "Soon"))).ServiceDates(2026, null));
+        Assert.Throws<ContentException>(() => Open("zip-locality", Files.Zips(Files.ZipRow(), Files.ZipRow(quarter: "20264"))).ServiceDates(2026, null));
+        Assert.Throws<ContentException>(() => Open("zip-locality", Files.Zips(Files.ZipRow())).ServiceDates(2026, 2026));
+    }
+
+    [Fact]
+    public void Text_in_the_older_encoding_is_read()
+    {
+        var content = Encoding.Latin1.GetBytes(Files.Drugs("J0001,café,1 µg,1.000,20.000\n"));
+        Assert.Equal(FieldValue.Of("1 µg"), Open("part-b-drugs", Files.Zip((Files.DrugMember, content))).Read().Single().Fields["dosage"]);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [InlineData("not-a-code,d,,1.000,20.000")]
+    [InlineData("J0001,d,,abc,20.000")]
+    [InlineData("J0001,d,,-1.000,20.000")]
+    [InlineData("J0001,d,,1.000,20.000,,,,,,,,,surplus")]
+    [InlineData("J0001,\"d,,1.000,20.000")]
+    public void Malformed_row_is_refused_without_repeating_it(string row)
+    {
+        var message = Refused("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs(row + "\n")));
+        Assert.DoesNotContain("abc", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-06")]
+    public void Damaged_or_wrong_archive_is_refused()
+    {
+        var zip = Files.Zip(Files.AmbulanceMember, Files.Ambulance());
+        Refused("ambulance", zip[..(zip.Length / 2)]);
+        Refused("ambulance", Files.Zip("another.csv", Files.Ambulance()));
+        Refused("ambulance", Files.Zip(("a_AFS2027_PUF_ext.csv", []), ("b_AFS2027_PUF_ext.csv", [])));
+
+        // Flipped bytes in the middle of the data.
+        var corrupt = (byte[])zip.Clone();
+        corrupt.AsSpan(zip.Length / 3, 8).Fill(0xFF);
+        Assert.ThrowsAny<Exception>(() => Open("ambulance", corrupt).Read().ToList());
+    }
+
+    private static MappedFile Open(string dataset, byte[] zip)
+    {
+        var definition = SourceDefinition.Parse(Repository.Source(dataset));
+        return new MappedFile(
+            new SourceArchive(new MemoryStream(zip)), definition.Files.Single(), keepLevelOne: false, definition.Terms.LevelOne != LevelOneContent.Absent);
+    }
+
+    private static string Refused(string dataset, byte[] zip) =>
+        Assert.Throws<ContentException>(() => Open(dataset, zip).Read().ToList()).Message;
+}

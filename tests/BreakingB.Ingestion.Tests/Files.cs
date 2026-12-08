@@ -1,0 +1,68 @@
+using System.IO.Compression;
+using System.Text;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>Synthetic release files in the published layouts. Every amount is made up.</summary>
+internal static class Files
+{
+    public const string AmbulanceMember = "508_Version_AFS2027_PUF_ext.csv";
+    public const string DrugMember = "section 508 version of October 2026 Medicare Part B Payment Limit File 091626.csv";
+    public const string ZipMember = "ZIP5_JAN2027.txt";
+
+    public const string AmbulanceHeader =
+        "CONTRACTOR/CARRIER,LOCALITY,HCPCS,RVU,GPCI,BASE RATE,URBAN BASE RATE / URBAN MILEAGE,RURAL BASE RATE / RURAL MILEAGE,"
+        + "RURAL BASE RATE / LOWEST QUARTILE,RURAL GROUND MILES 1-17*";
+
+    public const string DrugHeader =
+        "HCPCS Code,Short Description,HCPCS Code Dosage,Payment Limit,Co-insurance Percentage,"
+        + "Vaccine AWP%,Vaccine Limit,Blood AWP%,Blood limit,Clotting Factor,Notes,,";
+
+    /// <summary>A string with the shape of a licensed code; built here so no file holds one.</summary>
+    public static string LevelOneShape { get; } = new('9', 5);
+
+    public static byte[] Zip(params (string Name, byte[] Content)[] members)
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in members)
+            {
+                using var entry = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
+                entry.Write(content);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
+    public static byte[] Zip(string name, string content) => Zip((name, Encoding.UTF8.GetBytes(content)));
+
+    /// <param name="rows">Full rows; by default two.</param>
+    public static string Ambulance(params string[] rows) =>
+        string.Join('\n', [AmbulanceHeader, .. rows.Length > 0 ? rows : [AmbulanceRow("A0428"), AmbulanceRow("A0429")]]) + "\n";
+
+    public static string AmbulanceRow(string code, string urban = "$1,234.50", string locality = "01") =>
+        $"CONTR,{locality},{code},1.00,1.000,$10.00,\"{urban}\",$20.00,n/a,n/a";
+
+    public static string Drugs(string rows, string header = DrugHeader, string dates = "Effective October 1, 2026 through December 31, 2026") =>
+        $"Payment Allowance Limits,,\n\"{dates}\",,\n,,\n{header}\n{rows}";
+
+    public static byte[] Zips(params string[] rows) => Zip(
+        (ZipMember, Encoding.UTF8.GetBytes(string.Join("\r\n", rows) + "\r\n")),
+        ("ZIP5lyout.txt", Encoding.UTF8.GetBytes(ZipLayout)));
+
+    public static string ZipRow(string area = " ", string quarter = "20271") =>
+        $"XX{"ZIPCD"}{"CONTR"}01{area}Z9{area}  0 A".PadRight(75) + quarter;
+
+    public const string ZipLayout = """
+        Field Name   Beg. Position  End Position  Length  Comments
+        State              1     2    2
+        Zip Code           3     7    5
+        Carrier            8     12   5
+        Pricing Locality   13    14   2
+        Rural Indicator    15    15   1   Blank=urban, R=rural, B=super rural
+        Plus Four Flag     21    21   1   0 = no +4 extension, 1 = +4 extension
+        Year/Quarter       76    80   5   Effective year/quarter YYYYQ
+        """;
+}

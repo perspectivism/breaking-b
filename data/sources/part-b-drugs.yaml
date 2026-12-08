@@ -1,4 +1,5 @@
 dataset: part-b-drugs
+version: 1
 title: Part B drug payment limits
 landingPages:
   - https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files
@@ -10,3 +11,40 @@ links:
 licensePages:
   - /license/ama?file=<path>
   - /apps/ama/license.asp?file=<path>
+download: { minimumBytes: 10000, maximumBytes: 20000000 }
+dependsOn: [hcpcs]
+terms:
+  # "It is a public domain web site." A few rows are Level I; they are dropped without a license.
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  verifiedOn: 2026-12-08
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+files:
+  - table: rate_drug
+    member: '.*Payment Limit File.*\.csv'
+    format: csv
+    dates:
+      text: 'Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4})'
+    fields:
+      code: { column: HCPCS Code, type: code }
+      dosage: { column: HCPCS Code Dosage, type: text, blankIsMissing: true }
+      payment_limit:
+        column: Payment Limit
+        type: money
+        blankIsMissing: true
+        # One October 2026 row reads zero, which nothing explains.
+        zeroIsMissing: true
+        notApplicable: N/A
+      coinsurance_percent:
+        { column: Co-insurance Percentage, type: number, blankIsMissing: true }
+    ignore:
+      - Blood AWP%
+      - Blood limit
+      - Clotting Factor
+      - Notes
+      - Short Description
+      - Vaccine AWP%
+      - Vaccine Limit

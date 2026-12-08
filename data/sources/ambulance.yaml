@@ -1,7 +1,42 @@
 dataset: ambulance
+version: 1
 title: Ambulance fee schedule
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files
 links:
   text: 'CY (?<year>\d{4}) File( - Updated .+)?( \(ZIP\))?'
   published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+download: { minimumBytes: 10000, maximumBytes: 20000000 }
+dependsOn: [hcpcs, zip-locality]
+terms:
+  # "It is a public domain web site."
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  verifiedOn: 2026-12-08
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+files:
+  - table: rate_ambulance
+    member: '.*AFS\d{4}_PUF_ext\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      contractor: { column: CONTRACTOR/CARRIER, type: text }
+      locality: { column: LOCALITY, type: text }
+      code: { column: HCPCS, type: code }
+      relative_value: { column: RVU, type: number }
+      practice_cost_index: { column: GPCI, type: number }
+      base_rate: { column: BASE RATE, type: money }
+      urban: { column: URBAN BASE RATE / URBAN MILEAGE, type: money }
+      rural: { column: RURAL BASE RATE / RURAL MILEAGE, type: money }
+      super_rural:
+        column: RURAL BASE RATE / LOWEST QUARTILE
+        type: money
+        notApplicable: n/a
+      rural_miles_1_to_17:
+        column: RURAL GROUND MILES 1-17*
+        aliases: [RURAL GROUND MILES 1-17]
+        type: money
+        notApplicable: n/a
