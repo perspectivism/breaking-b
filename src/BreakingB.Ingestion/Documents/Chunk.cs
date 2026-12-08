@@ -1,12 +1,11 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace BreakingB.Ingestion.Documents;
 
 /// <summary>A passage of a document, short enough to search and quote.</summary>
 /// <param name="Section">The number of the section it is in, where sections have numbers.</param>
-/// <param name="Revised">The day CMS last revised that section.</param>
-public sealed partial record Chunk(string? Section, string? Heading, DateOnly? Revised, int FirstPage, int LastPage, string Text)
+/// <param name="Revision">The number of the CMS transmittal that last revised that section.</param>
+public sealed partial record Chunk(string? Section, string? Heading, string? Revision, int FirstPage, int LastPage, string Text)
 {
     // About a thousand tokens: far below what an embedding model takes, and enough to stand alone.
     private const int MaximumLength = 4000;
@@ -23,14 +22,14 @@ public sealed partial record Chunk(string? Section, string? Heading, DateOnly? R
         }
 
         var chunks = new List<Chunk>();
-        (string Section, string Heading, DateOnly? Revised, int Start)? open = null;
+        (string Section, string Heading, string? Revision, int Start)? open = null;
         for (var i = 0; i < lines.Count; i++)
         {
             var end = EndOfSections().IsMatch(lines[i].Text);
             var next = end ? null : HeadingAt(lines, i);
             if (open is { } section && (end || next is not null))
             {
-                chunks.AddRange(Parts(section.Section, section.Heading, section.Revised, lines.Skip(section.Start).Take(i - section.Start)));
+                chunks.AddRange(Parts(section.Section, section.Heading, section.Revision, lines.Skip(section.Start).Take(i - section.Start)));
                 open = null;
             }
 
@@ -44,14 +43,14 @@ public sealed partial record Chunk(string? Section, string? Heading, DateOnly? R
 
         if (open is { } last)
         {
-            chunks.AddRange(Parts(last.Section, last.Heading, last.Revised, lines.Skip(last.Start)));
+            chunks.AddRange(Parts(last.Section, last.Heading, last.Revision, lines.Skip(last.Start)));
         }
 
         return chunks;
     }
 
     // Only a revision note tells a heading from its line in the table of contents.
-    private static (string Section, string Heading, DateOnly? Revised, int Start)? HeadingAt(IReadOnlyList<DocumentLine> lines, int i)
+    private static (string Section, string Heading, string? Revision, int Start)? HeadingAt(IReadOnlyList<DocumentLine> lines, int i)
     {
         var match = Numbered().Match(lines[i].Text);
         if (!match.Success)
@@ -73,27 +72,13 @@ public sealed partial record Chunk(string? Section, string? Heading, DateOnly? R
             }
 
             var heading = string.Join(' ', lines.Skip(i + 1).Take(j - i - 1).Select(l => l.Text).Prepend(match.Groups["title"].Value));
-            return (match.Groups["number"].Value, heading, Date(string.Join(' ', lines.Skip(j).Take(last - j + 1).Select(l => l.Text))), last + 1);
+            return (match.Groups["number"].Value, heading, RevisionNumber().Match(lines[j].Text).Groups["number"] is { Success: true } number ? number.Value : null, last + 1);
         }
 
         return null;
     }
 
-    // The first date in a revision note is the day it was issued.
-    private static DateOnly? Date(string note)
-    {
-        var match = IssueDate().Match(note);
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        var parts = match.Groups.Values.Skip(1).Select(g => int.Parse(g.Value, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
-        var year = parts[2] < 100 ? 2000 + parts[2] : parts[2];
-        return DateOnly.TryParseExact($"{year:0000}-{parts[0]:00}-{parts[1]:00}", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
-    }
-
-    private static IEnumerable<Chunk> Parts(string? section, string? heading, DateOnly? revised, IEnumerable<DocumentLine> lines)
+    private static IEnumerable<Chunk> Parts(string? section, string? heading, string? revision, IEnumerable<DocumentLine> lines)
     {
         var part = new List<DocumentLine>();
         var length = 0;
@@ -115,7 +100,7 @@ public sealed partial record Chunk(string? Section, string? Heading, DateOnly? R
             yield return Join(part);
         }
 
-        Chunk Join(List<DocumentLine> part) => new(section, heading, revised, part[0].Page, part[^1].Page, string.Join('\n', part.Select(l => l.Text)));
+        Chunk Join(List<DocumentLine> part) => new(section, heading, revision, part[0].Page, part[^1].Page, string.Join('\n', part.Select(l => l.Text)));
     }
 
     [GeneratedRegex(@"^(?<number>[0-9]+(\.[0-9]+)*)\s*[-–—]\s*(?<title>\S.*)$", RegexOptions.CultureInvariant)]
@@ -124,6 +109,6 @@ public sealed partial record Chunk(string? Section, string? Heading, DateOnly? R
     [GeneratedRegex(@"^Transmittals Issued for this Chapter", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EndOfSections();
 
-    [GeneratedRegex(@"([0-9]{1,2})[-/]([0-9]{1,2})[-/]([0-9]{4}|[0-9]{2})\b", RegexOptions.CultureInvariant)]
-    private static partial Regex IssueDate();
+    [GeneratedRegex(@"^\(Rev[^0-9]*(?<number>[0-9]+)", RegexOptions.CultureInvariant)]
+    private static partial Regex RevisionNumber();
 }

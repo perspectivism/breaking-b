@@ -79,6 +79,16 @@ public sealed class HcpcsTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "ING-02")]
+    public async Task Day_cms_updated_the_file_is_recorded()
+    {
+        _bench.Cms.File("/files/zip/january.zip", Release(Typical));
+        _bench.Cms.Page(Page, $"<ul><li><a href='/files/zip/january.zip'>{January}</a> - <span>Updated </span>11/24/2026</li></ul>");
+        await _bench.CheckAsync();
+        Assert.Equal("2026-11-24", await _bench.QueryAsync<string>("SELECT publisher_date::text FROM release.release"));
+    }
+
+    [Fact]
     [Trait("Req", "CODE-02")]
     [Trait("Req", "CPT-09")]
     public async Task Licensed_content_is_neither_loaded_nor_archived()

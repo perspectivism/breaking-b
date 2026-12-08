@@ -50,12 +50,12 @@ Durable medical equipment, prosthetics, orthotics and supplies fee schedule.
 
 | | |
 | --- | --- |
-| Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule>, through a page for each release (`/dmepos-fee-schedule/[^/]+$`) |
+| Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule>, through a page for each release (`dmepos-fee-schedule(-items)?/[^/]+$`) |
 | Link text | `DME(?<year>\d{2})(-(?<quarter>[A-D]))?( \(ZIP\))?` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | hcpcs, zip-locality |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `DME Rural ZIP Code Quarter \d,? \d{4}\.csv`, comma- or tab-separated, fills `ref.dmepos_rural_zip`. Service dates: the quarter its rows name.
 
@@ -85,7 +85,7 @@ HCPCS Level II codes and modifiers.
 | Link text | `(?<month>[A-Z]+) (?<year>\d{4}) Alpha-Numeric HCPCS Files?( \(ZIP\))?` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | unknown, treated as yes |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt`, fixed-width, fills `ref.hcpcs_code`. Service dates: the quarter that the month its link names starts. Its fields must agree with the layout in `HCPC\d{4}_recordlayout\.txt`. A row starts with `3` at 11 and goes on with `4`.
 

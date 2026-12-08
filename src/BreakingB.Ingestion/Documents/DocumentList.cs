@@ -36,9 +36,9 @@ public sealed class DocumentList
                 throw new InvalidDataException($"{document.Id} needs either a url, or a dataset and a member.");
             }
 
-            if (document.Review is { } review && (document.Sections ? review.Sha256 is not null : review.Sha256 is null || review.Except.Count > 0))
+            if (document.Review is { } review && (document.Sections ? review is not { Revisions: not null, Sha256: null } : review is not { Revisions: null, Except.Count: 0, Sha256: not null }))
             {
-                throw new InvalidDataException($"{document.Id}: a review of sections lists exceptions, and any other a checksum.");
+                throw new InvalidDataException($"{document.Id}: a review of sections lists revisions, and any other gives a checksum.");
             }
         }
 
@@ -67,7 +67,7 @@ public sealed class DocumentDefinition
     /// <summary>Pattern for the document's whole name in that release.</summary>
     public string? Member { get; init; }
 
-    /// <summary>Whether it has numbered sections, each with its own revision date, as CMS manuals do.</summary>
+    /// <summary>Whether it has numbered sections, each with its own revision, as CMS manuals do.</summary>
     public bool Sections { get; init; }
 
     public ReviewRule? Review { get; init; }
@@ -76,19 +76,28 @@ public sealed class DocumentDefinition
     internal bool IsFree(Chunk chunk, string sha256) =>
         Review is { } review
         && (Sections
-            ? chunk.Section is { } section && chunk.Revised <= review.On && !review.Except.Any(e => section == e || section.StartsWith(e + ".", StringComparison.Ordinal))
+            ? chunk is { Section: { } section, Revision: { } revision } && review.Covers(section, revision)
             : sha256 == review.Sha256)
         && !LevelOneScan.Finds($"{chunk.Heading}\n{chunk.Text}");
 }
 
-/// <summary>A search of the document for Level I content.</summary>
+/// <summary>A search of the document for Level I content, and exactly what was searched.</summary>
 public sealed class ReviewRule
 {
     public required DateOnly On { get; init; }
+
+    /// <summary>
+    /// For numbered sections: the revisions that were searched. Every change has a number of its own,
+    /// so a section changed later, whenever CMS issued the change, has one that is not listed.
+    /// </summary>
+    public string? Revisions { get; init; }
 
     /// <summary>For numbered sections: those that hold some, with what is under them.</summary>
     public List<string> Except { get; init; } = [];
 
     /// <summary>For any other document: the file that was searched, which held none.</summary>
     public string? Sha256 { get; init; }
+
+    internal bool Covers(string section, string revision) =>
+        Revisions!.Split(' ').Contains(revision) && !Except.Any(e => section == e || section.StartsWith(e + ".", StringComparison.Ordinal));
 }

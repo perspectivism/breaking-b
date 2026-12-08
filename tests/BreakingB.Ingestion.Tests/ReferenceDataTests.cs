@@ -107,6 +107,23 @@ public sealed class ReferenceDataTests : IAsyncLifetime
         Assert.Equal(["ZIPMH"], ReferenceData.On(data.MentalHealthShortage, Autumn)!.Data);
     }
 
+    [Theory]
+    [Trait("Req", "GEO-01")]
+    [InlineData("EK", "KS")]
+    [InlineData("WK", "KS")]
+    [InlineData("EM", "MO")]
+    [InlineData("WM", "MO")]
+    [InlineData("XX", "XX")]
+    public async Task State_is_the_one_other_files_use(string published, string state)
+    {
+        _bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, published + Files.ZipRow()[2..].Replace("  0 A", "  1 A", StringComparison.Ordinal)));
+        _bench.Cms.Links(FakeCms.ZipPage, (LocationTests.ZipLink, "/files/zip/zip.zip"));
+        await _bench.CheckAsync();
+        var places = ReferenceData.On((await ReadAsync()).Places, Winter)!.Data;
+        Assert.Equal(state, places.FindByFiveDigits("ZIPCD")!.State);
+        Assert.Equal(state, places.Find("ZIPCD", "0001").Place!.State);
+    }
+
     [Fact]
     [Trait("Req", "GEO-01")]
     public void Zip_code_in_one_locality_needs_no_more_digits()

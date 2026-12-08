@@ -1,9 +1,9 @@
 dataset: dmepos
-version: 2
+version: 3
 title: Durable medical equipment, prosthetics, orthotics and supplies fee schedule
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule
-releasePage: "/dmepos-fee-schedule/[^/]+$"
+releasePage: "dmepos-fee-schedule(-items)?/[^/]+$"
 links:
   text: 'DME(?<year>\d{2})(-(?<quarter>[A-D]))?( \(ZIP\))?'
 download: { minimumBytes: 100000, maximumBytes: 100000000 }

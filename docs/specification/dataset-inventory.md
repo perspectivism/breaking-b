@@ -76,7 +76,7 @@ File types are those in the archives opened; "unopened" means no file was read.
 | Dataset | Files | Which release prices a date of service |
 | --- | --- | --- |
 | HCPCS codes | txt, xlsx; layout included | The quarter; within it, each record carries its own dates |
-| ZIP codes (five and nine digits) | txt, xlsx; layouts included | The file for that year, updated quarterly, each update replacing the last ([chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 20.1.5, part 1). End-of-year files are listed for 2018 to 2026. Contractors keep [a file for each year](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), so an update covers the year from January 1 (chapter 1, 10.1.1.1) |
+| ZIP codes (five and nine digits) | txt, xlsx; layouts included | The file for that year, updated quarterly, each update replacing the last ([chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 20.1.5, part 1). End-of-year files are listed for 2018 to 2026. Contractors keep [a file for each year](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), from which it is inferred that an update covers the year from January 1 (chapter 1, 10.1.1.1). They give Kansas as EK and WK, and Missouri as EM and WM, read as KS and MO, which the equipment files use for the same ZIP codes |
 | Durable medical equipment | csv, pdf, txt, xlsx; layouts included | The quarter; each release is a complete replacement |
 | Ambulance | csv, xlsx | The calendar year |
 | Part B drugs | csv, xls | The quarter, in its latest revision |

@@ -16,7 +16,6 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
 
     public async Task RunAsync(DocumentStore store, DocumentList list, TimeSpan every, CancellationToken cancellationToken)
     {
-        await store.RecordListAsync(list);
         foreach (var document in list.Documents)
         {
             var now = time.GetUtcNow();

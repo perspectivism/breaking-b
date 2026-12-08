@@ -108,6 +108,39 @@ public sealed class LocationTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "SEC-05")]
+    public void Workbook_with_a_cell_in_the_far_corner_is_refused()
+    {
+        // Every cell before it counts, though the file is tiny.
+        var workbook = Files.Workbook(["ZIP", "STATE"], ["ZIPCD", "XX"], ["FAR", "OFF"]);
+        using var stream = new MemoryStream();
+        stream.Write(workbook);
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entry = zip.GetEntry("xl/worksheets/sheet1.xml")!;
+            using var reader = new StreamReader(entry.Open());
+            var sheet = reader.ReadToEnd().Replace("\"A3\"", "\"XFC1048576\"", StringComparison.Ordinal).Replace("\"B3\"", "\"XFD1048576\"", StringComparison.Ordinal).Replace("row r=\"3\"", "row r=\"1048576\"", StringComparison.Ordinal);
+            reader.Close();
+            entry.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
+            writer.Write(sheet);
+        }
+
+        Assert.Contains("too large", Assert.Throws<ContentException>(() => Open(stream.ToArray()).Read().ToList()).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-11")]
+    [InlineData("/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d")]
+    [InlineData("/medicaremedicare-fee-service-paymentdmeposfeescheddmepos-fee-schedule/dme22")]
+    [InlineData("/medicare/medicare-fee-for-service-payment/dmeposfeesched/dmepos-fee-schedule-items/dme19-a")]
+    public void Page_of_an_equipment_release_is_not_taken_for_its_file(string path)
+    {
+        var release = Assert.Single(Discovery.Read(SourceDefinition.Parse(Repository.Source("dmepos")), new Uri(EquipmentPage), $"<a href='{path}'>DME22-A</a>"));
+        Assert.Null(release.File);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-05")]
     public void Workbook_that_expands_too_far_is_refused()
     {
         using var stream = new MemoryStream();

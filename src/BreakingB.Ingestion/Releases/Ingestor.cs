@@ -78,9 +78,16 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
         await using var gate = await DatasetLock.TakeAsync(connection, "documents", TimeSpan.Zero, cancellationToken);
-        if (gate is not null && settings.AutoDownload)
+        if (gate is null)
         {
-            await new DocumentCheck(downloader, archive, time).RunAsync(new DocumentStore(connection), list, settings.CheckEvery, cancellationToken);
+            return;
+        }
+
+        var store = new DocumentStore(connection);
+        await store.RecordListAsync(list);
+        if (settings.AutoDownload)
+        {
+            await new DocumentCheck(downloader, archive, time).RunAsync(store, list, settings.CheckEvery, cancellationToken);
         }
     }
 

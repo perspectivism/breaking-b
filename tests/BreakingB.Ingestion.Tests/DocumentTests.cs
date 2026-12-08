@@ -1,3 +1,4 @@
+using BreakingB.Admin;
 using BreakingB.Ingestion.Documents;
 using BreakingB.Ingestion.Reading;
 using UglyToad.PdfPig.Content;
@@ -35,9 +36,9 @@ public sealed class DocumentTests : IAsyncLifetime
     [
         "Its second line, under section 13456 of the Act.",
         "20 - Payment",
-        "(Rev. 9; Issued: 12-09-26; Effective: Upon",
+        "(Rev. 10; Issued: 11-13-26; Effective: Upon",
         "Implementation)",
-        "Revised since the review.",
+        "Issued before the review, but put in the manual since.",
         "20.1 - Codes",
         "(Rev. 9, 10-01-03)",
         $"Like {Files.LevelOneShape}.",
@@ -122,10 +123,47 @@ public sealed class DocumentTests : IAsyncLifetime
         // A new review of the same file.
         await CheckAsync(ManualList(review: "", version: 2));
         Assert.Equal(["unknown"], await _bench.ListAsync<string>("SELECT level_one FROM search.document_chunk"));
+        await CheckAsync(ManualList());
+        Assert.Equal(["absent"], await _bench.ListAsync<string>("SELECT level_one FROM search.document_chunk"));
 
         await CheckAsync(ArticleList(string.Empty));
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM search.document_chunk"));
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.document_version WHERE replaced_at IS NULL"));
+    }
+
+    [Theory]
+    [Trait("Req", "DOC-02")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Review_that_is_withdrawn_takes_effect_before_the_document_is_read_again(bool autoDownload)
+    {
+        Cms.Pdf(Manual, Pdf(ManualPage));
+        await CheckAsync(ManualList());
+        Assert.Equal(["absent"], await _bench.ListAsync<string>("SELECT level_one FROM search.document_chunk"));
+
+        await _bench.SetAsync(new IngestionSettings { AutoDownload = autoDownload });
+        Cms.Fail("https://www.cms.gov" + Manual, System.Net.HttpStatusCode.NotFound);
+        await _bench.Ingestor.CheckDocumentsAsync(Parse(2, ManualList(review: "")), Cancel);
+        Assert.Equal(
+            ["10.1 unknown f f"],
+            await _bench.ListAsync<string>("SELECT concat_ws(' ', section, level_one, text IS NOT NULL, heading IS NOT NULL) FROM search.document_chunk"));
+        Assert.Equal("unknown", await _bench.QueryAsync<string>("SELECT level_one FROM release.document_version"));
+    }
+
+    [Fact]
+    [Trait("Req", "DOC-01")]
+    public async Task Document_inside_a_release_is_read_from_the_newest()
+    {
+        const string Old = "2026 End of Year Zip Code File (ZIP)";
+        Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, Files.ZipRow()));
+        Cms.File("/files/zip/old.zip", Files.Zips(1_000_000, Files.ZipRow(quarter: "20264")));
+        Cms.Links(FakeCms.ZipPage, (LocationTests.ZipLink, "/files/zip/zip.zip"), (Old, "/files/zip/old.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal(2, (await _bench.InUseAsync()).Count);
+        await CheckAsync("""
+              - { id: layout, title: Layout, dataset: zip-locality, member: 'ZIP5lyout\.txt' }
+            """);
+        Assert.Equal(LocationTests.ZipLink, await _bench.QueryAsync<string>("SELECT publisher_version FROM release.document_version"));
     }
 
     [Fact]
@@ -229,6 +267,8 @@ public sealed class DocumentTests : IAsyncLifetime
     [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, member: a }")]
     [InlineData("  - { id: a, title: A, dataset: a }")]
     [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, sections: true, review: { on: 2026-12-08, sha256: a } }")]
+    [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, sections: true, review: { on: 2026-12-08, except: [a] } }")]
+    [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, review: { on: 2026-12-08, sha256: a, revisions: a } }")]
     [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, review: { on: 2026-12-08 } }")]
     public void List_that_makes_no_sense_is_refused(string document) => Assert.Throws<InvalidDataException>(() => Parse(1, document));
 
@@ -239,7 +279,7 @@ public sealed class DocumentTests : IAsyncLifetime
         Assert.Throws<ContentException>(() => DocumentText.Read(" \r\n"u8.ToArray(), "x"));
     }
 
-    private static string ManualList(string review = "review: { on: 2026-12-08, except: [\"30\"] }", int version = 1) =>
+    private static string ManualList(string review = "review: { on: 2026-12-08, except: [\"30\"], revisions: 1 9 }", int version = 1) =>
         $"#{version}\n  - id: manual\n    title: Manual\n    url: https://www.cms.gov{Manual}\n    sections: true\n    {review}\n";
 
     private static string ArticleList(string review) => $"  - id: article\n    title: Article\n    url: https://www.cms.gov{Article}\n    {review}\n";

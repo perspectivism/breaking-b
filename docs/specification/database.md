@@ -167,7 +167,7 @@ A worker's write commits only if, in the same transaction, its lease number is c
 
 1. Load into `staging` with binary `COPY`, without indexes.
 2. Validate, then build indexes.
-3. In one transaction: attach the rows to `ref`, mark the release published and create a bundle, which records the dates of service each release prices. Of two that cover a date, the one listed later does.
+3. In one transaction: attach the rows to `ref`, mark the release published and create a bundle, which records the dates of service each release prices. Of two that cover a date, the one listed later does, or an end-of-year file.
 4. Notify the `api` pods, which load the new snapshot and swap it; they also poll, in case a notice is lost.
 
 A reader uses one bundle throughout, so it never sees half a release. Rolling back publishes a new bundle without the bad release; the release's rows stay for audit.

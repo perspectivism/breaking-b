@@ -291,6 +291,44 @@ public sealed class DrugAndZipTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "GEO-01")]
+    public async Task Newer_zip_file_prices_its_whole_year_so_far()
+    {
+        const string First = "Zip Code to Carrier Locality File - Updated 02/19/2026 (ZIP)";
+        const string Second = "Zip Code to Carrier Locality File - Updated 05/19/2026 (ZIP)";
+        Cms.File("/files/zip/first.zip", Files.Zips(1_000_000, Files.ZipRow(quarter: "20261")));
+        Cms.Links(FakeCms.ZipPage, (First, "/files/zip/first.zip"));
+        await _bench.CheckAsync();
+        Cms.File("/files/zip/second.zip", Files.Zips(1_000_000, Files.ZipRow(quarter: "20262")));
+        Cms.Links(FakeCms.ZipPage, (Second, "/files/zip/second.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal([Second], await _bench.InUseAsync());
+        Assert.Equal("{[2026-01-01,2026-07-01)}", await _bench.QueryAsync<string>("SELECT serves::text FROM release.active_releases()"));
+    }
+
+    [Theory]
+    [Trait("Req", "GEO-01")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Past_year_is_priced_with_its_end_of_year_file(bool foundTogether)
+    {
+        const string Current = "Zip Code to Carrier Locality File - Updated 12/01/2026 (ZIP)";
+        const string YearEnd = "2026 End of Year Zip Code File (ZIP)";
+        Cms.File("/files/zip/current.zip", Files.Zips(1_000_000, Files.ZipRow(quarter: "20264")));
+        Cms.File("/files/zip/end.zip", Files.Zips(1_000_000, Files.ZipRow("R", "20264")));
+        if (!foundTogether)
+        {
+            Cms.Links(FakeCms.ZipPage, (YearEnd, "/files/zip/end.zip"));
+            await _bench.CheckAsync();
+        }
+
+        Cms.Links(FakeCms.ZipPage, (Current, "/files/zip/current.zip"), (YearEnd, "/files/zip/end.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Current));
+        Assert.Equal([YearEnd], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "GEO-01")]
     public async Task Year_end_zip_file_that_holds_another_year_is_held()
     {
         const string Name = "2026 End of Year Zip Code File (ZIP)";

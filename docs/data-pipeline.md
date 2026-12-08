@@ -74,7 +74,7 @@ One process works on a dataset at a time, under a database lock that ends with i
 
 **Corrections.** Every check asks whether files already retrieved have changed, in any year, while CMS lists them. A replaced file becomes a new revision beside the old one. A version CMS replaced before Breaking B first saw it cannot be recovered.
 
-**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later; a correction keeps its original's place. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. Service dates come from the file or its link, never from an assumed quarter. A ZIP code file covers its whole year up to the quarter it names, since [Medicare keeps one for each year](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf) and updates it every quarter (Claims Processing Manual, chapter 1, 10.1.1.1); the end-of-year file then serves the year for good.
+**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later, but an end-of-year ZIP code file before any other; a correction keeps its original's place. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. Service dates come from the file or its link, never from an assumed quarter. A ZIP code file is taken to cover its whole year up to the quarter it names, since [Medicare keeps one for each year](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf) and updates it every quarter (Claims Processing Manual, chapter 1, 10.1.1.1).
 
 **First run.** On an empty database, `ingest check` loads everything in the window that needs no license, and each dataset can be used as soon as it is published. Fee schedules load after the datasets they are checked against.
 
@@ -123,7 +123,7 @@ Every loaded row keeps its file, archive member and row number, and each file th
 - A transfer that takes over ten minutes is cut off.
 - The file's SHA-256 checksum is recorded. It names the archived copy, shows when CMS replaces a file under the same address or lists one file twice, and ties an approval to the file reviewed.
 - A missing file is looked for on the landing page again, in case it moved.
-- Archives and workbooks are read without unpacking them to disk, with limits on their size and number of files.
+- Archives and workbooks are read without unpacking them to disk, with limits on their size and number of files and cells.
 
 ## Release lifecycle
 
@@ -201,7 +201,7 @@ Answers about a price will cite CMS's own words (DOC-01): manual chapters, notic
 
 **Licensed content (DOC-02).** Manuals quote CPT codes, so a passage keeps its words only if both are true:
 
-- Somebody searched that section, or that exact file, and recorded it in the list as free of CPT content. A section CMS revises later is no longer covered.
+- Somebody searched that section, or that exact file, and recorded it in the list as free of CPT content. The list names the revisions that were searched, so a section CMS changes later is not covered, and a new version of the list withholds every passage until it is read again. The search was not a full reading, so a description with no code near it could be missed.
 - A scan finds no word shaped like a CPT code or modifier, and no mention of CPT or its owner. Numbers of laws and notices are allowed.
 
 Any other passage is listed by section and page alone. The documents themselves are not archived.

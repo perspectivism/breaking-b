@@ -107,9 +107,18 @@ public sealed class ReferenceData
             buffered: false,
             commandTimeout: 0);
         return new Places(
-            zips.Select(z => (z.Zip, Same(new Place(z.State, z.Contractor, z.Locality, z.Area)), z.Split)),
-            extended.Select(s => (s.Zip, s.PlusFour, Same(new Place(s.State, s.Contractor, s.Locality, s.Area)))));
+            zips.Select(z => (z.Zip, Same(new Place(State(z.State), z.Contractor, z.Locality, z.Area)), z.Split)),
+            extended.Select(s => (s.Zip, s.PlusFour, Same(new Place(State(s.State), s.Contractor, s.Locality, s.Area)))));
     }
+
+    // The ZIP code files divide two states between contractors. CMS's other files do not: the equipment
+    // files have the same ZIP codes under KS and MO.
+    private static string State(string published) => published switch
+    {
+        "EK" or "WK" => "KS",
+        "EM" or "WM" => "MO",
+        _ => published,
+    };
 
     private static async Task<FrozenSet<string>> ReadShortageAsync(NpgsqlConnection connection, Guid release) =>
         (await connection.QueryAsync<string>("SELECT zip FROM ref.hpsa_zip WHERE release_id = @release", new { release })).ToFrozenSet();

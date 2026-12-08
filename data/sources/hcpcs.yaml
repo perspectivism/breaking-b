@@ -1,10 +1,11 @@
 dataset: hcpcs
-version: 2
+version: 3
 title: HCPCS Level II codes and modifiers
 landingPages:
   - https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update
 links:
   text: '(?<month>[A-Z]+) (?<year>\d{4}) Alpha-Numeric HCPCS Files?( \(ZIP\))?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
 download: { minimumBytes: 100000, maximumBytes: 50000000 }
 terms:
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us

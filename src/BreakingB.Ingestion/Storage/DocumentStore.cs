@@ -36,16 +36,29 @@ internal sealed class DocumentSource
 /// <summary>Documents and their passages (DOC-01).</summary>
 internal sealed class DocumentStore(NpgsqlConnection connection)
 {
-    /// <summary>Records the documents there are. The passages of one no longer listed are removed.</summary>
-    public Task RecordListAsync(DocumentList list) =>
-        connection.ExecuteAsync(
+    /// <summary>
+    /// Records the documents there are. The passages of one no longer listed are removed. What an earlier
+    /// list let through is withheld until the document is read again, since that list may have been wrong.
+    /// </summary>
+    public async Task RecordListAsync(DocumentList list)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        await connection.ExecuteAsync(
             """
             INSERT INTO release.document (id, title) SELECT * FROM unnest(@ids, @titles) ON CONFLICT (id) DO UPDATE SET title = excluded.title;
             DELETE FROM search.document_chunk c USING release.document_version v WHERE v.id = c.version_id AND v.document_id <> ALL (@ids);
             UPDATE release.document_version SET replaced_at = now() WHERE replaced_at IS NULL AND document_id <> ALL (@ids);
             UPDATE release.notice SET resolved_at = now() WHERE kind = 'document' AND resolved_at IS NULL AND document_id <> ALL (@ids);
+            UPDATE release.document SET checked_at = NULL
+              WHERE id IN (SELECT document_id FROM release.document_version WHERE replaced_at IS NULL AND list_version <> @Version);
+            UPDATE search.document_chunk c SET level_one = 'unknown', heading = NULL, text = NULL
+              FROM release.document_version v WHERE v.id = c.version_id AND v.list_version <> @Version;
+            UPDATE release.document_version SET level_one = 'unknown' WHERE replaced_at IS NULL AND list_version <> @Version;
             """,
-            new { ids = list.Documents.Select(d => d.Id).ToArray(), titles = list.Documents.Select(d => d.Title).ToArray() });
+            new { list.Version, ids = list.Documents.Select(d => d.Id).ToArray(), titles = list.Documents.Select(d => d.Title).ToArray() },
+            transaction);
+        await transaction.CommitAsync();
+    }
 
     public async Task<DateTimeOffset?> CheckedAtAsync(string document) =>
         await connection.QuerySingleAsync<DateTime?>("SELECT checked_at FROM release.document WHERE id = @document", new { document });

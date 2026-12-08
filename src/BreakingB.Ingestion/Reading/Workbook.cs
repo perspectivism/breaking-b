@@ -9,6 +9,9 @@ internal static class Workbook
     private const long MaximumBytes = 50 * 1024 * 1024;
     private const long MaximumExpandedBytes = 500 * 1024 * 1024;
 
+    // One cell in the far corner makes every cell before it count, so a small file can hold billions.
+    private const long MaximumCells = 5_000_000;
+
     /// <summary>The rows of its one sheet; a blank row counts as a row.</summary>
     /// <exception cref="ContentException">It is damaged, too large or not such a workbook.</exception>
     public static IReadOnlyList<string[]> Read(Stream workbook, string name)
@@ -37,6 +40,11 @@ internal static class Workbook
             var rows = new List<string[]>();
             while (reader.Read())
             {
+                if ((rows.Count + 1L) * reader.FieldCount > MaximumCells)
+                {
+                    throw new ContentException($"{name} is too large.");
+                }
+
                 rows.Add([.. Enumerable.Range(0, reader.FieldCount).Select(i => Text(reader.GetValue(i)))]);
             }
 

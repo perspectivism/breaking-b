@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace BreakingB.Catalog;
 
-/// <summary>What a ZIP code decides. <see cref="Area"/> is for ambulances: urban, rural or super rural.</summary>
+/// <summary>What a ZIP code decides. <see cref="State"/> is its postal abbreviation; <see cref="Area"/> is for ambulances: urban, rural or super rural.</summary>
 public sealed record Place(string State, string Contractor, string Locality, string Area);
 
 public enum PlaceOutcome

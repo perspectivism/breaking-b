@@ -2,10 +2,10 @@
 # each document is read again.
 #
 # review says who looked for licensed content (DOC-02): in a document with numbered sections, every
-# section CMS has not revised since, except those listed, is free of it; in another, the file with
-# this checksum is. Everything else counts as holding it. The search was for code-shaped text and
-# mentions of CPT.
-version: 1
+# section whose latest revision is listed, unless it is excepted, is free of it; in another, the file
+# with this checksum is. Everything else counts as holding it. The search was for code-shaped text,
+# mentions of CPT, and words that descriptions of procedures use; the chapters were not read whole.
+version: 2
 terms:
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
   quote: It is a public domain web site.
@@ -35,7 +35,10 @@ documents:
     title: Medicare Claims Processing Manual, chapter 15
     url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf
     sections: true
-    review: { on: 2026-12-08 }
+    review:
+      on: 2026-12-08
+      revisions: >-
+        1696 1921 2102 2703 3076 3240 3380 3481 3800 4017 4021 4205 11365 13464
   - id: claims-manual-16
     title: Medicare Claims Processing Manual, chapter 16
     url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf
@@ -44,7 +47,12 @@ documents:
     title: Medicare Claims Processing Manual, chapter 17
     url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf
     sections: true
-    review: { on: 2026-12-08, except: ["20.5.7"] }
+    review:
+      on: 2026-12-08
+      except: ["20.5.7"]
+      revisions: >-
+        1 131 136 397 496 509 866 1034 1055 1076 1088 1212 1313 1357 1412 1506 1513 1539 1564
+        1581 2903 2931 3085 3721 3932 4204 4233 11140 11427 11764 12013 12511 13108 13255 13379
   - id: claims-manual-18
     title: Medicare Claims Processing Manual, chapter 18
     url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf
@@ -53,7 +61,12 @@ documents:
     title: Medicare Claims Processing Manual, chapter 20
     url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf
     sections: true
-    review: { on: 2026-12-08, except: ["130.1"] }
+    review:
+      on: 2026-12-08
+      except: ["130.1"]
+      revisions: >-
+        1 166 222 330 629 867 1368 1961 2464 2487 2605 2629 2687 2977 2993 3196 3443 3491 3593
+        3801 3824 3895 4001 4027 4052 4112 4202 10236 11414 11429 12013 12423 12437 12557 12741
   - id: claims-manual-23
     title: Medicare Claims Processing Manual, chapter 23
     url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf
