@@ -4,4 +4,8 @@
     <ProjectReference Include="../BreakingB.Catalog/BreakingB.Catalog.csproj" />
     <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
 </Project>

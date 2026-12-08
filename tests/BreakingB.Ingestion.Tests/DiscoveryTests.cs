@@ -1,0 +1,126 @@
+using BreakingB.Ingestion.Sources;
+using Xunit;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>Links and texts as the CMS pages showed them on 2026-12-08, cut to what each test needs.</summary>
+[Trait("Req", "ING-11")]
+public sealed class DiscoveryTests
+{
+    private static readonly string Sources = FindSources();
+
+    public static TheoryData<string> Datasets => [.. Directory.GetFiles(Sources, "*.yaml").Select(f => Path.GetFileNameWithoutExtension(f))];
+
+    [Theory]
+    [MemberData(nameof(Datasets))]
+    public void Every_definition_is_valid_and_official(string dataset)
+    {
+        var definition = Load(dataset);
+        Assert.Equal(dataset, definition.Dataset);
+        Assert.All(definition.LandingPages, p => Assert.StartsWith("https://www.cms.gov/", p, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("ambulance", "/files/zip/cy-2027-file.zip", "CY 2027 File (ZIP)", 2027, null)]
+    [InlineData("ambulance", "/files/zip/cy-2023-file-updated-07/19/2023.zip", "CY 2023 File - Updated 07/19/2023 (ZIP)", 2023, "2023-07-19")]
+    [InlineData("hcpcs", "/files/zip/april-2024-alpha-numeric-hcpcs-files.zip", "April 2024 Alpha-Numeric HCPCS Files (ZIP)", 2024, null)]
+    [InlineData("zip-locality", "/files/zip/z.zip", "Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", 2026, "2026-11-19")]
+    [InlineData("zip-locality", "/files/zip/2026-end-year-zip-code-file.zip", "2026 End of Year Zip Code File (ZIP)", 2026, null)]
+    public void Finds_a_release(string dataset, string href, string text, int year, string? published)
+    {
+        var release = Assert.Single(Read(dataset, $"<ul><li><a href='{href}'>{text}</a></li></ul>"));
+        Assert.Equal(year, release.Year);
+        Assert.Equal(published, release.Published?.ToString("yyyy-MM-dd", null));
+        Assert.Equal("https://www.cms.gov" + href, release.File?.AbsoluteUri);
+        Assert.False(release.NeedsLicense);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-21")]
+    [InlineData("/files/zip/a-renamed-file.zip")]
+    [InlineData("/another/folder/october.zip")]
+    public void Finds_a_file_that_moved_or_was_renamed(string href) =>
+        Assert.EndsWith(href, Assert.Single(Read("hcpcs", $"<a href='{href}'>October 2026 Alpha-Numeric HCPCS File (ZIP)</a>")).File!.AbsoluteUri, StringComparison.Ordinal);
+
+    [Fact]
+    public void Equipment_release_is_found_through_its_own_page()
+    {
+        var listed = Assert.Single(Read("dmepos", "<a href='/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d'>DME26-D</a>"));
+        Assert.Null(listed.File);
+        var release = Assert.Single(Discovery.Read(Load("dmepos"), listed.Link, "<a href='/files/zip/dme26-d.zip'>DME26-D (ZIP)</a>"));
+        Assert.Equal("https://www.cms.gov/files/zip/dme26-d.zip", release.File?.AbsoluteUri);
+        Assert.Equal(2026, release.Year);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public void Preliminary_drug_file_and_other_files_are_not_releases()
+    {
+        var release = Assert.Single(Read("part-b-drugs", """
+            <ul>
+              <li><a href="/files/zip/january-2027-x.zip">January 2027 ASP Drug Payment Limit Files</a> – 12/07/2026 – preliminary file</li>
+              <li><a href="/files/zip/y-preliminary-file.zip">January 2027 ASP Drug Payment Limit Files</a></li>
+              <li><a href="/files/zip/october-2026-ndc-hcpcs-crosswalk-final.zip">October 2026 NDC-HCPCS Crosswalk</a></li>
+              <li><a href="/files/zip/october-2026-medicare-part-b-payment-limit-files-final.zip">October 2026
+                Medicare Part B&nbsp;Payment Limit Files</a> – 09/17/2026 - Final file</li>
+            </ul>
+            """));
+        Assert.Equal("October 2026 Medicare Part B Payment Limit Files", release.Name);
+        Assert.Equal(new DateOnly(2026, 9, 17), release.Published);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-21")]
+    [InlineData("/license/ama?file=/files/zip/a.zip", "https://www.cms.gov/files/zip/a.zip")]
+    [InlineData("/apps/ama/license.asp?file=/files/zip/a.zip", "https://www.cms.gov/files/zip/a.zip")]
+    [InlineData("/apps/ama/license.asp?file=/Medicare/Downloads/a.zip", null)]
+    [InlineData("/new-license/page?document=/files/zip/a.zip", null)]
+    [InlineData("/license/ama?file=https://example.com/files/a.zip", null)]
+    public void License_link_gives_its_file_only_in_a_known_form(string href, string? file)
+    {
+        var release = Assert.Single(Read("part-b-drugs", $"<a href='{href}'>July 2026 Medicare Part B Payment Limit Files</a>"));
+        Assert.True(release.NeedsLicense);
+        Assert.Equal(file, release.File?.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<h1>Page not found</h1><a href='/'>Home</a>")]
+    public void Broken_page_lists_nothing(string html) => Assert.Empty(Read("ambulance", html));
+
+    [Theory]
+    [InlineData("title: No dataset")]
+    [InlineData("")]
+    [InlineData("surprise: true")]
+    [InlineData("not yaml: [")]
+    public void Malformed_definition_is_refused(string yaml) =>
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml));
+
+    [Theory]
+    [InlineData("text: '(?<year>\\d{4}'")]
+    [InlineData("text: 'no year'")]
+    [InlineData("text: '(?<year>\\d+)(?=lookahead)'")]
+    public void Definition_with_an_unusable_pattern_is_refused(string links) =>
+        Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(
+            $"dataset: x\ntitle: X\nlandingPages: ['https://www.cms.gov/x']\nlinks:\n  {links}\n"));
+
+    private static IReadOnlyList<ListedRelease> Read(string dataset, string html)
+    {
+        var definition = Load(dataset);
+        return Discovery.Read(definition, new Uri(definition.LandingPages[0]), html);
+    }
+
+    private static SourceDefinition Load(string dataset) =>
+        SourceDefinition.Parse(File.ReadAllText(Path.Combine(Sources, dataset + ".yaml")));
+
+    private static string FindSources()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory.FullName, "BreakingB.slnx")))
+        {
+            directory = directory.Parent!;
+        }
+
+        return Path.Combine(directory.FullName, "data", "sources");
+    }
+}

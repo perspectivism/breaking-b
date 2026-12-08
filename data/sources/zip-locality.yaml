@@ -1,0 +1,7 @@
+dataset: zip-locality
+title: ZIP codes to Medicare contractors and localities
+landingPages:
+  - https://www.cms.gov/medicare/payment/fee-schedules
+links:
+  text: '(Zip Code to Carrier Locality File - Updated \d{1,2}/\d{1,2}/(?<year>\d{4})|(?<year>\d{4}) End of Year Zip Code File( - Revised .+)?)( \(ZIP\))?'
+  published: '(Updated|Revised) (?<date>\d{1,2}/\d{1,2}/\d{4})'

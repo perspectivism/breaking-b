@@ -1,0 +1,7 @@
+dataset: ambulance
+title: Ambulance fee schedule
+landingPages:
+  - https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files
+links:
+  text: 'CY (?<year>\d{4}) File( - Updated .+)?( \(ZIP\))?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
