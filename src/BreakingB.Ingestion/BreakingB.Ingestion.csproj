@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../data/sources/*.yaml" LogicalName="sources/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="BreakingB.Ingestion.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../BreakingB.Admin/BreakingB.Admin.csproj" />
     <ProjectReference Include="../BreakingB.Catalog/BreakingB.Catalog.csproj" />
     <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
@@ -8,4 +12,7 @@
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
+  <Target Name="CheckSourceDefinitions" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('../../data/sources/hcpcs.yaml')" Text="data/sources is missing; the application would have no datasets." />
+  </Target>
 </Project>

@@ -1,10 +1,16 @@
 -- The data catalog, load queue and change handling (ING-07, ING-14 to ING-18, ING-21 to ING-23).
 
-ALTER TABLE release.dataset ADD checked_at timestamptz;
+ALTER TABLE release.dataset
+  ADD checked_at timestamptz,
+  ADD depends_on text[] NOT NULL DEFAULT '{}',
+  -- Whether this version can read its files, and whether its terms permit fetching them (ING-20).
+  ADD loadable boolean NOT NULL DEFAULT false,
+  ADD may_retrieve boolean NOT NULL DEFAULT false;
 
 -- What the publisher's page says about a release. Listing downloads nothing.
 ALTER TABLE release.release
   ADD year int NOT NULL,
+  ADD month int CHECK (month BETWEEN 1 AND 12),
   ADD stated_year int,
   ADD landing_url text NOT NULL,
   ADD link text NOT NULL,
@@ -12,6 +18,10 @@ ALTER TABLE release.release
   ADD needs_license boolean NOT NULL DEFAULT false,
   ADD last_listed_at timestamptz NOT NULL DEFAULT now(),
   ADD held_detail text,
+  -- The source definition last used to read it.
+  ADD definition_version int,
+  -- Set on a rejected release whose file is another release's (ING-02).
+  ADD duplicate_of uuid REFERENCES release.release,
   ADD CHECK (held_reason IN ('approval', 'file', 'layout', 'license', 'link', 'terms', 'validation')),
   ADD CHECK (held_reason IS NULL OR held_detail IS NOT NULL);
 
@@ -76,7 +86,10 @@ CREATE TABLE ops.release_command (
   release_id uuid NOT NULL REFERENCES release.release,
   action text NOT NULL CHECK (action IN ('approve', 'load', 'reject', 'retry', 'roll_back')),
   requested_by text NOT NULL,
-  requested_at timestamptz NOT NULL DEFAULT now()
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  -- An approval names the file that was reviewed.
+  sha256 text,
+  CHECK ((action = 'approve') = (sha256 IS NOT NULL))
 );
 
 CREATE TABLE release.command_outcome (
@@ -115,22 +128,19 @@ CREATE TABLE ops.license_acceptance (
   withdrawn_at timestamptz
 );
 
--- The releases in use: published, and not replaced by a newer one that covers all its dates. With a
--- cutoff, as the publisher had them that day (ING-19).
+-- The releases in use: published, and not replaced by a newer one that covers all their dates. IDs
+-- ascend in the order the publisher listed the releases. With a cutoff, as the publisher had them
+-- that day (ING-19).
 CREATE FUNCTION release.active_releases(cutoff date DEFAULT 'infinity')
 RETURNS SETOF release.release
 LANGUAGE sql STABLE AS $$
-  SELECT r.* FROM release.release r
-  WHERE r.status = 'published'
-    AND coalesce(r.publisher_date, (r.first_observed_at AT TIME ZONE 'UTC')::date) <= cutoff
-    AND NOT EXISTS (
-      SELECT FROM release.release newer
-      WHERE newer.dataset_id = r.dataset_id
-        AND newer.status = 'published'
-        AND newer.service_dates @> r.service_dates
-        AND coalesce(newer.publisher_date, (newer.first_observed_at AT TIME ZONE 'UTC')::date) <= cutoff
-        AND (coalesce(newer.publisher_date, (newer.first_observed_at AT TIME ZONE 'UTC')::date), newer.id)
-          > (coalesce(r.publisher_date, (r.first_observed_at AT TIME ZONE 'UTC')::date), r.id))
+  WITH known AS (
+    SELECT * FROM release.release
+    WHERE status = 'published' AND coalesce(publisher_date, (first_observed_at AT TIME ZONE 'UTC')::date) <= cutoff)
+  SELECT * FROM known
+  WHERE NOT EXISTS (
+    SELECT FROM known newer
+    WHERE newer.dataset_id = known.dataset_id AND newer.id > known.id AND newer.service_dates @> known.service_dates)
 $$;
 
 REVOKE UPDATE, DELETE ON release.layout_diff, release.source_field, release.command_outcome FROM ingestion_writer;

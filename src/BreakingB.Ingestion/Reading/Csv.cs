@@ -2,10 +2,10 @@ using System.Text;
 
 namespace BreakingB.Ingestion.Reading;
 
-/// <summary>Comma-separated values. A blank line is a record too, so that record numbers hold.</summary>
+/// <summary>Comma- or tab-separated values. A blank line is a record too, so that record numbers hold.</summary>
 public static class Csv
 {
-    public static IEnumerable<string[]> Read(TextReader reader)
+    public static IEnumerable<string[]> Read(TextReader reader, char separator = ',')
     {
         var fields = new List<string>();
         var field = new StringBuilder();
@@ -33,7 +33,7 @@ public static class Csv
             {
                 quoted = true;
             }
-            else if (c == ',')
+            else if (c == separator)
             {
                 fields.Add(field.ToString());
                 field.Clear();

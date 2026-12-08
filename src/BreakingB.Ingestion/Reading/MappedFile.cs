@@ -21,6 +21,7 @@ public sealed class MappedFile
     private readonly List<string[]> _top = [];
     private readonly Dictionary<string, int> _columns = [];
     private readonly int _headerRow;
+    private char _separator = ',';
 
     /// <summary>Opens the file and matches its structure.</summary>
     /// <param name="keepLevelOne">Whether an accepted license lets Level I rows through (CPT-09).</param>
@@ -94,19 +95,9 @@ public sealed class MappedFile
             return new DateSpan(new DateOnly(linkYear, 1, 1), new DateOnly(linkYear + 1, 1, 1));
         }
 
-        if (_mapping.Dates.Text is { } text)
+        if (_mapping.Dates.Text is not null)
         {
-            var pattern = SourceDefinition.Pattern(text);
-            var match = _top.Take(_headerRow - 1).SelectMany(r => r).Select(c => pattern.Match(Clean(c))).FirstOrDefault(m => m.Success);
-            if (match is null
-                || !TryDate(match.Groups["from"].Value, out var from)
-                || !TryDate(match.Groups["to"].Value, out var to)
-                || to < from)
-            {
-                throw new ContentException($"{Member} does not state its dates as expected.");
-            }
-
-            return new DateSpan(from, to.AddDays(1));
+            return StatedDates();
         }
 
         var field = _mapping.Fields.Single(f => f.Value.Type == FieldType.YearQuarter).Key;
@@ -162,6 +153,18 @@ public sealed class MappedFile
     private static bool TryDate(string text, out DateOnly date) =>
         DateOnly.TryParseExact(text, ["MMMM d, yyyy", "M/d/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
+    private DateSpan StatedDates()
+    {
+        var pattern = SourceDefinition.Pattern(_mapping.Dates.Text!);
+        var match = _top.Take(_headerRow - 1).SelectMany(r => r).Select(c => pattern.Match(Clean(c))).FirstOrDefault(m => m.Success);
+        return match is not null
+            && TryDate(match.Groups["from"].Value, out var from)
+            && TryDate(match.Groups["to"].Value, out var to)
+            && to >= from
+            ? new DateSpan(from, to.AddDays(1))
+            : throw new ContentException($"{Member} does not state its dates as expected.");
+    }
+
     private Encoding DetectEncoding()
     {
         using var reader = new StreamReader(_archive.Open(Member), StrictUtf8);
@@ -185,7 +188,7 @@ public sealed class MappedFile
         using var reader = new StreamReader(_archive.Open(Member), _encoding);
         if (_mapping.Format == MappedFormat.Csv)
         {
-            foreach (var cells in Csv.Read(reader))
+            foreach (var cells in Csv.Read(reader, _separator))
             {
                 yield return cells;
             }
@@ -194,7 +197,8 @@ public sealed class MappedFile
         {
             while (reader.ReadLine() is { } line)
             {
-                yield return [line];
+                // Some files end with an old end-of-file mark.
+                yield return [line.TrimEnd('\u001a')];
             }
         }
     }
@@ -203,8 +207,7 @@ public sealed class MappedFile
     {
         if (_mapping.Format == MappedFormat.Csv)
         {
-            var column = _columns[field];
-            return column < cells.Length ? cells[column].Trim() : string.Empty;
+            return _columns.TryGetValue(field, out var column) && column < cells.Length ? cells[column].Trim() : string.Empty;
         }
 
         var (start, length) = (_mapping.Fields[field].Start - 1, _mapping.Fields[field].Length);
@@ -220,13 +223,22 @@ public sealed class MappedFile
     {
         // The row with the most mapped column names is the header, whole or damaged.
         var names = _mapping.Fields.Values.SelectMany(f => f.Aliases.Prepend(f.Column!)).Select(Normalize).ToHashSet();
+        var commas = Best(',');
+        var tabs = Best('\t');
+        var best = tabs.Hits > commas.Hits ? tabs : commas;
+        _separator = tabs.Hits > commas.Hits ? '\t' : ',';
         _top.AddRange(Rows().Take(DeepestHeader));
-        var best = _top.Select((cells, i) => (Row: i + 1, Hits: cells.Select(Normalize).Distinct().Count(names.Contains))).MaxBy(x => x.Hits);
         return best.Hits > 0
             ? best.Row
             : throw new LayoutException(
                 $"{Member}: none of the expected columns was found.",
                 new LayoutDiff([.. _mapping.Fields.Values.Select(f => f.Column!)], [], new Dictionary<string, IReadOnlyList<string>>()));
+
+        (int Row, int Hits) Best(char separator)
+        {
+            _separator = separator;
+            return Rows().Take(DeepestHeader).Select((cells, i) => (Row: i + 1, Hits: cells.Select(Normalize).Distinct().Count(names.Contains))).MaxBy(x => x.Hits);
+        }
     }
 
     private List<FieldPosition> MatchColumns(bool limitSamples)
@@ -246,7 +258,7 @@ public sealed class MappedFile
                 _columns[name] = index;
                 positions.Add(new FieldPosition(name, Clean(header[index]), index + 1, null, only.Name != field.Column));
             }
-            else
+            else if (candidates.Count > 0 || field.AbsentBefore is not { } day || StatedDates().From >= day)
             {
                 // Absent, or ambiguous: two columns that could each be it.
                 missing.Add(field.Column!);

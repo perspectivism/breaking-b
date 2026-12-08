@@ -1,0 +1,188 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using BreakingB.Admin;
+using BreakingB.Database.Tests;
+using BreakingB.Ingestion.Download;
+using BreakingB.Ingestion.Releases;
+using Dapper;
+using Npgsql;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>A pretend publisher: pages and files by address. Anything else is missing.</summary>
+internal sealed class FakeCms : HttpMessageHandler
+{
+    public const string Terms = "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us";
+    public const string AmbulancePage = "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files";
+    public const string DrugPage = "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files";
+    public const string ZipPage = "https://www.cms.gov/medicare/payment/fee-schedules";
+
+    private readonly Dictionary<string, Action> _before = [];
+    private readonly Dictionary<string, (HttpStatusCode Status, string Type, byte[] Body)> _answers = [];
+
+    public FakeCms() => Page(Terms, "<p>CMS.gov is a site of HHS. &nbsp;It is a public domain web site.</p>");
+
+    public List<string> Requests { get; } = [];
+
+    /// <summary>The files sent whole, rather than reported as unchanged.</summary>
+    public int FilesSent { get; private set; }
+
+    public void Page(string address, string main) =>
+        _answers[address] = (HttpStatusCode.OK, "text/html", System.Text.Encoding.UTF8.GetBytes($"<html><body><main>{main}</main></body></html>"));
+
+    /// <summary>A landing page that lists links, newest first.</summary>
+    public void Links(string address, params (string Text, string Href)[] links) =>
+        Page(address, string.Concat(links.Select(l => $"<ul><li><a href=\"{l.Href}\">{l.Text}</a></li></ul>")));
+
+    public void File(string path, byte[] content) => _answers["https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/zip", content);
+
+    /// <summary>Runs something just before an address answers, once.</summary>
+    public void Before(string address, Action action) => _before[address] = action;
+
+    public void Fail(string address, HttpStatusCode status) => _answers[address] = (status, "text/plain", []);
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var address = request.RequestUri!.AbsoluteUri;
+        Requests.Add(address);
+        if (_before.Remove(address, out var action))
+        {
+            action();
+        }
+
+        var (status, type, body) = _answers.GetValueOrDefault(address, (HttpStatusCode.NotFound, "text/html", []));
+        var etag = $"\"{Convert.ToHexStringLower(SHA256.HashData(body))}\"";
+        if (type == "application/zip" && status == HttpStatusCode.OK)
+        {
+            if (request.Headers.TryGetValues("If-None-Match", out var known) && known.Contains(etag))
+            {
+                status = HttpStatusCode.NotModified;
+                body = [];
+            }
+            else
+            {
+                FilesSent++;
+            }
+        }
+
+        var response = new HttpResponseMessage(status) { Content = new ByteArrayContent(body), RequestMessage = request };
+        response.Content.Headers.ContentType = new MediaTypeHeaderValue(type);
+        response.Headers.ETag = new EntityTagHeaderValue(etag);
+        return Task.FromResult(response);
+    }
+}
+
+/// <summary>Ingestion with a pretend publisher, a pretend clock and a real database.</summary>
+internal sealed class Bench : IAsyncDisposable
+{
+    private const string Role = "test_ingest";
+
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("breaking-b-test-");
+
+    private readonly string[] _datasets;
+    private readonly NpgsqlDataSource _restricted;
+
+    private Bench(TestDatabase database, string[] datasets)
+    {
+        Database = database;
+        _datasets = datasets;
+
+        // Ingestion has only the rights its unit has in production (DB-06).
+        _restricted = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(database.ConnectionString) { Options = $"-c role={Role}" });
+        Ingestor = NewIngestor();
+    }
+
+    public FakeCms Cms { get; } = new();
+
+    public InstantTime Time { get; } = new();
+
+    public TestDatabase Database { get; }
+
+    public Ingestor Ingestor { get; }
+
+    public IEnumerable<string> Archived => _directory.EnumerateFiles("*", SearchOption.AllDirectories).Select(f => f.FullName);
+
+    private static CancellationToken Cancel => Xunit.TestContext.Current.CancellationToken;
+
+    /// <param name="datasets">The datasets to check; the others are paused.</param>
+    public static async Task<Bench> CreateAsync(params string[] datasets)
+    {
+        var bench = new Bench(await TestDatabase.CreateMigratedAsync(), datasets);
+        await bench.ExecuteAsync($"""
+            DO $$ BEGIN CREATE ROLE {Role} IN ROLE app_reader, ingestion_writer, ops_reader;
+            EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$
+            """);
+        await bench.SetAsync(new IngestionSettings());
+        return bench;
+    }
+
+    public Ingestor NewIngestor() =>
+        new(_restricted, new Downloader(new HttpClient(Cms, disposeHandler: false), Sources.Definitions.Hosts, Time), new FileArchive(_directory.FullName), Time);
+
+    /// <summary>A day later, checks again.</summary>
+    public async Task CheckAsync()
+    {
+        Time.Advance(TimeSpan.FromDays(1));
+        await Ingestor.CheckAsync(Cancel);
+    }
+
+    public async Task SetAsync(IngestionSettings settings)
+    {
+        await using var connection = await Database.Source.OpenConnectionAsync(Cancel);
+        var datasets = Sources.Definitions.BuiltIn.ToDictionary(
+            d => d.Dataset, d => (settings.Datasets.GetValueOrDefault(d.Dataset) ?? new DatasetSettings()) with { Paused = !_datasets.Contains(d.Dataset) });
+        await Settings.SaveAsync(connection, IngestionSettings.Key, settings with { Datasets = datasets }, "admin");
+    }
+
+    public async Task<string?> CommandAsync(string action, string release, string? sha256 = null, int revision = 1)
+    {
+        var id = await QueryAsync<Guid>(
+            """
+            INSERT INTO ops.release_command (release_id, action, requested_by, sha256)
+            SELECT id, @action, 'admin', @sha256 FROM release.release WHERE name = @release AND revision = @revision RETURNING id
+            """,
+            new { action, release, sha256, revision });
+        await Ingestor.RunCommandsAsync(Cancel);
+        return await QueryAsync<string?>("SELECT detail FROM release.command_outcome WHERE command_id = @id", new { id });
+    }
+
+    public Task<string?> StatusAsync(string release, int revision = 1) =>
+        QueryAsync<string?>(
+            "SELECT concat_ws(' ', status, held_reason) FROM release.release WHERE name = @release AND revision = @revision", new { release, revision });
+
+    public async Task<T> QueryAsync<T>(string sql, object? values = null)
+    {
+        await using var connection = await Database.Source.OpenConnectionAsync(Cancel);
+        return (await connection.QuerySingleOrDefaultAsync<T>(sql, values))!;
+    }
+
+    public async Task ExecuteAsync(string sql, object? values = null)
+    {
+        await using var connection = await Database.Source.OpenConnectionAsync(Cancel);
+        await connection.ExecuteAsync(sql, values);
+    }
+
+    public async Task<IReadOnlyList<T>> ListAsync<T>(string sql)
+    {
+        await using var connection = await Database.Source.OpenConnectionAsync(Cancel);
+        return [.. await connection.QueryAsync<T>(sql)];
+    }
+
+    /// <summary>The names of the releases in use.</summary>
+    public Task<IReadOnlyList<string>> InUseAsync() =>
+        ListAsync<string>(
+            """
+            SELECT r.name || CASE WHEN revision > 1 THEN ' #' || revision ELSE '' END FROM release.bundle_release b JOIN release.release r ON r.id = b.release_id
+            WHERE bundle_id = (SELECT max(id) FROM release.bundle) ORDER BY r.id
+            """);
+
+    public Task<IReadOnlyList<string>> NoticesAsync() => ListAsync<string>("SELECT message FROM release.notice WHERE resolved_at IS NULL ORDER BY id");
+
+    public async ValueTask DisposeAsync()
+    {
+        await _restricted.DisposeAsync();
+        await Database.DisposeAsync();
+        _directory.Delete(recursive: true);
+    }
+}

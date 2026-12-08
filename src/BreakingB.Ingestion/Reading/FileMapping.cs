@@ -37,6 +37,11 @@ public sealed class FileMapping
         foreach (var (name, field) in Fields)
         {
             var positioned = field.Start > 0 && field.Length > 0;
+            if (field.AbsentBefore is not null && (Dates.Text is null || !field.BlankIsMissing))
+            {
+                throw new InvalidDataException($"{Table}.{name}: absentBefore needs dates.text and blankIsMissing.");
+            }
+
             if (Format == MappedFormat.Fixed ? !positioned : positioned || field.Column is null)
             {
                 throw new InvalidDataException($"{Table}.{name} needs {(Format == MappedFormat.Fixed ? "start and length" : "column only")}.");
@@ -49,11 +54,13 @@ public sealed class FileMapping
         }
 
         Dates.Check(this);
+        Loading.LoadTarget.Find(Table).Check(this);
     }
 }
 
 public enum MappedFormat
 {
+    /// <summary>Separated by commas or tabs.</summary>
     Csv,
     Fixed,
 }
@@ -121,6 +128,9 @@ public sealed class FieldMapping
     public int Length { get; init; }
 
     public required FieldType Type { get; init; }
+
+    /// <summary>Files for dates before this day lack the column, so its values are missing.</summary>
+    public DateOnly? AbsentBefore { get; init; }
 
     /// <summary>Whether a blank is a missing value; otherwise a blank is an error (ING-05).</summary>
     public bool BlankIsMissing { get; init; }

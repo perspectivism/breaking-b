@@ -1,4 +1,4 @@
-# Only the build inputs, so local and licensed files outside src/ never
+# Only the build inputs, so other local and licensed files never
 # enter the build context.
 *
 !.editorconfig
@@ -6,6 +6,7 @@
 !Directory.Packages.props
 !LICENSE
 !NOTICE
+!data/sources
 !global.json
 !nuget.config
 !src

@@ -1,0 +1,108 @@
+using BreakingB.Ingestion.Reading;
+using Dapper;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace BreakingB.Ingestion.Loading;
+
+/// <summary>
+/// One table of a release being loaded, filled without indexes (DB-04). Names in the SQL come from
+/// <see cref="LoadTarget"/> and the release's ID, never from a file or a mapping.
+/// </summary>
+internal sealed class StagingTable
+{
+    private readonly NpgsqlConnection _connection;
+    private readonly Guid _release;
+
+    private StagingTable(NpgsqlConnection connection, LoadTarget target, Guid release)
+    {
+        _connection = connection;
+        _release = release;
+        Target = target;
+        Name = $"staging.{target.Table}_{release:N}";
+    }
+
+    public LoadTarget Target { get; }
+
+    public string Name { get; }
+
+    private string Columns =>
+        $"release_id, service_dates, {string.Join(", ", Target.Columns.Select(c => c.Name))}, not_applicable, artifact_id, source_member, source_row";
+
+    /// <summary>Creates the table, replacing what an interrupted run left.</summary>
+    public static async Task<StagingTable> CreateAsync(NpgsqlConnection connection, LoadTarget target, Guid release)
+    {
+        var table = new StagingTable(connection, target, release);
+        await connection.ExecuteAsync($"""
+            DROP TABLE IF EXISTS {table.Name};
+            CREATE UNLOGGED TABLE {table.Name} (LIKE ref.{target.Table} INCLUDING CONSTRAINTS INCLUDING GENERATED);
+            """);
+        return table;
+    }
+
+    /// <summary>Copies the file's records in, and returns how many.</summary>
+    public async Task<long> CopyAsync(MappedFile file, Guid artifact, DateSpan dates, CancellationToken cancellationToken)
+    {
+        var range = new NpgsqlRange<DateOnly>(dates.From, true, dates.Until, false);
+        try
+        {
+            await using var copy = await _connection.BeginBinaryImportAsync($"COPY {Name} ({Columns}) FROM STDIN (FORMAT BINARY)", cancellationToken);
+            foreach (var record in file.Read())
+            {
+                await copy.StartRowAsync(cancellationToken);
+                await copy.WriteAsync(_release, NpgsqlDbType.Uuid, cancellationToken);
+                await copy.WriteAsync(range, NpgsqlDbType.DateRange, cancellationToken);
+                foreach (var column in Target.Columns)
+                {
+                    switch (record.Fields[column.Name].Value)
+                    {
+                        case decimal number:
+                            await copy.WriteAsync(number, NpgsqlDbType.Numeric, cancellationToken);
+                            break;
+                        case string text:
+                            await copy.WriteAsync(text, NpgsqlDbType.Text, cancellationToken);
+                            break;
+                        default:
+                            await copy.WriteNullAsync(cancellationToken);
+                            break;
+                    }
+                }
+
+                var notApplicable = Target.Columns.Select(c => c.Name).Where(c => record.Fields[c].Kind == ValueKind.NotApplicable).ToArray();
+                await copy.WriteAsync(notApplicable, NpgsqlDbType.Array | NpgsqlDbType.Text, cancellationToken);
+                await copy.WriteAsync(artifact, NpgsqlDbType.Uuid, cancellationToken);
+                await copy.WriteAsync(file.Member, NpgsqlDbType.Text, cancellationToken);
+                await copy.WriteAsync(record.Row, NpgsqlDbType.Integer, cancellationToken);
+            }
+
+            return (long)await copy.CompleteAsync(cancellationToken);
+        }
+        catch (PostgresException e) when (e.SqlState.StartsWith("23", StringComparison.Ordinal))
+        {
+            // The message would quote the row, which could be licensed.
+            throw new ContentException($"{file.Member}: a value breaks the rule {e.ConstraintName ?? e.ColumnName}.");
+        }
+    }
+
+    /// <summary>Builds the index that refuses two rows for one key and date.</summary>
+    public async Task IndexAsync()
+    {
+        try
+        {
+            await _connection.ExecuteAsync(
+                $"ALTER TABLE {Name} ADD EXCLUDE USING gist ({string.Concat(Target.Keys.Select(k => $"{k} WITH =, "))}service_dates WITH &&); ANALYZE {Name}",
+                commandTimeout: 0);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ExclusionViolation)
+        {
+            throw new ContentException($"Two rows of {Target.Table} have the same key and date.");
+        }
+    }
+
+    /// <summary>Moves the rows into the reference table, in the caller's transaction.</summary>
+    public Task PublishAsync(NpgsqlTransaction transaction) =>
+        _connection.ExecuteAsync(
+            $"INSERT INTO ref.{Target.Table} ({Columns}) SELECT {Columns} FROM {Name}; DROP TABLE {Name}", transaction: transaction, commandTimeout: 0);
+
+    public Task DropAsync() => _connection.ExecuteAsync($"DROP TABLE IF EXISTS {Name}");
+}

@@ -9,8 +9,8 @@ links:
 download: { minimumBytes: 100000, maximumBytes: 100000000 }
 dependsOn: [hcpcs, zip-locality]
 terms:
-  # "It is a public domain web site."
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
   verifiedOn: 2026-12-08
   mayRetrieve: true
   mayStore: true

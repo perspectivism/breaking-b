@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace BreakingB.Ingestion.Download;
 
@@ -23,7 +24,8 @@ public sealed class DownloadException(DownloadFailure failure, string message) :
     public DownloadFailure Failure { get; } = failure;
 }
 
-public sealed record DownloadedFile(Uri Address, string Sha256, long Length, DateTimeOffset RetrievedAt);
+public sealed record DownloadedFile(
+    Uri Address, string Sha256, long Length, DateTimeOffset RetrievedAt, string? ETag, DateTimeOffset? LastModified);
 
 /// <summary>
 /// Fetches files from official hosts only, politely (ING-02, ING-09, ING-21). The client must not
@@ -34,6 +36,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
     public const string UserAgent = "BreakingB/0.0 (+https://github.com/perspectivism/breaking-b)";
 
     private const int Attempts = 4;
+    private const int MaximumPageBytes = 5 * 1024 * 1024;
     private const int MaximumRedirects = 5;
     private static readonly TimeSpan Spacing = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(5);
@@ -48,7 +51,51 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
 
     /// <summary>Writes the file to <paramref name="destination"/>, an empty seekable stream.</summary>
     public async Task<DownloadedFile> DownloadAsync(
-        Uri address, ExpectedFile expected, Stream destination, CancellationToken cancellationToken)
+        Uri address, ExpectedFile expected, Stream destination, CancellationToken cancellationToken) =>
+        (await DownloadIfChangedAsync(address, expected, destination, null, null, cancellationToken))!;
+
+    /// <summary>As <see cref="DownloadAsync"/>, or null when the server says the file is still the one described.</summary>
+    public Task<DownloadedFile?> DownloadIfChangedAsync(
+        Uri address, ExpectedFile expected, Stream destination, string? etag, DateTimeOffset? lastModified, CancellationToken cancellationToken) =>
+        GetAsync(
+            address,
+            request =>
+            {
+                if (etag is not null)
+                {
+                    request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+                }
+
+                request.Headers.IfModifiedSince = lastModified;
+            },
+            async response => response.StatusCode == HttpStatusCode.NotModified
+                ? null
+                : await SaveAsync(response, expected, destination, cancellationToken),
+            cancellationToken);
+
+    /// <summary>The text of a web page.</summary>
+    public Task<string> ReadPageAsync(Uri address, CancellationToken cancellationToken) =>
+        GetAsync(
+            address,
+            _ => { },
+            async response =>
+            {
+                if (response.Content.Headers.ContentType?.MediaType != "text/html")
+                {
+                    throw new DownloadException(DownloadFailure.WrongContent, $"{address} is not a web page.");
+                }
+
+                await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
+                var buffer = new byte[MaximumPageBytes + 1];
+                var length = await body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken);
+                return length <= MaximumPageBytes
+                    ? Encoding.UTF8.GetString(buffer, 0, length)
+                    : throw new DownloadException(DownloadFailure.WrongContent, $"{address} is too large.");
+            },
+            cancellationToken);
+
+    private async Task<T> GetAsync<T>(
+        Uri address, Action<HttpRequestMessage> prepare, Func<HttpResponseMessage, Task<T>> read, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -56,15 +103,15 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
             TimeSpan? asked = null;
             try
             {
-                using var response = await SendAsync(address, cancellationToken);
+                using var response = await SendAsync(address, prepare, cancellationToken);
                 if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
                 {
                     throw new DownloadException(DownloadFailure.Gone, $"{address} returned {(int)response.StatusCode}.");
                 }
 
-                if (response.StatusCode == HttpStatusCode.OK)
+                if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotModified)
                 {
-                    return await SaveAsync(response, expected, destination, cancellationToken);
+                    return await read(response);
                 }
 
                 problem = $"{address} returned {(int)response.StatusCode}";
@@ -94,7 +141,8 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
     private static bool IsTransient(HttpStatusCode status) =>
         status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)status >= 500;
 
-    private async Task<HttpResponseMessage> SendAsync(Uri address, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(
+        Uri address, Action<HttpRequestMessage> prepare, CancellationToken cancellationToken)
     {
         for (var hop = 0; hop <= MaximumRedirects; hop++)
         {
@@ -112,8 +160,9 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
             _nextRequest = time.GetUtcNow() + Spacing;
             using var request = new HttpRequestMessage(HttpMethod.Get, address);
             request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            prepare(request);
             var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            if ((int)response.StatusCode is < 300 or >= 400 || response.Headers.Location is not { } location)
+            if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308) || response.Headers.Location is not { } location)
             {
                 return response;
             }
@@ -164,6 +213,11 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
         }
 
         return new DownloadedFile(
-            response.RequestMessage!.RequestUri!, Convert.ToHexStringLower(hash.GetHashAndReset()), length, time.GetUtcNow());
+            response.RequestMessage!.RequestUri!,
+            Convert.ToHexStringLower(hash.GetHashAndReset()),
+            length,
+            time.GetUtcNow(),
+            response.Headers.ETag?.ToString(),
+            response.Content.Headers.LastModified);
     }
 }

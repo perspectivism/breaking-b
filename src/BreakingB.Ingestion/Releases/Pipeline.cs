@@ -1,0 +1,356 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using BreakingB.Admin;
+using BreakingB.Ingestion.Download;
+using BreakingB.Ingestion.Loading;
+using BreakingB.Ingestion.Reading;
+using BreakingB.Ingestion.Sources;
+using Dapper;
+
+namespace BreakingB.Ingestion.Releases;
+
+/// <summary>A file just downloaded, not yet archived.</summary>
+internal sealed record Fetched(DownloadedFile File, Stream Content) : IAsyncDisposable
+{
+    public ValueTask DisposeAsync() => Content.DisposeAsync();
+}
+
+/// <summary>
+/// Takes one release through its lifecycle (ING-06). Whatever goes wrong with the release holds it,
+/// and the releases in use keep serving. The caller has the dataset's lock.
+/// </summary>
+internal sealed class Pipeline(Downloader downloader, FileArchive archive)
+{
+    /// <summary>Loads a release from where it stands: its archived file if there is one, else the publisher's.</summary>
+    /// <param name="approvedSha256">The file an Admin approved, whose failed checks and wait for approval are overruled.</param>
+    /// <param name="fetched">The file, when the caller has just downloaded it.</param>
+    public async Task<Release> LoadAsync(
+        ReleaseStore store,
+        ActiveDefinition active,
+        DatasetSettings settings,
+        Release release,
+        string actor,
+        CancellationToken cancellationToken,
+        string? approvedSha256 = null,
+        Fetched? fetched = null)
+    {
+        var run = new Run(store, active, settings, release, actor, approvedSha256);
+        try
+        {
+            await LoadAsync(run, fetched, cancellationToken);
+        }
+        catch (HoldException e)
+        {
+            await store.HoldAsync(run.Release, e.Stage, e.Reason, e.Message, actor);
+        }
+        catch (DownloadException e)
+        {
+            await store.HoldAsync(run.Release, run.Stage, HeldReason.File, e.Message, actor);
+        }
+        catch (ContentException e)
+        {
+            await store.HoldAsync(run.Release, run.Stage, HeldReason.File, e.Message, actor);
+        }
+        catch (LayoutException e)
+        {
+            await store.RecordLayoutDiffAsync(release.Id, e.Diff);
+            await store.HoldAsync(run.Release, run.Stage, HeldReason.Layout, e.Message, actor);
+        }
+
+        return await store.GetAsync(release.Id);
+    }
+
+    /// <summary>The file if it is not the one last retrieved (ING-22), else null.</summary>
+    public async Task<Fetched?> FetchIfReplacedAsync(
+        ReleaseStore store, SourceDefinition definition, Release release, Artifact artifact, CancellationToken cancellationToken)
+    {
+        await EnsurePermittedAsync(store, definition, release, fetching: true, cancellationToken);
+        var content = Temporary();
+        DownloadedFile? file = null;
+        try
+        {
+            file = await downloader.DownloadIfChangedAsync(
+                new Uri(release.FileUrl!), Expected(definition), content, artifact.Etag, artifact.LastModified, cancellationToken);
+            return file is null || file.Sha256 == artifact.Sha256 ? null : new Fetched(file, content);
+        }
+        finally
+        {
+            if (file is null || file.Sha256 == artifact.Sha256)
+            {
+                await content.DisposeAsync();
+            }
+        }
+    }
+
+    private static ExpectedFile Expected(SourceDefinition definition) =>
+        new(FileFormat.Zip, definition.Download.MinimumBytes, definition.Download.MaximumBytes);
+
+    private static FileStream Temporary() =>
+        new(Path.Combine(Path.GetTempPath(), $"breaking-b-{Guid.NewGuid():N}"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
+
+    private async Task LoadAsync(Run run, Fetched? fetched, CancellationToken cancellationToken)
+    {
+        var (store, definition) = (run.Store, run.Active.Definition);
+        var artifact = await store.ArtifactAsync(run.Release.Id);
+        var fetching = fetched is null && (artifact is null || !archive.Has(artifact.ArchivedSha256));
+        var licensed = await EnsurePermittedAsync(store, definition, run.Release, fetching, cancellationToken);
+        if (fetching)
+        {
+            (fetched, run.Release) = await FetchAsync(run, cancellationToken);
+        }
+
+        if (fetched is not null)
+        {
+            await using (fetched)
+            {
+                if (await store.WithFileAsync(run.Release, fetched.File.Sha256) is { } original)
+                {
+                    await store.MarkDuplicateAsync(run.Release.Id, original.Id);
+                    await store.RejectAsync(run.Release.Id, $"the same file as {original.Name}", "system");
+                    return;
+                }
+
+                artifact = await store.RecordArtifactAsync(run.Release, fetched.File, definition.Terms);
+                await run.ReachAsync(ReleaseStatus.Downloaded, $"downloaded {fetched.File.Sha256}");
+                await store.MarkReadWithAsync(run.Release.Id, definition.Version);
+                await ArchiveAsync(run, artifact, fetched, licensed, cancellationToken);
+                artifact = (await store.ArtifactAsync(run.Release.Id))!;
+            }
+        }
+        else
+        {
+            await run.ReachAsync(ReleaseStatus.Downloaded, "read again from the archive");
+            await store.MarkReadWithAsync(run.Release.Id, definition.Version);
+        }
+
+        if (run.ApprovedSha256 is { } approved && approved != artifact!.Sha256)
+        {
+            throw new HoldException(ReleaseStatus.Staged, HeldReason.Approval, "The file is not the one that was approved.");
+        }
+
+        await PublishAsync(run, artifact!, licensed, cancellationToken);
+    }
+
+    private async Task PublishAsync(Run run, Artifact artifact, bool licensed, CancellationToken cancellationToken)
+    {
+        var (store, definition, id) = (run.Store, run.Active.Definition, run.Release.Id);
+        using var source = new SourceArchive(archive.Open(artifact.ArchivedSha256));
+        var mayHoldLevelOne = definition.Terms.LevelOne != LevelOneContent.Absent;
+        var opened = definition.Files.Select(m => (Mapping: m, File: new MappedFile(source, m, licensed, mayHoldLevelOne))).ToList();
+        if (opened.Select(o => o.File.ServiceDates(run.Release.Year, run.Release.StatedYear)).Distinct().ToList() is not [var dates])
+        {
+            throw new ContentException("The files do not agree on their dates.");
+        }
+
+        var loaded = new List<(StagingTable Table, MappedFile File)>();
+        try
+        {
+            foreach (var (mapping, file) in opened)
+            {
+                var table = await StagingTable.CreateAsync(store.Connection, LoadTarget.Find(mapping.Table), id);
+                loaded.Add((table, file));
+                if (await table.CopyAsync(file, artifact.Id, dates, cancellationToken) == 0)
+                {
+                    throw new ContentException($"{file.Member} has no rows.");
+                }
+            }
+
+            await run.ReachAsync(ReleaseStatus.Parsed, "read");
+            var overruled = run.ApprovedSha256 is null ? [] : await store.FailedChecksAsync(id);
+            var checks = await Validation.RunAsync(store.Connection, definition.Dataset, id, [.. loaded.Select(l => l.Table)], dates, run.Settings.Bounds!);
+            await store.RecordChecksAsync(id, checks);
+            if (checks.Where(c => !c.Passed && !overruled.Contains(c.Name)).ToList() is { Count: > 0 } failed)
+            {
+                throw new HoldException(ReleaseStatus.Validated, HeldReason.Validation, string.Join(" ", failed.Select(f => $"{f.Name}: {f.Detail}")));
+            }
+
+            await run.ReachAsync(ReleaseStatus.Validated, "every check passed or overruled");
+            foreach (var (table, _) in loaded)
+            {
+                await table.IndexAsync();
+            }
+
+            await run.ReachAsync(ReleaseStatus.Staged, "indexed");
+            if (run.ApprovedSha256 is null && run.Settings.AutoPublish == false)
+            {
+                throw new HoldException(ReleaseStatus.Staged, HeldReason.Approval, "Every check passed. Publication waits for approval.");
+            }
+
+            await RecordAdaptationsAsync(run, [.. loaded.Select(l => l.File)]);
+            await Publisher.PublishAsync(store, run.Release, artifact, loaded, dates, run.Actor);
+        }
+        finally
+        {
+            foreach (var (table, _) in loaded)
+            {
+                await table.DropAsync();
+            }
+        }
+    }
+
+    /// <summary>Whether a license covers the file; holds the release when its terms do not let it be used (ING-20, ING-21).</summary>
+    private async Task<bool> EnsurePermittedAsync(
+        ReleaseStore store, SourceDefinition definition, Release release, bool fetching, CancellationToken cancellationToken)
+    {
+        if (!definition.Terms.Permits)
+        {
+            throw new HoldException(ReleaseStatus.Discovered, HeldReason.Terms, "The source's terms have not been verified.");
+        }
+
+        if (fetching)
+        {
+            if (release.FileUrl is null)
+            {
+                throw new HoldException(ReleaseStatus.Discovered, HeldReason.Link, $"The link has an unknown form: {release.Link}");
+            }
+
+            var terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken);
+            if (!terms.Contains(PageText.Clean(definition.Terms.Quote), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new HoldException(ReleaseStatus.Discovered, HeldReason.Terms, $"The terms at {definition.Terms.Source} have changed.");
+            }
+        }
+
+        if (!release.NeedsLicense)
+        {
+            return false;
+        }
+
+        var license = await ReadTermsAsync(release.Link, HeldReason.License, cancellationToken);
+        return await store.IsAcceptedAsync(PageText.Sha256(license))
+            ? true
+            : throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted its license.");
+    }
+
+    private async Task<string> ReadTermsAsync(string address, string reason, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return PageText.Main(await downloader.ReadPageAsync(new Uri(address), cancellationToken))
+                ?? throw new HoldException(ReleaseStatus.Discovered, reason, $"{address} is not as expected.");
+        }
+        catch (DownloadException e)
+        {
+            throw new HoldException(ReleaseStatus.Discovered, reason, $"The terms cannot be read. {e.Message}");
+        }
+    }
+
+    private async Task<(Fetched, Release)> FetchAsync(Run run, CancellationToken cancellationToken)
+    {
+        var release = run.Release;
+        try
+        {
+            return (await FetchAsync(run.Active.Definition, release, cancellationToken), release);
+        }
+        catch (DownloadException e) when (e.Failure == DownloadFailure.Gone)
+        {
+            // The publisher may have moved the file since the page was read.
+            var now = (await Listing.ReadAsync(downloader, run.Active.Definition, cancellationToken)).FirstOrDefault(l => l.Name == release.Name);
+            if (now?.File is null || now.File.AbsoluteUri == release.FileUrl)
+            {
+                throw;
+            }
+
+            await run.Store.RecordListedAsync(release.DatasetId, now, DateTimeOffset.UtcNow);
+            release = await run.Store.GetAsync(release.Id);
+            await EnsurePermittedAsync(run.Store, run.Active.Definition, release, fetching: true, cancellationToken);
+            return (await FetchAsync(run.Active.Definition, release, cancellationToken), release);
+        }
+    }
+
+    private async Task<Fetched> FetchAsync(SourceDefinition definition, Release release, CancellationToken cancellationToken)
+    {
+        var content = Temporary();
+        try
+        {
+            return new Fetched(await downloader.DownloadAsync(new Uri(release.FileUrl!), Expected(definition), content, cancellationToken), content);
+        }
+        catch
+        {
+            await content.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Archives the file, without Level I rows unless a license covers them (CPT-09).</summary>
+    private async Task ArchiveAsync(Run run, Artifact artifact, Fetched fetched, bool licensed, CancellationToken cancellationToken)
+    {
+        fetched.Content.Position = 0;
+        if (licensed || run.Active.Definition.Terms.LevelOne == LevelOneContent.Absent)
+        {
+            await archive.SaveAsync(artifact.Sha256, fetched.Content, cancellationToken);
+            return;
+        }
+
+        await using var filtered = Temporary();
+        using (var source = new SourceArchive(fetched.Content))
+        using (var zip = new ZipArchive(filtered, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var mapping in run.Active.Definition.Files)
+            {
+                var file = new MappedFile(source, mapping, keepLevelOne: false, mayHoldLevelOne: true);
+                var entry = zip.CreateEntry(file.Member);
+
+                // A constant time gives the same file the same checksum.
+                entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                await using var member = await entry.OpenAsync(cancellationToken);
+                file.WriteFiltered(member);
+            }
+        }
+
+        filtered.Position = 0;
+        var sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(filtered, cancellationToken));
+        filtered.Position = 0;
+        await archive.SaveAsync(sha256, filtered, cancellationToken);
+        await run.Store.RecordFilteredAsync(artifact.Id, sha256);
+    }
+
+    private static async Task RecordAdaptationsAsync(Run run, IReadOnlyList<MappedFile> files)
+    {
+        var definition = run.Active.Definition;
+        var aliases = files.SelectMany(f => f.Positions).Where(p => p.ByAlias).Select(p => $"{p.Field} as \"{p.PublishedName}\"").ToList();
+        var adaptations = new List<(string Source, string? ApprovedBy, string Detail)>();
+        if (aliases.Count > 0)
+        {
+            adaptations.Add(("alias", null, string.Join(", ", aliases)));
+        }
+
+        if (run.Active.Origin is { } origin)
+        {
+            adaptations.Add((origin, run.Active.ApprovedBy, run.Active.OriginDetail!));
+        }
+
+        await run.Store.Connection.ExecuteAsync(
+            "INSERT INTO release.adaptation (release_id, source, mapping_version, approved_by, detail) VALUES (@Id, @Source, @version, @ApprovedBy, @Detail)",
+            adaptations.Select(a => new { run.Release.Id, a.Source, version = $"{definition.Dataset} {definition.Version}", a.ApprovedBy, a.Detail }));
+    }
+
+    private sealed class Run(ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, string actor, string? approvedSha256)
+    {
+        private static readonly string[] Stages =
+            [ReleaseStatus.Discovered, ReleaseStatus.Downloaded, ReleaseStatus.Parsed, ReleaseStatus.Validated, ReleaseStatus.Staged];
+
+        private int _reached;
+
+        public ReleaseStore Store => store;
+
+        public ActiveDefinition Active => active;
+
+        public DatasetSettings Settings => settings;
+
+        public string Actor => actor;
+
+        public string? ApprovedSha256 => approvedSha256;
+
+        public Release Release { get; set; } = release;
+
+        /// <summary>The stage being worked on: the one to return to after a fix.</summary>
+        public string Stage => Stages[Math.Min(_reached + (_reached > 0 ? 1 : 0), Stages.Length - 1)];
+
+        public Task ReachAsync(string status, string cause)
+        {
+            _reached = Array.IndexOf(Stages, status);
+            return store.MoveAsync(Release.Id, status, cause, actor);
+        }
+    }
+}

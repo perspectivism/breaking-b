@@ -14,8 +14,9 @@ licensePages:
 download: { minimumBytes: 10000, maximumBytes: 20000000 }
 dependsOn: [hcpcs]
 terms:
-  # "It is a public domain web site." A few rows are Level I; they are dropped without a license.
+  # A few rows are Level I; they are dropped without a license.
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
   verifiedOn: 2026-12-08
   mayRetrieve: true
   mayStore: true
@@ -24,7 +25,7 @@ terms:
   levelOne: present
 files:
   - table: rate_drug
-    member: '.*Payment Limit File.*\.csv'
+    member: '.*(ASP Pricing|Payment Limit) File.*\.csv'
     format: csv
     dates:
       text: 'Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4})'
@@ -39,7 +40,10 @@ files:
         zeroIsMissing: true
         notApplicable: N/A
       coinsurance_percent:
-        { column: Co-insurance Percentage, type: number, blankIsMissing: true }
+        column: Co-insurance Percentage
+        type: number
+        blankIsMissing: true
+        absentBefore: 2023-04-01
     ignore:
       - Blood AWP%
       - Blood limit

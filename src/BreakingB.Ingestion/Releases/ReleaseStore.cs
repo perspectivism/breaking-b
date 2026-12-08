@@ -1,0 +1,254 @@
+using System.Text.Json;
+using BreakingB.Ingestion.Download;
+using BreakingB.Ingestion.Loading;
+using BreakingB.Ingestion.Reading;
+using BreakingB.Ingestion.Sources;
+using Dapper;
+using Npgsql;
+
+namespace BreakingB.Ingestion.Releases;
+
+/// <summary>The release records in the database. Every status change is recorded with its cause and actor.</summary>
+internal sealed class ReleaseStore(NpgsqlConnection connection)
+{
+    private const string Columns =
+        """
+        id AS Id, dataset_id AS DatasetId, name AS Name, revision AS Revision, status AS Status, held_reason AS HeldReason,
+        held_detail AS HeldDetail, year AS Year, stated_year AS StatedYear, publisher_date AS PublisherDate,
+        landing_url AS LandingUrl, link AS Link, file_url AS FileUrl, needs_license AS NeedsLicense,
+        definition_version AS DefinitionVersion, duplicate_of AS DuplicateOf
+        """;
+
+    public NpgsqlConnection Connection => connection;
+
+    public Task RecordDatasetAsync(SourceDefinition definition) =>
+        connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title, depends_on, loadable, may_retrieve) VALUES (@Dataset, @Title, @dependsOn, @loadable, @mayRetrieve)
+            ON CONFLICT (id) DO UPDATE SET title = excluded.title, depends_on = excluded.depends_on,
+              loadable = excluded.loadable, may_retrieve = excluded.may_retrieve
+            """,
+            new
+            {
+                definition.Dataset,
+                definition.Title,
+                dependsOn = definition.DependsOn.ToArray(),
+                loadable = definition.Files.Count > 0,
+                mayRetrieve = definition.Terms.Permits,
+            });
+
+    /// <summary>Records what a page lists. A known release keeps its identity when its link moves (ING-11).</summary>
+    public async Task RecordListedAsync(string dataset, ListedRelease listed, DateTimeOffset now)
+    {
+        var values = new
+        {
+            dataset,
+            listed.Name,
+            listed.Year,
+            listed.Month,
+            listed.StatedYear,
+            listed.Published,
+            landing = listed.LandingPage.AbsoluteUri,
+            link = listed.Link.AbsoluteUri,
+            file = listed.File?.AbsoluteUri,
+            listed.NeedsLicense,
+            now = now.UtcDateTime,
+        };
+        var known = await connection.ExecuteAsync(
+            """
+            UPDATE release.release SET landing_url = @landing, link = @link, file_url = @file, needs_license = @NeedsLicense, last_listed_at = @now,
+              publisher_date = CASE WHEN published_at IS NULL AND revision = 1 THEN @Published ELSE publisher_date END
+            WHERE id = (SELECT id FROM release.release WHERE dataset_id = @dataset AND name = @Name ORDER BY revision DESC LIMIT 1)
+            """,
+            values);
+        if (known == 0)
+        {
+            await connection.ExecuteAsync(
+                """
+                WITH added AS (
+                  INSERT INTO release.release (dataset_id, name, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, last_listed_at)
+                  VALUES (@dataset, @Name, @Year, @Month, @StatedYear, @Published, @landing, @link, @file, @NeedsLicense, @now) RETURNING id)
+                INSERT INTO release.release_event (release_id, to_status, cause, actor) SELECT id, 'discovered', 'listed by the publisher', 'system' FROM added
+                """,
+                values);
+        }
+    }
+
+    public Task MarkCheckedAsync(string dataset, DateTimeOffset now) =>
+        connection.ExecuteAsync("UPDATE release.dataset SET checked_at = @now WHERE id = @dataset", new { dataset, now = now.UtcDateTime });
+
+    public async Task<DateTimeOffset?> CheckedAtAsync(string dataset) =>
+        await connection.QuerySingleOrDefaultAsync<DateTime?>("SELECT checked_at FROM release.dataset WHERE id = @dataset", new { dataset });
+
+    /// <summary>The newest revision of every release of the dataset that its pages listed at a time.</summary>
+    public async Task<IReadOnlyList<Release>> ListedAsync(string dataset, DateTimeOffset listedAt) =>
+        [.. await connection.QueryAsync<Release>(
+            $"""
+            SELECT * FROM (SELECT DISTINCT ON (name) {Columns} FROM release.release
+              WHERE dataset_id = @dataset AND last_listed_at = @listedAt ORDER BY name, revision DESC) newest
+            """,
+            new { dataset, listedAt = listedAt.UtcDateTime })];
+
+    public async Task<IReadOnlyList<Release>> InterruptedAsync(string dataset) =>
+        [.. await connection.QueryAsync<Release>(
+            $"""
+            SELECT {Columns} FROM release.release
+            WHERE dataset_id = @dataset AND status IN ('downloaded', 'parsed', 'validated', 'staged') ORDER BY id
+            """,
+            new { dataset })];
+
+    /// <summary>The oldest release whose checks failed against releases that have changed since.</summary>
+    public Task<Release?> FailedBeforeChangeAsync(string dataset) =>
+        connection.QueryFirstOrDefaultAsync<Release>(
+            $"""
+            SELECT {Columns} FROM release.release r WHERE dataset_id = @dataset AND status = 'held' AND held_reason = 'validation'
+              AND (SELECT max(e.id) FROM release.release_event e WHERE e.release_id = r.id) < (
+                SELECT max(e.id) FROM release.release_event e JOIN release.release o ON o.id = e.release_id
+                WHERE o.dataset_id = @dataset AND e.to_status IN ('published', 'rolled_back'))
+            ORDER BY id LIMIT 1
+            """,
+            new { dataset });
+
+    public Task<Release?> FindAsync(Guid id) =>
+        connection.QuerySingleOrDefaultAsync<Release>($"SELECT {Columns} FROM release.release WHERE id = @id", new { id });
+
+    public async Task<Release> GetAsync(Guid id) => await FindAsync(id) ?? throw new InvalidOperationException($"There is no release {id}.");
+
+    /// <summary>A new revision of a release whose publisher replaced the file (ING-22).</summary>
+    public Task<Guid> AddRevisionAsync(Release release) =>
+        connection.QuerySingleAsync<Guid>(
+            """
+            WITH added AS (
+              INSERT INTO release.release (dataset_id, name, revision, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, last_listed_at)
+              SELECT dataset_id, name, revision + 1, year, month, stated_year, NULL, landing_url, link, file_url, needs_license, last_listed_at
+              FROM release.release WHERE id = @Id RETURNING id),
+            recorded AS (
+              INSERT INTO release.release_event (release_id, to_status, cause, actor)
+              SELECT id, 'discovered', 'the publisher replaced the file', 'system' FROM added)
+            SELECT id FROM added
+            """,
+            new { release.Id });
+
+    public Task MoveAsync(Guid release, string status, string cause, string actor, NpgsqlTransaction? transaction = null) =>
+        connection.ExecuteAsync(
+            """
+            WITH old AS (SELECT status FROM release.release WHERE id = @release),
+            moved AS (UPDATE release.release SET status = @status, held_stage = NULL, held_reason = NULL, held_detail = NULL WHERE id = @release),
+            resolved AS (UPDATE release.notice SET resolved_at = now() WHERE release_id = @release AND kind = 'held' AND resolved_at IS NULL)
+            INSERT INTO release.release_event (release_id, from_status, to_status, cause, actor) SELECT @release, old.status, @status, @cause, @actor FROM old
+            """,
+            new { release, status, cause, actor },
+            transaction);
+
+    /// <summary>Holds a release and tells the Admins, once per reason (ING-14).</summary>
+    public Task HoldAsync(Release release, string stage, string reason, string detail, string actor) =>
+        connection.ExecuteAsync(
+            """
+            WITH old AS (SELECT status, held_reason, held_detail FROM release.release WHERE id = @Id),
+            held AS (UPDATE release.release SET status = 'held', held_stage = @stage, held_reason = @reason, held_detail = @detail WHERE id = @Id),
+            resolved AS (UPDATE release.notice SET resolved_at = now() WHERE release_id = @Id AND kind = 'held' AND resolved_at IS NULL AND message <> @message),
+            told AS (INSERT INTO release.notice (kind, dataset_id, release_id, message)
+              SELECT 'held', @DatasetId, @Id, @message
+              WHERE NOT EXISTS (SELECT FROM release.notice WHERE release_id = @Id AND kind = 'held' AND resolved_at IS NULL AND message = @message))
+            INSERT INTO release.release_event (release_id, from_status, to_status, cause, actor)
+            SELECT @Id, old.status, 'held', @reason || ': ' || @detail, @actor FROM old
+            WHERE (old.status, old.held_reason, old.held_detail) IS DISTINCT FROM ('held', @reason, @detail)
+            """,
+            new { release.Id, release.DatasetId, stage, reason, detail, actor, message = $"{release.Name} is held: {detail}" });
+
+    public Task RejectAsync(Guid release, string cause, string actor) => MoveAsync(release, ReleaseStatus.Rejected, cause, actor);
+
+    public Task MarkDuplicateAsync(Guid release, Guid original) =>
+        connection.ExecuteAsync("UPDATE release.release SET duplicate_of = @original WHERE id = @release", new { release, original });
+
+    public Task MarkReadWithAsync(Guid release, int definitionVersion) =>
+        connection.ExecuteAsync("UPDATE release.release SET definition_version = @definitionVersion WHERE id = @release", new { release, definitionVersion });
+
+    public Task<Artifact?> ArtifactAsync(Guid release) =>
+        connection.QueryFirstOrDefaultAsync<Artifact>(
+            """
+            SELECT id AS Id, sha256 AS Sha256, filtered_sha256 AS FilteredSha256, etag AS Etag, last_modified AS LastModified, retrieved_at AS RetrievedAt
+            FROM release.artifact WHERE release_id = @release ORDER BY id DESC LIMIT 1
+            """,
+            new { release });
+
+    /// <summary>A release of the dataset under another name with the same file (ING-02).</summary>
+    public Task<Release?> WithFileAsync(Release release, string sha256) =>
+        connection.QueryFirstOrDefaultAsync<Release>(
+            $"""
+            SELECT {Columns} FROM release.release r WHERE dataset_id = @DatasetId AND name <> @Name AND duplicate_of IS NULL
+              AND EXISTS (SELECT FROM release.artifact a WHERE a.release_id = r.id AND a.sha256 = @sha256) ORDER BY id LIMIT 1
+            """,
+            new { release.DatasetId, release.Name, sha256 });
+
+    public async Task<Artifact> RecordArtifactAsync(Release release, DownloadedFile file, TermsRule terms)
+    {
+        var termsId = await connection.QuerySingleAsync<Guid>(
+            """
+            WITH known AS (SELECT id FROM release.terms WHERE source_url = @Source AND verified_on = @VerifiedOn
+              AND (may_retrieve, may_store, may_use, may_serve_file, needs_license) = (@MayRetrieve, @MayStore, @MayUse, @MayServeFile, @NeedsLicense) LIMIT 1),
+            added AS (INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+              SELECT @Source, @VerifiedOn, 'source definition', @MayRetrieve, @MayStore, @MayUse, @MayServeFile, @NeedsLicense WHERE NOT EXISTS (SELECT FROM known) RETURNING id)
+            SELECT id FROM known UNION ALL SELECT id FROM added
+            """,
+            new { terms.Source, terms.VerifiedOn, terms.MayRetrieve, terms.MayStore, terms.MayUse, terms.MayServeFile, release.NeedsLicense });
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.artifact (release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at, etag, last_modified)
+            VALUES (@Id, @name, @LandingUrl, @address, @Sha256, @Length, 'download', @termsId, @retrieved, @ETag, @modified)
+            ON CONFLICT (release_id, sha256) DO UPDATE SET etag = excluded.etag, last_modified = excluded.last_modified
+            """,
+            new
+            {
+                release.Id,
+                name = file.Address.Segments[^1],
+                release.LandingUrl,
+                address = file.Address.AbsoluteUri,
+                file.Sha256,
+                file.Length,
+                termsId,
+                retrieved = file.RetrievedAt.UtcDateTime,
+                file.ETag,
+                modified = file.LastModified?.UtcDateTime,
+            });
+        return (await ArtifactAsync(release.Id))!;
+    }
+
+    public Task RecordFilteredAsync(Guid artifact, string sha256) =>
+        connection.ExecuteAsync("UPDATE release.artifact SET filtered_sha256 = @sha256 WHERE id = @artifact", new { artifact, sha256 });
+
+    public Task RecordLayoutDiffAsync(Guid release, LayoutDiff diff) =>
+        connection.ExecuteAsync(
+            "INSERT INTO release.layout_diff (release_id, diff) VALUES (@release, @json::jsonb)",
+            new { release, json = JsonSerializer.Serialize(diff, JsonSerializerOptions.Web) });
+
+    public Task RecordChecksAsync(Guid release, IEnumerable<CheckResult> results) =>
+        connection.ExecuteAsync(
+            "INSERT INTO release.validation_result (release_id, check_name, passed, detail) VALUES (@release, @Name, @Passed, @Detail)",
+            results.Select(r => new { release, r.Name, r.Passed, r.Detail }));
+
+    /// <summary>The checks the release failed the last time it was validated.</summary>
+    public async Task<HashSet<string>> FailedChecksAsync(Guid release) =>
+        [.. await connection.QueryAsync<string>(
+            """
+            SELECT check_name FROM (SELECT DISTINCT ON (check_name) check_name, passed FROM release.validation_result
+              WHERE release_id = @release ORDER BY check_name, id DESC) latest WHERE NOT passed
+            """,
+            new { release })];
+
+    public Task<bool> IsAcceptedAsync(string licenseSha256) =>
+        connection.QuerySingleAsync<bool>(
+            "SELECT EXISTS (SELECT FROM ops.license_acceptance WHERE text_sha256 = @licenseSha256 AND withdrawn_at IS NULL)", new { licenseSha256 });
+
+    /// <summary>Tells the Admins that a dataset's pages cannot be used, until they can be again.</summary>
+    public Task NoticePageAsync(string dataset, string? problem) =>
+        connection.ExecuteAsync(
+            """
+            UPDATE release.notice SET resolved_at = now()
+              WHERE dataset_id = @dataset AND kind = 'landing_page' AND resolved_at IS NULL AND message IS DISTINCT FROM @problem;
+            INSERT INTO release.notice (kind, dataset_id, message) SELECT 'landing_page', @dataset, @problem
+              WHERE @problem IS NOT NULL AND NOT EXISTS (
+                SELECT FROM release.notice WHERE dataset_id = @dataset AND kind = 'landing_page' AND resolved_at IS NULL);
+            """,
+            new { dataset, problem });
+}

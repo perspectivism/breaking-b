@@ -7,8 +7,8 @@ links:
   text: '(?<month>[A-Z]+) (?<year>\d{4}) Alpha-Numeric HCPCS Files?( \(ZIP\))?'
 download: { minimumBytes: 100000, maximumBytes: 50000000 }
 terms:
-  # "It is a public domain web site."
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
   verifiedOn: 2026-12-08
   mayRetrieve: true
   mayStore: true

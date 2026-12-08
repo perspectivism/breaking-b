@@ -28,13 +28,19 @@ internal static class Files
         {
             foreach (var (name, content) in members)
             {
-                using var entry = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
-                entry.Write(content);
+                var entry = zip.CreateEntry(name, CompressionLevel.NoCompression);
+                entry.LastWriteTime = new DateTimeOffset(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
+                using var member = entry.Open();
+                member.Write(content);
             }
         }
 
         return stream.ToArray();
     }
+
+    /// <summary>An archive large enough to be plausible.</summary>
+    public static byte[] Release(string name, string content, int size = 10_000) =>
+        Zip((name, Encoding.UTF8.GetBytes(content)), ("padding", new byte[size]));
 
     public static byte[] Zip(string name, string content) => Zip((name, Encoding.UTF8.GetBytes(content)));
 
@@ -48,7 +54,10 @@ internal static class Files
     public static string Drugs(string rows, string header = DrugHeader, string dates = "Effective October 1, 2026 through December 31, 2026") =>
         $"Payment Allowance Limits,,\n\"{dates}\",,\n,,\n{header}\n{rows}";
 
-    public static byte[] Zips(params string[] rows) => Zip(
+    public static byte[] Zips(params string[] rows) => Zips(0, rows);
+
+    public static byte[] Zips(int padding, params string[] rows) => Zip(
+        ("padding", new byte[padding]),
         (ZipMember, Encoding.UTF8.GetBytes(string.Join("\r\n", rows) + "\r\n")),
         ("ZIP5lyout.txt", Encoding.UTF8.GetBytes(ZipLayout)));
 

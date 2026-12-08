@@ -1,0 +1,476 @@
+using System.Net;
+using BreakingB.Admin;
+using BreakingB.Ingestion.Sources;
+using Dapper;
+using Xunit;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>Releases from the publisher's page to the prices in use. Today is December 2026.</summary>
+public sealed class PipelineTests : IAsyncLifetime
+{
+    private const string Cy2026 = "CY 2026 File (ZIP)";
+    private const string Cy2027 = "CY 2027 File (ZIP)";
+
+    private Bench _bench = null!;
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private FakeCms Cms => _bench.Cms;
+
+    public async ValueTask InitializeAsync()
+    {
+        _bench = await Bench.CreateAsync("ambulance");
+        Cms.File("/files/zip/cy-2026-file.zip", Ambulance());
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance("$1,250.00"));
+        List();
+    }
+
+    public ValueTask DisposeAsync() => _bench.DisposeAsync();
+
+    [Fact]
+    [Trait("Req", "ING-08")]
+    [Trait("Req", "ING-22")]
+    public async Task Fresh_install_loads_this_year_and_the_next_and_prices_each_date_with_its_own()
+    {
+        Cms.File("/files/zip/cy-2025-file.zip", Ambulance("$1,240.00"));
+        Cms.Links(FakeCms.AmbulancePage, (Cy2027, "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"), ("CY 2025 File (ZIP)", "/files/zip/cy-2025-file.zip"));
+        await _bench.CheckAsync();
+
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+        Assert.Equal("discovered", await _bench.StatusAsync("CY 2025 File (ZIP)"));
+        Assert.Equal(1234.50m, await UrbanAsync("2026-12-31"));
+        Assert.Equal(1250.00m, await UrbanAsync("2027-01-01"));
+
+        await _bench.SetAsync(new IngestionSettings { YearsBack = 1 });
+        await _bench.CheckAsync();
+        Assert.Contains("CY 2025 File (ZIP)", await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "ING-02")]
+    public async Task Every_price_leads_back_to_its_file_row_and_field()
+    {
+        await _bench.CheckAsync();
+        var (member, row, field, position, url, landing, sha) = await _bench.QueryAsync<(string, int, string, int, string, string, string)>(
+            """
+            SELECT p.source_member, p.source_row, f.published_name, f.position, a.download_url, a.landing_url, a.sha256
+            FROM ref.rate_ambulance p JOIN release.artifact a ON a.id = p.artifact_id
+            JOIN release.source_field f ON f.artifact_id = a.id AND f.table_name = 'rate_ambulance' AND f.field = 'urban'
+            JOIN release.release r ON r.id = p.release_id WHERE r.name = @Cy2027 AND p.code = 'A0429'
+            """,
+            new { Cy2027 });
+        Assert.Equal((Files.AmbulanceMember, 3, "URBAN BASE RATE / URBAN MILEAGE", 7), (member, row, field, position));
+        Assert.Equal("https://www.cms.gov/files/zip/cy-2027-file.zip", url);
+        Assert.Equal(FakeCms.AmbulancePage, landing);
+        Assert.Contains(_bench.Archived, f => f.EndsWith(sha, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-06")]
+    [Trait("Req", "ING-09")]
+    public async Task Checking_again_changes_nothing_and_downloads_nothing()
+    {
+        await _bench.CheckAsync();
+        var before = await _bench.ListAsync<string>("SELECT to_status FROM release.release_event ORDER BY id");
+        await _bench.CheckAsync();
+        await _bench.Ingestor.ReprocessAsync(await IdAsync(Cy2027), Cancel);
+
+        Assert.Equal(before, await _bench.ListAsync<string>("SELECT to_status FROM release.release_event ORDER BY id"));
+        Assert.Equal(2, Cms.FilesSent);
+        Assert.Equal(["discovered", "downloaded", "parsed", "validated", "staged", "published"], before.Distinct());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-07")]
+    public async Task Checks_wait_until_they_are_due()
+    {
+        await _bench.CheckAsync();
+        var requests = Cms.Requests.Count;
+        _bench.Time.Advance(TimeSpan.FromHours(23));
+        await _bench.Ingestor.CheckAsync(Cancel);
+        Assert.Equal(requests, Cms.Requests.Count);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-07")]
+    public async Task Without_automatic_downloads_releases_are_only_listed()
+    {
+        await _bench.SetAsync(new IngestionSettings { AutoDownload = false });
+        await _bench.CheckAsync();
+        Assert.Equal("discovered", await _bench.StatusAsync(Cy2027));
+        Assert.Equal(0, Cms.FilesSent);
+        Assert.Equal("Done.", await _bench.CommandAsync("load", Cy2027));
+        Assert.Equal([Cy2027], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-19")]
+    [Trait("Req", "ING-22")]
+    public async Task File_replaced_at_the_same_address_becomes_a_new_release_beside_the_old()
+    {
+        await _bench.CheckAsync();
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance("$1,260.00"));
+        await _bench.CheckAsync();
+
+        Assert.Equal([Cy2026, $"{Cy2027} #2"], await _bench.InUseAsync());
+        Assert.Equal("published", await _bench.StatusAsync(Cy2027));
+        Assert.Equal(1260.00m, await UrbanAsync("2027-01-01"));
+        Assert.Equal(1, await _bench.QueryAsync<int>(
+            "SELECT count(*) FROM release.bundle b WHERE EXISTS (SELECT FROM release.bundle_release JOIN release.release r ON r.id = release_id WHERE bundle_id = b.id AND r.name = @Cy2027 AND r.revision = 1)",
+            new { Cy2027 }));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-11")]
+    [Trait("Req", "ING-21")]
+    public async Task File_moved_after_the_page_was_read_is_found_again()
+    {
+        Cms.Fail("https://www.cms.gov/files/zip/cy-2027-file.zip", HttpStatusCode.NotFound);
+        Cms.Before("https://www.cms.gov/files/zip/cy-2027-file.zip", () =>
+        {
+            Cms.File("/files/zip/moved.zip", Ambulance("$1,250.00"));
+            Cms.Links(FakeCms.AmbulancePage, (Cy2027, "/files/zip/moved.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        });
+        await _bench.CheckAsync();
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-11")]
+    public async Task Renamed_file_is_the_same_release()
+    {
+        await _bench.CheckAsync();
+        Cms.File("/files/zip/renamed.zip", Ambulance("$1,250.00"));
+        Cms.Links(FakeCms.AmbulancePage, (Cy2027, "/files/zip/renamed.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal(2, await _bench.QueryAsync<int>("SELECT count(*) FROM release.release"));
+        Assert.EndsWith("renamed.zip", await _bench.QueryAsync<string>("SELECT file_url FROM release.release WHERE name = @Cy2027", new { Cy2027 }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-02")]
+    public async Task Same_file_under_a_new_name_is_a_duplicate()
+    {
+        await _bench.CheckAsync();
+        Cms.Links(FakeCms.AmbulancePage, ("CY 2027 File - Updated 12/09/2026 (ZIP)", "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await _bench.CheckAsync();
+        await _bench.CheckAsync();
+        Assert.Equal("rejected", await _bench.StatusAsync("CY 2027 File - Updated 12/09/2026 (ZIP)"));
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+        Assert.Empty(await _bench.NoticesAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task Wrong_file_linked_by_mistake_is_replaced_when_the_publisher_corrects_it()
+    {
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance());
+        await _bench.CheckAsync();
+        Assert.Equal("rejected", await _bench.StatusAsync(Cy2027));
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance("$1,250.00"));
+        await _bench.CheckAsync();
+        Assert.Equal([Cy2026, $"{Cy2027} #2"], await _bench.InUseAsync());
+    }
+
+    [Theory]
+    [Trait("Req", "ING-14")]
+    [Trait("Req", "ING-21")]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.OK)]
+    public async Task Broken_landing_page_alerts_admins_while_the_last_release_serves(HttpStatusCode status)
+    {
+        await _bench.CheckAsync();
+        if (status == HttpStatusCode.OK)
+        {
+            Cms.Page(FakeCms.AmbulancePage, "<p>We have moved.</p>");
+        }
+        else
+        {
+            Cms.Fail(FakeCms.AmbulancePage, status);
+        }
+
+        await _bench.CheckAsync();
+        await _bench.CheckAsync();
+        Assert.Contains("cannot be checked", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+
+        List();
+        await _bench.CheckAsync();
+        Assert.Empty(await _bench.NoticesAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-21")]
+    public async Task Unfamiliar_license_link_is_held_never_guessed()
+    {
+        Cms.Links(FakeCms.AmbulancePage, (Cy2027, "/license/new?target=/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("held link", await _bench.StatusAsync(Cy2027));
+        Assert.Contains("unknown form", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Equal(1, Cms.FilesSent);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-21")]
+    public async Task Page_instead_of_the_file_is_never_parsed_and_the_next_check_tries_again()
+    {
+        Cms.Page("https://www.cms.gov/files/zip/cy-2027-file.zip", "Please accept our terms.");
+        await _bench.CheckAsync();
+        Assert.Equal("held file", await _bench.StatusAsync(Cy2027));
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.artifact a JOIN release.release r ON r.id = release_id WHERE r.name = @Cy2027", new { Cy2027 }));
+        Assert.Equal([Cy2026], await _bench.InUseAsync());
+
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance("$1,250.00"));
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2027));
+        Assert.Empty(await _bench.NoticesAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-20")]
+    public async Task Changed_terms_stop_the_download()
+    {
+        Cms.Page(FakeCms.Terms, "All rights reserved.");
+        await _bench.CheckAsync();
+        Assert.Equal("held terms", await _bench.StatusAsync(Cy2027));
+        Assert.Equal(0, Cms.FilesSent);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-12")]
+    [Trait("Req", "ING-13")]
+    [Trait("Req", "ING-18")]
+    public async Task Reordered_and_known_renamed_columns_publish_and_are_recorded()
+    {
+        var header = "HCPCS," + Files.AmbulanceHeader.Replace("HCPCS,", string.Empty, StringComparison.Ordinal).TrimEnd('*');
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, $"{header}\nA0428,CONTR,01,1.00,1.000,$10.00,$1234.50,$20.00,n/a,n/a\nA0429,CONTR,01,1.00,1.000,$10.00,$1234.50,$20.00,n/a,n/a\n"));
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2027));
+        Assert.Equal(("alias", "rural_miles_1_to_17 as \"RURAL GROUND MILES 1-17\""), await _bench.QueryAsync<(string, string)>("SELECT source, detail FROM release.adaptation"));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-14")]
+    [Trait("Req", "ING-17")]
+    [Trait("Req", "ING-18")]
+    public async Task Unknown_column_is_held_with_its_diff_until_an_admin_fixes_the_mapping()
+    {
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance().Replace("URBAN BASE RATE / URBAN MILEAGE", "CITY RATE", StringComparison.Ordinal)));
+        await _bench.CheckAsync();
+        Assert.Equal("held layout", await _bench.StatusAsync(Cy2027));
+        Assert.Equal([Cy2026], await _bench.InUseAsync());
+        Assert.Equal(("URBAN BASE RATE / URBAN MILEAGE", "CITY RATE", "$1,234.50"), await _bench.QueryAsync<(string, string, string)>(
+            "SELECT diff->'missing'->>0, diff->'unexpected'->>0, diff->'samples'->'CITY RATE'->>0 FROM release.layout_diff"));
+        Assert.Single(await _bench.NoticesAsync());
+
+        // The same definition is not tried again and again.
+        await _bench.CheckAsync();
+        Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM release.layout_diff"));
+
+        var yaml = Repository.Source("ambulance").Replace("version: 1", "version: 2", StringComparison.Ordinal)
+            .Replace("{ column: URBAN BASE RATE / URBAN MILEAGE, type: money }", "{ column: URBAN BASE RATE / URBAN MILEAGE, aliases: [City Rate], type: money }", StringComparison.Ordinal);
+        await using (var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel))
+        {
+            await connection.ExecuteAsync("SET ROLE ops_writer");
+            var draft = await Definitions.SaveEditAsync(connection, yaml, "ann");
+            Assert.Equal("It needs an Admin", (await _bench.CommandAsync("retry", Cy2027))?.Split(':')[0]);
+            await Definitions.ApproveAsync(connection, draft, "bob");
+            await connection.ExecuteAsync("RESET ROLE");
+        }
+
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2027));
+        Assert.Equal("bob", await _bench.QueryAsync<string>("SELECT approved_by FROM release.adaptation WHERE source = 'manual' AND release_id = @id", new { id = await IdAsync(Cy2027) }));
+    }
+
+    [Theory]
+    [Trait("Req", "ING-17")]
+    [InlineData("version: 1", "version: 1", "version must be above 1")]
+    [InlineData("version: 1\n", "version: 2\nsurprise: 1\n", "not valid")]
+    public async Task Bad_edit_is_refused(string from, string to, string message)
+    {
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        var yaml = Repository.Source("ambulance").Replace(from, to, StringComparison.Ordinal);
+        Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => Definitions.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-17")]
+    public async Task Edit_to_an_unofficial_page_is_refused()
+    {
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        var yaml = Repository.Source("ambulance").Replace("version: 1", "version: 2", StringComparison.Ordinal).Replace("- https://www.cms.gov", "- https://example.com", StringComparison.Ordinal);
+        Assert.Contains("official", (await Assert.ThrowsAsync<InvalidDataException>(() => Definitions.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [Trait("Req", "ING-14")]
+    [InlineData("not a number")]
+    [InlineData("")]
+    public async Task Malformed_value_is_held(string urban)
+    {
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance(urban));
+        await _bench.CheckAsync();
+        Assert.Equal("held file", await _bench.StatusAsync(Cy2027));
+        Assert.Equal([Cy2026], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public async Task Corrupted_archive_is_held_until_the_publisher_replaces_it()
+    {
+        var whole = Ambulance("$1,250.00");
+        Cms.File("/files/zip/cy-2027-file.zip", whole[..^200]);
+        await _bench.CheckAsync();
+        Assert.Equal("held file", await _bench.StatusAsync(Cy2027));
+
+        Cms.File("/files/zip/cy-2027-file.zip", whole);
+        await _bench.CheckAsync();
+        Assert.Equal("rejected", await _bench.StatusAsync(Cy2027));
+        Assert.Equal([Cy2026, $"{Cy2027} #2"], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "DB-02")]
+    public async Task Two_rates_for_one_key_are_held()
+    {
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428"), Files.AmbulanceRow("A0428"))));
+        await _bench.CheckAsync();
+        Assert.Contains("same key", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM pg_tables WHERE schemaname = 'staging'"));
+    }
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [Trait("Req", "ING-13")]
+    [InlineData("$2,470.00")]
+    [InlineData("$600.00")]
+    public async Task Implausible_amount_waits_for_an_admin(string urban)
+    {
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance(urban));
+        await _bench.CheckAsync();
+        Assert.Equal("held validation", await _bench.StatusAsync(Cy2027));
+        Assert.Equal([Cy2026], await _bench.InUseAsync());
+
+        // The approval is for the file that was reviewed.
+        Assert.Contains("not the one", await _bench.CommandAsync("approve", Cy2027, new string('0', 64)), StringComparison.Ordinal);
+        Assert.Equal("held approval", await _bench.StatusAsync(Cy2027));
+        Assert.Equal("Done.", await _bench.CommandAsync("approve", Cy2027, await ShaAsync(Cy2027)));
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+        Assert.Equal("admin", await _bench.QueryAsync<string>("SELECT actor FROM release.release_event WHERE to_status = 'published' ORDER BY id DESC LIMIT 1"));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-13")]
+    public async Task Missing_rows_wait_for_an_admin_who_can_reject_the_release()
+    {
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428"))));
+        await _bench.CheckAsync();
+        Assert.Equal("held validation", await _bench.StatusAsync(Cy2027));
+        Assert.Equal("Done.", await _bench.CommandAsync("reject", Cy2027));
+        await _bench.CheckAsync();
+        Assert.Equal("rejected", await _bench.StatusAsync(Cy2027));
+        Assert.Empty(await _bench.NoticesAsync());
+        Assert.Equal("The release is rejected.", await _bench.CommandAsync("load", Cy2027));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-13")]
+    public async Task Approval_clears_the_releases_that_were_only_out_of_line_with_it()
+    {
+        Cms.File("/files/zip/cy-2028-file.zip", Ambulance("$2,600.00"));
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance("$2,500.00"));
+        List("CY 2028 File (ZIP)");
+        await _bench.CheckAsync();
+        Assert.Equal("held validation", await _bench.StatusAsync("CY 2028 File (ZIP)"));
+        await _bench.CommandAsync("approve", Cy2027, await ShaAsync(Cy2027));
+        Assert.Equal([Cy2026, Cy2027, "CY 2028 File (ZIP)"], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public async Task Gap_in_the_dates_waits_for_an_admin()
+    {
+        Cms.Links(FakeCms.AmbulancePage, ("CY 2028 File (ZIP)", "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("held validation", await _bench.StatusAsync("CY 2028 File (ZIP)"));
+        Assert.Contains("Nothing covers 2027-01-01 up to 2028-01-01", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-07")]
+    public async Task Publication_can_always_wait_for_approval()
+    {
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        await _bench.CheckAsync();
+        Assert.Equal("held approval", await _bench.StatusAsync(Cy2027));
+        Assert.Empty(await _bench.InUseAsync());
+        Assert.Equal("Done.", await _bench.CommandAsync("approve", Cy2027, await ShaAsync(Cy2027)));
+        Assert.Equal([Cy2027], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "DB-04")]
+    [Trait("Req", "ING-06")]
+    public async Task Rollback_returns_to_the_release_before()
+    {
+        await _bench.CheckAsync();
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance("$1,260.00"));
+        await _bench.CheckAsync();
+        Assert.Equal("Done.", await _bench.CommandAsync("roll_back", Cy2027, revision: 2));
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+        await _bench.CheckAsync();
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "DB-04")]
+    [Trait("Req", "ING-06")]
+    public async Task Failed_publication_leaves_nothing_behind_and_the_next_run_finishes_it()
+    {
+        await _bench.ExecuteAsync("ALTER TABLE release.bundle ADD CONSTRAINT broken CHECK (false) NOT VALID");
+        await Assert.ThrowsAsync<AggregateException>(_bench.CheckAsync);
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM ref.rate_ambulance"));
+        Assert.Equal("staged", await _bench.StatusAsync(Cy2026));
+
+        await _bench.ExecuteAsync("ALTER TABLE release.bundle DROP CONSTRAINT broken");
+        await _bench.CheckAsync();
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+        Assert.Equal(2, Cms.FilesSent);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-10")]
+    public async Task Two_processes_at_once_load_each_release_once()
+    {
+        _bench.Time.Advance(TimeSpan.FromDays(1));
+        await Task.WhenAll(_bench.Ingestor.CheckAsync(Cancel), _bench.NewIngestor().CheckAsync(Cancel));
+        Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
+        Assert.Equal(2, Cms.FilesSent);
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'"));
+    }
+
+    private static byte[] Ambulance(string urban = "$1,234.50") =>
+        Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428", urban), Files.AmbulanceRow("A0429")));
+
+    private void List(params string[] more) =>
+        Cms.Links(
+            FakeCms.AmbulancePage,
+            [.. more.Select(m => (m, "/files/zip/cy-2028-file.zip")), (Cy2027, "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip")]);
+
+    private Task<decimal> UrbanAsync(string date) =>
+        _bench.QueryAsync<decimal>(
+            """
+            SELECT p.urban FROM ref.rate_ambulance p JOIN release.bundle_release b ON b.release_id = p.release_id
+            WHERE bundle_id = (SELECT max(id) FROM release.bundle) AND p.code = 'A0428' AND p.service_dates @> @date::date
+            """,
+            new { date });
+
+    private Task<Guid> IdAsync(string name) => _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name = @name", new { name });
+
+    private Task<string> ShaAsync(string name) =>
+        _bench.QueryAsync<string>("SELECT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @name", new { name });
+}

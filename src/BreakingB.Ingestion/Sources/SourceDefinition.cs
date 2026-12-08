@@ -87,6 +87,10 @@ public sealed class SourceDefinition
         }
 
         Files.ForEach(f => f.Check());
+        if (Files.Select(f => f.Table).Distinct().Count() != Files.Count)
+        {
+            throw new InvalidDataException("Each table is filled from one file.");
+        }
 
         // Every file is held to one format so far, and only CSV can be filtered (CPT-09).
         if (Terms.LevelOne != LevelOneContent.Absent && Files.Any(f => f.Format != Reading.MappedFormat.Csv))
@@ -105,8 +109,8 @@ public sealed class SourceDefinition
 public sealed class LinkRule
 {
     /// <summary>
-    /// The whole link text. The <c>year</c> group is required; a <c>stated</c> group is the year the
-    /// data is for, where the link says so.
+    /// The whole link text. The <c>year</c> group is required; <c>month</c> is optional, and a
+    /// <c>stated</c> group is the year the data is for, where the link says so.
     /// </summary>
     public required string Text { get; init; }
 
@@ -131,6 +135,9 @@ public sealed class TermsRule
     /// <summary>Where the terms are stated.</summary>
     public required string Source { get; init; }
 
+    /// <summary>Words on that page the permission rests on. Without them there, the terms have changed.</summary>
+    public required string Quote { get; init; }
+
     public DateOnly? VerifiedOn { get; init; }
 
     public bool MayRetrieve { get; init; }
@@ -140,6 +147,8 @@ public sealed class TermsRule
     public bool MayUse { get; init; }
 
     public bool MayServeFile { get; init; }
+
+    internal bool Permits => VerifiedOn is not null && MayRetrieve && MayStore && MayUse;
 
     /// <summary>Whether the files hold Level I content. Unknown counts as present (CPT-09).</summary>
     public LevelOneContent LevelOne { get; init; }

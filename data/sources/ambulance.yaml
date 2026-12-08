@@ -9,8 +9,8 @@ links:
 download: { minimumBytes: 10000, maximumBytes: 20000000 }
 dependsOn: [hcpcs, zip-locality]
 terms:
-  # "It is a public domain web site."
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
   verifiedOn: 2026-12-08
   mayRetrieve: true
   mayStore: true
@@ -19,7 +19,7 @@ terms:
   levelOne: absent
 files:
   - table: rate_ambulance
-    member: '.*AFS\d{4}_PUF_ext\.csv'
+    member: '.*AFS\d{4}_+PUF(_ext|_rev)?\.(csv|txt)'
     format: csv
     dates: { linkYear: true }
     fields:
