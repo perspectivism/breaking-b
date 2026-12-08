@@ -70,6 +70,23 @@ public sealed class DiscoveryTests
     }
 
     [Theory]
+    [InlineData("October 2025 ASP Pricing File", " – 09/08/2026 – Final File", 2025, "2026-09-08")]
+    [InlineData("January 2025 ASP Pricing File", " - 12/19/25 - Final File", 2025, "2025-12-19")]
+    [InlineData("July 2023 ASP Pricing File – Final file (ZIP)", " - Updated 06/05/2024", 2023, "2024-06-05")]
+    [InlineData("April 2009 ASP Pricing File - Revised 03/18/2010", "", 2009, "2010-03-18")]
+    public void Finds_drug_files_under_their_older_titles(string text, string after, int year, string published)
+    {
+        var release = Assert.Single(Read("part-b-drugs", $"""
+            <li><a href="/files/zip/a.zip">{text}</a>{after}</li>
+            <li><a href="/files/zip/b.zip">{text.Replace("ASP Pricing", "NOC Pricing", StringComparison.Ordinal)}</a>{after}</li>
+            <li><a href="/files/zip/c.zip">{text.Replace("ASP Pricing", "ASP NOC Pricing", StringComparison.Ordinal)}</a>{after}</li>
+            """));
+        Assert.Equal(year, release.Year);
+        Assert.Equal(published, release.Published?.ToString("yyyy-MM-dd", null));
+        Assert.EndsWith("a.zip", release.File!.AbsoluteUri, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [Trait("Req", "ING-21")]
     [InlineData("/license/ama?file=/files/zip/a.zip", "https://www.cms.gov/files/zip/a.zip")]
     [InlineData("/apps/ama/license.asp?file=/files/zip/a.zip", "https://www.cms.gov/files/zip/a.zip")]

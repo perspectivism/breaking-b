@@ -28,7 +28,8 @@ CMS publishes a payment limit file and a crosswalk from National Drug Codes (NDC
 
 - **Revisions are normal.** The January, April and July 2026 payment limit files were all revised on 2026-12-07 (ING-22).
 - **Preliminary files:** on 2026-12-08 the January 2027 files were preliminary. Whether to load them is an [open question](#open-questions).
-- **Terms:** current files have direct links. The license-page links found were for files up to 2020, in the form `/apps/ama/license.asp?file=<path>`, which the ING-21 pattern does not cover. The terms of each file are still to be recorded (ING-20).
+- **Titles:** "Medicare Part B Payment Limit Files" in 2026, "ASP Pricing File" before. Separate "NOC Pricing File" links, for drugs without their own code, are not loaded.
+- **Terms:** files since 2021 have direct links. Those for 2020 go through a license page, and those for 2005 to 2019 through one whose file path ING-21 does not accept, so an Admin would import them. The terms of each file are still to be recorded (ING-20).
 - **Licensed codes:** the October 2026 payment limit file has 886 rows with the HCPCS Level II shape and 32 with the Level I (Current Procedural Terminology, CPT) shape. Level I rows are dropped at parse time without an accepted license (CPT-09).
 
 Columns: code, short description, dosage, payment limit, coinsurance percentage, vaccine and blood limits with their average wholesale price (AWP) percentages, clotting factor and notes. The archive also lists drugs not payable under Part B because the manufacturer has no National Drug Rebate Agreement.
@@ -55,7 +56,7 @@ A code's presence or absence does not indicate coverage (S1, S2). A drug not in 
 
 - **Inputs:** code, date of service, billed units, modifiers.
 - **Needs claim information (PS-05):** the deductible met on earlier claims.
-- **History:** quarterly files; those found through the license page date from 2016 to 2020, and the full range is not checked.
+- **History:** quarterly files, every quarter from January 2005 (S1).
 - **Validation:** CMS's published limits, with the rounding in S2. No independent CMS calculator was found.
 
 ## Open questions

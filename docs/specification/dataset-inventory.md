@@ -42,7 +42,7 @@ Layout notes:
 | --- | --- | --- | --- | --- |
 | Durable medical equipment, prosthetics, orthotics and supplies ([rules](../payment-systems/dmepos.md)) | [Fee schedule](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule) | Quarterly; 2027 not listed | Direct | No |
 | Ambulance ([rules](../payment-systems/ambulance.md)) | [Public use files](https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files) | Yearly | Direct | No |
-| Part B drugs ([rules](../payment-systems/part-b-drugs.md)) | [Pricing files](https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files) | Quarterly, with corrections to earlier quarters | Direct now; license page for 2016 to 2020 | Some: 32 of 918 rows in October 2026 |
+| Part B drugs ([rules](../payment-systems/part-b-drugs.md)) | [Pricing files](https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files) | Quarterly, with corrections to earlier quarters | Direct since 2021; license page for 2005 to 2020 | Some: 32 of 918 rows in October 2026 |
 
 ## Release R2
 
