@@ -255,6 +255,10 @@ terms:
     definition: A private insurer that processes Medicare claims for a region.
     explanation: Some process claims for medical services, and others those for medical equipment.
     sources: [{ document: mac }]
+  - term: Modifier
+    definition: A two-character code added to a HCPCS code to describe the service further.
+    explanation: Some modifiers change the payment. A claim line can carry up to four.
+    sources: [{ document: coding, section: "20.3" }]
   - term: MUE
     fullName: Medically Unlikely Edit
     definition: The most units of a code that a provider would report, in most circumstances, for one patient on one day.

@@ -28,6 +28,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [Limiting charge](#limiting-charge)
 - [Locality](#locality)
 - [MAC](#mac)
+- [Modifier](#modifier)
 - [MUE](#mue)
 - [NCCI](#ncci)
 - [OPPS](#opps)
@@ -179,6 +180,12 @@ Source: [Locality key](https://www.cms.gov/medicare/payment/fee-schedules/physic
 **Medicare Administrative Contractor.** A private insurer that processes Medicare claims for a region. Some process claims for medical services, and others those for medical equipment.
 
 Source: [What's a MAC](https://www.cms.gov/medicare/coding-billing/medicare-administrative-contractors-macs/whats-mac) (retrieved 2026-12-08)
+
+## Modifier
+
+A two-character code added to a HCPCS code to describe the service further. Some modifiers change the payment. A claim line can carry up to four.
+
+Source: [Medicare Claims Processing Manual, chapter 23](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf), 20.3 (retrieved 2026-12-08)
 
 ## MUE
 
