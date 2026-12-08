@@ -56,6 +56,7 @@ Decisions and actions that wait for the maintainer. Agents add items here instea
 26. **Custom domain for Azure deployments (Spec 2 A3, 2026-12-08).** Interactive sign-in by agents needs a domain verified in the operator's Entra tenant, and no automatic certificate was found for a free Azure address with the chosen ingress ([ADR 0014](adr/0014-aks-hosting.md), [ADR 0011](adr/0011-sign-in.md)). **Decided (2026-12-08):** the maintainer chose to require a custom domain. The certificate's issuer is settled before B12.
 27. **ZIP codes for equipment and ambulance claims (Spec 2 A3, 2026-12-08).** Medicare prices equipment by the patient's residence and ambulance by the pickup point. No permitted source read so far says where an 837P holds them, so R1 would flag those lines until the user enters a ZIP code ([ADR 0009](adr/0009-upload-privacy.md#which-zip-code)). B9 looks again in the companion guides. It may also use the public CMS documents item 21 allows. Comma-separated values files and the worksheet are unaffected.
 28. **Reading of CMS's terms (Spec 2 B2, 2026-12-08).** The loaded datasets rest on CMS's statement that its site "is a public domain web site" ([evidence](data-licensing.md#terms-of-each-source)). Confirm that reading, or say which datasets to hold.
+29. **Who writes the glossary (Spec 2 B3, 2026-12-08). Decided (2026-12-08):** the coding agent writes it, each entry from the CMS source it cites. GLOS-01 said "never AI-generated"; it now rules out only the application's own AI.
 
 ## Manual steps
 
