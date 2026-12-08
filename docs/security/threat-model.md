@@ -1,6 +1,6 @@
 # Threat model
 
-What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 1, design stage (milestone A3):** nothing is built yet, so every test is planned. Each milestone that adds attack surface updates this document (SEC-01).
+What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 2 (milestone B2):** ingestion and the database are built (EP-09, EP-10 and EP-15); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
 
 Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
 
@@ -205,28 +205,28 @@ Repudiation: the ledger records every attempt.
 
 ### Ingestion
 
-| ID | Type | Threat | Mitigation | Test (planned) |
+| ID | Type | Threat | Mitigation | Test |
 | --- | --- | --- | --- | --- |
-| I-1 | S | A file from an impostor host, or a redirect off the allowlist | HTTPS, host allowlist at every hop, recorded checksum | Ingestion: redirects and other hosts refused |
-| I-2 | T | A changed or corrupt file gives wrong prices | Layout match, validation, change bounds, hold, rollback | Ingestion: each kind of bad file held while the old one serves |
-| I-3 | D | Archive bomb or huge file | Expanded size, entry count and path limits | Ingestion: bomb and path-traversal archives refused |
-| I-4 | I | CPT stored without a license | Filtered while parsing; only the filtered file archived | Ingestion: synthetic Level I rows never reach storage |
-| I-5 | D | Users queue loads to exhaust the system | Eligibility, rate limit, one writer, merged requests | API: limits; Ingestion: duplicate loads merge |
-| I-6 | T | A bad mapping pack changes prices | Project releases only; checksum; data, not code; validation; approval | Ingestion: altered, incompatible and invalid packs refused |
-| I-7 | E | An approved release differs from the one reviewed | Approval names the exact release and checksum; decisions are carried out by `ingest`, which rechecks | Admin: a release changed after review is refused |
+| I-1 | S | A file from an impostor host, or a redirect off the allowlist | HTTPS, host allowlist at every hop, recorded checksum | `AddressTests`, `DownloaderTests`: other hosts and redirects to them never requested; `PipelineTests`: an approval of another checksum refused |
+| I-2 | T | A changed or corrupt file gives wrong prices | Layout match, validation, change bounds, hold, rollback | `MappedFileTests`, `PipelineTests`: each kind of bad file held while the old one serves; rollback |
+| I-3 | D | Archive bomb, huge file or endless transfer | Limits on download size and time, expanded size and entry count; archives are never unpacked to disk, so their names are never paths | `DownloaderTests`, `MappedFileTests` |
+| I-4 | I | CPT stored without a license | An allowlist while parsing: without a license only rows with Level II codes and only loaded columns are kept; a row of neither kind refuses the file; layout reports show no values | `MappedFileTests`: rows of a Level I shape, built as the test runs, never reach the archive or a report |
+| I-5 | D | Users queue loads to exhaust the system | Eligibility, rate limit, one writer, merged requests | `CatalogTests`, `LoadEligibilityTests`: what may be loaded, and requests merge; API: rate limits |
+| I-6 | T | A bad mapping pack changes prices | Project releases only; checksum; data, not code; a fixed list of tables; pages only on `www.cms.gov`; validation; approval | `MappingPackTests`: altered, incompatible and invalid packs refused; `PipelineTests`: an edit to another site refused |
+| I-7 | E | An approved release differs from the one reviewed | Approval names the exact release and checksum; decisions are carried out by `ingest`, which rechecks | `ApprovalTests`, `PipelineTests`: refused if the file, definition or checks changed after review; Admin: the same through the page |
 
 Repudiation: every release event is kept.
 
 ### Database and licensed data
 
-| ID | Type | Threat | Mitigation | Test (planned) |
+| ID | Type | Threat | Mitigation | Test |
 | --- | --- | --- | --- | --- |
-| D-1 | E | A compromised `api` changes prices | Its roles cannot write `release` or `ref`; a forged approval or mapping still meets `ingest`'s own validation, and is logged and reversible | Integration: role tests; Ingestion: an approved but invalid release is refused |
+| D-1 | E | A compromised `api` changes prices | Its roles cannot write `release` or `ref`; a forged approval or mapping still meets `ingest`'s own validation, and is logged and reversible | `SchemaTests`: what each role may do; `ApprovalTests`: an approval overrules only the failures reviewed |
 | D-2 | S, I | Traffic to the database is intercepted | Private network; full certificate and hostname checks | Integration: wrong name and certificate refused |
 | D-3 | I | CPT served without permission | Permission per channel, checked on use, refused by default; removal action | API, MCP, AI (fakes), Integration: each channel after withdrawal and removal |
 | D-4 | I | CPT or jobs return with a backup | Short retention; the restore runbook deletes both before serving | Gate review of the runbook; the P2 restore drill |
 | D-5 | D | Connections run out | A connection budget per size preset | CI check: chart values within it |
-| D-6 | T | A failed or doubled migration | [A transaction per script, and a lock](../adr/0007-migrations.md) | Integration: two runners; a failing script |
+| D-6 | T | A failed or doubled migration | [A transaction per script, and a lock](../adr/0007-migrations.md) | `MigratorTests`: two runners; a failing script |
 
 Repudiation: A-3.
 

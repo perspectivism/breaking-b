@@ -135,17 +135,44 @@ internal sealed class Bench : IAsyncDisposable
         await Settings.SaveAsync(connection, IngestionSettings.Key, settings with { Datasets = datasets }, "admin");
     }
 
-    public async Task<string?> CommandAsync(string action, string release, string? sha256 = null, int revision = 1)
+    public async Task<string?> CommandAsync(string action, string release, string? sha256 = null, int revision = 1, Func<Task>? before = null)
     {
         var id = await QueryAsync<Guid>(
             """
-            INSERT INTO ops.release_command (release_id, action, requested_by, sha256)
-            SELECT id, @action, 'admin', @sha256 FROM release.release WHERE name = @release AND revision = @revision RETURNING id
+            INSERT INTO ops.release_command (release_id, action, requested_by, sha256, reviewed_event)
+            SELECT id, @action, 'admin', @sha256, (SELECT max(e.id) FROM release.release_event e WHERE e.release_id = r.id AND @sha256 IS NOT NULL)
+            FROM release.release r WHERE name = @release AND revision = @revision RETURNING id
             """,
             new { action, release, sha256, revision });
+        await (before?.Invoke() ?? Task.CompletedTask);
         await Ingestor.RunCommandsAsync(Cancel);
         return await QueryAsync<string?>("SELECT detail FROM release.command_outcome WHERE command_id = @id", new { id });
     }
+
+    /// <summary>Approves the release's file as it stands.</summary>
+    /// <param name="before">What happens between the approval and the run that carries it out.</param>
+    public async Task<string?> ApproveAsync(string release, Func<Task>? before = null) =>
+        await CommandAsync("approve", release, await QueryAsync<string>(
+            "SELECT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @release", new { release }), before: before);
+
+    /// <summary>Puts an Admin's edit of a source definition in use.</summary>
+    public async Task EditAsync(string dataset, string from, string to)
+    {
+        var yaml = Repository.Source(dataset);
+        Xunit.Assert.Contains(from, yaml, StringComparison.Ordinal);
+        await using var connection = await Database.Source.OpenConnectionAsync(Cancel);
+        var edit = await Storage.DefinitionStore.SaveEditAsync(
+            connection, yaml.Replace("version: 1", "version: 2", StringComparison.Ordinal).Replace(from, to, StringComparison.Ordinal), "admin");
+        await Storage.DefinitionStore.ApproveAsync(connection, edit, "admin");
+    }
+
+    /// <summary>The amounts the current bundle has for a code and date of service.</summary>
+    public Task<IReadOnlyList<decimal>> PricesAsync(string table, string amount, string code, string date) =>
+        ListAsync<decimal>(
+            $"""
+            SELECT p.{amount} FROM ref.{table} p JOIN release.bundle_release b ON b.release_id = p.release_id
+            WHERE bundle_id = (SELECT max(id) FROM release.bundle) AND b.serves @> '{date}'::date AND p.code = '{code}'
+            """);
 
     public Task<string?> StatusAsync(string release, int revision = 1) =>
         QueryAsync<string?>(

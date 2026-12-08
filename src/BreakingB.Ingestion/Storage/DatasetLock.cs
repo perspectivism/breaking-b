@@ -2,7 +2,7 @@ using System.Data;
 using Dapper;
 using Npgsql;
 
-namespace BreakingB.Ingestion.Releases;
+namespace BreakingB.Ingestion.Storage;
 
 /// <summary>Lets one process at a time change a dataset (ING-10). Ends with the connection if the process dies.</summary>
 internal sealed class DatasetLock : IAsyncDisposable

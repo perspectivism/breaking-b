@@ -3,7 +3,7 @@ using Dapper;
 using Npgsql;
 using NpgsqlTypes;
 
-namespace BreakingB.Ingestion.Loading;
+namespace BreakingB.Ingestion.Storage;
 
 /// <summary>
 /// One table of a release being loaded, filled without indexes (DB-04). Names in the SQL come from
@@ -77,10 +77,10 @@ internal sealed class StagingTable
 
             return (long)await copy.CompleteAsync(cancellationToken);
         }
-        catch (PostgresException e) when (e.SqlState.StartsWith("23", StringComparison.Ordinal))
+        catch (PostgresException e) when (e.SqlState[..2] is "22" or "23")
         {
             // The message would quote the row, which could be licensed.
-            throw new ContentException($"{file.Member}: a value breaks the rule {e.ConstraintName ?? e.ColumnName}.");
+            throw new ContentException($"{file.Member}: a value breaks the rule {e.ConstraintName ?? e.ColumnName ?? e.SqlState}.");
         }
     }
 

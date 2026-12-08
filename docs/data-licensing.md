@@ -29,7 +29,7 @@ A new installation uses Level II only. Choosing CPT content, and accepting its l
 | Holds some, or might, and its terms permit retrieval | Read without its CPT rows. Only the filtered copy is archived, with the checksums of both |
 | Needs a license accepted | Listed, not downloaded |
 
-A row counts as CPT by the shape of its code. Today one dataset holds both kinds, [Part B drugs](reference/dataset-inventory.md#part-b-drugs). Its archived copy keeps only the columns that are loaded, because descriptions and notes can quote CPT content.
+Without a license, a row is kept only if its code has the shape of Level II. A code of neither shape holds the release, and nothing of it is archived. Today one dataset holds both kinds, [Part B drugs](reference/dataset-inventory.md#part-b-drugs). Its archived copy keeps only the columns that are loaded, because descriptions and notes can quote CPT content.
 
 CMS's list of codes for the physician self-referral law is never used as a source of CPT codes or prices: it covers only some services.
 
@@ -47,7 +47,7 @@ CMS puts some files behind a page that shows the AMA's license. Breaking B reads
 
 ## Where CPT content never goes
 
-- Logs, notices and the samples in a layout report, without a license
+- Logs, notices and layout reports, without a license. Reports on a file that may hold CPT content show no values at all
 - The repository, its tests, samples and documentation, or container images
 - An artificial intelligence model or web search, unless an Admin confirms the license permits it
 

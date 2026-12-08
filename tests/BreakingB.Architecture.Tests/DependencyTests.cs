@@ -70,6 +70,17 @@ public sealed class DependencyTests
     [Theory]
     [Trait("Req", "DB-10")]
     [MemberData(nameof(AllModules))]
+    public void Queries_are_in_one_folder_of_the_module(string module)
+    {
+        var folders = Directory.EnumerateFiles(Path.Combine(Modules.SourceRoot, Modules.Prefix + module), "*.cs", SearchOption.AllDirectories)
+            .Where(f => File.ReadAllText(f) is var text && (text.Contains("using Dapper;", StringComparison.Ordinal) || text.Contains("NpgsqlCommand(", StringComparison.Ordinal)))
+            .Select(Path.GetDirectoryName).Distinct();
+        Assert.True(folders.Count() <= 1, string.Join(", ", folders));
+    }
+
+    [Theory]
+    [Trait("Req", "DB-10")]
+    [MemberData(nameof(AllModules))]
     public void Data_access_is_hand_written_sql(string module) =>
         Assert.DoesNotContain(Assemblies[module].GetReferencedAssemblies(), a => a.Name!.Contains("EntityFramework", StringComparison.Ordinal));
 

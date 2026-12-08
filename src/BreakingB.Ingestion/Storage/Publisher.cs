@@ -3,7 +3,7 @@ using BreakingB.Ingestion.Releases;
 using Dapper;
 using Npgsql;
 
-namespace BreakingB.Ingestion.Loading;
+namespace BreakingB.Ingestion.Storage;
 
 /// <summary>Puts releases in use and takes them out, each time with a new pricing bundle (DB-04, ING-19).</summary>
 internal static class Publisher
@@ -12,7 +12,7 @@ internal static class Publisher
     public const string Channel = "pricing_bundle";
 
     // Any constant works, as long as every version of the application uses the same one.
-    private const long BundleLock = 0x42_42_42_55_4E; // "BBBUN"
+    internal const long BundleLock = 0x42_42_42_55_4E; // "BBBUN"
 
     public static async Task PublishAsync(
         ReleaseStore store, Release release, Artifact artifact, IReadOnlyList<(StagingTable Table, MappedFile File)> files, DateSpan dates, string actor)
@@ -45,7 +45,7 @@ internal static class Publisher
         await transaction.CommitAsync();
     }
 
-    /// <summary>Takes a release out of use. Its rows stay; an older release that it replaced serves again.</summary>
+    /// <summary>Takes a release out of use. Its rows stay; older releases serve its dates again.</summary>
     public static async Task RollBackAsync(ReleaseStore store, Release release, string actor)
     {
         await using var transaction = await store.Connection.BeginTransactionAsync();
@@ -63,7 +63,7 @@ internal static class Publisher
         connection.ExecuteAsync(
             """
             WITH bundle AS (INSERT INTO release.bundle (cause) VALUES (@cause) RETURNING id),
-            members AS (INSERT INTO release.bundle_release (bundle_id, release_id) SELECT bundle.id, r.id FROM bundle, release.active_releases() r)
+            members AS (INSERT INTO release.bundle_release (bundle_id, release_id, serves) SELECT bundle.id, r.id, r.serves FROM bundle, release.active_releases() r)
             SELECT pg_notify(@Channel, id::text) FROM bundle
             """,
             new { cause, Channel },

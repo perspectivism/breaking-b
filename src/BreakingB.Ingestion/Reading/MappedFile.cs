@@ -26,7 +26,7 @@ public sealed class MappedFile
 
     /// <summary>Opens the file and matches its structure.</summary>
     /// <param name="keepLevelOne">Whether an accepted license lets Level I rows through (CPT-09).</param>
-    /// <param name="mayHoldLevelOne">Whether the file may hold Level I content, which limits the samples.</param>
+    /// <param name="mayHoldLevelOne">Whether the file may hold Level I content, so that no values of unknown columns are shown.</param>
     /// <exception cref="LayoutException">The structure is not the mapped one.</exception>
     /// <exception cref="ContentException">The file is missing or cannot be read.</exception>
     public MappedFile(SourceArchive archive, FileMapping mapping, bool keepLevelOne, bool mayHoldLevelOne)
@@ -44,7 +44,7 @@ public sealed class MappedFile
         else
         {
             _headerRow = FindHeader();
-            Positions = MatchColumns(mayHoldLevelOne && !keepLevelOne);
+            Positions = MatchColumns(keepLevelOne || !mayHoldLevelOne);
         }
     }
 
@@ -77,9 +77,9 @@ public sealed class MappedFile
                 }
             }
 
-            if (_mapping.Format == MappedFormat.Csv && Enumerable.Range(0, cells.Length).Any(i => i >= _top[_headerRow - 1].Length && cells[i].Length > 0))
+            if (_mapping.Format == MappedFormat.Csv && Enumerable.Range(0, cells.Length).Any(i => IsUnnamed(i) && !string.IsNullOrWhiteSpace(cells[i])))
             {
-                throw new ContentException($"{Member}, row {row}: more values than columns.");
+                throw new ContentException($"{Member}, row {row}: a value has no column name.");
             }
 
             yield return new SourceRecord(row, _mapping.Fields.ToDictionary(f => f.Key, f => Parse(f.Key, f.Value, Cell(cells, f.Key), row)));
@@ -118,8 +118,9 @@ public sealed class MappedFile
     }
 
     /// <summary>
-    /// Writes a copy without Level I rows, and with only the mapped columns' values, for archiving
-    /// without a license (CPT-09). Records keep their numbers.
+    /// Writes a copy for archiving without a license (CPT-09): the column names, the dates, and from
+    /// Level II rows the mapped columns. Records keep their numbers. A row that is neither level is left
+    /// out too, so read the file through first, which refuses such a row.
     /// </summary>
     public void WriteFiltered(Stream destination)
     {
@@ -128,10 +129,16 @@ public sealed class MappedFile
             throw new NotSupportedException("Only CSV files are filtered.");
         }
 
-        using var writer = new StreamWriter(destination, new UTF8Encoding(false), leaveOpen: true);
         var keep = _columns.Values.ToHashSet();
-        Csv.Write(writer, Rows().Select((cells, i) =>
-            i < _headerRow ? cells : IsLevelOne(cells) ? [] : cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)));
+        var dates = _mapping.Dates.Text is { } text ? SourceDefinition.Pattern(text) : null;
+        IEnumerable<string> Keep(string[] cells, int i) =>
+            i == _headerRow - 1 ? cells
+            : i < _headerRow ? cells.Select(c => dates?.Match(Clean(c)) is { Success: true } match ? match.Value : string.Empty)
+            : IsLevelTwo(cells) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
+            : [];
+
+        using var writer = new StreamWriter(destination, new UTF8Encoding(false), leaveOpen: true);
+        Csv.Write(writer, Rows().Select(Keep));
     }
 
     private static Encoding CreateFallback()
@@ -211,10 +218,14 @@ public sealed class MappedFile
         return start < cells[0].Length ? cells[0].Substring(start, Math.Min(length, cells[0].Length - start)).Trim() : string.Empty;
     }
 
-    private bool IsLevelOne(string[] cells) =>
-        _mapping.Fields.Any(f => f.Value.Type == FieldType.Code
-            && (_mapping.Format == MappedFormat.Fixed || _columns.ContainsKey(f.Key))
-            && CodeShape.IsLevelOne(Cell(cells, f.Key)));
+    private IEnumerable<string> Codes(string[] cells) =>
+        _mapping.Fields.Where(f => f.Value.Type == FieldType.Code).Select(f => Cell(cells, f.Key));
+
+    private bool IsLevelOne(string[] cells) => Codes(cells).Any(CodeShape.IsLevelOne);
+
+    private bool IsLevelTwo(string[] cells) => Codes(cells).All(CodeShape.IsLevelTwo);
+
+    private bool IsUnnamed(int column) => column >= _top[_headerRow - 1].Length || string.IsNullOrWhiteSpace(_top[_headerRow - 1][column]);
 
     private int FindHeader()
     {
@@ -256,7 +267,7 @@ public sealed class MappedFile
         }
     }
 
-    private List<FieldPosition> MatchColumns(bool limitSamples)
+    private List<FieldPosition> MatchColumns(bool maySample)
     {
         var header = _top[_headerRow - 1];
         var normalized = header.Select(Normalize).ToArray();
@@ -297,14 +308,13 @@ public sealed class MappedFile
             return positions;
         }
 
-        // Without the code column there is no telling which rows may be shown.
-        var codeKnown = _mapping.Fields.Any(f => f.Value.Type == FieldType.Code && _columns.ContainsKey(f.Key));
+        // An unknown column can quote licensed text even in a Level II row.
         var samples = new Dictionary<string, IReadOnlyList<string>>();
-        if (!limitSamples || codeKnown)
+        if (maySample)
         {
             foreach (var i in unexpected)
             {
-                samples.TryAdd(Clean(header[i]), [.. Rows().Skip(_headerRow).Where(c => !limitSamples || !IsLevelOne(c))
+                samples.TryAdd(Clean(header[i]), [.. Rows().Skip(_headerRow)
                     .Select(c => i < c.Length ? c[i].Trim() : string.Empty).Where(v => v.Length > 0).Take(Samples)]);
             }
         }

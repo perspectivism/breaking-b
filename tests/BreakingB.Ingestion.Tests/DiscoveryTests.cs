@@ -121,6 +121,17 @@ public sealed class DiscoveryTests
     [InlineData("type: code", "type: guess")]
     [InlineData("column: HCPCS,", "start: 1,")]
     [InlineData("minimumBytes: 10000", "minimumBytes: 0")]
+    [InlineData("{ minimumBytes: 10000, maximumBytes: 20000000 }", "")]
+    [InlineData("dates: { linkYear: true }", "dates:")]
+    [InlineData("[hcpcs, zip-locality]", "")]
+    [InlineData("title: Ambulance fee schedule", "title:")]
+    [InlineData("title: Ambulance fee schedule", "title: ' '")]
+    [InlineData("quote: It is a public domain web site.", "quote: ''")]
+    [InlineData("quote: It is a public domain web site.", "quote: '\u00a0'")]
+    [InlineData("source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us", "source: ''")]
+    [InlineData("aliases: [RURAL GROUND MILES 1-17]", "aliases:")]
+    [InlineData("aliases: [RURAL GROUND MILES 1-17]", "aliases: ['']")]
+    [InlineData("{ column: RVU, type: number }", "")]
     [InlineData("https://www.cms.gov/medicare/payment/fee", "not an address")]
     public void One_wrong_field_refuses_the_definition(string right, string wrong)
     {

@@ -91,16 +91,12 @@ public sealed class MappedFileTests
 
     [Fact]
     [Trait("Req", "CPT-09")]
-    public void Layout_diff_shows_no_licensed_rows()
+    public void Layout_diff_shows_no_values_of_a_file_that_may_hold_licensed_ones()
     {
-        var rows = $"{Files.LevelOneShape},secret,,1.000,20.000,,,,,,,secret,\nJ0001,open,,1.000,20.000,,,,,,,open,\n";
-        var renamed = Files.DrugHeader.Replace("Notes,,", "Notes,Extra,", StringComparison.Ordinal);
-        var known = Assert.Throws<LayoutException>(() => Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs(rows, renamed)))).Diff;
-        Assert.Equal(["open"], known.Samples["Extra"]);
-
-        var lost = Assert.Throws<LayoutException>(() =>
-            Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs(rows, renamed.Replace("HCPCS Code,", "Cd,", StringComparison.Ordinal))))).Diff;
-        Assert.Empty(lost.Samples);
+        var header = Files.DrugHeader.Replace("Notes,,", "Notes,Extra,", StringComparison.Ordinal);
+        var diff = Assert.Throws<LayoutException>(() => Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs("J0001,d,,1.000,20.000,,,,,,,x,\n", header)))).Diff;
+        Assert.Equal(["Extra"], diff.Unexpected);
+        Assert.Empty(diff.Samples);
     }
 
     [Fact]
@@ -123,7 +119,10 @@ public sealed class MappedFileTests
     [Trait("Req", "CPT-09")]
     public void Licensed_rows_are_dropped_and_counted_and_never_archived()
     {
-        var zip = Files.Zip(Files.DrugMember, Files.Drugs($"{Files.LevelOneShape},secret,,1.000,20.000,,,,,,secret,,\nJ0001,about {Files.LevelOneShape},,2.000,20.000\n"));
+        var zip = Files.Zip(
+            Files.DrugMember,
+            Files.Drugs($"{Files.LevelOneShape},secret,,1.000,20.000,,,,,,secret,,\nJ0001,about {Files.LevelOneShape},,2.000,20.000\n", dates: $"secret {Files.LevelOneShape}. Effective October 1, 2026 through December 31, 2026")
+                .Replace("Payment Allowance", $"secret {Files.LevelOneShape}", StringComparison.Ordinal));
         var file = Open("part-b-drugs", zip);
         var record = Assert.Single(file.Read());
         Assert.Equal(1, file.LevelOneRowsDropped);
@@ -135,7 +134,9 @@ public sealed class MappedFileTests
         Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
 
         // The copy reads the same, with the same record numbers.
-        Assert.Equal(record.Row, Assert.Single(Open("part-b-drugs", Files.Zip((Files.DrugMember, copy.ToArray()))).Read()).Row);
+        var reread = Open("part-b-drugs", Files.Zip((Files.DrugMember, copy.ToArray())));
+        Assert.Equal(record.Row, Assert.Single(reread.Read()).Row);
+        Assert.Equal(file.ServiceDates(2026, null), reread.ServiceDates(2026, null));
     }
 
     [Fact]
@@ -175,6 +176,7 @@ public sealed class MappedFileTests
     [InlineData("J0001,d,,abc,20.000")]
     [InlineData("J0001,d,,-1.000,20.000")]
     [InlineData("J0001,d,,1.000,20.000,,,,,,,,,surplus")]
+    [InlineData("J0001,d,,1.000,20.000,,,,,,,unnamed")]
     [InlineData("J0001,\"d,,1.000,20.000")]
     public void Malformed_row_is_refused_without_repeating_it(string row)
     {
@@ -194,7 +196,17 @@ public sealed class MappedFileTests
         // Flipped bytes in the middle of the data.
         var corrupt = (byte[])zip.Clone();
         corrupt.AsSpan(zip.Length / 3, 8).Fill(0xFF);
-        Assert.ThrowsAny<Exception>(() => Open("ambulance", corrupt).Read().ToList());
+        Assert.True(Record.Exception(() => Open("ambulance", corrupt).Read().ToList()) is ContentException or LayoutException);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-05")]
+    public void Archive_that_expands_too_far_is_refused()
+    {
+        Assert.Contains("too many", Refused("ambulance", Files.Zip([.. Enumerable.Range(0, 201).Select(i => ($"{i}", Array.Empty<byte>()))])), StringComparison.Ordinal);
+        using var archive = new SourceArchive(new MemoryStream(Files.Zip("a", new string('x', 1001))), maximumMemberBytes: 1000);
+        using var member = new StreamReader(archive.Open("a"));
+        Assert.Contains("too large", Assert.Throws<ContentException>(member.ReadToEnd).Message, StringComparison.Ordinal);
     }
 
     private static MappedFile Open(string dataset, byte[] zip)

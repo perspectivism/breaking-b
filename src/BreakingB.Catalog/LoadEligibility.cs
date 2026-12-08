@@ -90,7 +90,8 @@ public static class LoadEligibility
 
         foreach (var (status, outcome) in new[] { (CatalogStatus.Loading, LoadOutcome.Loading), (CatalogStatus.AvailableToLoad, LoadOutcome.Load) })
         {
-            if (candidates.Where(r => r.Status == status).ToList() is { Count: > 0 } found)
+            // What its terms do not permit is for an Admin to review, whoever asks.
+            if (candidates.Where(r => r.Status == status && (outcome == LoadOutcome.Loading || r.TermsVerified)).ToList() is { Count: > 0 } found)
             {
                 var refused = outcome == LoadOutcome.Load && found.Any(r => permission.Refuses(r, today) is not null);
                 return new DatasetOutcome(dataset, refused ? LoadOutcome.AskAdmin : outcome, found);

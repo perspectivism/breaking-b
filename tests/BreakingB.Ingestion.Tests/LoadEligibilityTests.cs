@@ -33,21 +33,30 @@ public sealed class LoadEligibilityTests
     }
 
     [Theory]
-    [InlineData(false, null, true)]
-    [InlineData(true, 0, true)]
-    [InlineData(true, null, false)]
-    public void Blocked_only_by_permission_goes_to_an_admin(bool mayLoad, int? yearsBack, bool termsVerified) =>
+    [InlineData(false, null)]
+    [InlineData(true, 0)]
+    public void Blocked_only_by_permission_goes_to_an_admin(bool mayLoad, int? yearsBack) =>
+        Check(LoadOutcome.AskAdmin, true, Day(2025, 5), new LoadRights(false, mayLoad, yearsBack), Listed(Fees, 2025), Loaded(Places, 2025));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unverified_terms_need_an_admins_review(bool admin) =>
         Check(
-            LoadOutcome.AskAdmin,
-            true,
-            Day(2025, 5),
-            new LoadRights(false, mayLoad, yearsBack),
-            Listed(Fees, 2025) with { TermsVerified = termsVerified },
-            Loaded(Places, 2025));
+            LoadOutcome.NeedsAdminReview, false, Day(2025, 5), admin ? LoadRights.Admin : User, Listed(Fees, 2025) with { TermsVerified = false }, Loaded(Places, 2025));
 
     [Fact]
     public void Admin_may_load_any_release() =>
-        Check(LoadOutcome.Load, false, Day(2015, 5), LoadRights.Admin, Listed(Fees, 2015) with { TermsVerified = false }, Loaded(Places, 2015));
+        Check(LoadOutcome.Load, false, Day(2015, 5), LoadRights.Admin, Listed(Fees, 2015), Loaded(Places, 2015));
+
+    [Fact]
+    public void What_a_release_is_checked_against_is_loaded_first()
+    {
+        CatalogRelease fees = Listed(Fees, 2025), places = Listed(Places, 2025);
+        var catalog = new DataCatalog([fees, places], [], new Dictionary<string, string[]> { [Fees] = [Places] });
+        Assert.Equal([places, fees], catalog.ToLoad(fees));
+        Assert.Equal([places, fees], catalog.LoadYear(Fees, 2025));
+    }
 
     [Fact]
     public void Past_date_nobody_lists_has_other_alternatives() =>

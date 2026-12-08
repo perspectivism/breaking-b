@@ -3,6 +3,7 @@ using System.Text;
 using BreakingB.Database.Tests;
 using BreakingB.Ingestion.Download;
 using BreakingB.Ingestion.Sources;
+using BreakingB.Ingestion.Storage;
 using Dapper;
 using Xunit;
 
@@ -42,6 +43,9 @@ public sealed class MappingPackTests
         Refused(string.Empty, Pack(Manifest, Newer.Replace(from, to, StringComparison.Ordinal)));
 
     [Fact]
+    public void Pack_that_expands_too_far_is_refused() => Refused("too large", Pack(Manifest + new string('#', 5 * 1024 * 1024), Newer));
+
+    [Fact]
     public void Pack_that_is_not_an_archive_is_refused() => Refused(string.Empty, "nonsense"u8.ToArray());
 
     [Fact]
@@ -51,12 +55,12 @@ public sealed class MappingPackTests
         await using var database = await TestDatabase.CreateMigratedAsync();
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);
         var pack = Read(Pack(Manifest, Newer));
-        Assert.Equal(1, await pack.StoreAsync(connection, apply: false));
-        Assert.Equal(0, await pack.StoreAsync(connection, apply: false));
+        Assert.Equal(1, await DefinitionStore.SavePackAsync(connection, pack, apply: false));
+        Assert.Equal(0, await DefinitionStore.SavePackAsync(connection, pack, apply: false));
         Assert.Equal(1, await VersionInUseAsync(connection));
         Assert.Equal(["Mapping pack 3 is ready to approve."], await connection.QueryAsync<string>("SELECT message FROM release.notice"));
 
-        await Definitions.ApproveAsync(connection, await connection.QuerySingleAsync<Guid>("SELECT id FROM ops.definition_version"), "admin");
+        await DefinitionStore.ApproveAsync(connection, await connection.QuerySingleAsync<Guid>("SELECT id FROM ops.definition_version"), "admin");
         Assert.Equal(2, await VersionInUseAsync(connection));
     }
 
@@ -66,7 +70,9 @@ public sealed class MappingPackTests
     {
         await using var database = await TestDatabase.CreateMigratedAsync();
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);
-        await Read(Pack(Manifest, Newer)).StoreAsync(connection, apply: true);
+        // The pack may have been waiting already.
+        await DefinitionStore.SavePackAsync(connection, Read(Pack(Manifest, Newer)), apply: false);
+        await DefinitionStore.SavePackAsync(connection, Read(Pack(Manifest, Newer)), apply: true);
         Assert.Equal(2, await VersionInUseAsync(connection));
     }
 
@@ -75,7 +81,7 @@ public sealed class MappingPackTests
     {
         await using var database = await TestDatabase.CreateMigratedAsync();
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);
-        Assert.Equal(0, await Read(Pack(Manifest, Repository.Source("ambulance"))).StoreAsync(connection, apply: true));
+        Assert.Equal(0, await DefinitionStore.SavePackAsync(connection, Read(Pack(Manifest, Repository.Source("ambulance"))), apply: true));
     }
 
     [Fact]
@@ -93,7 +99,7 @@ public sealed class MappingPackTests
         MappingPack.FetchAsync(new Downloader(new HttpClient(site), MappingPack.Hosts, new InstantTime()), App, Cancel);
 
     private static async Task<int> VersionInUseAsync(Npgsql.NpgsqlConnection connection) =>
-        (await Definitions.ActiveAsync(connection)).Single(a => a.Definition.Dataset == "ambulance").Definition.Version;
+        (await DefinitionStore.ActiveAsync(connection)).Single(a => a.Definition.Dataset == "ambulance").Definition.Version;
 
     private static byte[] Pack(string manifest, string definition) =>
         Files.Zip(("pack.yaml", Encoding.UTF8.GetBytes(manifest)), ("sources/ambulance.yaml", Encoding.UTF8.GetBytes(definition)));

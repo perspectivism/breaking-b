@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using BreakingB.Ingestion.Download;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.Converters;
@@ -47,6 +48,7 @@ public sealed class SourceDefinition
                 .WithNamingConvention(CamelCaseNamingConvention.Instance)
                 .WithTypeConverter(new DateOnlyConverter(CultureInfo.InvariantCulture, false, "yyyy-MM-dd"))
                 .WithEnforceRequiredMembers()
+                .WithEnforceNullability()
                 .Build()
                 .Deserialize<SourceDefinition>(yaml) ?? throw new InvalidDataException("The source definition is empty.");
             definition.Check();
@@ -65,6 +67,17 @@ public sealed class SourceDefinition
 
     private void Check()
     {
+        // An empty quote would be found on any page, whatever its terms.
+        if (new[] { Dataset, Title, Terms.Quote }.Any(t => PageText.Clean(t).Length == 0))
+        {
+            throw new InvalidDataException("dataset, title and terms.quote cannot be blank.");
+        }
+
+        if (!Uri.IsWellFormedUriString(Terms.Source, UriKind.Absolute))
+        {
+            throw new InvalidDataException("terms.source must be an address.");
+        }
+
         if (LandingPages.Count == 0 || !LandingPages.All(p => Uri.IsWellFormedUriString(p, UriKind.Absolute)))
         {
             throw new InvalidDataException("landingPages must list at least one address, and only addresses.");

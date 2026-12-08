@@ -57,6 +57,7 @@ erDiagram
   "release.release" ||--o{ "release.release" : duplicate_of
   "release.release" ||--o{ "release.release_event" : release_id
   "release.release" ||--o{ "release.validation_result" : release_id
+  "release.release_event" ||--o{ "ops.release_command" : reviewed_event
   "release.terms" ||--o{ "release.artifact" : terms_id
 ```
 
@@ -68,7 +69,7 @@ Each payment system has its own rate table, because their columns differ. Every 
 
 - `service_dates` says which dates of service a row or release covers. An exclusion constraint refuses two rows for the same thing and date in one release.
 - A correction is a new release with its own rows. Nothing published is changed or deleted.
-- `published_at` is when Breaking B put a release in use; `publisher_date` is the publisher's date, where stated. `release.active_releases(cutoff)` gives the releases in use, or those the publisher had out by a date.
+- `published_at` is when Breaking B put a release in use; `publisher_date` is the publisher's date, where stated. `release.active_releases(cutoff)` gives the releases in use and the dates each prices, now or as the publisher had them on a date.
 - A missing amount is `NULL`, never zero. `not_applicable` lists the fields a file marks so.
 - The steps of a release, its checks and its bundles can be added to, not changed: ingestion's role has no right to.
 
@@ -78,11 +79,11 @@ Each payment system has its own rate table, because their columns differ. Every 
 2. Check it, then build indexes.
 3. In one transaction: move the rows into `ref`, mark the release published, add a bundle and notify listeners on `pricing_bundle`.
 
-A **bundle** is the set of releases in use at one moment; the newest is current. Readers stay with one bundle, so they never see half a release. A rollback adds a bundle without the bad release.
+A **bundle** is the set of releases in use at one moment, each with the dates of service it prices (`serves`), so that one release prices each date. The newest bundle is current. Readers stay with one bundle, so they never see half a release. A rollback adds a bundle without the bad release.
 
 ## Queries and indexes
 
-Data access is [Dapper](https://github.com/DapperLib/Dapper) over Npgsql, with hand-written SQL (Structured Query Language) and parameters for every value. A table or column name that varies comes from a fixed list in the code.
+Data access is [Dapper](https://github.com/DapperLib/Dapper) over Npgsql, with hand-written SQL (Structured Query Language), in one folder of each module, and parameters for every value. A table or column name that varies comes from a fixed list in the code.
 
 An index needs a query that uses it. `QueryPlanTests` runs the reads of one release among many through `EXPLAIN (ANALYZE)` and fails on a sequential scan. The exclusion constraints' own indexes serve them all so far.
 

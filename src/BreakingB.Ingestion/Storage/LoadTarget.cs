@@ -1,6 +1,6 @@
 using BreakingB.Ingestion.Reading;
 
-namespace BreakingB.Ingestion.Loading;
+namespace BreakingB.Ingestion.Storage;
 
 /// <summary>
 /// A reference table that mappings can fill. Mappings can come from outside the build (ING-15), so

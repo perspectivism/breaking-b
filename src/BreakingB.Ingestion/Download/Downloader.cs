@@ -68,9 +68,9 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
 
                 request.Headers.IfModifiedSince = lastModified;
             },
-            async response => response.StatusCode == HttpStatusCode.NotModified
+            async (response, limit) => response.StatusCode == HttpStatusCode.NotModified
                 ? null
-                : await SaveAsync(response, expected, destination, cancellationToken),
+                : await SaveAsync(response, expected, destination, limit),
             cancellationToken);
 
     /// <summary>The text of a web page.</summary>
@@ -78,16 +78,16 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
         GetAsync(
             address,
             _ => { },
-            async response =>
+            async (response, limit) =>
             {
                 if (response.Content.Headers.ContentType?.MediaType != "text/html")
                 {
                     throw new DownloadException(DownloadFailure.WrongContent, $"{address} is not a web page.");
                 }
 
-                await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var body = await response.Content.ReadAsStreamAsync(limit);
                 var buffer = new byte[MaximumPageBytes + 1];
-                var length = await body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken);
+                var length = await body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, limit);
                 return length <= MaximumPageBytes
                     ? Encoding.UTF8.GetString(buffer, 0, length)
                     : throw new DownloadException(DownloadFailure.WrongContent, $"{address} is too large.");
@@ -95,15 +95,19 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
             cancellationToken);
 
     private async Task<T> GetAsync<T>(
-        Uri address, Action<HttpRequestMessage> prepare, Func<HttpResponseMessage, Task<T>> read, CancellationToken cancellationToken)
+        Uri address, Action<HttpRequestMessage> prepare, Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             string problem;
             TimeSpan? asked = null;
+
+            // The client's own limit ends with the headers; this one covers the content too.
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(client.Timeout);
             try
             {
-                using var response = await SendAsync(address, prepare, cancellationToken);
+                using var response = await SendAsync(address, prepare, limit.Token);
                 if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
                 {
                     throw new DownloadException(DownloadFailure.Gone, $"{address} returned {(int)response.StatusCode}.");
@@ -111,7 +115,7 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
 
                 if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotModified)
                 {
-                    return await read(response);
+                    return await read(response, limit.Token);
                 }
 
                 problem = $"{address} returned {(int)response.StatusCode}";

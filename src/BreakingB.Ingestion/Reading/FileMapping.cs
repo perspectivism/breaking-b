@@ -3,7 +3,7 @@ namespace BreakingB.Ingestion.Reading;
 /// <summary>How one kind of file in a release becomes rows of a table (ING-04, ING-12).</summary>
 public sealed class FileMapping
 {
-    /// <summary>The target, one of <see cref="Loading.LoadTarget"/>'s tables.</summary>
+    /// <summary>The target, one of <see cref="Storage.LoadTarget"/>'s tables.</summary>
     public required string Table { get; init; }
 
     /// <summary>Pattern for the archive member's whole name.</summary>
@@ -24,6 +24,11 @@ public sealed class FileMapping
     internal void Check()
     {
         _ = Sources.SourceDefinition.Pattern(Member);
+        if (Ignore.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new InvalidDataException($"The mapping for {Table} ignores a blank name.");
+        }
+
         if (Fields.Count == 0)
         {
             throw new InvalidDataException($"The mapping for {Table} has no fields.");
@@ -36,6 +41,11 @@ public sealed class FileMapping
 
         foreach (var (name, field) in Fields)
         {
+            if (field is null || field.Aliases.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new InvalidDataException($"{Table}.{name} has a blank part.");
+            }
+
             var positioned = field.Start > 0 && field.Length > 0;
             if (field.AbsentBefore is not null && (Dates.Text is null || !field.BlankIsMissing))
             {
@@ -54,7 +64,7 @@ public sealed class FileMapping
         }
 
         Dates.Check(this);
-        Loading.LoadTarget.Find(Table).Check(this);
+        Storage.LoadTarget.Find(Table).Check(this);
     }
 }
 

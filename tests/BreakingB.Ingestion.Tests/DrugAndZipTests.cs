@@ -50,12 +50,84 @@ public sealed class DrugAndZipTests : IAsyncLifetime
     public async Task Layout_diff_shows_no_level_one_sample()
     {
         Cms.File("/files/zip/october.zip", Files.Release(Files.DrugMember, Files.Drugs(
-            $"{Files.LevelOneShape},d,1 MG,9.5,20,,,,,,,secret\nJ0001,d,1 MG,10.5,20,,,,,,,shown\n", Files.DrugHeader.Replace("Notes,,", "Notes,New", StringComparison.Ordinal))));
+            $"{Files.LevelOneShape},d,1 MG,9.5,20,,,,,,,secret\nJ0001,d,1 MG,10.5,20,,,,,,,as {Files.LevelOneShape}\n", Files.DrugHeader.Replace("Notes,,", "Notes,New", StringComparison.Ordinal))));
         Cms.Links(FakeCms.DrugPage, (October, "/files/zip/october.zip"));
         await _bench.CheckAsync();
         Assert.Equal("held layout", await _bench.StatusAsync(October));
-        Assert.Equal("[\"shown\"]", await _bench.QueryAsync<string>("SELECT diff->'samples'->>'New' FROM release.layout_diff"));
+        Assert.Equal(("New", "{}"), await _bench.QueryAsync<(string, string)>("SELECT diff->'unexpected'->>0, diff->>'samples' FROM release.layout_diff"));
         Assert.Empty(_bench.Archived);
+    }
+
+    [Theory]
+    [Trait("Req", "CPT-09")]
+    [InlineData("{0}*")]
+    [InlineData("{0}-{0}")]
+    [InlineData("{0}X")]
+    [InlineData("X{0}")]
+    [InlineData("")]
+    public async Task Row_of_an_unknown_kind_is_refused_and_nothing_is_kept(string form)
+    {
+        foreach (var code in new[] { string.Format(null, form, Files.LevelOneShape), Files.LevelOneShape[1..] })
+        {
+            Drugs("/files/zip/october.zip", $"J0001,d,1 MG,10.5,20\n{code},secret,secret,9.5,20\n");
+            Cms.Links(FakeCms.DrugPage, (October, "/files/zip/october.zip"));
+            await _bench.CheckAsync();
+            Assert.StartsWith("held file", await _bench.QueryAsync<string>("SELECT status || ' ' || held_reason FROM release.release ORDER BY id DESC LIMIT 1"), StringComparison.Ordinal);
+            Assert.Empty(_bench.Archived);
+            Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM ref.rate_drug"));
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "ING-06")]
+    public async Task Value_the_database_cannot_hold_holds_one_release_until_it_is_replaced()
+    {
+        Drugs("/files/zip/july.zip", "J0001,d,1 MG,10.5,20\n", "Effective July 1, 2026 through September 30, 2026");
+        Drugs("/files/zip/october.zip", "J0001,d,1\0MG,10.5,20\n");
+        Cms.Links(FakeCms.DrugPage, ("July 2026 Medicare Part B Payment Limit Files", "/files/zip/july.zip"), (October, "/files/zip/october.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("held file", await _bench.StatusAsync(October));
+        Assert.Single(await _bench.InUseAsync());
+
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,10.5,20\n");
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(October, 2));
+    }
+
+    [Theory]
+    [Trait("Req", "ING-19")]
+    [InlineData("10/20/2026", "2026-10-20")]
+    [InlineData("10/05/2026", null)]
+    public async Task Correction_has_the_publishers_date_if_it_changed(string shown, string? recorded)
+    {
+        void List(string date) => Cms.Page(FakeCms.DrugPage, $"<ul><li><a href=\"/files/zip/october.zip\">{October}</a> {date}</li></ul>");
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,10.5,20\n");
+        List("10/05/2026");
+        await _bench.CheckAsync();
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,11.5,20\n");
+        List(shown);
+        await _bench.CheckAsync();
+        Assert.Equal(["2026-10-05", recorded], await _bench.ListAsync<string?>("SELECT publisher_date::text FROM release.release ORDER BY revision"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    [Trait("Req", "ING-21")]
+    public async Task Withdrawn_license_and_moved_licensed_file_are_not_downloaded()
+    {
+        // The file turns out to be behind a license while it is being fetched.
+        License("The terms.");
+        Cms.Links(FakeCms.DrugPage, (October, "/files/zip/old.zip"));
+        Cms.Before("https://www.cms.gov/files/zip/old.zip", () => Cms.Links(FakeCms.DrugPage, (October, LicenseLink)));
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,10.5,20\n");
+        await _bench.CheckAsync();
+        Assert.Equal("held license", await _bench.StatusAsync(October));
+
+        await AcceptAsync("The terms.");
+        await _bench.ExecuteAsync("UPDATE ops.license_acceptance SET withdrawn_at = now()");
+        await _bench.CheckAsync();
+        Assert.Equal("held license", await _bench.StatusAsync(October));
+        Assert.Equal(0, Cms.FilesSent);
     }
 
     [Fact]
@@ -92,6 +164,8 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Cms.Links(FakeCms.DrugPage, (Revised, "/files/zip/november.zip"), (October, "/files/zip/october.zip"));
         await _bench.CheckAsync();
         Assert.Equal([October, Revised], (await _bench.InUseAsync()).Order(StringComparer.Ordinal));
+        Assert.Equal([10.5m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-14"));
+        Assert.Equal([11.5m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-15"));
         Assert.Equal("[2026-11-15,2027-01-01)", await _bench.QueryAsync<string>("SELECT service_dates::text FROM release.release WHERE name = @Revised", new { Revised }));
     }
 

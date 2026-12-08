@@ -4,7 +4,7 @@ using BreakingB.Ingestion.Reading;
 using Dapper;
 using Npgsql;
 
-namespace BreakingB.Ingestion.Loading;
+namespace BreakingB.Ingestion.Storage;
 
 public sealed record CheckResult(string Name, bool Passed, string Detail);
 
@@ -99,12 +99,18 @@ internal static class Validation
         NpgsqlConnection connection, StagingTable table, Guid baseline, PublicationBounds bounds)
     {
         var target = table.Target;
-        var (now, before) = await connection.QuerySingleAsync<(long, long)>(
-            $"SELECT (SELECT count(*) FROM {table.Name}), (SELECT count(*) FROM ref.{target.Table} WHERE release_id = @baseline)", new { baseline });
+        var keys = string.Join(", ", target.Keys);
+        var (added, removed, before) = await connection.QuerySingleAsync<(long, long, long)>(
+            $"""
+            SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL), count(o.release_id)
+            FROM {table.Name} n FULL JOIN (SELECT * FROM ref.{target.Table} WHERE release_id = @baseline) o USING ({keys})
+            """,
+            new { baseline },
+            commandTimeout: 0);
         var rows = new CheckResult(
             $"{target.Table}: rows",
-            before > 0 && Math.Abs(now - before) * 100 <= before * bounds.RowChangePercent,
-            $"{now} rows, {before} before.");
+            Math.Max(added, removed) * 100 <= before * bounds.RowChangePercent,
+            $"{added} rows added and {removed} removed, of {before}.");
         if (!target.Amounts.Any())
         {
             return [rows];
@@ -112,7 +118,7 @@ internal static class Validation
 
         // An amount that appears or disappears counts as a large change.
         var pairs = string.Join(" UNION ALL ", target.Amounts.Select(a =>
-            $"SELECT n.{a} AS new, o.{a} AS old FROM {table.Name} n JOIN ref.{target.Table} o USING ({string.Join(", ", target.Keys)}) WHERE o.release_id = @baseline"));
+            $"SELECT n.{a} AS new, o.{a} AS old FROM {table.Name} n JOIN ref.{target.Table} o USING ({keys}) WHERE o.release_id = @baseline"));
         var (total, extreme, large) = await connection.QuerySingleAsync<(long, long, long)>(
             $"""
             SELECT count(*), count(*) FILTER (WHERE new > old * @ExtremeRatio OR new * @ExtremeRatio < old),

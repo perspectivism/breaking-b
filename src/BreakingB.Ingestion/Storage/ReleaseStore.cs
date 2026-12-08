@@ -1,12 +1,12 @@
 using System.Text.Json;
 using BreakingB.Ingestion.Download;
-using BreakingB.Ingestion.Loading;
 using BreakingB.Ingestion.Reading;
+using BreakingB.Ingestion.Releases;
 using BreakingB.Ingestion.Sources;
 using Dapper;
 using Npgsql;
 
-namespace BreakingB.Ingestion.Releases;
+namespace BreakingB.Ingestion.Storage;
 
 /// <summary>The release records in the database. Every status change is recorded with its cause and actor.</summary>
 internal sealed class ReleaseStore(NpgsqlConnection connection)
@@ -56,8 +56,11 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
         };
         var known = await connection.ExecuteAsync(
             """
-            UPDATE release.release SET landing_url = @landing, link = @link, file_url = @file, needs_license = @NeedsLicense, last_listed_at = @now,
-              publisher_date = CASE WHEN published_at IS NULL AND revision = 1 THEN @Published ELSE publisher_date END
+            UPDATE release.release r SET landing_url = @landing, link = @link, file_url = @file, needs_license = @NeedsLicense, last_listed_at = @now,
+              publisher_date = CASE
+                WHEN published_at IS NULL AND (revision = 1 OR @Published IS DISTINCT FROM (
+                  SELECT before.publisher_date FROM release.release before WHERE before.dataset_id = @dataset AND before.name = @Name AND before.revision = r.revision - 1))
+                THEN @Published ELSE publisher_date END
             WHERE id = (SELECT id FROM release.release WHERE dataset_id = @dataset AND name = @Name ORDER BY revision DESC LIMIT 1)
             """,
             values);
@@ -116,19 +119,20 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     public async Task<Release> GetAsync(Guid id) => await FindAsync(id) ?? throw new InvalidOperationException($"There is no release {id}.");
 
     /// <summary>A new revision of a release whose publisher replaced the file (ING-22).</summary>
-    public Task<Guid> AddRevisionAsync(Release release) =>
+    /// <param name="published">The date on the page now. One that did not change with the file is the old file's.</param>
+    public Task<Guid> AddRevisionAsync(Release release, DateOnly? published) =>
         connection.QuerySingleAsync<Guid>(
             """
             WITH added AS (
               INSERT INTO release.release (dataset_id, name, revision, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, last_listed_at)
-              SELECT dataset_id, name, revision + 1, year, month, stated_year, NULL, landing_url, link, file_url, needs_license, last_listed_at
+              SELECT dataset_id, name, revision + 1, year, month, stated_year, @published, landing_url, link, file_url, needs_license, last_listed_at
               FROM release.release WHERE id = @Id RETURNING id),
             recorded AS (
               INSERT INTO release.release_event (release_id, to_status, cause, actor)
               SELECT id, 'discovered', 'the publisher replaced the file', 'system' FROM added)
             SELECT id FROM added
             """,
-            new { release.Id });
+            new { release.Id, published = published == release.PublisherDate ? null : published });
 
     public Task MoveAsync(Guid release, string status, string cause, string actor, NpgsqlTransaction? transaction = null) =>
         connection.ExecuteAsync(
@@ -228,11 +232,19 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             "INSERT INTO release.validation_result (release_id, check_name, passed, detail) VALUES (@release, @Name, @Passed, @Detail)",
             results.Select(r => new { release, r.Name, r.Passed, r.Detail }));
 
-    /// <summary>The checks the release failed the last time it was validated.</summary>
-    public async Task<HashSet<string>> FailedChecksAsync(Guid release) =>
-        [.. await connection.QueryAsync<string>(
+    public Task<long> LastEventAsync(Guid release) =>
+        connection.QuerySingleAsync<long>("SELECT max(id) FROM release.release_event WHERE release_id = @release", new { release });
+
+    public Task RecordAdaptationsAsync(Guid release, string mappingVersion, IEnumerable<(string Source, string? ApprovedBy, string Detail)> adaptations) =>
+        connection.ExecuteAsync(
+            "INSERT INTO release.adaptation (release_id, source, mapping_version, approved_by, detail) VALUES (@release, @Source, @mappingVersion, @ApprovedBy, @Detail)",
+            adaptations.Select(a => new { release, a.Source, mappingVersion, a.ApprovedBy, a.Detail }));
+
+    /// <summary>The checks the release failed the last time it was validated, and how.</summary>
+    public async Task<HashSet<(string Name, string Detail)>> FailedChecksAsync(Guid release) =>
+        [.. await connection.QueryAsync<(string, string)>(
             """
-            SELECT check_name FROM (SELECT DISTINCT ON (check_name) check_name, passed FROM release.validation_result
+            SELECT check_name, detail FROM (SELECT DISTINCT ON (check_name) check_name, passed, detail FROM release.validation_result
               WHERE release_id = @release ORDER BY check_name, id DESC) latest WHERE NOT passed
             """,
             new { release })];

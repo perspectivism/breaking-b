@@ -9,10 +9,12 @@ public sealed class SourceArchive : IDisposable
     private const int MaximumMembers = 200;
     private const long MaximumMemberBytes = 512L * 1024 * 1024;
 
+    private readonly long _maximumMemberBytes;
     private readonly ZipArchive _zip;
 
-    public SourceArchive(Stream stream)
+    public SourceArchive(Stream stream, long maximumMemberBytes = MaximumMemberBytes)
     {
+        _maximumMemberBytes = maximumMemberBytes;
         try
         {
             _zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
@@ -46,7 +48,7 @@ public sealed class SourceArchive : IDisposable
         var entry = _zip.GetEntry(member) ?? throw new ContentException($"The archive has no {member}.");
         try
         {
-            return new LimitedStream(entry.Open(), member, MaximumMemberBytes);
+            return new LimitedStream(entry.Open(), member, _maximumMemberBytes);
         }
         catch (InvalidDataException e)
         {

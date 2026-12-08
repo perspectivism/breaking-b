@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ARC-01, ARC-04, ARC-05, CPT-08, DB-01, DB-02, DB-04, DB-06, DB-08, DB-10, ING-01, ING-04 to ING-06, ING-09, ING-11 to ING-13, ING-18, ING-20, ING-22, QUAL-01 and TST-09; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ARC-01, ARC-04, ARC-05, CPT-08, DB-02, DB-04, DB-08, ING-01, ING-04 to ING-06, ING-09, ING-11 to ING-13, ING-18, ING-20, ING-22, QUAL-01 and TST-09; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -378,16 +378,16 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
-| DB-01 | B2 | Database | integration | `docs/architecture/database.md` |
+| DB-01 | B2, B3, B9 | Database | integration | `docs/architecture/database.md` |
 | DB-02 | B2 | Database | integration | `docs/architecture/database.md` |
 | DB-03 | B2, B7, C3 | Database | integration | `docs/architecture/database.md` |
 | DB-04 | B2 | Ingestion, Database | integration | `docs/architecture/database.md` |
 | DB-05 | B2, B12 | Database | integration, host test | `docs/architecture/database.md` |
-| DB-06 | B2 | Database | integration | `docs/architecture/database.md` |
+| DB-06 | B2, B12 | Database | integration | `docs/architecture/database.md` |
 | DB-07 | B2, B4 | Database | integration, engine | `docs/architecture/database.md` |
 | DB-08 | B2 | docs | CI check | `docs/reference/database-schema.md` |
 | DB-09 | B12 | deploy | script, deployment (Phase P) | `docs/deployment/database-access.md` |
-| DB-10 | B2 | Database | architecture, integration | `docs/architecture/database.md` |
+| DB-10 | B2, B4 | Database | architecture, integration | `docs/architecture/database.md` |
 
 ## Scalability
 

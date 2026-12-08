@@ -1,8 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using BreakingB.Ingestion.Download;
-using Dapper;
-using Npgsql;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -29,7 +27,7 @@ public sealed class MappingPack
 
     public int Version { get; }
 
-    public IReadOnlyList<SourceDefinition> Definitions => [.. _sources.Select(s => s.Definition)];
+    public IReadOnlyList<(SourceDefinition Definition, string Yaml)> Sources => _sources;
 
     /// <summary>The project's newest pack, or null when there is none.</summary>
     public static async Task<MappingPack?> FetchAsync(Downloader downloader, Version application, CancellationToken cancellationToken)
@@ -73,43 +71,6 @@ public sealed class MappingPack
 
         return pack._sources.Count > 0 ? pack : throw new InvalidDataException("The mapping pack has no source definitions.");
     }
-
-    /// <summary>
-    /// Stores the definitions newer than those in use, and returns how many. They wait for an Admin
-    /// unless the setting applies packs by itself.
-    /// </summary>
-    public async Task<int> StoreAsync(NpgsqlConnection connection, bool apply)
-    {
-        var active = await Sources.Definitions.ActiveAsync(connection);
-        var newer = _sources.Where(s => active.Any(a => a.Definition.Dataset == s.Definition.Dataset && a.Definition.Version < s.Definition.Version)).ToList();
-        await using var transaction = await connection.BeginTransactionAsync();
-        var stored = await connection.ExecuteAsync(
-            """
-            INSERT INTO ops.definition_version (dataset_id, version, source, source_detail, content, created_by, approved_by, approved_at)
-            VALUES (@Dataset, @Version, 'mapping_pack', @detail, @Yaml, 'system', CASE WHEN @apply THEN 'system' END, CASE WHEN @apply THEN now() END)
-            ON CONFLICT DO NOTHING
-            """,
-            newer.Select(s => new { s.Definition.Dataset, s.Definition.Version, s.Yaml, detail = $"pack {Version}", apply }),
-            transaction);
-        if (stored > 0)
-        {
-            await NoticeAsync(connection, apply ? $"Mapping pack {Version} was applied." : $"Mapping pack {Version} is ready to approve.", transaction);
-        }
-
-        await transaction.CommitAsync();
-        return stored;
-    }
-
-    /// <summary>Replaces what the Admins were last told about packs.</summary>
-    internal static Task NoticeAsync(NpgsqlConnection connection, string message, NpgsqlTransaction? transaction = null) =>
-        connection.ExecuteAsync(
-            """
-            WITH resolved AS (UPDATE release.notice SET resolved_at = now() WHERE kind = 'mapping_pack' AND resolved_at IS NULL AND message <> @message)
-            INSERT INTO release.notice (kind, message) SELECT 'mapping_pack', @message
-            WHERE NOT EXISTS (SELECT FROM release.notice WHERE kind = 'mapping_pack' AND resolved_at IS NULL AND message = @message)
-            """,
-            new { message },
-            transaction);
 
     private static string ReadEntry(ZipArchiveEntry entry)
     {

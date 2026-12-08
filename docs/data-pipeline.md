@@ -12,6 +12,7 @@ How Breaking B finds files from the Centers for Medicare & Medicaid Services (CM
 - [Release lifecycle](#release-lifecycle)
 - [Checks](#checks)
 - [When CMS changes something](#when-cms-changes-something)
+- [Licensed content](#licensed-content)
 - [Mapping packs](#mapping-packs)
 - [Loading on demand](#loading-on-demand)
 - [Recovery](#recovery)
@@ -72,7 +73,7 @@ One process works on a dataset at a time, under a database lock that ends with i
 
 **Corrections.** Every check asks whether files already retrieved have changed, in any year, while CMS lists them. A replaced file becomes a new revision beside the old one. A version CMS replaced before Breaking B first saw it cannot be recovered.
 
-**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later, if it covers all the dates of the other. Service dates come from the file or its link, never from an assumed quarter.
+**Which release prices a date.** The published release that covers the date; of two, the newer, which is the one CMS listed later. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. Service dates come from the file or its link, never from an assumed quarter.
 
 **First run.** On an empty database, `ingest check` loads everything in the window that needs no license, and each dataset can be used as soon as it is published. Fee schedules load after the datasets they are checked against.
 
@@ -109,6 +110,8 @@ Every loaded row keeps its file, archive member and row number, and each file th
 - One request a second at most, identified as Breaking B, and unchanged files are not sent again.
 - A server error or timeout is retried up to three times, waiting as long as CMS asks, up to five minutes.
 - The content type, file signature and size must fit. A web page instead of the file is never parsed.
+- A transfer that takes over ten minutes is cut off.
+- The file's SHA-256 checksum is recorded. It names the archived copy, shows when CMS replaces a file under the same address or lists one file twice, and ties an approval to the file reviewed.
 - A missing file is looked for on the landing page again, in case it moved.
 - Archives are read without unpacking them to disk, with limits on their size and number of files.
 
@@ -138,14 +141,15 @@ stateDiagram-v2
 | Reason | Means | Ends when |
 | --- | --- | --- |
 | `approval` | Every check passed; publication waits by choice | An Admin approves |
-| `file` | The download failed, or is not what it should be | The next check succeeds, or CMS replaces the file |
-| `layout` | A column is new, missing or unknown | A newer source definition reads it |
+| `error` | Something unexpected went wrong | The next check, which tries again, succeeds |
+| `file` | The download failed, or the file is not what it should be | The next check downloads it, CMS replaces it, or a newer source definition reads it |
+| `layout` | A column is new, missing or unknown | CMS replaces the file, or a newer source definition reads it |
 | `license` | Nobody has accepted the license text CMS shows | An Admin accepts it |
 | `link` | The link has a form Breaking B does not know | A newer definition knows it, or CMS changes the link |
 | `terms` | The terms are unverified or have changed | They are verified again |
-| `validation` | A [check](#checks) failed | An Admin approves the file, or the release it was compared with changes and it passes |
+| `validation` | A [check](#checks) failed | An Admin approves, or what it was compared with changes and it passes |
 
-An approval names the checksum of the file reviewed, and covers no other file.
+An approval covers the file reviewed and the failed checks shown. If the release has changed since, or any check then fails in another way, it is held again.
 
 ## Checks
 
@@ -153,9 +157,9 @@ An approval names the checksum of the file reviewed, and covers no other file.
 | --- | --- |
 | File | It is damaged, or has no rows |
 | Structure | A column is new, missing or unknown, or a fixed-width layout differs |
-| Values | One cannot be read as its type, is blank where it may not be, or a key repeats |
+| Values | One cannot be read as its type, is blank where it may not be, has no column name, or a key repeats |
 | Dates | They leave a gap after or before another release, or partly overlap one |
-| Rows | The count moves more than 10 percent |
+| Rows | More than 10 percent are added, or removed |
 | Extreme amounts | Any amount more than doubles or halves |
 | Amounts | More than 5 percent of them move over 25 percent, appear or disappear |
 | References | An ambulance locality is not in the ZIP code file |
@@ -167,10 +171,19 @@ A release publishes by itself when its layout matches, every check passes, and a
 ## When CMS changes something
 
 1. **Tolerated:** a moved or renamed file, reordered columns, and known column names. The release publishes if its checks pass, and the alias used is recorded.
-2. **Held:** anything else. Admins get a notice; for a layout, also the columns that appeared and disappeared, with sample values. Unlicensed Current Procedural Terminology (CPT) content is never among them.
-3. **Fixed,** without artificial intelligence, by a [mapping pack](#mapping-packs) or an Admin's own edit of the definition. An edit must have a higher version and list pages on `www.cms.gov`, and waits for approval. The next check reads the held release with it.
+2. **Held:** anything else. Admins get a notice; for a layout, also the columns that appeared and disappeared, with sample values, except from files that may hold [licensed content](#licensed-content).
+3. **Fixed,** without artificial intelligence, by a [mapping pack](#mapping-packs) or an Admin's own edit of the definition. An edit must have a higher version and list pages on `www.cms.gov`, and waits for approval. The next check reads the held release with it, and the release must still pass every check.
 
 Each release records how it was adapted and who approved it.
+
+## Licensed content
+
+Some files hold Current Procedural Terminology (CPT) content, which needs a license. The [terms and license](data-licensing.md) decide, in this order:
+
+1. The source's terms are not verified, or the page that states them has changed: held, not downloaded.
+2. CMS links the file through a license page, and no Admin has accepted the text it shows: held, not downloaded.
+3. The file may hold CPT content that no license covers: downloaded, but only rows with Level II codes are read, loaded and archived. One row that is neither kind holds the release, and nothing of it is archived.
+4. Otherwise: read and archived whole.
 
 ## Mapping packs
 
@@ -202,7 +215,7 @@ The catalog (ING-23) lists every release CMS does, with a status: ready to price
 | Load               | A missing release is listed, and the caller may load it |
 | Ask an Admin       | The caller may not load it                              |
 | Loading            | It is on its way                                        |
-| Needs Admin review | It is held                                              |
+| Needs Admin review | It is held, or its terms are not verified               |
 | Not listed         | CMS lists no release for a past date                    |
 | Not published yet  | The date is after everything listed                     |
 
@@ -215,7 +228,7 @@ A request becomes a job that `ingest commands` carries out; later requests for t
 | Problem | Do |
 | --- | --- |
 | Wrong prices published | Roll the release back. The release before it serves again at once; the rows stay for audit |
-| Run stopped midway | Nothing. The lock ends with the connection, and the next check resumes |
+| Run stopped midway | Nothing: the lock ends with the connection, and the next check resumes. An approval it was carrying out must be given again |
 | Publication failed | Nothing. It is one transaction, so either all of a release is in use or none of it |
 | Landing page down or moved | Wait, or edit the definition's landing page |
 | Release held | See [its reason](#release-lifecycle) |
@@ -237,11 +250,11 @@ Until the settings page exists, these are defaults, stored as `ingestion` in `op
 | Applications that may load data      | None                    |
 | Limits for rows and amounts          | As in [Checks](#checks) |
 
-Publication, earlier years and limits can differ by dataset, and a dataset can be paused.
+Publication, earlier years and limits can differ by dataset, and a dataset can be paused. Who may load data takes effect with the application programming interface that asks.
 
 ## Not built yet
 
-Admin pages for approvals, definitions and settings; the import queue and webhooks; proposals from Microsoft Foundry; the catalog's web page and application programming interface; loading of codes and medical equipment; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
+Admin pages for approvals, definitions and settings; trying an edited definition on a held release before approving it; the import queue and webhooks; proposals from Microsoft Foundry; the catalog's web page and programming interface; loading of codes and medical equipment; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
 
 ## Related
 

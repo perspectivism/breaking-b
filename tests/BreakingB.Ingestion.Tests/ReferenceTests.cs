@@ -42,6 +42,25 @@ public sealed class ReferenceTests : IAsyncLifetime
         Assert.Equal("published", await _bench.StatusAsync(Cy2027));
     }
 
+    [Fact]
+    [Trait("Req", "ING-23")]
+    public async Task Rates_loaded_first_are_released_by_the_places_loaded_next()
+    {
+        const string Cy2025 = "CY 2025 File (ZIP)";
+        const string Zips2025 = "2025 End of Year Zip Code File (ZIP)";
+        const string Zips2026 = "2026 End of Year Zip Code File (ZIP)";
+        _bench.Cms.Links(FakeCms.ZipPage, (Zips2026, "/files/zip/zip-2026.zip"), (Zips2025, "/files/zip/zip-2025.zip"));
+        _bench.Cms.Links(FakeCms.AmbulancePage, (Cy2025, "/files/zip/cy-2025-file.zip"));
+        _bench.Cms.File("/files/zip/cy-2025-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428", locality: "02"))));
+        _bench.Cms.File("/files/zip/zip-2026.zip", Files.Zips(1_000_000, Files.ZipRow(quarter: "20264")));
+        _bench.Cms.File("/files/zip/zip-2025.zip", Files.Zips(1_000_000, Files.ZipRow(quarter: "20254").Replace("CONTR01", "CONTR02", StringComparison.Ordinal)));
+        await _bench.CheckAsync();
+
+        Assert.Contains("needs an Admin", await _bench.CommandAsync("load", Cy2025), StringComparison.Ordinal);
+        Assert.Equal("Done.", await _bench.CommandAsync("load", Zips2025));
+        Assert.Equal("published", await _bench.StatusAsync(Cy2025));
+    }
+
     private void Ambulance(string locality) =>
         _bench.Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428", locality: locality))));
 

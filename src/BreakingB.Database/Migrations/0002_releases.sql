@@ -100,6 +100,8 @@ CREATE TABLE release.bundle (
 CREATE TABLE release.bundle_release (
   bundle_id bigint NOT NULL REFERENCES release.bundle,
   release_id uuid NOT NULL REFERENCES release.release,
+  -- The dates of service it prices: its own, less those of newer releases of its dataset.
+  serves datemultirange NOT NULL CHECK (NOT isempty(serves)),
   PRIMARY KEY (bundle_id, release_id)
 );
 

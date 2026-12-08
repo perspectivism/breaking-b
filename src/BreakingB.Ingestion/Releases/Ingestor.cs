@@ -1,8 +1,7 @@
 using BreakingB.Admin;
 using BreakingB.Ingestion.Download;
-using BreakingB.Ingestion.Loading;
 using BreakingB.Ingestion.Sources;
-using Dapper;
+using BreakingB.Ingestion.Storage;
 using Npgsql;
 
 namespace BreakingB.Ingestion.Releases;
@@ -21,7 +20,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
         var failures = new List<Exception>();
-        var definitions = await Definitions.ActiveAsync(connection);
+        _pipeline.Unexpected.Clear();
+        var definitions = await DefinitionStore.ActiveAsync(connection);
 
         // What other datasets are checked against comes first.
         foreach (var active in definitions.OrderByDescending(a => definitions.Any(d => d.Definition.DependsOn.Contains(a.Definition.Dataset))))
@@ -36,6 +36,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             }
         }
 
+        failures.AddRange(_pipeline.Unexpected);
         if (failures.Count > 0)
         {
             throw new AggregateException(failures);
@@ -48,9 +49,9 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         var store = new ReleaseStore(connection);
         var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
-        var definitions = await Definitions.ActiveAsync(connection);
+        var definitions = await DefinitionStore.ActiveAsync(connection);
         var skipped = new List<Guid>();
-        while (await NextCommandAsync(connection, skipped) is { } command)
+        while (await CommandQueue.NextAsync(connection, skipped) is { } command)
         {
             await using var gate = await DatasetLock.TakeAsync(connection, command.DatasetId, Patience, cancellationToken);
             if (gate is null)
@@ -61,7 +62,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             }
 
             // Another process may have done it while this one waited.
-            if (await NextCommandAsync(connection, skipped) is not { } current || current.Id != command.Id)
+            if (await CommandQueue.NextAsync(connection, skipped) is not { } current || current.Id != command.Id)
             {
                 continue;
             }
@@ -73,14 +74,14 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                await RecordAsync(connection, command, "It failed unexpectedly.", cancellationToken);
+                await CommandQueue.RecordAsync(connection, command, "It failed unexpectedly.", cancellationToken);
                 throw;
             }
 
-            await RecordAsync(connection, command, problem, cancellationToken);
-            if (problem is null && definitions.SingleOrDefault(d => d.Definition.Dataset == command.DatasetId) is { Definition.Files.Count: > 0 } active)
+            await CommandQueue.RecordAsync(connection, command, problem, cancellationToken);
+            if (problem is null)
             {
-                await RevalidateAsync(store, active, settings.For(command.DatasetId), cancellationToken);
+                await RevalidateAsync(store, definitions, settings, command.DatasetId, cancellationToken);
             }
         }
     }
@@ -97,7 +98,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         if (found.Status is not (ReleaseStatus.Published or ReleaseStatus.Rejected or ReleaseStatus.RolledBack))
         {
             var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
-            var active = (await Definitions.ActiveAsync(connection)).Single(d => d.Definition.Dataset == found.DatasetId);
+            var active = (await DefinitionStore.ActiveAsync(connection)).Single(d => d.Definition.Dataset == found.DatasetId);
             await _pipeline.LoadAsync(store, active, settings.For(found.DatasetId), found, System, cancellationToken);
         }
     }
@@ -111,12 +112,12 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         {
             if (await MappingPack.FetchAsync(packs, application, cancellationToken) is { } pack)
             {
-                await pack.StoreAsync(connection, settings.ApplyMappingPacks);
+                await DefinitionStore.SavePackAsync(connection, pack, settings.ApplyMappingPacks);
             }
         }
-        catch (Exception e) when (e is DownloadException or InvalidDataException)
+        catch (Exception e) when (e is not (Npgsql.NpgsqlException or OperationCanceledException))
         {
-            await MappingPack.NoticeAsync(connection, $"The newest mapping pack cannot be used: {e.Message}");
+            await DefinitionStore.NoticePackAsync(connection, $"The newest mapping pack cannot be used: {e.Message}");
         }
     }
 
@@ -157,10 +158,10 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
         if (settings.AutoDownload && definition.Files.Count > 0)
         {
-            var order = listed.Index().ToDictionary(x => x.Item.Name, x => x.Index);
-            foreach (var release in (await store.ListedAsync(definition.Dataset, now)).OrderBy(r => order[r.Name]))
+            var known = (await store.ListedAsync(definition.Dataset, now)).ToDictionary(r => r.Name);
+            foreach (var release in listed)
             {
-                await UpdateAsync(store, active, own, release, cancellationToken);
+                await UpdateAsync(store, active, own, known[release.Name], release.Published, cancellationToken);
             }
         }
 
@@ -177,23 +178,39 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
     }
 
-    private async Task UpdateAsync(ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, CancellationToken cancellationToken)
+    /// <summary>The same, after a dataset has changed, for it and those compared with it. The caller has its lock.</summary>
+    private async Task RevalidateAsync(
+        ReleaseStore store, IReadOnlyList<ActiveDefinition> definitions, IngestionSettings settings, string changed, CancellationToken cancellationToken)
     {
-        // A duplicate may be a link the publisher has yet to correct.
-        var artifact = await store.ArtifactAsync(release.DuplicateOf ?? release.Id);
-        var waiting = release.Status == ReleaseStatus.Discovered
-            || (release.Status == ReleaseStatus.Held && (artifact is null || release.HeldReason is HeldReason.License or HeldReason.Terms
-                || (release.HeldReason == HeldReason.Layout && active.Definition.Version > release.DefinitionVersion)));
-        if (waiting)
+        foreach (var active in definitions.Where(d => d.Definition.Files.Count > 0
+            && (d.Definition.Dataset == changed || d.Definition.DependsOn.Contains(changed))))
         {
-            if (IsCovered(active.Definition, settings, release))
+            // Whoever is busy with another dataset will do it.
+            var dataset = active.Definition.Dataset;
+            await using var gate = await DatasetLock.TakeAsync(store.Connection, dataset, TimeSpan.Zero, cancellationToken);
+            if (gate is not null)
             {
-                await _pipeline.LoadAsync(store, active, settings, release, System, cancellationToken);
+                await RevalidateAsync(store, active, settings.For(dataset), cancellationToken);
             }
         }
-        else if (artifact is not null)
+    }
+
+    private async Task UpdateAsync(
+        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, DateOnly? published, CancellationToken cancellationToken)
+    {
+        var artifact = await store.ArtifactAsync(release.Id);
+        var unpermitted = release.HeldReason is HeldReason.License or HeldReason.Terms;
+        if (artifact is not null && !unpermitted && await ReplaceAsync(store, active, settings, release, artifact, published, cancellationToken))
         {
-            await RecheckAsync(store, active, settings, release, artifact, cancellationToken);
+            return;
+        }
+
+        var waiting = release.Status == ReleaseStatus.Discovered
+            || (release.Status == ReleaseStatus.Held && (artifact is null || unpermitted || release.HeldReason == HeldReason.Error
+                || (release.HeldReason is HeldReason.File or HeldReason.Layout && active.Definition.Version > release.DefinitionVersion)));
+        if (waiting && (artifact is not null || IsCovered(active.Definition, settings, release)))
+        {
+            await _pipeline.LoadAsync(store, active, settings, release, System, cancellationToken);
         }
     }
 
@@ -205,8 +222,9 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         return datesItself || (release.StatedYear ?? release.Year) >= time.GetUtcNow().Year - settings.YearsBack;
     }
 
-    private async Task RecheckAsync(
-        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, Artifact artifact, CancellationToken cancellationToken)
+    /// <summary>Loads the file that replaced the one retrieved, if any. A duplicate's link may have been corrected, too.</summary>
+    private async Task<bool> ReplaceAsync(
+        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, Artifact artifact, DateOnly? published, CancellationToken cancellationToken)
     {
         Fetched? fetched;
         try
@@ -217,12 +235,12 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         {
             // Nothing is wrong with the release already retrieved. The next check looks again.
             await store.NoticePageAsync(active.Definition.Dataset, $"{release.Name} cannot be checked for corrections: {e.Message}");
-            return;
+            return false;
         }
 
         if (fetched is null)
         {
-            return;
+            return false;
         }
 
         if (release.Status == ReleaseStatus.Held)
@@ -230,34 +248,14 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             await store.RejectAsync(release.Id, "the publisher replaced the file", System);
         }
 
-        var revision = await store.GetAsync(await store.AddRevisionAsync(release));
+        var revision = await store.GetAsync(await store.AddRevisionAsync(release, published));
         await _pipeline.LoadAsync(store, active, settings, revision, System, cancellationToken, fetched: fetched);
+        return true;
     }
-
-    private static Task<Command?> NextCommandAsync(NpgsqlConnection connection, List<Guid> skipped) =>
-        connection.QueryFirstOrDefaultAsync<Command>(
-            """
-            SELECT c.id AS Id, c.release_id AS ReleaseId, r.dataset_id AS DatasetId, c.action AS Action, c.requested_by AS RequestedBy, c.sha256 AS Sha256
-            FROM ops.release_command c JOIN release.release r ON r.id = c.release_id
-            WHERE NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) AND c.id <> ALL (@skipped)
-            ORDER BY c.requested_at, c.id LIMIT 1
-            """,
-            new { skipped });
-
-    private static Task<int> RecordAsync(NpgsqlConnection connection, Command command, string? problem, CancellationToken cancellationToken) =>
-        connection.ExecuteAsync(new CommandDefinition(
-            """
-            INSERT INTO release.command_outcome (command_id, succeeded, detail)
-            SELECT c.id, @succeeded, @detail FROM ops.release_command c
-            WHERE (c.id = @Id OR (c.release_id = @ReleaseId AND c.action = 'load' AND @Action = 'load'))
-              AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id)
-            """,
-            new { command.Id, command.ReleaseId, command.Action, succeeded = problem is null, detail = problem ?? "Done." },
-            cancellationToken: cancellationToken));
 
     /// <summary>Carries out a command; returns why it could not be done, or null.</summary>
     private async Task<string?> RunAsync(
-        ReleaseStore store, ActiveDefinition? active, IngestionSettings settings, Command command, CancellationToken cancellationToken)
+        ReleaseStore store, ActiveDefinition? active, IngestionSettings settings, ReleaseCommand command, CancellationToken cancellationToken)
     {
         var release = await store.GetAsync(command.ReleaseId);
         switch (command.Action)
@@ -278,28 +276,21 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
                     return "This version cannot load the dataset.";
                 }
 
+                if (command.Approval is { } approval
+                    && (approval.Sha256 != (await store.ArtifactAsync(release.Id))?.Sha256
+                        || approval.ReviewedEvent != await store.LastEventAsync(release.Id)
+                        || active.Definition.Version != release.DefinitionVersion))
+                {
+                    return "It has changed since it was reviewed.";
+                }
+
                 var after = await _pipeline.LoadAsync(
-                    store, active, settings.For(release.DatasetId), release, command.RequestedBy, cancellationToken, command.Sha256);
+                    store, active, settings.For(release.DatasetId), release, command.RequestedBy, cancellationToken, command.Approval);
                 return after.Status == ReleaseStatus.Published ? null
                     : after.Status == ReleaseStatus.Held ? $"It needs an Admin: {after.HeldDetail}"
                     : "Its file is the same as another release's.";
             default:
                 return $"The release is {release.Status.Replace('_', ' ')}.";
         }
-    }
-
-    private sealed class Command
-    {
-        public Guid Id { get; init; }
-
-        public Guid ReleaseId { get; init; }
-
-        public required string DatasetId { get; init; }
-
-        public required string Action { get; init; }
-
-        public required string RequestedBy { get; init; }
-
-        public string? Sha256 { get; init; }
     }
 }

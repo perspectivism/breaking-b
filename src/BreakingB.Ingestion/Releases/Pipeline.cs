@@ -2,10 +2,9 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using BreakingB.Admin;
 using BreakingB.Ingestion.Download;
-using BreakingB.Ingestion.Loading;
 using BreakingB.Ingestion.Reading;
 using BreakingB.Ingestion.Sources;
-using Dapper;
+using BreakingB.Ingestion.Storage;
 
 namespace BreakingB.Ingestion.Releases;
 
@@ -21,8 +20,11 @@ internal sealed record Fetched(DownloadedFile File, Stream Content) : IAsyncDisp
 /// </summary>
 internal sealed class Pipeline(Downloader downloader, FileArchive archive)
 {
+    /// <summary>What went wrong that nothing here accounts for, for the caller to report.</summary>
+    public List<Exception> Unexpected { get; } = [];
+
     /// <summary>Loads a release from where it stands: its archived file if there is one, else the publisher's.</summary>
-    /// <param name="approvedSha256">The file an Admin approved, whose failed checks and wait for approval are overruled.</param>
+    /// <param name="approval">Overrules the wait for approval, and checks that fail again just as the Admin saw.</param>
     /// <param name="fetched">The file, when the caller has just downloaded it.</param>
     public async Task<Release> LoadAsync(
         ReleaseStore store,
@@ -31,10 +33,10 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         Release release,
         string actor,
         CancellationToken cancellationToken,
-        string? approvedSha256 = null,
+        Approval? approval = null,
         Fetched? fetched = null)
     {
-        var run = new Run(store, active, settings, release, actor, approvedSha256);
+        var run = new Run(store, active, settings, release, actor, approval);
         try
         {
             await LoadAsync(run, fetched, cancellationToken);
@@ -55,6 +57,12 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         {
             await store.RecordLayoutDiffAsync(release.Id, e.Diff);
             await store.HoldAsync(run.Release, run.Stage, HeldReason.Layout, e.Message, actor);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Whatever it is, it must not stop the other releases. Its message may quote licensed content.
+            await store.HoldAsync(run.Release, run.Stage, HeldReason.Error, $"It could not be loaded ({e.GetType().Name}).", actor);
+            Unexpected.Add(e);
         }
 
         return await store.GetAsync(release.Id);
@@ -103,6 +111,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         {
             await using (fetched)
             {
+                artifact = await store.RecordArtifactAsync(run.Release, fetched.File, definition.Terms);
                 if (await store.WithFileAsync(run.Release, fetched.File.Sha256) is { } original)
                 {
                     await store.MarkDuplicateAsync(run.Release.Id, original.Id);
@@ -110,7 +119,6 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                     return;
                 }
 
-                artifact = await store.RecordArtifactAsync(run.Release, fetched.File, definition.Terms);
                 await run.ReachAsync(ReleaseStatus.Downloaded, $"downloaded {fetched.File.Sha256}");
                 await store.MarkReadWithAsync(run.Release.Id, definition.Version);
                 await ArchiveAsync(run, artifact, fetched, licensed, cancellationToken);
@@ -121,11 +129,6 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         {
             await run.ReachAsync(ReleaseStatus.Downloaded, "read again from the archive");
             await store.MarkReadWithAsync(run.Release.Id, definition.Version);
-        }
-
-        if (run.ApprovedSha256 is { } approved && approved != artifact!.Sha256)
-        {
-            throw new HoldException(ReleaseStatus.Staged, HeldReason.Approval, "The file is not the one that was approved.");
         }
 
         await PublishAsync(run, artifact!, licensed, cancellationToken);
@@ -156,10 +159,11 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             }
 
             await run.ReachAsync(ReleaseStatus.Parsed, "read");
-            var overruled = run.ApprovedSha256 is null ? [] : await store.FailedChecksAsync(id);
+            var approved = run.Approval?.Sha256 == artifact.Sha256;
+            var overruled = approved ? await store.FailedChecksAsync(id) : [];
             var checks = await Validation.RunAsync(store.Connection, definition.Dataset, id, [.. loaded.Select(l => l.Table)], dates, run.Settings.Bounds!);
             await store.RecordChecksAsync(id, checks);
-            if (checks.Where(c => !c.Passed && !overruled.Contains(c.Name)).ToList() is { Count: > 0 } failed)
+            if (checks.Where(c => !c.Passed && !overruled.Contains((c.Name, c.Detail))).ToList() is { Count: > 0 } failed)
             {
                 throw new HoldException(ReleaseStatus.Validated, HeldReason.Validation, string.Join(" ", failed.Select(f => $"{f.Name}: {f.Detail}")));
             }
@@ -171,7 +175,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             }
 
             await run.ReachAsync(ReleaseStatus.Staged, "indexed");
-            if (run.ApprovedSha256 is null && run.Settings.AutoPublish == false)
+            if (!approved && run.Settings.AutoPublish == false)
             {
                 throw new HoldException(ReleaseStatus.Staged, HeldReason.Approval, "Every check passed. Publication waits for approval.");
             }
@@ -288,7 +292,9 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         {
             foreach (var mapping in run.Active.Definition.Files)
             {
+                // Read through first: nothing is archived of a file with a row that cannot be told apart.
                 var file = new MappedFile(source, mapping, keepLevelOne: false, mayHoldLevelOne: true);
+                _ = file.Read().Count();
                 var entry = zip.CreateEntry(file.Member);
 
                 // A constant time gives the same file the same checksum.
@@ -320,12 +326,10 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             adaptations.Add((origin, run.Active.ApprovedBy, run.Active.OriginDetail!));
         }
 
-        await run.Store.Connection.ExecuteAsync(
-            "INSERT INTO release.adaptation (release_id, source, mapping_version, approved_by, detail) VALUES (@Id, @Source, @version, @ApprovedBy, @Detail)",
-            adaptations.Select(a => new { run.Release.Id, a.Source, version = $"{definition.Dataset} {definition.Version}", a.ApprovedBy, a.Detail }));
+        await run.Store.RecordAdaptationsAsync(run.Release.Id, $"{definition.Dataset} {definition.Version}", adaptations);
     }
 
-    private sealed class Run(ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, string actor, string? approvedSha256)
+    private sealed class Run(ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, string actor, Approval? approval)
     {
         private static readonly string[] Stages =
             [ReleaseStatus.Discovered, ReleaseStatus.Downloaded, ReleaseStatus.Parsed, ReleaseStatus.Validated, ReleaseStatus.Staged];
@@ -340,7 +344,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
 
         public string Actor => actor;
 
-        public string? ApprovedSha256 => approvedSha256;
+        public Approval? Approval => approval;
 
         public Release Release { get; set; } = release;
 

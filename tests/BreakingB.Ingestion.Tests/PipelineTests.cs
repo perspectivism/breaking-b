@@ -1,6 +1,7 @@
 using System.Net;
 using BreakingB.Admin;
 using BreakingB.Ingestion.Sources;
+using BreakingB.Ingestion.Storage;
 using Dapper;
 using Xunit;
 
@@ -274,9 +275,9 @@ public sealed class PipelineTests : IAsyncLifetime
         await using (var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel))
         {
             await connection.ExecuteAsync("SET ROLE ops_writer");
-            var draft = await Definitions.SaveEditAsync(connection, yaml, "ann");
+            var draft = await DefinitionStore.SaveEditAsync(connection, yaml, "ann");
             Assert.Equal("It needs an Admin", (await _bench.CommandAsync("retry", Cy2027))?.Split(':')[0]);
-            await Definitions.ApproveAsync(connection, draft, "bob");
+            await DefinitionStore.ApproveAsync(connection, draft, "bob");
             await connection.ExecuteAsync("RESET ROLE");
         }
 
@@ -293,7 +294,7 @@ public sealed class PipelineTests : IAsyncLifetime
     {
         await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
         var yaml = Repository.Source("ambulance").Replace(from, to, StringComparison.Ordinal);
-        Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => Definitions.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+        Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -302,7 +303,7 @@ public sealed class PipelineTests : IAsyncLifetime
     {
         await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
         var yaml = Repository.Source("ambulance").Replace("version: 1", "version: 2", StringComparison.Ordinal).Replace("- https://www.cms.gov", "- https://example.com", StringComparison.Ordinal);
-        Assert.Contains("official", (await Assert.ThrowsAsync<InvalidDataException>(() => Definitions.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+        Assert.Contains("official", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -337,7 +338,7 @@ public sealed class PipelineTests : IAsyncLifetime
     [Trait("Req", "DB-02")]
     public async Task Two_rates_for_one_key_are_held()
     {
-        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428"), Files.AmbulanceRow("A0428"))));
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428"), Files.AmbulanceRow("A0429"), Files.AmbulanceRow("A0429"))));
         await _bench.CheckAsync();
         Assert.Contains("same key", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM pg_tables WHERE schemaname = 'staging'"));
@@ -348,6 +349,7 @@ public sealed class PipelineTests : IAsyncLifetime
     [Trait("Req", "ING-13")]
     [InlineData("$2,470.00")]
     [InlineData("$600.00")]
+    [InlineData("$1,600.00")]
     public async Task Implausible_amount_waits_for_an_admin(string urban)
     {
         Cms.File("/files/zip/cy-2027-file.zip", Ambulance(urban));
@@ -356,9 +358,9 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Equal([Cy2026], await _bench.InUseAsync());
 
         // The approval is for the file that was reviewed.
-        Assert.Contains("not the one", await _bench.CommandAsync("approve", Cy2027, new string('0', 64)), StringComparison.Ordinal);
-        Assert.Equal("held approval", await _bench.StatusAsync(Cy2027));
-        Assert.Equal("Done.", await _bench.CommandAsync("approve", Cy2027, await ShaAsync(Cy2027)));
+        Assert.Equal("It has changed since it was reviewed.", await _bench.CommandAsync("approve", Cy2027, new string('0', 64)));
+        Assert.Equal("held validation", await _bench.StatusAsync(Cy2027));
+        Assert.Equal("Done.", await _bench.ApproveAsync(Cy2027));
         Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
         Assert.Equal("admin", await _bench.QueryAsync<string>("SELECT actor FROM release.release_event WHERE to_status = 'published' ORDER BY id DESC LIMIT 1"));
     }
@@ -386,7 +388,7 @@ public sealed class PipelineTests : IAsyncLifetime
         List("CY 2028 File (ZIP)");
         await _bench.CheckAsync();
         Assert.Equal("held validation", await _bench.StatusAsync("CY 2028 File (ZIP)"));
-        await _bench.CommandAsync("approve", Cy2027, await ShaAsync(Cy2027));
+        await _bench.ApproveAsync(Cy2027);
         Assert.Equal([Cy2026, Cy2027, "CY 2028 File (ZIP)"], await _bench.InUseAsync());
     }
 
@@ -401,6 +403,64 @@ public sealed class PipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "ING-13")]
+    public async Task Amount_that_appears_waits_for_an_admin()
+    {
+        var row = Files.AmbulanceRow("A0428");
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(row[..^"n/a".Length] + "$5.00", Files.AmbulanceRow("A0429"))));
+        await _bench.CheckAsync();
+        Assert.Contains("1 of", await HeldDetailAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-13")]
+    public async Task Release_with_nothing_in_common_waits_for_an_admin()
+    {
+        Cms.File("/files/zip/cy-2027-file.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0430", "$99,999.00"), Files.AmbulanceRow("A0431", "$0.01"))));
+        await _bench.CheckAsync();
+        Assert.Contains("2 rows added and 2 removed, of 2", await HeldDetailAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-07")]
+    public async Task One_dataset_can_wait_for_approval()
+    {
+        await _bench.SetAsync(new IngestionSettings { Datasets = new Dictionary<string, DatasetSettings> { ["ambulance"] = new() { AutoPublish = false } } });
+        await _bench.CheckAsync();
+        Assert.Equal("held approval", await _bench.StatusAsync(Cy2027));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task Correction_to_a_year_outside_the_window_is_found_once_loaded()
+    {
+        const string Cy2025 = "CY 2025 File (ZIP)";
+        Cms.File("/files/zip/cy-2025-file.zip", Ambulance("$1,200.00"));
+        Cms.Links(FakeCms.AmbulancePage, (Cy2026, "/files/zip/cy-2026-file.zip"), (Cy2025, "/files/zip/cy-2025-file.zip"));
+        await _bench.CheckAsync();
+        await _bench.CommandAsync("load", Cy2025);
+        Cms.File("/files/zip/cy-2025-file.zip", Ambulance("$1,210.00"));
+        await _bench.CheckAsync();
+        Assert.Equal(1210.00m, await UrbanAsync("2025-06-01"));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-15")]
+    public async Task Renamed_member_is_held_until_a_definition_knows_it()
+    {
+        // Loaded on request, so outside the window of automatic loads.
+        const string Cy2025 = "CY 2025 File (ZIP)";
+        Cms.File("/files/zip/cy-2025-file.zip", Files.Release("renamed.csv", Files.Ambulance()));
+        Cms.Links(FakeCms.AmbulancePage, (Cy2026, "/files/zip/cy-2026-file.zip"), (Cy2025, "/files/zip/cy-2025-file.zip"));
+        await _bench.CheckAsync();
+        await _bench.CommandAsync("load", Cy2025);
+        Assert.Equal("held file", await _bench.StatusAsync(Cy2025));
+        await _bench.EditAsync("ambulance", @"'.*AFS\d{4}_+PUF(_ext|_rev)?\.(csv|txt)'", @"'(renamed|.*_ext)\.csv'");
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2025));
+    }
+
+    [Fact]
     [Trait("Req", "ING-07")]
     public async Task Publication_can_always_wait_for_approval()
     {
@@ -408,7 +468,7 @@ public sealed class PipelineTests : IAsyncLifetime
         await _bench.CheckAsync();
         Assert.Equal("held approval", await _bench.StatusAsync(Cy2027));
         Assert.Empty(await _bench.InUseAsync());
-        Assert.Equal("Done.", await _bench.CommandAsync("approve", Cy2027, await ShaAsync(Cy2027)));
+        Assert.Equal("Done.", await _bench.ApproveAsync(Cy2027));
         Assert.Equal([Cy2027], await _bench.InUseAsync());
     }
 
@@ -434,7 +494,7 @@ public sealed class PipelineTests : IAsyncLifetime
         await _bench.ExecuteAsync("ALTER TABLE release.bundle ADD CONSTRAINT broken CHECK (false) NOT VALID");
         await Assert.ThrowsAsync<AggregateException>(_bench.CheckAsync);
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM ref.rate_ambulance"));
-        Assert.Equal("staged", await _bench.StatusAsync(Cy2026));
+        Assert.Equal("held error", await _bench.StatusAsync(Cy2026));
 
         await _bench.ExecuteAsync("ALTER TABLE release.bundle DROP CONSTRAINT broken");
         await _bench.CheckAsync();
@@ -461,16 +521,14 @@ public sealed class PipelineTests : IAsyncLifetime
             FakeCms.AmbulancePage,
             [.. more.Select(m => (m, "/files/zip/cy-2028-file.zip")), (Cy2027, "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip")]);
 
-    private Task<decimal> UrbanAsync(string date) =>
-        _bench.QueryAsync<decimal>(
-            """
-            SELECT p.urban FROM ref.rate_ambulance p JOIN release.bundle_release b ON b.release_id = p.release_id
-            WHERE bundle_id = (SELECT max(id) FROM release.bundle) AND p.code = 'A0428' AND p.service_dates @> @date::date
-            """,
-            new { date });
+    private async Task<decimal> UrbanAsync(string date) => Assert.Single(await _bench.PricesAsync("rate_ambulance", "urban", "A0428", date));
+
+    private async Task<string> HeldDetailAsync()
+    {
+        Assert.Equal("held validation", await _bench.StatusAsync(Cy2027));
+        return await _bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE name = @Cy2027", new { Cy2027 });
+    }
 
     private Task<Guid> IdAsync(string name) => _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name = @name", new { name });
 
-    private Task<string> ShaAsync(string name) =>
-        _bench.QueryAsync<string>("SELECT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @name", new { name });
 }

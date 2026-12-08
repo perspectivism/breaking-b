@@ -73,6 +73,9 @@ public static class HeldReason
     /// <summary>Publication waits for an Admin.</summary>
     public const string Approval = "approval";
 
+    /// <summary>Something went wrong that is not known to be the file's fault. Every check tries again.</summary>
+    public const string Error = "error";
+
     /// <summary>The file is missing, wrong or unreadable.</summary>
     public const string File = "file";
 
@@ -88,6 +91,9 @@ public static class HeldReason
 
     public const string Validation = "validation";
 }
+
+/// <summary>An Admin's approval, of one file and of the checks it had failed by one step of its release.</summary>
+internal sealed record Approval(string Sha256, long ReviewedEvent);
 
 /// <summary>Stops a load: the release waits at the stage, for the reason.</summary>
 internal sealed class HoldException(string stage, string reason, string detail) : Exception(detail)

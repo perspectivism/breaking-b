@@ -122,7 +122,7 @@ public sealed class DataCatalog
     }
 
     /// <summary>The dataset and those needed to price with it.</summary>
-    public IReadOnlyList<string> Needed(string dataset)
+    public List<string> Needed(string dataset)
     {
         var needed = new List<string> { dataset };
         for (var i = 0; i < needed.Count; i++)
@@ -133,14 +133,15 @@ public sealed class DataCatalog
         return needed;
     }
 
-    /// <summary>The release and the ones needed to price its year.</summary>
+    /// <summary>The release, after the ones needed to price its year.</summary>
     public IReadOnlyList<CatalogRelease> ToLoad(CatalogRelease release) =>
-        [release, .. LoadYear(release.Dataset, release.Year).Where(r => r.Dataset != release.Dataset)];
+        [.. LoadYear(release.Dataset, release.Year).Where(r => r.Dataset != release.Dataset), release];
 
-    /// <summary>What a year of a dataset still needs to be loaded.</summary>
+    /// <summary>What a year of a dataset still needs to be loaded, the other datasets it is checked against first.</summary>
     public IReadOnlyList<CatalogRelease> LoadYear(string dataset, int year)
     {
         var needed = Needed(dataset);
-        return [.. Releases.Where(r => needed.Contains(r.Dataset) && r.Year == year && r.Status != CatalogStatus.ReadyToPrice)];
+        return [.. Releases.Where(r => needed.Contains(r.Dataset) && r.Year == year && r.Status != CatalogStatus.ReadyToPrice)
+            .OrderByDescending(r => needed.IndexOf(r.Dataset))];
     }
 }

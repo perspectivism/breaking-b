@@ -70,6 +70,15 @@ public sealed class DownloaderTests
     }
 
     [Fact]
+    public async Task Stalled_transfer_starts_over()
+    {
+        var site = new Site(n => n == 1 ? Ok(new StreamContent(new StalledStream())) : Ok(Zip)) { Timeout = TimeSpan.FromMilliseconds(200) };
+        using var saved = new MemoryStream();
+        await site.DownloadAsync(saved).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal(Zip, saved.ToArray());
+    }
+
+    [Fact]
     public async Task Broken_transfer_starts_over()
     {
         var site = new Site(n => n == 1 ? Ok(new StreamContent(new BrokenStream(Zip))) : Ok(Zip));
@@ -140,8 +149,10 @@ public sealed class DownloaderTests
 
         public InstantTime Time { get; } = new();
 
+        public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(1);
+
         public Task<DownloadedFile> DownloadAsync(Stream destination) =>
-            new Downloader(new HttpClient(this), new OfficialHosts(["www.cms.gov"]), Time).DownloadAsync(
+            new Downloader(new HttpClient(this) { Timeout = Timeout }, new OfficialHosts(["www.cms.gov"]), Time).DownloadAsync(
                 Address, new ExpectedFile(FileFormat.Zip, 1000, 50_000), destination, TestContext.Current.CancellationToken);
 
         public async Task<DownloadFailure> FailAsync(Stream? destination = null) =>
@@ -162,5 +173,14 @@ public sealed class DownloaderTests
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(Read(buffer.Span));
+    }
+
+    private sealed class StalledStream : MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken);
+            return 0;
+        }
     }
 }

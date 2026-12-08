@@ -22,7 +22,7 @@ ALTER TABLE release.release
   ADD definition_version int,
   -- Set on a rejected release whose file is another release's (ING-02).
   ADD duplicate_of uuid REFERENCES release.release,
-  ADD CHECK (held_reason IN ('approval', 'file', 'layout', 'license', 'link', 'terms', 'validation')),
+  ADD CHECK (held_reason IN ('approval', 'error', 'file', 'layout', 'license', 'link', 'terms', 'validation')),
   ADD CHECK (held_reason IS NULL OR held_detail IS NOT NULL);
 
 CREATE INDEX ON release.release (dataset_id, year);
@@ -87,9 +87,11 @@ CREATE TABLE ops.release_command (
   action text NOT NULL CHECK (action IN ('approve', 'load', 'reject', 'retry', 'roll_back')),
   requested_by text NOT NULL,
   requested_at timestamptz NOT NULL DEFAULT now(),
-  -- An approval names the file that was reviewed.
+  -- An approval names the file that was reviewed, and the release's last step at that time.
   sha256 text,
-  CHECK ((action = 'approve') = (sha256 IS NOT NULL))
+  reviewed_event bigint REFERENCES release.release_event,
+  CHECK ((action = 'approve') = (sha256 IS NOT NULL)),
+  CHECK ((action = 'approve') = (reviewed_event IS NOT NULL))
 );
 
 CREATE TABLE release.command_outcome (
@@ -128,19 +130,21 @@ CREATE TABLE ops.license_acceptance (
   withdrawn_at timestamptz
 );
 
--- The releases in use: published, and not replaced by a newer one that covers all their dates. IDs
--- ascend in the order the publisher listed the releases. With a cutoff, as the publisher had them
--- that day (ING-19).
+-- The releases in use, and the dates of service each one prices: of two that cover a date, the
+-- newer. IDs ascend in the order the publisher listed the releases. With a cutoff, as the publisher
+-- had them that day (ING-19).
 CREATE FUNCTION release.active_releases(cutoff date DEFAULT 'infinity')
-RETURNS SETOF release.release
+RETURNS TABLE (id uuid, dataset_id text, name text, service_dates daterange, serves datemultirange)
 LANGUAGE sql STABLE AS $$
   WITH known AS (
     SELECT * FROM release.release
-    WHERE status = 'published' AND coalesce(publisher_date, (first_observed_at AT TIME ZONE 'UTC')::date) <= cutoff)
-  SELECT * FROM known
-  WHERE NOT EXISTS (
-    SELECT FROM known newer
-    WHERE newer.dataset_id = known.dataset_id AND newer.id > known.id AND newer.service_dates @> known.service_dates)
+    WHERE status = 'published' AND coalesce(publisher_date, (first_observed_at AT TIME ZONE 'UTC')::date) <= cutoff),
+  served AS (
+    SELECT known.id, known.dataset_id, known.name, known.service_dates,
+      known.service_dates::datemultirange - coalesce((
+        SELECT range_agg(newer.service_dates) FROM known newer WHERE newer.dataset_id = known.dataset_id AND newer.id > known.id), '{}') AS serves
+    FROM known)
+  SELECT * FROM served WHERE NOT isempty(served.serves)
 $$;
 
 REVOKE UPDATE, DELETE ON release.layout_diff, release.source_field, release.command_outcome FROM ingestion_writer;

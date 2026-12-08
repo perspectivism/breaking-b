@@ -73,9 +73,12 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `requested_by` | text | yes |  |
 | `requested_at` | timestamp with time zone | yes | `now()` |
 | `sha256` | text |  |  |
+| `reviewed_event` | bigint |  |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `FOREIGN KEY (reviewed_event) REFERENCES release.release_event(id)`
+- `CHECK (((action = 'approve'::text) = (reviewed_event IS NOT NULL)))`
 - `CHECK (((action = 'approve'::text) = (sha256 IS NOT NULL)))`
 - `CHECK ((action = ANY (ARRAY['approve'::text, 'load'::text, 'reject'::text, 'retry'::text, 'roll_back'::text])))`
 
@@ -231,10 +234,12 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | --- | --- | --- | --- |
 | `bundle_id` | bigint | yes |  |
 | `release_id` | uuid | yes |  |
+| `serves` | datemultirange | yes |  |
 
 - `PRIMARY KEY (bundle_id, release_id)`
 - `FOREIGN KEY (bundle_id) REFERENCES release.bundle(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((NOT isempty(serves)))`
 
 ### release.command_outcome
 
@@ -330,7 +335,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((status <> ALL (ARRAY['published'::text, 'rolled_back'::text])) OR ((published_at IS NOT NULL) AND (service_dates IS NOT NULL))))`
 - `CHECK (((status = 'held'::text) = (held_stage IS NOT NULL)))`
 - `CHECK ((NOT isempty(service_dates)))`
-- `CHECK ((held_reason = ANY (ARRAY['approval'::text, 'file'::text, 'layout'::text, 'license'::text, 'link'::text, 'terms'::text, 'validation'::text])))`
+- `CHECK ((held_reason = ANY (ARRAY['approval'::text, 'error'::text, 'file'::text, 'layout'::text, 'license'::text, 'link'::text, 'terms'::text, 'validation'::text])))`
 - `CHECK ((held_stage = ANY (ARRAY['discovered'::text, 'downloaded'::text, 'parsed'::text, 'validated'::text, 'staged'::text])))`
 - `CHECK ((revision > 0))`
 - `CHECK ((status = ANY (ARRAY['discovered'::text, 'downloaded'::text, 'parsed'::text, 'validated'::text, 'staged'::text, 'published'::text, 'held'::text, 'rejected'::text, 'rolled_back'::text])))`

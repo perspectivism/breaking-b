@@ -36,12 +36,14 @@ public sealed class LayoutException(string message, LayoutDiff diff) : Exception
 /// <summary>The structure is as mapped, but the content cannot be trusted.</summary>
 public sealed class ContentException(string message) : Exception(message);
 
-/// <summary>HCPCS code shapes. Level I is licensed; only its shape is known here (CPT-09).</summary>
+/// <summary>
+/// HCPCS code shapes. Level I is licensed, so without a license only what is surely Level II is kept;
+/// nothing is kept for not looking like Level I (CPT-09).
+/// </summary>
 public static class CodeShape
 {
     public static bool IsLevelTwo(string code) =>
         code.Length == 5 && code[0] is >= 'A' and <= 'V' && code.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
 
-    /// <summary>Anything that starts like Level I counts, so an unknown form is never let through.</summary>
     public static bool IsLevelOne(string code) => code.Length == 5 && char.IsAsciiDigit(code[0]);
 }
