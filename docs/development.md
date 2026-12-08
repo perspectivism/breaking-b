@@ -6,6 +6,7 @@ How to set up, build and test Breaking B.
 
 - [Dev container](#dev-container)
 - [Local workflows](#local-workflows)
+- [Build, test and lint](#build-test-and-lint)
 - [Disposable test databases](#disposable-test-databases)
 - [Kubernetes tests from the host](#kubernetes-tests-from-the-host)
 - [Guards](#guards)
@@ -100,7 +101,30 @@ Spec 2 A0, checked on 2026-12-08 in the coding agent's shell. Integrated termina
 
 Only the host runs Docker. The dev container has no Docker socket and no Docker CLI: access to the host's Docker is equivalent to root on the host, which would undo the container's isolation and the Claude Code sandbox inside it. Commands that need Docker therefore run on the host, where you see and approve them.
 
-Local Uniform Resource Locators (URLs): `docker compose up` will print the app, application programming interface (API) docs, Grafana and PostgreSQL addresses when it starts. Every port is published on `127.0.0.1` only; `scripts/guards/check-host-config.sh` rejects a port published on all interfaces. Spec 2 (LOC-01) creates `compose.yaml` and defines the ports.
+Local Uniform Resource Locators (URLs): `docker compose up` will print the app, application programming interface (API) docs, Grafana and PostgreSQL addresses when it starts. Every port is published on `127.0.0.1` only; `scripts/guards/check-host-config.sh` rejects a port published on all interfaces. `compose.yaml` so far holds only the app, at `http://127.0.0.1:8080`.
+
+## Build, test and lint
+
+Run from the repository root in the dev container. CI runs the same targets.
+
+| Command | Does |
+| --- | --- |
+| `make setup` | Installs the locked NuGet and npm packages, without running npm install scripts |
+| `make build` | Builds the .NET solution, with warnings as errors, and the web app |
+| `make test` | Runs the .NET, web and build-script tests |
+| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, and the requirement IDs in tests |
+| `make format` | Fixes what those tools can fix |
+| `make docs` | Regenerates generated docs: the [decision record index](adr/README.md) |
+| `make licenses` | Checks [dependency licenses](#dependency-licenses), after `make setup` and `make build` |
+| `make check` | Build, test, lint and licenses |
+
+Styles take colors, sizes and spacing from the design tokens in `src/web/src/tokens.scss`; Stylelint rejects literal values elsewhere. Prettier leaves `specs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/` and `.devcontainer/` alone.
+
+To add a NuGet package, put its version in `Directory.Packages.props`, reference it without a version, run `dotnet restore`, and commit the changed `packages.lock.json` files.
+
+### Dependency licenses
+
+Every NuGet and npm package the application ships, direct or transitive, must be available under 0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT or PostgreSQL. `scripts/build/check-licenses.mjs` reads the lock files, the NuGet package metadata and the license file Angular writes for the code it bundles; a missing or unknown license fails. An exception needs the maintainer's approval and a decision record. Test and build tools are not checked, because they are not shipped.
 
 ## Disposable test databases
 
@@ -147,6 +171,7 @@ The workflows in `.github/workflows/` run the same scripts as the hooks. They ru
 | Workflow | Runs on | Checks |
 | --- | --- | --- |
 | `guards.yml` | push, pull request; weekly and manual for the checks that don't need new commits | Every commit the push or pull request introduces: forbidden files, CPT content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh`, on a push or pull request only when something they test or use changed |
+| `ci.yml` | push, pull request | `make setup`, `build`, `test`, `lint` and `licenses` ([Build, test and lint](#build-test-and-lint)) |
 | `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli, and rejects a Mermaid fence written other than ` ```mermaid `, which mermaid-cli would skip unchecked |
 | `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
 
@@ -160,7 +185,7 @@ The tools run from the images pinned in `scripts/dev/run-tool.sh` (natively in t
 # Per-commit checks, for example every commit on the current branch
 scripts/ci/scan-commits.sh $(git rev-list --reverse HEAD)
 scripts/ci/test-select-commits.sh
-scripts/guards/check-host-config.sh
+scripts/guards/check-host-config.sh  # on the host: it renders compose.yaml with Docker
 # Links and anchors, and Mermaid (repeat for each file with a diagram; natively in the
 # dev container, from the pinned images through Docker on the host)
 scripts/dev/run-tool.sh lychee --offline --include-fragments --no-progress --config lychee.toml -- <Markdown files>

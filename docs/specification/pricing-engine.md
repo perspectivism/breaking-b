@@ -95,7 +95,7 @@ Lines are linked only by a recorded scope (ENG-09):
 | Rule | Links lines with the same | Status |
 | --- | --- | --- |
 | Multiple surgery, endoscopy | Patient, physician or group, and session or day | Verified |
-| Imaging, therapy, cardiovascular, ophthalmology | | Open until C3 |
+| Imaging, therapy, cardiovascular, ophthalmology |  | Open until C3 |
 | 2027 same-day visit and procedure | Patient, day, and practitioner or same specialty in the group | Verified |
 | MUE, adjudication indicator 1 | Nothing: each line alone | Verified |
 | MUE, indicators 2 and 3 | Code, patient, provider or supplier, and date, across claims in a file | Verified |

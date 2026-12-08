@@ -52,8 +52,8 @@ The worked example in S2 (20.1.B) contradicts its own formula, so it is never a 
 
 ## Conversion factors
 
-| Year | QP | Not QP |
-| --- | --- | --- |
+| Year | QP      | Not QP  |
+| ---- | ------- | ------- |
 | 2026 | 33.5675 | 33.4009 |
 | 2027 | 32.9548 | 32.6286 |
 

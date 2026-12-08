@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../BreakingB.Ai/BreakingB.Ai.csproj" />
+    <ProjectReference Include="../BreakingB.Catalog/BreakingB.Catalog.csproj" />
+    <ProjectReference Include="../BreakingB.Identity/BreakingB.Identity.csproj" />
+    <ProjectReference Include="../BreakingB.Ingestion/BreakingB.Ingestion.csproj" />
+    <ProjectReference Include="../BreakingB.Pricing/BreakingB.Pricing.csproj" />
+  </ItemGroup>
+</Project>

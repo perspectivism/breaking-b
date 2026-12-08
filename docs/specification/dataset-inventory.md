@@ -18,8 +18,8 @@ Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Break
 
 ## How to read the tables
 
-- **Route** is how CMS links the file: *direct*, or *license page* for CMS's American Medical Association (AMA) click-through page. The route never decides permission (CPT-09).
-- **CPT** says whether the file holds Current Procedural Terminology (CPT) content: *no* and *some* were checked by the shape of the codes in the file; *yes* is expected from CMS's description, with the file unopened.
+- **Route** is how CMS links the file: _direct_, or _license page_ for CMS's American Medical Association (AMA) click-through page. The route never decides permission (CPT-09).
+- **CPT** says whether the file holds Current Procedural Terminology (CPT) content: _no_ and _some_ were checked by the shape of the codes in the file; _yes_ is expected from CMS's description, with the file unopened.
 - **The terms of every file are still unverified**, so each stays `held` under ING-20 until they are recorded.
 
 ## Shared reference data

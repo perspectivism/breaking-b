@@ -26,7 +26,7 @@ Abbreviations: architecture decision record (ADR), application programming inter
 
 ## Who can do what
 
-| | User | Admin | API client | Batch client |
+|  | User | Admin | API client | Batch client |
 | --- | --- | --- | --- | --- |
 | Search, price, explain, read the catalog | Yes | Yes | Yes | No |
 | Load from the catalog | If allowed | Yes | If enabled for it | No |

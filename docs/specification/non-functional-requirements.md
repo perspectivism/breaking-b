@@ -22,14 +22,14 @@ Abbreviations: application programming interface (API), architecture decision re
 
 ## Design values
 
-Spec 2 leaves these to Phase A. **All are targets or starting values, not measurements.** Those marked *approved* were accepted by the maintainer on 2026-12-08 as initial test targets; the one marked *approve* still needs the maintainer ([open items](../open-items.md#decisions)). The rest are settings or constants that tests and measurement can change.
+Spec 2 leaves these to Phase A. **All are targets or starting values, not measurements.** Those marked _approved_ were accepted by the maintainer on 2026-12-08 as initial test targets; the one marked _approve_ still needs the maintainer ([open items](../open-items.md#decisions)). The rest are settings or constants that tests and measurement can change.
 
 | Value | Set to | Why |
 | --- | --- | --- |
-| Reference workload (SCL-10), *approved* | Small preset; 25 simulated users, each pausing 5 seconds between requests: 60 percent one-line pricing, 15 percent ten-line pricing, 25 percent search; one 10,000-line CSV job beside them. How it runs: [Testing](testing.md#load-tests) | A busy billing office |
-| Latency (SCL-10), *approved* | At the 95th percentile on the server: one line 200 ms, search 300 ms without semantic matching. The simulated pauses are not counted | Feels immediate |
-| Bulk throughput (SCL-10), *approved* | The 10,000 lines finish within 5 minutes of queuing, worker start included | Short enough to wait for |
-| Availability (SCL-14), *approve* | No promise for Small. Standard and Large: 99.9 percent a month, zone redundant only if the maintainer accepts its cost | Needs a cost decision |
+| Reference workload (SCL-10), _approved_ | Small preset; 25 simulated users, each pausing 5 seconds between requests: 60 percent one-line pricing, 15 percent ten-line pricing, 25 percent search; one 10,000-line CSV job beside them. How it runs: [Testing](testing.md#load-tests) | A busy billing office |
+| Latency (SCL-10), _approved_ | At the 95th percentile on the server: one line 200 ms, search 300 ms without semantic matching. The simulated pauses are not counted | Feels immediate |
+| Bulk throughput (SCL-10), _approved_ | The 10,000 lines finish within 5 minutes of queuing, worker start included | Short enough to wait for |
+| Availability (SCL-14), _approve_ | No promise for Small. Standard and Large: 99.9 percent a month, zone redundant only if the maintainer accepts its cost | Needs a cost decision |
 | Lighthouse budgets (DSN-04) | Performance 90, accessibility 100 | Regressions fail the build |
 | Core Web Vitals budgets (DSN-04) | Largest Contentful Paint 2.5 s, Cumulative Layout Shift 0.1, Interaction to Next Paint 200 ms | The "good" limits in [Web Vitals](https://web.dev/articles/vitals) |
 | Motion and progress delay (DSN-07, WS-07) | 120 ms small, 200 ms large, ease-out; progress after 300 ms | Brief; no flicker on fast answers |

@@ -1,0 +1,31 @@
+// Design tokens (DSN-01): the only place that states colors, sizes and
+// spacing. Values: docs/specification/user-interface.md.
+:root {
+  color-scheme: light dark;
+
+  --color-background: light-dark(#f7f8fa, #12161c);
+  --color-surface: light-dark(#ffffff, #1b212a);
+  --color-text: light-dark(#1a2230, #e8ecf2);
+  --color-text-secondary: light-dark(#4e5a6b, #a9b4c3);
+  --color-line: light-dark(#d5dbe3, #364150);
+  --color-accent: light-dark(#0b5c7a, #6cc5e6);
+  --color-info: light-dark(#2456a6, #8fb8f5);
+  --color-caution: light-dark(#7a4d00, #f0bd5c);
+  --color-critical: light-dark(#a3222c, #ff9a9f);
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --font-size-small: 0.875rem;
+  --font-size-body: 1rem;
+  --font-size-large: 1.25rem;
+  --font-size-heading: 1.5rem;
+  --font-size-amount: 2rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --radius-control: 0.25rem;
+  --radius-card: 0.5rem;
+}

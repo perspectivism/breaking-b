@@ -1,0 +1,16 @@
+# Prettier also skips everything in .gitignore.
+
+# Instructions and settings the maintainer owns
+.claude/
+.devcontainer/
+AGENTS.md
+CLAUDE.md
+specs/
+
+# Generated
+**/package-lock.json
+**/packages.lock.json
+docs/adr/README.md
+
+# Helm templates are not YAML until rendered
+deploy/helm/**/templates/

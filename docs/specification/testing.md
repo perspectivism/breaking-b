@@ -19,8 +19,8 @@ Abbreviations: application programming interface (API), artificial intelligence 
 ## Principles
 
 - Tests come from requirements, not from the code, and carry the requirement ID.
-- **No invented prices.** An expected amount has an official source and retrieval date beside it, or is labeled *unverified*.
-- Three kinds, never confused: *verified* (an independent official amount), *formula* (a synthetic case citing CMS's formula) and *plumbing* (a labeled fake rule).
+- **No invented prices.** An expected amount has an official source and retrieval date beside it, or is labeled _unverified_.
+- Three kinds, never confused: _verified_ (an independent official amount), _formula_ (a synthetic case citing CMS's formula) and _plumbing_ (a labeled fake rule).
 - A failing test is never skipped, deleted or rewritten to match the code.
 
 ## Suites
@@ -62,7 +62,7 @@ WCAG is the Web Content Accessibility Guidelines.
 | Contractor schedule | The contractor's published amounts | Level II rows, if any | No |
 | ASC, OPPS | Published rates before wage adjustment; CMS pricers, if usable | Level II rows | If a pricer is usable |
 
-*Independent* means the check could catch a wrong calculation. Comparing a loaded value with the file it came from catches only loading and selection mistakes, and the accuracy report says so. Where the manual's own worked examples are used (the [outpatient copayment](../payment-systems/opps.md#copayment) and [limiting charge](../payment-systems/physician-fee-schedule.md#participation-and-the-limiting-charge)), they count as verified; the physician formula example is never used, since it contradicts its formula.
+_Independent_ means the check could catch a wrong calculation. Comparing a loaded value with the file it came from catches only loading and selection mistakes, and the accuracy report says so. Where the manual's own worked examples are used (the [outpatient copayment](../payment-systems/opps.md#copayment) and [limiting charge](../payment-systems/physician-fee-schedule.md#participation-and-the-limiting-charge)), they count as verified; the physician formula example is never used, since it contradicts its formula.
 
 **For the maintainer, licensed tier:** place licensed files in `data/licensed/`, run the licensed suite, and report only its counts. The suite reads CMS's expected amounts from those files at run time, so nothing is copied by hand.
 
@@ -113,12 +113,12 @@ The k6 run for the [reference workload](non-functional-requirements.md#design-va
 
 ## What runs where
 
-| Place | Runs |
-| --- | --- |
-| Dev container | Everything except Docker, `kind` and Azure |
-| Public CI | The same plus the host test; not the licensed tier |
-| Maintainer's machine | Host test and licensed tier |
-| Azure, Phase P | Deployment, load and real models |
+| Place                | Runs                                               |
+| -------------------- | -------------------------------------------------- |
+| Dev container        | Everything except Docker, `kind` and Azure         |
+| Public CI            | The same plus the host test; not the licensed tier |
+| Maintainer's machine | Host test and licensed tier                        |
+| Azure, Phase P       | Deployment, load and real models                   |
 
 Integration tests start a disposable database inside the same command, and never use the Compose database.
 

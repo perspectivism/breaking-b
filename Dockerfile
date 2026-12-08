@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+# The one Breaking B image (ADR 0005). The default command serves the web
+# app and API; the other runtime units override it with
+# ["dotnet", "BreakingB.Worker.dll", "<command>"].
+
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS web
+WORKDIR /src/web
+COPY src/web/package.json src/web/package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY src/web/ ./
+RUN npm run build
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
+WORKDIR /repo
+COPY Directory.Build.props Directory.Packages.props global.json nuget.config .editorconfig ./
+COPY src/ src/
+RUN dotnet publish src/BreakingB.Worker -c Release -o /app -p:RestoreLockedMode=true \
+ && dotnet publish src/BreakingB.Api -c Release -o /app -p:RestoreLockedMode=true
+COPY --from=web /src/web/dist/web/browser/ /app/wwwroot/
+COPY --from=web /src/web/dist/web/3rdpartylicenses.txt /app/wwwroot/
+COPY LICENSE NOTICE /app/
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled@sha256:9ff147edbb811d8943cef69d05ede5b54f1420e90e3485e2a09150b7ebc0a832
+WORKDIR /app
+COPY --from=build /app/ ./
+USER $APP_UID
+EXPOSE 8080
+CMD ["dotnet", "BreakingB.Api.dll"]

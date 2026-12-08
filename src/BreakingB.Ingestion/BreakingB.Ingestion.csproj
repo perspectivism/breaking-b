@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../BreakingB.Admin/BreakingB.Admin.csproj" />
+    <ProjectReference Include="../BreakingB.Catalog/BreakingB.Catalog.csproj" />
+    <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
+  </ItemGroup>
+</Project>

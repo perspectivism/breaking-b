@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Status: every row is planned.** A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ARC-01, ARC-04, ARC-05 and QUAL-01; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -33,9 +33,9 @@ Where each of the 331 requirements will be built, tested and documented. **Statu
 
 ## How to read this
 
-- **Milestone:** where the work lands ([Spec 2, section 27](../../specs/02-application/spec.md#27-milestones)); several mean it arrives in parts. After a semicolon is the Phase P milestone that adds Azure evidence; like a *deployment* test, it does not hold the row back at F1.
+- **Milestone:** where the work lands ([Spec 2, section 27](../../specs/02-application/spec.md#27-milestones)); several mean it arrives in parts. After a semicolon is the Phase P milestone that adds Azure evidence; like a _deployment_ test, it does not hold the row back at F1.
 - **Code:** a module in [Architecture](architecture.md#modules), or the repository area.
-- **Tests:** suites in [Testing strategy](testing.md#suites). Each test carries its requirement ID as a trait (for example `Req=ENG-04`), so from B1 CI lists the tests behind a row and fails on an ID that does not exist. *Gate review* marks what only a person or reviewer can check.
+- **Tests:** suites in [Testing strategy](testing.md#suites). A .NET test carries its requirement ID as a trait (for example `Req=ENG-04`), and a web or script test in its title (`[ENG-04]`), so CI (`scripts/build/trace-tests.mjs`) lists the tests behind a row and fails on an ID that does not exist. _Gate review_ marks what only a person or reviewer can check.
 
 Abbreviations: application programming interface (API), artificial intelligence (AI), continuous integration (CI), electronic data interchange (EDI), Model Context Protocol (MCP).
 
@@ -354,7 +354,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
-| LIC-01 | A3, B1 | docs | gate review, CI check | `docs/adr/README.md` |
+| LIC-01 | A3, B1, B13 | docs | gate review, CI check | `docs/adr/README.md` |
 | LIC-02 | A3, F1 | docs | gate review | `CONTRIBUTING.md` |
 | LIC-03 | F1 | docs | gate review | `README.md` |
 | LIC-04 | F1 | docs | gate review | `README.md` |
@@ -471,7 +471,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | TST-02 | B4 | tests | accuracy, gate review | `docs/accuracy.md` |
 | TST-03 | B4, B6 | tests | API, gate review | `docs/development.md` |
 | TST-04 | C1 | tests | licensed tier | `docs/development.md` |
-| TST-05 | B1 | tests | gate review | `docs/specification/testing.md` |
+| TST-05 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-06 | B7 | Web | gate review | `docs/development.md` |
 | TST-07 | B4, F1 | tests | CI check, accuracy | `docs/accuracy.md` |
 | TST-08 | B4, F1 | docs | gate review | `docs/known-limitations.md` |
@@ -484,7 +484,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | --- | --- | --- | --- | --- |
 | DOCS-01 | F1 | docs | gate review, CI check | `README.md` |
 | DOCS-02 | F1 | docs | gate review | `README.md` |
-| DOCS-03 | B1 | workflows | CI check | `docs/development.md` |
+| DOCS-03 | B1, B13 | workflows | CI check | `docs/development.md` |
 | DOCS-04 | A2, B2, F1 | docs | CI check | `docs/development.md` |
 | DOCS-05 | F1 | docs | CI check | `docs/data-pipeline.md` |
 | DOCS-06 | B7 | Web | CI check | `docs/development.md` |

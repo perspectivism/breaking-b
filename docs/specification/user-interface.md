@@ -34,7 +34,7 @@ A calm ledger: plain surfaces, aligned figures, one accent. Amounts lead; color 
 | Caution | `#7a4d00` | `#f0bd5c` |
 | Critical | `#a3222c` | `#ff9a9f` |
 
-*Neutral* uses text color and *muted* secondary text.
+_Neutral_ uses text color and _muted_ secondary text.
 
 | Token | Value |
 | --- | --- |
@@ -48,24 +48,24 @@ A calm ledger: plain surfaces, aligned figures, one accent. Amounts lead; color 
 
 **Status**, always icon plus word:
 
-| Status | Icon | Examples |
-| --- | --- | --- |
-| Neutral | none or check | Priced, Checked |
-| Info | i | Provisional estimate, Default used |
-| Caution | triangle | Before edits, Needs review, Partially checked |
-| Critical | octagon | Not covered, Invalid, Above limiting charge |
-| Muted | dash | Unavailable, Skipped, Not compared |
+| Status   | Icon          | Examples                                      |
+| -------- | ------------- | --------------------------------------------- |
+| Neutral  | none or check | Priced, Checked                               |
+| Info     | i             | Provisional estimate, Default used            |
+| Caution  | triangle      | Before edits, Needs review, Partially checked |
+| Critical | octagon       | Not covered, Invalid, Above limiting charge   |
+| Muted    | dash          | Unavailable, Skipped, Not compared            |
 
 **Source badges** (EXP-09), a word in a bordered label, never color alone:
 
-| Source | Badge |
-| --- | --- |
-| CMS dataset or document | Solid border, accent: "CMS" and the release |
-| Medicare contractor | Solid border, text color: the contractor's name |
-| Web lookup, verified | Double border, info: "Web, verified" |
-| Web lookup, unverified | Dashed border, caution: "Web, unverified" |
-| Supplied by the user | Dotted border, text color: "Your rate" |
-| Edited before pricing | Dotted border, info: "Edited" |
+| Source                  | Badge                                           |
+| ----------------------- | ----------------------------------------------- |
+| CMS dataset or document | Solid border, accent: "CMS" and the release     |
+| Medicare contractor     | Solid border, text color: the contractor's name |
+| Web lookup, verified    | Double border, info: "Web, verified"            |
+| Web lookup, unverified  | Dashed border, caution: "Web, unverified"       |
+| Supplied by the user    | Dotted border, text color: "Your rate"          |
+| Edited before pricing   | Dotted border, info: "Edited"                   |
 
 **Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with these and the status legend.
 

@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BreakingB.Admin/BreakingB.Admin.csproj" />
+    <Project Path="src/BreakingB.Ai/BreakingB.Ai.csproj" />
+    <Project Path="src/BreakingB.Api/BreakingB.Api.csproj" />
+    <Project Path="src/BreakingB.Bulk/BreakingB.Bulk.csproj" />
+    <Project Path="src/BreakingB.Catalog/BreakingB.Catalog.csproj" />
+    <Project Path="src/BreakingB.Database/BreakingB.Database.csproj" />
+    <Project Path="src/BreakingB.Engine/BreakingB.Engine.csproj" />
+    <Project Path="src/BreakingB.Identity/BreakingB.Identity.csproj" />
+    <Project Path="src/BreakingB.Ingestion/BreakingB.Ingestion.csproj" />
+    <Project Path="src/BreakingB.Mcp/BreakingB.Mcp.csproj" />
+    <Project Path="src/BreakingB.Pricing/BreakingB.Pricing.csproj" />
+    <Project Path="src/BreakingB.Worker/BreakingB.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BreakingB.Api.Tests/BreakingB.Api.Tests.csproj" />
+    <Project Path="tests/BreakingB.Architecture.Tests/BreakingB.Architecture.Tests.csproj" />
+  </Folder>
+</Solution>

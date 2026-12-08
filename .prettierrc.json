@@ -1,0 +1,16 @@
+{
+  "overrides": [
+    {
+      "files": "*.md",
+      "options": { "proseWrap": "never" }
+    },
+    {
+      "files": "*.ts",
+      "options": { "printWidth": 100, "singleQuote": true }
+    },
+    {
+      "files": "*.{html,mjs,scss}",
+      "options": { "printWidth": 100 }
+    }
+  ]
+}

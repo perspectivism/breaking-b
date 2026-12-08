@@ -1,0 +1,41 @@
+# The commands CI runs, for local use. Run from the repository root.
+.DEFAULT_GOAL := help
+.PHONY: build check docs format help licenses lint setup test
+
+PRETTIER := src/web/node_modules/.bin/prettier
+
+help: ## List the targets
+	@sed -n 's/^\([a-z]*\):.*## /\1\t/p' $(MAKEFILE_LIST) | expand -t 12
+
+setup: ## Install the locked dependencies
+	dotnet restore --locked-mode
+	npm --prefix src/web ci --ignore-scripts
+
+build: ## Build everything, warnings as errors
+	dotnet build
+	npm --prefix src/web run build
+
+test: ## Run every test
+	dotnet test
+	npm --prefix src/web test
+	node --test "scripts/build/*.test.mjs"
+
+lint: ## Check lint, formatting, generated docs and requirement IDs; change nothing
+	dotnet format --verify-no-changes
+	npm --prefix src/web run lint
+	$(PRETTIER) --check --log-level warn .
+	node scripts/build/adr-index.mjs --check
+	node scripts/build/trace-tests.mjs
+
+format: ## Fix lint and formatting
+	dotnet format
+	npm --prefix src/web run lint:fix
+	$(PRETTIER) --write --log-level warn .
+
+docs: ## Regenerate the generated docs
+	node scripts/build/adr-index.mjs
+
+licenses: ## Check dependency licenses (after setup and build)
+	node scripts/build/check-licenses.mjs
+
+check: build test lint licenses ## Everything CI checks in code

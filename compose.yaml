@@ -1,0 +1,12 @@
+# Breaking B on your machine (LOC-01). Every port is on 127.0.0.1 only.
+name: breaking-b
+
+services:
+  app:
+    build: .
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]

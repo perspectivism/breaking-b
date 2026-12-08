@@ -1,0 +1,18 @@
+# Only the build inputs, so local and licensed files outside src/ never
+# enter the build context.
+*
+!.editorconfig
+!Directory.Build.props
+!Directory.Packages.props
+!LICENSE
+!NOTICE
+!global.json
+!nuget.config
+!src
+**/.angular
+**/bin
+**/coverage
+**/dist
+**/node_modules
+**/obj
+**/wwwroot

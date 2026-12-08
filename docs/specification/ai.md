@@ -69,7 +69,7 @@ All calls leave through one gate in the `Ai` module. Each feature has its own pa
 | Embeddings | Semantic search, passages | `text-embedding-3-small` | Embeddings |
 | Proposals | Mappings, policy analysis | `gpt-6-sol` | Structured output |
 
-From [Phase A questions](phase-a-questions.md#artificial-intelligence), where availability is cited. All are *provisional* until they pass the evaluations in P4. Evaluation criteria, in order: no uncited claim presented as fact, citations that resolve, correct refusals, then latency and cost.
+From [Phase A questions](phase-a-questions.md#artificial-intelligence), where availability is cited. All are _provisional_ until they pass the evaluations in P4. Evaluation criteria, in order: no uncited claim presented as fact, citations that resolve, correct refusals, then latency and cost.
 
 Changing the embedding model builds a second index, checks it, then switches queries and index together. The old one is kept for 7 days for rollback (proposed). If versions ever disagree, search falls back to text.
 
@@ -108,7 +108,7 @@ Optional, paid, off by default, and never for uploaded data.
 3. Foundry searches. Candidate pages come from the search tool's metadata, never from text the model writes.
 4. Breaking B fetches the page itself: public HTTPS only, every redirect rechecked, size and time limited.
 5. Deterministic code confirms the code, amount, date, place, setting and modifiers against that page.
-6. All match on a CMS or contractor page: *verified*. Anything else: *unverified*.
+6. All match on a CMS or contractor page: _verified_. Anything else: _unverified_.
 
 **Tool, proposed:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls. It reports queries and cited addresses. Its display terms are [still open](phase-a-questions.md#artificial-intelligence); until they are read and permit this display, lookup stays unavailable (AI-04).
 
@@ -116,18 +116,26 @@ Optional, paid, off by default, and never for uploaded data.
 
 ```json
 {
-  "code": "string", "description": "string or null", "amount": "decimal string or null",
+  "code": "string",
+  "description": "string or null",
+  "amount": "decimal string or null",
   "amountType": "feeSchedule | paymentLimit | contractorFee | selfPayPrice",
-  "provider": "string or null, for prices", "location": "string or null", "unit": "string or null", "effectiveFrom": "date or null", "effectiveTo": "date or null",
-  "jurisdiction": "string or null", "locality": "string or null",
+  "provider": "string or null, for prices",
+  "location": "string or null",
+  "unit": "string or null",
+  "effectiveFrom": "date or null",
+  "effectiveTo": "date or null",
+  "jurisdiction": "string or null",
+  "locality": "string or null",
   "setting": "facility | nonFacility | notApplicable | null",
-  "modifiers": ["string"], "quote": "exact text from the page"
+  "modifiers": ["string"],
+  "quote": "exact text from the page"
 }
 ```
 
 The quote must appear on the fetched page.
 
-**Bulk.** One approval covers a listed batch. Each field of each line ends as *found*, *no match*, *lookup failed* with a reason, or *skipped: batch limit reached*. Identical lookups are merged, cached findings cost nothing, and a retry is a new approval that sends only what is still missing.
+**Bulk.** One approval covers a listed batch. Each field of each line ends as _found_, _no match_, _lookup failed_ with a reason, or _skipped: batch limit reached_. Identical lookups are merged, cached findings cost nothing, and a retry is a new approval that sends only what is still missing.
 
 **Price references (PS-11)**, for services Medicare does not pay:
 
@@ -149,7 +157,7 @@ ON CONFLICT (day) DO UPDATE SET used = w.used + 1
 WHERE w.used < $2 RETURNING used;
 ```
 
-No row means the limit `$2` is reached; a limit of zero is refused before this. Questions and explanations do not draw on this allowance: the token maximum and the ordinary rate limit bound them. The ledger then records reported tokens and billable searches; a lost response is *unknown*, never zero. The day is in Coordinated Universal Time. Billable-search thresholds are soft: requests in flight can pass them, and the interface says so. Defaults are in [Design values](non-functional-requirements.md#design-values).
+No row means the limit `$2` is reached; a limit of zero is refused before this. Questions and explanations do not draw on this allowance: the token maximum and the ordinary rate limit bound them. The ledger then records reported tokens and billable searches; a lost response is _unknown_, never zero. The day is in Coordinated Universal Time. Billable-search thresholds are soft: requests in flight can pass them, and the interface says so. Defaults are in [Design values](non-functional-requirements.md#design-values).
 
 ## Safeguards
 
@@ -166,12 +174,12 @@ Evaluation sets (AI-08): explanations, citations, refusals, mappings, plain lang
 
 ## When AI is unavailable
 
-| Feature | Then |
-| --- | --- |
-| Pricing, bulk jobs, ingestion | Unaffected |
-| Search | Text and fuzzy matching |
-| Asking, explanations, lookup | Disabled, saying why |
-| Throttled | "AI is busy, try again shortly" |
+| Feature                       | Then                            |
+| ----------------------------- | ------------------------------- |
+| Pricing, bulk jobs, ingestion | Unaffected                      |
+| Search                        | Text and fuzzy matching         |
+| Asking, explanations, lookup  | Disabled, saying why            |
+| Throttled                     | "AI is busy, try again shortly" |
 
 ## Local sign-in
 

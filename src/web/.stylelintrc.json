@@ -1,0 +1,47 @@
+{
+  "extends": ["stylelint-config-standard-scss"],
+  "plugins": ["stylelint-declaration-strict-value"],
+  "ignoreFiles": [".angular/**", "coverage/**", "dist/**"],
+  "rules": {
+    "color-named": "never",
+    "color-no-hex": true,
+    "function-disallowed-list": [
+      "/^(rgb|hsl|hwb|lab|lch|oklab|oklch|color|light-dark)a?$/"
+    ],
+    "scale-unlimited/declaration-strict-value": [
+      [
+        "/color$/",
+        "/^(margin|padding|inset)/",
+        "/gap$/",
+        "/radius$/",
+        "fill",
+        "font",
+        "font-family",
+        "font-size",
+        "stroke"
+      ],
+      {
+        "ignoreValues": [
+          "0",
+          "auto",
+          "currentColor",
+          "inherit",
+          "none",
+          "transparent"
+        ],
+        "expandShorthand": true,
+        "ignoreFunctions": false
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/tokens.scss"],
+      "rules": {
+        "color-hex-length": "long",
+        "color-no-hex": null,
+        "function-disallowed-list": null
+      }
+    }
+  ]
+}

@@ -43,15 +43,7 @@ Abbreviations: Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid S
 
 ## Limitations
 
-- Estimates only, for Original Medicare Part B; no secondary payers.
-- Rules needing claims history are reported, not guessed.
-- Prices go back only as far as files CMS still lists.
-- Ambulance amounts come from files CMS calls informational.
-- One contractor's schedule at first; other contractor-priced services stay unpriced.
-- Uploaded files are read for pricing, not checked for conformance.
-- Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act.
-
-From B1 these move to `docs/known-limitations.md`.
+In [Known limitations](../known-limitations.md).
 
 ## Unresolved questions
 

@@ -1,0 +1,65 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "breakingb.admin": {
+        "type": "Project",
+        "dependencies": {
+          "BreakingB.Database": "[1.0.0, )"
+        }
+      },
+      "breakingb.ai": {
+        "type": "Project",
+        "dependencies": {
+          "BreakingB.Admin": "[1.0.0, )",
+          "BreakingB.Catalog": "[1.0.0, )",
+          "BreakingB.Database": "[1.0.0, )",
+          "BreakingB.Pricing": "[1.0.0, )"
+        }
+      },
+      "breakingb.bulk": {
+        "type": "Project",
+        "dependencies": {
+          "BreakingB.Admin": "[1.0.0, )",
+          "BreakingB.Database": "[1.0.0, )",
+          "BreakingB.Pricing": "[1.0.0, )"
+        }
+      },
+      "breakingb.catalog": {
+        "type": "Project",
+        "dependencies": {
+          "BreakingB.Database": "[1.0.0, )",
+          "BreakingB.Engine": "[1.0.0, )"
+        }
+      },
+      "breakingb.database": {
+        "type": "Project"
+      },
+      "breakingb.engine": {
+        "type": "Project",
+        "dependencies": {
+          "BreakingB.Identity": "[1.0.0, )"
+        }
+      },
+      "breakingb.identity": {
+        "type": "Project"
+      },
+      "breakingb.ingestion": {
+        "type": "Project",
+        "dependencies": {
+          "BreakingB.Admin": "[1.0.0, )",
+          "BreakingB.Catalog": "[1.0.0, )",
+          "BreakingB.Database": "[1.0.0, )"
+        }
+      },
+      "breakingb.pricing": {
+        "type": "Project",
+        "dependencies": {
+          "BreakingB.Catalog": "[1.0.0, )",
+          "BreakingB.Database": "[1.0.0, )",
+          "BreakingB.Engine": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

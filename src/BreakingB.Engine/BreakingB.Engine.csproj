@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- References only the .NET base libraries (ARC-01). -->
+</Project>

@@ -138,7 +138,7 @@ A network policy cannot name public sites, so the application's own allowlist an
 
 Starting points until P3 measures them.
 
-| | Small | Standard | Large |
+|  | Small | Standard | Large |
 | --- | --- | --- | --- |
 | Control plane tier | Free | Standard | Standard |
 | Nodes to start with | 2 of 2 vCPU, 8 GiB | 3 of 4 vCPU, 16 GiB | 5 of 4 vCPU, 16 GiB |
@@ -147,7 +147,7 @@ Starting points until P3 measures them.
 | PostgreSQL | B2s, 32 GiB | D2ds_v5, 64 GiB | D4ds_v5, 128 GiB |
 | AI tokens a minute, per text model (planned) | 30,000 | 60,000 | 100,000 |
 | Zones | One | Open ([SCL-14](non-functional-requirements.md#design-values)) | Same |
-| Estimated cost | [Costs](costs.md) | | |
+| Estimated cost | [Costs](costs.md) |  |  |
 
 AI (artificial intelligence) quotas stay within the [100,000 tokens a minute](phase-a-questions.md#artificial-intelligence) of a Tier 1 subscription; preflight checks the actual quota.
 

@@ -1,0 +1,76 @@
+using ArchUnitNET.Loader;
+using Xunit;
+using static ArchUnitNET.Fluent.ArchRuleDefinition;
+
+namespace BreakingB.Architecture.Tests;
+
+[Trait("Req", "ARC-01")]
+public sealed class DependencyTests
+{
+    private static readonly Dictionary<string, System.Reflection.Assembly> Assemblies =
+        Modules.Allowed.Keys.ToDictionary(m => m, m => System.Reflection.Assembly.Load(Modules.Prefix + m));
+
+    private static readonly ArchUnitNET.Domain.Architecture Code =
+        new ArchLoader().LoadAssemblies([.. Assemblies.Values]).Build();
+
+    public static TheoryData<string> AllModules => [.. Modules.Allowed.Keys];
+
+    [Fact]
+    public void Every_source_project_has_a_rule() =>
+        Assert.Equal(
+            Modules.Allowed.Keys.Order(),
+            Directory.GetFiles(Modules.SourceRoot, "*.csproj", SearchOption.AllDirectories)
+                .Select(f => Path.GetFileNameWithoutExtension(f)[Modules.Prefix.Length..]).Order());
+
+    [Theory]
+    [MemberData(nameof(AllModules))]
+    public void Project_references_are_allowed(string module)
+    {
+        var actual = Modules.References(module, "ProjectReference").Select(r => r[Modules.Prefix.Length..]);
+        Assert.Empty(actual.Except(Modules.Allowed[module]));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllModules))]
+    public void Types_depend_only_on_allowed_modules(string module)
+    {
+        var usable = Modules.Usable(module);
+        var forbidden = Assemblies.Where(a => a.Key != module && !usable.Contains(a.Key)).Select(a => a.Value).ToArray();
+        if (forbidden.Length == 0)
+        {
+            return;
+        }
+
+        var rule = Types().That().ResideInAssembly(Assemblies[module])
+            .Should().NotDependOnAny(Types().That().ResideInAssembly(forbidden[0], forbidden[1..]))
+            .WithoutRequiringPositiveResults();
+        Assert.True(rule.HasNoViolations(Code), string.Join('\n', rule.Evaluate(Code).Where(r => !r.Passed).Select(r => r.Description)));
+    }
+
+    // Sees what the type rules miss, such as top-level statements in Program.cs.
+    [Theory]
+    [MemberData(nameof(AllModules))]
+    public void Compiled_references_are_allowed(string module)
+    {
+        var actual = Assemblies[module].GetReferencedAssemblies()
+            .Select(a => a.Name!)
+            .Where(n => n.StartsWith(Modules.Prefix, StringComparison.Ordinal))
+            .Select(n => n[Modules.Prefix.Length..]);
+        Assert.Empty(actual.Except(Modules.Usable(module)));
+    }
+
+    [Fact]
+    public void Engine_uses_only_the_base_libraries()
+    {
+        Assert.Empty(Modules.References("Engine", "PackageReference"));
+        Assert.Empty(Modules.References("Engine", "FrameworkReference"));
+        Assert.All(Assemblies["Engine"].GetReferencedAssemblies(), a => Assert.StartsWith("System.", a.Name, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Bulk", "Ai")] // Upload data has no path to a model (BULK-08).
+    [InlineData("Ingestion", "Ai")] // Ingestion works without Foundry (AI-05).
+    [Trait("Req", "AI-05")]
+    [Trait("Req", "BULK-08")]
+    public void Privacy_boundaries_hold(string from, string to) => Assert.DoesNotContain(to, Modules.Reachable(from));
+}

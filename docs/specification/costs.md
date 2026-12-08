@@ -33,18 +33,18 @@ Autoscaling adds nodes under load, so a busy month costs more.
 
 From the [Azure Retail Prices service](https://prices.azure.com/api/retail/prices), retrieved 2026-12-08, for East US 2. The load balancer is the lower of the prices listed across regions.
 
-| Meter | Price |
-| --- | --- |
-| D2as v5 node, Linux | $0.086 an hour |
-| D4as v5 node, Linux | $0.172 an hour |
-| AKS Standard tier | $0.10 an hour |
-| Standard SSD E10 disk | $9.60 a month |
-| PostgreSQL B2s | $0.068 an hour |
-| PostgreSQL Dds v5, 2 and 4 vCPU | $0.178 and $0.356 an hour |
-| PostgreSQL storage | $0.115 per GB a month |
-| Load balancer, first rules | $0.025 an hour |
-| Public address | $0.005 an hour |
-| Blob storage, hot | about $0.018 per GB a month |
+| Meter                           | Price                       |
+| ------------------------------- | --------------------------- |
+| D2as v5 node, Linux             | $0.086 an hour              |
+| D4as v5 node, Linux             | $0.172 an hour              |
+| AKS Standard tier               | $0.10 an hour               |
+| Standard SSD E10 disk           | $9.60 a month               |
+| PostgreSQL B2s                  | $0.068 an hour              |
+| PostgreSQL Dds v5, 2 and 4 vCPU | $0.178 and $0.356 an hour   |
+| PostgreSQL storage              | $0.115 per GB a month       |
+| Load balancer, first rules      | $0.025 an hour              |
+| Public address                  | $0.005 an hour              |
+| Blob storage, hot               | about $0.018 per GB a month |
 
 ## Not included
 

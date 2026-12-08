@@ -89,20 +89,27 @@ dataset: part-b-drugs
 landingPages:
   - https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files
 links:
-  text: "<month> <year> ... payment limit"   # pattern; set in B2
+  text: "<month> <year> ... payment limit" # pattern; set in B2
   formats: [zip]
 licensePage: "/license/ama?file=<path>"
-serviceDates: { from: stated, where: [link-text, file] }   # never assumed from the quarter
+serviceDates: { from: stated, where: [link-text, file] } # never assumed from the quarter
 revisions: latest-published
 terms:
   route: direct
-  verified: null                  # held until recorded (ING-20)
+  verified: null # held until recorded (ING-20)
   levelOneContent: present
 mapping:
   match: by-name
   fields:
-    code:         { column: "HCPCS Code", aliases: [], type: code }
-    paymentLimit: { column: "Payment Limit", aliases: [], type: money, blank: missing, zero: missing }
+    code: { column: "HCPCS Code", aliases: [], type: code }
+    paymentLimit:
+      {
+        column: "Payment Limit",
+        aliases: [],
+        type: money,
+        blank: missing,
+        zero: missing,
+      }
 ```
 
 Column names here show the shape only; B2 takes them from the file. Columns match by name, ignoring case and spaces, never by position. Fixed-width files match the layout CMS publishes.
@@ -128,7 +135,7 @@ These detect anomalies; they do not prove that a column still means the same thi
 | --- | --- | --- |
 | 1 Tolerate | A file moved; columns reordered or renamed to a known alias | Publishes automatically if every check passes |
 | 2 Hold | Anything else | Held; the Admin sees a layout diff, without CPT content unless licensed |
-| 3 Recover | | A mapping pack from the project, the Admin's own edit, or a Foundry proposal, each validated in staging. Edits and proposals always need approval; a pack needs it unless an Admin lets validated packs apply automatically |
+| 3 Recover |  | A mapping pack from the project, the Admin's own edit, or a Foundry proposal, each validated in staging. Edits and proposals always need approval; a pack needs it unless an Admin lets validated packs apply automatically |
 
 Layer 3 never needs Foundry. Each fix records its source, approver and checks (ING-18).
 
@@ -178,7 +185,7 @@ Documents that ground AI answers (DOC-01), loaded in B3:
 - The readme and record layout inside each dataset's archive
 - The final rules and Medicare Learning Network articles that the [payment system documents](../payment-systems/physician-fee-schedule.md#sources) cite
 
-**Classifying CPT content (DOC-02), proposed.** A chunk is *absent* only if its document has been reviewed and recorded as free of CPT content **and** a scan for CPT-shaped strings finds none in the chunk. A scan alone cannot find descriptors, so an unreviewed document is *unknown*, which counts as containing it.
+**Classifying CPT content (DOC-02), proposed.** A chunk is _absent_ only if its document has been reviewed and recorded as free of CPT content **and** a scan for CPT-shaped strings finds none in the chunk. A scan alone cannot find descriptors, so an unreviewed document is _unknown_, which counts as containing it.
 
 ## Entry points
 

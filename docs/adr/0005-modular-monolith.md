@@ -17,7 +17,7 @@ One deterministic engine serves the web app, the application programming interfa
 
 - One image runs as `api`, `worker`, `ingest` or `migrate`, with the modules and references in [Architecture](../specification/architecture.md#dependency-rules).
 - **MCP runs inside `api`.** It calls the same services over the same in-memory data; a second Deployment would hold a second copy.
-- **ArchUnitNET** (Apache-2.0). Version 0.13.5 shipped in October 2026; NetArchTest.Rules last shipped in 2021. It targets .NET Standard 2.0, so it should load on .NET 10; B1 confirms that with the first boundary test.
+- **ArchUnitNET** (Apache-2.0). Version 0.13.5 shipped in October 2026; NetArchTest.Rules last shipped in 2021. It targets .NET Standard 2.0 and runs on .NET 10 (confirmed in B1).
 - `api` cannot create Kubernetes Jobs. It queues catalog loads and Admin decisions in PostgreSQL, and Kubernetes Event-driven Autoscaling (KEDA) starts an `ingest` Job.
 
 ### Consequences

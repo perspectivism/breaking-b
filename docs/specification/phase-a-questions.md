@@ -1,6 +1,6 @@
 # Phase A questions
 
-Answers to [Spec 2, section 30](../../specs/02-application/spec.md#30-open-questions-to-resolve-in-phase-a), by its numbering. **Status: draft (Spec 2 A1),** researched 2026-12-08. *Open* items name what is missing; a proposal becomes a decision only in an architecture decision record (ADR).
+Answers to [Spec 2, section 30](../../specs/02-application/spec.md#30-open-questions-to-resolve-in-phase-a), by its numbering. **Status: draft (Spec 2 A1),** researched 2026-12-08. _Open_ items name what is missing; a proposal becomes a decision only in an architecture decision record (ADR).
 
 Abbreviations: application programming interface (API), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), Domain Name System (DNS), Healthcare Common Procedure Coding System (HCPCS), Kubernetes Event-driven Autoscaling (KEDA).
 

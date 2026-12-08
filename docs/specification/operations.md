@@ -32,7 +32,7 @@ OpenTelemetry from every unit: traces, metrics and structured logs. Prometheus c
 | `breakingb_snapshot_info` | Bundle |
 | `breakingb_ai_requests_total`, `breakingb_ai_tokens_total`, `breakingb_ai_searches_total` | Role, outcome |
 | `breakingb_ai_proposals_total` | Kind, decision |
-| `breakingb_admin_assignments` | |
+| `breakingb_admin_assignments` |  |
 | `breakingb_rate_limited_total` | Channel |
 
 ## Dashboards

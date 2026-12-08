@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BreakingB.Admin/BreakingB.Admin.csproj" />
+    <ProjectReference Include="../BreakingB.Ai/BreakingB.Ai.csproj" />
+    <ProjectReference Include="../BreakingB.Bulk/BreakingB.Bulk.csproj" />
+    <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
+    <ProjectReference Include="../BreakingB.Ingestion/BreakingB.Ingestion.csproj" />
+  </ItemGroup>
+</Project>

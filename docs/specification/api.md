@@ -88,7 +88,9 @@ Searches and lookups by value are `POST`, with the value in the body, so no code
 {
   "bundleId": "00000000-0000-0000-0000-000000000000",
   "engineVersion": "<version>",
-  "availablePricingDates": [{ "line": "1", "ranges": [{ "from": "<date>", "to": "<date>" }] }],
+  "availablePricingDates": [
+    { "line": "1", "ranges": [{ "from": "<date>", "to": "<date>" }] }
+  ],
   "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
   "lines": [
     {
@@ -118,8 +120,15 @@ Searches and lookups by value are `POST`, with the value in the body, so no code
             "dateBasis": { "kind": "requestedDate", "date": "2026-11-03" },
             "geographicBasis": "local",
             "defaults": [],
-            "chargeReview": { "status": "chargeBelowFeeSchedule", "difference": "<signed amount>" },
-            "rateSource": { "kind": "cmsDataset", "dataset": "dmepos", "release": "DME26-D" }
+            "chargeReview": {
+              "status": "chargeBelowFeeSchedule",
+              "difference": "<signed amount>"
+            },
+            "rateSource": {
+              "kind": "cmsDataset",
+              "dataset": "dmepos",
+              "release": "DME26-D"
+            }
           },
           "attention": [
             {
@@ -137,12 +146,21 @@ Searches and lookups by value are `POST`, with the value in the body, so no code
               "formula": "<formula with values>",
               "result": "<amount>",
               "sources": [
-                { "sourceId": "<id>", "file": "DMEPOS_OCT", "row": 0, "field": "<field name>" }
+                {
+                  "sourceId": "<id>",
+                  "file": "DMEPOS_OCT",
+                  "row": 0,
+                  "field": "<field name>"
+                }
               ]
             }
           ],
           "checks": [
-            { "check": "mue", "status": "skipped", "reasons": ["not_implemented_in_release"] }
+            {
+              "check": "mue",
+              "status": "skipped",
+              "reasons": ["not_implemented_in_release"]
+            }
           ]
         }
       ]
@@ -197,8 +215,21 @@ A single request that cannot be priced returns RFC 9457 problem details, `422` w
   "availablePricingDates": [{ "from": "<date>", "to": "<date>" }],
   "amounts": { "allowed": null },
   "nextSteps": [
-    { "action": "load", "fills": ["rate"], "request": { "method": "POST", "path": "/api/v1/catalog/loads", "body": { "releaseIds": ["<id>"] } } },
-    { "action": "referenceDate", "fills": ["rate"], "parameter": "referenceDates", "value": "<date>" },
+    {
+      "action": "load",
+      "fills": ["rate"],
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/catalog/loads",
+        "body": { "releaseIds": ["<id>"] }
+      }
+    },
+    {
+      "action": "referenceDate",
+      "fills": ["rate"],
+      "parameter": "referenceDates",
+      "value": "<date>"
+    },
     { "action": "otherDate", "fills": ["rate"], "parameter": "dateOfService" }
   ]
 }
@@ -300,12 +331,26 @@ At `/mcp`. Results are structured, and any CMS text sits in fields named `source
 | `price` | As `POST /price`, up to the line cap | The same six groups, or an unpriced result as structured output |
 | `explain_price` | A pricing request and bundle ID | The trace |
 | `get_glossary` | Term | Entry |
-| `get_dataset_status` | | Versions and pricing dates |
+| `get_dataset_status` |  | Versions and pricing dates |
 | `list_catalog`, `request_load`, `get_load_status` | Filter; release IDs; load ID | As the REST catalog |
 | `web_lookup` (paid; only if enabled) | Lines and fields | A preview and approval link; then per-field outcomes |
 
 ```json
-{ "name": "price", "arguments": { "lines": [ { "id": "1", "code": "E0143", "modifiers": ["NU"], "dateOfService": "2026-11-03", "units": 1, "location": { "zip": "<zip>" } } ] } }
+{
+  "name": "price",
+  "arguments": {
+    "lines": [
+      {
+        "id": "1",
+        "code": "E0143",
+        "modifiers": ["NU"],
+        "dateOfService": "2026-11-03",
+        "units": 1,
+        "location": { "zip": "<zip>" }
+      }
+    ]
+  }
+}
 ```
 
 A person confirms a paid lookup on a Breaking B page; the agent cannot (MCP-01). There are no admin, batch or upload tools: a request over the cap points to REST jobs.
@@ -316,16 +361,16 @@ An agent's token is refused on every REST path. **Sign-in (MCP-03).** An unauthe
 
 One name per feature (DSN-05). The interface label may change; the field does not.
 
-| Interface | REST and MCP |
-| --- | --- |
-| Fee schedule amount | `amounts.feeSchedule` |
-| Allowed amount | `amounts.allowed` |
-| Estimated Medicare payment | `amounts.medicarePayment` |
+| Interface                        | REST and MCP                    |
+| -------------------------------- | ------------------------------- |
+| Fee schedule amount              | `amounts.feeSchedule`           |
+| Allowed amount                   | `amounts.allowed`               |
+| Estimated Medicare payment       | `amounts.medicarePayment`       |
 | Estimated patient responsibility | `amounts.patientResponsibility` |
-| Use this rate | `suppliedRate` |
-| Price as published on a date | `publishedAsOf` |
-| Medicare data | `catalog` |
-| Checks | `checks` |
+| Use this rate                    | `suppliedRate`                  |
+| Price as published on a date     | `publishedAsOf`                 |
+| Medicare data                    | `catalog`                       |
+| Checks                           | `checks`                        |
 
 ## Entry points
 

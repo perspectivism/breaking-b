@@ -154,6 +154,7 @@ flowchart TD
   Worker --> Ingestion
   Worker --> Admin
   Worker --> Ai
+  Worker --> Database
   Bulk --> Pricing
   Bulk --> Admin
   Ai --> Pricing
@@ -176,7 +177,9 @@ flowchart TD
 - `Bulk` cannot reference `Ai`, so upload data has no path to a model (BULK-08).
 - `Ingestion` does not reference `Ai`: it stores a held release, and `Ai` reads it and stores a proposal (AI-05). Ingestion therefore works without Foundry.
 - The worker host references `Ai` only for the `ingest` unit's embedding step, after documents and descriptions load. The `worker` unit's identity has no access to Foundry.
+- The worker host references `Database` for the `migrate` command.
 - `Catalog` references `Engine` only for shared types, such as code shapes.
+- Other modules above `Engine` may use its types, such as inputs and results, without an arrow. Every other reference is direct: `Api` cannot use `Database` through `Admin`.
 
 ## Repository layout
 

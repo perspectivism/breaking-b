@@ -1,18 +1,20 @@
 # Breaking B
 
 <!-- Badges activate once the repository is pushed and each workflow has run once. -->
+<!-- prettier-ignore-start -->
 [![Continuous integration](https://github.com/perspectivism/breaking-b/actions/workflows/ci.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/ci.yml)
 [![Accuracy (Level II codes)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/github/license/perspectivism/breaking-b)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/perspectivism/breaking-b)](https://github.com/perspectivism/breaking-b/releases)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/perspectivism/breaking-b/badge)](https://securityscorecards.dev/viewer/?uri=github.com/perspectivism/breaking-b)
 [![CodeQL](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml)
+<!-- prettier-ignore-end -->
 
 **Open-source Medicare Part B estimates with the math shown.** Search a code or description, enter a date of service and location, and Breaking B finds every Medicare payment system that applies, applies the Centers for Medicare & Medicaid Services (CMS) payment rules, and shows the estimated Medicare payment and patient responsibility, with every step of the calculation and the CMS source of each value.
 
 Price a service, an encounter or a whole claim file uploaded as comma-separated values (CSV) or electronic data interchange (EDI), in the web app or through the Representational State Transfer (REST) application programming interface (API). Artificial intelligence (AI) agents can price services and encounters through the Model Context Protocol (MCP) server. Optional AI improves everyday-language search and answers questions about the estimates you enter, citing the calculation and CMS documents. AI explains; it never calculates.
 
-> **Status:** specification phase. Features below are marked **Available** only when they ship with passing tests; the Quick start commands work from the first release.
+> **Status:** in development. Features below are marked **Available** only when they ship with passing tests; the Quick start commands work from the first release.
 
 Breaking B is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by the Centers for Medicare & Medicaid Services (CMS).
 
@@ -43,7 +45,7 @@ Breaking B is an independent open-source project. It is not affiliated with, end
 
 **Why not just ask an AI?** Large language models can explain Medicare payment concepts, but they cannot reliably price a claim: they may not have current fee schedule data, they produce confident but invented dollar amounts, they can answer the same question differently twice, and they leave no audit trail. Breaking B is deterministic: the same inputs and data version always produce the same result, with every step shown.
 
-**How Breaking B works with AI.** Through the MCP server, an AI agent gets exact, sourced numbers from Breaking B and handles the explanation. Inside the app, *Ask about this price* answers questions about a specific calculation, citing the calculation steps and CMS documents. Answers are grounded in an index of official CMS documents using retrieval-augmented generation (RAG). When Breaking B has no code, description or rate for a service, it first offers to load the official CMS data that covers it; an optional paid web lookup can then find what is still missing and shows where it came from, and a web rate enters an estimate only if you choose to use it.
+**How Breaking B works with AI.** Through the MCP server, an AI agent gets exact, sourced numbers from Breaking B and handles the explanation. Inside the app, _Ask about this price_ answers questions about a specific calculation, citing the calculation steps and CMS documents. Answers are grounded in an index of official CMS documents using retrieval-augmented generation (RAG). When Breaking B has no code, description or rate for a service, it first offers to load the official CMS data that covers it; an optional paid web lookup can then find what is still missing and shows where it came from, and a web rate enters an estimate only if you choose to use it.
 
 ## How it works
 
@@ -72,13 +74,13 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 ## Features
 
 | Feature | Status | Details |
-|---|---|---|
+| --- | --- | --- |
 | Unified search: codes, descriptions, everyday terms | Planned | [docs/search.md](docs/search.md) |
 | Pricing across all applicable payment systems, side by side | Planned | [docs/payment-systems/](docs/payment-systems/README.md) |
 | Step-by-step math with CMS sources | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Medicare payment and patient responsibility breakdown | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | CMS coverage and payment status indicators, shown as reference information | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| *Ask about this price*, grounded in the calculation | Planned | [docs/ai-features.md](docs/ai-features.md) |
+| _Ask about this price_, grounded in the calculation | Planned | [docs/ai-features.md](docs/ai-features.md) |
 | Glossary popovers for every acronym | Planned | [docs/glossary.md](docs/glossary.md) |
 | Historical pricing by date of service | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Worksheet with pasted rows, undo and repricing | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
@@ -131,11 +133,13 @@ The web addresses print on startup. [Details](docs/deployment/docker-compose.md)
 ## Using the MCP server
 
 <!-- Filled in when the MCP server ships: available tools and a copy-paste client configuration. -->
+
 See [docs/mcp.md](docs/mcp.md).
 
 ## Scaling
 
 <!-- Filled in with measured load-test results and size presets. No unmeasured numbers. -->
+
 See [docs/architecture/scaling.md](docs/architecture/scaling.md).
 
 ## Remove Breaking B
