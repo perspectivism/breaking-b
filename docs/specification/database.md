@@ -1,6 +1,6 @@
 # Database
 
-The PostgreSQL schema: areas, main tables, effective dating, publication and roles. From B2 the generated `docs/reference/database-schema.md` is authoritative for columns.
+The PostgreSQL schema: areas, main tables, effective dating, publication and roles. What is built: [Database](../architecture/database.md), with the generated [schema](../reference/database-schema.md) authoritative for columns.
 
 Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), hierarchical navigable small world (HNSW), National Correct Coding Initiative (NCCI), protected health information (PHI), Structured Query Language (SQL).
 
@@ -191,7 +191,7 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | --- | --- |
 | `app_reader` | Read `release` and `ref` |
 | `ops_reader` | Read `ops` (settings, attestations, mappings) |
-| `ingestion_writer` | Write `release`, `staging`, `ref` and `search` (documents and embeddings) |
+| `ingestion_writer` | Write `release`, `staging`, `ref` and `search` (documents and embeddings); add mapping packs to `ops` |
 | `jobs_writer` | Write `job` |
 | `ops_writer` | Write `ops` and `search`; add audit entries, never change them |
 | `ledger_writer` | Add to the AI usage ledger in `ops` |

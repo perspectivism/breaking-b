@@ -8,6 +8,8 @@ import {
   nugetPackages,
   nuspecLicense,
 } from "./check-licenses.mjs";
+import { render as renderInventory } from "./dataset-inventory.mjs";
+import { diagram, withDiagram } from "./database-schema.mjs";
 import { knownIds, testedIds } from "./trace-tests.mjs";
 
 const cases = [
@@ -115,4 +117,47 @@ test("requirement IDs in tests", () => {
     "DSN-02",
   ]);
   assert.deepEqual([...knownIds("| ID | x |\n| K8S-04 | B1 |\ntext ENG-01")], ["K8S-04"]);
+});
+
+test("[DOCS-03] inventory: a definition's terms, fields and pipes", () => {
+  const document = renderInventory([
+    `dataset: d
+title: T
+version: 2
+landingPages: [https://www.cms.gov/x]
+links: { text: 'a|(?<year>b)' }
+terms: { source: https://www.cms.gov/t, verifiedOn: 2026-12-08, mayUse: true }
+files:
+  - table: t
+    member: 'a|b'
+    format: fixed
+    dates: { linkYear: true }
+    fields:
+      f: { column: F, start: 3, length: 2, type: choice, values: { "": urban } }
+      g: { column: G, start: 5, length: 1, type: text }
+`,
+  ]);
+  for (const part of [
+    "| Link text | `a\\|(?<year>b)` |",
+    "Read 2026-12-08",
+    "use: yes; serve the file: no",
+    "| unknown, treated as yes |",
+    "`a|b`, fixed-width",
+    "| `F`, 3 to 4 | `f` | choice | blank is urban |",
+    "| `G`, 5 | `g` | text |  |",
+  ])
+    assert.ok(document.includes(part), `${part} in\n${document}`);
+});
+
+test("[DB-08] diagram: foreign keys, between the markers", () => {
+  const content = diagram([
+    { schema: "a", name: "parent", refs: null },
+    { schema: "a", name: "child", refs: [{ to: "a.parent", column: "parent_id" }] },
+  ]);
+  assert.ok(content.includes('"a.parent" ||--o{ "a.child" : parent_id\n'));
+  const text = "x\n<!-- generated diagram -->\nold\n<!-- end -->\ny";
+  const once = withDiagram(text, content);
+  assert.equal(once, `x\n<!-- generated diagram -->\n\n${content}\n<!-- end -->\ny`);
+  assert.equal(withDiagram(once, content), once);
+  assert.throws(() => withDiagram("x", content), /markers/);
 });

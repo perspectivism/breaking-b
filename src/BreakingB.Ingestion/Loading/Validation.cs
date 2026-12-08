@@ -19,21 +19,46 @@ internal static class Validation
     {
         var results = new List<CheckResult> { await DatesAsync(connection, dataset, release, dates) };
 
-        // The release before it by service date, or the one after when it is the oldest.
-        var baseline = await connection.QueryFirstOrDefaultAsync<Guid?>(
-            """
-            SELECT id FROM release.active_releases() WHERE dataset_id = @dataset
-            ORDER BY (lower(service_dates) <= @From) DESC, abs(lower(service_dates) - @From), id DESC LIMIT 1
-            """,
-            new { dataset, dates.From });
+        var baseline = await NearestAsync(connection, dataset, dates);
         foreach (var table in tables)
         {
             results.AddRange(baseline is { } id
                 ? await ChangesAsync(connection, table, id, bounds)
                 : [new CheckResult($"{table.Target.Table}: change", true, "The first release; nothing to compare with.")]);
+            if (table.Target.Reference is { } reference)
+            {
+                results.Add(await ReferencesAsync(connection, table, reference, dates));
+            }
         }
 
         return results;
+    }
+
+    /// <summary>The release in use that starts last by then, or else first after.</summary>
+    private static Task<Guid?> NearestAsync(NpgsqlConnection connection, string dataset, DateSpan dates) =>
+        connection.QueryFirstOrDefaultAsync<Guid?>(
+            """
+            SELECT id FROM release.active_releases() WHERE dataset_id = @dataset
+            ORDER BY (lower(service_dates) <= @From) DESC, abs(lower(service_dates) - @From), id DESC LIMIT 1
+            """,
+            new { dataset, dates.From });
+
+    private static async Task<CheckResult> ReferencesAsync(NpgsqlConnection connection, StagingTable table, Reference reference, DateSpan dates)
+    {
+        var name = $"{table.Target.Table}: {string.Join(" and ", reference.Columns)}";
+        if (await NearestAsync(connection, reference.Dataset, dates) is not { } release)
+        {
+            return new CheckResult(name, true, $"{reference.Dataset} is not loaded; nothing to compare with.");
+        }
+
+        var unknown = await connection.ExecuteScalarAsync<long>(
+            $"""
+            SELECT count(*) FROM {table.Name} n WHERE NOT EXISTS (
+              SELECT FROM ref.{reference.Table} r WHERE r.release_id = @release AND {string.Join(" AND ", reference.Columns.Select(c => $"r.{c} = n.{c}"))})
+            """,
+            new { release },
+            commandTimeout: 0);
+        return new CheckResult(name, unknown == 0, $"{unknown} rows not in {reference.Dataset}.");
     }
 
     private static async Task<CheckResult> DatesAsync(NpgsqlConnection connection, string dataset, Guid release, DateSpan dates)

@@ -22,7 +22,8 @@ public sealed class LoadTarget
             new("rural", ColumnKind.Amount, Optional: true),
             new("super_rural", ColumnKind.Amount, Optional: true),
             new("rural_miles_1_to_17", ColumnKind.Amount, Optional: true),
-        ]),
+        ],
+        new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
         new("rate_drug",
         [
             new("code", ColumnKind.Code, Key: true),
@@ -41,15 +42,18 @@ public sealed class LoadTarget
         ]),
     }.ToDictionary(t => t.Table);
 
-    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns)
+    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null)
     {
         Table = table;
         Columns = columns;
+        Reference = reference;
     }
 
     public string Table { get; }
 
     public IReadOnlyList<TargetColumn> Columns { get; }
+
+    public Reference? Reference { get; }
 
     public IEnumerable<string> Keys => Columns.Where(c => c.Key).Select(c => c.Name);
 
@@ -100,3 +104,6 @@ public enum ColumnKind
 /// <param name="Key">Whether the column identifies the row, within a release and a date.</param>
 /// <param name="Optional">Whether the value may be missing.</param>
 public sealed record TargetColumn(string Name, ColumnKind Kind, bool Key = false, bool Optional = false);
+
+/// <summary>Values that must exist in another dataset's table, under the same column names.</summary>
+public sealed record Reference(string Dataset, string Table, IReadOnlyList<string> Columns);

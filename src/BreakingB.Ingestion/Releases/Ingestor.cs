@@ -21,7 +21,10 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
         var failures = new List<Exception>();
-        foreach (var active in await Definitions.ActiveAsync(connection))
+        var definitions = await Definitions.ActiveAsync(connection);
+
+        // What other datasets are checked against comes first.
+        foreach (var active in definitions.OrderByDescending(a => definitions.Any(d => d.Definition.DependsOn.Contains(a.Definition.Dataset))))
         {
             try
             {

@@ -114,11 +114,11 @@ Run from the repository root in the dev container. CI runs the same targets, wit
 | `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests |
 | `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, and the requirement IDs in tests |
 | `make format` | Fixes what those tools can fix |
-| `make docs` | Regenerates generated docs: the [decision record index](adr/README.md) |
+| `make docs` | After `make build`, regenerates generated docs: the [decision record index](adr/README.md), [dataset inventory](reference/dataset-inventory.md), and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables) |
 | `make licenses` | Checks [dependency licenses](#dependency-licenses), after `make setup` and `make build` |
 | `make check` | Build, test, lint and licenses |
 
-Styles take colors, sizes and spacing from the design tokens in `src/web/src/tokens.scss`; Stylelint rejects literal values elsewhere. Prettier leaves `specs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/` and `.devcontainer/` alone.
+Styles take colors, sizes and spacing from the design tokens in `src/web/src/tokens.scss`; Stylelint rejects literal values elsewhere. Prettier leaves `specs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.devcontainer/` and generated docs alone.
 
 To add a NuGet package, put its version in `Directory.Packages.props`, reference it without a version, run `dotnet restore`, and commit the changed `packages.lock.json` files.
 

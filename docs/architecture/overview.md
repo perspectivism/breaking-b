@@ -16,9 +16,9 @@ To change a boundary, change the rules in the specification and in that test pro
 
 ## Runtime units
 
-`BreakingB.Api` serves the web app and the application programming interface (API). `BreakingB.Worker migrate` applies database migrations; its worker and ingestion commands arrive with the features that need them. Both are in the one image.
+`BreakingB.Api` serves the web app and the application programming interface (API). `BreakingB.Worker migrate` applies database migrations; `BreakingB.Worker ingest` loads data ([commands](../data-pipeline.md#commands)). Both programs are in the one image.
 
-Today the API answers a liveness check (`/health/live`), and the web app is an empty shell.
+Today ingestion loads ambulance, drug and ZIP code files; the API answers a liveness check (`/health/live`), and the web app is an empty shell.
 
 ## Keeping it simple
 
@@ -27,5 +27,7 @@ An abstraction, package or service is added when a requirement needs it, not bef
 ## Related
 
 - [Architecture specification](../specification/architecture.md)
+- [Data pipeline](../data-pipeline.md)
+- [Database](database.md)
 - [ADR 0005: modular monolith in one image](../adr/0005-modular-monolith.md)
 - [Development](../development.md)

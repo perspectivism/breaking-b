@@ -1,6 +1,6 @@
 # Ingestion
 
-How files from the Centers for Medicare & Medicaid Services (CMS) become prices: discovery, loading, change handling and on-demand loads. Which files: [Dataset inventory](dataset-inventory.md).
+How files from the Centers for Medicare & Medicaid Services (CMS) become prices: discovery, loading, change handling and on-demand loads. Which files: [Dataset inventory](dataset-inventory.md). What is built: [Data pipeline](../data-pipeline.md).
 
 Abbreviations: American Medical Association (AMA), architecture decision record (ADR), artificial intelligence (AI), Current Procedural Terminology (CPT), Hypertext Transfer Protocol Secure (HTTPS).
 
@@ -33,16 +33,12 @@ stateDiagram-v2
   parsed --> held : unmatched layout
   validated --> held : failed check
   staged --> held : approval needed
-  held --> discovered : retry
-  held --> downloaded : retry
-  held --> parsed : mapping fixed
-  held --> validated : check fixed
-  held --> staged : approved
+  held --> downloaded : fixed, retried or approved
   held --> rejected
   rejected --> [*]
 ```
 
-Whatever happens to a new release, the last published one keeps serving. Each transition is recorded with its time, cause and actor.
+Whatever happens to a new release, the last published one keeps serving. A release that was held records the stage that failed, and is read again from its archived file, so every check runs on what is published. Each transition is recorded with its time, cause and actor.
 
 ## One run
 
@@ -82,37 +78,7 @@ On a failed download: a 404 or 410 rediscovers the file; a transient error retri
 
 ## Source definitions and mappings
 
-Both are versioned data in `data/sources/`, checked against a schema, and together form the mapping pack. The shape, for the drug file:
-
-```yaml
-dataset: part-b-drugs
-landingPages:
-  - https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files
-links:
-  text: "<month> <year> ... payment limit" # pattern; set in B2
-  formats: [zip]
-licensePage: "/license/ama?file=<path>"
-serviceDates: { from: stated, where: [link-text, file] } # never assumed from the quarter
-revisions: latest-published
-terms:
-  route: direct
-  verified: null # held until recorded (ING-20)
-  levelOneContent: present
-mapping:
-  match: by-name
-  fields:
-    code: { column: "HCPCS Code", aliases: [], type: code }
-    paymentLimit:
-      {
-        column: "Payment Limit",
-        aliases: [],
-        type: money,
-        blank: missing,
-        zero: missing,
-      }
-```
-
-Column names here show the shape only; B2 takes them from the file. Columns match by name, ignoring case and spaces, never by position. Fixed-width files match the layout CMS publishes.
+Both are versioned data in `data/sources/`, checked against a schema, and together form the mapping pack. Columns match by name, ignoring case and spaces, never by position; fixed-width files match the layout CMS publishes. Service dates come from the file or its link, never from an assumed quarter. The [format](../data-pipeline.md#source-definitions) and the [definitions](../reference/dataset-inventory.md) are documented from the code.
 
 ## Validation
 
@@ -151,9 +117,9 @@ Permission comes from recorded terms, never from how a file is linked.
 | Permitted without a license, but holds CPT rows | Rows dropped while parsing; only the filtered copy and both checksums kept |
 | The site needs an agreement Breaking B cannot accept | An Admin who accepted it supplies the file through the import queue |
 
-CMS also links some older files through `/apps/ama/license.asp?file=`, which ING-21 does not name. That pattern is added to the source definitions for drugs and surgical centers in B2, under the same path and terms checks.
+CMS also links some older files through `/apps/ama/license.asp?file=`, which ING-21 does not name. The drug definition has that pattern, under the same path and terms checks; surgical centers get it in R3.
 
-**Preliminary drug files:** proposed to wait for the final file, because ING-22 loads final files only.
+**Preliminary drug files** are ignored, because ING-22 loads final files only.
 
 ## Loading on demand
 

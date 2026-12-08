@@ -1,0 +1,251 @@
+# Data pipeline
+
+How Breaking B finds files from the Centers for Medicare & Medicaid Services (CMS), checks them and puts them in use. Which files: [Dataset inventory](reference/dataset-inventory.md).
+
+## Contents
+
+- [One run](#one-run)
+- [Commands](#commands)
+- [What gets loaded](#what-gets-loaded)
+- [Source definitions](#source-definitions)
+- [Downloads](#downloads)
+- [Release lifecycle](#release-lifecycle)
+- [Checks](#checks)
+- [When CMS changes something](#when-cms-changes-something)
+- [Mapping packs](#mapping-packs)
+- [Loading on demand](#loading-on-demand)
+- [Recovery](#recovery)
+- [Settings](#settings)
+- [Not built yet](#not-built-yet)
+- [Related](#related)
+
+## One run
+
+```mermaid
+sequenceDiagram
+  participant T as Schedule or request
+  participant I as Ingestion
+  participant W as CMS site
+  participant B as Archive
+  participant D as PostgreSQL
+  T->>I: ingest check
+  I->>D: Take the dataset's lock
+  I->>W: Read the landing page
+  I->>D: Record the releases listed
+  loop Each release due, oldest first
+    I->>W: Read the terms page, and any license page
+    alt Terms or license not in order
+      I->>D: Hold, with a notice
+    else
+      I->>W: Download
+      I->>B: Archive, without unlicensed rows
+      I->>D: Copy into a staging table
+      I->>D: Check, then index
+      alt Every check passes and publication is automatic
+        I->>D: Publish with a new pricing bundle, in one transaction
+      else
+        I->>D: Hold, with a notice
+      end
+    end
+  end
+  I->>D: Release the lock
+```
+
+A problem holds one release. The releases in use keep serving, and the other datasets carry on.
+
+## Commands
+
+The application image runs these as `BreakingB.Worker <command>`. Each needs `ConnectionStrings__Database`; the `ingest` commands also need `Archive__Directory`, where original files are kept.
+
+| Command | Does |
+| --- | --- |
+| `migrate` | Updates the database schema |
+| `ingest check` | Carries out waiting requests, looks for a mapping pack, and checks every dataset that is due |
+| `ingest commands` | Carries out waiting requests: load, approve, reject, retry, roll back |
+| `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
+
+One process works on a dataset at a time, under a database lock that ends with its connection. Running any command again does nothing twice, and a check resumes a release left half done.
+
+## What gets loaded
+
+**Coverage window (ING-22).** Every release listed for this calendar year and later ones; an Admin can add earlier years. A file that dates itself, such as the current ZIP code file, always counts as this year's.
+
+**Corrections.** Every check asks whether files already retrieved have changed, in any year, while CMS lists them. A replaced file becomes a new revision beside the old one. A version CMS replaced before Breaking B first saw it cannot be recovered.
+
+**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later, if it covers all the dates of the other. Service dates come from the file or its link, never from an assumed quarter.
+
+**First run.** On an empty database, `ingest check` loads everything in the window that needs no license, and each dataset can be used as soon as it is published. Fee schedules load after the datasets they are checked against.
+
+## Source definitions
+
+Each dataset has a YAML file in `data/sources/`, built into the image: where releases are listed, what a release's link looks like, what its terms allow, and how its files become rows. An unknown or malformed field refuses the whole definition.
+
+| Field | Says |
+| --- | --- |
+| `version` | Raised with every change; the highest version in use wins |
+| `landingPages`, `releasePage`, `links` | The pages, and patterns for the link text. File addresses are never stored here |
+| `licensePages` | The license page addresses CMS is known to use; any other form is held |
+| `download` | The smallest and largest plausible file |
+| `dependsOn` | Other datasets needed to price with this one |
+| `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on |
+| `files` | For each table: the archive member, its format, where its service dates come from, and its fields. Without it, releases are listed but not loaded |
+
+Each field of a file has:
+
+| Field | Says |
+| --- | --- |
+| `column`, `aliases` | Its published names, matched without regard to case or spaces, never by position |
+| `start`, `length` | Its place in a fixed-width file, which must agree with the layout CMS ships beside it |
+| `type` | `choice`, `code`, `money`, `number`, `text` or `yearQuarter` |
+| `blankIsMissing`, `zeroIsMissing`, `notApplicable` | Values that are not amounts. Otherwise a blank is an error, and zero is zero |
+| `absentBefore` | Files for earlier dates lack the column |
+| `values` | For a `choice`, what to store for each published value |
+
+Every loaded row keeps its file, archive member and row number, and each file the published name and position of every field.
+
+## Downloads
+
+- Only from `www.cms.gov` over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too.
+- One request a second at most, identified as Breaking B, and unchanged files are not sent again.
+- A server error or timeout is retried up to three times, waiting as long as CMS asks, up to five minutes.
+- The content type, file signature and size must fit. A web page instead of the file is never parsed.
+- A missing file is looked for on the landing page again, in case it moved.
+- Archives are read without unpacking them to disk, with limits on their size and number of files.
+
+## Release lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> discovered
+  discovered --> downloaded
+  downloaded --> parsed
+  parsed --> validated
+  validated --> staged
+  staged --> published
+  published --> rolled_back
+  discovered --> held
+  downloaded --> held
+  parsed --> held
+  validated --> held
+  staged --> held
+  held --> downloaded : fixed, retried or approved
+  held --> rejected : by an Admin, or replaced by the publisher
+  discovered --> rejected : same file as another release
+```
+
+`discovered` means listed, not downloaded. Every step is recorded with its time, cause and actor. A held release has a reason:
+
+| Reason | Means | Ends when |
+| --- | --- | --- |
+| `approval` | Every check passed; publication waits by choice | An Admin approves |
+| `file` | The download failed, or is not what it should be | The next check succeeds, or CMS replaces the file |
+| `layout` | A column is new, missing or unknown | A newer source definition reads it |
+| `license` | Nobody has accepted the license text CMS shows | An Admin accepts it |
+| `link` | The link has a form Breaking B does not know | A newer definition knows it, or CMS changes the link |
+| `terms` | The terms are unverified or have changed | They are verified again |
+| `validation` | A [check](#checks) failed | An Admin approves the file, or the release it was compared with changes and it passes |
+
+An approval names the checksum of the file reviewed, and covers no other file.
+
+## Checks
+
+| Check | Fails when |
+| --- | --- |
+| File | It is damaged, or has no rows |
+| Structure | A column is new, missing or unknown, or a fixed-width layout differs |
+| Values | One cannot be read as its type, is blank where it may not be, or a key repeats |
+| Dates | They leave a gap after or before another release, or partly overlap one |
+| Rows | The count moves more than 10 percent |
+| Extreme amounts | Any amount more than doubles or halves |
+| Amounts | More than 5 percent of them move over 25 percent, appear or disappear |
+| References | An ambulance locality is not in the ZIP code file |
+
+Rows and amounts are compared with the release in use before it. The limits are settings; [drugs have wider ones](specification/non-functional-requirements.md#design-values), from how much their prices have moved. These checks find anomalies. They cannot prove that a column still means what it did.
+
+A release publishes by itself when its layout matches, every check passes, and automatic publication is on.
+
+## When CMS changes something
+
+1. **Tolerated:** a moved or renamed file, reordered columns, and known column names. The release publishes if its checks pass, and the alias used is recorded.
+2. **Held:** anything else. Admins get a notice; for a layout, also the columns that appeared and disappeared, with sample values. Unlicensed Current Procedural Terminology (CPT) content is never among them.
+3. **Fixed,** without artificial intelligence, by a [mapping pack](#mapping-packs) or an Admin's own edit of the definition. An edit must have a higher version and list pages on `www.cms.gov`, and waits for approval. The next check reads the held release with it.
+
+Each release records how it was adapted and who approved it.
+
+## Mapping packs
+
+A pack delivers new source definitions without a new version of the application. It is the file `mapping-pack.zip` of the project's newest GitHub release, beside `mapping-pack.zip.sha256`:
+
+```text
+mapping-pack.zip
+├── pack.yaml
+└── sources/
+    └── ambulance.yaml
+```
+
+```yaml
+# pack.yaml
+version: 1
+fromApplication: "0.1" # the first version it works with
+beforeApplication: "1.0" # the first it does not
+```
+
+`ingest check` fetches it, checks the checksum, versions and definitions, and keeps definitions newer than those in use. They wait for an Admin unless **Apply mapping packs** is on. Either way, what they load must pass the same checks. The checksum shows damage; it does not show who made the pack.
+
+## Loading on demand
+
+The catalog (ING-23) lists every release CMS does, with a status: ready to price, available to load, loading, needs Admin review or awaiting license acceptance. One rule decides what a request can do about a date that is not loaded, looking at every dataset it needs:
+
+| Outcome            | When                                                    |
+| ------------------ | ------------------------------------------------------- |
+| Price              | Everything is loaded                                    |
+| Load               | A missing release is listed, and the caller may load it |
+| Ask an Admin       | The caller may not load it                              |
+| Loading            | It is on its way                                        |
+| Needs Admin review | It is held                                              |
+| Not listed         | CMS lists no release for a past date                    |
+| Not published yet  | The date is after everything listed                     |
+
+Of several, the lowest in the table is the headline. A paid web lookup is open only if every missing dataset is not listed or needs an Admin to load it.
+
+A request becomes a job that `ingest commands` carries out; later requests for the same release join it. Every request is audited.
+
+## Recovery
+
+| Problem | Do |
+| --- | --- |
+| Wrong prices published | Roll the release back. The release before it serves again at once; the rows stay for audit |
+| Run stopped midway | Nothing. The lock ends with the connection, and the next check resumes |
+| Publication failed | Nothing. It is one transaction, so either all of a release is in use or none of it |
+| Landing page down or moved | Wait, or edit the definition's landing page |
+| Release held | See [its reason](#release-lifecycle) |
+
+Open notices are in `release.notice`, every step in `release.release_event`, and failed checks in `release.validation_result`. A dataset that cannot be checked makes `ingest check` fail or leaves a notice. Alerts and wider failures: [Operations](specification/operations.md#failures-and-recovery).
+
+## Settings
+
+Until the settings page exists, these are defaults, stored as `ingestion` in `ops.setting` once changed.
+
+| Setting                              | Default                 |
+| ------------------------------------ | ----------------------- |
+| Check every                          | 24 hours                |
+| Download automatically               | On                      |
+| Publish automatically                | On                      |
+| Earlier years to load                | 0                       |
+| Apply mapping packs without approval | Off                     |
+| Users may load data                  | On, any year            |
+| Applications that may load data      | None                    |
+| Limits for rows and amounts          | As in [Checks](#checks) |
+
+Publication, earlier years and limits can differ by dataset, and a dataset can be paused.
+
+## Not built yet
+
+Admin pages for approvals, definitions and settings; the import queue and webhooks; proposals from Microsoft Foundry; the catalog's web page and application programming interface; loading of codes and medical equipment; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
+
+## Related
+
+- [Dataset inventory](reference/dataset-inventory.md)
+- [Data licensing](data-licensing.md)
+- [Database](architecture/database.md)
+- [Ingestion specification](specification/ingestion.md)

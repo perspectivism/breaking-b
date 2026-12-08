@@ -104,7 +104,8 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             SELECT {Columns} FROM release.release r WHERE dataset_id = @dataset AND status = 'held' AND held_reason = 'validation'
               AND (SELECT max(e.id) FROM release.release_event e WHERE e.release_id = r.id) < (
                 SELECT max(e.id) FROM release.release_event e JOIN release.release o ON o.id = e.release_id
-                WHERE o.dataset_id = @dataset AND e.to_status IN ('published', 'rolled_back'))
+                WHERE e.to_status IN ('published', 'rolled_back')
+                  AND (o.dataset_id = @dataset OR o.dataset_id = ANY (SELECT unnest(depends_on) FROM release.dataset WHERE id = @dataset)))
             ORDER BY id LIMIT 1
             """,
             new { dataset });

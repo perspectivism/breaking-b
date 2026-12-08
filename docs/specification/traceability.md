@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ARC-01, ARC-04, ARC-05 and QUAL-01; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ARC-01, ARC-04, ARC-05, CPT-08, DB-01, DB-02, DB-04, DB-06, DB-08, DB-10, ING-01, ING-04 to ING-06, ING-09, ING-11 to ING-13, ING-18, ING-20, ING-22, QUAL-01 and TST-09; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -124,7 +124,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
 | ING-01 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
-| ING-02 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
+| ING-02 | B2, B12 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-03 | B2, B3 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-04 | B2 | Ingestion | ingestion, integration | `docs/data-pipeline.md` |
 | ING-05 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |

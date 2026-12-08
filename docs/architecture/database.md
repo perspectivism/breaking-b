@@ -1,0 +1,128 @@
+# Database
+
+How Breaking B uses PostgreSQL. Every column: [Database schema](../reference/database-schema.md). What is still to come: [specification](../specification/database.md).
+
+## Contents
+
+- [Areas](#areas)
+- [Tables](#tables)
+- [Dates and history](#dates-and-history)
+- [Publication and rollback](#publication-and-rollback)
+- [Queries and indexes](#queries-and-indexes)
+- [Migrations](#migrations)
+- [Roles](#roles)
+- [Privacy and retention](#privacy-and-retention)
+- [Backup and restore](#backup-and-restore)
+- [Size](#size)
+- [Related](#related)
+
+## Areas
+
+| Schema | Holds |
+| --- | --- |
+| `release` | Datasets, releases, their files and terms, checks, pricing bundles, notices |
+| `ref` | The data that prices: rates and places |
+| `staging` | The release being loaded; empty otherwise |
+| `ops` | Settings, audit, people's requests, source definitions, accepted licenses |
+| `job` | Bulk jobs; no tables yet |
+| `search` | Search data; no tables yet |
+
+Nobody's individual pricing requests are stored.
+
+## Tables
+
+Each line is a foreign key; tables without one are left out.
+
+<!-- generated diagram -->
+
+```mermaid
+erDiagram
+  "ops.release_command" ||--o{ "release.command_outcome" : command_id
+  "release.artifact" ||--o{ "ref.rate_ambulance" : artifact_id
+  "release.artifact" ||--o{ "ref.rate_drug" : artifact_id
+  "release.artifact" ||--o{ "ref.zip_locality" : artifact_id
+  "release.artifact" ||--o{ "release.source_field" : artifact_id
+  "release.bundle" ||--o{ "release.bundle_release" : bundle_id
+  "release.dataset" ||--o{ "release.notice" : dataset_id
+  "release.dataset" ||--o{ "release.release" : dataset_id
+  "release.release" ||--o{ "ops.release_command" : release_id
+  "release.release" ||--o{ "ref.rate_ambulance" : release_id
+  "release.release" ||--o{ "ref.rate_drug" : release_id
+  "release.release" ||--o{ "ref.zip_locality" : release_id
+  "release.release" ||--o{ "release.adaptation" : release_id
+  "release.release" ||--o{ "release.artifact" : release_id
+  "release.release" ||--o{ "release.bundle_release" : release_id
+  "release.release" ||--o{ "release.layout_diff" : release_id
+  "release.release" ||--o{ "release.notice" : release_id
+  "release.release" ||--o{ "release.release" : duplicate_of
+  "release.release" ||--o{ "release.release_event" : release_id
+  "release.release" ||--o{ "release.validation_result" : release_id
+  "release.terms" ||--o{ "release.artifact" : terms_id
+```
+
+<!-- end -->
+
+Each payment system has its own rate table, because their columns differ. Every row of `ref` names its release, file, archive member and row number. `release.source_field` adds the published name and position of each field, once for each file.
+
+## Dates and history
+
+- `service_dates` says which dates of service a row or release covers. An exclusion constraint refuses two rows for the same thing and date in one release.
+- A correction is a new release with its own rows. Nothing published is changed or deleted.
+- `published_at` is when Breaking B put a release in use; `publisher_date` is the publisher's date, where stated. `release.active_releases(cutoff)` gives the releases in use, or those the publisher had out by a date.
+- A missing amount is `NULL`, never zero. `not_applicable` lists the fields a file marks so.
+- The steps of a release, its checks and its bundles can be added to, not changed: ingestion's role has no right to.
+
+## Publication and rollback
+
+1. Copy a file into its own `staging` table, without indexes, using binary `COPY`.
+2. Check it, then build indexes.
+3. In one transaction: move the rows into `ref`, mark the release published, add a bundle and notify listeners on `pricing_bundle`.
+
+A **bundle** is the set of releases in use at one moment; the newest is current. Readers stay with one bundle, so they never see half a release. A rollback adds a bundle without the bad release.
+
+## Queries and indexes
+
+Data access is [Dapper](https://github.com/DapperLib/Dapper) over Npgsql, with hand-written SQL (Structured Query Language) and parameters for every value. A table or column name that varies comes from a fixed list in the code.
+
+An index needs a query that uses it. `QueryPlanTests` runs the reads of one release among many through `EXPLAIN (ANALYZE)` and fails on a sequential scan. The exclusion constraints' own indexes serve them all so far.
+
+## Migrations
+
+Plain SQL scripts in `src/BreakingB.Database/Migrations`, applied in order by `BreakingB.Worker migrate`, one runner at a time. A published script is never edited, and a release only adds, so the version before it keeps working ([ADR 0007](../adr/0007-migrations.md), an architecture decision record). Run `make docs` after adding one.
+
+## Roles
+
+The migrations create roles that cannot sign in; each running unit's login is a member of those it needs.
+
+| Role | May |
+| --- | --- |
+| `app_reader` | Read `release`, `ref` and `search` |
+| `ingestion_writer` | Write `release`, `staging`, `ref` and `search`; add source definitions to `ops` |
+| `jobs_writer` | Write `job` |
+| `ledger_writer` | Nothing yet; later, record artificial intelligence usage |
+| `migrator` | Nothing yet; later, change the schema |
+| `ops_reader` | Read `ops`, except the audit log |
+| `ops_writer` | Write settings, requests, definitions and license acceptances; add to the audit log; write `search` |
+| `people_reader` | Read everything except `job` |
+
+The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).
+
+## Privacy and retention
+
+Protected health information can only ever be in `job`, whose rows will expire after 24 hours by default ([ADR 0009](../adr/0009-upload-privacy.md)). `ops` holds the identities of people who change things. Releases and audit entries are kept.
+
+`ref.rate_drug.level_one` marks rows that are Current Procedural Terminology content, so that they can be removed ([Data licensing](../data-licensing.md)).
+
+## Backup and restore
+
+Prices can be loaded again from the archived files or the publisher, as long as it still lists them. The rest needs a backup; deployments and their backups are [specified](../specification/operations.md#backup-and-restore), not built yet.
+
+## Size
+
+Not measured yet. Reference tables are not partitioned ([ADR 0020](../adr/0020-partitioning.md)); connection budgets are [specified](../specification/database.md#connections).
+
+## Related
+
+- [Database schema](../reference/database-schema.md)
+- [Data pipeline](../data-pipeline.md)
+- [ADR 0006: PostgreSQL](../adr/0006-postgresql.md)

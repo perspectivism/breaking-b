@@ -16,6 +16,7 @@ public sealed class SchemaTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "DB-01")]
+    [Trait("Req", "TST-09")]
     public async Task Every_schema_area_exists()
     {
         await using var connection = await _database.Source.OpenConnectionAsync(Cancel);

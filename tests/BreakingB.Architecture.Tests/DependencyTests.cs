@@ -68,6 +68,12 @@ public sealed class DependencyTests
     }
 
     [Theory]
+    [Trait("Req", "DB-10")]
+    [MemberData(nameof(AllModules))]
+    public void Data_access_is_hand_written_sql(string module) =>
+        Assert.DoesNotContain(Assemblies[module].GetReferencedAssemblies(), a => a.Name!.Contains("EntityFramework", StringComparison.Ordinal));
+
+    [Theory]
     [InlineData("Bulk", "Ai")] // Upload data has no path to a model (BULK-08).
     [InlineData("Ingestion", "Ai")] // Ingestion works without Foundry (AI-05).
     [Trait("Req", "AI-05")]

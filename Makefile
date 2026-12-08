@@ -25,6 +25,8 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	npm --prefix src/web run lint
 	$(PRETTIER) --check --log-level warn .
 	node scripts/build/adr-index.mjs --check
+	node scripts/build/dataset-inventory.mjs --check
+	scripts/dev/with-test-db.sh node scripts/build/database-schema.mjs --check
 	node scripts/build/trace-tests.mjs
 
 format: ## Fix lint and formatting
@@ -32,8 +34,10 @@ format: ## Fix lint and formatting
 	npm --prefix src/web run lint:fix
 	$(PRETTIER) --write --log-level warn .
 
-docs: ## Regenerate the generated docs
+docs: ## Regenerate the generated docs (after build)
 	node scripts/build/adr-index.mjs
+	node scripts/build/dataset-inventory.mjs
+	scripts/dev/with-test-db.sh node scripts/build/database-schema.mjs
 
 licenses: ## Check dependency licenses (after setup and build)
 	node scripts/build/check-licenses.mjs

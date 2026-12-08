@@ -1,6 +1,6 @@
 # Dataset inventory
 
-Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Breaking B needs, by release. **Status: draft (Spec 2 A1).** Locations were opened on 2026-12-08; nothing else is claimed as verified unless the table says so. Payment rules are in the payment system documents under [Related](#related).
+Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Breaking B needs, by release. For the datasets built so far, the generated [inventory](../reference/dataset-inventory.md) is authoritative. Locations were opened on 2026-12-08; nothing else is claimed as verified unless the table says so. Payment rules are in the payment system documents under [Related](#related).
 
 ## Contents
 
@@ -20,7 +20,7 @@ Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Break
 
 - **Route** is how CMS links the file: _direct_, or _license page_ for CMS's American Medical Association (AMA) click-through page. The route never decides permission (CPT-09).
 - **CPT** says whether the file holds Current Procedural Terminology (CPT) content: _no_ and _some_ were checked by the shape of the codes in the file; _yes_ is expected from CMS's description, with the file unopened.
-- **The terms of every file are still unverified**, so each stays `held` under ING-20 until they are recorded.
+- **Terms** are recorded for the R1 datasets and the shared codes and five-digit ZIP codes ([evidence](../data-licensing.md#terms-of-each-source)). Every other file stays `held` under ING-20 until its own are.
 
 ## Shared reference data
 
@@ -155,7 +155,7 @@ The licensed tier needs two sets of terms accepted before its files are download
 
 ## Gaps
 
-1. Terms of every artifact (ING-20), and whether CMS's license text covers the files it links directly.
+1. Terms of the R2 and R3 files (ING-20), and whether CMS's license text covers the files it links directly.
 2. Older license links use `/apps/ama/license.asp?file=`, which ING-21 does not name. CMS redirects the one tested to the current license page, with the same terms.
 3. How far back each page lists releases, and how each file states its publication date.
 4. Locality configuration, the county to statistical area crosswalk (GEO-03), and the parenteral and enteral nutrition fees. ZIP centroid, county and contractor fee schedule sources are proposed in [Phase A questions](phase-a-questions.md), not confirmed.

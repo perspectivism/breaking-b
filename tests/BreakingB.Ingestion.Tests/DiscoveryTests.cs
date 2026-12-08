@@ -4,6 +4,7 @@ using Xunit;
 namespace BreakingB.Ingestion.Tests;
 
 /// <summary>Links and texts as the CMS pages showed them on 2026-12-08, cut to what each test needs.</summary>
+[Trait("Req", "ING-01")]
 [Trait("Req", "ING-11")]
 public sealed class DiscoveryTests
 {
