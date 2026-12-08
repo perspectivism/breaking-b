@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../data/documents/documents.yaml" LogicalName="documents.yaml" />
     <EmbeddedResource Include="../../data/sources/*.yaml" LogicalName="sources/%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="BreakingB.Ingestion.Tests" />
   </ItemGroup>
@@ -12,6 +13,7 @@
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="CsvHelper" />
     <PackageReference Include="ExcelDataReader" />
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <Target Name="CheckSourceDefinitions" BeforeTargets="BeforeBuild">

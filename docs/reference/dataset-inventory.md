@@ -13,6 +13,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [hpsa-primary-care](#hpsa-primary-care)
 - [part-b-drugs](#part-b-drugs)
 - [zip-locality](#zip-locality)
+- [Documents](#documents)
 - [Related](#related)
 
 ## ambulance
@@ -208,6 +209,29 @@ ZIP codes to Medicare contractors and localities.
 | `Rural Indicator`, 15 | `area` | choice | blank is urban; `B` is super_rural; `R` is rural |
 | `Plus Four`, 22 to 25 | `plus_four` | text |  |
 | `Year/Quarter`, 76 to 80 | `year_quarter` | yearQuarter |  |
+
+## Documents
+
+What answers can cite, and where each is [treated as holding](../data-pipeline.md#cms-documents) Current Procedural Terminology content.
+
+| Document | Such content |
+| --- | --- |
+| [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf) | Not reviewed, so treated as yes |
+| [Medicare Claims Processing Manual, chapter 4](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf) | Not reviewed, so treated as yes |
+| [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf) | Not reviewed, so treated as yes |
+| [Medicare Claims Processing Manual, chapter 14](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf) | Not reviewed, so treated as yes |
+| [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | In sections revised after 2026-12-08 |
+| [Medicare Claims Processing Manual, chapter 16](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf) | Not reviewed, so treated as yes |
+| [Medicare Claims Processing Manual, chapter 17](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf) | In sections revised after 2026-12-08, and 20.5.7 |
+| [Medicare Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf) | Not reviewed, so treated as yes |
+| [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) | In sections revised after 2026-12-08, and 130.1 |
+| [Medicare Claims Processing Manual, chapter 23](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf) | Not reviewed, so treated as yes |
+| Equipment fee schedule background: `DMEBACK \d{4}\.pdf` in dmepos | Unless the file is the one reviewed on 2026-12-08 |
+| Equipment fee schedule readme: `DMEREAD \d{4}\.pdf` in dmepos | Unless the file is the one reviewed on 2026-12-08 |
+| [Medicare Learning Network article MM14683: deductible, coinsurance and premium rates for 2027](https://www.cms.gov/files/document/mm14683-medicare-deductible-coinsurance-premium-rates-cy-2027-update.pdf) | Unless the file is the one reviewed on 2026-12-08 |
+| [Medicare Learning Network article MM14697: equipment fee schedule for 2027](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf) | Unless the file is the one reviewed on 2026-12-08 |
+| Record layout of the ZIP code file: `ZIP5lyout\.txt` in zip-locality | Unless the file is the one reviewed on 2026-12-08 |
+| Record layout of the ZIP+4 file: `ZIP9lyout\.txt` in zip-locality | Unless the file is the one reviewed on 2026-12-08 |
 
 ## Related
 

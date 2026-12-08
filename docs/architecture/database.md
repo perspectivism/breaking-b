@@ -51,6 +51,9 @@ erDiagram
   "release.bundle" ||--o{ "release.bundle_release" : bundle_id
   "release.dataset" ||--o{ "release.notice" : dataset_id
   "release.dataset" ||--o{ "release.release" : dataset_id
+  "release.document" ||--o{ "release.document_version" : document_id
+  "release.document" ||--o{ "release.notice" : document_id
+  "release.document_version" ||--o{ "search.document_chunk" : version_id
   "release.release" ||--o{ "ops.release_command" : release_id
   "release.release" ||--o{ "ref.dmepos_area_zip" : release_id
   "release.release" ||--o{ "ref.dmepos_rural_zip" : release_id
@@ -71,6 +74,7 @@ erDiagram
   "release.release" ||--o{ "release.validation_result" : release_id
   "release.release_event" ||--o{ "ops.release_command" : reviewed_event
   "release.terms" ||--o{ "release.artifact" : terms_id
+  "release.terms" ||--o{ "release.document_version" : terms_id
 ```
 
 <!-- end -->

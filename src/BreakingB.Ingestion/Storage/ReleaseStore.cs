@@ -194,17 +194,22 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """,
             new { release.DatasetId, release.Name, artifact.Sha256, artifact = artifact.Id });
 
-    public async Task<Artifact> RecordArtifactAsync(Release release, DownloadedFile file, TermsRule terms)
-    {
-        var termsId = await connection.QuerySingleAsync<Guid>(
+    /// <summary>The record of these terms, made if there is none yet.</summary>
+    public static Task<Guid> TermsIdAsync(NpgsqlConnection connection, TermsRule terms, bool needsLicense, NpgsqlTransaction? transaction = null) =>
+        connection.QuerySingleAsync<Guid>(
             """
             WITH known AS (SELECT id FROM release.terms WHERE source_url = @Source AND verified_on = @VerifiedOn
-              AND (may_retrieve, may_store, may_use, may_serve_file, needs_license) = (@MayRetrieve, @MayStore, @MayUse, @MayServeFile, @NeedsLicense) LIMIT 1),
+              AND (may_retrieve, may_store, may_use, may_serve_file, needs_license) = (@MayRetrieve, @MayStore, @MayUse, @MayServeFile, @needsLicense) LIMIT 1),
             added AS (INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
-              SELECT @Source, @VerifiedOn, 'source definition', @MayRetrieve, @MayStore, @MayUse, @MayServeFile, @NeedsLicense WHERE NOT EXISTS (SELECT FROM known) RETURNING id)
+              SELECT @Source, @VerifiedOn, 'source definition', @MayRetrieve, @MayStore, @MayUse, @MayServeFile, @needsLicense WHERE NOT EXISTS (SELECT FROM known) RETURNING id)
             SELECT id FROM known UNION ALL SELECT id FROM added
             """,
-            new { terms.Source, terms.VerifiedOn, terms.MayRetrieve, terms.MayStore, terms.MayUse, terms.MayServeFile, release.NeedsLicense });
+            new { terms.Source, terms.VerifiedOn, terms.MayRetrieve, terms.MayStore, terms.MayUse, terms.MayServeFile, needsLicense },
+            transaction);
+
+    public async Task<Artifact> RecordArtifactAsync(Release release, DownloadedFile file, TermsRule terms)
+    {
+        var termsId = await TermsIdAsync(connection, terms, release.NeedsLicense);
         await connection.ExecuteAsync(
             """
             INSERT INTO release.artifact (release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at, etag, last_modified)

@@ -145,13 +145,14 @@ The diagram gives the headline; each missing release keeps its own state. A paid
 
 ## CMS documents
 
-Documents that ground AI answers (DOC-01), loaded in B3:
+Documents that ground AI answers (DOC-01), loaded from B3:
 
 - Claims Processing Manual chapters 1, 4, 12, 14 to 18, 20 and 23
-- The readme and record layout inside each dataset's archive
-- The final rules and Medicare Learning Network articles that the [payment system documents](../payment-systems/physician-fee-schedule.md#sources) cite
+- The readme and record layout inside each dataset's archive, where the archived copy keeps them
+- The Medicare Learning Network articles that the [payment system documents](../payment-systems/dmepos.md#sources) cite
+- With their payment systems, from C1: the final rules those documents cite
 
-**Classifying CPT content (DOC-02), proposed.** A chunk is _absent_ only if its document has been reviewed and recorded as free of CPT content **and** a scan for CPT-shaped strings finds none in the chunk. A scan alone cannot find descriptors, so an unreviewed document is _unknown_, which counts as containing it.
+**Classifying CPT content (DOC-02).** A chunk is _absent_ only if its section or file has been reviewed and recorded as free of CPT content, is unchanged since, **and** a scan for CPT-shaped strings finds none in the chunk. A scan alone cannot find descriptors, so anything unreviewed is _unknown_, which counts as containing it; without a license its text is not stored ([details](../data-pipeline.md#cms-documents)).
 
 ## Entry points
 

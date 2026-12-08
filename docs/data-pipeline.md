@@ -13,6 +13,7 @@ How Breaking B finds files from the Centers for Medicare & Medicaid Services (CM
 - [Checks](#checks)
 - [When CMS changes something](#when-cms-changes-something)
 - [Licensed content](#licensed-content)
+- [CMS documents](#cms-documents)
 - [Mapping packs](#mapping-packs)
 - [Loading on demand](#loading-on-demand)
 - [Recovery](#recovery)
@@ -61,7 +62,7 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | Command | Does |
 | --- | --- |
 | `migrate` | Updates the database schema |
-| `ingest check` | Carries out waiting requests, looks for a mapping pack, and checks every dataset that is due |
+| `ingest check` | Carries out waiting requests, looks for a mapping pack, and checks every dataset and document that is due |
 | `ingest commands` | Carries out waiting requests: load, approve, reject, retry, roll back |
 | `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
 
@@ -193,6 +194,17 @@ Some files hold Current Procedural Terminology (CPT) content, which needs a lice
 2. CMS links the file through a license page, and no Admin has accepted the text it shows: held, not downloaded.
 3. The file may hold CPT content that no license covers: downloaded, but only rows with Level II codes are read, loaded and archived, and of those no description with a word that looks like a CPT code. One row that is neither kind holds the release, and nothing of it is archived.
 4. Otherwise: read and archived whole.
+
+## CMS documents
+
+Answers about a price will cite CMS's own words (DOC-01): manual chapters, notices, and the notes inside a release. `data/documents/documents.yaml` lists them, and [the inventory](reference/dataset-inventory.md#documents) shows the list. At each check a changed document replaces its last version in `search.document_chunk`, as passages of at most about 4,000 characters that keep to one section of a manual. The record of each version stays: its address, checksum, revision and when it was retrieved. A document that cannot be read leaves a notice, and its last version in use.
+
+**Licensed content (DOC-02).** Manuals quote CPT codes, so a passage keeps its words only if both are true:
+
+- Somebody searched that section, or that exact file, and recorded it in the list as free of CPT content. A section CMS revises later is no longer covered.
+- A scan finds no word shaped like a CPT code or modifier, and no mention of CPT or its owner. Numbers of laws and notices are allowed.
+
+Any other passage is listed by section and page alone. The documents themselves are not archived.
 
 ## Mapping packs
 

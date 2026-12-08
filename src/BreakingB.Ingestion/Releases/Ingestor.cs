@@ -1,4 +1,5 @@
 using BreakingB.Admin;
+using BreakingB.Ingestion.Documents;
 using BreakingB.Ingestion.Download;
 using BreakingB.Ingestion.Sources;
 using BreakingB.Ingestion.Storage;
@@ -23,6 +24,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             () => RunCommandsAsync(cancellationToken),
             () => CheckMappingPackAsync(packs, application, cancellationToken),
             () => CheckAsync(cancellationToken),
+            () => CheckDocumentsAsync(DocumentList.BuiltIn, cancellationToken),
         ];
         foreach (var part in parts)
         {
@@ -68,6 +70,18 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
 
         Report(failures);
+    }
+
+    /// <summary>Checks the documents that answers can cite (DOC-01). Some are part of a release, so releases come first.</summary>
+    public async Task CheckDocumentsAsync(DocumentList list, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
+        await using var gate = await DatasetLock.TakeAsync(connection, "documents", TimeSpan.Zero, cancellationToken);
+        if (gate is not null && settings.AutoDownload)
+        {
+            await new DocumentCheck(downloader, archive, time).RunAsync(new DocumentStore(connection), list, settings.CheckEvery, cancellationToken);
+        }
     }
 
     /// <summary>

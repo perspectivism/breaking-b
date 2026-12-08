@@ -9,6 +9,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - [ops](#ops)
 - [ref](#ref)
 - [release](#release)
+- [search](#search)
 - [Related](#related)
 
 ## ops
@@ -399,6 +400,43 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `PRIMARY KEY (id)`
 - `CHECK ((id ~ '^[a-z][a-z0-9-]*$'::text))`
 
+### release.document
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | text | yes |  |
+| `title` | text | yes |  |
+| `checked_at` | timestamp with time zone |  |  |
+
+- `PRIMARY KEY (id)`
+
+### release.document_version
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `document_id` | text | yes |  |
+| `url` | text | yes |  |
+| `member` | text |  |  |
+| `publisher_version` | text |  |  |
+| `sha256` | text | yes |  |
+| `byte_length` | bigint | yes |  |
+| `etag` | text |  |  |
+| `last_modified` | timestamp with time zone |  |  |
+| `retrieved_at` | timestamp with time zone | yes |  |
+| `terms_id` | uuid | yes |  |
+| `list_version` | integer | yes |  |
+| `level_one` | text | yes |  |
+| `replaced_at` | timestamp with time zone |  |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (document_id) REFERENCES release.document(id)`
+- `FOREIGN KEY (terms_id) REFERENCES release.terms(id)`
+- `CHECK ((byte_length > 0))`
+- `CHECK ((level_one = ANY (ARRAY['absent'::text, 'unknown'::text])))`
+- `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
+- `UNIQUE INDEX btree (document_id) WHERE (replaced_at IS NULL)`
+
 ### release.layout_diff
 
 | Column | Type | Required | Default |
@@ -422,11 +460,13 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `release_id` | uuid |  |  |
 | `message` | text | yes |  |
 | `resolved_at` | timestamp with time zone |  |  |
+| `document_id` | text |  |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (dataset_id) REFERENCES release.dataset(id)`
+- `FOREIGN KEY (document_id) REFERENCES release.document(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
-- `CHECK ((kind = ANY (ARRAY['held'::text, 'landing_page'::text, 'mapping_pack'::text])))`
+- `CHECK ((kind = ANY (ARRAY['document'::text, 'held'::text, 'landing_page'::text, 'mapping_pack'::text])))`
 - `INDEX btree (at) WHERE (resolved_at IS NULL)`
 
 ### release.release
@@ -535,6 +575,27 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+
+## search
+
+### search.document_chunk
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `version_id` | uuid | yes |  |
+| `ordinal` | integer | yes |  |
+| `section` | text |  |  |
+| `heading` | text |  |  |
+| `first_page` | integer | yes |  |
+| `last_page` | integer | yes |  |
+| `level_one` | text | yes |  |
+| `text` | text |  |  |
+
+- `PRIMARY KEY (version_id, ordinal)`
+- `FOREIGN KEY (version_id) REFERENCES release.document_version(id)`
+- `CHECK (((level_one = 'unknown'::text) OR (text IS NOT NULL)))`
+- `CHECK ((last_page >= first_page))`
+- `CHECK ((level_one = ANY (ARRAY['absent'::text, 'unknown'::text])))`
 
 ## Related
 

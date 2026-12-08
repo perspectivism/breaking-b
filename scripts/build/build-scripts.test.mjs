@@ -121,8 +121,9 @@ test("requirement IDs in tests", () => {
 });
 
 test("[DOCS-03] inventory: a definition's terms, fields and pipes", () => {
-  const document = renderInventory([
-    `dataset: d
+  const document = renderInventory(
+    [
+      `dataset: d
 title: T
 version: 2
 landingPages: [https://www.cms.gov/x]
@@ -138,7 +139,12 @@ files:
       f: { column: F, start: 3, length: 2, type: choice, values: { "": urban } }
       g: { column: G, start: 5, length: 1, type: text, continues: true }
 `,
-  ]);
+    ],
+    `documents:
+  - { id: a, title: A, url: https://www.cms.gov/a.pdf, sections: true, review: { on: 2026-12-08, except: ["2.1"] } }
+  - { id: b, title: B, dataset: d, member: 'b|c' }
+`,
+  );
   for (const part of [
     "| Link text | `a\\|(?<year>b)` |",
     "Read 2026-12-08",
@@ -148,6 +154,8 @@ files:
     "the calendar year its link names. A row starts with `3` at 1 and goes on with `4`.",
     "| `F`, 3 to 4 | `f` | choice | blank is urban |",
     "| `G`, 5 | `g` | text | continues |",
+    "| [A](https://www.cms.gov/a.pdf) | In sections revised after 2026-12-08, and 2.1 |",
+    "| B: `b\\|c` in d | Not reviewed, so treated as yes |",
   ])
     assert.ok(document.includes(part), `${part} in\n${document}`);
 });

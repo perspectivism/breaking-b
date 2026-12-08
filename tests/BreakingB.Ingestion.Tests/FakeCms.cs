@@ -37,6 +37,8 @@ internal sealed class FakeCms : HttpMessageHandler
 
     public void File(string path, byte[] content) => _answers["https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/zip", content);
 
+    public void Pdf(string path, byte[] content) => _answers["https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/pdf", content);
+
     /// <summary>Runs something just before an address answers, once.</summary>
     public void Before(string address, Action action) => _before[address] = action;
 
@@ -53,7 +55,7 @@ internal sealed class FakeCms : HttpMessageHandler
 
         var (status, type, body) = _answers.GetValueOrDefault(address, (HttpStatusCode.NotFound, "text/html", []));
         var etag = $"\"{Convert.ToHexStringLower(SHA256.HashData(body))}\"";
-        if (type == "application/zip" && status == HttpStatusCode.OK)
+        if (type is "application/pdf" or "application/zip" && status == HttpStatusCode.OK)
         {
             if (request.Headers.TryGetValues("If-None-Match", out var known) && known.Contains(etag))
             {

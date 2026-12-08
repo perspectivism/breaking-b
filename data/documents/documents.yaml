@@ -1,0 +1,112 @@
+# The CMS documents that answers can cite (DOC-01). Raise the version with every change, so that
+# each document is read again.
+#
+# review says who looked for licensed content (DOC-02): in a document with numbered sections, every
+# section CMS has not revised since, except those listed, is free of it; in another, the file with
+# this checksum is. Everything else counts as holding it. The search was for code-shaped text and
+# mentions of CPT.
+version: 1
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-08
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+documents:
+  - id: claims-manual-01
+    title: Medicare Claims Processing Manual, chapter 1
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf
+    sections: true
+  - id: claims-manual-04
+    title: Medicare Claims Processing Manual, chapter 4
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf
+    sections: true
+  - id: claims-manual-12
+    title: Medicare Claims Processing Manual, chapter 12
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf
+    sections: true
+  - id: claims-manual-14
+    title: Medicare Claims Processing Manual, chapter 14
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf
+    sections: true
+  - id: claims-manual-15
+    title: Medicare Claims Processing Manual, chapter 15
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf
+    sections: true
+    review: { on: 2026-12-08 }
+  - id: claims-manual-16
+    title: Medicare Claims Processing Manual, chapter 16
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf
+    sections: true
+  - id: claims-manual-17
+    title: Medicare Claims Processing Manual, chapter 17
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf
+    sections: true
+    review: { on: 2026-12-08, except: ["20.5.7"] }
+  - id: claims-manual-18
+    title: Medicare Claims Processing Manual, chapter 18
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf
+    sections: true
+  - id: claims-manual-20
+    title: Medicare Claims Processing Manual, chapter 20
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf
+    sections: true
+    review: { on: 2026-12-08, except: ["130.1"] }
+  - id: claims-manual-23
+    title: Medicare Claims Processing Manual, chapter 23
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf
+    sections: true
+  - id: dmepos-background
+    title: Equipment fee schedule background
+    dataset: dmepos
+    member: 'DMEBACK \d{4}\.pdf'
+    review:
+      {
+        on: 2026-12-08,
+        sha256: 50b4ce4578b4ab2245fda449658bbb5cb42eedca410a4b27c2f1c0ab6eedf2ab,
+      }
+  - id: dmepos-readme
+    title: Equipment fee schedule readme
+    dataset: dmepos
+    member: 'DMEREAD \d{4}\.pdf'
+    review:
+      {
+        on: 2026-12-08,
+        sha256: 6f30f5bd231e3acaf3f32907d60a30aa679e6e31a8d6c43f6d9fccf4003a8191,
+      }
+  - id: mln-mm14683
+    title: "Medicare Learning Network article MM14683: deductible, coinsurance and premium rates for 2027"
+    url: https://www.cms.gov/files/document/mm14683-medicare-deductible-coinsurance-premium-rates-cy-2027-update.pdf
+    review:
+      {
+        on: 2026-12-08,
+        sha256: 7e99f49f14fb6dc7317834259635da80de0396c290c199bb5979d40bd12b455f,
+      }
+  - id: mln-mm14697
+    title: "Medicare Learning Network article MM14697: equipment fee schedule for 2027"
+    url: https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf
+    review:
+      {
+        on: 2026-12-08,
+        sha256: 2dcf041d64ced660002626b230f3b5a5e08550407c92e3725b6b1827132ead16,
+      }
+  - id: zip-layout
+    title: Record layout of the ZIP code file
+    dataset: zip-locality
+    member: 'ZIP5lyout\.txt'
+    review:
+      {
+        on: 2026-12-08,
+        sha256: 9bd6e16285b674a89f93bab7cfd5ee713d5e24458d08d07ee91aa924d7e3c541,
+      }
+  - id: zip-plus-four-layout
+    title: Record layout of the ZIP+4 file
+    dataset: zip-locality
+    member: 'ZIP9lyout\.txt'
+    review:
+      {
+        on: 2026-12-08,
+        sha256: 59884d266376b17e9d9b52c501216430a4635b0116626c3a182d8cab4e88d1e5,
+      }

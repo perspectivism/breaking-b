@@ -106,7 +106,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | CPT-08 | B2 | Ingestion | gate review | `docs/data-licensing.md` |
 | CPT-09 | B2, B3, C3 | Ingestion | ingestion | `docs/data-licensing.md` |
 | CPT-10 | B8, B9, B10 | Admin, Catalog | integration, API | `docs/data-licensing.md` |
-| MOD-01 | B3 | Catalog | catalog | `docs/pricing-explanations.md` |
+| MOD-01 | B3 | Catalog | catalog | `docs/reference/dataset-inventory.md` |
 | MOD-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | MOD-03 | B4, B9, C3, E2 | Engine, Bulk | engine, bulk | `docs/bulk-and-edi.md` |
 | GEO-01 | B3 | Ingestion, Catalog | ingestion | `docs/data-pipeline.md` |
@@ -116,7 +116,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | GLOS-01 | B3 | Catalog | catalog, CI check | `docs/glossary.md` |
 | GLOS-02 | B6, B7 | Catalog | API, MCP, browser | `docs/glossary.md` |
 | GLOS-03 | B7 | Web | browser, accessibility | `docs/glossary.md` |
-| DOC-01 | B3, B10 | Ingestion, Ai | ingestion | `docs/ai-features.md` |
+| DOC-01 | B3, B10, C1 | Ingestion, Ai | ingestion | `docs/ai-features.md` |
 | DOC-02 | B3, B10 | Ingestion, Ai | ingestion, AI (fakes) | `docs/ai-features.md` |
 
 ## Ingestion

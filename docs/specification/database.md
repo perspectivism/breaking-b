@@ -23,7 +23,7 @@ One PostgreSQL schema per area (DB-01). There is no table of people's pricing re
 
 | Schema | Holds | Kept |
 | --- | --- | --- |
-| `release` | Datasets, releases, artifacts, terms, validation, bundles | Always; history is never overwritten |
+| `release` | Datasets, releases, artifacts, documents, terms, validation, bundles | Always; history is never overwritten |
 | `ref` | Codes, modifiers, geography, rates, edits, policy parameters | Per release |
 | `staging` | The release being loaded | Until published or rejected |
 | `ops` | Settings, audit, attestations, mappings, proposals, rate-limit counters, AI ledger | Settings and audit always; counters per window |

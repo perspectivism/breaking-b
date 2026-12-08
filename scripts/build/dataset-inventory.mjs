@@ -39,13 +39,28 @@ const day = (date) => (date instanceof Date ? date.toISOString().slice(0, 10) : 
 const row = (...cells) => `| ${cells.map((c) => c.replaceAll("|", "\\|")).join(" | ")} |\n`;
 const yes = (value) => (value ? "yes" : "no");
 
-/** The document for the definitions. */
-export function render(definitions) {
+/** The document for the dataset definitions and the document list. */
+export function render(definitions, documents) {
   const datasets = definitions
     .map((yaml) => load(yaml))
     .sort((a, b) => (a.dataset < b.dataset ? -1 : 1));
   const contents = datasets.map((d) => `- [${d.dataset}](#${d.dataset})\n`).join("");
-  return `${HEADER}## Contents\n\n${contents}- [Related](#related)\n\n${datasets.map(dataset).join("")}${FOOTER}`;
+  return `${HEADER}## Contents\n\n${contents}- [Documents](#documents)\n- [Related](#related)\n\n${datasets.map(dataset).join("")}${listed(load(documents))}${FOOTER}`;
+}
+
+function listed({ documents }) {
+  const rows = documents.map((d) => {
+    const free = !d.review
+      ? "Not reviewed, so treated as yes"
+      : d.sections
+        ? `In sections revised after ${day(d.review.on)}${d.review.except ? `, and ${d.review.except.join(", ")}` : ""}`
+        : `Unless the file is the one reviewed on ${day(d.review.on)}`;
+    return row(
+      d.url ? `[${d.title}](${d.url})` : `${d.title}: ${code(d.member)} in ${d.dataset}`,
+      free,
+    );
+  });
+  return `## Documents\n\nWhat answers can cite, and where each is [treated as holding](../data-pipeline.md#cms-documents) Current Procedural Terminology content.\n\n| Document | Such content |\n| --- | --- |\n${rows.join("")}\n`;
 }
 
 function dataset(d) {
@@ -116,6 +131,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files = readdirSync(folder).filter((f) => f.endsWith(".yaml"));
   save(
     "docs/reference/dataset-inventory.md",
-    render(files.map((f) => readFileSync(`${folder}/${f}`, "utf8"))),
+    render(
+      files.map((f) => readFileSync(`${folder}/${f}`, "utf8")),
+      readFileSync(`${root}data/documents/documents.yaml`, "utf8"),
+    ),
   );
 }
