@@ -5,51 +5,25 @@
 // Usage: node scripts/build/check-licenses.mjs
 // Run after `dotnet restore` and the web build, which it reads.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ALLOWED = new Set([
-  "0BSD",
-  "Apache-2.0",
-  "BSD-2-Clause",
-  "BSD-3-Clause",
-  "ISC",
-  "MIT",
-  "PostgreSQL",
-]);
+// The web app's development packages serve the build scripts too.
+const require = createRequire(new URL("../../src/web/package.json", import.meta.url));
+const { JSDOM } = require("jsdom");
+const satisfies = require("spdx-satisfies");
+
+const ALLOWED = ["0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "PostgreSQL"];
 
 /** Whether an SPDX expression can be satisfied with allowed licenses only. */
 export function isAllowed(expression) {
-  if (typeof expression !== "string") return false;
-  const tokens = expression.match(/[()]|[^\s()]+/g) ?? [];
-  let position = 0;
-
-  const any = () => {
-    let result = all();
-    while (tokens[position] === "OR") {
-      position++;
-      result = all() || result;
-    }
-    return result;
-  };
-  const all = () => {
-    let result = one();
-    while (tokens[position] === "AND") {
-      position++;
-      result = one() && result;
-    }
-    return result;
-  };
-  const one = () => {
-    const token = tokens[position++];
-    if (token !== "(") return ALLOWED.has(token);
-    const result = any();
-    return tokens[position++] === ")" && result;
-  };
-
-  const result = any();
-  return result && position === tokens.length; // Leftovers, such as WITH, are unrecognized.
+  try {
+    return satisfies(expression, ALLOWED);
+  } catch {
+    return false; // Not an SPDX expression.
+  }
 }
 
 /** The packages in an npm lock file that are not development-only. */
@@ -84,7 +58,10 @@ export function nugetPackages(lock) {
 
 /** The license expression in a nuspec; undefined for a license file or link. */
 export function nuspecLicense(nuspec) {
-  return /<license\s+type="expression"[^>]*>([^<]+)<\/license>/.exec(nuspec)?.[1].trim();
+  // Some nuspecs start with a byte order mark, which is not XML.
+  const { document } = new JSDOM(nuspec.replace(/^\uFEFF/, ""), { contentType: "text/xml" }).window;
+  const license = document.querySelector("package > metadata > license[type=expression]");
+  return license?.textContent.trim();
 }
 
 function collect(root) {

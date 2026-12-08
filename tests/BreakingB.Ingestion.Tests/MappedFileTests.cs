@@ -50,6 +50,16 @@ public sealed class MappedFileTests
 
     [Theory]
     [Trait("Req", "ING-05")]
+    [InlineData("$12,34")]
+    [InlineData("$1,2345.00")]
+    [InlineData("$,123")]
+    [InlineData("$1.234,00")]
+    [InlineData("-$5.00")]
+    public void Odd_amount_is_refused(string amount) =>
+        Assert.Contains("urban is not a number", Refused("ambulance", Files.Zip(Files.AmbulanceMember, Files.Ambulance(Files.AmbulanceRow("A0428", amount)))), StringComparison.Ordinal);
+
+    [Theory]
+    [Trait("Req", "ING-05")]
     [InlineData(" ", "urban")]
     [InlineData("R", "rural")]
     [InlineData("B", "super_rural")]

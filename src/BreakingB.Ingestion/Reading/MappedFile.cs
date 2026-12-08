@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using BreakingB.Ingestion.Sources;
 
 namespace BreakingB.Ingestion.Reading;
@@ -129,12 +130,8 @@ public sealed class MappedFile
 
         using var writer = new StreamWriter(destination, new UTF8Encoding(false), leaveOpen: true);
         var keep = _columns.Values.ToHashSet();
-        var row = 0;
-        foreach (var cells in Rows())
-        {
-            row++;
-            Csv.Write(writer, row <= _headerRow ? cells : IsLevelOne(cells) ? [] : cells.Select((c, i) => keep.Contains(i) ? c : string.Empty));
-        }
+        Csv.Write(writer, Rows().Select((cells, i) =>
+            i < _headerRow ? cells : IsLevelOne(cells) ? [] : cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)));
     }
 
     private static Encoding CreateFallback()
@@ -223,10 +220,28 @@ public sealed class MappedFile
     {
         // The row with the most mapped column names is the header, whole or damaged.
         var names = _mapping.Fields.Values.SelectMany(f => f.Aliases.Prepend(f.Column!)).Select(Normalize).ToHashSet();
-        var commas = Best(',');
-        var tabs = Best('\t');
-        var best = tabs.Hits > commas.Hits ? tabs : commas;
-        _separator = tabs.Hits > commas.Hits ? '\t' : ',';
+        var best = (Separator: ',', Row: 0, Hits: 0);
+        ContentException? malformed = null;
+        foreach (var separator in ",\t")
+        {
+            try
+            {
+                var (row, hits) = Best(separator);
+                best = hits > best.Hits ? (separator, row, hits) : best;
+            }
+            catch (ContentException e)
+            {
+                // With the wrong separator, a good file can look malformed.
+                malformed ??= separator == ',' ? e : null;
+            }
+        }
+
+        if (best.Hits == 0 && malformed is not null)
+        {
+            throw malformed;
+        }
+
+        _separator = best.Separator;
         _top.AddRange(Rows().Take(DeepestHeader));
         return best.Hits > 0
             ? best.Row
@@ -357,7 +372,9 @@ public sealed class MappedFile
             default:
                 var style = NumberStyles.AllowDecimalPoint
                     | (field.Type == FieldType.Money ? NumberStyles.AllowThousands | NumberStyles.AllowCurrencySymbol : NumberStyles.None);
-                if (!decimal.TryParse(text, style, Dollars, out var number))
+
+                // The framework ignores commas wherever they stand, so 12,34 would be read as 1234.
+                if ((text.Contains(',') && !Grouped.IsMatch(text)) || !decimal.TryParse(text, style, Dollars, out var number))
                 {
                     throw Bad("is not a number");
                 }
@@ -368,6 +385,8 @@ public sealed class MappedFile
         // The value itself stays out: it could be licensed text in the wrong column.
         ContentException Bad(string problem) => new($"{Member}, row {row}: {name} {problem}.");
     }
+
+    private static readonly Regex Grouped = new(@"^\$?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     private static readonly CultureInfo Dollars = CreateDollars();
 

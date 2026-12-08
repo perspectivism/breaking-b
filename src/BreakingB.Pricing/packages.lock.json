@@ -32,8 +32,8 @@
       "breakingb.catalog": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Database": "[1.0.0, )",
-          "BreakingB.Engine": "[1.0.0, )"
+          "BreakingB.Database": "[0.1.0, )",
+          "BreakingB.Engine": "[0.1.0, )"
         }
       },
       "breakingb.database": {

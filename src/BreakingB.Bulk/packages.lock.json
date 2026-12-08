@@ -32,14 +32,14 @@
       "breakingb.admin": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Database": "[1.0.0, )"
+          "BreakingB.Database": "[0.1.0, )"
         }
       },
       "breakingb.catalog": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Database": "[1.0.0, )",
-          "BreakingB.Engine": "[1.0.0, )"
+          "BreakingB.Database": "[0.1.0, )",
+          "BreakingB.Engine": "[0.1.0, )"
         }
       },
       "breakingb.database": {
@@ -56,9 +56,9 @@
       "breakingb.pricing": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Catalog": "[1.0.0, )",
-          "BreakingB.Database": "[1.0.0, )",
-          "BreakingB.Engine": "[1.0.0, )"
+          "BreakingB.Catalog": "[0.1.0, )",
+          "BreakingB.Database": "[0.1.0, )",
+          "BreakingB.Engine": "[0.1.0, )"
         }
       },
       "Dapper": {

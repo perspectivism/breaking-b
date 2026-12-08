@@ -451,44 +451,44 @@
       "breakingb.admin": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Database": "[1.0.0, )"
+          "BreakingB.Database": "[0.1.0, )"
         }
       },
       "breakingb.ai": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Admin": "[1.0.0, )",
-          "BreakingB.Catalog": "[1.0.0, )",
-          "BreakingB.Database": "[1.0.0, )",
-          "BreakingB.Pricing": "[1.0.0, )"
+          "BreakingB.Admin": "[0.1.0, )",
+          "BreakingB.Catalog": "[0.1.0, )",
+          "BreakingB.Database": "[0.1.0, )",
+          "BreakingB.Pricing": "[0.1.0, )"
         }
       },
       "breakingb.api": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Admin": "[1.0.0, )",
-          "BreakingB.Ai": "[1.0.0, )",
-          "BreakingB.Bulk": "[1.0.0, )",
-          "BreakingB.Catalog": "[1.0.0, )",
-          "BreakingB.Identity": "[1.0.0, )",
-          "BreakingB.Ingestion": "[1.0.0, )",
-          "BreakingB.Mcp": "[1.0.0, )",
-          "BreakingB.Pricing": "[1.0.0, )"
+          "BreakingB.Admin": "[0.1.0, )",
+          "BreakingB.Ai": "[0.1.0, )",
+          "BreakingB.Bulk": "[0.1.0, )",
+          "BreakingB.Catalog": "[0.1.0, )",
+          "BreakingB.Identity": "[0.1.0, )",
+          "BreakingB.Ingestion": "[0.1.0, )",
+          "BreakingB.Mcp": "[0.1.0, )",
+          "BreakingB.Pricing": "[0.1.0, )"
         }
       },
       "breakingb.bulk": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Admin": "[1.0.0, )",
-          "BreakingB.Database": "[1.0.0, )",
-          "BreakingB.Pricing": "[1.0.0, )"
+          "BreakingB.Admin": "[0.1.0, )",
+          "BreakingB.Database": "[0.1.0, )",
+          "BreakingB.Pricing": "[0.1.0, )"
         }
       },
       "breakingb.catalog": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Database": "[1.0.0, )",
-          "BreakingB.Engine": "[1.0.0, )"
+          "BreakingB.Database": "[0.1.0, )",
+          "BreakingB.Engine": "[0.1.0, )"
         }
       },
       "breakingb.database": {
@@ -509,28 +509,29 @@
         "type": "Project",
         "dependencies": {
           "AngleSharp": "[1.11.1, )",
-          "BreakingB.Admin": "[1.0.0, )",
-          "BreakingB.Catalog": "[1.0.0, )",
-          "BreakingB.Database": "[1.0.0, )",
+          "BreakingB.Admin": "[0.1.0, )",
+          "BreakingB.Catalog": "[0.1.0, )",
+          "BreakingB.Database": "[0.1.0, )",
+          "CsvHelper": "[33.1.0, )",
           "YamlDotNet": "[18.1.1, )"
         }
       },
       "breakingb.mcp": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Ai": "[1.0.0, )",
-          "BreakingB.Catalog": "[1.0.0, )",
-          "BreakingB.Identity": "[1.0.0, )",
-          "BreakingB.Ingestion": "[1.0.0, )",
-          "BreakingB.Pricing": "[1.0.0, )"
+          "BreakingB.Ai": "[0.1.0, )",
+          "BreakingB.Catalog": "[0.1.0, )",
+          "BreakingB.Identity": "[0.1.0, )",
+          "BreakingB.Ingestion": "[0.1.0, )",
+          "BreakingB.Pricing": "[0.1.0, )"
         }
       },
       "breakingb.pricing": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Catalog": "[1.0.0, )",
-          "BreakingB.Database": "[1.0.0, )",
-          "BreakingB.Engine": "[1.0.0, )"
+          "BreakingB.Catalog": "[0.1.0, )",
+          "BreakingB.Database": "[0.1.0, )",
+          "BreakingB.Engine": "[0.1.0, )"
         }
       },
       "AngleSharp": {
@@ -538,6 +539,12 @@
         "requested": "[1.11.1, )",
         "resolved": "1.11.1",
         "contentHash": "BskcFc5NYE33WUoUQyL3xOimeaWRlkV7pSdEfgVal20l9qoS/L1dwDBxug9nGVzWk7FF68HPtHWD6XgjrK1x3w=="
+      },
+      "CsvHelper": {
+        "type": "CentralTransitive",
+        "requested": "[33.1.0, )",
+        "resolved": "33.1.0",
+        "contentHash": "kqfTOZGrn7NarNeXgjh86JcpTHUoeQDMB8t9NVa/ZtlSYiV1rxfRnQ49WaJsob4AiGrbK0XDzpyKkBwai4F8eg=="
       },
       "Dapper": {
         "type": "CentralTransitive",

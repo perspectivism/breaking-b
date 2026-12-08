@@ -75,9 +75,15 @@ test("[LIC-08] NuGet: direct and transitive packages, not projects", () => {
 });
 
 test("[LIC-08] NuGet: only a license expression counts", () => {
-  assert.equal(nuspecLicense('<license type="expression">MIT</license>'), "MIT");
-  assert.equal(nuspecLicense('<license type="file">LICENSE.txt</license>'), undefined);
-  assert.equal(nuspecLicense("<licenseUrl>https://example.com</licenseUrl>"), undefined);
+  const read = (license) => nuspecLicense(`<package><metadata>${license}</metadata></package>`);
+  assert.equal(read('<license type="expression">MIT</license>'), "MIT");
+  assert.equal(read('<license type="file">LICENSE.txt</license>'), undefined);
+  assert.equal(read("<licenseUrl>https://example.com</licenseUrl>"), undefined);
+  assert.equal(read('<!-- <license type="expression">MIT</license> -->'), undefined);
+  assert.equal(
+    read('<description><license type="expression">MIT</license></description>'),
+    undefined,
+  );
 });
 
 const adr = (status, scope) =>
