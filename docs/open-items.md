@@ -66,7 +66,7 @@ No VS Code settings changes are required for Git isolation. The dev container ke
 - `.vscode/settings.json` turns off the editor's Git credential sharing (`git.terminalAuthentication`, `github.gitAuthentication`).
 - The container has no Docker, so the Docker credential helper has nothing to serve.
 
-What remains, checked by Spec 2 A0 in the attached session: whether the SSH agent socket still reaches processes that `remoteEnv` does not cover, and the GPG agent socket, which the extension forwards because the image has `gpgconf` (the Azure CLI, GitHub CLI and Node.js features need it while they install). With no signing configuration in effect, nothing in the container uses the GPG agent; checkpoint commits are unsigned.
+What remains, checked by Spec 2 A0 in the attached session: whether the SSH agent socket still reaches processes that `remoteEnv` does not cover, and the GPG agent socket, which the extension forwards because the image has `gpgconf` (the Azure CLI, GitHub CLI and Node.js features need it while they install). With no signing configuration in effect, nothing in the container uses the GPG agent; checkpoint commits are unsigned. A0 records a forwarded GPG agent as a warning, so no user has to change a setting to get started ([GPG agent forwarding](development.md#gpg-agent-forwarding)).
 
 The extension's own settings (`dev.containers.copyGitConfig`, `dev.containers.gitCredentialHelperConfigLocation`, `dev.containers.dockerCredentialHelper`, `dev.containers.forwardWSLServices`) would stop the forwarding at the source, but their scope is machine or application, so they apply to every project; they are not needed for this one.
 

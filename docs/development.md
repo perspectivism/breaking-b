@@ -65,6 +65,10 @@ Each extension has one home. Host-only extensions stay on the host because Docke
 
 C# Dev Kit is optional because of its license: it uses the Visual Studio Community license model, free for individuals, academic and open-source work and commercial teams of up to five developers; larger organizations need a Visual Studio Professional or Enterprise subscription ([C# Dev Kit frequently asked questions](https://code.visualstudio.com/docs/csharp/cs-dev-kit-faq), retrieved 2026-12-02). The build needs only the .NET SDK (`dotnet build`, `dotnet test`).
 
+### GPG agent forwarding
+
+The Dev Containers extension can forward your GNU Privacy Guard (GPG) agent into the container. The project does not use it, and no setting in the repository can turn it off. If you have no GPG keys, ignore it. If you do, a command in the container could ask the agent to sign or decrypt with them, though not copy them. On WSL, you can stop that by setting `dev.containers.forwardWSLServices` to `false` in your VS Code user settings; it applies to all your dev containers and also stops Secure Shell (SSH) agent and graphical app forwarding from WSL.
+
 ## Local workflows
 
 | Workflow | Where it runs | What it is for |
