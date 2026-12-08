@@ -66,7 +66,7 @@ Every system starts with validity on the date (CODE-04, MOD-03) and payment stat
 
 | System | Order, after validity and status |
 | --- | --- |
-| [Physician](../payment-systems/physician-fee-schedule.md) | Facility or non-facility amount and component; bilateral, assistant, co-surgeon; multiple-procedure reductions; imaging cap; practitioner type; participation; lesser of charge and adjusted amount |
+| [Physician](../payment-systems/physician-fee-schedule.md) | Facility or non-facility amount and component; bilateral, assistant, co-surgeon; multiple-procedure reductions; imaging cap; practitioner type; participation; lesser of charge and adjusted amount; therapy assistant reduction, after cost sharing |
 | [Anesthesia](../payment-systems/anesthesia.md) | Units times factor; personal, directed or supervised percentage; participation; lesser-of rule, if confirmed |
 | [Equipment](../payment-systems/dmepos.md) | State, rural or former bidding area amount; new, used or rental month; lesser of charge and amount |
 | [Ambulance](../payment-systems/ambulance.md) | Base rate and mileage; dialysis reduction, after add-ons; lesser-of rule, confirmed for rural mileage only |
@@ -78,9 +78,10 @@ Every system starts with validity on the date (CODE-04, MOD-03) and payment stat
 
 Then, for all: deductible, coinsurance or copayment (OPPS caps it), and sequestration on Medicare's share. Beside the result: the shortage area bonus, and a user-entered Merit-based Incentive Payment System percentage, whose position C1 confirms.
 
-| Verified in A1 | Not verified |
+| Verified | Not verified |
 | --- | --- |
-| Physician payments are the lower of the charge and the **adjusted** amount, and bilateral pairs rank as one amount | Where practitioner type, participation, the imaging cap and the 2027 visit-complexity increase fall against the reductions |
+| Physician payments are the lower of the charge and the **adjusted** amount, and bilateral pairs rank as one amount | Where participation and the 2027 visit-complexity increase fall against the reductions |
+| The practitioner percentage applies to what a physician would be paid; the imaging cap comes after the reduction; the therapy assistant reduction comes right before sequestration |  |
 | The dialysis reduction and the ASC discount come last in their systems | How the 2027 same-day reduction combines with the others |
 | ASCs rank by the lower of charge and amount | The order of terminated-procedure and lesser-of steps (ASC), and of OPPS adjustments |
 
@@ -95,7 +96,9 @@ Lines are linked only by a recorded scope (ENG-09):
 | Rule | Links lines with the same | Status |
 | --- | --- | --- |
 | Multiple surgery, endoscopy | Patient, physician or group, and session or day | Verified |
-| Imaging, therapy, cardiovascular, ophthalmology |  | Open until C3 |
+| Imaging | Patient, physician, session and day | Verified for 2012; C3 checks whether it now includes the group |
+| Therapy | Patient and day, across disciplines | Verified |
+| Cardiovascular, ophthalmology | Patient, physician or group, and day; each apart | Verified |
 | 2027 same-day visit and procedure | Patient, day, and practitioner or same specialty in the group | Verified |
 | MUE, adjudication indicator 1 | Nothing: each line alone | Verified |
 | MUE, indicators 2 and 3 | Code, patient, provider or supplier, and date, across claims in a file | Verified |

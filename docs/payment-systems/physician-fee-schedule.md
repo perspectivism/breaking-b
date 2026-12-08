@@ -35,6 +35,9 @@ Retrieved 2026-12-08.
 | S5 | [2027 PFS final rule](https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other) |
 | S6 | [2027 PFS final rule fact sheet](https://www.cms.gov/newsroom/fact-sheets/calendar-year-cy-2027-medicare-physician-fee-schedule-final-rule) |
 | S7 | [Physician bonuses in shortage areas](https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas) |
+| S8 | [Medicare Claims Processing Manual, chapter 5](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c05.pdf): therapy |
+| S9 | [Change request 7442](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r995otn.pdf) (2011): imaging reduction |
+| S10 | [Change request 7848](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1149otn.pdf) (2012): cardiovascular and ophthalmology reductions |
 
 ## Release files
 
@@ -110,8 +113,20 @@ From S3 unless noted. Each payment is the lower of the charge and the adjusted a
 | 6 | Diagnostic cardiovascular: technical component reduced 25 percent |
 | 7 | Diagnostic ophthalmology: technical component reduced 20 percent |
 
-- Scope of surgical ranking: the same patient and the same physician or group, in the same session or on the same day (S2, 40.6). The scopes of 4 to 7 are open.
-- Equal amounts rank by billed charge (S2, 40.6.C).
+Which services reduce each other, and which one is paid in full:
+
+| Indicator | Same patient and | Paid in full |
+| --- | --- | --- |
+| 2, 3 | Physician or group, session or day (S2, 40.6) | The highest fee schedule amount |
+| 4 | Physician, session and day (S9) | The highest technical component and, separately, the highest professional one |
+| 5 | Day, across therapy disciplines; units of one code count as well (S8, 10.7) | The unit with the highest practice expense RVU; of equals, the highest total |
+| 6, 7 | Physician or group, and day, each indicator apart (S10) | The highest technical component |
+
+- The facility or non-facility rate is chosen first (S2, 40.6.A).
+- For 4, 6 and 7, a service billed with both components is priced as two, and the reduced technical component added back (S9, S10).
+- The imaging cap comes after the reduction: the lower of the cap and the reduced amount (S10).
+- S9 and S10 have worked examples that can serve as tests, with synthetic codes. S9 gives the professional reduction of its time; S3 has the current one.
+- Surgeries of equal amounts rank by billed charge (S2, 40.6.C).
 - A bilateral procedure with bilateral indicator 1 pays 150 percent, and is ranked as one amount (S2, 40.6.C and 40.7).
 - Adjusted amounts round to the nearest cent (S2, 40.6.C).
 
@@ -141,6 +156,10 @@ From S5, for services from January 1, 2027:
 | Clinical social worker | 75 (S2, 150) |
 | Marriage and family therapist, mental health counselor | 75 of the clinical psychologist amount (S2, 240 and 250) |
 
+The percentage applies to what a physician would be paid, so after the assistant's 16 percent (S2, 110.2 and 120.1).
+
+Therapy provided wholly or partly by an assistant (modifier CQ or CO) pays 85 percent of what Medicare would otherwise pay. This comes last, right before sequestration (S8).
+
 ## Participation and the limiting charge
 
 - A nonparticipating provider's amount is 95 percent of the fee schedule amount (S2, 20.4.1).
@@ -164,7 +183,9 @@ A physician's professional service in a primary care Health Professional Shortag
 2. The work GPCI floor: the 2027 anesthesia file has work GPCIs below 1.0, the 2026 file none. The current law is not yet read.
 3. Which status values carry reference amounts (PS-10), and any value added since S3 was revised in 2019.
 4. The remaining practitioner types.
-5. Rounding inside the formula; the imaging and cardiovascular reduction scopes; the imaging cap.
+5. Rounding inside the formula.
+6. Whether imaging, like indicators 6 and 7, now also counts a group's other physicians.
+7. Where the nonparticipating percentage falls against the reductions.
 
 ## Related
 
