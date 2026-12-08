@@ -29,7 +29,10 @@ A new installation uses Level II only. Choosing CPT content, and accepting its l
 | Holds some, or might, and its terms permit retrieval | Read without its CPT rows. Only the filtered copy is archived, with the checksums of both |
 | Needs a license accepted | Listed, not downloaded |
 
-Without a license, a row is kept only if its code has the shape of Level II. A code of neither shape holds the release, and nothing of it is archived. Today one dataset holds both kinds, [Part B drugs](reference/dataset-inventory.md#part-b-drugs). Its archived copy keeps only the columns that are loaded, because descriptions and notes can quote CPT content.
+Without a license, a row is kept only if its code has the shape of Level II. A code of neither shape holds the release, and nothing of it is archived. The archived copy keeps only the fields that are loaded, because notes can quote CPT content. Two datasets are filtered:
+
+- [Part B drugs](reference/dataset-inventory.md#part-b-drugs) holds codes of both levels.
+- [HCPCS codes](reference/dataset-inventory.md#hcpcs) holds Level II codes, but its layout says descriptions can be the AMA's. A description with a word that looks like a CPT code is left out.
 
 CMS's list of codes for the physician self-referral law is never used as a source of CPT codes or prices: it covers only some services.
 

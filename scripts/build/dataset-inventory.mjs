@@ -25,6 +25,13 @@ const FOOTER = `## Related
 - [Database schema](database-schema.md)
 `;
 
+const FORMATS = { csv: "comma- or tab-separated", excel: "Excel", fixed: "fixed-width" };
+const DATES = {
+  linkQuarter: "the quarter that the month its link names starts",
+  linkYear: "the calendar year its link names",
+  quarter: "the quarter its rows name",
+  yearToQuarter: "the year its rows name, up to the quarter they name",
+};
 const LEVEL_ONE = { absent: "no", present: "yes", unknown: "unknown, treated as yes" };
 
 const code = (text) => `\`${text}\``;
@@ -65,12 +72,10 @@ function dataset(d) {
 }
 
 function file(f) {
-  const format = f.format === "fixed" ? "fixed-width" : "comma- or tab-separated";
+  const format = FORMATS[f.format];
   const dates = f.dates.text
     ? `stated in the file (${code(f.dates.text)})`
-    : f.dates.linkYear
-      ? "the calendar year its link names"
-      : "the year its rows name, up to the quarter they name";
+    : DATES[Object.keys(f.dates)[0]];
   const rows = Object.entries(f.fields).map(([name, field]) => {
     const names = [field.column, ...(field.aliases ?? [])].map(code).join(" or ");
     const last = field.start + field.length - 1;
@@ -83,7 +88,11 @@ function file(f) {
   const layout = f.layout
     ? ` Its fields must agree with the layout in ${code(f.layout.member)}.`
     : "";
-  return `${code(f.member)}, ${format}, fills ${code(`ref.${f.table}`)}. Service dates: ${dates}.${layout}\n\n| Published field | Loaded as | Type | Special values |\n| --- | --- | --- | --- |\n${rows.join("")}\n${ignored}`;
+  const r = f.records;
+  const records = r
+    ? ` A row starts with ${code(r.first)} at ${r.start}${r.next ? ` and goes on with ${code(r.next)}` : ""}.`
+    : "";
+  return `${code(f.member)}, ${format}, fills ${code(`ref.${f.table}`)}. Service dates: ${dates}.${layout}${records}\n\n| Published field | Loaded as | Type | Special values |\n| --- | --- | --- | --- |\n${rows.join("")}\n${ignored}`;
 }
 
 function rules(field) {
@@ -92,6 +101,7 @@ function rules(field) {
   );
   return [
     ...values,
+    field.continues && "continues",
     field.blankIsMissing && "blank is missing",
     field.zeroIsMissing && "zero is missing",
     field.notApplicable && `${code(field.notApplicable)} is not applicable`,

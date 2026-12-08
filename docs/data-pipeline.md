@@ -73,7 +73,7 @@ One process works on a dataset at a time, under a database lock that ends with i
 
 **Corrections.** Every check asks whether files already retrieved have changed, in any year, while CMS lists them. A replaced file becomes a new revision beside the old one. A version CMS replaced before Breaking B first saw it cannot be recovered.
 
-**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later; a correction keeps its original's place. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. Service dates come from the file or its link, never from an assumed quarter.
+**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later; a correction keeps its original's place. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. Service dates come from the file or its link, never from an assumed quarter. A ZIP code file covers its whole year up to the quarter it names, since [Medicare keeps one for each year](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf) and updates it every quarter (Claims Processing Manual, chapter 1, 10.1.1.1); the end-of-year file then serves the year for good.
 
 **First run.** On an empty database, `ingest check` loads everything in the window that needs no license, and each dataset can be used as soon as it is published. Fee schedules load after the datasets they are checked against.
 
@@ -84,20 +84,29 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | Field | Says |
 | --- | --- |
 | `version` | Raised with every change; the highest version in use wins |
-| `landingPages`, `releasePage`, `links` | The pages, and patterns for the link text. File addresses are never stored here |
+| `landingPages`, `links` | The pages, and patterns for the link text. File addresses are never stored here |
+| `releasePage` | For releases that each have a page of their own, a pattern for its address |
 | `licensePages` | The license page addresses CMS is known to use; any other form is held |
 | `download` | The smallest and largest plausible file |
 | `dependsOn` | Other datasets needed to price with this one |
 | `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on |
-| `files` | For each table: the archive member, its format, where its service dates come from, and its fields. Without it, releases are listed but not loaded |
+| `files` | For each table: the archive member, its format (comma- or tab-separated, Excel or fixed-width), where its service dates come from, and its fields. Without it, releases are listed but not loaded |
+
+A fixed-width file can also have:
+
+| Field | Says |
+| --- | --- |
+| `layout` | The layout CMS ships beside it, which must agree with the fields and contain the words listed under `says` |
+| `records` | Which lines start a row, continue it or belong to another table, by the text at one place. Any other line is an error |
 
 Each field of a file has:
 
 | Field | Says |
 | --- | --- |
 | `column`, `aliases` | Its published names, matched without regard to case or spaces, never by position |
-| `start`, `length` | Its place in a fixed-width file, which must agree with the layout CMS ships beside it |
-| `type` | `choice`, `code`, `money`, `number`, `text` or `yearQuarter` |
+| `start`, `length` | Its place in a fixed-width file |
+| `continues` | Its text goes on in the lines that continue the row |
+| `type` | `choice`, `code`, `date`, `description`, `modifier`, `money`, `number`, `text` or `yearQuarter`. A `description` is text that could quote [licensed content](#licensed-content) |
 | `blankIsMissing`, `zeroIsMissing`, `notApplicable` | Values that are not amounts. Otherwise a blank is an error, and zero is zero |
 | `absentBefore` | Files for earlier dates lack the column |
 | `values` | For a `choice`, what to store for each published value |
@@ -113,7 +122,7 @@ Every loaded row keeps its file, archive member and row number, and each file th
 - A transfer that takes over ten minutes is cut off.
 - The file's SHA-256 checksum is recorded. It names the archived copy, shows when CMS replaces a file under the same address or lists one file twice, and ties an approval to the file reviewed.
 - A missing file is looked for on the landing page again, in case it moved.
-- Archives are read without unpacking them to disk, with limits on their size and number of files.
+- Archives and workbooks are read without unpacking them to disk, with limits on their size and number of files.
 
 ## Release lifecycle
 
@@ -182,7 +191,7 @@ Some files hold Current Procedural Terminology (CPT) content, which needs a lice
 
 1. The source's terms are not verified, or the page that states them has changed: held, not downloaded.
 2. CMS links the file through a license page, and no Admin has accepted the text it shows: held, not downloaded.
-3. The file may hold CPT content that no license covers: downloaded, but only rows with Level II codes are read, loaded and archived. One row that is neither kind holds the release, and nothing of it is archived.
+3. The file may hold CPT content that no license covers: downloaded, but only rows with Level II codes are read, loaded and archived, and of those no description with a word that looks like a CPT code. One row that is neither kind holds the release, and nothing of it is archived.
 4. Otherwise: read and archived whole.
 
 ## Mapping packs
@@ -255,7 +264,7 @@ Publication, earlier years and limits can differ by dataset, and a dataset can b
 
 ## Not built yet
 
-Admin pages for approvals, definitions and settings; trying an edited definition on a held release before approving it; the import queue and webhooks; proposals from Microsoft Foundry; the catalog's web page and programming interface; loading of codes and medical equipment; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
+Admin pages for approvals, definitions and settings; trying an edited definition on a held release before approving it; the import queue and webhooks; proposals from Microsoft Foundry; the catalog's web page and programming interface; loading of equipment prices; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
 
 ## Related
 

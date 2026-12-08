@@ -14,6 +14,9 @@ public sealed class FileMapping
     /// <summary>The record layout published beside a fixed-width file, which its fields must agree with.</summary>
     public LayoutRule? Layout { get; init; }
 
+    /// <summary>For a fixed-width file with several kinds of record: which ones hold this table's rows.</summary>
+    public RecordRule? Records { get; init; }
+
     public required DateRule Dates { get; init; }
 
     public required Dictionary<string, FieldMapping> Fields { get; init; }
@@ -39,6 +42,13 @@ public sealed class FileMapping
             _ = Sources.SourceDefinition.Pattern(Layout.Member);
         }
 
+        if ((Layout is not null || Records is not null) && Format != MappedFormat.Fixed)
+        {
+            throw new InvalidDataException($"The mapping for {Table}: layout and records are for fixed-width files.");
+        }
+
+        Records?.Check(Table);
+
         foreach (var (name, field) in Fields)
         {
             if (field is null || field.Aliases.Any(string.IsNullOrWhiteSpace) || field.Values.Values.Any(string.IsNullOrWhiteSpace)
@@ -51,6 +61,16 @@ public sealed class FileMapping
             if (field.AbsentBefore is not null && (Dates.Text is null || !field.BlankIsMissing))
             {
                 throw new InvalidDataException($"{Table}.{name}: absentBefore needs dates.text and blankIsMissing.");
+            }
+
+            if (field.Type == FieldType.Description && !field.BlankIsMissing)
+            {
+                throw new InvalidDataException($"{Table}.{name}: a description needs blankIsMissing, because it can be left out.");
+            }
+
+            if (field.Continues && (Records?.Next is null || field.Type is not (FieldType.Description or FieldType.Text)))
+            {
+                throw new InvalidDataException($"{Table}.{name}: only text continues, and only with records.next.");
             }
 
             if (Format == MappedFormat.Fixed ? !positioned : positioned || field.Column is null)
@@ -73,6 +93,9 @@ public enum MappedFormat
 {
     /// <summary>Separated by commas or tabs.</summary>
     Csv,
+
+    /// <summary>A workbook with one sheet.</summary>
+    Excel,
     Fixed,
 }
 
@@ -82,6 +105,39 @@ public sealed class LayoutRule
 
     /// <summary>How the layout orders each field's numbers.</summary>
     public LayoutOrder Order { get; init; }
+
+    /// <summary>Other words the layout must contain, such as what a value means.</summary>
+    public List<string> Says { get; init; } = [];
+}
+
+/// <summary>What the text at one place of each line says about the line.</summary>
+public sealed class RecordRule
+{
+    /// <summary>The place's name in the layout.</summary>
+    public required string Column { get; init; }
+
+    /// <summary>Its first character, from 1.</summary>
+    public required int Start { get; init; }
+
+    /// <summary>On the first line of a row.</summary>
+    public required string First { get; init; }
+
+    /// <summary>On a line that continues the row above.</summary>
+    public string? Next { get; init; }
+
+    /// <summary>On lines that are not for this table. Anything else is an error.</summary>
+    public List<string> Skip { get; init; } = [];
+
+    internal int Length => First.Length;
+
+    internal void Check(string table)
+    {
+        var kinds = Skip.Append(First).Concat(Next is null ? [] : [Next]).ToList();
+        if (Start < 1 || First.Length == 0 || kinds.Any(k => k is null || k.Length != First.Length) || kinds.Distinct().Count() != kinds.Count)
+        {
+            throw new InvalidDataException($"The mapping for {table} needs different kinds of record, of one length.");
+        }
+    }
 }
 
 public enum LayoutOrder
@@ -99,12 +155,18 @@ public sealed class DateRule
     /// <summary>The year in the release's link: the file covers that calendar year.</summary>
     public bool LinkYear { get; init; }
 
+    /// <summary>The month and year in the release's link: the file covers the quarter they start.</summary>
+    public bool LinkQuarter { get; init; }
+
+    /// <summary>Every row's year and quarter: the file covers that quarter.</summary>
+    public bool Quarter { get; init; }
+
     /// <summary>Every row's year and quarter; the file covers that year up to the quarter's end (GEO-01).</summary>
     public bool YearToQuarter { get; init; }
 
     internal void Check(FileMapping mapping)
     {
-        if ((Text is null ? 0 : 1) + (LinkYear ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
+        if ((Text is null ? 0 : 1) + (LinkQuarter ? 1 : 0) + (LinkYear ? 1 : 0) + (Quarter ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
         {
             throw new InvalidDataException($"{mapping.Table} needs exactly one rule for its dates.");
         }
@@ -112,15 +174,15 @@ public sealed class DateRule
         if (Text is not null)
         {
             var groups = Sources.SourceDefinition.Pattern(Text).GetGroupNames();
-            if (mapping.Format != MappedFormat.Csv || !groups.Contains("from") || !groups.Contains("to"))
+            if (mapping.Format == MappedFormat.Fixed || !groups.Contains("from") || !groups.Contains("to"))
             {
-                throw new InvalidDataException("dates.text needs (?<from>) and (?<to>) groups, in a CSV file.");
+                throw new InvalidDataException("dates.text needs (?<from>) and (?<to>) groups, in a file with column names.");
             }
         }
 
-        if (YearToQuarter && mapping.Fields.Values.All(f => f.Type != FieldType.YearQuarter))
+        if ((Quarter || YearToQuarter) && mapping.Fields.Values.All(f => f.Type != FieldType.YearQuarter))
         {
-            throw new InvalidDataException("dates.yearToQuarter needs a yearQuarter field.");
+            throw new InvalidDataException("dates.quarter and dates.yearToQuarter need a yearQuarter field.");
         }
     }
 }
@@ -139,6 +201,9 @@ public sealed class FieldMapping
     public int Length { get; init; }
 
     public required FieldType Type { get; init; }
+
+    /// <summary>Whether the text goes on in the records that continue the row.</summary>
+    public bool Continues { get; init; }
 
     /// <summary>Files for dates before this day lack the column, so its values are missing.</summary>
     public DateOnly? AbsentBefore { get; init; }
@@ -164,6 +229,15 @@ public enum FieldType
     /// <summary>A HCPCS code.</summary>
     Code,
 
+    /// <summary>YYYYMMDD.</summary>
+    Date,
+
+    /// <summary>Text that could quote Level I content. Without a license it is left out if it seems to (CPT-09).</summary>
+    Description,
+
+    /// <summary>A HCPCS modifier.</summary>
+    Modifier,
+
     /// <summary>A number with decimals, such as a percentage.</summary>
     Number,
 
@@ -172,6 +246,6 @@ public enum FieldType
 
     Text,
 
-    /// <summary>YYYYQ.</summary>
+    /// <summary>YYYYQ or YYYY0Q.</summary>
     YearQuarter,
 }

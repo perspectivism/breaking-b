@@ -43,26 +43,45 @@ public static class Discovery
             }
 
             var isReleasePage = releasePage?.IsMatch(link.AbsolutePath) == true;
-            var licensed = LooksLikeLicensePage(link);
-            var file = isReleasePage ? null
-                : licensed ? definition.LicensePages.Select(l => LicensePageLink.Resolve(l, link)).FirstOrDefault(u => u is not null)
-                : link;
             releases.Add(new ListedRelease(
                 name,
                 Year(match.Groups["year"].Value),
-                Month(match.Groups["month"].Value),
+                Month(match.Groups["month"].Value) ?? FirstMonth(match.Groups["quarter"].Value),
                 match.Groups["stated"] is { Success: true } stated ? Year(stated.Value) : null,
                 Date(published?.Match(around).Groups["date"].Value),
                 page,
                 link,
-                file,
-                licensed));
+                isReleasePage ? null : FileOf(definition, link),
+                !isReleasePage && LooksLikeLicensePage(link)));
         }
 
         // Two files under one name are told apart by their addresses.
         return [.. releases.DistinctBy(x => x.Link).GroupBy(x => x.Name)
             .SelectMany(g => g.Count() == 1 ? g.AsEnumerable() : g.Select(x => x with { Name = $"{x.Name} [{x.Link.PathAndQuery}]" }))];
     }
+
+    /// <summary>The release with the one file its own page links under its name. Without one, its file stays unknown.</summary>
+    public static ListedRelease ReadReleasePage(SourceDefinition definition, ListedRelease release, string html)
+    {
+        var published = definition.Links.Published is { } p ? SourceDefinition.Pattern(p) : null;
+        var links = new HtmlParser().ParseDocument(html).QuerySelectorAll("main a[href]")
+            .Where(a => PageText.Clean(a.TextContent).StartsWith(release.Name, StringComparison.OrdinalIgnoreCase))
+            .Select(a => (Text: PageText.Clean(a.TextContent), Link: Uri.TryCreate(release.Link, a.GetAttribute("href"), out var link) ? link : release.Link))
+            .Where(a => !SourceDefinition.Pattern(definition.ReleasePage!).IsMatch(a.Link.AbsolutePath))
+            .DistinctBy(a => a.Link).ToList();
+        return links is [var (text, link)]
+            ? release with
+            {
+                Link = link,
+                File = FileOf(definition, link),
+                NeedsLicense = LooksLikeLicensePage(link),
+                Published = Date(published?.Match(text).Groups["date"].Value) ?? release.Published,
+            }
+            : release;
+    }
+
+    private static Uri? FileOf(SourceDefinition definition, Uri link) =>
+        LooksLikeLicensePage(link) ? definition.LicensePages.Select(l => LicensePageLink.Resolve(l, link)).FirstOrDefault(u => u is not null) : link;
 
     // Anything that looks like a license page but has no known form is never taken for the file itself.
     private static bool LooksLikeLicensePage(Uri link) =>
@@ -77,6 +96,9 @@ public static class Discovery
 
     private static int? Month(string value) =>
         DateOnly.TryParseExact(value, ["MMMM", "MMM"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date.Month : null;
+
+    private static int? FirstMonth(string quarter) =>
+        quarter.Length == 1 && "ABCD1234".IndexOf(char.ToUpperInvariant(quarter[0]), StringComparison.Ordinal) is >= 0 and var i ? 1 + (3 * (i % 4)) : null;
 
     private static DateOnly? Date(string? value) =>
         DateOnly.TryParseExact(value, ["M/d/yyyy", "M/d/yy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)

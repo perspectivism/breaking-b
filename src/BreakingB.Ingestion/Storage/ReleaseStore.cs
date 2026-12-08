@@ -14,7 +14,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     private const string Columns =
         """
         id AS Id, dataset_id AS DatasetId, name AS Name, revision AS Revision, status AS Status, held_reason AS HeldReason,
-        held_detail AS HeldDetail, year AS Year, stated_year AS StatedYear, publisher_date AS PublisherDate,
+        held_detail AS HeldDetail, year AS Year, month AS Month, stated_year AS StatedYear, publisher_date AS PublisherDate,
         landing_url AS LandingUrl, link AS Link, file_url AS FileUrl, needs_license AS NeedsLicense,
         definition_version AS DefinitionVersion, duplicate_of AS DuplicateOf
         """;

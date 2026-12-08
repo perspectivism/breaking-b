@@ -17,11 +17,13 @@ public sealed class MappedFile
 
     private readonly SourceArchive _archive;
     private readonly FileMapping _mapping;
-    private readonly Encoding _encoding;
+    private readonly Encoding _encoding = StrictUtf8;
     private readonly bool _keepLevelOne;
     private readonly List<string[]> _top = [];
     private readonly Dictionary<string, int> _columns = [];
     private readonly int _headerRow;
+    private readonly bool _mayHoldLevelOne;
+    private readonly IReadOnlyList<string[]>? _sheet;
     private char _separator = ',';
 
     /// <summary>Opens the file and matches its structure.</summary>
@@ -34,8 +36,18 @@ public sealed class MappedFile
         _archive = archive;
         _mapping = mapping;
         _keepLevelOne = keepLevelOne;
+        _mayHoldLevelOne = mayHoldLevelOne;
         Member = archive.Find(mapping.Member);
-        _encoding = DetectEncoding();
+        if (mapping.Format == MappedFormat.Excel)
+        {
+            using var member = archive.Open(Member);
+            _sheet = Workbook.Read(member, Member);
+        }
+        else
+        {
+            _encoding = DetectEncoding();
+        }
+
         if (mapping.Format == MappedFormat.Fixed)
         {
             CheckPublishedLayout();
@@ -59,15 +71,8 @@ public sealed class MappedFile
     public IEnumerable<SourceRecord> Read()
     {
         LevelOneRowsDropped = 0;
-        var row = 0;
-        foreach (var cells in Rows())
+        foreach (var (row, cells) in Records())
         {
-            row++;
-            if (row <= _headerRow || cells.All(string.IsNullOrWhiteSpace))
-            {
-                continue;
-            }
-
             if (IsLevelOne(cells))
             {
                 LevelOneRowsDropped++;
@@ -77,7 +82,7 @@ public sealed class MappedFile
                 }
             }
 
-            if (_mapping.Format == MappedFormat.Csv && Enumerable.Range(0, cells.Length).Any(i => IsUnnamed(i) && !string.IsNullOrWhiteSpace(cells[i])))
+            if (_mapping.Format != MappedFormat.Fixed && Enumerable.Range(0, cells.Length).Any(i => IsUnnamed(i) && !string.IsNullOrWhiteSpace(cells[i])))
             {
                 throw new ContentException($"{Member}, row {row}: a value has no column name.");
             }
@@ -87,13 +92,18 @@ public sealed class MappedFile
     }
 
     /// <summary>The service dates the file covers.</summary>
-    /// <param name="linkYear">The year in the release's link.</param>
-    /// <param name="statedYear">The year the link says the data is for, when it says so.</param>
-    public DateSpan ServiceDates(int linkYear, int? statedYear)
+    public DateSpan ServiceDates(LinkDates link)
     {
         if (_mapping.Dates.LinkYear)
         {
-            return new DateSpan(new DateOnly(linkYear, 1, 1), new DateOnly(linkYear + 1, 1, 1));
+            return new DateSpan(new DateOnly(link.Year, 1, 1), new DateOnly(link.Year + 1, 1, 1));
+        }
+
+        if (_mapping.Dates.LinkQuarter)
+        {
+            return link.Month is 1 or 4 or 7 or 10
+                ? new DateSpan(new DateOnly(link.Year, link.Month.Value, 1), new DateOnly(link.Year, link.Month.Value, 1).AddMonths(3))
+                : throw new ContentException($"The link to {Member} does not name the first month of a quarter.");
         }
 
         if (_mapping.Dates.Text is not null)
@@ -109,26 +119,75 @@ public sealed class MappedFile
         }
 
         var year = quarter / 10;
-        if (statedYear is { } stated && stated != year)
+        if (link.Stated is { } stated && stated != year)
         {
             throw new ContentException($"{Member} holds {year}, but its link says {stated}.");
         }
 
-        return new DateSpan(new DateOnly(year, 1, 1), new DateOnly(year, 1, 1).AddMonths(3 * (quarter % 10)));
+        var until = new DateOnly(year, 1, 1).AddMonths(3 * (quarter % 10));
+        return new DateSpan(_mapping.Dates.Quarter ? until.AddMonths(-3) : new DateOnly(year, 1, 1), until);
     }
 
     /// <summary>
     /// Writes a copy for archiving without a license (CPT-09): the column names, the dates, and from
-    /// Level II rows the mapped columns. Records keep their numbers. A row that is neither level is left
+    /// Level II rows the mapped fields. Rows keep their numbers. A row that is neither level is left
     /// out too, so read the file through first, which refuses such a row.
     /// </summary>
-    public void WriteFiltered(Stream destination)
+    /// <param name="sameMember">Every mapping of the file, opened.</param>
+    public static void WriteFiltered(IReadOnlyList<MappedFile> sameMember, Stream destination)
     {
-        if (_mapping.Format != MappedFormat.Csv)
+        using var writer = new StreamWriter(destination, new UTF8Encoding(false), leaveOpen: true);
+        if (sameMember.All(f => f._mapping.Format == MappedFormat.Fixed))
         {
-            throw new NotSupportedException("Only CSV files are filtered.");
+            foreach (var line in sameMember.Select(f => f.FilteredLines()).Aggregate(Merge))
+            {
+                writer.Write(line.TrimEnd());
+                writer.Write('\n');
+            }
+        }
+        else if (sameMember is [var only])
+        {
+            only.WriteFilteredCsv(writer);
+        }
+        else
+        {
+            throw new NotSupportedException("A CSV file that may hold Level I content fills one table.");
+        }
+    }
+
+    /// <summary>The parts of a published layout that are checked, for the filtered archive.</summary>
+    public (string Member, IReadOnlyList<string> Lines)? PublishedLayout =>
+        _mapping.Layout is { } rule ? (_archive.Find(rule.Member), LayoutLines(rule)) : null;
+
+    private static List<string> Merge(List<string> one, List<string> other) =>
+        [.. one.Zip(other, (a, b) => string.Concat(Enumerable.Range(0, Math.Max(a.Length, b.Length)).Select(i => i < a.Length && a[i] != ' ' ? a[i] : i < b.Length ? b[i] : ' ')))];
+
+    private List<string> FilteredLines()
+    {
+        var lines = Rows().Select(_ => string.Empty).ToList();
+        foreach (var (row, cells) in Records().Where(r => IsLevelTwo(r.Cells)))
+        {
+            var fields = _mapping.Fields.Where(f => !IsWithheld(f.Value, Cell(cells, f.Key))).Select(f => f.Value).ToList();
+            for (var i = 0; i < cells.Length; i++)
+            {
+                var kept = new char[cells[i].Length];
+                Array.Fill(kept, ' ');
+                var spans = fields.Where(f => i == 0 || f.Continues || f.Type is FieldType.Code or FieldType.Modifier).Select(f => (f.Start, f.Length));
+                foreach (var (start, length) in _mapping.Records is { } rule ? spans.Append((rule.Start, rule.Length)) : spans)
+                {
+                    var first = Math.Min(start - 1, kept.Length);
+                    cells[i].AsSpan(first, Math.Min(length, kept.Length - first)).CopyTo(kept.AsSpan(first));
+                }
+
+                lines[row - 1 + i] = new string(kept);
+            }
         }
 
+        return lines;
+    }
+
+    private void WriteFilteredCsv(TextWriter writer)
+    {
         var keep = _columns.Values.ToHashSet();
         var dates = _mapping.Dates.Text is { } text ? SourceDefinition.Pattern(text) : null;
         IEnumerable<string> Keep(string[] cells, int i) =>
@@ -137,7 +196,6 @@ public sealed class MappedFile
             : IsLevelTwo(cells) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
             : [];
 
-        using var writer = new StreamWriter(destination, new UTF8Encoding(false), leaveOpen: true);
         Csv.Write(writer, Rows().Select(Keep));
     }
 
@@ -187,7 +245,9 @@ public sealed class MappedFile
         }
     }
 
-    private IEnumerable<string[]> Rows()
+    private IEnumerable<string[]> Rows() => _sheet ?? TextRows();
+
+    private IEnumerable<string[]> TextRows()
     {
         using var reader = new StreamReader(_archive.Open(Member), _encoding);
         if (_mapping.Format == MappedFormat.Csv)
@@ -207,23 +267,92 @@ public sealed class MappedFile
         }
     }
 
+    // The rows below the header, with their numbers; in a fixed-width file, each with all its lines.
+    private IEnumerable<(int Row, string[] Cells)> Records()
+    {
+        var rule = _mapping.Records;
+        var pending = new List<string>();
+        var row = 0;
+        foreach (var cells in Rows())
+        {
+            row++;
+            if (row <= _headerRow)
+            {
+                continue;
+            }
+
+            var blank = cells.All(string.IsNullOrWhiteSpace);
+            var kind = rule is null || blank ? null : Slice(cells[0], rule.Start, rule.Length);
+            if (kind is not null && kind == rule!.Next)
+            {
+                if (pending.Count == 0 || !Codes(cells).SequenceEqual(Codes([pending[0]])))
+                {
+                    throw new ContentException($"{Member}, row {row}: the record continues no other.");
+                }
+
+                pending.Add(cells[0]);
+                continue;
+            }
+
+            if (pending.Count > 0)
+            {
+                yield return (row - pending.Count, [.. pending]);
+                pending.Clear();
+            }
+
+            if (blank || (kind is not null && rule!.Skip.Contains(kind)))
+            {
+                continue;
+            }
+
+            if (rule is null)
+            {
+                yield return (row, cells);
+            }
+            else if (kind == rule.First)
+            {
+                pending.Add(cells[0]);
+            }
+            else
+            {
+                throw new ContentException($"{Member}, row {row}: the kind of record is unknown.");
+            }
+        }
+
+        if (pending.Count > 0)
+        {
+            yield return (row - pending.Count + 1, [.. pending]);
+        }
+    }
+
+    private static string Slice(string line, int start, int length) =>
+        start <= line.Length ? line.Substring(start - 1, Math.Min(length, line.Length - start + 1)) : string.Empty;
+
     private string Cell(string[] cells, string field)
     {
-        if (_mapping.Format == MappedFormat.Csv)
+        if (_mapping.Format != MappedFormat.Fixed)
         {
             return _columns.TryGetValue(field, out var column) && column < cells.Length ? cells[column].Trim() : string.Empty;
         }
 
-        var (start, length) = (_mapping.Fields[field].Start - 1, _mapping.Fields[field].Length);
-        return start < cells[0].Length ? cells[0].Substring(start, Math.Min(length, cells[0].Length - start)).Trim() : string.Empty;
+        var (start, length) = (_mapping.Fields[field].Start, _mapping.Fields[field].Length);
+        var parts = cells.Take(_mapping.Fields[field].Continues ? cells.Length : 1).Select(line => Slice(line, start, length).Trim());
+        return string.Join(' ', parts.Where(p => p.Length > 0));
     }
 
-    private IEnumerable<string> Codes(string[] cells) =>
-        _mapping.Fields.Where(f => f.Value.Type == FieldType.Code).Select(f => Cell(cells, f.Key));
+    private IEnumerable<(FieldType Type, string Text)> Codes(string[] cells) =>
+        _mapping.Fields.Where(f => f.Value.Type is FieldType.Code or FieldType.Modifier).Select(f => (f.Value.Type, Cell(cells, f.Key)));
 
-    private bool IsLevelOne(string[] cells) => Codes(cells).Any(CodeShape.IsLevelOne);
+    private static bool IsLevelOne(FieldType type, string text) => type == FieldType.Code ? CodeShape.IsLevelOne(text) : CodeShape.IsLevelOneModifier(text);
 
-    private bool IsLevelTwo(string[] cells) => Codes(cells).All(CodeShape.IsLevelTwo);
+    private static bool IsLevelTwo(FieldType type, string text) => type == FieldType.Code ? CodeShape.IsLevelTwo(text) : CodeShape.IsLevelTwoModifier(text);
+
+    private bool IsLevelOne(string[] cells) => Codes(cells).Any(c => IsLevelOne(c.Type, c.Text));
+
+    private bool IsLevelTwo(string[] cells) => Codes(cells).All(c => IsLevelTwo(c.Type, c.Text));
+
+    private bool IsWithheld(FieldMapping field, string text) =>
+        field.Type == FieldType.Description && _mayHoldLevelOne && !_keepLevelOne && CodeShape.MayQuoteLevelOne(text);
 
     private bool IsUnnamed(int column) => column >= _top[_headerRow - 1].Length || string.IsNullOrWhiteSpace(_top[_headerRow - 1][column]);
 
@@ -233,7 +362,7 @@ public sealed class MappedFile
         var names = _mapping.Fields.Values.SelectMany(f => f.Aliases.Prepend(f.Column!)).Select(Normalize).ToHashSet();
         var best = (Separator: ',', Row: 0, Hits: 0);
         ContentException? malformed = null;
-        foreach (var separator in ",\t")
+        foreach (var separator in _sheet is null ? ",\t" : ",")
         {
             try
             {
@@ -335,14 +464,7 @@ public sealed class MappedFile
 
         using var reader = new StreamReader(_archive.Open(_archive.Find(rule.Member)), Fallback);
         var layout = Clean(reader.ReadToEnd());
-        var missing = _mapping.Fields.Values
-            .Select(f =>
-            {
-                var end = f.Start + f.Length - 1;
-                return rule.Order == LayoutOrder.BeginEndLength ? $"{f.Column} {f.Start} {end} {f.Length}" : $"{f.Column} {f.Length} {f.Start} {end}";
-            })
-            .Where(expected => !layout.Contains(expected, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        var missing = LayoutLines(rule).Where(expected => !layout.Contains(expected, StringComparison.OrdinalIgnoreCase)).ToList();
         if (missing.Count > 0)
         {
             throw new LayoutException(
@@ -351,16 +473,40 @@ public sealed class MappedFile
         }
     }
 
+    private List<string> LayoutLines(LayoutRule rule)
+    {
+        var places = _mapping.Fields.Values.Select(f => (f.Column, f.Start, f.Length));
+        if (_mapping.Records is { } records)
+        {
+            places = places.Append((records.Column, records.Start, records.Length));
+        }
+
+        return
+        [
+            .. places.Select(p =>
+            {
+                var end = p.Start + p.Length - 1;
+                return rule.Order == LayoutOrder.BeginEndLength ? $"{p.Column} {p.Start} {end} {p.Length}" : $"{p.Column} {p.Length} {p.Start} {end}";
+            }),
+            .. rule.Says,
+        ];
+    }
+
     private FieldValue Parse(string name, FieldMapping field, string text, int row)
     {
-        if (field.Type == FieldType.Choice)
+        if (field.Type == FieldType.Choice && field.Values.TryGetValue(text, out var chosen))
         {
-            return field.Values.TryGetValue(text, out var chosen) ? FieldValue.Of(chosen) : throw Bad("is not a listed value");
+            return FieldValue.Of(chosen);
         }
 
         if (text.Length == 0)
         {
             return field.BlankIsMissing ? FieldValue.Missing : throw Bad("is blank");
+        }
+
+        if (IsWithheld(field, text))
+        {
+            return FieldValue.Missing;
         }
 
         if (field.NotApplicable is { } marker && text.Equals(marker, StringComparison.OrdinalIgnoreCase))
@@ -370,12 +516,19 @@ public sealed class MappedFile
 
         switch (field.Type)
         {
-            case FieldType.Text:
+            case FieldType.Choice:
+                throw Bad("is not a listed value");
+            case FieldType.Description or FieldType.Text:
                 return FieldValue.Of(text);
-            case FieldType.Code:
-                return CodeShape.IsLevelTwo(text) || CodeShape.IsLevelOne(text) ? FieldValue.Of(text) : throw Bad("is not a code");
+            case FieldType.Code or FieldType.Modifier:
+                return IsLevelTwo(field.Type, text) || IsLevelOne(field.Type, text) ? FieldValue.Of(text) : throw Bad("is not a code");
+            case FieldType.Date:
+                return DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                    ? FieldValue.Of(date)
+                    : throw Bad("is not a date");
             case FieldType.YearQuarter:
-                return text.Length == 5 && text[4] is >= '1' and <= '4' && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var quarter)
+                var digits = text.Length == 6 && text[4] == '0' ? text.Remove(4, 1) : text;
+                return digits.Length == 5 && digits[4] is >= '1' and <= '4' && int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var quarter)
                     && quarter / 10 is >= 2000 and <= 2100
                     ? FieldValue.Of(quarter)
                     : throw Bad("is not a year and quarter");

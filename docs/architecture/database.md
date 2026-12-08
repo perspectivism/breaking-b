@@ -38,17 +38,29 @@ Each line is a foreign key; tables without one are left out.
 ```mermaid
 erDiagram
   "ops.release_command" ||--o{ "release.command_outcome" : command_id
+  "release.artifact" ||--o{ "ref.dmepos_area_zip" : artifact_id
+  "release.artifact" ||--o{ "ref.dmepos_rural_zip" : artifact_id
+  "release.artifact" ||--o{ "ref.hcpcs_code" : artifact_id
+  "release.artifact" ||--o{ "ref.hcpcs_modifier" : artifact_id
+  "release.artifact" ||--o{ "ref.hpsa_zip" : artifact_id
   "release.artifact" ||--o{ "ref.rate_ambulance" : artifact_id
   "release.artifact" ||--o{ "ref.rate_drug" : artifact_id
   "release.artifact" ||--o{ "ref.zip_locality" : artifact_id
+  "release.artifact" ||--o{ "ref.zip_plus_four" : artifact_id
   "release.artifact" ||--o{ "release.source_field" : artifact_id
   "release.bundle" ||--o{ "release.bundle_release" : bundle_id
   "release.dataset" ||--o{ "release.notice" : dataset_id
   "release.dataset" ||--o{ "release.release" : dataset_id
   "release.release" ||--o{ "ops.release_command" : release_id
+  "release.release" ||--o{ "ref.dmepos_area_zip" : release_id
+  "release.release" ||--o{ "ref.dmepos_rural_zip" : release_id
+  "release.release" ||--o{ "ref.hcpcs_code" : release_id
+  "release.release" ||--o{ "ref.hcpcs_modifier" : release_id
+  "release.release" ||--o{ "ref.hpsa_zip" : release_id
   "release.release" ||--o{ "ref.rate_ambulance" : release_id
   "release.release" ||--o{ "ref.rate_drug" : release_id
   "release.release" ||--o{ "ref.zip_locality" : release_id
+  "release.release" ||--o{ "ref.zip_plus_four" : release_id
   "release.release" ||--o{ "release.adaptation" : release_id
   "release.release" ||--o{ "release.artifact" : release_id
   "release.release" ||--o{ "release.bundle_release" : release_id
@@ -67,7 +79,7 @@ Each payment system has its own rate table, because their columns differ. Every 
 
 ## Dates and history
 
-- `service_dates` says which dates of service a row or release covers. An exclusion constraint refuses two rows for the same thing and date in one release.
+- `service_dates` says which dates of service a row or release covers. An exclusion constraint, or for ZIP codes a primary key, refuses two rows for the same thing and date in one release.
 - A correction is a new release with its own rows. Nothing published is changed or deleted.
 - `published_at` is when Breaking B put a release in use; `publisher_date` is the publisher's date, where stated. `release.active_releases(cutoff)` gives the releases in use and the dates each prices, now or as the publisher had them on a date.
 - A missing amount is `NULL`, never zero. `not_applicable` lists the fields a file marks so.
@@ -85,7 +97,7 @@ A **bundle** is the set of releases in use at one moment, each with the dates of
 
 Data access is [Dapper](https://github.com/DapperLib/Dapper) over Npgsql, with hand-written SQL (Structured Query Language), in one folder of each module, and parameters for every value. A table or column name that varies comes from a fixed list in the code.
 
-An index needs a query that uses it. `QueryPlanTests` runs the reads of one release among many through `EXPLAIN (ANALYZE)` and fails on a sequential scan. The exclusion constraints' own indexes serve them all so far.
+An index needs a query that uses it. `QueryPlanTests` runs the reads of one release among many through `EXPLAIN (ANALYZE)` and fails on a sequential scan. The indexes of the constraints above serve them all so far.
 
 ## Migrations
 

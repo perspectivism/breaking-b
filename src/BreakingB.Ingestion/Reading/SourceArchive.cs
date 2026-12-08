@@ -56,6 +56,23 @@ public sealed class SourceArchive : IDisposable
         }
     }
 
+    /// <summary>The size of all members together, expanded; counted no further than just past the limit.</summary>
+    public long ExpandedSize(long limit)
+    {
+        var buffer = new byte[81920];
+        var total = 0L;
+        foreach (var entry in _zip.Entries)
+        {
+            using var member = Open(entry.FullName);
+            for (int read; total <= limit && (read = member.Read(buffer)) > 0;)
+            {
+                total += read;
+            }
+        }
+
+        return total;
+    }
+
     public void Dispose() => _zip.Dispose();
 
     // The declared size can lie, so the bytes are counted as they come out.

@@ -6,6 +6,7 @@
 !Directory.Packages.props
 !LICENSE
 !NOTICE
+!data/glossary
 !data/sources
 !global.json
 !nuget.config

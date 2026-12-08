@@ -36,7 +36,6 @@ Abbreviations: Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid S
 | Deductible applies by date of service, then line order | Never: Medicare uses the order it processes claims, which cannot be known ([42 CFR 410.160(c)(2)](https://www.ecfr.gov/current/title-42/section-410.160)), so this stays a labeled convention. CFR is the Code of Federal Regulations |
 | Worksheet lines share one patient and practitioner | Stated on the worksheet |
 | CMS's public physician files use the database layout's indicator values | Files are parsed in C1 |
-| ZIP files reach back to January 1 each year (GEO-01) | Confirmed in B3 |
 | Ambulance add-ons continue as the 2027 file shows | The law is read |
 | One web search tool call is one billed search | P4 |
 | Census ZIP areas are close enough to suggest nearby ZIP codes | B7; the user always confirms |

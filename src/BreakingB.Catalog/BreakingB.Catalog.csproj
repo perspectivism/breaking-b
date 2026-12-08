@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../data/glossary/glossary.yaml" LogicalName="glossary.yaml" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
     <ProjectReference Include="../BreakingB.Engine/BreakingB.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>

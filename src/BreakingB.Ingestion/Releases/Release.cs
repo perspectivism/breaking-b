@@ -19,6 +19,8 @@ public sealed class Release
 
     public int Year { get; init; }
 
+    public int? Month { get; init; }
+
     public int? StatedYear { get; init; }
 
     public DateOnly? PublisherDate { get; init; }

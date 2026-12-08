@@ -133,9 +133,10 @@ files:
     member: 'a|b'
     format: fixed
     dates: { linkYear: true }
+    records: { start: 1, first: "3", next: "4" }
     fields:
       f: { column: F, start: 3, length: 2, type: choice, values: { "": urban } }
-      g: { column: G, start: 5, length: 1, type: text }
+      g: { column: G, start: 5, length: 1, type: text, continues: true }
 `,
   ]);
   for (const part of [
@@ -144,8 +145,9 @@ files:
     "use: yes; serve the file: no",
     "| unknown, treated as yes |",
     "`a|b`, fixed-width",
+    "the calendar year its link names. A row starts with `3` at 1 and goes on with `4`.",
     "| `F`, 3 to 4 | `f` | choice | blank is urban |",
-    "| `G`, 5 | `g` | text |  |",
+    "| `G`, 5 | `g` | text | continues |",
   ])
     assert.ok(document.includes(part), `${part} in\n${document}`);
 });

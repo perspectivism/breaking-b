@@ -48,7 +48,8 @@
         "type": "Project",
         "dependencies": {
           "BreakingB.Database": "[0.1.0, )",
-          "BreakingB.Engine": "[0.1.0, )"
+          "BreakingB.Engine": "[0.1.0, )",
+          "YamlDotNet": "[18.1.1, )"
         }
       },
       "breakingb.database": {
@@ -73,6 +74,7 @@
           "BreakingB.Catalog": "[0.1.0, )",
           "BreakingB.Database": "[0.1.0, )",
           "CsvHelper": "[33.1.0, )",
+          "ExcelDataReader": "[3.9.0, )",
           "YamlDotNet": "[18.1.1, )"
         }
       },
@@ -111,6 +113,12 @@
           "Npgsql": "10.0.1",
           "dbup-core": "6.1.1"
         }
+      },
+      "ExcelDataReader": {
+        "type": "CentralTransitive",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "3lEkUzG67UWPYj/xlX5Hua3MeQQktnK0B7WGzDjLpdJpBtct7szX0E4WB3Kl6C/8bNnbkyT2eO0FSPV+9CCemw=="
       },
       "Npgsql": {
         "type": "CentralTransitive",

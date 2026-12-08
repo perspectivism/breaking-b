@@ -10,6 +10,43 @@ public sealed class LoadTarget
 {
     private static readonly Dictionary<string, LoadTarget> Targets = new LoadTarget[]
     {
+        new("dmepos_area_zip",
+        [
+            new("state", ColumnKind.Text),
+            new("zip", ColumnKind.Text, Key: true),
+            new("area", ColumnKind.Text),
+            new("area_name", ColumnKind.Text),
+        ]),
+        new("dmepos_rural_zip",
+        [
+            new("state", ColumnKind.Text),
+            new("zip", ColumnKind.Text, Key: true),
+        ]),
+        new("hcpcs_code",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("short_description", ColumnKind.Text, Optional: true),
+            new("long_description", ColumnKind.Text, Optional: true),
+            new("coverage", ColumnKind.Text, Optional: true),
+            new("pricing", ColumnKind.Text, Optional: true),
+            new("multiple_pricing", ColumnKind.Text, Optional: true),
+            new("added", ColumnKind.Date),
+            new("last_day", ColumnKind.Date, Optional: true),
+        ]),
+        new("hcpcs_modifier",
+        [
+            new("modifier", ColumnKind.Modifier, Key: true),
+            new("short_description", ColumnKind.Text, Optional: true),
+            new("long_description", ColumnKind.Text, Optional: true),
+            new("coverage", ColumnKind.Text, Optional: true),
+            new("added", ColumnKind.Date),
+            new("last_day", ColumnKind.Date, Optional: true),
+        ]),
+        new("hpsa_zip",
+        [
+            new("state", ColumnKind.Text),
+            new("zip", ColumnKind.Text, Key: true),
+        ]),
         new("rate_ambulance",
         [
             new("contractor", ColumnKind.Text, Key: true),
@@ -39,6 +76,15 @@ public sealed class LoadTarget
             new("locality", ColumnKind.Text),
             new("area", ColumnKind.Text),
             new("extension", ColumnKind.Text),
+        ]),
+        new("zip_plus_four",
+        [
+            new("state", ColumnKind.Text),
+            new("zip", ColumnKind.Text, Key: true),
+            new("plus_four", ColumnKind.Text, Key: true),
+            new("contractor", ColumnKind.Text),
+            new("locality", ColumnKind.Text),
+            new("area", ColumnKind.Text),
         ]),
     }.ToDictionary(t => t.Table);
 
@@ -72,7 +118,9 @@ public sealed class LoadTarget
             {
                 // Level I rows are recognized by their code, so a code is never read as plain text.
                 ColumnKind.Code => field.Type == FieldType.Code,
-                ColumnKind.Text => field.Type is FieldType.Choice or FieldType.Text,
+                ColumnKind.Date => field.Type == FieldType.Date,
+                ColumnKind.Modifier => field.Type == FieldType.Modifier,
+                ColumnKind.Text => field.Type is FieldType.Choice or FieldType.Description or FieldType.Text,
                 _ => field.Type is FieldType.Money or FieldType.Number,
             };
             if (!fits)
@@ -97,6 +145,8 @@ public enum ColumnKind
 {
     Amount,
     Code,
+    Date,
+    Modifier,
     Number,
     Text,
 }

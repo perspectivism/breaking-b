@@ -30,6 +30,18 @@ public sealed class QueryPlanTests : IAsyncLifetime
               SELECT release_id, '[2026-01-01,2027-01-01)', 'TEST-' || i, '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.zip_locality (release_id, service_dates, zip, state, contractor, locality, area, extension, not_applicable, artifact_id, source_member, source_row)
               SELECT release_id, '[2026-01-01,2027-01-01)', i::text, 'XX', 'x', 'x', 'rural', 'unused', '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, added, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'E' || lpad(i::text, 4, '0'), '2026-01-01', '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.hcpcs_modifier (release_id, service_dates, modifier, added, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', chr(65 + i / 26) || chr(65 + i % 26), '2026-01-01', '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.dmepos_area_zip (release_id, service_dates, state, zip, area, area_name, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'XX', lpad(i::text, 5, 'Z'), 'x', 'x', '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.dmepos_rural_zip (release_id, service_dates, state, zip, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'XX', lpad(i::text, 5, 'Z'), '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.hpsa_zip (release_id, service_dates, state, zip, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'XX', lpad(i::text, 5, 'Z'), '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.zip_plus_four (release_id, service_dates, state, zip, plus_four, contractor, locality, area, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'XX', 'ZIPCD', lpad(i::text, 4, '0'), 'x', 'x', 'rural', '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             ANALYZE;
             """);
     }
@@ -37,9 +49,15 @@ public sealed class QueryPlanTests : IAsyncLifetime
     public ValueTask DisposeAsync() => _database.DisposeAsync();
 
     [Theory]
+    [InlineData("SELECT * FROM ref.dmepos_area_zip WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.dmepos_rural_zip WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.hcpcs_code WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.hcpcs_modifier WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.hpsa_zip WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.rate_ambulance WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.rate_drug WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.zip_locality WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.zip_plus_four WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.rate_drug WHERE release_id = $release AND code = 'TEST-7' AND service_dates @> '2026-12-08'::date")]
     [InlineData("SELECT * FROM ref.zip_locality WHERE release_id = $release AND zip = '7' AND service_dates @> '2026-12-08'::date")]
     public async Task One_release_is_read_by_index(string query)

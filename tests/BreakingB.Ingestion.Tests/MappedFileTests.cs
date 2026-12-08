@@ -128,7 +128,7 @@ public sealed class MappedFileTests
         Assert.Equal(1, file.LevelOneRowsDropped);
 
         using var copy = new MemoryStream();
-        file.WriteFiltered(copy);
+        MappedFile.WriteFiltered([file], copy);
         var text = Encoding.UTF8.GetString(copy.ToArray());
         Assert.DoesNotContain(Files.LevelOneShape, text, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
@@ -136,7 +136,7 @@ public sealed class MappedFileTests
         // The copy reads the same, with the same record numbers.
         var reread = Open("part-b-drugs", Files.Zip((Files.DrugMember, copy.ToArray())));
         Assert.Equal(record.Row, Assert.Single(reread.Read()).Row);
-        Assert.Equal(file.ServiceDates(2026, null), reread.ServiceDates(2026, null));
+        Assert.Equal(file.ServiceDates(new(2026)), reread.ServiceDates(new(2026)));
     }
 
     [Fact]
@@ -145,22 +145,22 @@ public sealed class MappedFileTests
     {
         Assert.Equal(
             new DateSpan(new DateOnly(2026, 11, 15), new DateOnly(2027, 1, 1)),
-            Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs("J0001,d,,1.000,20.000\n", dates: "Effective November 15, 2026 through December 31, 2026"))).ServiceDates(2026, null));
+            Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs("J0001,d,,1.000,20.000\n", dates: "Effective November 15, 2026 through December 31, 2026"))).ServiceDates(new(2026)));
         Assert.Equal(
             new DateSpan(new DateOnly(2027, 1, 1), new DateOnly(2027, 4, 1)),
-            Open("zip-locality", Files.Zips(Files.ZipRow(), Files.ZipRow())).ServiceDates(2026, null));
+            Open("zip-locality", Files.Zips(Files.ZipRow(), Files.ZipRow())).ServiceDates(new(2026)));
         Assert.Equal(
             new DateSpan(new DateOnly(2027, 1, 1), new DateOnly(2028, 1, 1)),
-            Open("ambulance", Files.Zip(Files.AmbulanceMember, Files.Ambulance())).ServiceDates(2027, null));
+            Open("ambulance", Files.Zip(Files.AmbulanceMember, Files.Ambulance())).ServiceDates(new(2027)));
     }
 
     [Fact]
     [Trait("Req", "ING-05")]
     public void Dates_that_disagree_or_are_not_stated_are_refused()
     {
-        Assert.Throws<ContentException>(() => Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs("J0001,d,,1.000,20.000\n", dates: "Soon"))).ServiceDates(2026, null));
-        Assert.Throws<ContentException>(() => Open("zip-locality", Files.Zips(Files.ZipRow(), Files.ZipRow(quarter: "20264"))).ServiceDates(2026, null));
-        Assert.Throws<ContentException>(() => Open("zip-locality", Files.Zips(Files.ZipRow())).ServiceDates(2026, 2026));
+        Assert.Throws<ContentException>(() => Open("part-b-drugs", Files.Zip(Files.DrugMember, Files.Drugs("J0001,d,,1.000,20.000\n", dates: "Soon"))).ServiceDates(new(2026)));
+        Assert.Throws<ContentException>(() => Open("zip-locality", Files.Zips(Files.ZipRow(), Files.ZipRow(quarter: "20264"))).ServiceDates(new(2026)));
+        Assert.Throws<ContentException>(() => Open("zip-locality", Files.Zips(Files.ZipRow())).ServiceDates(new(2026, Stated: 2026)));
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class MappedFileTests
     {
         var definition = SourceDefinition.Parse(Repository.Source(dataset));
         return new MappedFile(
-            new SourceArchive(new MemoryStream(zip)), definition.Files.Single(), keepLevelOne: false, definition.Terms.LevelOne != LevelOneContent.Absent);
+            new SourceArchive(new MemoryStream(zip)), definition.Files[0], keepLevelOne: false, definition.Terms.LevelOne != LevelOneContent.Absent);
     }
 
     private static string Refused(string dataset, byte[] zip) =>

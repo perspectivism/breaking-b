@@ -20,15 +20,15 @@ Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Break
 
 - **Route** is how CMS links the file: _direct_, or _license page_ for CMS's American Medical Association (AMA) click-through page. The route never decides permission (CPT-09).
 - **CPT** says whether the file holds Current Procedural Terminology (CPT) content: _no_ and _some_ were checked by the shape of the codes in the file; _yes_ is expected from CMS's description, with the file unopened.
-- **Terms** are recorded for the R1 datasets and the shared codes and five-digit ZIP codes ([evidence](../data-licensing.md#terms-of-each-source)). Every other file stays `held` under ING-20 until its own are.
+- **Terms** are recorded for the R1 datasets, the shared codes and ZIP codes, and the shortage areas ([evidence](../data-licensing.md#terms-of-each-source)). Every other file stays `held` under ING-20 until its own are.
 
 ## Shared reference data
 
 | Dataset | Location | Cadence | Route | CPT |
 | --- | --- | --- | --- | --- |
-| Healthcare Common Procedure Coding System (HCPCS) Level II codes and modifiers | [Quarterly update](https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update) | Quarterly | Direct | No: 8,929 codes and 389 modifiers in January 2027, all Level II shaped |
+| Healthcare Common Procedure Coding System (HCPCS) Level II codes and modifiers | [Quarterly update](https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update) | Quarterly | Direct | Codes no: 8,929 codes and 389 modifiers in January 2027, all Level II shaped. Descriptions unknown: the layout says they can be the AMA's |
 | ZIP code to contractor and locality | [Fee schedules](https://www.cms.gov/medicare/payment/fee-schedules) | Quarterly | Direct | No |
-| ZIP codes that need the four-digit extension | Same page | Updated November 17, 2026 | Direct | Expected no; not checked |
+| ZIP codes that need the four-digit extension | Same page | Updated November 17, 2026 | Direct | No. Not loaded: the same 584 as the ZIP code file flags |
 | Preventive services without cost sharing | [Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), section 1.2 | As revised | Direct | Yes; a manual table, not a data file |
 
 Layout notes:
@@ -56,7 +56,7 @@ Layout notes:
 | Coding edits: procedure pairs | [Procedure to procedure edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits) | Quarterly | License page; quarterly changes direct | Yes |
 | Coding edits: unit limits | [Medically unlikely edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits) | Quarterly; revisions end in `_R` or `_R1` | Direct | Yes |
 | Coding edits: add-on codes | [Add-on code edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits) | Quarterly; new format since the second quarter of 2026 | Direct | Yes |
-| Shortage area ZIP codes | [Physician bonuses](https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas) | Yearly; 2026 latest | Direct | Expected no; not checked |
+| Shortage area ZIP codes | [Physician bonuses](https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas) | Yearly; 2026 latest | Direct | No |
 
 The [coding edit questions and answers](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-faq-library) settle EDI-14: adjudication indicator 1 applies a unit limit per claim line. Indicators 2 and 3 sum a code's units for the same provider or supplier, patient and date; above the limit, every unit on the current claim is denied. Some limits are confidential.
 
@@ -75,8 +75,8 @@ File types are those in the archives opened; "unopened" means no file was read.
 
 | Dataset | Files | Which release prices a date of service |
 | --- | --- | --- |
-| HCPCS codes | txt, xlsx; layout included | Each record carries its own dates |
-| ZIP codes (five and nine digits) | txt, xlsx; layouts included | The file for that year, updated quarterly, each update replacing the last ([chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 20.1.5, part 1). End-of-year files are listed for 2018 to 2026. That updates reach back to January 1 (GEO-01) is not confirmed |
+| HCPCS codes | txt, xlsx; layout included | The quarter; within it, each record carries its own dates |
+| ZIP codes (five and nine digits) | txt, xlsx; layouts included | The file for that year, updated quarterly, each update replacing the last ([chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 20.1.5, part 1). End-of-year files are listed for 2018 to 2026. Contractors keep [a file for each year](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), so an update covers the year from January 1 (chapter 1, 10.1.1.1) |
 | Durable medical equipment | csv, pdf, txt, xlsx; layouts included | The quarter; each release is a complete replacement |
 | Ambulance | csv, xlsx | The calendar year |
 | Part B drugs | csv, xls | The quarter, in its latest revision |

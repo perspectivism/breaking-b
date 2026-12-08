@@ -1,5 +1,5 @@
 dataset: hcpcs
-version: 1
+version: 2
 title: HCPCS Level II codes and modifiers
 landingPages:
   - https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update
@@ -14,4 +14,101 @@ terms:
   mayStore: true
   mayUse: true
   mayServeFile: true
-  levelOne: absent
+  # The file holds Level II codes only, but its layout says a description can be licensed text.
+  levelOne: unknown
+files:
+  - table: hcpcs_code
+    member: 'HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt'
+    format: fixed
+    layout: &layout
+      member: 'HCPC\d{4}_recordlayout\.txt'
+      order: lengthBeginEnd
+      says:
+        - C = Carrier judgment
+        - D = Special coverage instructions apply
+        - I = Not payable by Medicare
+        - M = Non-covered by Medicare
+        - S = Non-covered by Medicare statute
+    dates: { linkQuarter: true }
+    records:
+      column: HCPCS Record Identification Code
+      start: 11
+      first: "3"
+      next: "4"
+      skip: ["7", "8"]
+    fields:
+      code:
+        column: Healthcare Common Procedure Coding System Code
+        start: 1
+        length: 5
+        type: code
+      short_description: &short
+        column: HCPCS Short Description
+        start: 92
+        length: 28
+        type: description
+        blankIsMissing: true
+      long_description: &long
+        column: HCPCS Long Description
+        start: 12
+        length: 80
+        type: description
+        blankIsMissing: true
+        continues: true
+      coverage: &coverage
+        column: HCPCS Coverage Code
+        start: 230
+        length: 1
+        type: choice
+        blankIsMissing: true
+        values:
+          C: Carrier judgment
+          D: Special coverage instructions apply
+          I: Not payable by Medicare
+          M: Non-covered by Medicare
+          S: Non-covered by Medicare statute
+      pricing:
+        column: HCPCS Pricing Indicator Code
+        start: 120
+        length: 2
+        type: text
+        blankIsMissing: true
+      multiple_pricing:
+        column: HCPCS Multiple Pricing Indicator Code
+        start: 128
+        length: 1
+        type: text
+        blankIsMissing: true
+      added: &added
+        column: HCPCS Code Added Date
+        start: 269
+        length: 8
+        type: date
+      last_day: &last
+        column: HCPCS Termination Date
+        start: 285
+        length: 8
+        type: date
+        blankIsMissing: true
+  - table: hcpcs_modifier
+    member: 'HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt'
+    format: fixed
+    layout: *layout
+    dates: { linkQuarter: true }
+    records:
+      column: HCPCS Record Identification Code
+      start: 11
+      first: "7"
+      next: "8"
+      skip: ["3", "4"]
+    fields:
+      modifier:
+        column: HCPCS Modifier Code
+        start: 4
+        length: 2
+        type: modifier
+      short_description: *short
+      long_description: *long
+      coverage: *coverage
+      added: *added
+      last_day: *last

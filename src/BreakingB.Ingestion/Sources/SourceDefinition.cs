@@ -112,10 +112,10 @@ public sealed class SourceDefinition
             throw new InvalidDataException("Each table is filled from one file.");
         }
 
-        // Every file is held to one format so far, and only CSV can be filtered (CPT-09).
-        if (Terms.LevelOne != LevelOneContent.Absent && Files.Any(f => f.Format != Reading.MappedFormat.Csv))
+        // The filtered copy (CPT-09) is text.
+        if (Terms.LevelOne != LevelOneContent.Absent && Files.Any(f => f.Format == Reading.MappedFormat.Excel))
         {
-            throw new InvalidDataException("Only CSV files can be read from a release that may hold Level I content.");
+            throw new InvalidDataException("A workbook cannot be read from a release that may hold Level I content.");
         }
 
         if (LicensePages.Any(p => !p.StartsWith('/') || !p.EndsWith("=<path>", StringComparison.Ordinal)))
@@ -129,8 +129,8 @@ public sealed class SourceDefinition
 public sealed class LinkRule
 {
     /// <summary>
-    /// The whole link text. The <c>year</c> group is required; <c>month</c> is optional, and a
-    /// <c>stated</c> group is the year the data is for, where the link says so.
+    /// The whole link text. The <c>year</c> group is required; <c>month</c> and <c>quarter</c> (A to D or
+    /// 1 to 4) are optional, and a <c>stated</c> group is the year the data is for, where the link says so.
     /// </summary>
     public required string Text { get; init; }
 

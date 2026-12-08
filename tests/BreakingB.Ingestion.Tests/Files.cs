@@ -59,7 +59,31 @@ internal static class Files
     public static byte[] Zips(int padding, params string[] rows) => Zip(
         ("padding", new byte[padding]),
         (ZipMember, Encoding.UTF8.GetBytes(string.Join("\r\n", rows) + "\r\n")),
-        ("ZIP5lyout.txt", Encoding.UTF8.GetBytes(ZipLayout)));
+        ("ZIP5lyout.txt", Encoding.UTF8.GetBytes(ZipLayout)),
+        (ZipMember.Replace('5', '9'), Encoding.UTF8.GetBytes(string.Join("\r\n", rows.Select(r => r.Remove(20, 1).Insert(20, "1").Remove(21, 4).Insert(21, "0001")).Distinct()) + "\r\n")),
+        ("ZIP9lyout.txt", Encoding.UTF8.GetBytes(ZipLayout.Replace("Year/Quarter", "Plus Four  22  25  4\nYear/Quarter", StringComparison.Ordinal))));
+
+    /// <summary>A workbook with one sheet of text.</summary>
+    public static byte[] Workbook(params string[][] rows) => Workbook(1, rows);
+
+    public static byte[] Workbook(int sheets, params string[][] rows)
+    {
+        const string Main = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"";
+        const string Office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const string Package = "xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"";
+        var numbers = Enumerable.Range(1, sheets).ToList();
+        var cells = string.Concat(rows.Select((r, i) =>
+            $"<row r=\"{i + 1}\">{string.Concat(r.Select((c, j) => $"<c r=\"{(char)('A' + j)}{i + 1}\" t=\"inlineStr\"><is><t>{c}</t></is></c>"))}</row>"));
+        (string Name, string Content)[] members =
+        [
+            ("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"),
+            ("_rels/.rels", $"<Relationships {Package}><Relationship Id=\"r1\" Type=\"{Office}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"),
+            ("xl/workbook.xml", $"<workbook {Main} xmlns:r=\"{Office}\"><sheets>{string.Concat(numbers.Select(n => $"<sheet name=\"S{n}\" sheetId=\"{n}\" r:id=\"r{n}\"/>"))}</sheets></workbook>"),
+            ("xl/_rels/workbook.xml.rels", $"<Relationships {Package}>{string.Concat(numbers.Select(n => $"<Relationship Id=\"r{n}\" Type=\"{Office}/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>"))}</Relationships>"),
+            .. numbers.Select(n => ($"xl/worksheets/sheet{n}.xml", $"<worksheet {Main}><sheetData>{cells}</sheetData></worksheet>")),
+        ];
+        return Zip([.. members.Select(m => (m.Name, Encoding.UTF8.GetBytes(m.Content)))]);
+    }
 
     public static string ZipRow(string area = " ", string quarter = "20271") =>
         $"XX{"ZIPCD"}{"CONTR"}01{area}Z9{area}  0 A".PadRight(75) + quarter;

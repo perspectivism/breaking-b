@@ -1,11 +1,11 @@
 dataset: dmepos
-version: 1
+version: 2
 title: Durable medical equipment, prosthetics, orthotics and supplies fee schedule
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule
 releasePage: "/dmepos-fee-schedule/[^/]+$"
 links:
-  text: 'DME(?<year>\d{2})(-[A-Z])?( \(ZIP\))?'
+  text: 'DME(?<year>\d{2})(-(?<quarter>[A-D]))?( \(ZIP\))?'
 download: { minimumBytes: 100000, maximumBytes: 100000000 }
 dependsOn: [hcpcs, zip-locality]
 terms:
@@ -17,3 +17,22 @@ terms:
   mayUse: true
   mayServeFile: true
   levelOne: absent
+files:
+  - table: dmepos_rural_zip
+    member: 'DME Rural ZIP Code Quarter \d,? \d{4}\.csv'
+    format: csv
+    dates: { quarter: true }
+    fields:
+      state: { column: STATE, type: text }
+      zip: { column: DMEPOS RURAL ZIP CODE, type: text }
+      year_quarter: { column: YEAR/QTR, type: yearQuarter }
+  - table: dmepos_area_zip
+    member: 'Former CBA ZIP Code File[ _-]+[A-Z]{3} ?\d{4}\.csv'
+    format: csv
+    dates: { quarter: true }
+    fields:
+      state: { column: CBA State, type: text }
+      zip: { column: CBA ZIP Code, type: text }
+      area: { column: CBA Name Short, type: text }
+      area_name: { column: CBA Name, type: text }
+      year_quarter: { column: Year/Qtr, type: yearQuarter }

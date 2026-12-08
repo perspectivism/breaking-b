@@ -3,7 +3,7 @@ using BreakingB.Ingestion.Sources;
 
 namespace BreakingB.Ingestion.Releases;
 
-/// <summary>What a dataset's landing pages list now. Reads pages only; downloads no files.</summary>
+/// <summary>What a dataset's landing pages list now. Reads pages only, also those of each release; downloads no files.</summary>
 internal static class Listing
 {
     /// <summary>The releases, oldest first as far as the pages tell.</summary>
@@ -18,10 +18,31 @@ internal static class Listing
                 throw new DownloadException(DownloadFailure.WrongContent, $"{page} lists no releases.");
             }
 
-            listed.AddRange(found);
+            foreach (var release in found)
+            {
+                listed.Add(await WithFileAsync(downloader, definition, release, cancellationToken));
+            }
         }
 
         // Pages list the newest first.
         return [.. listed.Index().OrderBy(x => x.Item.Year).ThenBy(x => x.Item.Month).ThenByDescending(x => x.Index).Select(x => x.Item)];
+    }
+
+    private static async Task<ListedRelease> WithFileAsync(
+        Downloader downloader, SourceDefinition definition, ListedRelease release, CancellationToken cancellationToken)
+    {
+        if (definition.ReleasePage is null || !SourceDefinition.Pattern(definition.ReleasePage).IsMatch(release.Link.AbsolutePath))
+        {
+            return release;
+        }
+
+        try
+        {
+            return Discovery.ReadReleasePage(definition, release, await downloader.ReadPageAsync(release.Link, cancellationToken));
+        }
+        catch (DownloadException e) when (e.Failure != DownloadFailure.Unavailable)
+        {
+            return release;
+        }
     }
 }

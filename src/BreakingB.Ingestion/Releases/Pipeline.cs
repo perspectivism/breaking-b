@@ -138,7 +138,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         using var source = new SourceArchive(archive.Open(artifact.ArchivedSha256));
         var mayHoldLevelOne = definition.Terms.LevelOne != LevelOneContent.Absent;
         var opened = definition.Files.Select(m => (Mapping: m, File: new MappedFile(source, m, licensed, mayHoldLevelOne))).ToList();
-        if (opened.Select(o => o.File.ServiceDates(run.Release.Year, run.Release.StatedYear)).Distinct().ToList() is not [var dates])
+        if (opened.Select(o => o.File.ServiceDates(new LinkDates(run.Release.Year, run.Release.Month, run.Release.StatedYear))).Distinct().ToList() is not [var dates])
         {
             throw new ContentException("The files do not agree on their dates.");
         }
@@ -288,17 +288,19 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         using (var source = new SourceArchive(fetched.Content))
         using (var zip = new ZipArchive(filtered, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (var mapping in run.Active.Definition.Files)
+            // Read through first: nothing is archived of a file with a row that cannot be told apart.
+            var files = run.Active.Definition.Files.Select(m => new MappedFile(source, m, keepLevelOne: false, mayHoldLevelOne: true)).ToList();
+            files.ForEach(f => _ = f.Read().Count());
+            foreach (var same in files.GroupBy(f => f.Member))
             {
-                // Read through first: nothing is archived of a file with a row that cannot be told apart.
-                var file = new MappedFile(source, mapping, keepLevelOne: false, mayHoldLevelOne: true);
-                _ = file.Read().Count();
-                var entry = zip.CreateEntry(file.Member);
+                await using var member = await EntryAsync(zip, same.Key, cancellationToken);
+                MappedFile.WriteFiltered([.. same], member);
+            }
 
-                // A constant time gives the same file the same checksum.
-                entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
-                await using var member = await entry.OpenAsync(cancellationToken);
-                file.WriteFiltered(member);
+            foreach (var layout in files.Select(f => f.PublishedLayout).OfType<(string Member, IReadOnlyList<string> Lines)>().GroupBy(l => l.Member, l => l.Lines))
+            {
+                await using var member = new StreamWriter(await EntryAsync(zip, layout.Key, cancellationToken));
+                await member.WriteAsync(string.Join('\n', layout.SelectMany(l => l).Distinct()));
             }
         }
 
@@ -307,6 +309,15 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         filtered.Position = 0;
         await archive.SaveAsync(sha256, filtered, cancellationToken);
         await run.Store.RecordFilteredAsync(artifact.Id, sha256);
+    }
+
+    private static Task<Stream> EntryAsync(ZipArchive zip, string name, CancellationToken cancellationToken)
+    {
+        var entry = zip.CreateEntry(name);
+
+        // A constant time gives the same file the same checksum.
+        entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        return entry.OpenAsync(cancellationToken);
     }
 
     private static async Task RecordAdaptationsAsync(Run run, IReadOnlyList<MappedFile> files)

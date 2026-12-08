@@ -56,6 +56,9 @@ internal sealed class StagingTable
                 {
                     switch (record.Fields[column.Name].Value)
                     {
+                        case DateOnly date:
+                            await copy.WriteAsync(date, NpgsqlDbType.Date, cancellationToken);
+                            break;
                         case decimal number:
                             await copy.WriteAsync(number, NpgsqlDbType.Numeric, cancellationToken);
                             break;
@@ -84,18 +87,18 @@ internal sealed class StagingTable
         }
     }
 
-    /// <summary>Builds the index that refuses two rows for one key and date.</summary>
+    /// <summary>Builds the index that refuses two rows for one key. They all cover the same dates.</summary>
     public async Task IndexAsync()
     {
         try
         {
             await _connection.ExecuteAsync(
-                $"ALTER TABLE {Name} ADD EXCLUDE USING gist ({string.Concat(Target.Keys.Select(k => $"{k} WITH =, "))}service_dates WITH &&); ANALYZE {Name}",
+                $"ALTER TABLE {Name} ADD UNIQUE ({string.Join(", ", Target.Keys)}); ANALYZE {Name}",
                 commandTimeout: 0);
         }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ExclusionViolation)
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
         {
-            throw new ContentException($"Two rows of {Target.Table} have the same key and date.");
+            throw new ContentException($"Two rows of {Target.Table} have the same key.");
         }
     }
 

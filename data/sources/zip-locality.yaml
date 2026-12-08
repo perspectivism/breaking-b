@@ -1,5 +1,5 @@
 dataset: zip-locality
-version: 1
+version: 2
 title: ZIP codes to Medicare contractors and localities
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules
@@ -40,5 +40,24 @@ files:
         length: 1
         type: choice
         values: { "0": unused, "1": used }
+      year_quarter:
+        { column: Year/Quarter, start: 76, length: 5, type: yearQuarter }
+  - table: zip_plus_four
+    member: 'ZIP9_[A-Z0-9_]+\.txt'
+    format: fixed
+    layout: { member: 'ZIP9lyout\.txt', order: beginEndLength }
+    dates: { yearToQuarter: true }
+    fields:
+      state: { column: State, start: 1, length: 2, type: text }
+      zip: { column: Zip Code, start: 3, length: 5, type: text }
+      contractor: { column: Carrier, start: 8, length: 5, type: text }
+      locality: { column: Pricing Locality, start: 13, length: 2, type: text }
+      area:
+        column: Rural Indicator
+        start: 15
+        length: 1
+        type: choice
+        values: { "": urban, B: super_rural, R: rural }
+      plus_four: { column: Plus Four, start: 22, length: 4, type: text }
       year_quarter:
         { column: Year/Quarter, start: 76, length: 5, type: yearQuarter }

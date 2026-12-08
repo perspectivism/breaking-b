@@ -36,14 +36,29 @@ public sealed class LayoutException(string message, LayoutDiff diff) : Exception
 /// <summary>The structure is as mapped, but the content cannot be trusted.</summary>
 public sealed class ContentException(string message) : Exception(message);
 
+/// <summary>What a release's link says about its dates.</summary>
+/// <param name="Stated">The year the link says the data is for, when it says so.</param>
+public readonly record struct LinkDates(int Year, int? Month = null, int? Stated = null);
+
 /// <summary>
-/// HCPCS code shapes. Level I is licensed, so without a license only what is surely Level II is kept;
+/// HCPCS code and modifier shapes. Level I is licensed, so without a license only what is surely Level II is kept;
 /// nothing is kept for not looking like Level I (CPT-09).
 /// </summary>
-public static class CodeShape
+public static partial class CodeShape
 {
     public static bool IsLevelTwo(string code) =>
         code.Length == 5 && code[0] is >= 'A' and <= 'V' && code.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
 
     public static bool IsLevelOne(string code) => code.Length == 5 && char.IsAsciiDigit(code[0]);
+
+    public static bool IsLevelTwoModifier(string modifier) =>
+        modifier.Length == 2 && char.IsAsciiLetterUpper(modifier[0]) && (char.IsAsciiLetterUpper(modifier[1]) || char.IsAsciiDigit(modifier[1]));
+
+    public static bool IsLevelOneModifier(string modifier) => modifier.Length == 2 && char.IsAsciiDigit(modifier[0]);
+
+    /// <summary>Whether a word in the text could be a Level I code. Quantities such as 10000 count too.</summary>
+    public static bool MayQuoteLevelOne(string text) => LevelOneWord().IsMatch(text);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![0-9A-Za-z])[0-9]{4}[0-9A-Za-z](?![0-9A-Za-z])")]
+    private static partial System.Text.RegularExpressions.Regex LevelOneWord();
 }

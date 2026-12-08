@@ -11,6 +11,7 @@
   <ItemGroup>
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="CsvHelper" />
+    <PackageReference Include="ExcelDataReader" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <Target Name="CheckSourceDefinitions" BeforeTargets="BeforeBuild">

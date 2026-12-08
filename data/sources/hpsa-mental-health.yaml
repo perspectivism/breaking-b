@@ -1,0 +1,25 @@
+dataset: hpsa-mental-health
+version: 1
+title: Mental health shortage area ZIP codes
+landingPages:
+  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas
+links:
+  text: '(?<year>\d{4}) Mental Health HPSA( \(ZIP\))?'
+download: { minimumBytes: 10000, maximumBytes: 10000000 }
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-08
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+files:
+  - table: hpsa_zip
+    member: 'FullyMentalHealth_HPSA\w+\.xlsx'
+    format: excel
+    dates: { linkYear: true }
+    fields:
+      state: { column: STATE, type: text }
+      zip: { column: ZIP, type: text }

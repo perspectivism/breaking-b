@@ -95,6 +95,113 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 ## ref
 
+### ref.dmepos_area_zip
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `state` | text | yes |  |
+| `zip` | text | yes |  |
+| `area` | text | yes |  |
+| `area_name` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, zip)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((length(zip) = 5))`
+- `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+
+### ref.dmepos_rural_zip
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `state` | text | yes |  |
+| `zip` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, zip)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((length(zip) = 5))`
+- `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+
+### ref.hcpcs_code
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `short_description` | text |  |  |
+| `long_description` | text |  |  |
+| `coverage` | text |  |  |
+| `pricing` | text |  |  |
+| `multiple_pricing` | text |  |  |
+| `added` | date | yes |  |
+| `last_day` | date |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `EXCLUDE USING gist (release_id WITH =, code WITH =, service_dates WITH &&)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((code ~ '^[A-V][0-9]{4}$'::text))`
+- `CHECK ((last_day >= added))`
+
+### ref.hcpcs_modifier
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `modifier` | text | yes |  |
+| `short_description` | text |  |  |
+| `long_description` | text |  |  |
+| `coverage` | text |  |  |
+| `added` | date | yes |  |
+| `last_day` | date |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `EXCLUDE USING gist (release_id WITH =, modifier WITH =, service_dates WITH &&)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((last_day >= added))`
+- `CHECK ((modifier ~ '^[A-Z][A-Z0-9]$'::text))`
+
+### ref.hpsa_zip
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `state` | text | yes |  |
+| `zip` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, zip)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((length(zip) = 5))`
+- `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+
 ### ref.rate_ambulance
 
 | Column | Type | Required | Default |
@@ -169,6 +276,31 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((area = ANY (ARRAY['rural'::text, 'super_rural'::text, 'urban'::text])))`
 - `CHECK ((extension = ANY (ARRAY['unused'::text, 'used'::text])))`
+- `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+
+### ref.zip_plus_four
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `state` | text | yes |  |
+| `zip` | text | yes |  |
+| `plus_four` | text | yes |  |
+| `contractor` | text | yes |  |
+| `locality` | text | yes |  |
+| `area` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, zip, plus_four)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((area = ANY (ARRAY['rural'::text, 'super_rural'::text, 'urban'::text])))`
+- `CHECK ((length(zip) = 5))`
+- `CHECK ((plus_four ~ '^[0-9]{4}$'::text))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
 
 ## release

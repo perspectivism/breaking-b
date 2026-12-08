@@ -9,6 +9,8 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [ambulance](#ambulance)
 - [dmepos](#dmepos)
 - [hcpcs](#hcpcs)
+- [hpsa-mental-health](#hpsa-mental-health)
+- [hpsa-primary-care](#hpsa-primary-care)
 - [part-b-drugs](#part-b-drugs)
 - [zip-locality](#zip-locality)
 - [Related](#related)
@@ -48,13 +50,29 @@ Durable medical equipment, prosthetics, orthotics and supplies fee schedule.
 | | |
 | --- | --- |
 | Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule>, through a page for each release (`/dmepos-fee-schedule/[^/]+$`) |
-| Link text | `DME(?<year>\d{2})(-[A-Z])?( \(ZIP\))?` |
+| Link text | `DME(?<year>\d{2})(-(?<quarter>[A-D]))?( \(ZIP\))?` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | hcpcs, zip-locality |
-| Definition | version 1 |
+| Definition | version 2 |
 
-Listed in the catalog; not loaded yet.
+`DME Rural ZIP Code Quarter \d,? \d{4}\.csv`, comma- or tab-separated, fills `ref.dmepos_rural_zip`. Service dates: the quarter its rows name.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `STATE` | `state` | text |  |
+| `DMEPOS RURAL ZIP CODE` | `zip` | text |  |
+| `YEAR/QTR` | `year_quarter` | yearQuarter |  |
+
+`Former CBA ZIP Code File[ _-]+[A-Z]{3} ?\d{4}\.csv`, comma- or tab-separated, fills `ref.dmepos_area_zip`. Service dates: the quarter its rows name.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `CBA State` | `state` | text |  |
+| `CBA ZIP Code` | `zip` | text |  |
+| `CBA Name Short` | `area` | text |  |
+| `CBA Name` | `area_name` | text |  |
+| `Year/Qtr` | `year_quarter` | yearQuarter |  |
 
 ## hcpcs
 
@@ -65,10 +83,70 @@ HCPCS Level II codes and modifiers.
 | Listed on | <https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update> |
 | Link text | `(?<month>[A-Z]+) (?<year>\d{4}) Alpha-Numeric HCPCS Files?( \(ZIP\))?` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | unknown, treated as yes |
+| Definition | version 2 |
+
+`HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt`, fixed-width, fills `ref.hcpcs_code`. Service dates: the quarter that the month its link names starts. Its fields must agree with the layout in `HCPC\d{4}_recordlayout\.txt`. A row starts with `3` at 11 and goes on with `4`.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Healthcare Common Procedure Coding System Code`, 1 to 5 | `code` | code |  |
+| `HCPCS Short Description`, 92 to 119 | `short_description` | description | blank is missing |
+| `HCPCS Long Description`, 12 to 91 | `long_description` | description | continues; blank is missing |
+| `HCPCS Coverage Code`, 230 | `coverage` | choice | `C` is Carrier judgment; `D` is Special coverage instructions apply; `I` is Not payable by Medicare; `M` is Non-covered by Medicare; `S` is Non-covered by Medicare statute; blank is missing |
+| `HCPCS Pricing Indicator Code`, 120 to 121 | `pricing` | text | blank is missing |
+| `HCPCS Multiple Pricing Indicator Code`, 128 | `multiple_pricing` | text | blank is missing |
+| `HCPCS Code Added Date`, 269 to 276 | `added` | date |  |
+| `HCPCS Termination Date`, 285 to 292 | `last_day` | date | blank is missing |
+
+`HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt`, fixed-width, fills `ref.hcpcs_modifier`. Service dates: the quarter that the month its link names starts. Its fields must agree with the layout in `HCPC\d{4}_recordlayout\.txt`. A row starts with `7` at 11 and goes on with `8`.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Modifier Code`, 4 to 5 | `modifier` | modifier |  |
+| `HCPCS Short Description`, 92 to 119 | `short_description` | description | blank is missing |
+| `HCPCS Long Description`, 12 to 91 | `long_description` | description | continues; blank is missing |
+| `HCPCS Coverage Code`, 230 | `coverage` | choice | `C` is Carrier judgment; `D` is Special coverage instructions apply; `I` is Not payable by Medicare; `M` is Non-covered by Medicare; `S` is Non-covered by Medicare statute; blank is missing |
+| `HCPCS Code Added Date`, 269 to 276 | `added` | date |  |
+| `HCPCS Termination Date`, 285 to 292 | `last_day` | date | blank is missing |
+
+## hpsa-mental-health
+
+Mental health shortage area ZIP codes.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas> |
+| Link text | `(?<year>\d{4}) Mental Health HPSA( \(ZIP\))?` |
+| Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Definition | version 1 |
 
-Listed in the catalog; not loaded yet.
+`FullyMentalHealth_HPSA\w+\.xlsx`, Excel, fills `ref.hpsa_zip`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `STATE` | `state` | text |  |
+| `ZIP` | `zip` | text |  |
+
+## hpsa-primary-care
+
+Primary care shortage area ZIP codes.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas> |
+| Link text | `(?<year>\d{4}) Primary Care HPSA( \(ZIP\))?` |
+| Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`FullyPriCare_HPSA\w+\.xlsx`, Excel, fills `ref.hpsa_zip`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `STATE` | `state` | text |  |
+| `ZIP` | `zip` | text |  |
 
 ## part-b-drugs
 
@@ -105,7 +183,7 @@ ZIP codes to Medicare contractors and localities.
 | Link text | `(Zip Code to Carrier Locality File - Updated \d{1,2}/\d{1,2}/(?<year>\d{4})\|(?<stated>(?<year>\d{4})) End of Year Zip Code File( - Revised .+)?)( \(ZIP\))?` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `ZIP5_[A-Z0-9_]+\.txt`, fixed-width, fills `ref.zip_locality`. Service dates: the year its rows name, up to the quarter they name. Its fields must agree with the layout in `ZIP5lyout\.txt`.
 
@@ -117,6 +195,18 @@ ZIP codes to Medicare contractors and localities.
 | `Pricing Locality`, 13 to 14 | `locality` | text |  |
 | `Rural Indicator`, 15 | `area` | choice | blank is urban; `B` is super_rural; `R` is rural |
 | `Plus Four Flag`, 21 | `extension` | choice | `0` is unused; `1` is used |
+| `Year/Quarter`, 76 to 80 | `year_quarter` | yearQuarter |  |
+
+`ZIP9_[A-Z0-9_]+\.txt`, fixed-width, fills `ref.zip_plus_four`. Service dates: the year its rows name, up to the quarter they name. Its fields must agree with the layout in `ZIP9lyout\.txt`.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `State`, 1 to 2 | `state` | text |  |
+| `Zip Code`, 3 to 7 | `zip` | text |  |
+| `Carrier`, 8 to 12 | `contractor` | text |  |
+| `Pricing Locality`, 13 to 14 | `locality` | text |  |
+| `Rural Indicator`, 15 | `area` | choice | blank is urban; `B` is super_rural; `R` is rural |
+| `Plus Four`, 22 to 25 | `plus_four` | text |  |
 | `Year/Quarter`, 76 to 80 | `year_quarter` | yearQuarter |  |
 
 ## Related
