@@ -1,0 +1,173 @@
+# Physician fee schedule (PS-PFS)
+
+How Medicare Part B pays under the Physician Fee Schedule (PFS), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. **Status: draft (Spec 2 A1).** Nothing here is implemented yet.
+
+Current Procedural Terminology (CPT) modifiers are described in words and never listed.
+
+## Contents
+
+- [Sources](#sources)
+- [Release files](#release-files)
+- [Formula](#formula)
+- [Conversion factors](#conversion-factors)
+- [Facility and non-facility rates](#facility-and-non-facility-rates)
+- [Policy indicators](#policy-indicators)
+- [Multiple and bilateral procedures](#multiple-and-bilateral-procedures)
+- [Surgical assistants and co-surgeons](#surgical-assistants-and-co-surgeons)
+- [New rules in 2027](#new-rules-in-2027)
+- [Practitioner type](#practitioner-type)
+- [Participation and the limiting charge](#participation-and-the-limiting-charge)
+- [Shortage area bonus](#shortage-area-bonus)
+- [Inputs, limits and validation](#inputs-limits-and-validation)
+- [Open questions](#open-questions)
+- [Related](#related)
+
+## Sources
+
+Retrieved 2026-12-08.
+
+| Ref | Source |
+| --- | --- |
+| S1 | [PFS relative value files](https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files) |
+| S2 | [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf) |
+| S3 | [Medicare Claims Processing Manual, chapter 23](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf), addendum: fee schedule database layout |
+| S4 | [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf) |
+| S5 | [2027 PFS final rule](https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other) |
+| S6 | [2027 PFS final rule fact sheet](https://www.cms.gov/newsroom/fact-sheets/calendar-year-cy-2027-medicare-physician-fee-schedule-final-rule) |
+| S7 | [Physician bonuses in shortage areas](https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas) |
+
+## Release files
+
+S1 lists releases by year and letter: `RVU26A` to `RVU26D` for 2026, and `RVU27A`. File names carry an update date, so a corrected file can have a new name. Release pages state that 2026 releases hold separate `-QP` and `-nonQP` files for Qualifying Alternative Payment Model (APM) Participants (QPs), where the QP file lists only codes the differential may affect; from January 2027 one combined file holds both.
+
+The files carry CPT content and have not been downloaded: they need accepted terms (CPT-09).
+
+## Formula
+
+`[(work RVU x work GPCI) + (PE RVU x PE GPCI) + (MP RVU x MP GPCI)] x conversion factor` (S2, 20.1)
+
+RVU is a relative value unit, GPCI a Geographic Practice Cost Index, PE practice expense and MP malpractice. The PE RVU is the facility or the non-facility one.
+
+The worked example in S2 (20.1.B) contradicts its own formula, so it is never a test value.
+
+## Conversion factors
+
+| Year | QP | Not QP |
+| --- | --- | --- |
+| 2026 | 33.5675 | 33.4009 |
+| 2027 | 32.9548 | 32.6286 |
+
+From S5, which calls the 2027 values estimates. The engine uses the factor in the loaded release.
+
+## Facility and non-facility rates
+
+The place of service on the claim sets the rate; S2 (20.4.2) lists the settings for each. Exceptions:
+
+- Hospital inpatients and outpatients: always the facility rate.
+- Outpatient therapy and comprehensive outpatient rehabilitation facility services: always the non-facility rate.
+- The professional component of diagnostic tests: both rates are the same.
+
+## Policy indicators
+
+S3 documents the contractors' database. Whether the public files use the same values is checked when one can be opened.
+
+| Indicator | What it decides |
+| --- | --- |
+| Status | Whether and how the service is paid (PS-08) |
+| Global surgery | Days of related care included in the payment |
+| Professional and technical component | Whether the service splits into components |
+| Multiple procedure | Which reduction applies |
+| Bilateral | Whether the 150 percent adjustment applies |
+| Assistant, co-surgeon, team | Whether more than one surgeon may be paid |
+| Imaging cap | Whether the hospital outpatient payment limits the technical component |
+
+Status values (S3, 30.2.2):
+
+| Status | Meaning for the estimate |
+| --- | --- |
+| A, R | Paid; R has special coverage instructions |
+| T | Paid only when the same provider bills no other fee schedule service that day |
+| B | Bundled: no separate payment |
+| P | Bundled when incident to a physician service that day; otherwise paid under another system, if covered |
+| C | Priced by the contractor (PS-03) |
+| J | Anesthesia: see [Anesthesia](anesthesia.md) |
+| E, X | Not paid under this fee schedule; another system may pay |
+| I | Medicare uses another code |
+| M | Reporting only |
+| N | Not covered |
+
+## Multiple and bilateral procedures
+
+From S3 unless noted. Each payment is the lower of the charge and the adjusted amount.
+
+| Indicator | Reduction |
+| --- | --- |
+| 0 | None |
+| 2 | Rank by fee schedule amount: 100 percent for the first, 50 percent for the second to fifth, then by report |
+| 3 | Endoscopies with the same base: full amount for the highest, then each other one's amount above the base; the family is then ranked with other procedures |
+| 4 | Diagnostic imaging: technical component reduced 50 percent, professional component 5 percent |
+| 5 | Therapy: practice expense reduced 50 percent |
+| 6 | Diagnostic cardiovascular: technical component reduced 25 percent |
+| 7 | Diagnostic ophthalmology: technical component reduced 20 percent |
+
+- Scope of surgical ranking: the same patient and the same physician or group, in the same session or on the same day (S2, 40.6). The scopes of 4 to 7 are open.
+- Equal amounts rank by billed charge (S2, 40.6.C).
+- A bilateral procedure with bilateral indicator 1 pays 150 percent, and is ranked as one amount (S2, 40.6.C and 40.7).
+- Adjusted amounts round to the nearest cent (S2, 40.6.C).
+
+## Surgical assistants and co-surgeons
+
+| Role | Payment |
+| --- | --- |
+| Physician assisting at surgery | 16 percent of the surgical amount (S2, 20.4.3) |
+| Physician assistant, nurse practitioner or clinical nurse specialist assisting (AS) | 85 percent of that, so 13.6 percent (S2, 110.2 and 120.1) |
+| Each co-surgeon | 62.5 percent (S2, 40.8) |
+| Surgical team | By report, so not estimated (S2, 40.8) |
+
+## New rules in 2027
+
+From S5, for services from January 1, 2027:
+
+- **Same-day visit and procedure.** When a separately identifiable office or outpatient visit, marked by its CPT modifier, falls on the same day as a procedure with a 0-day global period, by the same practitioner or one of the same specialty in the group, every service but the highest paid is reduced by 20 percent.
+- **Visit complexity.** Modifier B1 replaces G2211 and raises the visit's payment by 16 percent (S6). Modifier B2, for practitioners in Accountable Care Organizations, was finalized as proposed, at 32 percent.
+
+## Practitioner type
+
+| Type | Percent of the physician amount |
+| --- | --- |
+| Physician assistant | 85 (S2, 110) |
+| Nurse practitioner, clinical nurse specialist | 85 (S2, 120) |
+| Certified nurse-midwife | 100 since 2011 (S2, 130.1) |
+| Clinical social worker | 75 (S2, 150) |
+| Marriage and family therapist, mental health counselor | 75 of the clinical psychologist amount (S2, 240 and 250) |
+
+## Participation and the limiting charge
+
+- A nonparticipating provider's amount is 95 percent of the fee schedule amount (S2, 20.4.1).
+- The limiting charge is 115 percent of that (S4, 30.3.12, part 3). CMS's example: $2,000 participating, $1,900 nonparticipating, $2,185 limiting charge.
+- Assignment is mandatory for the practitioners in the table above and for clinical psychologists, so no limiting charge applies to them (S2, 110.4, 120.3, 130.1, 150, 170.1, 240 and 250).
+
+## Shortage area bonus
+
+A physician's professional service in a primary care Health Professional Shortage Area (HPSA), or a psychiatrist's in a mental health one, earns 10 percent of the amount Medicare pays, quarterly. Only one bonus applies per service. ZIP codes on CMS's yearly lists earn it automatically; other qualifying locations need modifier AQ (S7).
+
+## Inputs, limits and validation
+
+- **Inputs:** code, date of service, locality or ZIP code, place of service, modifiers, units, charge, practitioner type, participation, QP status, and the other lines that day.
+- **Needs claim history (PS-05):** earlier surgery whose global period covers the service, and therapy thresholds.
+- **History:** releases by year on S1; how far back is not checked.
+- **Validation:** CMS's [national payment amount file](https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file), once its terms are accepted.
+
+## Open questions
+
+1. How the 2027 same-day reduction combines with the multiple procedure reductions.
+2. The work GPCI floor: the 2027 anesthesia file has work GPCIs below 1.0, the 2026 file none. The current law is not yet read.
+3. Which status values carry reference amounts (PS-10), and any value added since S3 was revised in 2019.
+4. The remaining practitioner types.
+5. Rounding inside the formula; the imaging and cardiovascular reduction scopes; the imaging cap.
+
+## Related
+
+- [Anesthesia](anesthesia.md)
+- [Clinical laboratory fee schedule](clinical-lab.md)
+- [Spec 2, section 4: payment systems](../../specs/02-application/spec.md#4-payment-systems)

@@ -49,10 +49,11 @@ ARG TARGETARCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Distribution packages: the awk implementations the guard tests compare
-# (mawk is the default), the Claude Code Bash sandbox prerequisites, jq.
+# (mawk is the default), the Claude Code Bash sandbox prerequisites, jq,
+# and poppler-utils, which Claude Code needs to read PDFs (CMS manuals).
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      bubblewrap busybox ca-certificates curl gawk gnupg jq socat xz-utils \
+      bubblewrap busybox ca-certificates curl gawk gnupg jq poppler-utils socat xz-utils \
  && rm -rf /var/lib/apt/lists/*
 
 # PostgreSQL server, client and pgvector for disposable test databases.

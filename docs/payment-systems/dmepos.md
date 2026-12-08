@@ -1,0 +1,121 @@
+# DMEPOS fee schedule (PS-DME)
+
+How Medicare Part B pays for durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. **Status: draft (Spec 2 A1).** Nothing here is implemented yet.
+
+## Contents
+
+- [Sources](#sources)
+- [Release files](#release-files)
+- [Payment formula](#payment-formula)
+- [Choosing the amount](#choosing-the-amount)
+- [Payment categories](#payment-categories)
+- [Zero amounts](#zero-amounts)
+- [Inputs, limits and validation](#inputs-limits-and-validation)
+- [Open questions](#open-questions)
+- [Related](#related)
+
+## Sources
+
+Retrieved 2026-12-08.
+
+| Ref | Source |
+| --- | --- |
+| S1 | [DMEPOS fee schedule files](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule) (landing page; one page per release) |
+| S2 | [DME26-D release](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d) (October 2026) |
+| S3 | `DMEREAD 2026.pdf` in S2: contents, update schedule, record layouts |
+| S4 | `DMEBACK 2026.pdf` in S2: payment methodology |
+| S5 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) |
+| S6 | [Medicare Learning Network (MLN) Matters MM14697](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf): calendar year 2027 update |
+
+## Release files
+
+The landing page links one page per release, and the DME26-D page has one direct ZIP link. No license page was found on that route; the terms of each file are still to be recorded (ING-20). The 2027 release was not listed on 2026-12-08.
+
+CMS says the January release is the primary update, with later ones in July and, as necessary, in April and October, each a complete replacement (S3). DME26-D contains:
+
+| File | Content |
+| --- | --- |
+| `DMEPOS_OCT` | Fee schedule, as a grid (comma-separated values (CSV), Excel) and as one record per code, modifiers and state (text) |
+| `DME Rural Zip Code Quarter 4 2026` | Rural ZIP codes |
+| `Former CBA Fee Schedule File`, `Former CBA ZIP Code File` | Amounts and ZIP codes for former competitive bidding areas (CBAs) |
+| `Former CBA National Mail-Order DTS Fee Schedule` | Mail-order diabetic testing supplies (KL modifier) |
+
+Every code in the October 2026 fee schedule grid has the Healthcare Common Procedure Coding System (HCPCS) Level II shape. The parenteral and enteral nutrition (PEN) file that S3 describes is not in this archive.
+
+**Proposed for ingestion:** the text file, because it has the rural and gap-fill indicators the grid lacks.
+
+## Payment formula
+
+Medicare pays 80 percent of the lower of the actual charge and the fee schedule amount, less any unmet deductible. The beneficiary owes 20 percent of that lower amount, plus any unmet deductible (S4). S4 states this for durable medical equipment (DME), prosthetics and orthotics, PEN, surgical dressings, and therapeutic shoes and inserts, and an 80 percent lesser-of rule for lymphedema items. Sequestration is not covered in S4.
+
+## Choosing the amount
+
+The state is where the beneficiary has a permanent residence (S5, section 10), not where the supplier is. In the text file (S3, attachment A-2):
+
+1. If the rural indicator is not `R`, the updated fee schedule amount prices the claim.
+2. If it is `R`, the rural amount is in the original base year fee field. That field is otherwise not used for pricing.
+
+Codes not adjusted with competitive bidding information have amounts only in the non-rural columns (S3), and rural fees do not apply in non-continental areas. So a rural ZIP code uses the rural amount only where one is published.
+
+A ZIP code is rural when at least half its area is estimated to be outside any metropolitan statistical area, or when it is a low-density area excluded from a competitive bidding area (S3, citing 42 Code of Federal Regulations (CFR) 414.202); the quarterly rural ZIP file lists them. The ZIP code of the address that prices the claim decides (S6). Former CBAs have their own amounts for competitively bid items (S4).
+
+## Payment categories
+
+Category names are from S3, payment rules from S4.
+
+| Code | Category | Rule |
+| --- | --- | --- |
+| CR | Capped rental | Rental for up to 13 months of continuous use, then the beneficiary owns the item. Months 1 to 3: the fee schedule amount. From month 4: 75 percent of it, or 40 percent for power wheelchairs. Complex rehabilitative power wheelchairs can be purchased in month 1, at the months 1 to 3 rental fee divided by 0.15 |
+| FS | Frequently serviced | Rental while medically necessary |
+| IL | Intraocular lenses | National amounts for certain lenses |
+| IN | Inexpensive or routinely purchased | New, used or rental; total payments cannot exceed the new purchase fee |
+| LC | Lymphedema compression | National amounts |
+| LT | Labor rates | Set by contractors, updated annually |
+| OS | Ostomy, tracheostomy and urological | Purchase |
+| OX | Oxygen | Monthly rental, ending after 36 months of continuous use; contents and some maintenance continue |
+| PO | Prosthetics and orthotics | Purchase; regional amounts |
+| SC | Splints and casts | National amounts |
+| SD | Surgical dressings | Statewide amounts |
+| SU | Supplies | Purchase |
+| TE | Transcutaneous electrical nerve stimulators | Rental at 10 percent of the purchase price for each of 2 months; a later purchase is not reduced by it (S5, 30.1.2) |
+| TS | Therapeutic shoes | Prosthetics and orthotics method |
+
+Modifiers mark the rental month: KH the first, KI the second or third, KJ the fourth to fifteenth (S5, 130.9). The fifteen comes from an older purchase option (S5, 30.5 to 30.5.2); this document follows the 13-month cap in S4, which is dated 2026. Without a modifier, the rental month is an input. An assigned purchase claim that does not say new or used pays the used fee (S5, 130.9). Rules that depend on earlier rentals need claim history (PS-05).
+
+Customized items have no fee schedule amount; the contractor prices each one (S4), so they are unpriced (PS-03).
+
+## Zero amounts
+
+A zero is never loaded as a $0 price (ING-05):
+
+| Zero in | Reading |
+| --- | --- |
+| Rural column of the grid | No rural amount is published; use the non-rural amount where the code was not adjusted with competitive bidding information (S3) |
+| Ceiling or floor | Not subject to one (S3) |
+| Updated fee schedule amount, gap-fill indicator `1` | The contractor needs to gap-fill the base amount (S3); unpriced |
+| Updated fee schedule amount, any other case | Not explained in S3; unpriced, with the reason |
+
+The gap-fill indicator is also `1` on many records with a non-zero amount, so it does not by itself mean a code is unpriced.
+
+## Inputs, limits and validation
+
+- **Inputs:** code, date of service, the beneficiary's state and ZIP code, modifiers, units, charge; new, used or rental; rental month.
+- **Needs claim history (PS-05):** months already rented, earlier payments toward a purchase cap, and the 36 oxygen months.
+- **History:** S1 lists earlier releases; how far back is not checked.
+- **Validation:** CMS's published amounts. No independent CMS calculator was found.
+
+## Open questions
+
+1. KE-modifier records with a zero non-rural amount but a rural amount (14,455 in October 2026): which amount applies outside rural areas?
+2. Records with a zero amount and no gap-fill indicator (203 in October 2026).
+3. Whether the permanent residence also decides the former CBA.
+4. The rules for combining modifiers, and the regulation behind the 13-month rental cap.
+5. Where the PEN file is published.
+6. The 2027 release files. S6 gives changes from January 1, 2027, including: 2.5 percent for certain amounts not adjusted with competitive bidding information; 3.4 percent in former CBAs and for mail-order diabetic testing supplies; 3.5 percent for lymphedema items and labor codes; a $91.82 oxygen maintenance fee; revised amounts for A5503 to A5507; and no codes added or deleted. Coverage of certain infusion pumps expands on April 1, 2027.
+
+## Related
+
+- [Ambulance fee schedule](ambulance.md)
+- [Part B drugs](part-b-drugs.md)
+- [Spec 2, section 4: payment systems](../../specs/02-application/spec.md#4-payment-systems)
+- [Open items](../open-items.md)

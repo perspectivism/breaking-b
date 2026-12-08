@@ -47,7 +47,7 @@ Pinned in `.devcontainer/Dockerfile` and `.devcontainer/devcontainer.json`. Down
 | gitleaks | 8.30.1 | `scripts/dev/install-gitleaks.sh` (the hook's pin) |
 | `shellcheck`, `lychee`, `k6` | 0.11.0, 0.24.2, 2.4.0 | Dockerfile |
 | PostgreSQL server and `psql`, pgvector | 18 (18.7 at the last build), 0.8.7 | PGDG repository |
-| `jq`, `gawk`, `busybox`, `mawk`, `bubblewrap`, `socat` | Ubuntu 24.04 packages | Dockerfile |
+| `bubblewrap`, `busybox`, `gawk`, `jq`, `mawk`, `poppler-utils`, `socat` | Ubuntu 24.04 packages | Dockerfile |
 | mermaid-cli (`mmdc`) with Mermaid, Chrome for Testing headless shell | 12.0.0 with Mermaid 12.2.0, 156.0.8078.47 | Dockerfile: mermaid-cli from the lock file in `.devcontainer/mermaid-cli`, the same versions as the image `scripts/dev/run-tool.sh` and CI use; the browser by SHA-256 |
 | Claude Code | latest at build time (2.1.335 on 2026-12-03) | `claude-code` feature 1.0.5 (it has no version option; Claude Code updates itself) |
 
