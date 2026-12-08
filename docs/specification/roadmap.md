@@ -60,9 +60,8 @@ Within R1, pricing (B4, B5) comes before any screen so that accuracy is settled 
 | By | Decision | Who |
 | --- | --- | --- |
 | B10 | Web search display terms; local Foundry sign-in | Agent, from sources |
-| B12 | [Custom domain and certificate](../open-items.md#decisions) | Maintainer |
+| B12 | Certificate issuer for the custom domain | Agent, from sources |
 | B12 | [Availability target](../open-items.md#decisions) | Maintainer |
-| G1, best before | [Sources for 835 amounts](../open-items.md#decisions) | Maintainer |
 
 ## Later
 

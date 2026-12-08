@@ -47,7 +47,7 @@ These are never broken. If a rule blocks legitimate work, record the blocker in 
 
 ### X12 standards
 - The project never accepts an X12 license and never uses a source or tool that requires one: no X12 implementation guides, data dictionaries, schemas, code lists or sample files, and no third-party parser, library or mapping that bundles X12 definitions.
-- Every field rule in the EDI importer (837 and 835) cites a permitted public source (CMS and Medicare contractor companion guides, public X12 syntax, CMS code sets) read during the work, in the project's own words.
+- Every field rule in the EDI importer (837 and 835) cites a permitted public source (CMS and Medicare contractor companion guides, other public CMS documents, public X12 syntax, CMS code sets) read during the work, in the project's own words.
 
 ### Correctness and honesty
 - Never invent expected reimbursement values. Expected values come from CMS-published amounts, CMS tools, official pricer outputs, or a Medicare contractor's published amounts for rates the contractor sets, with the source and retrieval date recorded next to the test. A synthetic test that exercises a real CMS rule cites the CMS formula; a plumbing test may use a clearly labeled fake rule with an independently worked expected result. Both count as test coverage; only a comparison with an independent official reference counts as verified reimbursement accuracy.

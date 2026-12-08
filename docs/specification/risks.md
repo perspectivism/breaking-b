@@ -27,7 +27,7 @@ Abbreviations: Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid S
 | Azure previews and retirements | Rework | Versions pinned; decisions recorded before B12 |
 | Azure cost surprises | Operator's bill | Estimate first, budget alert, verified teardown |
 | One maintainer | Slow fixes when CMS changes | Mapping packs reach every instance; Admins can fix their own |
-| 835 fields stay unsupported | R4 cannot finish | Maintainer decision, best before G1 |
+| 835 fields stay unsupported | R4 cannot finish | Public CMS documents are now allowed as sources; G1 reads them |
 
 ## Assumptions
 
@@ -58,12 +58,12 @@ From B1 these move to `docs/known-limitations.md`.
 | Question | Blocks | Settled in |
 | --- | --- | --- |
 | Terms of each R1 file (ING-20) | Automatic download | B2 |
-| Which sources may define 835 amounts | R4 | Before G1, maintainer |
+| Which public CMS documents define 835 amounts | R4 | G1 |
 | Order of physician adjustments, and the 2027 same-day reduction | R2 amounts | C1, C3 |
 | Scopes of imaging, therapy and other reductions | R2 amounts | C3 |
 | Equipment modifier combinations and unexplained zeros | Some R1 equipment codes | B4 |
 | Lesser-of rules for ambulance base rates and drugs; zero charges | Labels on those lines | B4, B5 |
-| Custom domain and certificate | Public HTTPS; interactive Model Context Protocol sign-in | Before B12, maintainer |
+| Certificate issuer for the custom domain | Public HTTPS | Before B12 |
 | Web search display terms | Web lookup | Before B10 |
 | Local Foundry sign-in | Local AI | Before B10 |
 | Outpatient Provider Specific File | R3 hospital pricing | E2 |

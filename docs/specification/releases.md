@@ -47,7 +47,7 @@ All four releases are built in this run, so F1's host test and Phase P's deploym
 
 ## R4: reconciliation (G1)
 
-- **Precondition:** the maintainer decides which public sources may define the 835 amount fields ([open items](../open-items.md#decisions)). Without one, the amounts stay unsupported and R4 cannot finish.
+- **Precondition:** a public CMS document defines the 835 amount fields ([open items](../open-items.md#decisions)). Without one, the amounts stay unsupported and R4 cannot finish.
 - Each comparison status is reachable in tests, and no report says a payment was wrong.
 
 ## Related

@@ -211,7 +211,7 @@ CPT there means Current Procedural Terminology. Actions are pinned to commits. P
 
 | Decision | When |
 | --- | --- |
-| DNS name and certificate: a custom domain is proposed ([ADR 0014](../adr/0014-aks-hosting.md)) | Before B12, maintainer |
+| Certificate issuer and renewal, for the required custom domain ([ADR 0014](../adr/0014-aks-hosting.md)) | Before B12 |
 | Zone redundancy ([ADR 0019](../adr/0019-zone-redundancy.md)) | Before B12, maintainer's availability target |
 
 ## Related
