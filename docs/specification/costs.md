@@ -1,0 +1,68 @@
+# Cost estimates
+
+What running Breaking B on Azure might cost. **These are estimates, not measurements.** P5 replaces them with observed costs, and keeps measured bills apart from monthly projections.
+
+## Contents
+
+- [Monthly estimate](#monthly-estimate)
+- [Unit prices](#unit-prices)
+- [Not included](#not-included)
+- [AI](#ai)
+- [Spending less](#spending-less)
+- [Related](#related)
+
+## Monthly estimate
+
+In US dollars, East US 2, pay as you go, 730 hours, with nodes at their starting count. [Size presets](deployment.md#size-presets) defines each.
+
+| Item | Small | Standard | Large |
+| --- | --- | --- | --- |
+| Azure Kubernetes Service (AKS) control plane | 0 (see below) | 73 | 73 |
+| Nodes | 126 | 377 | 628 |
+| Node disks, 128 GiB each | 19 | 29 | 48 |
+| PostgreSQL server | 50 | 130 | 260 |
+| PostgreSQL storage | 4 | 7 | 15 |
+| Load balancer and address | 22 | 22 | 22 |
+| **Total** | **about 220** | **about 640** | **about 1,050** |
+
+Autoscaling adds nodes under load, so a busy month costs more.
+
+**Uncertain:** Microsoft's documentation says the [Free tier has no cluster management charge](https://learn.microsoft.com/azure/aks/free-standard-pricing-tiers), but its price list has, since October 2026, a meter named `FreeTierInfrastructureCost` at $0.05 an hour. If it applies, Small costs about $37 more. To be checked on a real bill in P5.
+
+## Unit prices
+
+From the [Azure Retail Prices service](https://prices.azure.com/api/retail/prices), retrieved 2026-12-08, for East US 2. The load balancer is the lower of the prices listed across regions.
+
+| Meter | Price |
+| --- | --- |
+| D2as v5 node, Linux | $0.086 an hour |
+| D4as v5 node, Linux | $0.172 an hour |
+| AKS Standard tier | $0.10 an hour |
+| Standard SSD E10 disk | $9.60 a month |
+| PostgreSQL B2s | $0.068 an hour |
+| PostgreSQL Dds v5, 2 and 4 vCPU | $0.178 and $0.356 an hour |
+| PostgreSQL storage | $0.115 per GB a month |
+| Load balancer, first rules | $0.025 an hour |
+| Public address | $0.005 an hour |
+| Blob storage, hot | about $0.018 per GB a month |
+
+## Not included
+
+Taxes and discounts; network traffic out of Azure; backups beyond the included amount; disk operations; disks for Prometheus and Grafana; the file archive (cents per GB); a custom domain or Key Vault, if the [certificate decision](deployment.md#open-decisions) needs one; Defender and audit logs, off by default.
+
+## AI
+
+Artificial intelligence (AI) is optional and billed by use. Model prices were not found in the price service, so **no token estimate is given**; `deploy.sh` links Microsoft's [pricing page](https://azure.microsoft.com/pricing/details/microsoft-foundry/).
+
+Web lookup, off by default, costs [$7 per 1,000 calls](https://learn.microsoft.com/en-us/web-iq/resources/pricing) (retrieved 2026-12-08) when the search uses Web IQ. At the proposed limits of 100 requests a day and 3 searches each, that is at most about $2.10 a day, assuming one tool call is one billed call, which is not yet confirmed. Model tokens are extra.
+
+## Spending less
+
+- Stop the cluster when idle: nodes stop billing, while disks, the database, the load balancer and the address continue.
+- The database can be stopped too, for a limited time.
+- Run locally with Docker Compose at no Azure cost.
+
+## Related
+
+- [Deployment design](deployment.md)
+- [Design values](non-functional-requirements.md#design-values)

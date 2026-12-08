@@ -1,0 +1,129 @@
+# Testing strategy
+
+How Breaking B proves its amounts and behavior. Accuracy comes first: a wrong price is the worst failure.
+
+Abbreviations: application programming interface (API), artificial intelligence (AI), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), continuous integration (CI), Current Procedural Terminology (CPT), electronic data interchange (EDI), Healthcare Common Procedure Coding System (HCPCS), Model Context Protocol (MCP).
+
+## Contents
+
+- [Principles](#principles)
+- [Suites](#suites)
+- [Accuracy](#accuracy)
+- [Where accuracy cannot be proven](#where-accuracy-cannot-be-proven)
+- [Load tests](#load-tests)
+- [Entry points](#entry-points)
+- [Test data](#test-data)
+- [What runs where](#what-runs-where)
+- [Related](#related)
+
+## Principles
+
+- Tests come from requirements, not from the code, and carry the requirement ID.
+- **No invented prices.** An expected amount has an official source and retrieval date beside it, or is labeled *unverified*.
+- Three kinds, never confused: *verified* (an independent official amount), *formula* (a synthetic case citing CMS's formula) and *plumbing* (a labeled fake rule).
+- A failing test is never skipped, deleted or rewritten to match the code.
+
+## Suites
+
+| Suite | Proves | Tool |
+| --- | --- | --- |
+| Engine | Rules, traces, totals, gaps; properties such as "a reduction never raises a price" | .NET unit and property tests |
+| Accuracy | Published amounts reproduced, HCPCS Level II | .NET, pinned data |
+| Licensed tier | The same for CPT, locally | .NET; output shows counts and row positions only |
+| Architecture | Dependency rules | ArchUnitNET (candidate) |
+| Ingestion | Layouts, holds, atomic publication, terms | Recorded pages, synthetic files |
+| Integration | Constraints, roles, plans, leases | `scripts/dev/with-test-db.sh` |
+| Catalog | Search ranking, descriptions, geography | .NET |
+| API, MCP | Contracts, roles, errors, examples | In-process host |
+| Bulk | Parsing, states, privacy, fuzzing | Synthetic files |
+| Admin | Settings, approvals, audit | .NET |
+| AI (fakes) | Grounding, refusals, injection, ledger | Fake client, recorded responses |
+| Browser | Every screen, at 320 and 375 px, tablet and desktop, both themes | Playwright |
+| Accessibility | WCAG rules on every screen | axe |
+| Script | `deploy.sh`, `teardown.sh`, `ai-setup.sh` | Fake `az` |
+| Load | Targets and throughput | k6 |
+| CI check | Lint, drift, licenses, Bicep, Helm, schemas | GitHub Actions |
+| Host test | Compose and Helm in `kind` | `scripts/dev/host-test.sh` |
+| Deployment (Phase P) | DS-01 to DS-25 | Azure |
+| Gate review | What only judgment can check | Independent reviewer |
+
+WCAG is the Web Content Accessibility Guidelines.
+
+## Accuracy
+
+| System | Expected amounts from | Public CI | Independent? |
+| --- | --- | --- | --- |
+| Equipment | CMS's grid file, checked against prices loaded from its text file | Yes | Partly: two CMS files of one release |
+| Ambulance | Published amounts, and CMS's documented formulas | Yes | Mileage, air and super rural: yes. Ground base rates: within $0.02, so selection only |
+| Drugs | Published limits with CMS's documented rounding | Yes | Limits no; arithmetic by formula |
+| Physician | National payment amount file | Level II rows, if terms permit; otherwise local | Yes, for national amounts |
+| Anesthesia | Published factors reproduced by formula | Yes, without codes | Factors only |
+| Laboratory | Published rates | Level II rows | No |
+| Contractor schedule | The contractor's published amounts | Level II rows, if any | No |
+| ASC, OPPS | Published rates before wage adjustment; CMS pricers, if usable | Level II rows | If a pricer is usable |
+
+*Independent* means the check could catch a wrong calculation. Comparing a loaded value with the file it came from catches only loading and selection mistakes, and the accuracy report says so. Where the manual's own worked examples are used (the [outpatient copayment](../payment-systems/opps.md#copayment) and [limiting charge](../payment-systems/physician-fee-schedule.md#participation-and-the-limiting-charge)), they count as verified; the physician formula example is never used, since it contradicts its formula.
+
+**For the maintainer, licensed tier:** place licensed files in `data/licensed/`, run the licensed suite, and report only its counts. The suite reads CMS's expected amounts from those files at run time, so nothing is copied by hand.
+
+## Where accuracy cannot be proven
+
+| Area | Why | How users are told |
+| --- | --- | --- |
+| Medicare's final payment | Claims history and contractor judgment | Every result says it is an estimate |
+| Deductible order | Depends on [claim processing order](non-functional-requirements.md#design-values) | Labeled as assumed. Tests reorder lines: with one coinsurance rate and no cap, totals must not change beyond rounding; with mixed rates they follow the labeled order |
+| Rule interactions | Few official worked examples | Evidence status in the rule coverage matrix |
+| Confidential unit limits | CMS does not publish them | "No published MUE was found" (medically unlikely edit) |
+| Outliers, elected copayments | Need hospital data | Flagged, not calculated |
+| Contractor adjustments to ambulance rates | Contractors keep the official files | A limitation on each ambulance result |
+
+## Load tests
+
+The k6 run for the [reference workload](non-functional-requirements.md#design-values), the same each time (SCL-10):
+
+- **Users:** 25, each with its own test identity so rate limits stay on, looping: choose an action, send it, wait for the answer, pause 5 seconds. Pass or fail uses the server's own request timing, so neither the pause nor the network counts; k6's timing is recorded beside it. One-line pricing and search are judged; ten-line pricing is recorded.
+- **Choice:** a fixed random seed decides each user's actions and inputs.
+- **Search:** one request per action, from a committed list of 100 queries, without semantic matching. A quarter each: exact HCPCS Level II codes, the first letters of a word (as while typing), everyday phrases, and misspellings. Queries repeat, as in real use.
+- **Pricing:** committed one-line and ten-line HCPCS Level II requests on covered dates.
+- **Job:** a committed generator writes the 10,000-line CSV, submitted when measuring starts with no worker running, and timed from queued to complete. Locally, without KEDA (Kubernetes Event-driven Autoscaling), the script starts the worker once the job is queued, so the autoscaler's own delay is measured only on Azure.
+- **Phases:** 2 minutes of warm-up, discarded; then 10 minutes measured.
+- **Record:** commit, seed, pinned releases, size preset and hardware. A run on one machine says so; only an Azure run supports a claim about Azure.
+
+## Entry points
+
+| Entry point | Suites |
+| --- | --- |
+| EP-01 Search, EP-02 Worksheet, EP-17 Catalog | Browser, accessibility, API |
+| EP-03 CSV, EP-04 EDI | Bulk, browser; log scans; fuzzing |
+| EP-05 Ask, EP-11 Web lookup | AI (fakes), browser; Phase P evaluations |
+| EP-06 Admin | Admin, browser |
+| EP-07 API, EP-08 MCP | API, MCP; DS-25 and P1 |
+| EP-09 Schedule and loads, EP-10 Files, EP-15 Mapping packs | Ingestion, integration; DS-15 and DS-16 |
+| EP-12 Deployment | Script, CI check, host test; DS-01 to DS-14 and DS-21 to DS-24 |
+| EP-13 Grafana | Host test; P1 |
+| EP-14 Database access | Script; DS-19 |
+| EP-16 Local AI setup | Script; DS-18 |
+
+## Test data
+
+- **Codes:** real HCPCS Level II, pinned to a release and date. Where Level II cannot exercise a rule, `TEST-0001` style codes, supplied only by the test host; the shipped product rejects them.
+- **CMS files:** small extracts of public files where recorded terms permit, otherwise synthetic files in the same layout.
+- **Claims:** written from scratch, fictional, with identifiers that fail their check digits.
+- **AI:** recorded responses, refreshed in P4.
+
+## What runs where
+
+| Place | Runs |
+| --- | --- |
+| Dev container | Everything except Docker, `kind` and Azure |
+| Public CI | The same plus the host test; not the licensed tier |
+| Maintainer's machine | Host test and licensed tier |
+| Azure, Phase P | Deployment, load and real models |
+
+Integration tests start a disposable database inside the same command, and never use the Compose database.
+
+## Related
+
+- [Traceability](traceability.md)
+- [Definition of done](releases.md)
+- [Pricing engine](pricing-engine.md)

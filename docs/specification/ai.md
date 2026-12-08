@@ -1,0 +1,188 @@
+# Artificial intelligence
+
+How Breaking B uses Microsoft Foundry: what is sent, what never is, and how output is checked. Artificial intelligence (AI) explains, searches and proposes; it has no tool that writes.
+
+Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST).
+
+## Contents
+
+- [Features](#features)
+- [What is sent](#what-is-sent)
+- [Model roles](#model-roles)
+- [Asking about a price](#asking-about-a-price)
+- [Web lookup](#web-lookup)
+- [Usage limits](#usage-limits)
+- [Safeguards](#safeguards)
+- [When AI is unavailable](#when-ai-is-unavailable)
+- [Local sign-in](#local-sign-in)
+- [Entry points](#entry-points)
+- [Related](#related)
+
+## Features
+
+| Feature | Input | Output | Who decides |
+| --- | --- | --- | --- |
+| Ask about this price | Question, trace, CMS passages | Cited answer | The reader |
+| Semantic search | Search text | Ranked codes, mixed with text matches | The user picks |
+| Plain-language explanation | A loaded description | Labeled text beside the original | The reader |
+| Web lookup | Approved fields only | Findings, apart from prices | The user |
+| Mapping proposal | Old and new layouts, permitted samples | A declarative mapping | An Admin, after validation |
+| Policy change analysis | A new CMS document | Proposed changes and tests | A person |
+| Source location search | Dataset name and period | A proposed landing page | An Admin |
+
+## What is sent
+
+```mermaid
+flowchart LR
+  subgraph app[Breaking B]
+    q[Typed question or search text]
+    t[Trace of a typed estimate]
+    d[CMS passages and descriptions]
+    s[Layouts and samples]
+    a[Fields approved for lookup]
+    up[Uploaded or pasted data and its results]
+    cpt[CPT content]
+    sec[Tokens and settings]
+    gate{Egress gate}
+  end
+  foundry[Foundry models]
+  search[Web search service]
+  q --> gate
+  t --> gate
+  d --> gate
+  s --> gate
+  a --> gate
+  up -- never --x gate
+  sec -- never --x gate
+  cpt -- only if attested for that destination --> gate
+  gate --> foundry
+  foundry -->|only lookup fields| search
+```
+
+All calls leave through one gate in the `Ai` module. Each feature has its own payload type; questions and search text are the only free text. The gate checks upload marks and the CPT attestation for the destination, and refuses by default. A typed search can itself hold a CPT-shaped string; without the attestation, such text uses local text search only.
+
+## Model roles
+
+| Role | Used for | Provisional default | Must support |
+| --- | --- | --- | --- |
+| Explanations | Asking, plain language, web lookup | `gpt-6-luna` | Structured output, tool calls |
+| Embeddings | Semantic search, passages | `text-embedding-3-small` | Embeddings |
+| Proposals | Mappings, policy analysis | `gpt-6-sol` | Structured output |
+
+From [Phase A questions](phase-a-questions.md#artificial-intelligence), where availability is cited. All are *provisional* until they pass the evaluations in P4. Evaluation criteria, in order: no uncited claim presented as fact, citations that resolve, correct refusals, then latency and cost.
+
+Changing the embedding model builds a second index, checks it, then switches queries and index together. The old one is kept for 7 days for rollback (proposed). If versions ever disagree, search falls back to text.
+
+## Asking about a price
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as Ai module
+  participant I as Document index
+  participant F as Foundry
+  participant P as Pricing
+  U->>A: Question about this estimate
+  A->>A: Upload mark? CPT? Limits?
+  A->>I: Find passages
+  A->>F: Question, trace and passages, marked as data
+  opt needs a new number
+    F->>A: Tool call: price with these inputs
+    A->>P: Price
+    P-->>A: Result and trace
+    A->>F: Result
+  end
+  F-->>A: Structured answer with citation IDs
+  A->>A: Check the schema, drop unknown citations and any address
+  A-->>U: Answer, or "I couldn't find a CMS source for this"
+```
+
+Here the model's only tools are `price` and document search, both read-only; web lookup uses the search tool instead. Each sentence is marked as fact, with a citation, or as interpretation. A new price is shown as its own result, never only as prose.
+
+## Web lookup
+
+Optional, paid, off by default, and never for uploaded data.
+
+1. The user sees the exact fields and approves one lookup or one listed batch.
+2. A daily request slot is taken.
+3. Foundry searches. Candidate pages come from the search tool's metadata, never from text the model writes.
+4. Breaking B fetches the page itself: public HTTPS only, every redirect rechecked, size and time limited.
+5. Deterministic code confirms the code, amount, date, place, setting and modifiers against that page.
+6. All match on a CMS or contractor page: *verified*. Anything else: *unverified*.
+
+**Tool, proposed:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls. It reports queries and cited addresses. Its display terms are [still open](phase-a-questions.md#artificial-intelligence); until they are read and permit this display, lookup stays unavailable (AI-04).
+
+**Extraction schema:**
+
+```json
+{
+  "code": "string", "description": "string or null", "amount": "decimal string or null",
+  "amountType": "feeSchedule | paymentLimit | contractorFee | selfPayPrice",
+  "provider": "string or null, for prices", "location": "string or null", "unit": "string or null", "effectiveFrom": "date or null", "effectiveTo": "date or null",
+  "jurisdiction": "string or null", "locality": "string or null",
+  "setting": "facility | nonFacility | notApplicable | null",
+  "modifiers": ["string"], "quote": "exact text from the page"
+}
+```
+
+The quote must appear on the fetched page.
+
+**Bulk.** One approval covers a listed batch. Each field of each line ends as *found*, *no match*, *lookup failed* with a reason, or *skipped: batch limit reached*. Identical lookups are merged, cached findings cost nothing, and a retry is a new approval that sends only what is still missing.
+
+**Price references (PS-11)**, for services Medicare does not pay:
+
+| Level | When | Shown |
+| --- | --- | --- |
+| Verified | The provider's own publication confirms every detail | Amount, "Reference only" |
+| Unverified lead | Another fetched page states every detail | Amount, "Check the source" |
+| Link only | A detail is missing or conflicts, or no amount was read | A fetched page's link, or "Price reference unavailable" |
+
+**Shared cache (AI-16).** Keyed by code and date; a rate adds locality, setting and modifiers; a price reference adds provider and location. Never a phrase, ZIP code or upload value. Verified findings are shared if the source's terms permit; unverified ones stay with their user. An entry ends at its timeout, when a loaded release covers it, when its page changes, or on CPT removal.
+
+## Usage limits
+
+Each web lookup attempt (including price references, source location search and retries) takes one slot from a single PostgreSQL counter before it is sent:
+
+```sql
+INSERT INTO ops.ai_window AS w (day, used) VALUES ($1, 1)
+ON CONFLICT (day) DO UPDATE SET used = w.used + 1
+WHERE w.used < $2 RETURNING used;
+```
+
+No row means the limit `$2` is reached; a limit of zero is refused before this. Questions and explanations do not draw on this allowance: the token maximum and the ordinary rate limit bound them. The ledger then records reported tokens and billable searches; a lost response is *unknown*, never zero. The day is in Coordinated Universal Time. Billable-search thresholds are soft: requests in flight can pass them, and the interface says so. Defaults are in [Design values](non-functional-requirements.md#design-values).
+
+## Safeguards
+
+| Risk | Answer |
+| --- | --- |
+| Instructions hidden in questions, documents or pages | Content is sent as marked data; tools are read-only; Prompt Shields detects; a test suite of attacks must all fail |
+| Invented sources | Citations are IDs checked against the provenance index; addresses in output are dropped |
+| Invented prices | Amount fields accept only engine output |
+| Leaking claims | `Bulk` cannot reference `Ai`; upload marks; no free text on upload screens |
+| Runaway cost | Slots, token maximum, thresholds |
+| Drift | Model and prompt versions recorded with every output; evaluation sets |
+
+Evaluation sets (AI-08): explanations, citations, refusals, mappings, plain language, and lookup findings compared with engine results. They run on recorded responses in B10 and on real models in P4.
+
+## When AI is unavailable
+
+| Feature | Then |
+| --- | --- |
+| Pricing, bulk jobs, ingestion | Unaffected |
+| Search | Text and fuzzy matching |
+| Asking, explanations, lookup | Disabled, saying why |
+| Throttled | "AI is busy, try again shortly" |
+
+## Local sign-in
+
+For a local instance (AI-10), decided by an architecture decision record before B10. **Proposed to prototype first:** device-code sign-in inside the API container as the dedicated runtime identity, with the token cache in a named volume. Tenants that block device codes would need another way. No host folder is mounted and no key is written.
+
+## Entry points
+
+AI is reached from EP-01 (semantic search), EP-02 and EP-05 (worksheet and questions), EP-06 (proposals), EP-07 and EP-08 (REST and MCP lookup) and EP-11 (findings); EP-16 sets it up. EP-03 and EP-04 never reach it. The other [entry points](../../specs/02-application/spec.md#3-canonical-entry-points) do not involve AI.
+
+## Related
+
+- [API and MCP contracts](api.md)
+- [Costs](costs.md#ai)
+- [Functional requirements](requirements.md#ai)

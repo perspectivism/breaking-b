@@ -1,0 +1,718 @@
+# User interface
+
+Visual direction, wireframes for every screen at desktop and phone widths, and interaction flows.
+
+Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Current Procedural Terminology (CPT), electronic data interchange (EDI), Model Context Protocol (MCP), Web Content Accessibility Guidelines (WCAG).
+
+## Contents
+
+- [Visual direction](#visual-direction)
+- [Screens](#screens)
+- [Search and worksheet](#search-and-worksheet)
+- [Results](#results)
+- [Ask and web lookup](#ask-and-web-lookup)
+- [Upload and job](#upload-and-job)
+- [Medicare data](#medicare-data)
+- [Glossary and About](#glossary-and-about)
+- [First-run setup](#first-run-setup)
+- [Administration](#administration)
+- [Flows](#flows)
+- [Entry points](#entry-points)
+- [Related](#related)
+
+## Visual direction
+
+A calm ledger: plain surfaces, aligned figures, one accent. Amounts lead; color always means something. B7 checks every pair of colors for WCAG 2.2 AA contrast in both themes and may adjust a value to pass.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| Background, surface | `#f7f8fa`, `#ffffff` | `#12161c`, `#1b212a` |
+| Text, secondary text | `#1a2230`, `#4e5a6b` | `#e8ecf2`, `#a9b4c3` |
+| Line | `#d5dbe3` | `#364150` |
+| Accent (links, focus, **Price**) | `#0b5c7a` | `#6cc5e6` |
+| Info | `#2456a6` | `#8fb8f5` |
+| Caution | `#7a4d00` | `#f0bd5c` |
+| Critical | `#a3222c` | `#ff9a9f` |
+
+*Neutral* uses text color and *muted* secondary text.
+
+| Token | Value |
+| --- | --- |
+| Type | System sans-serif; tabular figures for amounts; system monospace for math |
+| Sizes | 14, 16 (body), 20, 24, 32 px (lead amounts) |
+| Spacing | 4, 8, 12, 16, 24, 32, 48 px |
+| Corners | 4 px controls, 8 px cards |
+| Elevation | Popovers and dialogs only; cards use a line |
+| Motion | [Design values](non-functional-requirements.md#design-values) |
+| Widths | Phone below 640 px, tablet to 1023, desktop from 1024; text column at most 1200 |
+
+**Status**, always icon plus word:
+
+| Status | Icon | Examples |
+| --- | --- | --- |
+| Neutral | none or check | Priced, Checked |
+| Info | i | Provisional estimate, Default used |
+| Caution | triangle | Before edits, Needs review, Partially checked |
+| Critical | octagon | Not covered, Invalid, Above limiting charge |
+| Muted | dash | Unavailable, Skipped, Not compared |
+
+**Source badges** (EXP-09), a word in a bordered label, never color alone:
+
+| Source | Badge |
+| --- | --- |
+| CMS dataset or document | Solid border, accent: "CMS" and the release |
+| Medicare contractor | Solid border, text color: the contractor's name |
+| Web lookup, verified | Double border, info: "Web, verified" |
+| Web lookup, unverified | Dashed border, caution: "Web, unverified" |
+| Supplied by the user | Dotted border, text color: "Your rate" |
+| Edited before pricing | Dotted border, info: "Edited" |
+
+**Shortcuts:** `/` search, `Ctrl` or `Cmd`+`Enter` price, `?` help panel with these and the status legend.
+
+## Screens
+
+| Screen | Path | Role |
+| --- | --- | --- |
+| Worksheet, with search and results | `/` | User |
+| Job list and job | `/jobs`, `/jobs/<id>` | User |
+| Medicare data | `/data` | User |
+| Glossary, About | `/glossary`, `/about` | User |
+| Lookup confirmation (from MCP) | `/approve/<id>` | User |
+| First-run setup | `/setup` | Admin |
+| Admin: status, releases, mappings, CPT content, settings, roles, audit | `/admin/...` | Admin |
+| Style guide | `/style-guide` | Development builds |
+
+Every screen has the same header (name, search, theme switch, account) and footer (About, version). Empty, loading and error states are designed: an empty worksheet says "Search for a code or a service to begin"; loading shows placeholders of the final size; an error says what happened and what to do.
+
+## Search and worksheet
+
+Desktop:
+
+```text
++------------------------------------------------------------------------------+
+| Breaking B   [ / Search a code or service                 ]  Theme v Account |
++------------------------------------------------------------------------------+
+|              | E0143  <primary description>                            |     |
+|              |        matched: "folding walker"                        |     |
+|              | E0135  <primary description>   Other descriptions (2) v |     |
+|              | Load data for <date>                                    |     |
+|              | Search with Foundry - Paid lookup                       |     |
+|                                                                              |
+| Worksheet                     [Import CSV] [Paste rows] [Clear worksheet]    |
+| Location [ZIP    ] or [State and county]   Deductible 2026 [Unknown v]       |
+| # | Code  | Modifiers | Date       | Units | Charge  | Needed     |          |
+| 1 | E0143 | [NU x] +  | 2026-11-03 | 1     | [     ] |            | copy del |
+| 2 | E0260 | [RR x] +  | 2026-11-03 | 1     | [     ] | Month [1]? | copy del |
+|   Available pricing dates: <dates>                                           |
+| [+ Add line]   [Undo] [Redo] [Restore last priced inputs]         [ Price ]  |
++------------------------------------------------------------------------------+
+```
+
+Phone:
+
+```text
++----------------------------+
+| Breaking B          [menu] |
+| [ Search code or service ] |
+| Location [ZIP    ]         |
+| More settings           v  |
+| +------------------------+ |
+| | Line 1        copy del | |
+| | E0143 <description>    | |
+| | Modifiers [NU x] +     | |
+| | Date [2026-11-03]      | |
+| | Units [1]  Charge [  ] | |
+| | New or used?  why?     | |
+| | ( ) New ( ) Used       | |
+| +------------------------+ |
+| [+ Add line]  [Undo][Redo] |
+| [         Price          ] |
++----------------------------+
+```
+
+Edited fields show **Changed**, new lines **Added**, and a removed line leaves **Line removed - Undo** in place. Settings no line needs are hidden; physician lines add setting, participation, practitioner type and qualifying participant status. A **Same session?** choice appears only when a session rule applies. Place-of-service codes appear beside their plain names.
+
+Paste preview, both widths (the table scrolls in its own box on a phone):
+
+```text
++-- Paste rows ------------------------------------------+
+| Row | A code | B modifier | C units | D date     |     |
+| 1   | E0143  | NU         | 1       | 2026-11-03 | ok  |
+| 2   | E01    |            | 1       | 2026-11-03 | ! A |
+| Kept: code, modifier, units, date. Dropped: 2 columns  |
+|                          [Cancel] [Add 1 of 2 lines]   |
++--------------------------------------------------------+
+```
+
+ZIP code not found:
+
+```text
++-- We couldn't find <ZIP> ------------------------------+
+| It looks valid, but isn't in CMS's file. New ZIP codes |
+| can be missing.                                        |
+| ( ) Choose state and county  [State v] [County v]      |
+| ( ) Use a nearby ZIP: <ZIP> (locality <name>)          |
+|     The result will say it uses a substitute location. |
+|                                   [Cancel] [Use this]  |
++--------------------------------------------------------+
+```
+
+## Results
+
+Desktop, below the worksheet:
+
+```text
++------------------------------------------------------------------------------+
+| ! Changes pending - amounts below are the Last priced estimate     [Reprice] |
++------------------------------------------------------------------------------+
+| Equipment                                                                    |
+| Allowed amount      Estimated Medicare payment   Estimated patient           |
+| $<amount>           $<amount>                    responsibility  $<amount>   |
+| 2 of 2 lines        2 of 2 lines                 2 of 2 lines                |
+| Deductible met      [ Medicare    | reduction to Medicare payment | patient ]|
+| Deductible not met  [ Medicare | reduction to Medicare payment | patient    ]|
+| Calculated for 2026-11-03 - Local rate                                       |
++--------------------------------------+---------------------------------------+
+| Attention                            | Line 1  E0143                         |
+| ^ Unit limits not checked: affects   | Fee schedule $<amount>   CMS DME26-D  |
+|   the allowed amount. <why>          | Allowed      $<amount>                |
+|                                      | [Show the math] [Copy calculation]    |
+|                                      | Charge review: below fee schedule     |
++--------------------------------------+---------------------------------------+
+| Checks v   Charge review v   Compare dates v   Documents v                   |
+| Original Medicare Part B estimate. Coverage and actual out-of-pocket ...     |
++------------------------------------------------------------------------------+
+```
+
+Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, its total becomes "subtotal, 1 of 2 lines" naming the line and reason, and that bar is not drawn.
+
+The math and its evidence, opened:
+
+```text
++-- The math -------------------------+-- Evidence [Summary] [File rows] ------+
+| 1 Fee schedule amount               | DMEPOS fee schedule, DME26-D, CMS      |
+|   state amount             [<amt>]<-+->row <n>, "<field>" = <amt>            |
+| 2 Lesser of charge and amount       | Retrieved <date>  Checksum <...>       |
+|   min([<chg>], <amt>)     = <amt>   | [Open at CMS] [Download archived copy] |
+| 3 Coinsurance                       | Your entry: charge = <chg>             |
+|   <amt> x 20 percent      = <amt>   |                                        |
++-------------------------------------+----------------------------------------+
+```
+
+Selecting either end of a link highlights both, with an outline as well as color, and moves focus on request.
+
+Phone:
+
+```text
++----------------------------+
+| Equipment                  |
+| Allowed amount             |
+| $<amount>     2 of 2 lines |
+| Estimated Medicare payment |
+| $<amount>     2 of 2 lines |
+| Estimated patient          |
+| responsibility             |
+| $<amount>     2 of 2 lines |
+| Deductible (Met)(Not met)  |
+| [ Medicare |red.| patient ]|
+| ! Attention (2)          v |
+| Line 1 E0143             v |
+| Show the math            v |
+|  1 Fee schedule amount     |
+|    <amt>  source >         |
+| Checks v  Compare dates v  |
++----------------------------+
+```
+
+Estimate unavailable, both widths:
+
+```text
++-- - Estimate unavailable ------------------------------+
+| <reason from the catalog>                              |
+| Available pricing dates: <ranges>                      |
+| [Load data and reprice]                                |
+| [Show provisional estimate as of <date>]               |
+| [Choose another date]                                  |
++--------------------------------------------------------+
+```
+
+Reference amounts and price references sit under their line as "Reference only, excluded from Medicare totals".
+
+When the setting is unknown (R2), facility and non-facility estimates are columns on desktop and tabs on a phone.
+
+Compare dates, desktop:
+
+```text
++-- Compare dates -------------------------------------------------------------+
+| (Two dates) (Date range)   From [2026-01-01]  To [2026-11-03]      [Compare] |
+|            2026-01-01    2026-11-03    Difference    Change                  |
+| Allowed    $<amount>     $<amount>     $<amount>     <n> percent             |
+| What changed: <release> replaced <release>: <field> <old> to <new>           |
+|   $ |        ________                                                        |
+|     | ______|        |  (gap: <reason>)   ________                           |
+|     +---------------------------------------------------  date               |
+| From       | To         | Allowed   | Release                                |
+| 2026-01-01 | <date>     | $<amount> | <release>                              |
++------------------------------------------------------------------------------+
+```
+
+The two-date view shows the first table; a date range adds the step chart and its table. Phone:
+
+```text
++----------------------------+
+| Compare dates              |
+| (Two dates) (Date range)   |
+| From [2026-01-01]          |
+| To   [2026-11-03]          |
+| [        Compare         ] |
+| 2026-01-01   $<amount>     |
+| 2026-11-03   $<amount>     |
+| Difference   $<amount>     |
+| What changed: <text>       |
+| [ step chart, full width ] |
+| <dates>  $<amount>         |
++----------------------------+
+```
+
+## Ask and web lookup
+
+```text
++-- Ask about this price --------------------------------+
+| (Why this payment system?) (What changed since last    |
+|  year?)                                                |
+| [ Ask a question                              ] [Ask]  |
+| AI explanation                                         |
+| <sentence> [1]   Interpretation: <sentence>            |
+| [1] Claims Processing Manual, chapter 20, section 30   |
++--------------------------------------------------------+
+
++-- Will be sent to Foundry -----------------------------+
+| [x] Line 2: rate                                       |
+|     Code <code>, locality <name>, year 2026            |
+| [ ] Line 3: description                                |
+| Foundry may search the web using these details.        |
+| Search by <backend>. Terms                             |
+| Request limit 20. Spending threshold 60 (soft)         |
+|                              [Cancel] [Look up 1 item] |
++--------------------------------------------------------+
+
++-- Found for line 2 ------------------------------------+
+| Published rate from web lookup  $<amount>   Verified   |
+| <publisher>, retrieved <date>   [Open source]          |
+| [ ] Use this rate                                      |
++--------------------------------------------------------+
+```
+
+The same single column fits a phone; panels open full-width. For uploaded data only the chips appear, with no text box. A lookup an agent requested opens the same preview at `/approve/<id>`.
+
+## Upload and job
+
+Desktop:
+
+```text
++------------------------------------------------------------------------------+
+| Jobs   [Choose file or drop a CSV, 837 or 835 here]                          |
+|        [ ] Include provisional estimates when requested-date pricing is      |
+|            incomplete                                                        |
+| Deleted after 24 hours                                                       |
++------------------------------------------------------------------------------+
+| Job <id>   complete   expires in 23 h   [Download v] [Delete job]            |
+| Lines read 400   priced 380   unavailable 20   Claims flagged 12             |
+| priced      #################### 380     <- select a bar to filter           |
+| unavailable # 20                                                             |
+| Totals: Equipment, 2026-11  $<amount>  Incomplete: 20 lines excluded         |
+| Claim | Line | Code  | Allowed   | Medicare  | Patient   | Status            |
+| 17    | 1    | E0143 |           |           |           | ! Invalid modifier|
+| 18    | 1    | E0143 | $<amount> | $<amount> | $<amount> | Priced   [Open]   |
+|                                                         < 1 2 3 ... >        |
++------------------------------------------------------------------------------+
+```
+
+Counts are illustrative. Reviewing, and running:
+
+```text
++------------------------------------------------------------------------------+
+| Job <id>   review      12 claims flagged of 190                 [ Price all ]|
+| Claim | Line | Problem                                  |                    |
+| 17    | 1    | ! Modifier <xx> is not valid on <date>   | [Edit as worksheet]|
+| 23    |      | ! Skipped: no date of service            | position <n>       |
++------------------------------------------------------------------------------+
+| Job <id>   running     Read 400   Priced 120   Flagged 12       [Delete job] |
+| [############----------------------------]                                   |
++------------------------------------------------------------------------------+
+```
+
+```text
++----------------------------+   +----------------------------+
+| Job <id>       review      |   | Job <id>       running     |
+| 12 of 190 claims flagged   |   | [######--------------]     |
+| [       Price all        ] |   | Read 400  Priced 120       |
+| Claim 17 line 1            |   | Flagged 12                 |
+|  ! Modifier not valid      |   | [Delete job]               |
+|  [Edit as worksheet]       |   +----------------------------+
++----------------------------+
+```
+
+The finished job on a phone:
+
+```text
++----------------------------+
+| Jobs                       |
+| [ Choose file ]            |
+| Job <id>      complete     |
+| Lines read 400             |
+| priced 380  unavailable 20 |
+| Claims flagged 12          |
+| [Download v] [Delete job]  |
+| Claim 17 line 1            |
+|  E0143  ! Invalid modifier |
+|  [Open]                    |
+| Claim 18 line 1            |
+|  E0143  Allowed $<amount>  |
++----------------------------+
+```
+
+Reconciliation (R4), from **Attach 835** on a finished job:
+
+```text
++------------------------------------------------------------------------------+
+| Payment reconciliation   Compare with releases published by [<date>]         |
+| Matches ######### 90   Needs review ## 8   Potential underpayment # 2        |
+| Claim | Line | Estimated | Reported  | Difference | Adjustments | Status     |
+| 18    | 1    | $<amount> | $<amount> | $<amount>  | <codes>     | Matches    |
+| 19    | 1    |           | $<amount> |            | <codes>     | ! Needs    |
+| Unmatched: 2 remittance lines, 1 priced line  v                              |
+| Provider-level adjustments (not allocated to claims)  v                      |
++------------------------------------------------------------------------------+
+```
+
+```text
++----------------------------+
+| Payment reconciliation     |
+| Matches 90  Review 8       |
+| Claim 18 line 1  Matches   |
+|  Estimated  $<amount>      |
+|  Reported   $<amount>      |
+|  Adjustments <codes>       |
+| Unmatched (3)            v |
+| Provider-level           v |
++----------------------------+
+```
+
+## Medicare data
+
+```text
++------------------------------------------------------------------------------+
+| Medicare data                                     Year [2026 v]  [Load year] |
+| Equipment           Ready to price: <dates>                                  |
+| Release  | Effective | Published | Status                         |          |
+| DME26-D  | <dates>   | <date>    | Ready to price                 |          |
+| DME26-C  | <dates>   | <date>    | Available to load              | [Load]   |
+| <name>   | <dates>   | <date>    | ! Needs Admin review: <reason> |          |
++------------------------------------------------------------------------------+
+```
+
+```text
++----------------------------+
+| Medicare data  [2026 v]    |
+| [Load year]                |
+| Equipment                v |
+|  DME26-D  Ready to price   |
+|  DME26-C  Available [Load] |
++----------------------------+
+```
+
+## Glossary and About
+
+```text
++-- Glossary ----------------------+   +-- popover -----------------+
+| [ Find a term ]                  |   | GPCI                       |
+| GPCI  Geographic Practice Cost   |   | Geographic Practice Cost   |
+|       Index. <sentence>          |   | Index. <sentence>          |
+|       <longer text>  CMS source  |   | CMS source   Full entry    |
++----------------------------------+   +----------------------------+
+
++-- About -------------------------------------------+
+| Breaking B <version>    Source: commit <sha>       |
+| <copyright notice>  Provided as is, no warranty    |
+| License   CPT licensing notice                     |
+| Results are estimates, not adjudicated payments.   |
++----------------------------------------------------+
+```
+
+Both are one column, so phones show the same.
+
+## First-run setup
+
+```text
++------------------------------------------------------------------------------+
+| Set up Breaking B    1 CPT content > 2 Updates > 3 Notices > 4 AI > 5 Finish |
+| ( ) None    ( ) Download from CMS files    ( ) Upload your own               |
+| +--------------------------------------------------------------------------+ |
+| | <CMS's license text, verbatim>                                           | |
+| +--------------------------------------------------------------------------+ |
+| [ ] I have read and accept ...                                               |
+| [ ] I confirm that my use ...                                                |
+| Serve CPT content in: [ ] Web [ ] REST [ ] Exports [ ] Archived files [ ] MCP|
+|                                                             [Back] [Next]    |
++------------------------------------------------------------------------------+
+```
+
+The license and channels appear only after Download or Upload is chosen. The other steps share the frame:
+
+```text
+| 2 Updates   Check [daily v]  [x] Download automatically                      |
+|             Publish ( ) when every check passes  ( ) after my approval       |
+|             Years to keep loaded [current and upcoming v]                    |
+|             [x] Users may load data from the catalog                         |
+| 3 Notices   In the application: always on                                    |
+|             Webhook [ https://...            ] [Send test]   [+ Add]         |
+| 4 AI        [ ] Turn on AI features   (connected to <resource>)              |
+|             CPT content may go to, each "I confirm ...":                     |
+|             [ ] Foundry models  [ ] MCP clients  [ ] Web search              |
+|             [ ] Web lookup. Paid. <data handling and cost terms>             |
+|             Output tokens [1500]  Lookups a batch [20], a day [100]          |
+| 5 Finish    Your choices, each with [Change]              [Open Breaking B]  |
+```
+
+```text
++----------------------------+   +----------------------------+
+| Set up       Step 1 of 5   |   | Set up       Step 4 of 5   |
+| CPT content                |   | AI                         |
+| ( ) None                   |   | [ ] Turn on AI features    |
+| ( ) Download from CMS      |   | CPT: [ ]AI [ ]MCP [ ]Web   |
+| ( ) Upload your own        |   | [ ] Web lookup. Paid.      |
+| [license text, scrolls]    |   |     <terms>                |
+| [ ] I have read ...        |   | Output tokens [1500]       |
+| [ ] I confirm ...          |   | Lookups a day [100]        |
+| Serve in: [ ] Web ...      |   |                            |
+| [Back]              [Next] |   | [Back]              [Next] |
++----------------------------+   +----------------------------+
+```
+
+Steps 2, 3 and 5 stack their fields the same way on a phone.
+
+## Administration
+
+Desktop, with the mapping screen open:
+
+```text
++----------+-------------------------------------------------------------------+
+| Status   | Held: Part B drugs, January 2027      since <date>                |
+| Releases | Failed: column "<new>" not recognized                             |
+| Mappings | Was                  | Now                  |                     |
+| CPT      | <column>   money     | <column>   money     | same                |
+| Settings | <old name> text      | <new name> text      | ! renamed?          |
+| Roles    |                      | <column>   text      | ! new               |
+| Audit    | Fix: [Mapping pack <v>] [Foundry proposal] [Edit mapping]         |
+|          | [Validate in staging]                  [Reject]  [Approve]        |
++----------+-------------------------------------------------------------------+
+```
+
+| Screen | Content | Actions |
+| --- | --- | --- |
+| Status | Addresses, dataset versions, available pricing dates, last and next check, job queue, AI state, warnings | Copy an address |
+| Releases | Each release, its state and change summary | Approve, reject, roll back, import a file |
+| Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
+| CPT content | Mode, attestations, channels | Change, upload, remove all |
+| Settings | Updates, coverage window, user loads, notices, retention, AI limits, application permissions | Save, export, import |
+| Roles | Who has which role, read-only | Open in Entra |
+| Audit | Who, when, old and new values | Filter |
+
+Each opens in the same frame as Mappings, beside the menu:
+
+```text
+Status
+| App <url>   API docs <url>   MCP <url>   Grafana <url>                [Copy] |
+| Dataset    | Version | Age    | Available pricing dates      | Next check    |
+| Equipment  | DME26-D | 2 days | <dates>, gap <dates>         | <time>        |
+| Jobs: 0 queued, 1 running     AI: available, provisional models              |
+| ! 1 release held   [Open]                                                    |
+
+Releases
+| Dataset [all v]  State [all v]                               [Import a file] |
+| Release | State     | Rows   | Amounts changed |                             |
+| <name>  | staged    | <n>    | <n>, most <n> % | [Approve] [Reject]          |
+| <name>  | published | <n>    |                 | [Roll back]                 |
+| <name>  | awaiting acceptance: license text    | [Read and accept]           |
+
+CPT content
+| Mode: (None) (Download) (Upload)     License text version <v>                |
+| Accepted by <name> on <date>                              [Read] [Withdraw]  |
+| Serve in: [ ] Web [ ] REST [ ] Exports [ ] Archived files [ ] MCP            |
+| AI use:   [ ] Foundry [ ] MCP clients [ ] Web search                         |
+| Upload <file>  edition <year>  ends <date or none>                           |
+|                                                   [Remove all CPT content]   |
+
+Settings
+| Updates | Data loads | Notices | Retention | AI | Applications               |
+| Bulk job retention [24] hours          AI resets 00:00 UTC (<local time>)    |
+| Application <name>: [ ] load data  [ ] paid lookups                          |
+|                              [Export JSON] [Import JSON]          [Save]     |
+
+Roles
+| Name       | Role  | Assigned as |                                           |
+| <name>     | Admin | user        |                  [Change in Entra]        |
+
+Audit
+| From [date] To [date]  Who [any v]  What [any v]                             |
+| <time> | <object id> | <setting> | <old> -> <new>                            |
+```
+
+On a tablet the menu collapses. On a phone it becomes a list, each table row becomes a card, and only the layout diff scrolls sideways, inside its box:
+
+```text
++----------------------------+   +----------------------------+
+| Admin: Mappings          v |   | Admin: Releases          v |
+| Held: Part B drugs         |   | <name>            staged   |
+| ! column "<new>" unknown   |   |  <n> rows, <n> changed     |
+| [was | now   scrolls --> ] |   |  [Reject]       [Approve]  |
+| [Edit mapping]             |   | <name>         published   |
+| [Reject]       [Approve]   |   |  [Roll back]               |
++----------------------------+   +----------------------------+
++----------------------------+   +----------------------------+
+| Admin: Status            v |   | Admin: CPT content       v |
+| ! 1 release held  [Open]   |   | ( ) None ( ) Download      |
+| Equipment  DME26-D         |   | ( ) Upload                 |
+|  Prices <dates>            |   | Accepted <date> [Withdraw] |
+| Jobs 0 queued, 1 running   |   | Serve in: [ ] Web ...      |
+| AI available               |   | [Remove all CPT content]   |
++----------------------------+   +----------------------------+
++----------------------------+   +----------------------------+
+| Admin: Settings          v |   | Admin: Audit             v |
+| Section [Retention v]      |   | [Filter v]                 |
+| Bulk jobs [24] hours       |   | <time> <object id>         |
+| [Export] [Import]  [Save]  |   |  <setting>                 |
++----------------------------+   |  <old> -> <new>            |
+| Admin: Roles             v |   +----------------------------+
+| <name>  Admin              |
+| [Change in Entra]          |
++----------------------------+
+```
+
+Removing CPT content asks the Admin to type a confirmation, because it cannot be undone. Roles, Audit, About and the style guide only display, so they need no flow; Status links to the others, and Settings is a form that saves or shows its errors.
+
+## Flows
+
+Pricing and repricing:
+
+```mermaid
+stateDiagram-v2
+  [*] --> Empty
+  Empty --> Editing : add a line
+  Editing --> Pricing : Price
+  Pricing --> Current : result
+  Pricing --> Editing : cancel or error, draft kept
+  Current --> Pending : any edit
+  Pending --> Current : undo to the priced state
+  Pending --> Pricing : Reprice
+  Current --> Empty : Clear worksheet
+```
+
+From nothing to an answer:
+
+```mermaid
+flowchart TD
+  s[Search] --> c{Found locally?}
+  c -->|yes| l[Add line]
+  c -->|no| w[Offer paid lookup, if enabled]
+  l --> z{ZIP known?}
+  z -->|not found| g[State and county, or a confirmed nearby ZIP]
+  z -->|yes| n[Ask only what the code needs]
+  g --> n
+  n --> p[Price]
+  p --> r{Priced?}
+  r -->|yes| a[Amounts and attention]
+  r -->|no| x[Reason and next steps]
+  a --> m[Math and evidence]
+  a --> q[Ask about this price]
+  x --> d[Load data, provisional estimate, other date, lookup]
+  d --> p
+```
+
+Uploading:
+
+```mermaid
+flowchart TD
+  u[Choose or drop a file] --> v{Usable file?}
+  v -->|no| rej[Rejected, saying why]
+  v -->|yes| f[Review: flagged claims first]
+  f -->|edit| f
+  f -->|Price all| j[Queued, running, progress]
+  j --> t[Summary and table]
+  t --> o[Open a claim as a worksheet]
+  t --> dl[Download]
+  t --> del[Delete job]
+  t --> r4[Attach 835, R4]
+```
+
+Looking up what is missing:
+
+```mermaid
+flowchart TD
+  m[A line lacks a code, description or rate] --> ld{Can official data be loaded for it?}
+  ld -->|yes| load[Load data first]
+  ld -->|no| up{Upload-marked?}
+  up -->|yes| no[Not offered]
+  up -->|no| pv[Preview: exactly what is sent]
+  ag[An agent asks through MCP] --> link[Agent gets a link] --> si[Person signs in at /approve] --> pv
+  pv -->|cancel or expired| stop[Nothing sent]
+  pv -->|confirm, once| run[Lookup]
+  run --> f{Outcome per field}
+  f -->|found| show[Finding beside the line] --> use{Use this rate?}
+  use -->|checked| sc[Separate estimate beside the default]
+  use -->|no| ref[Stays a reference]
+  f -->|no match, failed, limit| retry[Retry only what is missing, with a new approval] --> pv
+```
+
+Loading data, from the worksheet or the Medicare data page:
+
+```mermaid
+flowchart TD
+  d[Date not covered, or Load selected] --> e{Allowed to load every release needed?}
+  e -->|held or license| r[Needs Admin review, naming the release]
+  e -->|not this person| h[Ask an Admin]
+  e -->|yes| q[Loading, with its stage]
+  q --> p{Everything needed published?}
+  p -->|no| t[Partial: dates ready, and what is missing]
+  p -->|yes| w{From a worksheet?}
+  w -->|no| n[Notice: ready to price]
+  w -->|inputs unchanged| auto[Repriced automatically]
+  w -->|inputs changed| b[Data ready - Reprice]
+```
+
+Glossary:
+
+```mermaid
+flowchart LR
+  u[Underlined term] -->|tap, click or focus| pop[Popover]
+  pop -->|Escape or outside| u
+  pop --> src[CMS source]
+  pop --> page[Glossary page]
+  page --> find[Search terms]
+```
+
+Setting up and fixing a release:
+
+```mermaid
+flowchart TD
+  first[First sign-in] --> adm{Admin?}
+  adm -->|no| wait[Told an Admin must finish setup]
+  adm -->|yes| wiz[Wizard] --> ready[Application opens; data loads]
+  ready --> held[Notice: a release is held]
+  held --> diff[See what changed]
+  diff --> fix[Pack, proposal or edit]
+  fix --> val{Valid in staging?}
+  val -->|no| diff
+  val -->|yes| ap[Approve] --> pub[Published]
+```
+
+## Entry points
+
+Screens here cover EP-01 to EP-06 and EP-17, and the person's side of EP-08 (lookup approval), EP-11 (findings) and EP-15 (mapping packs). EP-13 is Grafana's own interface. EP-07, EP-09, EP-10, EP-12, EP-14 and EP-16 have no screen.
+
+## Related
+
+- [User stories](user-stories.md)
+- [API and MCP contracts](api.md#names)
+- [Functional requirements](requirements.md#user-interface)

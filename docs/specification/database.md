@@ -1,0 +1,233 @@
+# Database
+
+The PostgreSQL schema: areas, main tables, effective dating, publication and roles. From B2 the generated `docs/reference/database-schema.md` is authoritative for columns.
+
+Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), hierarchical navigable small world (HNSW), National Correct Coding Initiative (NCCI), protected health information (PHI), Structured Query Language (SQL).
+
+## Contents
+
+- [Areas](#areas)
+- [Releases and reference data](#releases-and-reference-data)
+- [Rates and rules](#rates-and-rules)
+- [Operations and jobs](#operations-and-jobs)
+- [Publication](#publication)
+- [Indexes](#indexes)
+- [Roles](#roles)
+- [Connections](#connections)
+- [Entry points](#entry-points)
+- [Related](#related)
+
+## Areas
+
+One PostgreSQL schema per area (DB-01). There is no table of people's pricing requests.
+
+| Schema | Holds | Kept |
+| --- | --- | --- |
+| `release` | Datasets, releases, artifacts, terms, validation, bundles | Always; history is never overwritten |
+| `ref` | Codes, modifiers, geography, rates, edits, policy parameters | Per release |
+| `staging` | The release being loaded | Until published or rejected |
+| `ops` | Settings, audit, attestations, mappings, proposals, rate-limit counters, AI ledger | Settings and audit always; counters per window |
+| `job` | Bulk jobs, pricing inputs, results | 24 hours by default (ADM-09) |
+| `search` | Embeddings, document chunks, lookup findings | Until replaced, expired or removed |
+
+## Releases and reference data
+
+```mermaid
+erDiagram
+  DATASET ||--o{ RELEASE : has
+  RELEASE ||--o{ ARTIFACT : "loaded from"
+  ARTIFACT }o--|| TERMS : "governed by"
+  RELEASE ||--o{ VALIDATION_RESULT : checked
+  RELEASE ||--o{ ADAPTATION : "adapted by"
+  RELEASE ||--o{ RELEASE_EVENT : "moves through"
+  BUNDLE ||--o{ BUNDLE_RELEASE : contains
+  RELEASE ||--o{ BUNDLE_RELEASE : "member of"
+  RELEASE ||--o{ CODE : defines
+  CODE ||--o{ DESCRIPTION : "described by"
+  RELEASE ||--o{ MODIFIER : defines
+  RELEASE ||--o{ ZIP_LOCALITY : maps
+  RELEASE {
+    uuid id PK
+    text dataset_id FK
+    text name
+    text status
+    daterange service_dates
+    date publisher_date "null when none is stated"
+    timestamptz first_observed_at
+    timestamptz published_at
+  }
+  ARTIFACT {
+    uuid id PK
+    text file_name
+    text landing_url
+    text download_url
+    text sha256
+    text filtered_sha256 "when CPT rows were removed"
+    uuid terms_id FK
+    text supplied_by "download or import queue"
+  }
+  CODE {
+    uuid release_id FK
+    text code
+    daterange valid
+    text coverage_indicator
+    int source_row
+  }
+  DESCRIPTION {
+    text code
+    text source
+    text type
+    text body
+    boolean level_one
+  }
+  ZIP_LOCALITY {
+    text zip
+    text plus_four
+    text contractor
+    text locality
+    text state
+    text rural_indicator
+    daterange valid
+  }
+```
+
+Every reference row also records its artifact, archive member or worksheet, and row (EXP-03); the diagram shows it once. Field names and positions live in the mapping version, not on each row. `level_one` rows are what CPT removal deletes (CPT-06).
+
+## Rates and rules
+
+Each payment system has its own rate table, because their columns differ and one wide table would be mostly empty.
+
+| Table | Key, within a release | Main values | From |
+| --- | --- | --- | --- |
+| `rate_dme` | code, modifiers, area (a state or former competitive bidding area) | Amount, rural amount, category, ceiling, floor | R1 |
+| `rate_ambulance` | code, contractor, locality | Urban, rural and super-rural amounts | R1 |
+| `rate_drug` | code | Payment limit, coinsurance percentage, dosage | R1 |
+| `rate_pfs`, `pfs_locality`, `pfs_factor` | code and component; locality; participant status | Relative values, indicators; indices; factors | R2 |
+| `anesthesia_base`, `anesthesia_factor` | code; locality and participant status | Base units; factors | R2 |
+| `rate_lab` | code | Rate | R2 |
+| `rate_contractor` | code, contractor, locality, rate type | Amount | R2 |
+| `edit_pair`, `edit_unit`, `edit_addon` | code pair; code and setting; add-on code | Indicators, limits, primary codes | R2 |
+| `rate_asc` | code | Rate, indicators | R3 |
+| `rate_opps`, `apc`, `hospital`, `wage_index` | code; group; certification number; area | Status, rate, copayment, index | R3 |
+| `zip_designation` | ZIP code, kind (rural, former bidding area, shortage area) | Area, dates | R1, R2 |
+| `policy_parameter` | name, payment system | Deductible, coinsurance, sequestration, percentages, with a CMS citation | R1 |
+
+**Effective dating (DB-02).** Service dates are a `daterange`. An exclusion constraint over release, key and dates refuses two rates for one date:
+
+```sql
+EXCLUDE USING gist (release_id WITH =, code WITH =, area WITH =,
+                    modifiers WITH =, service_dates WITH &&)
+```
+
+A correction is a new release with its own rows. A missing amount is `NULL`; zero is stored only where the layout defines it (ING-05).
+
+## Operations and jobs
+
+```mermaid
+erDiagram
+  SETTING ||--o{ AUDIT_ENTRY : "changes logged in"
+  LICENSE_TEXT ||--o{ ATTESTATION : accepted
+  MAPPING_VERSION ||--o{ PROPOSAL : "may come from"
+  JOB ||--o{ JOB_INPUT : "prices"
+  JOB ||--o{ JOB_RESULT : produces
+  BUNDLE ||--o{ JOB : pins
+  JOB {
+    uuid id PK
+    text owner "user or application identity"
+    text state
+    uuid bundle_id FK
+    int lease_number
+    timestamptz lease_expires
+    int attempts
+    text idempotency_key
+    timestamptz expires_at
+  }
+  JOB_INPUT {
+    uuid job_id FK
+    int line
+    text control_number "treated as PHI"
+    jsonb fields "approved pricing inputs only"
+    jsonb original_fields "where the user edited"
+  }
+  JOB_RESULT {
+    uuid job_id FK
+    int line
+    jsonb result
+    text reason_code
+  }
+```
+
+A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key is unique for its owner.
+
+## Publication
+
+1. Load into `staging` with binary `COPY`, without indexes.
+2. Validate, then build indexes.
+3. In one transaction: attach the rows to `ref`, mark the release published and create a bundle.
+4. Notify the `api` pods, which load the new snapshot and swap it; they also poll, in case a notice is lost.
+
+A reader uses one bundle throughout, so it never sees half a release. Rolling back publishes a new bundle without the bad release; the release's rows stay for audit.
+
+## Indexes
+
+Added only with a query-plan test that fails without it (DB-03). Expected:
+
+| Query | Index |
+| --- | --- |
+| Rate by code, place and date | Composite, plus the exclusion constraint's own |
+| Code and description search | Trigram and full-text |
+| Semantic search | HNSW over vectors of one model version |
+| ZIP code to locality | ZIP code and date |
+| NCCI pair by date | Code pair and date |
+| Next job | Partial: queued, or running with an expired lease |
+
+## Roles
+
+| Role | May |
+| --- | --- |
+| `app_reader` | Read `release` and `ref` |
+| `ops_reader` | Read `ops` (settings, attestations, mappings) |
+| `ingestion_writer` | Write `release`, `staging`, `ref` and `search` (documents and embeddings) |
+| `jobs_writer` | Write `job` |
+| `ops_writer` | Write `ops` and `search` |
+| `ledger_writer` | Add to the AI usage ledger in `ops` |
+| `migrator` | Change the schema; used only by the migration Job |
+| People, through `db-connect.sh` | Read everything except `job` |
+
+`ops_reader`, `ops_writer` and `ledger_writer` are added to the list in DB-06, so the API can save settings without being able to change prices.
+
+| Unit | Roles |
+| --- | --- |
+| `api` | `app_reader`, `ops_reader`, `ops_writer`, `jobs_writer` |
+| `worker` | `app_reader`, `ops_reader`, `jobs_writer` |
+| `ingest` | `app_reader`, `ops_reader`, `ingestion_writer`, `ledger_writer` |
+| `migrate` | `migrator` |
+
+**Admin actions on data.** For approve, reject, roll back and CPT removal, `api` records the decision and its audit entry in `ops`; an `ingest` Job then carries it out, so no web-facing process can change prices. Withdrawing CPT permission takes effect at once, because every unit checks it in `ops` before serving, processing or sending. Deletion follows: `ingest` removes reference data, embeddings, findings and archives; a background task in `api` removes job data holding CPT content, and proposals and mapping samples in `ops`.
+
+**Expired jobs** are refused the moment they expire, and the same background task deletes them every few minutes, one `api` pod at a time. It does not depend on workers, which may be at zero.
+
+## Connections
+
+A budget per size preset (SCL-12), far below the [server's user connection limit](https://learn.microsoft.com/azure/postgresql/configure-maintain/concepts-limits) (retrieved 2026-12-08):
+
+| Use | Small | Standard | Large |
+| --- | --- | --- | --- |
+| API pods at their maximum, 15 each | 3 pods: 45 | 6 pods: 90 | 12 pods: 180 |
+| Workers at their maximum, 5 each | 2: 10 | 5: 25 | 10: 50 |
+| Ingestion and migration | 10 | 10 | 10 |
+| Autoscaler, administration, spare | 15 | 15 | 15 |
+| **Total** | **80** | **140** | **255** |
+| Server and its limit | B2s: 414 | D2ds_v5: 844 | D4ds_v5: 1,703 |
+
+The smallest server, B1ms, allows only 35, so it is not a preset. **Proposed:** no PgBouncer, since the budget does not need one.
+
+## Entry points
+
+The database stands behind every entry point except EP-12 (deployment) and EP-16 (local AI setup, artificial intelligence), which never read it. EP-14 is the only direct access by a person.
+
+## Related
+
+- [Architecture](architecture.md)
+- [Ingestion](ingestion.md)
+- [Dataset inventory](dataset-inventory.md)
