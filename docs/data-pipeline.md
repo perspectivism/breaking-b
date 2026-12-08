@@ -73,7 +73,7 @@ One process works on a dataset at a time, under a database lock that ends with i
 
 **Corrections.** Every check asks whether files already retrieved have changed, in any year, while CMS lists them. A replaced file becomes a new revision beside the old one. A version CMS replaced before Breaking B first saw it cannot be recovered.
 
-**Which release prices a date.** The published release that covers the date; of two, the newer, which is the one CMS listed later. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. Service dates come from the file or its link, never from an assumed quarter.
+**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later; a correction keeps its original's place. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. Service dates come from the file or its link, never from an assumed quarter.
 
 **First run.** On an empty database, `ingest check` loads everything in the window that needs no license, and each dataset can be used as soon as it is published. Fee schedules load after the datasets they are checked against.
 
@@ -136,7 +136,7 @@ stateDiagram-v2
   discovered --> rejected : same file as another release
 ```
 
-`discovered` means listed, not downloaded. Every step is recorded with its time, cause and actor. A held release has a reason:
+`discovered` means listed, not downloaded. Every step is recorded with its time, cause and actor. A release loaded on request is tried again at each check as one in the window is. A held release has a reason:
 
 | Reason | Means | Ends when |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ An approval covers the file reviewed and the failed checks shown. If the release
 | File | It is damaged, or has no rows |
 | Structure | A column is new, missing or unknown, or a fixed-width layout differs |
 | Values | One cannot be read as its type, is blank where it may not be, has no column name, or a key repeats |
-| Dates | They leave a gap after or before another release, or partly overlap one |
+| Dates | They leave a gap after or before another release, or partly overlap one; or the release corrects one that a later release has replaced for some dates |
 | Rows | More than 10 percent are added, or removed |
 | Extreme amounts | Any amount more than doubles or halves |
 | Amounts | More than 5 percent of them move over 25 percent, appear or disappear |
@@ -233,7 +233,7 @@ A request becomes a job that `ingest commands` carries out; later requests for t
 | Landing page down or moved | Wait, or edit the definition's landing page |
 | Release held | See [its reason](#release-lifecycle) |
 
-Open notices are in `release.notice`, every step in `release.release_event`, and failed checks in `release.validation_result`. A dataset that cannot be checked makes `ingest check` fail or leaves a notice. Alerts and wider failures: [Operations](specification/operations.md#failures-and-recovery).
+Open notices are in `release.notice`, every step in `release.release_event`, and failed checks in `release.validation_result`. Anything unexpected makes the command fail, after it has done the rest; a page that cannot be read leaves a notice. Alerts and wider failures: [Operations](specification/operations.md#failures-and-recovery).
 
 ## Settings
 

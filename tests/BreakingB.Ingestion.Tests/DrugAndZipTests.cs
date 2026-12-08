@@ -111,6 +111,23 @@ public sealed class DrugAndZipTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "ING-19")]
+    public async Task Later_corrections_do_not_take_the_date_of_the_first_file()
+    {
+        Cms.Page(FakeCms.DrugPage, $"<ul><li><a href=\"/files/zip/october.zip\">{October}</a> 10/05/2026</li></ul>");
+        foreach (var limit in new[] { "10.5", "10.6", "99" })
+        {
+            Drugs("/files/zip/october.zip", $"J0001,d,1 MG,{limit},20\n");
+            await _bench.CheckAsync();
+        }
+
+        // Nor when the page is read again before the last one is in use.
+        await _bench.CheckAsync();
+        Assert.Equal("held validation", await _bench.StatusAsync(October, 3));
+        Assert.Equal(["2026-10-05", null, null], await _bench.ListAsync<string?>("SELECT publisher_date::text FROM release.release ORDER BY revision"));
+    }
+
+    [Fact]
     [Trait("Req", "CPT-09")]
     [Trait("Req", "ING-21")]
     public async Task Withdrawn_license_and_moved_licensed_file_are_not_downloaded()
@@ -167,6 +184,39 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal([10.5m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-14"));
         Assert.Equal([11.5m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-15"));
         Assert.Equal("[2026-11-15,2027-01-01)", await _bench.QueryAsync<string>("SELECT service_dates::text FROM release.release WHERE name = @Revised", new { Revised }));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task Correction_to_a_release_since_replaced_waits_for_an_admin_and_takes_back_no_dates()
+    {
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,10.5,20\n");
+        Drugs("/files/zip/november.zip", "J0001,d,1 MG,11.5,20\n", "Effective November 15, 2026 through December 31, 2026");
+        Cms.Links(FakeCms.DrugPage, (Revised, "/files/zip/november.zip"), (October, "/files/zip/october.zip"));
+        await _bench.CheckAsync();
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,10.6,20\n");
+        await _bench.CheckAsync();
+        Assert.Equal("held validation", await _bench.StatusAsync(October, 2));
+
+        var sha256 = await _bench.QueryAsync<string>("SELECT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.revision = 2");
+        Assert.Equal("Done.", await _bench.CommandAsync("approve", October, sha256, revision: 2));
+        Assert.Equal([10.6m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-14"));
+        Assert.Equal([11.5m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-15"));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task Release_loaded_late_takes_only_the_dates_left()
+    {
+        Cms.Fail("https://www.cms.gov/files/zip/october.zip", System.Net.HttpStatusCode.Forbidden);
+        Drugs("/files/zip/november.zip", "J0001,d,1 MG,11.5,20\n", "Effective November 15, 2026 through December 31, 2026");
+        Cms.Links(FakeCms.DrugPage, (Revised, "/files/zip/november.zip"), (October, "/files/zip/october.zip"));
+        await _bench.CheckAsync();
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,10.5,20\n");
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(October));
+        Assert.Equal([10.5m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-14"));
+        Assert.Equal([11.5m], await _bench.PricesAsync("rate_drug", "payment_limit", "J0001", "2026-11-15"));
     }
 
     [Fact]

@@ -14,13 +14,37 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
     private readonly Pipeline _pipeline = new(downloader, archive);
 
+    /// <summary>Everything there is to do, requests first: someone is waiting for them. A failure in one part does not stop the others.</summary>
+    public async Task RunAllAsync(Downloader packs, Version application, CancellationToken cancellationToken)
+    {
+        var failures = new List<Exception>();
+        Func<Task>[] parts =
+        [
+            () => RunCommandsAsync(cancellationToken),
+            () => CheckMappingPackAsync(packs, application, cancellationToken),
+            () => CheckAsync(cancellationToken),
+        ];
+        foreach (var part in parts)
+        {
+            try
+            {
+                await part();
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                failures.Add(e);
+            }
+        }
+
+        Report(failures);
+    }
+
     /// <summary>Checks every dataset that is due. A failure in one does not stop the others.</summary>
     public async Task CheckAsync(CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
         var failures = new List<Exception>();
-        _pipeline.Unexpected.Clear();
         var definitions = await DefinitionStore.ActiveAsync(connection);
 
         // What other datasets are checked against comes first.
@@ -36,11 +60,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             }
         }
 
-        failures.AddRange(_pipeline.Unexpected);
-        if (failures.Count > 0)
-        {
-            throw new AggregateException(failures);
-        }
+        Report(failures);
     }
 
     /// <summary>Carries out what people asked for, oldest first. Requests for the same thing are done once.</summary>
@@ -74,8 +94,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                await CommandQueue.RecordAsync(connection, command, "It failed unexpectedly.", cancellationToken);
-                throw;
+                problem = "It failed unexpectedly.";
+                _pipeline.Unexpected.Add(e);
             }
 
             await CommandQueue.RecordAsync(connection, command, problem, cancellationToken);
@@ -84,6 +104,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
                 await RevalidateAsync(store, definitions, settings, command.DatasetId, cancellationToken);
             }
         }
+
+        Report([]);
     }
 
     /// <summary>Loads a release that is not in use yet again, from its archived file (ING-10). Already done is no error.</summary>
@@ -101,6 +123,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             var active = (await DefinitionStore.ActiveAsync(connection)).Single(d => d.Definition.Dataset == found.DatasetId);
             await _pipeline.LoadAsync(store, active, settings.For(found.DatasetId), found, System, cancellationToken);
         }
+
+        Report([]);
     }
 
     /// <summary>Looks for a newer mapping pack (ING-15). A bad one is reported and ignored.</summary>
@@ -118,6 +142,17 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         catch (Exception e) when (e is not (Npgsql.NpgsqlException or OperationCanceledException))
         {
             await DefinitionStore.NoticePackAsync(connection, $"The newest mapping pack cannot be used: {e.Message}");
+        }
+    }
+
+    /// <summary>Throws what went wrong, if anything did, so that the process fails and is noticed.</summary>
+    private void Report(IEnumerable<Exception> failures)
+    {
+        Exception[] all = [.. failures, .. _pipeline.Unexpected];
+        _pipeline.Unexpected.Clear();
+        if (all.Length > 0)
+        {
+            throw new AggregateException(all);
         }
     }
 
@@ -208,7 +243,10 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         var waiting = release.Status == ReleaseStatus.Discovered
             || (release.Status == ReleaseStatus.Held && (artifact is null || unpermitted || release.HeldReason == HeldReason.Error
                 || (release.HeldReason is HeldReason.File or HeldReason.Layout && active.Definition.Version > release.DefinitionVersion)));
-        if (waiting && (artifact is not null || IsCovered(active.Definition, settings, release)))
+
+        // Only a load someone asked for, or a correction, gets this far outside the window.
+        var started = release.Status == ReleaseStatus.Held || artifact is not null || release.Revision > 1;
+        if (waiting && (started || IsCovered(active.Definition, settings, release)))
         {
             await _pipeline.LoadAsync(store, active, settings, release, System, cancellationToken);
         }

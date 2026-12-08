@@ -60,11 +60,8 @@ var ingestor = new Ingestor(database, new Downloader(client, Definitions.Hosts, 
 switch (args)
 {
     case ["ingest", "check"]:
-        // Requests first: someone is waiting for them.
-        await ingestor.RunCommandsAsync(stop.Token);
-        await ingestor.CheckMappingPackAsync(
+        await ingestor.RunAllAsync(
             new Downloader(client, MappingPack.Hosts, TimeProvider.System), Assembly.GetExecutingAssembly().GetName().Version!, stop.Token);
-        await ingestor.CheckAsync(stop.Token);
         return 0;
     case ["ingest", "commands"]:
         await ingestor.RunCommandsAsync(stop.Token);

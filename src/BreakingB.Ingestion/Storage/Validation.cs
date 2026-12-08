@@ -77,6 +77,19 @@ internal static class Validation
             return new CheckResult("dates", false, $"The dates partly overlap those of {crossing}.");
         }
 
+        // Whether the correction is meant for those dates too is for a person to say.
+        var later = await connection.ExecuteScalarAsync<string?>(
+            """
+            SELECT min(a.name) FROM release.release r JOIN release.release original ON (original.dataset_id, original.name, original.revision) = (r.dataset_id, r.name, 1)
+            JOIN release.active_releases() a ON a.dataset_id = r.dataset_id AND a.listed > original.id AND a.service_dates && daterange(@From, @Until)
+            WHERE r.id = @release AND r.revision > 1
+            """,
+            new { release, dates.From, dates.Until });
+        if (later is not null)
+        {
+            return new CheckResult("dates", false, $"It corrects a release that {later} has since replaced for some dates. {later} will keep them.");
+        }
+
         foreach (var (from, until) in new[] { (before, (DateOnly?)dates.From), (dates.Until, after) })
         {
             // A gap that a release not loaded yet could fill is only the loading order.

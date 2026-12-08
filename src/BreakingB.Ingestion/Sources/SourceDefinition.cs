@@ -78,6 +78,13 @@ public sealed class SourceDefinition
             throw new InvalidDataException("terms.source must be an address.");
         }
 
+        // The parser lets a list have empty entries.
+        if (new[] { DependsOn, LicensePages }.Any(l => l.Any(string.IsNullOrWhiteSpace)) || Files.Any(f => f is null)
+            || new[] { Links.Exclude, Links.Published, ReleasePage }.Any(p => p is not null && string.IsNullOrWhiteSpace(p)))
+        {
+            throw new InvalidDataException("The source definition has a blank entry.");
+        }
+
         if (LandingPages.Count == 0 || !LandingPages.All(p => Uri.IsWellFormedUriString(p, UriKind.Absolute)))
         {
             throw new InvalidDataException("landingPages must list at least one address, and only addresses.");

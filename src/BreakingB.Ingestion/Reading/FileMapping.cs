@@ -41,7 +41,8 @@ public sealed class FileMapping
 
         foreach (var (name, field) in Fields)
         {
-            if (field is null || field.Aliases.Any(string.IsNullOrWhiteSpace))
+            if (field is null || field.Aliases.Any(string.IsNullOrWhiteSpace) || field.Values.Values.Any(string.IsNullOrWhiteSpace)
+                || (field.Column is not null && string.IsNullOrWhiteSpace(field.Column)))
             {
                 throw new InvalidDataException($"{Table}.{name} has a blank part.");
             }

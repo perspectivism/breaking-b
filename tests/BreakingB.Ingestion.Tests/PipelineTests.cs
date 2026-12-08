@@ -164,6 +164,62 @@ public sealed class PipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "ING-02")]
+    public async Task Duplicate_is_still_one_after_a_run_that_stopped_before_saying_so()
+    {
+        Cms.File("/files/zip/cy-2027-file.zip", Ambulance());
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        await _bench.ExecuteAsync("ALTER TABLE release.release ADD CONSTRAINT broken CHECK (duplicate_of IS NULL)");
+        await Assert.ThrowsAsync<AggregateException>(_bench.CheckAsync);
+        Assert.Equal("held error", await _bench.StatusAsync(Cy2027));
+
+        // The original is read again in the meantime; it is not the duplicate.
+        await _bench.ExecuteAsync("ALTER TABLE release.release DROP CONSTRAINT broken");
+        await _bench.SetAsync(new IngestionSettings());
+        Assert.Equal("Done.", await _bench.ApproveAsync(Cy2026));
+        await _bench.CheckAsync();
+        Assert.Equal("rejected", await _bench.StatusAsync(Cy2027));
+        Assert.Equal([Cy2026], await _bench.InUseAsync());
+    }
+
+    [Theory]
+    [Trait("Req", "ING-23")]
+    [InlineData("/files/zip/cy-2025-file.zip")]
+    [InlineData(FakeCms.Terms)]
+    public async Task Load_on_request_that_failed_is_tried_again(string address)
+    {
+        const string Cy2025 = "CY 2025 File (ZIP)";
+        Cms.Links(FakeCms.AmbulancePage, (Cy2026, "/files/zip/cy-2026-file.zip"), (Cy2025, "/files/zip/cy-2025-file.zip"));
+        await _bench.CheckAsync();
+        Cms.Fail(address.StartsWith('/') ? "https://www.cms.gov" + address : address, HttpStatusCode.Forbidden);
+        await _bench.CommandAsync("load", Cy2025);
+        Assert.StartsWith("held", await _bench.StatusAsync(Cy2025), StringComparison.Ordinal);
+
+        Cms.Page(FakeCms.Terms, "<p>It is a public domain web site.</p>");
+        Cms.File("/files/zip/cy-2025-file.zip", Ambulance("$1,240.00"));
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2025));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-20")]
+    public async Task Release_already_retrieved_waits_until_its_terms_are_verified_again()
+    {
+        Cms.Links(FakeCms.AmbulancePage, (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        await _bench.CheckAsync();
+        await _bench.EditAsync("ambulance", "mayUse: true", "mayUse: false");
+        await _bench.CommandAsync("retry", Cy2026);
+        await _bench.CheckAsync();
+        Assert.Equal("held terms", await _bench.StatusAsync(Cy2026));
+        Assert.Single(await _bench.NoticesAsync());
+
+        await _bench.EditAsync("ambulance", "mayUse: true", "mayUse: true", version: 3);
+        await _bench.CheckAsync();
+        Assert.Equal("held approval", await _bench.StatusAsync(Cy2026));
+    }
+
+    [Fact]
     [Trait("Req", "ING-22")]
     public async Task Wrong_file_linked_by_mistake_is_replaced_when_the_publisher_corrects_it()
     {
@@ -442,6 +498,15 @@ public sealed class PipelineTests : IAsyncLifetime
         Cms.File("/files/zip/cy-2025-file.zip", Ambulance("$1,210.00"));
         await _bench.CheckAsync();
         Assert.Equal(1210.00m, await UrbanAsync("2025-06-01"));
+
+        // A run can stop between recording a correction and loading it.
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO release.release (dataset_id, name, revision, year, month, stated_year, landing_url, link, file_url, needs_license, last_listed_at)
+            SELECT dataset_id, name, 3, year, month, stated_year, landing_url, link, file_url, needs_license, last_listed_at FROM release.release WHERE year = 2025 AND revision = 2
+            """);
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Cy2025, 3));
     }
 
     [Fact]
@@ -500,6 +565,55 @@ public sealed class PipelineTests : IAsyncLifetime
         await _bench.CheckAsync();
         Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
         Assert.Equal(2, Cms.FilesSent);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public async Task Release_that_fails_again_and_again_gives_one_notice()
+    {
+        await _bench.ExecuteAsync("ALTER TABLE release.bundle ADD CONSTRAINT broken CHECK (false) NOT VALID");
+        for (var i = 0; i < 3; i++)
+        {
+            await Assert.ThrowsAsync<AggregateException>(_bench.CheckAsync);
+        }
+
+        Assert.Equal(2, await _bench.QueryAsync<int>("SELECT count(*) FROM release.notice"));
+        await _bench.ExecuteAsync("ALTER TABLE release.bundle DROP CONSTRAINT broken");
+        await _bench.CheckAsync();
+        Assert.Empty(await _bench.NoticesAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public async Task Unexpected_failure_of_a_request_is_reported()
+    {
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        await _bench.CheckAsync();
+        await _bench.ExecuteAsync("ALTER TABLE release.bundle ADD CONSTRAINT broken CHECK (false) NOT VALID");
+        await Assert.ThrowsAsync<AggregateException>(() => _bench.ApproveAsync(Cy2026));
+        Assert.Equal("It needs an Admin: It could not be loaded (PostgresException).", await _bench.QueryAsync<string>("SELECT detail FROM release.command_outcome"));
+
+        // The same when an operator reads it again.
+        await _bench.SetAsync(new IngestionSettings());
+        var id = await _bench.QueryAsync<Guid>("SELECT id FROM release.release WHERE name = @Cy2026", new { Cy2026 });
+        await Assert.ThrowsAsync<AggregateException>(() => _bench.Ingestor.ReprocessAsync(id, Cancel));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-14")]
+    public async Task Failed_request_does_not_stop_the_check()
+    {
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        await _bench.CheckAsync();
+        await _bench.ExecuteAsync("ALTER TABLE release.bundle ADD CONSTRAINT broken CHECK (false) NOT VALID");
+        await _bench.ExecuteAsync("INSERT INTO ops.release_command (release_id, action, requested_by) SELECT id, 'retry', 'admin' FROM release.release WHERE name = @Cy2026", new { Cy2026 });
+        await _bench.SetAsync(new IngestionSettings());
+        List("CY 2028 File (ZIP)");
+        Cms.File("/files/zip/cy-2028-file.zip", Ambulance("$1,260.00"));
+        _bench.Time.Advance(TimeSpan.FromDays(1));
+        await Assert.ThrowsAsync<AggregateException>(() => _bench.Ingestor.RunAllAsync(
+            new Download.Downloader(new HttpClient(Cms, disposeHandler: false), Sources.MappingPack.Hosts, _bench.Time), new Version(1, 0), Cancel));
+        Assert.Equal("held error", await _bench.StatusAsync("CY 2028 File (ZIP)"));
     }
 
     [Fact]

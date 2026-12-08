@@ -133,6 +133,14 @@ public sealed class DiscoveryTests
     [InlineData("aliases: [RURAL GROUND MILES 1-17]", "aliases: ['']")]
     [InlineData("{ column: RVU, type: number }", "")]
     [InlineData("https://www.cms.gov/medicare/payment/fee", "not an address")]
+    [InlineData("column: HCPCS,", "column: '',")]
+    [InlineData("column: HCPCS,", "column: ' ',")]
+    [InlineData("column: HCPCS,", "values: { A: ~ }, column: HCPCS,")]
+    [InlineData("[hcpcs, zip-locality]", "[~]")]
+    [InlineData("[hcpcs, zip-locality]", "['']")]
+    [InlineData("dataset: ambulance", "dataset: ambulance\nlicensePages: [~]")]
+    [InlineData("dataset: ambulance", "dataset: ambulance\nreleasePage: ''")]
+    [InlineData("files:", "files:\n  - ~")]
     public void One_wrong_field_refuses_the_definition(string right, string wrong)
     {
         var yaml = Repository.Source("ambulance");

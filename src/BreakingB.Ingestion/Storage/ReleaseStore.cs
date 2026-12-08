@@ -59,7 +59,9 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             UPDATE release.release r SET landing_url = @landing, link = @link, file_url = @file, needs_license = @NeedsLicense, last_listed_at = @now,
               publisher_date = CASE
                 WHEN published_at IS NULL AND (revision = 1 OR @Published IS DISTINCT FROM (
-                  SELECT before.publisher_date FROM release.release before WHERE before.dataset_id = @dataset AND before.name = @Name AND before.revision = r.revision - 1))
+                  SELECT before.publisher_date FROM release.release before
+                  WHERE before.dataset_id = @dataset AND before.name = @Name AND before.revision < r.revision AND before.publisher_date IS NOT NULL
+                  ORDER BY before.revision DESC LIMIT 1))
                 THEN @Published ELSE publisher_date END
             WHERE id = (SELECT id FROM release.release WHERE dataset_id = @dataset AND name = @Name ORDER BY revision DESC LIMIT 1)
             """,
@@ -125,21 +127,27 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """
             WITH added AS (
               INSERT INTO release.release (dataset_id, name, revision, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, last_listed_at)
-              SELECT dataset_id, name, revision + 1, year, month, stated_year, @published, landing_url, link, file_url, needs_license, last_listed_at
-              FROM release.release WHERE id = @Id RETURNING id),
+              SELECT dataset_id, name, revision + 1, year, month, stated_year,
+                nullif(@published, (SELECT before.publisher_date FROM release.release before
+                  WHERE before.dataset_id = r.dataset_id AND before.name = r.name AND before.revision <= r.revision AND before.publisher_date IS NOT NULL
+                  ORDER BY before.revision DESC LIMIT 1)),
+                landing_url, link, file_url, needs_license, last_listed_at
+              FROM release.release r WHERE id = @Id RETURNING id),
             recorded AS (
               INSERT INTO release.release_event (release_id, to_status, cause, actor)
               SELECT id, 'discovered', 'the publisher replaced the file', 'system' FROM added)
             SELECT id FROM added
             """,
-            new { release.Id, published = published == release.PublisherDate ? null : published });
+            new { release.Id, published });
 
+    /// <summary>Records a step. A notice that the release is held stays open until the release is settled, since it may be held again.</summary>
     public Task MoveAsync(Guid release, string status, string cause, string actor, NpgsqlTransaction? transaction = null) =>
         connection.ExecuteAsync(
             """
             WITH old AS (SELECT status FROM release.release WHERE id = @release),
             moved AS (UPDATE release.release SET status = @status, held_stage = NULL, held_reason = NULL, held_detail = NULL WHERE id = @release),
-            resolved AS (UPDATE release.notice SET resolved_at = now() WHERE release_id = @release AND kind = 'held' AND resolved_at IS NULL)
+            resolved AS (UPDATE release.notice SET resolved_at = now()
+              WHERE release_id = @release AND kind = 'held' AND resolved_at IS NULL AND @status IN ('published', 'rejected', 'rolled_back'))
             INSERT INTO release.release_event (release_id, from_status, to_status, cause, actor) SELECT @release, old.status, @status, @cause, @actor FROM old
             """,
             new { release, status, cause, actor },
@@ -177,14 +185,14 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """,
             new { release });
 
-    /// <summary>A release of the dataset under another name with the same file (ING-02).</summary>
-    public Task<Release?> WithFileAsync(Release release, string sha256) =>
+    /// <summary>A release of the dataset under another name, for which the same file was retrieved first (ING-02).</summary>
+    public Task<Release?> WithFileAsync(Release release, Artifact artifact) =>
         connection.QueryFirstOrDefaultAsync<Release>(
             $"""
             SELECT {Columns} FROM release.release r WHERE dataset_id = @DatasetId AND name <> @Name AND duplicate_of IS NULL
-              AND EXISTS (SELECT FROM release.artifact a WHERE a.release_id = r.id AND a.sha256 = @sha256) ORDER BY id LIMIT 1
+              AND EXISTS (SELECT FROM release.artifact a WHERE a.release_id = r.id AND a.sha256 = @Sha256 AND a.id < @artifact) ORDER BY id LIMIT 1
             """,
-            new { release.DatasetId, release.Name, sha256 });
+            new { release.DatasetId, release.Name, artifact.Sha256, artifact = artifact.Id });
 
     public async Task<Artifact> RecordArtifactAsync(Release release, DownloadedFile file, TermsRule terms)
     {

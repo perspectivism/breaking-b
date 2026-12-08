@@ -378,7 +378,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
-| DB-01 | B2, B3, B9 | Database | integration | `docs/architecture/database.md` |
+| DB-01 | B2, B3, B9, B10, C3, E2 | Database | integration | `docs/architecture/database.md` |
 | DB-02 | B2 | Database | integration | `docs/architecture/database.md` |
 | DB-03 | B2, B7, C3 | Database | integration | `docs/architecture/database.md` |
 | DB-04 | B2 | Ingestion, Database | integration | `docs/architecture/database.md` |

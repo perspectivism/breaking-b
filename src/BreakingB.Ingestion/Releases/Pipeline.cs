@@ -107,31 +107,28 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             (fetched, run.Release) = await FetchAsync(run, cancellationToken);
         }
 
-        if (fetched is not null)
+        await using (fetched)
         {
-            await using (fetched)
-            {
-                artifact = await store.RecordArtifactAsync(run.Release, fetched.File, definition.Terms);
-                if (await store.WithFileAsync(run.Release, fetched.File.Sha256) is { } original)
-                {
-                    await store.MarkDuplicateAsync(run.Release.Id, original.Id);
-                    await store.RejectAsync(run.Release.Id, $"the same file as {original.Name}", "system");
-                    return;
-                }
+            artifact = fetched is null ? artifact! : await store.RecordArtifactAsync(run.Release, fetched.File, definition.Terms);
 
-                await run.ReachAsync(ReleaseStatus.Downloaded, $"downloaded {fetched.File.Sha256}");
-                await store.MarkReadWithAsync(run.Release.Id, definition.Version);
+            // Also when reading again: the run that retrieved the file may have stopped before this.
+            if (await store.WithFileAsync(run.Release, artifact) is { } original)
+            {
+                await store.MarkDuplicateAsync(run.Release.Id, original.Id);
+                await store.RejectAsync(run.Release.Id, $"the same file as {original.Name}", "system");
+                return;
+            }
+
+            await run.ReachAsync(ReleaseStatus.Downloaded, fetched is null ? "read again from the archive" : $"downloaded {artifact.Sha256}");
+            await store.MarkReadWithAsync(run.Release.Id, definition.Version);
+            if (fetched is not null)
+            {
                 await ArchiveAsync(run, artifact, fetched, licensed, cancellationToken);
                 artifact = (await store.ArtifactAsync(run.Release.Id))!;
             }
         }
-        else
-        {
-            await run.ReachAsync(ReleaseStatus.Downloaded, "read again from the archive");
-            await store.MarkReadWithAsync(run.Release.Id, definition.Version);
-        }
 
-        await PublishAsync(run, artifact!, licensed, cancellationToken);
+        await PublishAsync(run, artifact, licensed, cancellationToken);
     }
 
     private async Task PublishAsync(Run run, Artifact artifact, bool licensed, CancellationToken cancellationToken)

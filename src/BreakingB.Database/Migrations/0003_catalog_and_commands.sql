@@ -130,19 +130,21 @@ CREATE TABLE ops.license_acceptance (
   withdrawn_at timestamptz
 );
 
--- The releases in use, and the dates of service each one prices: of two that cover a date, the
--- newer. IDs ascend in the order the publisher listed the releases. With a cutoff, as the publisher
--- had them that day (ING-19).
+-- The releases in use, and the dates of service each one prices: of two that cover a date, the one
+-- listed later. A correction has its original's place in that order, which is the order of the first
+-- revisions' IDs. With a cutoff, as the publisher had them that day (ING-19).
 CREATE FUNCTION release.active_releases(cutoff date DEFAULT 'infinity')
-RETURNS TABLE (id uuid, dataset_id text, name text, service_dates daterange, serves datemultirange)
+RETURNS TABLE (id uuid, dataset_id text, name text, listed uuid, service_dates daterange, serves datemultirange)
 LANGUAGE sql STABLE AS $$
   WITH known AS (
-    SELECT * FROM release.release
-    WHERE status = 'published' AND coalesce(publisher_date, (first_observed_at AT TIME ZONE 'UTC')::date) <= cutoff),
+    SELECT r.*, original.id AS listed FROM release.release r
+    JOIN release.release original ON (original.dataset_id, original.name, original.revision) = (r.dataset_id, r.name, 1)
+    WHERE r.status = 'published' AND coalesce(r.publisher_date, (r.first_observed_at AT TIME ZONE 'UTC')::date) <= cutoff),
   served AS (
-    SELECT known.id, known.dataset_id, known.name, known.service_dates,
+    SELECT known.id, known.dataset_id, known.name, known.listed, known.service_dates,
       known.service_dates::datemultirange - coalesce((
-        SELECT range_agg(newer.service_dates) FROM known newer WHERE newer.dataset_id = known.dataset_id AND newer.id > known.id), '{}') AS serves
+        SELECT range_agg(newer.service_dates) FROM known newer
+        WHERE newer.dataset_id = known.dataset_id AND (newer.listed, newer.revision) > (known.listed, known.revision)), '{}') AS serves
     FROM known)
   SELECT * FROM served WHERE NOT isempty(served.serves)
 $$;

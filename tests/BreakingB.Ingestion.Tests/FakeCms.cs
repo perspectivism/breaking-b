@@ -156,13 +156,13 @@ internal sealed class Bench : IAsyncDisposable
             "SELECT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @release", new { release }), before: before);
 
     /// <summary>Puts an Admin's edit of a source definition in use.</summary>
-    public async Task EditAsync(string dataset, string from, string to)
+    public async Task EditAsync(string dataset, string from, string to, int version = 2)
     {
         var yaml = Repository.Source(dataset);
         Xunit.Assert.Contains(from, yaml, StringComparison.Ordinal);
         await using var connection = await Database.Source.OpenConnectionAsync(Cancel);
         var edit = await Storage.DefinitionStore.SaveEditAsync(
-            connection, yaml.Replace("version: 1", "version: 2", StringComparison.Ordinal).Replace(from, to, StringComparison.Ordinal), "admin");
+            connection, yaml.Replace("version: 1", $"version: {version}", StringComparison.Ordinal).Replace(from, to, StringComparison.Ordinal), "admin");
         await Storage.DefinitionStore.ApproveAsync(connection, edit, "admin");
     }
 
