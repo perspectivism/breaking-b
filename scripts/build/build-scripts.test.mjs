@@ -9,6 +9,7 @@ import {
   nuspecLicense,
 } from "./check-licenses.mjs";
 import { render as renderInventory } from "./dataset-inventory.mjs";
+import { faults, render as renderGlossary } from "./glossary.mjs";
 import { diagram, withDiagram } from "./database-schema.mjs";
 import { knownIds, testedIds } from "./trace-tests.mjs";
 
@@ -147,6 +148,58 @@ files:
     "| `G`, 5 | `g` | text |  |",
   ])
     assert.ok(document.includes(part), `${part} in\n${document}`);
+});
+
+test("[GLOS-01] glossary: an entry with its source", () => {
+  const document = renderGlossary(`version: 1
+sources:
+  a: { title: A, url: https://www.cms.gov/a, retrieved: 2026-12-08 }
+terms:
+  - { term: XY (z), fullName: X Y, definition: One sentence., explanation: More., sources: [{ document: a, section: "2.1" }] }
+`);
+  for (const part of [
+    "- [XY (z)](#xy-z)\n",
+    "## XY (z)\n\n**X Y.** One sentence. More.\n\nSource: [A](https://www.cms.gov/a), 2.1 (retrieved 2026-12-08)\n",
+  ])
+    assert.ok(document.includes(part), `${part} in\n${document}`);
+});
+
+test("[GLOS-01] glossary: faults are refused", () => {
+  const faulty = (change) => {
+    const glossary = {
+      version: 1,
+      sources: { a: { title: "A", url: "https://www.cms.gov/a", retrieved: "2026-12-08" } },
+      terms: ["B", "C"].map((term) => ({
+        term,
+        definition: "One sentence.",
+        explanation: "More.",
+        sources: [{ document: "a" }],
+      })),
+    };
+    change(glossary);
+    return faults(glossary).join("; ");
+  };
+  assert.equal(
+    faulty(() => {}),
+    "",
+  );
+  for (const [change, fault] of [
+    [(g) => delete g.version, "no version"],
+    [(g) => (g.sources.a.url = "https://www.cms.gov.example.com/a"), "source a: not official"],
+    [(g) => (g.sources.a.url = "http://www.cms.gov/a"), "source a: not https"],
+    [(g) => delete g.sources.a.retrieved, "source a: no title or date"],
+    [(g) => (g.sources.b = { ...g.sources.a }), "source b: not used"],
+    [(g) => (g.terms[0].definition = "One. Two."), "B: definition is not one sentence"],
+    [(g) => delete g.terms[0].definition, "B: definition is not one sentence"],
+    [(g) => delete g.terms[0].explanation, "B: no term or explanation"],
+    [(g) => (g.terms[0].term = "AB"), "AB: no full name"],
+    [(g) => (g.terms[0].sources = []), "B: no source"],
+    [(g) => (g.terms[0].sources[0].document = "z"), "B: no source"],
+    [(g) => (g.terms[0].fulName = "x"), "B: unknown fulName"],
+    [(g) => g.terms.reverse(), "B: out of order or repeated"],
+    [(g) => (g.terms[1].term = "b"), "b: out of order or repeated"],
+  ])
+    assert.ok(faulty(change).includes(fault), `${fault} in ${faulty(change)}`);
 });
 
 test("[DB-08] diagram: foreign keys, between the markers", () => {

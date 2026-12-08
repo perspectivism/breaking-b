@@ -11,6 +11,7 @@ specs/
 **/package-lock.json
 **/packages.lock.json
 docs/adr/README.md
+docs/glossary.md
 docs/reference/
 
 # Helm templates are not YAML until rendered
