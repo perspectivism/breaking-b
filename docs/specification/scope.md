@@ -33,7 +33,7 @@ Estimates of what Original Medicare Part B pays, from Centers for Medicare & Med
 | Part A, Medicare Advantage, Part D, Medigap and Medicaid | Different payers and rules |
 | Storing people's pricing requests | Privacy; the one exception is a draft in the browser tab (WS-07) |
 | Full EDI conformance checks and acknowledgment files | Breaking B is not a clearinghouse (EDI-08) |
-| Other Part B systems, such as dialysis | Proposed in [Phase A questions](phase-a-questions.md#data-and-payment-rules); decided in an architecture decision record (ADR) at A3 |
+| Other Part B systems, such as dialysis | Not now: [architecture decision record (ADR) 0016](../adr/0016-payment-scope.md) |
 | GitHub Codespaces | Not in this version (LOC-01) |
 
 ## Releases

@@ -1,6 +1,6 @@
 # Deployment design
 
-The Kubernetes, Helm and Bicep design, and the delivery pipeline. Microsoft details come from [Phase A questions](phase-a-questions.md#platform); what is proposed there is decided in architecture decision records (ADRs).
+The Kubernetes, Helm and Bicep design, and the delivery pipeline. Microsoft details come from [Phase A questions](phase-a-questions.md#platform); the choices are in the [architecture decision records](../adr/README.md) (ADRs), mainly [0014](../adr/0014-aks-hosting.md).
 
 Abbreviations: Azure Kubernetes Service (AKS), command-line interface (CLI), continuous integration and delivery (CI/CD), Domain Name System (DNS), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), Open Container Initiative (OCI), OpenID Connect (OIDC), software bill of materials (SBOM).
 
@@ -74,7 +74,7 @@ In `deploy/bicep/`, using Azure Verified Modules where they fit.
 | Module | Creates | Key settings |
 | --- | --- | --- |
 | `network` | Virtual network, subnets, private DNS | Database subnet delegated |
-| `cluster` | AKS, node pools, add-ons | Local accounts off; Entra with Azure roles; workload identity; KEDA; Gateway API; automatic upgrades; API server access limited |
+| `cluster` | AKS, node pools with the cluster autoscaler, add-ons | Local accounts off; Entra with Azure roles; workload identity; KEDA; Gateway API; automatic upgrades; API server access limited |
 | `database` | PostgreSQL flexible server | Password sign-in off; private access; backups; `vector`, `pg_trgm` and `btree_gist` allowed |
 | `storage` | Storage account | Shared keys off; no public blobs |
 | `foundry` | Foundry and model deployments | Key sign-in off; only when AI is on |
@@ -95,6 +95,7 @@ No passwords or keys.
 | `worker` | Read prices and settings; write jobs |
 | `ingest` | Read settings; write releases, prices and documents; write the archive; call the embedding model |
 | `migrate` | Change the schema |
+| Grafana | Sign people in through the application registration |
 | KEDA | Read the counts of jobs, catalog loads and Admin decisions waiting |
 | GitHub, optional | Deploy from a protected environment, through OIDC |
 
@@ -124,7 +125,7 @@ Besides cluster DNS, Entra sign-in and collecting metrics:
 | From | To |
 | --- | --- |
 | Gateway | `api`, Grafana |
-| `api` | PostgreSQL, storage, Foundry, Microsoft Graph, registered webhooks, public HTTPS for publisher pages (EP-11); optionally Azure Cost Management |
+| `api` | PostgreSQL, storage, Foundry, Microsoft Graph, Prometheus (current alerts), registered webhooks, public HTTPS for publisher pages (EP-11); optionally Azure Cost Management |
 | `worker`, `migrate` | PostgreSQL |
 | `ingest` | PostgreSQL, storage, Foundry, registered webhooks, public HTTPS for CMS, contractor and GitHub downloads |
 | KEDA | PostgreSQL |
@@ -210,10 +211,8 @@ CPT there means Current Procedural Terminology. Actions are pinned to commits. P
 
 | Decision | When |
 | --- | --- |
-| DNS name and certificate: an Azure DNS label if certificates can be automatic, otherwise a custom domain | Before B12 |
-| API server access: allowed addresses or a private cluster, proving Cloud Shell, CI and `db-connect.sh` still work | Before B12 |
-| Node autoscaling: cluster autoscaler or node auto-provisioning | Before B12 |
-| Zone redundancy | Maintainer's availability target |
+| DNS name and certificate: a custom domain is proposed ([ADR 0014](../adr/0014-aks-hosting.md)) | Before B12, maintainer |
+| Zone redundancy ([ADR 0019](../adr/0019-zone-redundancy.md)) | Before B12, maintainer's availability target |
 
 ## Related
 

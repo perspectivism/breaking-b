@@ -66,7 +66,7 @@ Each links a runbook in `docs/runbooks/`.
 | Certificate | Expires within 14 days | Critical |
 | Budget | Azure's own budget alert | Warning |
 
-Alerts appear in Grafana and the application's notices, and go to webhooks an Admin registered. Payloads name the alert and dataset only.
+Alerts appear in Grafana. `api` reads them from Prometheus, shows them as notices and sends them to webhooks an Admin registered. Payloads name the alert and dataset only.
 
 ## Failures and recovery
 
@@ -89,7 +89,7 @@ Alerts appear in Grafana and the application's notices, and go to webhooks an Ad
 | License text changes | CPT content disabled | Serving stops at once | An Admin reads and accepts |
 | Certificate not renewed | Browser warnings | Alert 14 days before | Runbook |
 
-**Pricing when the database is down.** The engine could still answer from memory, but the shared rate limit could not be enforced. Failing closed is simpler and safe; **proposed**, to be confirmed with the rate-limit ADR (architecture decision record).
+**Pricing when the database is down.** The engine could still answer from memory, but the shared rate limit could not be enforced. Failing closed is simpler and safe ([ADR 0008](../adr/0008-pricing-from-memory.md), an architecture decision record).
 
 **Rehearsed (OBS-06):** Foundry unavailable, failed ingestion, rollout and rollback, and restore, in P2 (DS-12 to DS-17) and, for restore, as part of P2's evidence.
 

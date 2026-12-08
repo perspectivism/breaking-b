@@ -140,6 +140,7 @@ erDiagram
     timestamptz lease_expires
     int attempts
     text idempotency_key
+    bytea upload_digest "keyed, per job"
     timestamptz expires_at
   }
   JOB_INPUT {
@@ -147,6 +148,9 @@ erDiagram
     int line
     text control_number "treated as PHI"
     jsonb fields "approved pricing inputs only"
+    int patient_number "within the job; null if uncertain"
+    int provider_number "within the job; null if uncertain"
+    int group_number "within the job; null if not needed"
     jsonb original_fields "where the user edited"
   }
   JOB_RESULT {
@@ -189,10 +193,10 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | `ops_reader` | Read `ops` (settings, attestations, mappings) |
 | `ingestion_writer` | Write `release`, `staging`, `ref` and `search` (documents and embeddings) |
 | `jobs_writer` | Write `job` |
-| `ops_writer` | Write `ops` and `search` |
+| `ops_writer` | Write `ops` and `search`; add audit entries, never change them |
 | `ledger_writer` | Add to the AI usage ledger in `ops` |
 | `migrator` | Change the schema; used only by the migration Job |
-| People, through `db-connect.sh` | Read everything except `job` |
+| People, through `db-connect.sh` | Read everything except `job` and webhook addresses |
 
 `ops_reader`, `ops_writer` and `ledger_writer` are added to the list in DB-06, so the API can save settings without being able to change prices.
 
@@ -203,7 +207,7 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | `ingest` | `app_reader`, `ops_reader`, `ingestion_writer`, `ledger_writer` |
 | `migrate` | `migrator` |
 
-**Admin actions on data.** For approve, reject, roll back and CPT removal, `api` records the decision and its audit entry in `ops`; an `ingest` Job then carries it out, so no web-facing process can change prices. Withdrawing CPT permission takes effect at once, because every unit checks it in `ops` before serving, processing or sending. Deletion follows: `ingest` removes reference data, embeddings, findings and archives; a background task in `api` removes job data holding CPT content, and proposals and mapping samples in `ops`.
+**Admin actions on data.** For approve, reject, roll back and CPT removal, `api` records the decision and its audit entry in `ops`; an `ingest` Job then carries it out, so no web-facing process can write prices itself. Withdrawing CPT permission takes effect at once, because every unit checks it in `ops` before serving, processing or sending. Deletion follows: `ingest` removes reference data, embeddings, findings and archives; a background task in `api` removes job data holding CPT content, and proposals and mapping samples in `ops`.
 
 **Expired jobs** are refused the moment they expire, and the same background task deletes them every few minutes, one `api` pod at a time. It does not depend on workers, which may be at zero.
 
@@ -220,7 +224,7 @@ A budget per size preset (SCL-12), far below the [server's user connection limit
 | **Total** | **80** | **140** | **255** |
 | Server and its limit | B2s: 414 | D2ds_v5: 844 | D4ds_v5: 1,703 |
 
-The smallest server, B1ms, allows only 35, so it is not a preset. **Proposed:** no PgBouncer, since the budget does not need one.
+The smallest server, B1ms, allows only 35, so it is not a preset. So there is no PgBouncer ([ADR 0006](../adr/0006-postgresql.md), an architecture decision record).
 
 ## Entry points
 

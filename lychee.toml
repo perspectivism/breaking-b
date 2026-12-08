@@ -12,7 +12,6 @@ exclude = [
   '^file:///(work|workspaces/[^/]+)/CONTRIBUTING\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/SECURITY\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/accessibility\.md(#.*)?$',
-  '^file:///(work|workspaces/[^/]+)/docs/adr/README\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/ai-features\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/api\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/architecture/database\.md(#.*)?$',
@@ -38,5 +37,4 @@ exclude = [
   '^file:///(work|workspaces/[^/]+)/docs/runbooks/README\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/search\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/security/access-control\.md(#.*)?$',
-  '^file:///(work|workspaces/[^/]+)/docs/security/threat-model\.md(#.*)?$',
 ]

@@ -1,0 +1,74 @@
+# 0009: What is kept from uploads
+
+- **Status:** Accepted
+- **Date:** 2026-12-08
+- **Affected scope:** BULK-01, BULK-05, BULK-08, EDI-14, RCN-04, API-03, OBS-07, SEC-04; B7, B9, C3, E2, G1
+
+## Context and problem statement
+
+Uploaded claims contain protected health information (PHI). Jobs must survive a worker crash, so something must be stored. BULK-05 asks for the approved list of fields.
+
+## Considered options
+
+1. Keep only listed pricing inputs, for a short time
+2. Keep the raw file, encrypted: retries are simpler, but every name and diagnosis is held
+3. Keep nothing: a crash or a second download means another upload
+
+## Decision outcome
+
+Option 1. The raw file is read as a stream in `api` memory and never written. Of its contents, only these fields are stored (with any original value the user edits, and the results priced from them), in the `job` schema, encrypted at rest, until **Delete job** or the end of retention (24 hours by default):
+
+| Field | From | Why |
+| --- | --- | --- |
+| Claim and line position | All | Names a row in results |
+| Claim control number | 837, or a CSV's own line identifier | Matches results to claims; **treated as PHI** |
+| Code, modifiers in order, units or minutes | All | Pricing |
+| National drug code quantity and unit | 837, only where a cited rule uses it | Pricing |
+| Dates of service | All | Pricing |
+| Place of service or setting | All | Pricing |
+| The ZIP code that prices the line, up to nine digits | [By payment system](#which-zip-code) | Payment locality. For equipment it is the patient's own |
+| Charge | All | Charge review |
+| Provider taxonomy | 837P | Provider type |
+| Type of bill, revenue code | 837I | Accepts 13x only; packaging |
+| Hospital National Provider Identifier, then the certification number the user confirms | 837I | Wage index; identifies an organization |
+| Pricing choices the user adds (participation, deductible, session) | Review | Pricing |
+| Patient, provider and provider group numbers within the job | Calculated | [Linking claims](#linking-claims) |
+
+CSV is comma-separated values. Never stored: names, birth dates, member numbers, street addresses, diagnoses, individual provider identifiers, or any field not listed. The 835 list is added before G1, once its [sources are settled](../open-items.md#decisions).
+
+### Which ZIP code
+
+A claim can hold several. Only the one Medicare prices by is used, and no other is kept:
+
+| Payment system | Priced by | In an 837 |
+| --- | --- | --- |
+| Drugs, laboratory | None | Not read |
+| Physician, anesthesia, contractor schedule, surgical center | Where the service was given | Service facility ZIP code, with the fallback EDI-12 defines |
+| Equipment | The patient's permanent residence | **No permitted source read yet** |
+| Ambulance | The pickup point | **No permitted source read yet** |
+| Hospital outpatient | The hospital | Its identifier instead |
+
+The service facility ZIP code is **never** substituted for a residence or pickup point, which would give wrong prices. Until B9 finds a permitted source (EDI-04), 837 equipment and ambulance lines are flagged as missing a location, which the user can enter in review. A CSV's ZIP column already means the ZIP code that prices the line.
+
+### Linking claims
+
+Some rules span claims for one patient (EDI-14), but workers price later, from stored inputs. While reading the file, `api` matches patients and providers in memory, then stores only numbers that count from 1 within the job: one for the patient, one for the provider or supplier, and one for its group where a rule needs it. Each rule compares the numbers and the stored dates its [scope](../specification/pricing-engine.md#scope-of-cross-line-rules) names, so editing a date in review stays correct. An uncertain match gets no number, is linked to nothing and is reported. The numbers say which claims belong together, not whose they are.
+
+### Other handling
+
+**Repeat uploads (API-03).** To tell a retry from different inputs, the job keeps a keyed digest of the upload; its key is random, per job, and deleted with it.
+
+**Elsewhere:** nothing from an upload reaches logs, telemetry, artificial intelligence, web lookup, notices or URLs. `Bulk` cannot reference `Ai`. Retries use stored inputs. Backups can hold job rows until they expire ([operations](../specification/operations.md#backup-and-restore)); the restore runbook deletes all jobs.
+
+### Consequences
+
+- Good: a leak of the job table exposes codes, dates and ZIP codes, not names.
+- Bad: unless a source is found, R1 prices few 837P lines without the user entering a ZIP code.
+- Bad: dates, ZIP codes and control numbers can still identify someone, so the data is handled as PHI.
+- Bad: a wrong parse cannot be re-read; the user uploads again.
+- Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act.
+
+## Related
+
+- [Threat model](../security/threat-model.md)
+- [Database](../specification/database.md#operations-and-jobs)

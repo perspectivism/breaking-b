@@ -33,9 +33,9 @@ The largest risks are misread payment rules, file terms not yet verified, and th
 | Behavior | [Ingestion](ingestion.md), [pricing engine](pricing-engine.md), [API and MCP](api.md), [artificial intelligence](ai.md) |
 | Delivery | [Deployment](deployment.md), [operations](operations.md), [testing](testing.md), [costs](costs.md) |
 | Research | [Dataset inventory](dataset-inventory.md), [Phase A questions](phase-a-questions.md), [payment systems](../payment-systems/dmepos.md) |
-| Uncertainty | [Risks and open questions](risks.md) |
-
-Milestone A3 adds the security and licensing architecture, the threat model, the decision records and the roadmap.
+| Security | [Security and licensing](security.md), [threat model](../security/threat-model.md) |
+| Decisions | [Architecture decision records](../adr/README.md) |
+| Plan and uncertainty | [Roadmap](roadmap.md), [risks and open questions](risks.md) |
 
 ## Related
 

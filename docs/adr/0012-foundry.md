@@ -1,0 +1,37 @@
+# 0012: Foundry through the OpenAI .NET library
+
+- **Status:** Accepted
+- **Date:** 2026-12-08
+- **Affected scope:** AI-01 to AI-16, ADM-11, SEC-02; B10, P4
+
+## Context and problem statement
+
+Artificial intelligence (AI) features need text generation with structured output, embeddings and, optionally, web search. AI-11 asks which library calls Microsoft Foundry.
+
+## Considered options
+
+1. The `OpenAI` .NET library with `Azure.Identity`, calling the Responses interface
+2. `Azure.AI.Projects`, with agents stored in Foundry
+3. An agent framework
+
+## Decision outcome
+
+Option 1. Microsoft [recommends the Responses interface](https://learn.microsoft.com/azure/foundry/openai/supported-languages) for new applications and documents this library for it, with [web search as a tool](https://learn.microsoft.com/azure/foundry/openai/how-to/web-search) on the request (retrieved 2026-12-08). Breaking B keeps no agent or conversation in Foundry, so the rest of options 2 and 3 is unused.
+
+- In Azure the credential is the pod's workload identity by name, never a chain that tries several.
+- One gate in the `Ai` module makes every call ([what is sent](../specification/ai.md#what-is-sent)). Tests replace the transport with recorded responses.
+- **Models:** the provisional defaults in [Model roles](../specification/ai.md#model-roles).
+- **Web lookup:** the web search tool added directly, which uses Web IQ. It ships **unavailable** until its display terms are read and permit AI-04's display (before B10). If not, it stays unavailable.
+- **Limits** are Breaking B's own (AI-08); Azure's cost controls are not enforcement.
+
+Signing in to Foundry from a local instance is a separate decision, due before B10.
+
+### Consequences
+
+- Good: one small dependency and stateless calls that are easy to record.
+- Bad: typed support for newer tool fields may lag; those may need raw request fields.
+- Bad: web search data may leave the Azure compliance boundary, so it is off by default and disclosed.
+
+## Related
+
+- [Artificial intelligence](../specification/ai.md)

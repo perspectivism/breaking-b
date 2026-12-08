@@ -30,7 +30,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | Engine | Rules, traces, totals, gaps; properties such as "a reduction never raises a price" | .NET unit and property tests |
 | Accuracy | Published amounts reproduced, HCPCS Level II | .NET, pinned data |
 | Licensed tier | The same for CPT, locally | .NET; output shows counts and row positions only |
-| Architecture | Dependency rules | ArchUnitNET (candidate) |
+| Architecture | Dependency rules | ArchUnitNET |
 | Ingestion | Layouts, holds, atomic publication, terms | Recorded pages, synthetic files |
 | Integration | Constraints, roles, plans, leases | `scripts/dev/with-test-db.sh` |
 | Catalog | Search ranking, descriptions, geography | .NET |

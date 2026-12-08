@@ -41,7 +41,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 | `POST /policy-evaluation` | Run checks and rules without totals | User, API client |
 | `POST /explanations` | The trace for a priced request | User, API client |
 | `POST /lookups` | Approved web lookup, one or bulk | User; API client if enabled |
-| `GET`, `POST /lookup-approvals/{id}` | Show and confirm a lookup an agent asked for | User, in the web app only |
+| `GET`, `POST /lookup-approvals/{id}` | Show and confirm a lookup an agent asked for | User, only with [the web app's own token](../adr/0011-sign-in.md) |
 | `POST /questions` | Ask about a price | User |
 | `GET /glossary` | Terms | User, API client |
 | `GET /datasets` | Versions, freshness, available pricing dates | User, API client |
@@ -246,7 +246,7 @@ Admin endpoints follow the screens in [User interface](user-interface.md#adminis
 | `409` with `Retry-After` | The first upload with this idempotency key is still arriving |
 | `422` | Estimate unavailable; an idempotency key reused with other inputs |
 | `429` with `Retry-After` | Over the [rate limit](non-functional-requirements.md#design-values) |
-| `503` with `Retry-After` | Data is still loading at startup |
+| `503` with `Retry-After` | Data is still loading at startup; the database is unavailable |
 
 AI being unavailable never fails pricing; `/questions` and `/lookups` return `503` with a reason.
 
@@ -310,7 +310,7 @@ At `/mcp`. Results are structured, and any CMS text sits in fields named `source
 
 A person confirms a paid lookup on a Breaking B page; the agent cannot (MCP-01). There are no admin, batch or upload tools: a request over the cap points to REST jobs.
 
-**Sign-in (MCP-03).** An unauthenticated call gets `401` with a `WWW-Authenticate` challenge naming the protected-resource metadata URL. The authorization flow, Entra support and tested clients are verified for the ADR at A3.
+An agent's token is refused on every REST path. **Sign-in (MCP-03).** An unauthenticated call gets `401` with a `WWW-Authenticate` challenge naming the protected-resource metadata URL. Interactive sign-in needs a custom domain verified in the tenant. Details: [ADR 0011](../adr/0011-sign-in.md), an architecture decision record.
 
 ## Names
 

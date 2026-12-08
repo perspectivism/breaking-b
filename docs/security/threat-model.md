@@ -1,0 +1,289 @@
+# Threat model
+
+What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 1, design stage (milestone A3):** nothing is built yet, so every test is planned. Each milestone that adds attack surface updates this document (SEC-01).
+
+Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
+
+## Contents
+
+- [Assets](#assets)
+- [Who might attack](#who-might-attack)
+- [Data flows and trust boundaries](#data-flows-and-trust-boundaries)
+- [Entry points](#entry-points)
+- [Threats by component](#threats-by-component)
+- [Accepted risks](#accepted-risks)
+- [Outside this model](#outside-this-model)
+- [Related](#related)
+
+## Assets
+
+| Asset | Where | Harm if lost |
+| --- | --- | --- |
+| PHI in uploads | Memory while read; listed fields in `job` until expiry; backups until they expire | Patients' privacy |
+| Licensed CPT content | `ref`, `search`, archive, memory | Breach of a license |
+| Pricing integrity | `release`, `ref`, snapshots, engine | Wrong prices, trusted |
+| Admin settings and attestations | `ops` | Limits, licensing and publishing controls bypassed |
+| Azure identities | Workload identity, Entra, GitHub | Control of data or spending |
+| AI allowance | Counters and ledger in `ops` | Cost |
+| Release channel | GitHub releases, container registry | Every instance |
+
+## Who might attack
+
+An outsider on the internet; a signed-in user reaching for others' data or Admin powers; a compromised API client; an author of a web page or document that a model reads; anyone who can alter a file in transit or at its source; a careless operator. A malicious Admin or Azure owner is [outside this model](#outside-this-model).
+
+## Data flows and trust boundaries
+
+Boxes are trust boundaries; every arrow that crosses one is checked on arrival.
+
+```mermaid
+flowchart LR
+  subgraph net[Internet, untrusted]
+    user([User browser])
+    admin([Admin browser])
+    client([API or Batch client])
+    agent([AI agent])
+    cms[CMS and contractor sites]
+    pages[Publisher pages]
+    gh[GitHub: releases, images, chart, deploy workflow]
+    hook[Admin's webhook]
+  end
+  subgraph opm[Operator's machine]
+    op([Operator])
+    local[Local instance]
+  end
+  subgraph ms[Microsoft services]
+    entra[Entra ID]
+    msgraph[Microsoft Graph]
+    arm[Azure Resource Manager]
+    foundry[Foundry]
+    websearch[Web search]
+  end
+  subgraph cluster[AKS cluster]
+    gw[Gateway]
+    kube[API server]
+    subgraph app[Web-facing]
+      api[api: web, REST, MCP]
+      graf[Grafana]
+    end
+    subgraph back[No inbound traffic]
+      worker[worker]
+      ingest[ingest]
+      migrate[migrate]
+      prom[Prometheus]
+      flux[Flux and nodes]
+      keda[KEDA]
+    end
+  end
+  subgraph data[Private data]
+    pg[(PostgreSQL)]
+    blob[(CMS archive)]
+  end
+
+  user -->|EP-01 EP-02 EP-03 EP-04 EP-05 EP-17, EP-07| gw
+  admin -->|EP-06, EP-13| gw
+  client -->|EP-07| gw
+  agent -->|EP-08| gw
+  gw --> api
+  gw --> graf
+  graf --> prom
+  api --> pg
+  api --> blob
+  worker --> pg
+  ingest -->|EP-09| pg
+  ingest --> blob
+  migrate --> pg
+  cms -->|EP-10| ingest
+  gh -->|EP-15| ingest
+  pages -->|EP-11 pages| api
+  foundry -->|EP-11 findings, answers| api
+  api -->|through the egress gate| foundry
+  ingest -->|embeddings| foundry
+  foundry --> websearch
+  api --> hook
+  ingest --> hook
+  api -->|role list| msgraph
+  entra -. tokens .-> api
+  entra -. tokens .-> graf
+  gh -->|signed chart, images by digest| flux
+  gh -->|EP-12 federated deploy, optional| arm
+  keda --> pg
+  api -->|alerts| prom
+  op -->|EP-12| arm
+  arm --> kube
+  op -->|EP-14 tunnel| kube
+  kube -->|EP-14 read-only| pg
+  op -->|EP-16| foundry
+  local -->|same api, development sign-in| foundry
+```
+
+## Entry points
+
+| Entry point | Trusted? | Main checks | Main threats |
+| --- | --- | --- | --- |
+| EP-01 Search | Signed-in user | Length limits, parameterized SQL, rate limit | A-1, A-5 |
+| EP-02 Worksheet | Signed-in user | Validation, line cap, no storage | A-5, W-1, W-2 |
+| EP-03 CSV, EP-04 EDI | Signed-in user; content untrusted | Streaming, size and structure limits, listed fields | B-1 to B-7 |
+| EP-05 Ask | Signed-in user; content untrusted | Egress gate, read-only tools | F-1 to F-5 |
+| EP-06 Admin | Admin | Role, audit, license attestations | A-2, A-3, D-3 |
+| EP-07 REST | User or application token | Role per endpoint, rate limit | A-1 to A-6 |
+| EP-08 MCP | User or application token; the agent is untrusted | The same, no admin or upload tools | M-1 to M-4 |
+| EP-09 Schedule and loads | The system; loads asked for by users | Eligibility, queue limits, one writer | I-5 |
+| EP-10 CMS files | Untrusted | Allowlist, size, layout, change bounds | I-1 to I-4 |
+| EP-11 Web lookup | Untrusted | SSRF checks, deterministic verification | F-3, F-6, F-7 |
+| EP-12 Deployment | Operator | Preview, confirmation, pinned release | O-1 to O-3 |
+| EP-13 Grafana | Admin | Entra only | G-1 |
+| EP-14 Database access | Operator | Entra, read-only, no `job` | O-4 |
+| EP-15 Mapping packs | Untrusted data | Checksum, schema, validation, approval | I-6 |
+| EP-16 Local AI setup | Operator | Confirmation, one narrow role | O-5 |
+| EP-17 Catalog | Signed-in user | As EP-09 | I-5 |
+
+## Threats by component
+
+Type is STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure, **D**enial of service, **E**levation of privilege. A component's missing letters do not apply or are covered where noted. Tests name a suite from the [testing strategy](../specification/testing.md#suites).
+
+### Web app
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| W-1 | T, E | Script injected through a description, file value or model answer | Angular escaping, no raw HTML, strict CSP | Browser: hostile text in each source shows as text; API: header test on every route |
+| W-2 | I | Drafts or results left in browser storage or a cache | Upload-marked worksheets never saved; `no-store` | Browser: no worksheet data in storage after an import; API: cache headers |
+| W-3 | S, T | Another site acts through a signed-in browser, or frames the app | Bearer tokens, not cookies, for the API; framing refused | API: no endpoint accepts a cookie; header test |
+| W-4 | I | A token is stolen from the page | CSP; tokens kept in session storage by Microsoft's library and short-lived | API: header test |
+
+Denial of service and repudiation: see the API.
+
+### API
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| A-1 | T | SQL or pattern injection | Parameterized SQL; no user patterns | Integration: hostile search strings; CI check: analyzer |
+| A-2 | S, E | Forged token, or a role used beyond its rights | Token checks; deny by default; role per endpoint | API: role-by-endpoint matrix; wrong audience, issuer and expired tokens refused |
+| A-3 | R | An Admin denies a change | Audit entry in the same transaction; `api` can add entries, never change or delete them | Integration: the role cannot change the audit; Admin: every action logged |
+| A-4 | I | One caller reads another's job, or an ID is guessed | Owner check; unguessable IDs; `404` for others | API: cross-user and cross-application reads refused |
+| A-5 | D | Flooding or very large requests | Shared rate limits, body and line caps, timeouts | API: caps; host test: one limit across pods |
+| A-6 | I | Upload values or prices in logs, URLs or errors | Values in bodies only; structured logs without inputs | API and Bulk: log scan after synthetic traffic |
+| A-7 | E | Development sign-in left on in production | Refuses to start | API: startup test |
+
+### Uploads and workers
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| B-1 | D | Archive bomb, huge or malformed file | No archives; size, segment and nesting limits; one claim at a time | Bulk: fuzzing and limit tests |
+| B-2 | I | PHI kept beyond need | [Listed fields only](../adr/0009-upload-privacy.md); expiry; **Delete job** | Bulk: stored columns against the list; nothing left after delete or expiry |
+| B-3 | I | PHI reaches a model or web search | `Bulk` cannot reference `Ai`; upload marks; no free text on those screens | Architecture: dependency rule; AI (fakes): no synthetic claim value in any request; Browser: no text box |
+| B-4 | T | A spreadsheet formula in an export | Escaped | Bulk: formula prefixes |
+| B-5 | T | A stale worker overwrites results | Lease number checked in the same transaction | Integration: an expired worker's write refused |
+| B-6 | I | Admin or support staff read claims | Admins see counts and redacted reasons; `db-connect.sh` cannot read `job` | API: Admin refused; Integration: role test |
+| B-7 | I | Linked claims reveal a patient | The key stays in memory; only numbers within the job are stored | Bulk: no key in stored rows or logs |
+
+Spoofing and repudiation: as the API.
+
+### MCP
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| M-1 | S | A token for another service is replayed | Audience and scope checked; no token passed on | MCP: wrong audience refused; a person's token without the scope, and a program's without the role, refused |
+| M-2 | E | An agent spends money or acts as Admin | No admin, upload or job tools; a person confirms a paid lookup on our page, once | MCP: an agent's own, reused, altered or expired approval refused |
+| M-3 | T | CMS text instructs the calling agent | Returned in `sourceText` data fields | MCP: every text field checked |
+| M-4 | E | An agent takes the person's MCP token to the REST API: administration, jobs, or confirming its own lookup | [REST refuses MCP tokens](../adr/0011-sign-in.md); confirming needs the web app's own token | API: an Admin's MCP token, and an MCP client's token carrying `app.access`, refused on every REST endpoint; CI check: Bicep sets that scope to administrator consent |
+
+Information disclosure: CPT reaches MCP only with its own attestation (D-3). Denial of service: A-5.
+
+### AI and web lookup
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| F-1 | T, E | Instructions hidden in a question, document or page | Marked as data; read-only tools; Prompt Shields | AI (fakes): the injection suite; every attack fails |
+| F-2 | T | An invented price or source | Amounts only from the engine; citations checked against the provenance index; addresses dropped | AI (fakes): fabricated amounts, IDs and addresses |
+| F-3 | I | SSRF: a page or redirect leads to an internal address | Public HTTPS only; the address checked after name resolution and used for the connection; every redirect rechecked; network policy | AI (fakes): private, link-local, metadata and rebinding addresses refused |
+| F-4 | I | CPT, tokens or settings sent to a model | One egress gate with typed payloads that refuses by default | AI (fakes): each forbidden kind refused |
+| F-5 | D | Cost run up | Request slots, token and tool-call caps, rate limits | AI (fakes): limits, two processes racing for the last slot |
+| F-6 | T | Poisoned shared cache: one user's bad finding shown to others | Only findings deterministic code verified against an allowlisted publisher are shared; keyed by code, date, place, setting and modifiers; they expire | AI (fakes): an unverified finding never crosses users; a changed page retires it |
+| F-7 | I | The cache reveals what someone searched | No phrase, ZIP code, user or upload value in a shared key or record | AI (fakes): stored keys inspected |
+
+Repudiation: the ledger records every attempt.
+
+### Ingestion
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| I-1 | S | A file from an impostor host, or a redirect off the allowlist | HTTPS, host allowlist at every hop, recorded checksum | Ingestion: redirects and other hosts refused |
+| I-2 | T | A changed or corrupt file gives wrong prices | Layout match, validation, change bounds, hold, rollback | Ingestion: each kind of bad file held while the old one serves |
+| I-3 | D | Archive bomb or huge file | Expanded size, entry count and path limits | Ingestion: bomb and path-traversal archives refused |
+| I-4 | I | CPT stored without a license | Filtered while parsing; only the filtered file archived | Ingestion: synthetic Level I rows never reach storage |
+| I-5 | D | Users queue loads to exhaust the system | Eligibility, rate limit, one writer, merged requests | API: limits; Ingestion: duplicate loads merge |
+| I-6 | T | A bad mapping pack changes prices | Project releases only; checksum; data, not code; validation; approval | Ingestion: altered, incompatible and invalid packs refused |
+| I-7 | E | An approved release differs from the one reviewed | Approval names the exact release and checksum; decisions are carried out by `ingest`, which rechecks | Admin: a release changed after review is refused |
+
+Repudiation: every release event is kept.
+
+### Database and licensed data
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| D-1 | E | A compromised `api` changes prices | Its roles cannot write `release` or `ref`; a forged approval or mapping still meets `ingest`'s own validation, and is logged and reversible | Integration: role tests; Ingestion: an approved but invalid release is refused |
+| D-2 | S, I | Traffic to the database is intercepted | Private network; full certificate and hostname checks | Integration: wrong name and certificate refused |
+| D-3 | I | CPT served without permission | Permission per channel, checked on use, refused by default; removal action | API, MCP, AI (fakes), Integration: each channel after withdrawal and removal |
+| D-4 | I | CPT or jobs return with a backup | Short retention; the restore runbook deletes both before serving | Gate review of the runbook; the P2 restore drill |
+| D-5 | D | Connections run out | A connection budget per size preset | CI check: chart values within it |
+| D-6 | T | A failed or doubled migration | [A transaction per script, and a lock](../adr/0007-migrations.md) | Integration: two runners; a failing script |
+
+Repudiation: A-3.
+
+### Grafana
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| G-1 | S, E | Sign-in by a non-Admin, or a default account | Entra only; Admin role only; built-in and anonymous sign-in off | CI check: chart settings; P1: a User is refused |
+| G-2 | I | Dashboards reveal inputs or PHI | Metrics hold none | Bulk: metric labels scanned after synthetic traffic |
+
+Prometheus is not exposed. Tampering and denial of service: dashboards are files, and Grafana can fail without affecting pricing.
+
+### Deployment and supply chain
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| O-1 | T | A dependency, action or image is replaced | Pins, scans, a bill of materials, digests, attestations, signed chart | CI check; release workflow verification |
+| O-2 | E | Excess Azure rights, or keys left on | Managed identities, narrow roles, key sign-in off | CI check: Bicep assertions; DS tests in Phase P |
+| O-3 | D, T | Teardown deletes something else, or a script is altered | Ownership records and confirmation; scripts pinned to a release, with checksums | Script: a reused group and strangers survive |
+| O-4 | I, E | Database tunnel misused | Entra, read-only role without `job` or webhook addresses, temporary network address, hostname checked | Integration: role test; Script: the address is removed on failure; DS-19 |
+| O-5 | I, E | Local setup leaks a credential or grants too much | No keys in files; one model-calling role | Script: files scanned; role asserted with a fake `az` |
+| O-6 | T | A pod breaks out, or a foreign image runs | Restricted pod security, non-root, network policies | Host test: restricted namespace admits every pod |
+| O-7 | I | A secret, PHI or CPT is committed | Hooks, guards and scans on every push | CI check |
+| O-8 | S | A fork or branch deploys through GitHub | The credential trusts one protected environment | CI check: Bicep assertion |
+
+Repudiation: Azure's activity log.
+
+### Webhooks
+
+| ID | Type | Threat | Mitigation | Test (planned) |
+| --- | --- | --- | --- | --- |
+| N-1 | I | A webhook address points inside the network | Admin only; the F-3 address checks; no redirects | Admin: internal addresses refused |
+| N-2 | I | An address that embeds a secret leaks | Masked; left out of logs, audit and export | Admin: none contain it |
+| N-3 | I | A payload carries sensitive data | Fixed fields: event, dataset, release, time, link | Admin: payload schema |
+
+## Accepted risks
+
+| Risk | Why accepted |
+| --- | --- |
+| A compromised `api` can return false results, or approve a wrong release that passes validation | It serves every answer; signing its decisions would not help, since it would hold the key |
+| An operator with database access can read CPT content | The operator runs the instance and its license covers it; `db-connect.sh` documents it |
+| Dates, ZIP codes (the patient's own, for equipment) and control numbers kept for up to the retention period can identify a patient | Needed for retries and matching; short-lived and isolated |
+| A user can retype claim details into an ordinary worksheet or question | Cannot be detected; the interface says not to |
+| A mapping pack's checksum comes from the same place as the pack | Validation and approval are the defense ([ADR 0015](../adr/0015-supply-chain.md)) |
+| A CMS file can change meaning but not layout | Change bounds and quick rollback; not provable |
+| The cluster does not refuse unattested images | Only a preview exists ([ADR 0015](../adr/0015-supply-chain.md)) |
+| Web lookup data may leave Azure's compliance boundary | Off by default, disclosed, and approved each time |
+| A request in flight can pass a spending threshold | Disclosed as soft (AI-08) |
+
+ADR is an architecture decision record.
+
+## Outside this model
+
+A malicious Admin, Azure owner or maintainer; a compromised Microsoft, GitHub or CMS; the user's own device; physical access. The development environment has [its own records](../development.md#no-bash-sandbox-in-the-container). Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act.
+
+## Related
+
+- [Security and licensing architecture](../specification/security.md)
+- [Testing strategy](../specification/testing.md)
+- [ADR index](../adr/README.md)
