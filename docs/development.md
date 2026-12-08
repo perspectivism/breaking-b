@@ -21,7 +21,7 @@ How to set up, build and test Breaking B.
 
 ## Dev container
 
-The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Git in the container reads only the repository's own configuration, so host Git settings and credential helpers never apply there; you push from the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology.
+The dev container is a single-image tooling environment for building Breaking B: unprivileged, with no Docker, no host credentials and no database credentials. The application and its database run in Docker Compose on the host. Git in the container reads only the repository's own configuration, so host Git settings and credential helpers do not apply there (one exception: [VS Code agent host forwarding](#vs-code-agent-host-forwarding)); you push from the host. Architecture decision record (ADR) [0002](adr/0002-dev-container-topology.md) records the topology.
 
 Open the repository in Visual Studio Code (VS Code) and run **Dev Containers: Reopen in Container**. The first start runs `scripts/dev/post-create.sh`: it activates the git hooks, checks that no credentials are present and prints every tool version. The Claude Code and Codex configurations live in named volumes, so a container rebuild keeps your sign-ins; any command run in the container can read them.
 
@@ -68,6 +68,27 @@ C# Dev Kit is optional because of its license: it uses the Visual Studio Communi
 ### GPG agent forwarding
 
 The Dev Containers extension can forward your GNU Privacy Guard (GPG) agent into the container. The project does not use it, and no setting in the repository can turn it off. If you have no GPG keys, ignore it. If you do, a command in the container could ask the agent to sign or decrypt with them, though not copy them. On WSL, you can stop that by setting `dev.containers.forwardWSLServices` to `false` in your VS Code user settings; it applies to all your dev containers and also stops Secure Shell (SSH) agent and graphical app forwarding from WSL.
+
+### VS Code agent host forwarding
+
+VS Code 1.149 starts an agent host in the container, with a relay that can pass your SSH agent, Git credentials and GPG agent to VS Code's own agent processes (observed in the container and read in the VS Code source, 2026-12-08). The repository's Git isolation does not stop it. According to the source, editor windows supply no credentials to the relay; a session in VS Code's Agents window does, by default ([VS Code documentation](https://code.visualstudio.com/docs/agents/run/dev-containers), retrieved 2026-12-08).
+
+**Do not connect the Agents window to this container during an unattended run:** any command in the container could then use your credentials through the relay. To rule that out, set `chat.agentHost.devContainer.credentialForwarding.enabled` to `false` in your VS Code user settings; it applies to all your dev containers.
+
+### Attached-session check
+
+Spec 2 A0, checked on 2026-12-08 in the coding agent's shell. Integrated terminals were not tested separately; `.devcontainer/devcontainer.json` turns off the editor's Git authentication there (applied by hand to the container running at the time; a rebuild applies it automatically), and its `remoteEnv` clears the SSH agent variable.
+
+| Check | Result |
+| --- | --- |
+| Bash sandbox | Off by decision ([ADR 0003](adr/0003-container-without-bash-sandbox.md)) |
+| Disposable test database starts, answers a query and cleans up | Pass |
+| No host-backed Git credential helper for GitHub | Pass |
+| No editor askpass authentication | Pass |
+| No SSH agent | Pass |
+| Git identity from the repository's local configuration | Pass |
+| GPG agent | Warning: forwarded |
+| VS Code agent host relay | Warning: running, accepted by the maintainer |
 
 ## Local workflows
 
@@ -150,7 +171,7 @@ scripts/dev/run-tool.sh mmdc -i README.md -o /tmp/README.md
 
 ## Commits and pushes
 
-The agent commits locally, in the container, at each checkpoint; the hooks run there as for any commit. The maintainer pushes from the host: the container has no Git credentials, no credential helper applies there, and agents never push or add remotes. In a clone where the maintainer enabled the opt-ins ([specs/README.md](../specs/README.md#step-by-step), step 1), the hooks require GitHub no-reply author and committer emails and reject artificial intelligence (AI) attribution.
+The agent commits locally, in the container, at each checkpoint; the hooks run there as for any commit. The maintainer pushes from the host: the container has no Git credentials, no credential helper applies there (except [VS Code agent host forwarding](#vs-code-agent-host-forwarding)), and agents never push or add remotes. In a clone where the maintainer enabled the opt-ins ([specs/README.md](../specs/README.md#step-by-step), step 1), the hooks require GitHub no-reply author and committer emails and reject artificial intelligence (AI) attribution.
 
 Checkpoint commits are unsigned: the container has no signing key and no signing configuration. If a branch requires signed commits, sign them on the host when publishing, for example by rebasing the unpublished commits with signing turned on, before you push.
 
@@ -203,7 +224,7 @@ In the container, Bash commands have no guard-file write locks, secret-path read
 The repository is shared with the host, so a command in the container can change files that later run on your machine:
 
 - **Before using git on the host,** check `.git/config` in an editor (`git diff` does not show it) and review changes to `.githooks/`, `.devcontainer/` and `scripts/`.
-- **Start in Manual permission mode.** Before an unattended run, complete Spec 2 A0, including its Git credential checks.
+- **Start in Manual permission mode.** Before an unattended run, complete Spec 2 A0, including its Git credential checks, and do not connect VS Code's Agents window ([VS Code agent host forwarding](#vs-code-agent-host-forwarding)).
 
 ## Claude Code in the extension or the terminal
 

@@ -59,16 +59,16 @@ Decisions and actions that wait for the maintainer. Agents add items here instea
 6. **Reopen in Container and sign in to Claude Code inside the container. Do not run `az login`.** Confirm with `/mcp` that the Microsoft Learn MCP server is connected and that a question using it gets an answer.
 7. **Paste `specs/02-application/starter-prompt.md`.**
 
-No VS Code settings changes are required for Git isolation. The dev container keeps host Git configuration, Git credentials and the SSH agent out for this project only, with no change to VS Code user settings ([ADR 0002](adr/0002-dev-container-topology.md)):
+No VS Code settings changes are required for Git isolation. The dev container keeps host Git configuration, Git credentials and the SSH agent out for this project only, except as described in [VS Code agent host forwarding](development.md#vs-code-agent-host-forwarding), with no change to VS Code user settings ([ADR 0002](adr/0002-dev-container-topology.md)):
 
 - `containerEnv` sets `GIT_CONFIG_GLOBAL=/dev/null` and `GIT_CONFIG_NOSYSTEM=1`, so git in the container ignores a copied `.gitconfig` and any credential helper the Dev Containers extension adds to the global or system configuration; only the repository's own configuration (`user.name`, `user.email`, the hooks path) applies. `post-create.sh` checks this.
-- `remoteEnv` clears `SSH_AUTH_SOCK` for VS Code's processes in the container.
-- `.vscode/settings.json` turns off the editor's Git credential sharing (`git.terminalAuthentication`, `github.gitAuthentication`).
+- `remoteEnv` clears `SSH_AUTH_SOCK` for VS Code's processes in the container, except those its agent host starts.
+- `devcontainer.json` turns off the editor's Git credential sharing in the container only (`git.terminalAuthentication`, `github.gitAuthentication`), so pushing from VS Code on the host works.
 - The container has no Docker, so the Docker credential helper has nothing to serve.
 
-What remains, checked by Spec 2 A0 in the attached session: whether the SSH agent socket still reaches processes that `remoteEnv` does not cover, and the GPG agent socket, which the extension forwards because the image has `gpgconf` (the Azure CLI, GitHub CLI and Node.js features need it while they install). With no signing configuration in effect, nothing in the container uses the GPG agent; checkpoint commits are unsigned. A0 records a forwarded GPG agent as a warning, so no user has to change a setting to get started ([GPG agent forwarding](development.md#gpg-agent-forwarding)).
+Spec 2 A0 checked the attached session on 2026-12-08 ([results](development.md#attached-session-check)). Two things remain: the relay VS Code's agent host starts for its own processes, accepted as a warning ([agent host forwarding](development.md#vs-code-agent-host-forwarding)), and the GPG agent socket, which the extension forwards because the image has `gpgconf` (the Azure CLI, GitHub CLI and Node.js features need it while they install). With no signing configuration in effect, nothing in the container uses the GPG agent; checkpoint commits are unsigned. A0 records a forwarded GPG agent as a warning, so no user has to change a setting to get started ([GPG agent forwarding](development.md#gpg-agent-forwarding)).
 
-The extension's own settings (`dev.containers.copyGitConfig`, `dev.containers.gitCredentialHelperConfigLocation`, `dev.containers.dockerCredentialHelper`, `dev.containers.forwardWSLServices`) would stop the forwarding at the source, but their scope is machine or application, so they apply to every project; they are not needed for this one.
+The extension's own settings (`dev.containers.copyGitConfig`, `dev.containers.gitCredentialHelperConfigLocation`, `dev.containers.dockerCredentialHelper`, `dev.containers.forwardWSLServices`) would stop the extension's forwarding at the source, but their scope is machine or application, so they apply to every project; they are not needed for this one.
 
 ## Related
 
