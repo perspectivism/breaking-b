@@ -33,6 +33,9 @@ jobs:
           node-version: "26.14.0"
           package-manager-cache: false
 
+      - name: Install PostgreSQL for the tests
+        run: scripts/build/install-postgresql.sh
+
       - name: Install the locked dependencies
         run: make setup
 

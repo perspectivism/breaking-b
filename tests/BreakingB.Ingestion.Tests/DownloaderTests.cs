@@ -1,0 +1,183 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using BreakingB.Ingestion.Download;
+using Xunit;
+
+namespace BreakingB.Ingestion.Tests;
+
+[Trait("Req", "ING-21")]
+public sealed class DownloaderTests
+{
+    private static readonly Uri Address = new("https://www.cms.gov/files/zip/a.zip");
+    private static readonly byte[] Zip = [.. "PK\u0003\u0004"u8, .. new byte[2000]];
+
+    [Fact]
+    [Trait("Req", "ING-09")]
+    public async Task Saves_the_file_with_its_checksum_and_says_who_is_asking()
+    {
+        var site = new Site(_ => Ok(Zip));
+        using var saved = new MemoryStream();
+        var file = await site.DownloadAsync(saved);
+        Assert.Equal(Zip, saved.ToArray());
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Zip)), file.Sha256);
+        Assert.Equal(Zip.Length, file.Length);
+        Assert.Contains("github.com/perspectivism/breaking-b", site.Requests.Single().Headers.UserAgent.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Gone)]
+    public async Task Missing_file_is_reported_at_once_for_rediscovery(HttpStatusCode status)
+    {
+        var site = new Site(_ => new HttpResponseMessage(status));
+        Assert.Equal(DownloadFailure.Gone, await site.FailAsync());
+        Assert.Single(site.Requests);
+    }
+
+    [Fact]
+    public async Task Transient_failure_is_retried_with_backoff()
+    {
+        var site = new Site(n => n < 3 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Ok(Zip));
+        await site.DownloadAsync(new MemoryStream());
+        Assert.Equal([TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(16)], site.Time.Waits);
+    }
+
+    [Fact]
+    public async Task Retry_after_is_honored()
+    {
+        var site = new Site(n =>
+        {
+            if (n > 1)
+            {
+                return Ok(Zip);
+            }
+
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(90));
+            return response;
+        });
+        await site.DownloadAsync(new MemoryStream());
+        Assert.Equal([TimeSpan.FromSeconds(90)], site.Time.Waits);
+    }
+
+    [Fact]
+    public async Task Persistent_failure_gives_up()
+    {
+        var site = new Site(_ => new HttpResponseMessage(HttpStatusCode.BadGateway));
+        Assert.Equal(DownloadFailure.Unavailable, await site.FailAsync());
+        Assert.Equal(4, site.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Broken_transfer_starts_over()
+    {
+        var site = new Site(n => n == 1 ? Ok(new StreamContent(new BrokenStream(Zip))) : Ok(Zip));
+        using var saved = new MemoryStream();
+        await site.DownloadAsync(saved);
+        Assert.Equal(Zip, saved.ToArray());
+    }
+
+    [Theory]
+    [InlineData("<!DOCTYPE html><html>License</html>", "text/html")]
+    [InlineData("\n <html><body>Error</body></html>", "application/zip")]
+    [InlineData("not an archive", "application/zip")]
+    public async Task Page_instead_of_the_file_is_refused_without_saving(string body, string type)
+    {
+        var site = new Site(_ => Ok(System.Text.Encoding.UTF8.GetBytes(body), type));
+        using var saved = new MemoryStream();
+        Assert.Equal(DownloadFailure.WrongContent, await site.FailAsync(saved));
+        Assert.Equal(0, saved.Length);
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(100_000)]
+    public async Task Implausible_size_is_refused(int size)
+    {
+        var site = new Site(_ => Ok([.. Zip[..4], .. new byte[size]]));
+        Assert.Equal(DownloadFailure.WrongContent, await site.FailAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-02")]
+    public async Task Redirect_to_another_host_is_never_requested()
+    {
+        var site = new Site(_ => Redirect("https://example.com/a.zip"));
+        Assert.Equal(DownloadFailure.NotAllowed, await site.FailAsync());
+        Assert.Single(site.Requests);
+    }
+
+    [Fact]
+    public async Task Redirect_on_the_same_host_is_followed_after_a_pause()
+    {
+        var site = new Site(n => n == 1 ? Redirect("/files/zip/b.zip") : Ok(Zip));
+        var file = await site.DownloadAsync(new MemoryStream());
+        Assert.Equal("/files/zip/b.zip", file.Address.AbsolutePath);
+        Assert.Equal([TimeSpan.FromSeconds(1)], site.Time.Waits);
+    }
+
+    private static HttpResponseMessage Ok(byte[] body, string type = "application/zip")
+    {
+        var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new MediaTypeHeaderValue(type);
+        return Ok(content);
+    }
+
+    private static HttpResponseMessage Ok(HttpContent content) => new(HttpStatusCode.OK) { Content = content };
+
+    private static HttpResponseMessage Redirect(string location)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.Found);
+        response.Headers.Location = new Uri(location, UriKind.RelativeOrAbsolute);
+        return response;
+    }
+
+    /// <summary>A fake site; <c>answer</c> gets the request's number, from 1.</summary>
+    private sealed class Site(Func<int, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Requests { get; } = [];
+
+        public InstantTime Time { get; } = new();
+
+        public Task<DownloadedFile> DownloadAsync(Stream destination) =>
+            new Downloader(new HttpClient(this), new OfficialHosts(["www.cms.gov"]), Time).DownloadAsync(
+                Address, new ExpectedFile(FileFormat.Zip, 1000, 50_000), destination, TestContext.Current.CancellationToken);
+
+        public async Task<DownloadFailure> FailAsync(Stream? destination = null) =>
+            (await Assert.ThrowsAsync<DownloadException>(() => DownloadAsync(destination ?? new MemoryStream()))).Failure;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            var response = answer(Requests.Count);
+            response.RequestMessage = request;
+            return Task.FromResult(response);
+        }
+    }
+
+    /// <summary>A clock that jumps ahead instead of waiting.</summary>
+    private sealed class InstantTime : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 12, 8, 0, 0, 0, TimeSpan.Zero);
+
+        public List<TimeSpan> Waits { get; } = [];
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Waits.Add(dueTime);
+            _now += dueTime;
+            return System.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
+    }
+
+    private sealed class BrokenStream(byte[] content) : MemoryStream(content)
+    {
+        public override int Read(Span<byte> buffer) => Position > 0 ? throw new IOException() : base.Read(buffer[..1024]);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(Read(buffer.Span));
+    }
+}

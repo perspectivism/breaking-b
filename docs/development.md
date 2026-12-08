@@ -105,13 +105,13 @@ Local Uniform Resource Locators (URLs): `docker compose up` will print the app, 
 
 ## Build, test and lint
 
-Run from the repository root in the dev container. CI runs the same targets.
+Run from the repository root in the dev container. CI runs the same targets, with the PostgreSQL version the container pins (`scripts/build/install-postgresql.sh`).
 
 | Command | Does |
 | --- | --- |
 | `make setup` | Installs the locked NuGet and npm packages, without running npm install scripts |
 | `make build` | Builds the .NET solution, with warnings as errors, and the web app |
-| `make test` | Runs the .NET, web and build-script tests |
+| `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests |
 | `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, and the requirement IDs in tests |
 | `make format` | Fixes what those tools can fix |
 | `make docs` | Regenerates generated docs: the [decision record index](adr/README.md) |

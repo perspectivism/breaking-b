@@ -16,5 +16,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/BreakingB.Api.Tests/BreakingB.Api.Tests.csproj" />
     <Project Path="tests/BreakingB.Architecture.Tests/BreakingB.Architecture.Tests.csproj" />
+    <Project Path="tests/BreakingB.Database.Tests/BreakingB.Database.Tests.csproj" />
+    <Project Path="tests/BreakingB.Ingestion.Tests/BreakingB.Ingestion.Tests.csproj" />
   </Folder>
 </Solution>

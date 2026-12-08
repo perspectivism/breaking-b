@@ -16,7 +16,7 @@ To change a boundary, change the rules in the specification and in that test pro
 
 ## Runtime units
 
-`BreakingB.Api` serves the web app and the application programming interface (API). `BreakingB.Worker` will run the worker, ingestion and migration commands, which arrive with the features that need them. Both are in the one image.
+`BreakingB.Api` serves the web app and the application programming interface (API). `BreakingB.Worker migrate` applies database migrations; its worker and ingestion commands arrive with the features that need them. Both are in the one image.
 
 Today the API answers a liveness check (`/health/live`), and the web app is an empty shell.
 

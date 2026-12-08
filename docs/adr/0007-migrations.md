@@ -29,7 +29,7 @@ Option 1: `dbup-postgresql` (MIT), one transaction per script, run by the `migra
 
 This tests the tool with sample scripts. The upgrade test against a real previous release runs once one exists (K8S-03).
 
-The lock must be polled. Waiting inside `pg_advisory_lock` while the other runner builds an index concurrently made PostgreSQL report a deadlock and stop the build; polling did not (tested the same day with `psql`). The table above used the waiting form, with no such index; B2 repeats it all with polling.
+The lock must be polled. Waiting inside `pg_advisory_lock` while the other runner builds an index concurrently made PostgreSQL report a deadlock and stop the build; polling did not (tested the same day with `psql`). The table above used the waiting form, with no such index; B2 repeats it with polling, as automated tests (`tests/BreakingB.Database.Tests`).
 
 **Rules**
 

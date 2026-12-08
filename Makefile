@@ -16,7 +16,7 @@ build: ## Build everything, warnings as errors
 	npm --prefix src/web run build
 
 test: ## Run every test
-	dotnet test
+	scripts/dev/with-test-db.sh dotnet test
 	npm --prefix src/web test
 	node --test "scripts/build/*.test.mjs"
 
