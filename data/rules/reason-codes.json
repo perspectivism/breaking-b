@@ -1,0 +1,444 @@
+{
+  "reasons": [
+    {
+      "code": "amount_unavailable",
+      "text": "Not compared: the fee schedule amount is unavailable.",
+      "appliesTo": ["charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "before_edits",
+      "text": "Before edits: {edits} could change this amount and could not be evaluated.",
+      "appliesTo": ["amount", "charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "before_first_release",
+      "text": "Breaking B has no release published by {cutoff}. It can price as published from {first} on.",
+      "appliesTo": ["result"],
+      "nextSteps": ["otherDate"]
+    },
+    {
+      "code": "charge_above",
+      "text": "The charge is above the fee schedule amount.",
+      "appliesTo": ["charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "charge_below",
+      "text": "The charge is below the fee schedule amount. Medicare pays based on your charge.",
+      "appliesTo": ["charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "charge_below_uncapped",
+      "text": "The charge is below the fee schedule amount.",
+      "appliesTo": ["charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "charge_equal",
+      "text": "The charge equals the fee schedule amount.",
+      "appliesTo": ["charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "charge_zero",
+      "text": "The charge is zero. Check it. The amounts do not use it.",
+      "appliesTo": ["charge"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "code_ended",
+      "text": "{code} ended on {day}, before the date of service.",
+      "appliesTo": ["result"],
+      "nextSteps": ["otherDate"]
+    },
+    {
+      "code": "code_not_yet",
+      "text": "{code} starts on {day}, after the date of service.",
+      "appliesTo": ["result"],
+      "nextSteps": ["otherDate"]
+    },
+    {
+      "code": "code_unknown",
+      "text": "{code} is not in the code set for {date}.",
+      "appliesTo": ["result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "contractor_dependent",
+      "text": "It depends on the Medicare contractor.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "contractor_priced",
+      "text": "No national price; set by the Medicare contractor.",
+      "appliesTo": ["amount", "charge", "offer", "result"],
+      "nextSteps": ["suppliedRate"]
+    },
+    {
+      "code": "cpt_content_disabled",
+      "text": "CPT content is not enabled on this instance.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "deductible_not_the_same",
+      "text": "Other settings on this encounter leave different shares of the deductible to this line.",
+      "appliesTo": ["amount"],
+      "nextSteps": []
+    },
+    {
+      "code": "deductible_too_large",
+      "text": "The remaining deductible for {year} cannot be more than the annual {maximum}.",
+      "appliesTo": ["request"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "default_assignment",
+      "text": "Assumes the supplier or provider accepts assignment.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "default_charge",
+      "text": "Fee schedule amount; assumes the charge is at least this amount.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "default_deductible",
+      "text": "Whether the deductible is met is unknown, so both are shown.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "default_deductible_order",
+      "text": "Assumes Medicare applies the deductible by date of service, then in the order of the lines.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "default_units",
+      "text": "Assumes 1 unit.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "first_rental_months",
+      "text": "The amount for each of the first three rental months.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "input_invalid",
+      "text": "{input} is not valid: {problem}.",
+      "appliesTo": ["amount", "request"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "level_i_rows_filtered",
+      "text": "Breaking B left out the parts of the file that need a CPT license.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "line_unavailable",
+      "text": "Line {lines}: unavailable.",
+      "appliesTo": ["total"],
+      "nextSteps": []
+    },
+    {
+      "code": "linked_line_unavailable",
+      "text": "It depends on line {lines}, which is unavailable.",
+      "appliesTo": ["amount", "check"],
+      "nextSteps": []
+    },
+    {
+      "code": "location_not_published",
+      "text": "CMS publishes no amounts for {location}.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["suppliedRate"]
+    },
+    {
+      "code": "medicare_does_not_pay",
+      "text": "Medicare does not pay for this service: {status}.",
+      "appliesTo": ["amount", "charge", "result"],
+      "nextSteps": []
+    },
+    {
+      "code": "missing_input",
+      "text": "Enter {input}.",
+      "appliesTo": ["amount", "check", "result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "mixed_dates",
+      "text": "The lines are estimated as of different dates.",
+      "appliesTo": ["total"],
+      "nextSteps": []
+    },
+    {
+      "code": "mixed_locations",
+      "text": "Some amounts are national and some are local.",
+      "appliesTo": ["total"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "modifier_ended",
+      "text": "Modifier {modifier} ended on {day}, before the date of service.",
+      "appliesTo": ["result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "modifier_not_yet",
+      "text": "Modifier {modifier} starts on {day}, after the date of service.",
+      "appliesTo": ["result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "modifier_unknown",
+      "text": "Modifier {modifier} is not in the code set for {date}.",
+      "appliesTo": ["result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "modifiers_conflict",
+      "text": "Modifiers {modifiers} cannot be used together.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "modifiers_not_published",
+      "text": "CMS publishes no amount for {code} with {modifiers}.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["enterInput", "suppliedRate"]
+    },
+    {
+      "code": "national_amount",
+      "text": "National fee schedule amount. Add a service location for a local estimate.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "nearest_prior_release",
+      "text": "The estimate uses data from before the date of service, as you asked.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "no_amount_published",
+      "text": "CMS lists this item without an amount for {location}.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["suppliedRate"]
+    },
+    {
+      "code": "no_charge",
+      "text": "Not compared: no charge supplied.",
+      "appliesTo": ["charge"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "no_common_date",
+      "text": "It depends on lines estimated as of different dates.",
+      "appliesTo": ["amount", "check"],
+      "nextSteps": []
+    },
+    {
+      "code": "no_data_for_date",
+      "text": "Breaking B has no data for {date} from this source: {source}.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["load", "referenceDate", "otherDate", "suppliedRate"],
+      "anotherDate": true
+    },
+    {
+      "code": "no_dataset_for_date_or_setting",
+      "text": "Breaking B has no data for the date or setting.",
+      "appliesTo": ["check"],
+      "nextSteps": ["load"]
+    },
+    {
+      "code": "no_payment_system",
+      "text": "No fee schedule that Breaking B prices from lists {code}.",
+      "appliesTo": ["result"],
+      "nextSteps": ["suppliedRate", "lookUp"]
+    },
+    {
+      "code": "no_reference_date",
+      "text": "There is no earlier date that Breaking B can price this on.",
+      "appliesTo": ["offer"],
+      "nextSteps": []
+    },
+    {
+      "code": "no_separate_payment",
+      "text": "Medicare makes no separate payment for this service: {status}.",
+      "appliesTo": ["amount"],
+      "nextSteps": []
+    },
+    {
+      "code": "not_covered_indicator",
+      "text": "CMS's code file says: {indicator}. This is general information, not a coverage decision.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "not_implemented_in_release",
+      "text": "This version of Breaking B does not do this yet: {what}.",
+      "appliesTo": ["amount", "check", "offer", "result"],
+      "nextSteps": []
+    },
+    {
+      "code": "not_published_by_cms",
+      "text": "CMS does not publish what is needed.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "observed_after_cutoff",
+      "text": "{release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "patient_responsibility_unknown",
+      "text": "The facts given do not establish what the patient owes.",
+      "appliesTo": ["amount"],
+      "nextSteps": []
+    },
+    {
+      "code": "priced_lines_only",
+      "text": "For priced lines only. Not included: line {lines}.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "provisional",
+      "text": "Provisional estimate as of {reference}, not your date of service {date}.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "published_as_of",
+      "text": "Priced with what CMS had published by {cutoff}. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "rate_code_unknown",
+      "text": "The supplied rate was not used: the code is not valid on the date of service.",
+      "appliesTo": ["rate"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "rate_mismatch",
+      "text": "The supplied rate was not used: its {what} does not match the line.",
+      "appliesTo": ["rate"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "rate_not_needed",
+      "text": "The supplied rate was not used: Breaking B has a rate for this line.",
+      "appliesTo": ["rate"],
+      "nextSteps": []
+    },
+    {
+      "code": "rate_not_traceable",
+      "text": "The supplied rate was not used: it cannot be traced to its source.",
+      "appliesTo": ["rate"],
+      "nextSteps": ["lookUp"]
+    },
+    {
+      "code": "rate_rules_missing",
+      "text": "The supplied rate was not used: {what}",
+      "appliesTo": ["rate"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "reference_amount",
+      "text": "CMS reference amount · Medicare does not pay for this service · Reference only, excluded from Medicare totals",
+      "appliesTo": ["reference"],
+      "nextSteps": []
+    },
+    {
+      "code": "reference_date_not_eligible",
+      "text": "{reference} can no longer be used for this estimate.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["referenceDate"]
+    },
+    {
+      "code": "reference_none_published",
+      "text": "CMS publishes no reference value for this service.",
+      "appliesTo": ["reference"],
+      "nextSteps": []
+    },
+    {
+      "code": "reference_status_as_entered",
+      "text": "Deductible status as entered.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "reference_unavailable",
+      "text": "CMS reference amount unavailable: {why}",
+      "appliesTo": ["reference"],
+      "nextSteps": []
+    },
+    {
+      "code": "reference_year",
+      "text": "The estimate is as of another calendar year, so it does not reflect annual updates such as rates and the deductible.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "rental_ended",
+      "text": "Medicare pays rent for at most {months} months.",
+      "appliesTo": ["amount"],
+      "nextSteps": []
+    },
+    {
+      "code": "requires_claim_history",
+      "text": "It needs earlier claims that Breaking B cannot see.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "source_authorization_missing",
+      "text": "The terms of the file it needs have not been accepted.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "source_held",
+      "text": "The latest update of this source is held, since {since}: {source}.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["load", "referenceDate", "otherDate", "suppliedRate"],
+      "anotherDate": true
+    },
+    {
+      "code": "supplied_rate",
+      "text": "Estimate using your supplied rate.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "supplied_rate_total",
+      "text": "Includes supplied rates.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "unverified_on_date",
+      "text": "Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "zip_unknown",
+      "text": "CMS's ZIP code file for {date} does not list {zip}.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["enterInput"]
+    }
+  ]
+}

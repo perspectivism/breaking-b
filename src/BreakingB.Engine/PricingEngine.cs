@@ -1,0 +1,261 @@
+using System.Reflection;
+
+namespace BreakingB.Engine;
+
+/// <summary>
+/// Prices requests (ENG-01). It has no state, clock, files or network: the same request and snapshot
+/// always give the same result (ENG-02).
+/// </summary>
+public sealed class PricingEngine
+{
+    private const decimal Most = 999_999_999;
+
+    private readonly IReadOnlyList<PaymentSystem> _systems;
+
+    public PricingEngine(IEnumerable<PaymentSystem> systems)
+    {
+        _systems = [.. systems];
+        foreach (var system in _systems)
+        {
+            CheckOrder(system);
+        }
+    }
+
+    /// <summary>With every payment system this version has.</summary>
+    public static PricingEngine Standard { get; } = new([new EquipmentSystem()]);
+
+    /// <summary>The build, which a result needs to be replayed (ING-19).</summary>
+    public static string Version { get; } = typeof(PricingEngine).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+
+    internal IReadOnlyList<PaymentSystem> Systems => _systems;
+
+    public PricingResult Price(PricingRequest request, Snapshot data)
+    {
+        var problems = Problems(request, data).ToList();
+        var result = new PricingResult { Request = request, Bundle = data.Bundle, Cutoff = data.Cutoff, Notes = data.CutoffNotes };
+        if (problems.Count > 0)
+        {
+            return result with { Problems = problems };
+        }
+
+        var dates = new ReferenceDates(_systems, data);
+        var requested = Evaluation.Of(_systems, request, data);
+        var offer = dates.Offer(requested);
+        var presentation = new Presentation(data, dates, offer);
+        var rates = request.Lines.Where(l => l.SuppliedRate is not null).ToDictionary(l => l.Id, l => Refuse(l, requested, data));
+        var supplied = rates.Where(r => r.Value is null).Select(r => r.Key).ToHashSet();
+        var provisional = Provisional(request, data, dates);
+        return result with
+        {
+            Requested = presentation.Show(requested),
+            Provisional = provisional is null ? null : presentation.Show(provisional),
+            Supplied = supplied.Count == 0 ? null : presentation.Show(Evaluation.Of(_systems, request, data, new EvaluationOptions { Supplied = supplied })),
+            RefusedRates = rates.Where(r => r.Value is not null).ToDictionary(r => r.Key, r => r.Value!),
+            Offer = Remaining(offer, provisional),
+        };
+    }
+
+    /// <summary>The inputs that matter for a line, and the dates it can be priced on (ENG-06, ENG-11).</summary>
+    public RequiredInputs Inputs(LineRequest line, Snapshot data)
+    {
+        var available = new ReferenceDates(_systems, data).Available(line);
+        var basis = new DateBasis(line.DateOfService, false);
+        var evaluated = Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data).Lines[0];
+        var systems = evaluated.Drafts.Select(d => d.System).Distinct().ToList();
+        var context = new LineContext(line, basis, data);
+        InputNeed[] common =
+        [
+            new("units", false, "Assumed to be 1.", []),
+            .. systems.Any(s => s.Adjustments.OfType<ChargeCap>().Any()) ? [new InputNeed("charge", false, "Medicare pays on the lesser of the charge and the fee schedule amount.", [])] : Array.Empty<InputNeed>(),
+            .. systems.Any(s => s.CostShare(context).Deductible)
+                ? [new InputNeed("deductible", false, "How much of the annual deductible is left changes what Medicare and the patient pay.", ["unknown", "met", "not_met", "partly_met"])]
+                : Array.Empty<InputNeed>(),
+        ];
+        return new RequiredInputs([.. systems.SelectMany(s => s.Inputs(context)), .. common], [.. systems.Select(s => s.Id)], evaluated.Gap, available);
+    }
+
+    // Two rules that could both apply at one position, with no declared relation, would depend on the order they are listed in.
+    private static void CheckOrder(PaymentSystem system)
+    {
+        foreach (var same in system.Adjustments.GroupBy(a => a.Position))
+        {
+            var rules = same.ToList();
+            for (var i = 0; i < rules.Count; i++)
+            {
+                for (var j = i + 1; j < rules.Count; j++)
+                {
+                    var (a, b) = (rules[i], rules[j]);
+                    if (a.Dates.From < b.Dates.Until && b.Dates.From < a.Dates.Until && !a.Excludes.Contains(b.Rule) && !b.Excludes.Contains(a.Rule))
+                    {
+                        throw new ArgumentException($"{system.Id}: {a.Rule} and {b.Rule} have the same position.", nameof(system));
+                    }
+                }
+            }
+        }
+    }
+
+    // The sets that the caller has not accepted, or whose accepted date no longer serves.
+    private static ReferenceOffer? Remaining(ReferenceOffer? offer, Evaluation? provisional)
+    {
+        var honored = provisional?.Lines.Where(l => l.Basis.Provisional && l.Gap is null).Select(l => l.Request.Id).ToHashSet() ?? [];
+        var sets = offer?.Sets.Where(s => !s.Lines.All(honored.Contains)).ToList() ?? [];
+        var refused = offer?.Refused.Where(r => !honored.Contains(r.Key)).ToDictionary() ?? [];
+        return sets.Count + refused.Count == 0 ? null : new ReferenceOffer(sets, refused);
+    }
+
+    private static Reason Invalid(string input, string problem, string field) => new(ReasonCodes.InputInvalid, ("input", input), ("problem", problem), ("field", field));
+
+    private Evaluation? Provisional(PricingRequest request, Snapshot data, ReferenceDates dates)
+    {
+        if (request.ReferenceDates.Count == 0)
+        {
+            return null;
+        }
+
+        var chosen = new Dictionary<string, DateOnly>();
+        var leftOut = new Dictionary<string, Reason>();
+        foreach (var accepted in request.ReferenceDates)
+        {
+            if (dates.Ineligible(accepted, [.. request.Lines.Where(l => accepted.Lines.Contains(l.Id))]) is { } reasons)
+            {
+                foreach (var (line, reason) in reasons)
+                {
+                    leftOut.Add(line, reason);
+                }
+            }
+            else
+            {
+                foreach (var line in accepted.Lines)
+                {
+                    chosen.Add(line, accepted.Date);
+                }
+            }
+        }
+
+        return Evaluation.Of(_systems, request, data, new EvaluationOptions { ReferenceDates = chosen, LeftOut = leftOut });
+    }
+
+    // Why a line's supplied rate cannot be used (ENG-13).
+    private Reason? Refuse(LineRequest line, Evaluation requested, Snapshot data)
+    {
+        var rate = line.SuppliedRate!;
+        var context = new LineContext(line, new DateBasis(line.DateOfService, false), data);
+        if (data.Codes.On(line.DateOfService) is not { } codes || Evaluation.Invalid(line, codes.Data, line.DateOfService) is not null)
+        {
+            return new Reason(ReasonCodes.RateCodeUnknown);
+        }
+
+        if (rate is { Finding: not null, Traceable: false })
+        {
+            return new Reason(ReasonCodes.RateNotTraceable);
+        }
+
+        if (_systems.FirstOrDefault(s => s.Id == rate.System) is not { } system)
+        {
+            return new Reason(ReasonCodes.RateMismatch, ("what", "payment system"));
+        }
+
+        if (system.Refuses(rate, context) is { } refused)
+        {
+            return refused;
+        }
+
+        if (requested.Lines.Single(l => l.Request.Id == line.Id).Drafts.Any(d => d.System == system && d.HasBase))
+        {
+            return new Reason(ReasonCodes.RateNotNeeded);
+        }
+
+        return system.Settings(context).Count > 1 ? new Reason(ReasonCodes.RateMismatch, ("what", "setting"))
+            : Evaluation.Unimplemented(system, line) is { } change ? new Reason(ReasonCodes.RateRulesMissing, ("what", change.Text))
+            : null;
+    }
+
+    private static IEnumerable<Reason> Problems(PricingRequest request, Snapshot data)
+    {
+        if (request.Lines.Count == 0)
+        {
+            yield return Invalid("The request", "it has no lines", "lines");
+        }
+
+        foreach (var same in request.Lines.GroupBy(l => l.Id).Where(g => g.Count() > 1))
+        {
+            yield return Invalid($"Line {same.Key}", "another line has the same ID", "id");
+        }
+
+        foreach (var problem in request.Lines.SelectMany(Problems))
+        {
+            yield return problem;
+        }
+
+        foreach (var (year, deductible) in request.Deductibles)
+        {
+            if (deductible.Status == DeductibleStatus.PartlyMet && deductible.Remaining is null or < 0 or > Most)
+            {
+                yield return Invalid("The remaining deductible", $"it needs an amount for {year}", "deductible");
+            }
+            else if (deductible.Remaining is { } remaining && year is >= 1 and <= 9999 && data.Policy.Find(Policy.Deductible, new DateOnly(year, 1, 1)) is { } annual && remaining > annual.Value)
+            {
+                yield return new Reason(
+                    ReasonCodes.DeductibleTooLarge,
+                    ("year", year.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                    ("maximum", new TraceValue(string.Empty, annual.Value, new PolicySource(annual)).ToString()),
+                    ("field", "deductible"));
+            }
+        }
+
+        var accepted = request.ReferenceDates.SelectMany(r => r.Lines.Select(l => (Line: l, r.Date))).ToList();
+        foreach (var (line, date) in accepted)
+        {
+            if (request.Lines.FirstOrDefault(l => l.Id == line) is not { } found)
+            {
+                yield return Invalid("The reference date", $"there is no line {line}", "referenceDates");
+            }
+            else if (date >= found.DateOfService)
+            {
+                yield return Invalid("The reference date", $"it is not before the date of service of line {line}", "referenceDates");
+            }
+        }
+
+        foreach (var twice in accepted.GroupBy(a => a.Line).Where(g => g.Count() > 1))
+        {
+            yield return Invalid("The reference date", $"line {twice.Key} has more than one", "referenceDates");
+        }
+    }
+
+    private static IEnumerable<Reason> Problems(LineRequest line)
+    {
+        if (string.IsNullOrWhiteSpace(line.Code))
+        {
+            yield return Invalid("The code", "it is blank", "code");
+        }
+
+        if (line.Units is <= 0 or > Most)
+        {
+            yield return Invalid("Units", "it must be more than zero", "units");
+        }
+
+        if (line.Charge is < 0 or > Most)
+        {
+            yield return Invalid("The charge", "it must not be negative", "charge");
+        }
+
+        if (line.RentalMonth is <= 0)
+        {
+            yield return Invalid("The rental month", "the first is 1", "rentalMonth");
+        }
+
+        if (line.Zip is { } zip && !(zip.Length is 5 or 9 && zip.All(char.IsAsciiDigit)))
+        {
+            yield return Invalid("The ZIP code", "it must have five or nine digits", "zip");
+        }
+
+        if (line.SuppliedRate is { Amount: <= 0 or > Most })
+        {
+            yield return Invalid("The supplied rate", "it must be more than zero", "suppliedRate");
+        }
+    }
+}
+
+/// <param name="Systems">The payment systems that pay for the code.</param>
+/// <param name="Unavailable">Why the line cannot be priced on its date, if it cannot.</param>
+public sealed record RequiredInputs(IReadOnlyList<InputNeed> Inputs, IReadOnlyList<string> Systems, Reason? Unavailable, IReadOnlyList<DateRange> AvailableDates);

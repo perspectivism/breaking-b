@@ -1,96 +1,89 @@
 using System.Collections.Frozen;
+using BreakingB.Engine;
 using Dapper;
 using Npgsql;
 
 namespace BreakingB.Catalog;
 
-/// <summary>A release in a bundle, with what was read from it.</summary>
-/// <param name="Serves">The dates of service it prices, each from the first up to, not including, the second.</param>
-public sealed record Served<T>(Guid Release, string Name, IReadOnlyList<(DateOnly From, DateOnly Until)> Serves, T Data);
-
-/// <summary>The codes and places of one bundle, read into memory. A bundle never changes, so this does not either.</summary>
+/// <summary>The codes and places of some releases, read into memory. Releases never change, so this does not either.</summary>
 public sealed class ReferenceData
 {
-    private ReferenceData(long bundle) => Bundle = bundle;
+    private ReferenceData()
+    {
+    }
 
-    public long Bundle { get; }
+    public required Dataset<CodeSet> Codes { get; init; }
 
-    public IReadOnlyList<Served<CodeSet>> Codes { get; private init; } = [];
+    public required Dataset<Places> Places { get; init; }
 
-    public IReadOnlyList<Served<Places>> Places { get; private init; } = [];
-
-    public IReadOnlyList<Served<EquipmentAreas>> Equipment { get; private init; } = [];
+    public required Dataset<EquipmentAreas> Equipment { get; init; }
 
     /// <summary>ZIP codes that earn a physician the primary care bonus.</summary>
-    public IReadOnlyList<Served<FrozenSet<string>>> PrimaryCareShortage { get; private init; } = [];
+    public required Dataset<FrozenSet<string>> PrimaryCareShortage { get; init; }
 
     /// <summary>ZIP codes that earn a psychiatrist the mental health bonus.</summary>
-    public IReadOnlyList<Served<FrozenSet<string>>> MentalHealthShortage { get; private init; } = [];
-
-    /// <summary>The release that prices the date, if one is loaded.</summary>
-    public static Served<T>? On<T>(IEnumerable<Served<T>> releases, DateOnly day) =>
-        releases.FirstOrDefault(r => r.Serves.Any(s => s.From <= day && day < s.Until));
+    public required Dataset<FrozenSet<string>> MentalHealthShortage { get; init; }
 
     /// <summary>The newest bundle; null before anything is published.</summary>
     public static async Task<long?> NewestAsync(NpgsqlConnection connection) =>
         await connection.ExecuteScalarAsync<long?>("SELECT max(id) FROM release.bundle");
 
-    /// <param name="bundle">From <see cref="NewestAsync"/>.</param>
-    public static async Task<ReferenceData> ReadAsync(NpgsqlConnection connection, long bundle)
+    public static async Task<ReferenceData> ReadAsync(BundledReleases releases) => new()
     {
-        var served = (await connection.QueryAsync<(string Dataset, Guid Id, string Name, DateOnly From, DateOnly Until)>(
-            """
-            SELECT r.dataset_id, r.id, r.name, lower(span), upper(span)
-            FROM release.bundle_release b JOIN release.release r ON r.id = b.release_id CROSS JOIN LATERAL unnest(b.serves) span
-            WHERE b.bundle_id = @bundle ORDER BY lower(span)
-            """,
-            new { bundle })).ToList();
-        return new ReferenceData(bundle)
-        {
-            Codes = await EachAsync("hcpcs", ReadCodesAsync),
-            Equipment = await EachAsync("dmepos", ReadEquipmentAsync),
-            MentalHealthShortage = await EachAsync("hpsa-mental-health", ReadShortageAsync),
-            Places = await EachAsync("zip-locality", ReadPlacesAsync),
-            PrimaryCareShortage = await EachAsync("hpsa-primary-care", ReadShortageAsync),
-        };
-
-        async Task<IReadOnlyList<Served<T>>> EachAsync<T>(string dataset, Func<NpgsqlConnection, Guid, Task<T>> read)
-        {
-            var releases = new List<Served<T>>();
-            foreach (var spans in served.Where(s => s.Dataset == dataset).GroupBy(s => (s.Id, s.Name)))
-            {
-                releases.Add(new(spans.Key.Id, spans.Key.Name, [.. spans.Select(s => (s.From, s.Until))], await read(connection, spans.Key.Id)));
-            }
-
-            return releases;
-        }
-    }
+        Codes = await releases.EachAsync("hcpcs", ReadCodesAsync),
+        Equipment = await releases.EachAsync("dmepos", ReadEquipmentAsync),
+        MentalHealthShortage = await releases.EachAsync("hpsa-mental-health", ReadShortageAsync),
+        Places = await releases.EachAsync("zip-locality", ReadPlacesAsync),
+        PrimaryCareShortage = await releases.EachAsync("hpsa-primary-care", ReadShortageAsync),
+    };
 
     private static async Task<CodeSet> ReadCodesAsync(NpgsqlConnection connection, Guid release)
     {
-        var codes = await connection.QueryAsync<CodeEntry>(
+        var codes = await connection.QueryAsync<CodeRow>(
             """
             SELECT code AS Code, short_description AS ShortDescription, long_description AS LongDescription, coverage AS Coverage,
-              pricing AS Pricing, multiple_pricing AS MultiplePricing, added AS Added, last_day AS LastDay
+              pricing AS Pricing, multiple_pricing AS MultiplePricing, added AS Added, last_day AS LastDay,
+              artifact_id AS Artifact, source_member AS Member, source_row AS Row
             FROM ref.hcpcs_code WHERE release_id = @release
             """,
             new { release });
-        var modifiers = await connection.QueryAsync<CodeEntry>(
+        var modifiers = await connection.QueryAsync<CodeRow>(
             """
             SELECT modifier AS Code, short_description AS ShortDescription, long_description AS LongDescription, coverage AS Coverage,
-              added AS Added, last_day AS LastDay
+              added AS Added, last_day AS LastDay, artifact_id AS Artifact, source_member AS Member, source_row AS Row
             FROM ref.hcpcs_modifier WHERE release_id = @release
             """,
             new { release });
-        return new CodeSet(codes, modifiers);
+        return new CodeSet(Entries("hcpcs_code", codes), Entries("hcpcs_modifier", modifiers));
+
+        static IEnumerable<CodeEntry> Entries(string table, IEnumerable<CodeRow> rows)
+        {
+            var files = new SourceFiles(table);
+            return rows.Select(r => new CodeEntry
+            {
+                Code = r.Code,
+                ShortDescription = r.ShortDescription,
+                LongDescription = r.LongDescription,
+                Coverage = r.Coverage,
+                Pricing = r.Pricing,
+                MultiplePricing = r.MultiplePricing,
+                Added = r.Added,
+                LastDay = r.LastDay,
+                Row = files.Row(r.Artifact, r.Member, r.Row),
+            });
+        }
     }
 
     private static async Task<EquipmentAreas> ReadEquipmentAsync(NpgsqlConnection connection, Guid release)
     {
-        var rural = await connection.QueryAsync<string>("SELECT zip FROM ref.dmepos_rural_zip WHERE release_id = @release", new { release });
-        var areas = await connection.QueryAsync<(string Zip, string Name, string FullName)>(
-            "SELECT zip, area, area_name FROM ref.dmepos_area_zip WHERE release_id = @release", new { release });
-        return new EquipmentAreas(rural, areas.Select(a => (a.Zip, new EquipmentArea(a.Name, a.FullName))));
+        var rural = await connection.QueryAsync<(string Zip, Guid Artifact, string Member, int Row)>(
+            "SELECT zip, artifact_id, source_member, source_row FROM ref.dmepos_rural_zip WHERE release_id = @release", new { release });
+        var areas = await connection.QueryAsync<(string Zip, string Name, string FullName, Guid Artifact, string Member, int Row)>(
+            "SELECT zip, area, area_name, artifact_id, source_member, source_row FROM ref.dmepos_area_zip WHERE release_id = @release", new { release });
+        var (ruralFiles, areaFiles) = (new SourceFiles("dmepos_rural_zip"), new SourceFiles("dmepos_area_zip"));
+        return new EquipmentAreas(
+            rural.Select(r => (r.Zip, ruralFiles.Row(r.Artifact, r.Member, r.Row))),
+            areas.Select(a => (a.Zip, new EquipmentArea(a.Name, a.FullName), areaFiles.Row(a.Artifact, a.Member, a.Row))));
     }
 
     private static async Task<Places> ReadPlacesAsync(NpgsqlConnection connection, Guid release)
@@ -99,15 +92,21 @@ public sealed class ReferenceData
         var known = new Dictionary<Place, Place>();
         Place Same(Place place) => known.TryGetValue(place, out var same) ? same : known[place] = place;
 
-        var zips = await connection.QueryAsync<(string Zip, string State, string Contractor, string Locality, string Area, bool Split)>(
-            "SELECT zip, state, contractor, locality, area, extension = 'used' FROM ref.zip_locality WHERE release_id = @release", new { release });
+        var files = new SourceFiles("zip_locality");
+        var zips = await connection.QueryAsync<ZipRow>(
+            """
+            SELECT zip AS Zip, state AS State, contractor AS Contractor, locality AS Locality, area AS Area, extension = 'used' AS Split,
+              artifact_id AS Artifact, source_member AS Member, source_row AS Row
+            FROM ref.zip_locality WHERE release_id = @release
+            """,
+            new { release });
         var extended = connection.Query<(string Zip, string PlusFour, string State, string Contractor, string Locality, string Area)>(
             "SELECT zip, plus_four, state, contractor, locality, area FROM ref.zip_plus_four WHERE release_id = @release",
             new { release },
             buffered: false,
             commandTimeout: 0);
         return new Places(
-            zips.Select(z => (z.Zip, Same(new Place(State(z.State), z.Contractor, z.Locality, z.Area)), z.Split)),
+            zips.Select(z => (z.Zip, Same(new Place(State(z.State), z.Contractor, z.Locality, z.Area)), z.Split, files.Row(z.Artifact, z.Member, z.Row))),
             extended.Select(s => (s.Zip, s.PlusFour, Same(new Place(State(s.State), s.Contractor, s.Locality, s.Area)))));
     }
 
@@ -122,4 +121,50 @@ public sealed class ReferenceData
 
     private static async Task<FrozenSet<string>> ReadShortageAsync(NpgsqlConnection connection, Guid release) =>
         (await connection.QueryAsync<string>("SELECT zip FROM ref.hpsa_zip WHERE release_id = @release", new { release })).ToFrozenSet();
+
+    private sealed class CodeRow
+    {
+        public string Code { get; init; } = string.Empty;
+
+        public string? ShortDescription { get; init; }
+
+        public string? LongDescription { get; init; }
+
+        public string? Coverage { get; init; }
+
+        public string? Pricing { get; init; }
+
+        public string? MultiplePricing { get; init; }
+
+        public DateOnly Added { get; init; }
+
+        public DateOnly? LastDay { get; init; }
+
+        public Guid Artifact { get; init; }
+
+        public string Member { get; init; } = string.Empty;
+
+        public int Row { get; init; }
+    }
+
+    private sealed class ZipRow
+    {
+        public string Zip { get; init; } = string.Empty;
+
+        public string State { get; init; } = string.Empty;
+
+        public string Contractor { get; init; } = string.Empty;
+
+        public string Locality { get; init; } = string.Empty;
+
+        public string Area { get; init; } = string.Empty;
+
+        public bool Split { get; init; }
+
+        public Guid Artifact { get; init; }
+
+        public string Member { get; init; } = string.Empty;
+
+        public int Row { get; init; }
+    }
 }

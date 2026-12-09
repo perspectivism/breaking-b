@@ -1,0 +1,289 @@
+using Xunit;
+using static BreakingB.Engine.Tests.Synthetic;
+
+namespace BreakingB.Engine.Tests;
+
+/// <summary>Estimates as of a reference date (ENG-12), by made-up rates and rules.</summary>
+public sealed class ReferenceDateTests
+{
+    private static readonly DateRange Half = Span("2026-01-01", "2026-07-01");
+
+    private static SyntheticSystem Rates(DateRange a, DateRange? b = null, params Adjustment[] rules) =>
+        new([(A, 100, a), .. b is { } dates ? [(B, 80m, dates)] : Array.Empty<(string, decimal, DateRange)>()]) { Rules = [.. rules] };
+
+    private static string[] Show(ReferenceOffer? offer) =>
+        [.. offer!.Sets.Select(s => $"{string.Join('+', s.Lines)} {s.Date:O}{(s.Split ? string.Empty : $" base only: {s.Reason.Code}")}"), .. offer.Refused.Select(r => $"{r.Key} refused: {r.Value.Code}")];
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "RES-04")]
+    public void Offer_names_the_date_and_accepting_it_prices()
+    {
+        var offered = Price(Request(Line("1")), Data(), Rates(Half));
+        Assert.Equal(["1 2026-06-30"], Show(offered.Offer));
+        Assert.Equal("Breaking B has no data for 2026-08-10 from this source: The synthetic rates.", offered.Offer!.Sets[0].Reason.Text);
+        Assert.Null(offered.Provisional);
+
+        var priced = Price(Request(Line("1")).Accept("2026-06-30"), Data(), Rates(Half));
+        var estimate = priced.Provisional.Estimate();
+        Assert.Equal(["100.00", "100.00", "met 78.40, not met 0.00", "met 20.00, not met 100.00"], estimate.Show());
+        Assert.Equal(new DateBasis(On("2026-06-30"), true), estimate.Facts.DateBasis);
+        Assert.Equal(Day, estimate.Facts.DateOfService);
+        Assert.Equal("Provisional estimate as of 2026-06-30, not your date of service 2026-08-10.", Assert.Single(estimate.Attention).Reason.Text);
+        Assert.Contains(ReasonCodes.Provisional, priced.Provisional!.Labels.Codes());
+        Assert.Equal("Synthetic release", estimate.Facts.RateSource!.Release);
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "common.validity");
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.NearestPriorRelease), (check.Status, check.Reasons[0].Code));
+        Assert.Null(priced.Offer);
+
+        // What was asked for stays beside it.
+        Assert.Equal(ReasonCodes.NoDataForDate, priced.Requested.Estimate().Show()[0]);
+        Assert.False(priced.Requested.Estimate().Facts.DateBasis.Provisional);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Nothing_is_offered_when_nothing_is_missing() =>
+        Assert.Null(Price(Request(Line("1")), Data(), Rates(Always)).Offer);
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Newer_data_is_never_used_for_an_older_date()
+    {
+        var result = Price(Request(Line("1")), Data(), Rates(Span("2026-09-01", "2026-12-01")));
+        Assert.Equal(["1 refused: no_reference_date"], Show(result.Offer));
+        Assert.Equal([ReasonCodes.InputInvalid], Price(Request(Line("1")).Accept("2026-09-05"), Data(), Rates(Span("2026-09-01", "2026-12-01"))).Problems.Codes());
+        Assert.Equal([ReasonCodes.InputInvalid], Price(Request(Line("1")).Accept("2026-08-10"), Data(), Rates(Half)).Problems.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Date_with_the_split_comes_before_a_newer_one_without() =>
+        Assert.Equal(["1 2026-03-31"], Show(Price(Request(Line("1")), Data(policy: Policy(Span("2026-01-01", "2026-04-01"))), Rates(Half)).Offer));
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Without_any_split_the_base_amount_is_offered()
+    {
+        var data = Data(policy: Policy(Span("2025-01-01", "2025-02-01")));
+        Assert.Equal(["1 2026-06-30 base only: no_data_for_date"], Show(Price(Request(Line("1")), data, Rates(Half)).Offer));
+        Assert.Equal(["100.00", "100.00", "no_data_for_date", "no_data_for_date"], Price(Request(Line("1")).Accept("2026-06-30"), data, Rates(Half)).Provisional.Estimate().Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Split_alone_can_be_provisional()
+    {
+        var data = Data(policy: Policy(Half));
+        var result = Price(Request(Line("1")).With(DeductibleStatus.Met).Accept("2026-06-30"), data, Rates(Always));
+        Assert.Equal(["100.00", "100.00", "no_data_for_date", "no_data_for_date"], result.Requested.Estimate().Show());
+        Assert.Equal(["100.00", "100.00", "78.40", "20.00"], result.Provisional.Estimate().Show());
+
+        // A base amount alone would add nothing to the one already there.
+        Assert.Equal(["1 refused: no_reference_date"], Show(Price(Request(Line("1")), Data(policy: Policy(Span("2024-01-01", "2024-02-01"))), Rates(Always)).Offer));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Gap_that_no_date_can_fill_does_not_move_the_date()
+    {
+        var rates = new SyntheticSystem((A, 100, Half)) { CodingEdits = [new BlockedEdit(A, changes: true)] };
+        var result = Price(Request(Line("1")).Accept("2026-06-30"), Data(), rates);
+        Assert.Equal(["1 2026-06-30"], Show(Price(Request(Line("1")), Data(), rates).Offer));
+        Assert.Equal(["synthetic edits"], result.Provisional.Estimate().Amounts[AmountKind.Allowed].BeforeEdits);
+        Assert.Contains(ReasonCodes.BeforeEdits, result.Provisional!.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Refused_when_the_code_is_newer_than_the_data() =>
+        Assert.Equal(["1 refused: no_reference_date"], Show(Price(Request(Line("1")), Data(entries: Code(A, added: "2026-07-15")), Rates(Half)).Offer));
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Refused_when_the_contractor_prices_it()
+    {
+        var rates = new SyntheticSystem((A, 100, Span("2026-05-01", "2026-06-01")))
+        {
+            Status = (line, draft) =>
+            {
+                if (line.Day < On("2026-07-01"))
+                {
+                    draft.Unavailable(new Reason(ReasonCodes.ContractorPriced));
+                }
+
+                return line.Day < On("2026-07-01");
+            },
+        };
+        Assert.Equal(["1 refused: contractor_priced"], Show(Price(Request(Line("1")), Data(), rates).Offer));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Refused_for_a_code_or_modifier_invalid_on_the_date_of_service()
+    {
+        var ended = Data(entries: Code(A, last: "2026-07-31"));
+        Assert.Null(Price(Request(Line("1")), ended, Rates(Half)).Offer);
+        var result = Price(Request(Line("1")).Accept("2026-06-30"), ended, Rates(Half));
+        Assert.Equal(ReasonCodes.CodeEnded, result.Provisional.Line().Unavailable!.Code);
+        var modifier = Price(Request(Line("1") with { Modifiers = ["ZZ"] }).Accept("2026-06-30"), Data(), Rates(Half));
+        Assert.Equal(ReasonCodes.ModifierUnknown, modifier.Provisional.Line().Unavailable!.Code);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Refused_when_the_method_changed_and_is_not_implemented()
+    {
+        var rates = new SyntheticSystem((A, 100, Half)) { Methods = [new MethodChange(On("2026-08-01"), "the synthetic method", false)] };
+        Assert.Null(Price(Request(Line("1")), Data(), rates).Offer);
+        Assert.Equal(["1 refused: not_implemented_in_release"], Show(Price(Request(Line("1")), Data(codes: Half), rates).Offer));
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Price(Request(Line("1")).Accept("2026-06-30"), Data(), rates).Provisional.Line().Unavailable!.Code);
+
+        // One that came before the reference date or is implemented does not matter.
+        var known = new SyntheticSystem((A, 100, Half)) { Methods = [new MethodChange(On("2026-08-01"), "the synthetic method", true)] };
+        Assert.Equal(["1 2026-06-30"], Show(Price(Request(Line("1")), Data(), known).Offer));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Validity_on_the_date_of_service_can_be_unverified()
+    {
+        var result = Price(Request(Line("1")).Accept("2026-06-30"), Data(codes: Half), Rates(Half));
+        Assert.Contains(ReasonCodes.UnverifiedOnDate, result.Provisional.Estimate().Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.UnverifiedOnDate, Price(Request(Line("1")).Accept("2026-06-30"), Data(), Rates(Half)).Provisional.Estimate().Facts.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Entered_deductible_counts_only_in_the_same_year()
+    {
+        var same = Price(Request(Line("1")).With(DeductibleStatus.Met).Accept("2026-06-30"), Data(), Rates(Half));
+        Assert.Equal("20.00", same.Provisional.Estimate().Amounts[AmountKind.PatientResponsibility].Show());
+        Assert.Contains("Deductible status as entered.", same.Provisional.Estimate().Facts.Labels.Select(l => l.Text));
+        Assert.DoesNotContain(ReasonCodes.ReferenceYear, same.Provisional.Estimate().Facts.Labels.Codes());
+
+        var other = Price(Request(Line("1")).With(DeductibleStatus.Met).Accept("2025-12-31"), Data(), Rates(Span("2025-01-01", "2026-01-01")));
+        Assert.Equal("met 20.00, not met 100.00", other.Provisional.Estimate().Amounts[AmountKind.PatientResponsibility].Show());
+        Assert.Contains(ReasonCodes.ReferenceYear, other.Provisional.Estimate().Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.ReferenceStatusAsEntered, other.Provisional.Estimate().Facts.Labels.Codes());
+        Assert.Equal(DeductibleStatus.Met, other.Request.Deductibles[2026].Status);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Accepted_date_is_honored_when_the_date_of_service_became_priceable()
+    {
+        var result = Price(Request(Line("1")).Accept("2026-06-30"), Data(), Rates(Always));
+        Assert.Equal("100.00", result.Requested.Estimate().Show()[0]);
+        Assert.Equal("100.00", result.Provisional.Estimate().Show()[0]);
+        Assert.Null(result.Offer);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Accepted_date_that_no_longer_serves_is_not_replaced()
+    {
+        var result = Price(Request(Line("1")).Accept("2026-06-30"), Data(), Rates(Span("2026-01-01", "2026-04-01")));
+        Assert.Equal("2026-06-30 can no longer be used for this estimate.", result.Provisional.Line().Unavailable!.Text);
+        Assert.Equal(["1 2026-03-31"], Show(result.Offer));
+        Assert.Equal(new NextStep(NextAction.ReferenceDate, Date: On("2026-03-31")), Assert.Single(Assert.Single(result.Provisional.Line().Attention).NextSteps));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-12")]
+    public void Encounter_prefers_one_date_even_to_newer_ones()
+    {
+        var rates = Rates(Half, Span("2026-01-01", "2026-03-01"));
+        var request = Request(Line("1", A), Line("2", B));
+        Assert.Equal(["1+2 2026-02-28"], Show(Price(request, Data(), rates).Offer));
+        var result = Price(request.With(DeductibleStatus.Met).Accept("2026-02-28"), Data(), rates).Provisional;
+        Assert.Equal("180.00", result.Total(AmountKind.Allowed).Amount.Show());
+        Assert.Equal("36.00", result.Total(AmountKind.PatientResponsibility).Amount.Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-12")]
+    public void Common_date_with_base_amounts_only_does_not_override_a_split()
+    {
+        // Cost sharing is missing from May. Line 2 has rates only then.
+        var data = Data(policy: Policy(Span("2026-01-01", "2026-05-01")));
+        var rates = Rates(Half, Span("2026-05-01", "2026-07-01"));
+        var request = Request(Line("1", A), Line("2", B));
+        Assert.Equal(["1 2026-04-30", "2 2026-06-30 base only: no_data_for_date"], Show(Price(request, data, rates).Offer));
+
+        var result = Price(request.Accept("2026-04-30", "1").Accept("2026-06-30", "2"), data, rates).Provisional;
+        Assert.Equal(["100.00", "100.00", "met 78.40, not met 0.00", "met 20.00, not met 100.00"], result.Estimate("1").Show());
+        Assert.Equal(["80.00", "80.00", "no_data_for_date", "no_data_for_date"], result.Estimate("2").Show());
+        var total = result.Total(AmountKind.Allowed);
+        Assert.Equal(ReasonCodes.MixedDates, total.Amount.Show());
+        Assert.Equal([("100.00", On("2026-04-30")), ("80.00", On("2026-06-30"))], total.Subtotals.Select(s => (s.Amount.Show(), s.DateBasis!.Day)));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-12")]
+    public void Sets_are_honored_one_by_one()
+    {
+        var rates = Rates(Span("2026-05-01", "2026-07-01"), Span("2026-01-01", "2026-03-01"));
+        var request = Request(Line("1", A), Line("2", B));
+        Assert.Equal(["1 2026-06-30", "2 2026-02-28"], Show(Price(request, Data(), rates).Offer));
+        var both = Price(request.Accept("2026-06-30", "1").Accept("2026-02-28", "2"), Data(), rates);
+        Assert.Equal(ReasonCodes.MixedDates, both.Provisional.Total(AmountKind.Allowed).Amount.Show());
+        Assert.Null(both.Offer);
+
+        // The second date never had data, as after a rollback.
+        var one = Price(request.With(DeductibleStatus.NotMet).Accept("2026-06-30", "1").Accept("2026-04-15", "2"), Data(), rates);
+        Assert.Equal("100.00", one.Provisional.Estimate("1").Amounts[AmountKind.PatientResponsibility].Show());
+        Assert.Contains("For priced lines only. Not included: line 2.", one.Provisional.Estimate("1").Facts.Labels.Select(l => l.Text));
+        Assert.Equal(ReasonCodes.ReferenceDateNotEligible, one.Provisional.Line("2").Unavailable!.Code);
+        Assert.Equal(["2 2026-02-28"], Show(one.Offer));
+        var total = one.Provisional.Total(AmountKind.Allowed);
+        Assert.Equal(ReasonCodes.LineUnavailable, total.Amount.Show());
+        Assert.Equal("100.00", Assert.Single(total.Subtotals).Amount.Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-12")]
+    public void Linked_lines_share_a_date()
+    {
+        // Line 1's newest date is in June, but the two are linked and line 2's is in February. Line 3 is on its own.
+        var rates = new SyntheticSystem((A, 100, Half), (B, 80, Span("2026-01-01", "2026-03-01")), (C, 60, Span("2026-05-01", "2026-06-01"))) { Rules = [new HalfAfterFirst()] };
+        var request = Request(Line("1", A, session: "x"), Line("2", B, session: "x"), Line("3", C));
+        Assert.Equal(["1+2 2026-02-28", "3 2026-05-31"], Show(Price(request, Data(), rates).Offer));
+        var result = Price(request.Accept("2026-02-28", "1", "2").Accept("2026-05-31", "3"), Data(), rates).Provisional;
+        Assert.Equal(["100.00", "40.00", "60.00"], result!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-12")]
+    public void Linked_lines_without_a_common_date_keep_their_own_amounts()
+    {
+        var rates = Rates(Span("2026-05-01", "2026-07-01"), Span("2026-01-01", "2026-03-01"), new HalfAfterFirst());
+        var request = Request(Line("1", A, session: "x"), Line("2", B, session: "x"));
+        Assert.Equal(["1 2026-06-30 base only: no_common_date", "2 2026-02-28 base only: no_common_date"], Show(Price(request, Data(), rates).Offer));
+        var result = Price(request.Accept("2026-06-30", "1").Accept("2026-02-28", "2"), Data(), rates).Provisional;
+        Assert.Equal(["100.00", "no_common_date", "no_common_date", "no_common_date"], result.Estimate("1").Show());
+        Assert.Equal(["80.00", "no_common_date", "no_common_date", "no_common_date"], result.Estimate("2").Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-12")]
+    public void Line_that_nothing_can_price_does_not_stop_the_others() =>
+        Assert.Equal(["1 2026-06-30"], Show(Price(Request(Line("1"), Line("2", "TEST-9999")), Data(), Rates(Half)).Offer));
+
+    [Fact]
+    [Trait("Req", "ENG-02")]
+    public void Same_request_gives_the_same_result()
+    {
+        var request = Request(Line("1", A, session: "x"), Line("2", B, session: "x")).Accept("2026-02-28");
+        var system = Rates(Half, Span("2026-01-01", "2026-03-01"), new HalfAfterFirst());
+        static string Write(PricingResult result) => System.Text.Json.JsonSerializer.Serialize(new { result.Offer, result.Bundle, Lines = result.Provisional!.Lines.SelectMany(l => l.Estimates).Select(e => (string[])[.. e.Show(), .. e.Trace.Select(s => s.Substituted)]) });
+        Assert.Equal(Write(Price(request, Data(), system)), Write(Price(request, Data(), system)));
+        Assert.Equal(7, Price(request, Data(), system).Bundle);
+    }
+}

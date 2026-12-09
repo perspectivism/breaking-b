@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 
-namespace BreakingB.Catalog;
+namespace BreakingB.Engine;
 
 /// <summary>A HCPCS code or modifier in one release. Descriptions stay apart (CODE-05); one the file leaves blank, or that may be licensed, is null.</summary>
 public sealed record CodeEntry
@@ -23,6 +23,8 @@ public sealed record CodeEntry
 
     /// <summary>The last day it may be used, when one is set.</summary>
     public DateOnly? LastDay { get; init; }
+
+    public FileRow? Row { get; init; }
 
     public CodeValidity On(DateOnly day) =>
         day < Added ? CodeValidity.NotYet : day > LastDay ? CodeValidity.Ended : CodeValidity.Valid;

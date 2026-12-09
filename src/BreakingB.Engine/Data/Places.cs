@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using System.Globalization;
 
-namespace BreakingB.Catalog;
+namespace BreakingB.Engine;
 
 /// <summary>What a ZIP code decides. <see cref="State"/> is its postal abbreviation; <see cref="Area"/> is for ambulances: urban, rural or super rural.</summary>
 public sealed record Place(string State, string Contractor, string Locality, string Area);
@@ -23,14 +23,14 @@ public enum PlaceOutcome
 /// <summary>The localities of one ZIP code release (GEO-01).</summary>
 public sealed class Places
 {
-    private readonly FrozenDictionary<string, (Place Place, bool Split)> _zips;
+    private readonly FrozenDictionary<string, (Place Place, bool Split, FileRow Row)> _zips;
     private readonly FrozenDictionary<string, SplitZip> _extended;
 
     /// <param name="zips">Every ZIP code, and whether it spans localities.</param>
     /// <param name="extended">For those that do, every known four digits, in any order.</param>
-    public Places(IEnumerable<(string Zip, Place Place, bool Split)> zips, IEnumerable<(string Zip, string PlusFour, Place Place)> extended)
+    public Places(IEnumerable<(string Zip, Place Place, bool Split, FileRow Row)> zips, IEnumerable<(string Zip, string PlusFour, Place Place)> extended)
     {
-        _zips = zips.ToFrozenDictionary(z => z.Zip, z => (z.Place, z.Split));
+        _zips = zips.ToFrozenDictionary(z => z.Zip, z => (z.Place, z.Split, z.Row));
         var found = new Dictionary<string, SplitZip>();
         foreach (var (zip, plusFour, place) in extended)
         {
@@ -50,6 +50,9 @@ public sealed class Places
     /// physician fee schedule nor anesthesia (Claims Processing Manual, chapter 1, 10.1.1, and chapter 15, 20.1.5).
     /// </summary>
     public Place? FindByFiveDigits(string zip) => _zips.TryGetValue(zip, out var found) ? found.Place : null;
+
+    /// <summary>Where the files list a ZIP code that <see cref="FindByFiveDigits"/> finds.</summary>
+    public FileRow RowOf(string zip) => _zips[zip].Row;
 
     /// <summary>The exact locality, for the physician fee schedule and anesthesia. A ZIP code in one locality ignores the other four digits.</summary>
     public (PlaceOutcome Outcome, Place? Place) Find(string zip, string? plusFour = null)
@@ -101,12 +104,13 @@ public sealed class Places
 public sealed record EquipmentArea(string Name, string FullName);
 
 /// <summary>The ZIP codes of one equipment release that have their own prices (GEO-02).</summary>
-public sealed class EquipmentAreas(IEnumerable<string> rural, IEnumerable<(string Zip, EquipmentArea Area)> areas)
+public sealed class EquipmentAreas(IEnumerable<(string Zip, FileRow Row)> rural, IEnumerable<(string Zip, EquipmentArea Area, FileRow Row)> areas)
 {
-    private readonly FrozenSet<string> _rural = rural.ToFrozenSet();
-    private readonly FrozenDictionary<string, EquipmentArea> _areas = areas.ToFrozenDictionary(a => a.Zip, a => a.Area);
+    private readonly FrozenDictionary<string, FileRow> _rural = rural.ToFrozenDictionary(r => r.Zip, r => r.Row);
+    private readonly FrozenDictionary<string, (EquipmentArea Area, FileRow Row)> _areas = areas.ToFrozenDictionary(a => a.Zip, a => (a.Area, a.Row));
 
-    public bool IsRural(string zip) => _rural.Contains(zip);
+    /// <summary>Where the files list the ZIP code as rural, if they do.</summary>
+    public FileRow? Rural(string zip) => _rural.TryGetValue(zip, out var row) ? row : null;
 
-    public EquipmentArea? FormerBiddingArea(string zip) => _areas.GetValueOrDefault(zip);
+    public (EquipmentArea Area, FileRow Row)? FormerBiddingArea(string zip) => _areas.TryGetValue(zip, out var found) ? found : null;
 }

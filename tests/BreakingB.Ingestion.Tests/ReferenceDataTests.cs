@@ -1,4 +1,5 @@
 using BreakingB.Catalog;
+using BreakingB.Engine;
 using Npgsql;
 using Xunit;
 
@@ -41,11 +42,11 @@ public sealed class ReferenceDataTests : IAsyncLifetime
     public async Task Codes_are_those_in_effect_on_the_date()
     {
         var data = await ReadAsync();
-        var autumn = ReferenceData.On(data.Codes, Autumn)!;
-        var winter = ReferenceData.On(data.Codes, Winter)!;
+        var autumn = data.Codes.On(Autumn)!;
+        var winter = data.Codes.On(Winter)!;
         Assert.Equal((October, January), (autumn.Name, winter.Name));
-        Assert.Null(ReferenceData.On(data.Codes, new DateOnly(2027, 4, 1)));
-        Assert.Null(ReferenceData.On(data.Codes, new DateOnly(2026, 9, 30)));
+        Assert.Null(data.Codes.On(new DateOnly(2027, 4, 1)));
+        Assert.Null(data.Codes.On(new DateOnly(2026, 9, 30)));
 
         Assert.Equal(("Old", "Old words", "Special coverage instructions apply"), Describe(autumn));
         Assert.Equal(("New", "New words", null), Describe(winter));
@@ -63,10 +64,10 @@ public sealed class ReferenceDataTests : IAsyncLifetime
     public async Task Modifiers_are_those_in_effect_on_the_date()
     {
         var data = await ReadAsync();
-        Assert.Equal(CodeValidity.Valid, ReferenceData.On(data.Codes, Autumn)!.Data.CheckModifier("NU", Autumn));
-        Assert.Equal(CodeValidity.Unknown, ReferenceData.On(data.Codes, Autumn)!.Data.CheckModifier("RR", Autumn));
-        Assert.Equal(CodeValidity.Valid, ReferenceData.On(data.Codes, Winter)!.Data.CheckModifier("RR", Winter));
-        Assert.Equal("Rental", ReferenceData.On(data.Codes, Winter)!.Data.Modifiers["RR"].LongDescription);
+        Assert.Equal(CodeValidity.Valid, data.Codes.On(Autumn)!.Data.CheckModifier("NU", Autumn));
+        Assert.Equal(CodeValidity.Unknown, data.Codes.On(Autumn)!.Data.CheckModifier("RR", Autumn));
+        Assert.Equal(CodeValidity.Valid, data.Codes.On(Winter)!.Data.CheckModifier("RR", Winter));
+        Assert.Equal("Rental", data.Codes.On(Winter)!.Data.Modifiers["RR"].LongDescription);
     }
 
     [Fact]
@@ -87,24 +88,24 @@ public sealed class ReferenceDataTests : IAsyncLifetime
         var before = await ReadAsync();
         await _bench.CheckAsync();
         var data = await ReadAsync();
-        Assert.True(data.Bundle > before.Bundle);
-        Assert.Empty(before.Places);
+        Assert.Empty(before.Places.Releases);
 
-        Assert.Null(ReferenceData.On(data.Places, Autumn));
-        var places = ReferenceData.On(data.Places, Winter)!.Data;
+        Assert.Null(data.Places.On(Autumn));
+        var places = data.Places.On(Winter)!.Data;
         Assert.Equal((PlaceOutcome.Found, new Place("XX", "CONTR", "01", "rural")), places.Find("ZIPSP", "0001"));
         Assert.Equal((PlaceOutcome.NeedsPlusFour, null), places.Find("ZIPSP"));
         Assert.All(["0002", "1", "00001", "-001", "x"], p => Assert.Equal((PlaceOutcome.UnknownPlusFour, null), places.Find("ZIPSP", p)));
         Assert.Equal((PlaceOutcome.Unknown, null), places.Find("OTHER", "0001"));
 
-        var equipment = ReferenceData.On(data.Equipment, Autumn)!.Data;
-        Assert.True(equipment.IsRural("ZIPCD"));
-        Assert.False(equipment.IsRural("ZIPCB"));
-        Assert.Equal(new EquipmentArea("Near, XX", "Nearby, XX"), equipment.FormerBiddingArea("ZIPCB"));
+        var equipment = data.Equipment.On(Autumn)!.Data;
+        Assert.Equal(2, equipment.Rural("ZIPCD")?.Number);
+        Assert.Null(equipment.Rural("ZIPCB"));
+        Assert.Equal(new EquipmentArea("Near, XX", "Nearby, XX"), equipment.FormerBiddingArea("ZIPCB")?.Area);
+        Assert.Equal((1, "zip_locality", Files.ZipMember), (places.RowOf("ZIPCD").Number, places.RowOf("ZIPCD").File.Table, places.RowOf("ZIPCD").File.Member));
         Assert.Null(equipment.FormerBiddingArea("ZIPCD"));
 
-        Assert.Equal(["ZIPPC"], ReferenceData.On(data.PrimaryCareShortage, Autumn)!.Data);
-        Assert.Equal(["ZIPMH"], ReferenceData.On(data.MentalHealthShortage, Autumn)!.Data);
+        Assert.Equal(["ZIPPC"], data.PrimaryCareShortage.On(Autumn)!.Data);
+        Assert.Equal(["ZIPMH"], data.MentalHealthShortage.On(Autumn)!.Data);
     }
 
     [Theory]
@@ -119,7 +120,7 @@ public sealed class ReferenceDataTests : IAsyncLifetime
         _bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, published + Files.ZipRow()[2..].Replace("  0 A", "  1 A", StringComparison.Ordinal)));
         _bench.Cms.Links(FakeCms.ZipPage, (LocationTests.ZipLink, "/files/zip/zip.zip"));
         await _bench.CheckAsync();
-        var places = ReferenceData.On((await ReadAsync()).Places, Winter)!.Data;
+        var places = (await ReadAsync()).Places.On(Winter)!.Data;
         Assert.Equal(state, places.FindByFiveDigits("ZIPCD")!.State);
         Assert.Equal(state, places.Find("ZIPCD", "0001").Place!.State);
     }
@@ -130,7 +131,7 @@ public sealed class ReferenceDataTests : IAsyncLifetime
     {
         var place = new Place("XX", "CONTR", "01", "urban");
         var other = place with { Locality = "02" };
-        var places = new Places([("ZIPCD", place, false), ("ZIPSP", place, true)], [("ZIPCD", "1234", other), ("ZIPSP", "1234", other)]);
+        var places = new Places([("ZIPCD", place, false, default), ("ZIPSP", place, true, default)], [("ZIPCD", "1234", other), ("ZIPSP", "1234", other)]);
         Assert.Equal((PlaceOutcome.Found, place), places.Find("ZIPCD"));
         Assert.Equal((PlaceOutcome.Found, place), places.Find("ZIPCD", "1234"));
         Assert.Equal((PlaceOutcome.Found, other), places.Find("ZIPSP", "1234"));
@@ -155,6 +156,6 @@ public sealed class ReferenceDataTests : IAsyncLifetime
     {
         await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { Options = "-c role=app_reader" });
         await using var connection = await source.OpenConnectionAsync(Cancel);
-        return await ReferenceData.ReadAsync(connection, (await ReferenceData.NewestAsync(connection))!.Value);
+        return await ReferenceData.ReadAsync(await BundledReleases.ReadAsync(connection, (await ReferenceData.NewestAsync(connection))!.Value));
     }
 }

@@ -1,0 +1,174 @@
+using Xunit;
+using static BreakingB.Engine.Tests.Synthetic;
+
+namespace BreakingB.Engine.Tests;
+
+/// <summary>What missing data withholds, and what it does not (ENG-11), by made-up rates and rules.</summary>
+public sealed class DataGapTests
+{
+    private static readonly DateRange First = Span("2026-01-01", "2026-04-01");
+    private static readonly DateRange Third = Span("2026-07-01", "2026-10-01");
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "RES-04")]
+    public void Base_input_missing_makes_the_estimate_unavailable()
+    {
+        var result = Price(Request(Line("1", on: On("2026-05-01"))), Data(), new SyntheticSystem((A, 100, First), (A, 110, Third)));
+        Assert.Equal([ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate], result.Requested.Estimate().Show());
+
+        // The gap between the two is a gap.
+        Assert.Equal([First, Third], result.Requested.Line().AvailableDates);
+        var item = Assert.Single(result.Requested.Estimate().Attention);
+        Assert.Equal("Breaking B has no data for 2026-05-01 from this source: The synthetic rates.", item.Reason.Text);
+        Assert.Equal([new(NextAction.ReferenceDate, Date: On("2026-03-31")), new(NextAction.OtherDate), new NextStep(NextAction.SuppliedRate)], item.NextSteps);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    public void Code_set_is_a_base_input()
+    {
+        var result = Price(Request(Line("1")), Data(codes: First), SyntheticSystem.Of(100));
+        Assert.Equal(ReasonCodes.NoDataForDate, result.Requested.Line().Unavailable!.Code);
+        Assert.Equal([First], result.Requested.Line().AvailableDates);
+
+        // A rate would not help: nothing says the code was valid.
+        Assert.Equal([NextAction.ReferenceDate, NextAction.OtherDate], Assert.Single(result.Requested.Line().Attention).NextSteps.Select(s => s.Action));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    public void Adjustment_without_data_withholds_what_depends_on_it()
+    {
+        var rates = new SyntheticSystem((A, 100, Always)) { Rules = [new Reduction(First)] };
+        var estimate = Price(Request(Line("1")), Data(), rates).Requested.Estimate();
+        Assert.Equal(["100.00", ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate], estimate.Show());
+        Assert.Equal("The synthetic reductions", estimate.Amounts[AmountKind.Allowed].Reason!.Details["source"]);
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "synthetic.reduction");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NoDatasetForDateOrSetting), (check.Status, Assert.Single(check.Reasons).Code));
+        Assert.Equal("90.00", Price(Request(Line("1", on: On("2026-02-01"))), Data(), rates).Requested.Estimate().Amounts[AmountKind.Allowed].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "RES-04")]
+    public void Edit_that_could_change_an_amount_is_named_on_it()
+    {
+        var rates = new SyntheticSystem((A, 100, Always), (B, 80, Always)) { CodingEdits = [new BlockedEdit(A, changes: true)] };
+        var result = Price(Request(Line("1", A, charge: 5), Line("2", B)), Data(), rates).Requested;
+        var estimate = result.Estimate("1");
+        Assert.Empty(estimate.Amounts[AmountKind.FeeSchedule].BeforeEdits);
+        Assert.All([AmountKind.Allowed, AmountKind.MedicarePayment, AmountKind.PatientResponsibility], k => Assert.Equal(["synthetic edits"], estimate.Amounts[k].BeforeEdits));
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.CptContentDisabled), estimate.Checks.Where(c => c.Rule == "synthetic.edit").Select(c => (c.Status, c.Reasons[0].Code)).Single());
+        Assert.Equal((ChargeStatus.NotCompared, ReasonCodes.BeforeEdits), (estimate.Facts.ChargeReview.Status, estimate.Facts.ChargeReview.Reason.Code));
+        Assert.Equal([ReasonCodes.BeforeEdits], estimate.Attention.Select(a => a.Reason).Codes());
+
+        // Only on the line, its total and the heading.
+        Assert.All(result.Estimate("2").Amounts.Values, a => Assert.Empty(a.BeforeEdits));
+        Assert.Equal(["synthetic edits"], result.Total(AmountKind.Allowed).Amount.BeforeEdits);
+        Assert.Empty(result.Total(AmountKind.FeeSchedule).Amount.BeforeEdits);
+        Assert.Contains(ReasonCodes.BeforeEdits, result!.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "EXP-08")]
+    public void Edit_that_only_informs_is_reported_skipped()
+    {
+        var rates = new SyntheticSystem((A, 100, Always)) { CodingEdits = [new BlockedEdit(A, changes: false, ReasonCodes.NoDatasetForDateOrSetting)] };
+        var estimate = Price(Request(Line("1")).With(DeductibleStatus.Met), Data(), rates).Requested.Estimate();
+        Assert.Equal(["100.00", "100.00", "78.40", "20.00"], estimate.Show());
+        Assert.All(estimate.Amounts.Values, a => Assert.Empty(a.BeforeEdits));
+        Assert.Contains(estimate.Checks, c => c is { Rule: "synthetic.edit", Status: CheckStatus.Skipped } && c.Reasons[0].Code == ReasonCodes.NoDatasetForDateOrSetting);
+        Assert.Empty(estimate.Attention);
+    }
+
+    [Theory]
+    [Trait("Req", "CODE-04")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "common.validity")]
+    [InlineData("2026-05-15", null, ReasonCodes.CodeNotYet, "2026-05-01")]
+    [InlineData(null, "2026-03-15", ReasonCodes.CodeEnded, "2026-05-01")]
+    [InlineData("2026-05-01", "2026-05-01", null, "2026-05-01")]
+    public void Code_must_be_valid_on_the_date(string? added, string? last, string? reason, string day)
+    {
+        var line = Price(Request(Line("1", on: On(day))), Data(entries: Code(A, added, last)), SyntheticSystem.Of(100)).Requested.Line();
+        Assert.Equal(reason, line.Unavailable?.Code);
+        Assert.Equal(reason is null ? [] : [new DateRange(added is null ? Always.From : On(added), last is null ? Always.Until : On(last).AddDays(1))], line.AvailableDates);
+    }
+
+    [Fact]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "common.validity")]
+    public void Modifier_must_be_valid_on_the_date()
+    {
+        string? Reason(string modifier, string day) =>
+            Price(Request(Line("1", on: On(day)) with { Modifiers = [modifier] }), Data(), SyntheticSystem.Of(100)).Requested.Line().Unavailable?.Text;
+        Assert.Null(Reason("ZA", "2026-02-01"));
+        Assert.Equal("Modifier ZB starts on 2026-03-01, after the date of service.", Reason("ZB", "2026-02-01"));
+        Assert.Null(Reason("ZB", "2026-03-01"));
+        Assert.Equal("Modifier ZZ is not in the code set for 2026-03-01.", Reason("ZZ", "2026-03-01"));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-03")]
+    [Trait("Req", "RES-04")]
+    public void Contractor_priced_code_is_not_estimated()
+    {
+        var line = Price(Request(Line("1", B)), Data(entries: Code(B, pricing: "46")), SyntheticSystem.Of(100)).Requested.Line();
+        Assert.Equal("No national price; set by the Medicare contractor.", line.Unavailable!.Text);
+        Assert.Equal([NextAction.SuppliedRate], Assert.Single(line.Attention).NextSteps.Select(s => s.Action));
+        Assert.Empty(line.AvailableDates);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    [Trait("Req", "ENG-11")]
+    public void Inputs_and_dates_are_known_before_pricing()
+    {
+        var engine = new PricingEngine([new SyntheticSystem((A, 100, First), (A, 110, Third)) { Rules = [new ChargeCap("synthetic.cap", 1)] }]);
+        var inputs = engine.Inputs(Line("1", on: On("2026-02-01")), Data());
+        Assert.Equal(["units", "charge", "deductible"], inputs.Inputs.Select(i => i.Input));
+        Assert.Equal([First, Third], inputs.AvailableDates);
+        Assert.Equal(inputs.AvailableDates, engine.Price(Request(Line("1", on: On("2026-05-01"))), Data()).Requested.Line().AvailableDates);
+        Assert.Equal(ReasonCodes.CodeUnknown, engine.Inputs(Line("1", "TEST-9999"), Data()).Unavailable!.Code);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Method_that_is_not_implemented_is_not_priced()
+    {
+        var rates = new SyntheticSystem((A, 100, Always)) { Methods = [new MethodChange(On("2026-06-01"), "the synthetic method", false)] };
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Price(Request(Line("1")), Data(), rates).Requested.Estimate().Show()[0]);
+        Assert.Equal("100.00", Price(Request(Line("1", on: On("2026-05-31"))), Data(), rates).Requested.Estimate().Show()[0]);
+    }
+
+    [Theory]
+    [Trait("Req", "RES-04")]
+    [InlineData("units")]
+    [InlineData("charge")]
+    [InlineData("zip")]
+    [InlineData("rentalMonth")]
+    [InlineData("suppliedRate")]
+    [InlineData("code")]
+    [InlineData("id")]
+    [InlineData("lines")]
+    public void Request_that_makes_no_sense_is_refused(string field)
+    {
+        var line = Line("1");
+        LineRequest[] lines = field switch
+        {
+            "units" => [line with { Units = 0 }],
+            "charge" => [line with { Charge = -1 }],
+            "zip" => [line with { Zip = "1234x" }],
+            "rentalMonth" => [line with { RentalMonth = 0 }],
+            "suppliedRate" => [line with { SuppliedRate = new SuppliedRate { Amount = 0, System = "synthetic" } }],
+            "code" => [line with { Code = " " }],
+            "id" => [line, line],
+            _ => [],
+        };
+        var problem = Assert.Single(Price(Request(lines), Data(), SyntheticSystem.Of(100)).Problems);
+        Assert.Equal((ReasonCodes.InputInvalid, field), (problem.Code, problem.Details["field"]));
+    }
+}

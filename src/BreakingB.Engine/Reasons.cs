@@ -1,0 +1,126 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace BreakingB.Engine;
+
+/// <summary>Why something is as it is: a code from the catalog, and what to fill into its text.</summary>
+public sealed partial record Reason
+{
+    public Reason(string code, params (string Name, string Value)[] details)
+    {
+        Code = code;
+        Details = details.ToFrozenDictionary(d => d.Name, d => d.Value);
+    }
+
+    public string Code { get; }
+
+    public IReadOnlyDictionary<string, string> Details { get; }
+
+    /// <summary>In plain language, always from the catalog (RES-04).</summary>
+    public string Text => Placeholder().Replace(Definition.Text, m => Details.GetValueOrDefault(m.Groups[1].Value, m.Value));
+
+    public ReasonDefinition Definition => ReasonCatalog.All[Code];
+
+    public bool Equals(Reason? other) => other is not null && Code == other.Code && Text == other.Text;
+
+    public override int GetHashCode() => Code.GetHashCode(StringComparison.Ordinal);
+
+    internal static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"\{(\w+)\}")]
+    private static partial Regex Placeholder();
+}
+
+/// <param name="Text">With the names of details in braces.</param>
+/// <param name="AppliesTo">What can carry it.</param>
+/// <param name="NextSteps">The next steps that can help, when they are available.</param>
+/// <param name="AnotherDate">Whether data for another date could help (ENG-12).</param>
+public sealed record ReasonDefinition(string Code, string Text, IReadOnlyList<string> AppliesTo, IReadOnlyList<string> NextSteps, bool AnotherDate = false);
+
+/// <summary>Every reason, in one catalog (RES-04), built in from data/rules/reason-codes.json.</summary>
+public static class ReasonCatalog
+{
+    public static FrozenDictionary<string, ReasonDefinition> All { get; } =
+        EmbeddedData.Read<ReasonFile>("reason-codes.json").Reasons.ToFrozenDictionary(r => r.Code);
+
+    private sealed record ReasonFile(List<ReasonDefinition> Reasons);
+}
+
+/// <summary>The codes in the catalog.</summary>
+public static class ReasonCodes
+{
+    public const string AmountUnavailable = "amount_unavailable";
+    public const string BeforeEdits = "before_edits";
+    public const string BeforeFirstRelease = "before_first_release";
+    public const string ChargeAbove = "charge_above";
+    public const string ChargeBelow = "charge_below";
+    public const string ChargeBelowUncapped = "charge_below_uncapped";
+    public const string ChargeEqual = "charge_equal";
+    public const string ChargeZero = "charge_zero";
+    public const string CodeEnded = "code_ended";
+    public const string CodeNotYet = "code_not_yet";
+    public const string CodeUnknown = "code_unknown";
+    public const string ContractorDependent = "contractor_dependent";
+    public const string ContractorPriced = "contractor_priced";
+    public const string CptContentDisabled = "cpt_content_disabled";
+    public const string DeductibleNotTheSame = "deductible_not_the_same";
+    public const string DeductibleTooLarge = "deductible_too_large";
+    public const string DefaultAssignment = "default_assignment";
+    public const string DefaultCharge = "default_charge";
+    public const string DefaultDeductible = "default_deductible";
+    public const string DefaultDeductibleOrder = "default_deductible_order";
+    public const string DefaultUnits = "default_units";
+    public const string FirstRentalMonths = "first_rental_months";
+    public const string InputInvalid = "input_invalid";
+    public const string LevelOneRowsFiltered = "level_i_rows_filtered";
+    public const string LineUnavailable = "line_unavailable";
+    public const string LinkedLineUnavailable = "linked_line_unavailable";
+    public const string LocationNotPublished = "location_not_published";
+    public const string MedicareDoesNotPay = "medicare_does_not_pay";
+    public const string MissingInput = "missing_input";
+    public const string MixedDates = "mixed_dates";
+    public const string MixedLocations = "mixed_locations";
+    public const string ModifierEnded = "modifier_ended";
+    public const string ModifierNotYet = "modifier_not_yet";
+    public const string ModifierUnknown = "modifier_unknown";
+    public const string ModifiersConflict = "modifiers_conflict";
+    public const string ModifiersNotPublished = "modifiers_not_published";
+    public const string NationalAmount = "national_amount";
+    public const string NearestPriorRelease = "nearest_prior_release";
+    public const string NoAmountPublished = "no_amount_published";
+    public const string NoCharge = "no_charge";
+    public const string NoCommonDate = "no_common_date";
+    public const string NoDataForDate = "no_data_for_date";
+    public const string NoDatasetForDateOrSetting = "no_dataset_for_date_or_setting";
+    public const string NoPaymentSystem = "no_payment_system";
+    public const string NoReferenceDate = "no_reference_date";
+    public const string NoSeparatePayment = "no_separate_payment";
+    public const string NotCoveredIndicator = "not_covered_indicator";
+    public const string NotImplementedInRelease = "not_implemented_in_release";
+    public const string NotPublishedByCms = "not_published_by_cms";
+    public const string ObservedAfterCutoff = "observed_after_cutoff";
+    public const string PatientResponsibilityUnknown = "patient_responsibility_unknown";
+    public const string PricedLinesOnly = "priced_lines_only";
+    public const string Provisional = "provisional";
+    public const string PublishedAsOf = "published_as_of";
+    public const string RateCodeUnknown = "rate_code_unknown";
+    public const string RateMismatch = "rate_mismatch";
+    public const string RateNotNeeded = "rate_not_needed";
+    public const string RateNotTraceable = "rate_not_traceable";
+    public const string RateRulesMissing = "rate_rules_missing";
+    public const string ReferenceAmount = "reference_amount";
+    public const string ReferenceDateNotEligible = "reference_date_not_eligible";
+    public const string ReferenceNonePublished = "reference_none_published";
+    public const string ReferenceStatusAsEntered = "reference_status_as_entered";
+    public const string ReferenceUnavailable = "reference_unavailable";
+    public const string ReferenceYear = "reference_year";
+    public const string RentalEnded = "rental_ended";
+    public const string RequiresClaimHistory = "requires_claim_history";
+    public const string SourceAuthorizationMissing = "source_authorization_missing";
+    public const string SourceHeld = "source_held";
+    public const string SuppliedRate = "supplied_rate";
+    public const string SuppliedRateTotal = "supplied_rate_total";
+    public const string UnverifiedOnDate = "unverified_on_date";
+    public const string ZipUnknown = "zip_unknown";
+}

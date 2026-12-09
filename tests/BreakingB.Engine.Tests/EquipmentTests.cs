@@ -1,0 +1,361 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using Xunit;
+using static BreakingB.Engine.Tests.Synthetic;
+
+namespace BreakingB.Engine.Tests;
+
+/// <summary>
+/// Equipment (PS-DME). The codes are real HCPCS Level II codes; every amount, place and ZIP code is
+/// made up, so these test how the rules in docs/payment-systems/dmepos.md are applied. Comparisons
+/// with amounts CMS publishes are in the accuracy tests.
+/// </summary>
+public sealed class EquipmentTests
+{
+    private const string Cane = "E0100";
+    private const string Bed = "E0250";
+    private const string PowerChair = "K0823";
+    private const string ComplexChair = "K0861";
+    private const string Concentrator = "E1390";
+    private const string Portable = "E0431";
+    private const string Strips = "A4253";
+    private const string Lens = "V2630";
+
+    // In state XX: plain, rural, in a former bidding area, and both. In state GG, for which there are no amounts.
+    private static readonly string Plain = Zip(1);
+    private static readonly string RuralZip = Zip(2);
+    private static readonly string AreaZip = Zip(3);
+    private static readonly string BothZip = Zip(4);
+    private static readonly string Elsewhere = Zip(5);
+
+    private static readonly EquipmentRates Rates = Build(
+        Item(Cane, "NU", "IN", 10, 14, area: 9),
+        Item(Cane, "UE", "IN", 8),
+        Item(Cane, "RR", "IN", 2),
+        Item(Bed, "RR", "CR", 100),
+        Item(Bed, "RR KU", "CR", 120),
+        Item(PowerChair, "RR", "CR", 200),
+        Item(ComplexChair, "RR", "CR", 150),
+        Item(Concentrator, "RR", "OX", 80),
+        Item(Concentrator, "RR QF", "OX", 130),
+        Item(Portable, "RR", "OX", 20),
+        Item(Strips, "NU", "SU", 3),
+        Item(Strips, "KL NU", "SU", null, mail: 2),
+        Item(Lens, string.Empty, "IL", 105, same: true),
+        Item("E0110", "NU", "IN", null, gapFill: true),
+        Item("E0112", "NU", "IN", null),
+        Item("A4216", string.Empty, "OS", 0.5m));
+
+    private static readonly Snapshot World = new()
+    {
+        Codes = Dataset("hcpcs", Release(new CodeSet(
+            Rates.Items.Keys.Append("E1399").Append("E0170").Select(c => Code(c, pricing: c == "E1399" ? "46" : null)),
+            new[] { "KF", "KH", "KI", "KJ", "KL", "KU", "KX", "MS", "NU", "QA", "QE", "QF", "QG", "QR", "RR", "UE" }.Select(m => Code(m))))),
+        Places = Dataset("zip-locality", Release(new Places(
+            new[] { (Plain, "XX"), (RuralZip, "XX"), (AreaZip, "XX"), (BothZip, "XX"), (Elsewhere, "GG") }.Select((z, i) => (z.Item1, new Place(z.Item2, "0", "0", string.Empty), false, Row("zip_locality", i + 1))), []))),
+        Equipment = Dataset("dmepos", Release(new EquipmentRelease(
+            Rates,
+            new EquipmentAreas([(RuralZip, Row("dmepos_rural_zip", 1)), (BothZip, Row("dmepos_rural_zip", 2))], [(AreaZip, new EquipmentArea("Near, XX", "Nearby"), Row("dmepos_area_zip", 1)), (BothZip, new EquipmentArea("Near, XX", "Nearby"), Row("dmepos_area_zip", 2))])))),
+        Policy = Policy(),
+    };
+
+    [Theory]
+    [Trait("Req", "GEO-02")]
+    [Trait("Rule", "dmepos.location")]
+    [InlineData(1, Cane, "NU", "10.00")]
+    [InlineData(2, Cane, "NU", "14.00")]
+    [InlineData(3, Cane, "NU", "9.00")]
+    [InlineData(4, Cane, "NU", "9.00")]
+    [InlineData(2, Cane, "UE", "8.00")]
+    [InlineData(3, Cane, "UE", "8.00")]
+    public void Place_decides_the_amount(int zip, string code, string modifier, string expected) =>
+        Assert.Equal(expected, Fee(Item(code, modifier) with { Zip = Zip(zip) }));
+
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "EXP-09")]
+    [Trait("Rule", "dmepos.location")]
+    [Trait("Rule", "dmepos.units")]
+    public void Amount_is_traced_to_its_row_and_so_is_the_place()
+    {
+        var estimate = Estimate(Item(Cane, "NU") with { Zip = RuralZip, Units = 3 });
+        Assert.Equal("42.00", estimate.Show()[0]);
+        var step = estimate.Trace[0];
+        var source = Assert.IsType<RowSource>(step.Inputs[0].Source);
+        Assert.Equal(("dmepos", "Synthetic release", "rate_dme", "base_fee"), (source.Dataset, source.ReleaseName, source.Row.File.Table, source.Field));
+        Assert.Equal(
+            [("State", "XX", "zip_locality", 2), ("Rural", "yes", "dmepos_rural_zip", 1)],
+            step.Facts.Select(f => (f.Name, f.Value, ((RowSource)f.Source).Row.File.Table, ((RowSource)f.Source).Row.Number)));
+        Assert.Equal(new RateSource(RateOrigin.CmsDataset, "dmepos", "Synthetic release", true), estimate.Facts.RateSource);
+        Assert.Equal("$14.00 × 3", estimate.Trace[1].Substituted);
+        Assert.Equal("fee: Near, XX", Assert.IsType<RowSource>(Estimate(Item(Cane, "NU") with { Zip = AreaZip }).Trace[0].Inputs[0].Source).Field);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Req", "WS-01")]
+    [Trait("Rule", "dmepos.location")]
+    public void Place_is_asked_for_where_it_matters()
+    {
+        Assert.Equal(ReasonCodes.MissingInput, Fee(Item(Cane, "NU") with { Zip = null }));
+        Assert.Equal([new NextStep(NextAction.EnterInput, "zip")], Estimate(Item(Cane, "NU") with { Zip = null }).Attention[0].NextSteps);
+
+        // A state will do where nothing in it depends on the ZIP code.
+        Assert.Equal("8.00", Fee(Item(Cane, "UE") with { Zip = null, State = "XX" }));
+        Assert.Equal(ReasonCodes.MissingInput, Fee(Item(Cane, "NU") with { Zip = null, State = "XX" }));
+
+        // The same everywhere: no location, and no label that it is national.
+        var lens = Estimate(Item(Lens) with { Zip = null });
+        Assert.Equal(("105.00", Geography.Uniform), (lens.Show()[0], lens.Facts.Geography));
+        Assert.DoesNotContain(ReasonCodes.NationalAmount, lens.Facts.Labels.Codes());
+        Assert.Equal(Geography.Local, Estimate(Item(Cane, "NU")).Facts.Geography);
+    }
+
+    [Fact]
+    [Trait("Req", "GEO-04")]
+    [Trait("Rule", "dmepos.location")]
+    public void Unknown_place_is_never_replaced()
+    {
+        Assert.Equal(ReasonCodes.ZipUnknown, Fee(Item(Cane, "UE") with { Zip = Zip(99) }));
+        Assert.Equal("8.00", Fee(Item(Cane, "UE") with { Zip = Zip(99), State = "XX" }));
+        Assert.Equal(ReasonCodes.LocationNotPublished, Fee(Item(Cane, "UE") with { Zip = Elsewhere }));
+        Assert.Equal(ReasonCodes.LocationNotPublished, Fee(Item(Lens) with { Zip = Elsewhere }));
+    }
+
+    [Fact]
+    [Trait("Rule", "dmepos.mail-order")]
+    public void Mail_order_amount_is_the_same_everywhere()
+    {
+        Assert.Equal("2.00", Fee(Item(Strips, "NU", "KL") with { Zip = Elsewhere }));
+        Assert.Equal("2.00", Fee(Item(Strips, "KL", "NU") with { Zip = null }));
+        Assert.Equal("3.00", Fee(Item(Strips, "NU")));
+    }
+
+    [Theory]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "dmepos.maintenance")]
+    [Trait("Rule", "dmepos.modifiers")]
+    [InlineData(Cane, "", ReasonCodes.MissingInput)]
+    [InlineData(Bed, "KU", ReasonCodes.MissingInput)]
+    [InlineData(Cane, "NU RR", ReasonCodes.ModifiersNotPublished)]
+    [InlineData(Cane, "NU KU", ReasonCodes.ModifiersNotPublished)]
+    [InlineData(Bed, "NU", ReasonCodes.ModifiersNotPublished)]
+    [InlineData(Cane, "MS", ReasonCodes.NotImplementedInRelease)]
+    [InlineData("A4216", "", "0.50")]
+    [InlineData(Cane, "KX NU", "10.00")]
+    public void Modifiers_must_match_a_published_amount(string code, string modifiers, string expected) =>
+        Assert.Equal(expected, Fee(Item(code, modifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries))));
+
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "dmepos.modifiers")]
+    public void Modifier_without_a_payment_rule_is_reported()
+    {
+        var estimate = Estimate(Item(Cane, "NU", "KX"));
+        Assert.Equal(CheckStatus.PartiallyChecked, Check(estimate, "dmepos.modifiers").Status);
+        Assert.Contains(estimate.Attention, a => a.Reason.Text.Contains("payment rules for modifier KX", StringComparison.Ordinal));
+        Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU")), "dmepos.modifiers").Status);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Req", "EXP-08")]
+    [Trait("Req", "PS-05")]
+    [Trait("Req", "RES-06")]
+    [Trait("Rule", "dmepos.mue")]
+    [Trait("Rule", "dmepos.rental-history")]
+    public void Checks_that_did_not_run_are_listed()
+    {
+        var bought = Estimate(Item(Cane, "NU"));
+        var mue = Check(bought, "dmepos.mue");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (mue.Status, mue.Reasons[0].Code));
+        Assert.Empty(bought.Amounts[AmountKind.Allowed].BeforeEdits);
+        Assert.Contains(bought.Attention, a => a.Reason == mue.Reasons[0]);
+        Assert.DoesNotContain(bought.Checks, c => c.Rule == "dmepos.rental-history");
+        Assert.Equal(ReasonCodes.RequiresClaimHistory, Check(Estimate(Item(Cane, "RR")), "dmepos.rental-history").Reasons[0].Code);
+        Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU") with { Charge = 5 }), "dmepos.lesser-of").Status);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [Trait("Req", "PS-03")]
+    [InlineData("E0110", ReasonCodes.ContractorPriced)]
+    [InlineData("E0112", ReasonCodes.NoAmountPublished)]
+    public void Missing_amount_is_never_zero(string code, string reason) => Assert.Equal(reason, Fee(Item(code, "NU")));
+
+    [Fact]
+    [Trait("Req", "PS-03")]
+    public void Contractor_priced_item_is_not_estimated() =>
+        Assert.Equal(ReasonCodes.ContractorPriced, PricingEngine.Standard.Price(Request(Item("E1399", "NU")), World).Requested.Line().Unavailable!.Code);
+
+    // 42 CFR 414.229: the fee for months 1 to 3, then 75 percent of it, or 40 percent for power wheelchairs; 13 months in all.
+    [Theory]
+    [Trait("Rule", "dmepos.capped-rental")]
+    [InlineData(Bed, 1, "", "100.00")]
+    [InlineData(Bed, 3, "", "100.00")]
+    [InlineData(Bed, 4, "", "75.00")]
+    [InlineData(Bed, 13, "", "75.00")]
+    [InlineData(Bed, null, "KH", "100.00")]
+    [InlineData(Bed, null, "KI", "100.00")]
+    [InlineData(Bed, null, "KJ", "75.00")]
+    [InlineData(Bed, 12, "KJ", "75.00")]
+    [InlineData(Bed, 3, "KU", "120.00")]
+    [InlineData(Bed, 4, "KU", "90.00")]
+    [InlineData(PowerChair, 3, "", "200.00")]
+    [InlineData(PowerChair, 4, "", "80.00")]
+    [InlineData(ComplexChair, 4, "", "60.00")]
+    [InlineData(Cane, 4, "", "2.00")]
+    [InlineData(Bed, 2, "KH", ReasonCodes.InputInvalid)]
+    [InlineData(Bed, null, "KH KI", ReasonCodes.ModifiersConflict)]
+    public void Rent_falls_after_the_third_month(string code, int? month, string modifiers, string expected)
+    {
+        var estimate = Estimate(Item(code, ["RR", .. modifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries)]) with { RentalMonth = month });
+        Assert.Equal(expected, estimate.Show()[0]);
+        Assert.Equal(expected, estimate.Show()[1]);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "dmepos.capped-rental")]
+    public void Rent_without_a_month_is_incomplete()
+    {
+        var estimate = Estimate(Item(Bed, "RR"));
+        Assert.Equal(["100.00", ReasonCodes.MissingInput, ReasonCodes.MissingInput, ReasonCodes.MissingInput], estimate.Show());
+        Assert.Contains(ReasonCodes.FirstRentalMonths, estimate.Facts.Labels.Codes());
+        Assert.Contains(estimate.Attention, a => a.NextSteps.Contains(new NextStep(NextAction.EnterInput, "rentalMonth")));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "dmepos.capped-rental")]
+    public void Rent_ends_after_thirteen_months()
+    {
+        var estimate = Estimate(Item(Bed, "RR") with { RentalMonth = 14 });
+        Assert.Equal([ReasonCodes.RentalEnded, ReasonCodes.RentalEnded, "0.00", ReasonCodes.PatientResponsibilityUnknown], estimate.Show());
+    }
+
+    // 15 percent of the purchase amount is the monthly fee, so 150 / 0.15 = 1000.
+    [Theory]
+    [Trait("Rule", "dmepos.wheelchair-purchase")]
+    [InlineData(ComplexChair, "1000.00")]
+    [InlineData(PowerChair, ReasonCodes.ModifiersNotPublished)]
+    public void Only_a_complex_power_wheelchair_can_be_bought(string code, string expected) => Assert.Equal(expected, Fee(Item(code, "NU")));
+
+    // Claims Processing Manual, chapter 20, 130.6: half below 1 liter a minute, half as much again above 4.
+    [Theory]
+    [Trait("Rule", "dmepos.oxygen-flow")]
+    [InlineData(Concentrator, "QE", "40.00")]
+    [InlineData(Concentrator, "QA", "40.00")]
+    [InlineData(Concentrator, "QG", "120.00")]
+    [InlineData(Concentrator, "QR", "120.00")]
+    [InlineData(Concentrator, "QF", "130.00")]
+    [InlineData(Concentrator, "QE QG", ReasonCodes.ModifiersConflict)]
+    [InlineData(Portable, "QG", ReasonCodes.NotImplementedInRelease)]
+    [InlineData(Portable, "", "20.00")]
+    public void Oxygen_flow_changes_the_amount(string code, string modifiers, string expected) =>
+        Assert.Equal(expected, Fee(Item(code, ["RR", .. modifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries)])));
+
+    [Fact]
+    [Trait("Req", "ADJ-09")]
+    [Trait("Req", "CHG-01")]
+    [Trait("Req", "CHG-03")]
+    [Trait("Rule", "dmepos.lesser-of")]
+    [Trait("Rule", "dmepos.units")]
+    public void Lower_charge_caps_the_payment()
+    {
+        var estimate = Estimate(Item(Cane, "NU") with { Units = 2, Charge = 15 });
+        Assert.Equal(["20.00", "15.00", "met 11.76, not met 0.00", "met 3.00, not met 15.00"], estimate.Show());
+        Assert.Equal("lesser of $20.00 and $15.00", Assert.Single(estimate.Trace, s => s.Rule == "dmepos.lesser-of").Substituted);
+        Assert.Equal("The charge is below the fee schedule amount. Medicare pays based on your charge.", estimate.Facts.ChargeReview.Reason.Text);
+        Assert.Equal(-5, estimate.Facts.ChargeReview.Difference);
+        Assert.Equal(["20.00", "20.00"], Estimate(Item(Cane, "NU") with { Units = 2, Charge = 25 }).Show()[..2]);
+        Assert.Equal(["20.00", "20.00"], Estimate(Item(Cane, "NU") with { Units = 2, Charge = 0 }).Show()[..2]);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "RES-04")]
+    public void Missing_and_held_updates_are_told_apart()
+    {
+        var before = World with { Equipment = World.Equipment with { Releases = [World.Equipment.Releases[0] with { Serves = [Span("2026-01-01", "2026-07-01")] }] } };
+        var line = Request(Item(Cane, "NU"));
+        var missing = PricingEngine.Standard.Price(line, before).Requested.Line();
+        Assert.Equal("Breaking B has no data for 2026-08-10 from this source: The dmepos data.", missing.Estimates[0].Amounts[AmountKind.FeeSchedule].Reason!.Text);
+        Assert.Equal([Span("2026-01-01", "2026-07-01")], missing.AvailableDates);
+
+        var held = PricingEngine.Standard.Price(line, before with { Held = new Dictionary<string, DateOnly> { ["dmepos"] = On("2026-06-20") } }).Requested.Line();
+        Assert.Equal("The latest update of this source is held, since 2026-06-20: The dmepos data.", held.Estimates[0].Amounts[AmountKind.FeeSchedule].Reason!.Text);
+
+        // A code no release has ever listed could be in the one that is missing.
+        Assert.Equal(ReasonCodes.NoDataForDate, PricingEngine.Standard.Price(Request(Item("E0170", "NU")), before).Requested.Line().Unavailable!.Code);
+        Assert.Equal(ReasonCodes.NoPaymentSystem, PricingEngine.Standard.Price(Request(Item("E0170", "NU")), World).Requested.Line().Unavailable!.Code);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    public void Place_is_a_base_input()
+    {
+        var without = World with { Places = Dataset<Places>("zip-locality") };
+        Assert.Equal(ReasonCodes.NoDataForDate, Estimate(Item(Cane, "NU"), without).Show()[0]);
+        Assert.Equal("8.00", Estimate(Item(Cane, "UE") with { Zip = null, State = "XX" }, without).Show()[0]);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    public void Inputs_follow_the_item()
+    {
+        string[] Inputs(LineRequest line) => [.. PricingEngine.Standard.Inputs(line, World).Inputs.Select(i => i.Required ? i.Input + "!" : i.Input)];
+        Assert.Equal(["modifiers!", "zip!", "units", "charge", "deductible"], Inputs(Item(Cane)));
+        Assert.Equal(["modifiers!", "zip!", "rentalMonth!", "units", "charge", "deductible"], Inputs(Item(Bed, "RR")));
+        Assert.Equal(["units", "charge", "deductible"], Inputs(Item(Lens)));
+        Assert.Equal(["NU", "RR", "UE"], PricingEngine.Standard.Inputs(Item(Cane), World).Inputs[0].Choices);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-13")]
+    public void Supplied_rate_needs_what_the_rules_need()
+    {
+        var rate = new SuppliedRate { Amount = 40, System = "dmepos", State = "XX" };
+        PricingResult Priced(LineRequest line) => PricingEngine.Standard.Price(Request(line with { SuppliedRate = rate }), World);
+        Assert.Equal("40.00", Priced(Item("E1399", "NU")).Supplied.Estimate().Show()[0]);
+        Assert.Equal("dmepos.lesser-of", Priced(Item("E1399", "NU") with { Charge = 30 }).Supplied.Estimate().Trace.First(s => s.Operation == Operation.LesserOf).Rule);
+        Assert.Contains(Priced(Item("E1399", "NU")).Supplied.Estimate().Checks, c => c.Rule == "dmepos.mue");
+
+        // Whether the rental of an item without a category is capped is unknown.
+        Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item("E1399", "RR")).RefusedRates["1"].Code);
+        Assert.Equal(ReasonCodes.RateMismatch, Priced(Item("E1399", "NU") with { Zip = Elsewhere }).RefusedRates["1"].Code);
+    }
+
+    private static string Zip(int number) => number.ToString("D5", CultureInfo.InvariantCulture);
+
+    private static LineRequest Item(string code, params string[] modifiers) => new() { Id = "1", Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1, Zip = Plain };
+
+    private static LineEstimate Estimate(LineRequest line, Snapshot? data = null)
+    {
+        var result = PricingEngine.Standard.Price(Request(line), data ?? World);
+        Invariants.Hold(result);
+        return result.Requested.Estimate();
+    }
+
+    private static string Fee(LineRequest line) => Estimate(line).Show()[0];
+
+    private static CheckResult Check(LineEstimate estimate, string rule) => Assert.Single(estimate.Checks, c => c.Rule == rule);
+
+    private static (string Code, string Key, EquipmentPrices Prices) Item(
+        string code, string modifiers, string category, decimal? fee, decimal? rural = null, decimal? area = null, decimal? mail = null, bool same = false, bool gapFill = false)
+    {
+        EquipmentPrice Price(string place, decimal? amount, string table, decimal? ruralAmount = null) => new(place, amount, ruralAmount, gapFill, Row(table, 1));
+        return (code, EquipmentRates.Key(EquipmentRates.Split(modifiers)), new EquipmentPrices
+        {
+            Category = category,
+            States = (mail is null ? new[] { Price("XX", fee, "rate_dme", rural), Price("YY", same ? fee : fee + 1, "rate_dme") } : []).ToFrozenDictionary(p => p.Area),
+            Areas = (area is null ? Array.Empty<EquipmentPrice>() : [Price("Near, XX", area, "rate_dme_area")]).ToFrozenDictionary(p => p.Area),
+            MailOrder = mail is null ? null : Price("Mail order", mail, "rate_dme_mail_order"),
+        });
+    }
+
+    private static EquipmentRates Build(params (string Code, string Key, EquipmentPrices Prices)[] items) =>
+        new(items.GroupBy(i => i.Code).ToFrozenDictionary(g => g.Key, g => g.ToFrozenDictionary(i => i.Key, i => i.Prices)));
+}

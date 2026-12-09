@@ -11,6 +11,8 @@ import {
 import { render as renderInventory } from "./dataset-inventory.mjs";
 import { faults, render as renderGlossary } from "./glossary.mjs";
 import { diagram, withDiagram } from "./database-schema.mjs";
+import { render as renderReasons } from "./reason-codes.mjs";
+import { render as renderRules } from "./rule-coverage.mjs";
 import { knownIds, testedIds } from "./trace-tests.mjs";
 
 const cases = [
@@ -223,4 +225,33 @@ test("[DB-08] diagram: foreign keys, between the markers", () => {
   assert.equal(once, `x\n<!-- generated diagram -->\n\n${content}\n<!-- end -->\ny`);
   assert.equal(withDiagram(once, content), once);
   assert.throws(() => withDiagram("x", content), /markers/);
+});
+
+test("[RES-04] reason codes are listed with their next steps, and a faulty catalog is refused", () => {
+  const reason = { code: "a", text: "Because {why}.", appliesTo: ["amount"], nextSteps: ["load"] };
+  const listed = renderReasons({ reasons: [reason] });
+  assert.match(listed, /^\| `a` \| Because \{why\}\. \| amount \| Load data \|$/m);
+  assert.throws(() => renderReasons({ reasons: [{ ...reason, code: "b" }, reason] }), /order/);
+  assert.throws(() => renderReasons({ reasons: [{ ...reason, nextSteps: ["x"] }] }), /unknown/);
+});
+
+test("[TST-10] rules are listed with the tests that name them", () => {
+  const sources = { s: { title: "Source", url: "https://www.cms.gov/s" } };
+  const rule = {
+    id: "dmepos.r",
+    system: "dmepos",
+    name: "Rule",
+    status: "implemented",
+    evidence: "unverified",
+    sources: [{ document: "s", section: "1" }],
+  };
+  const trait = (id) => ({ "tests/A/B.cs": `[Trait("Rule", "${id}")]` });
+  assert.match(
+    renderRules({ sources, rules: [rule] }, trait("dmepos.r")),
+    /^\| `dmepos\.r` \| Rule \| Implemented \| {2}\| Unverified \| \[Source\]\(https:\/\/www\.cms\.gov\/s\), 1 \| \[B\]\(\.\.\/\.\.\/tests\/A\/B\.cs\) \|$/m,
+  );
+  assert.throws(() => renderRules({ sources, rules: [rule] }, {}), /no test: dmepos\.r/);
+  assert.throws(() => renderRules({ sources, rules: [rule] }, trait("x.y")), /no such rule/);
+  const missing = { ...rule, status: "not_implemented" };
+  assert.match(renderRules({ sources, rules: [missing] }, {}), /Not implemented/);
 });

@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "sources": {
+    "cfr-410-152": {
+      "title": "42 CFR 410.152, Amounts of payment",
+      "url": "https://www.ecfr.gov/current/title-42/section-410.152",
+      "retrieved": "2026-12-09"
+    },
+    "deductible-2023-2024": {
+      "title": "2024 Medicare Parts A and B Premiums and Deductibles",
+      "url": "https://www.cms.gov/newsroom/fact-sheets/2024-medicare-parts-b-premiums-and-deductibles",
+      "retrieved": "2026-12-09"
+    },
+    "deductible-2025": {
+      "title": "Federal Register 2024-26474, Part B deductible for 2025",
+      "url": "https://www.federalregister.gov/d/2024-26474",
+      "retrieved": "2026-12-09"
+    },
+    "deductible-2026": {
+      "title": "Federal Register 2025-20251, Part B deductible for 2026",
+      "url": "https://www.federalregister.gov/d/2025-20251",
+      "retrieved": "2026-12-09"
+    },
+    "deductible-2027": {
+      "title": "Federal Register 2026-23601, Part B deductible for 2027",
+      "url": "https://www.federalregister.gov/d/2026-23601",
+      "retrieved": "2026-12-09"
+    },
+    "sequestration": {
+      "title": "2 U.S.C. 901a(6)",
+      "url": "https://www.govinfo.gov/link/uscode/2/901a",
+      "retrieved": "2026-12-09"
+    }
+  },
+  "parameters": [
+    {
+      "name": "coinsurance",
+      "from": "2023-01-01",
+      "value": 0.2,
+      "source": "cfr-410-152"
+    },
+    {
+      "name": "deductible",
+      "from": "2023-01-01",
+      "until": "2024-01-01",
+      "value": 226,
+      "source": "deductible-2023-2024"
+    },
+    {
+      "name": "deductible",
+      "from": "2024-01-01",
+      "until": "2025-01-01",
+      "published": "2023-10-17",
+      "value": 240,
+      "source": "deductible-2023-2024"
+    },
+    {
+      "name": "deductible",
+      "from": "2025-01-01",
+      "until": "2026-01-01",
+      "published": "2024-11-14",
+      "value": 257,
+      "source": "deductible-2025"
+    },
+    {
+      "name": "deductible",
+      "from": "2026-01-01",
+      "until": "2027-01-01",
+      "published": "2025-11-19",
+      "value": 283,
+      "source": "deductible-2026"
+    },
+    {
+      "name": "deductible",
+      "from": "2027-01-01",
+      "until": "2028-01-01",
+      "published": "2026-11-19",
+      "value": 292,
+      "source": "deductible-2027"
+    },
+    {
+      "name": "sequestration",
+      "from": "2022-07-01",
+      "until": "2033-03-01",
+      "value": 0.02,
+      "source": "sequestration"
+    }
+  ]
+}

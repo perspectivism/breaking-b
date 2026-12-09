@@ -1,0 +1,246 @@
+using System.Collections.Frozen;
+
+namespace BreakingB.Engine;
+
+/// <summary>Turns an evaluation into a result.</summary>
+internal sealed class Presentation(Snapshot data, ReferenceDates dates, ReferenceOffer? offer)
+{
+    // CMS's coverage labels that mean Medicare does not cover the code (CODE-06).
+    private static readonly FrozenSet<string> NotCovered =
+        new[] { "Not payable by Medicare", "Non-covered by Medicare", "Non-covered by Medicare statute" }.ToFrozenSet();
+
+    // The labels that belong with what could change an amount (RES-06).
+    private static readonly FrozenSet<string> ForAttention =
+        new[] { ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.ReferenceYear, ReasonCodes.SuppliedRate, ReasonCodes.UnverifiedOnDate }.ToFrozenSet();
+
+    private readonly Dictionary<string, IReadOnlyList<DateRange>> _available = [];
+
+    public Encounter Show(Evaluation evaluation)
+    {
+        var lines = evaluation.Lines.Select(Show).ToList();
+        var estimates = lines.SelectMany(l => l.Estimates).ToList();
+        var edits = estimates.SelectMany(e => e.Amounts.Values).SelectMany(a => a.BeforeEdits).Distinct().Order(StringComparer.Ordinal).ToList();
+        return new Encounter(
+            lines,
+            Totals.Of(lines),
+            [
+                .. estimates.SelectMany(e => e.Facts.Labels).Where(l => l.Code is ReasonCodes.PricedLinesOnly or ReasonCodes.Provisional).Distinct(),
+                .. edits.Count > 0 ? [BeforeEdits(edits)] : Array.Empty<Reason>(),
+            ]);
+    }
+
+    private static Reason BeforeEdits(IEnumerable<string> edits) => new(ReasonCodes.BeforeEdits, ("edits", string.Join(", ", edits)));
+
+    private LineResult Show(EvaluatedLine line)
+    {
+        var codes = data.Codes.On(line.Basis.Day);
+        var code = codes?.Data.Codes.GetValueOrDefault(line.Request.Code);
+        var attention = new Attention();
+        if (line.Gap is not null)
+        {
+            attention.Add(line.Gap, Enum.GetValues<AmountKind>());
+        }
+
+        return new LineResult
+        {
+            Line = line.Request,
+            Unavailable = line.Gap,
+            Estimates = [.. line.Drafts.Select(d => Show(line, d, code))],
+            CodeSource = code?.Row is { } row ? new RowSource(data.Codes.Id, codes!.Release, codes.Name, row, "code") : null,
+            Coverage = code?.Coverage,
+            DateBasis = line.Basis,
+            Attention = Finish(attention, line),
+            AvailableDates = line.HasBase ? [] : Available(line.Request),
+        };
+    }
+
+    private LineEstimate Show(EvaluatedLine line, Draft draft, CodeEntry? code)
+    {
+        var amounts = new Dictionary<AmountKind, Amount>
+        {
+            [AmountKind.FeeSchedule] = draft.Fee is { } fee ? Amount.Of(fee.Value) : Amount.None((draft.FeeGap ?? draft.PaysNothing)!),
+            [AmountKind.Allowed] = draft.Running is { } allowed ? Amount.Of(allowed.Value) : Amount.None((draft.PaysNothing ?? draft.AllowedGap ?? draft.FeeGap)!),
+            [AmountKind.MedicarePayment] = draft.Medicare!,
+            [AmountKind.PatientResponsibility] = draft.Patient!,
+        };
+        if (draft.BeforeEdits.Count > 0)
+        {
+            foreach (var (kind, amount) in amounts.Where(a => a.Key != AmountKind.FeeSchedule && a.Value.Status != AmountStatus.Unavailable).ToList())
+            {
+                amounts[kind] = amount with { BeforeEdits = draft.BeforeEdits };
+            }
+        }
+
+        var labels = Labels(line, draft, code);
+        var review = Review(draft);
+        CheckResult[] checks = [Validity(line), .. draft.Checks];
+        return new LineEstimate
+        {
+            System = draft.System.Id,
+            Setting = draft.Setting,
+            Amounts = amounts,
+            Facts = new EstimateFacts
+            {
+                DateOfService = line.Request.DateOfService,
+                DateBasis = line.Basis,
+                Geography = draft.Geography,
+                Labels = labels,
+                ChargeReview = review,
+                RateSource = draft.Fee is null ? null : draft.RateSource,
+            },
+            Attention = Finish(Collect(draft, amounts, labels, checks), line),
+            References = draft.References,
+            Trace = draft.Trace.Steps,
+            Checks = checks,
+        };
+    }
+
+    private static CheckResult Validity(EvaluatedLine line) => line.Basis.Provisional
+        ? new CheckResult(CommonRules.Validity, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.NearestPriorRelease)], [])
+        : new CheckResult(CommonRules.Validity, CheckStatus.Checked, [], []);
+
+    private static IReadOnlyList<Reason> Labels(EvaluatedLine line, Draft draft, CodeEntry? code)
+    {
+        var labels = new List<Reason>();
+        if (line.Basis.Provisional)
+        {
+            labels.Add(new Reason(ReasonCodes.Provisional, ("reference", Reason.Day(line.Basis.Day)), ("date", Reason.Day(line.Request.DateOfService))));
+        }
+
+        if (line.Unverified)
+        {
+            labels.Add(new Reason(ReasonCodes.UnverifiedOnDate));
+        }
+
+        if (code?.Coverage is { } coverage && NotCovered.Contains(coverage))
+        {
+            labels.Add(new Reason(ReasonCodes.NotCoveredIndicator, ("indicator", coverage)));
+        }
+
+        if (draft.Geography == Geography.National)
+        {
+            labels.Add(new Reason(ReasonCodes.NationalAmount, ("field", "zip")));
+        }
+
+        if (line.Request.Units is null)
+        {
+            labels.Add(new Reason(ReasonCodes.DefaultUnits, ("field", "units")));
+        }
+
+        if (draft.Fee is not null && line.Request.Charge is null && IsCapped(draft))
+        {
+            labels.Add(new Reason(ReasonCodes.DefaultCharge, ("field", "charge")));
+        }
+
+        if (draft.Running is not null)
+        {
+            labels.Add(new Reason(ReasonCodes.DefaultAssignment));
+        }
+
+        return [.. labels, .. draft.Labels];
+    }
+
+    private static bool IsCapped(Draft draft) => draft.System.Adjustments.OfType<ChargeCap>().Any();
+
+    private static ChargeReview Review(Draft draft)
+    {
+        var charge = draft.Line.Line.Charge;
+        var why = charge is null ? new Reason(ReasonCodes.NoCharge, ("field", "charge"))
+            : draft.PaysNothing?.Code == ReasonCodes.MedicareDoesNotPay ? draft.PaysNothing
+            : charge == 0 ? new Reason(ReasonCodes.ChargeZero, ("field", "charge"))
+            : draft.Fee is null ? draft.FeeGap?.Code == ReasonCodes.ContractorPriced ? draft.FeeGap : new Reason(ReasonCodes.AmountUnavailable)
+            : draft.BeforeEdits.Count > 0 ? BeforeEdits(draft.BeforeEdits)
+            : null;
+        if (why is not null)
+        {
+            return new ChargeReview(ChargeStatus.NotCompared, why, charge, draft.Fee?.Value, draft.Running?.Value);
+        }
+
+        var difference = charge!.Value - draft.Fee!.Value;
+        var (status, code) = difference switch
+        {
+            > 0 => (ChargeStatus.AboveFeeSchedule, ReasonCodes.ChargeAbove),
+            < 0 => (ChargeStatus.BelowFeeSchedule, IsCapped(draft) ? ReasonCodes.ChargeBelow : ReasonCodes.ChargeBelowUncapped),
+            _ => (ChargeStatus.EqualToFeeSchedule, ReasonCodes.ChargeEqual),
+        };
+        return new ChargeReview(status, new Reason(code), charge, draft.Fee.Value, draft.Running?.Value, difference);
+    }
+
+    private static Attention Collect(Draft draft, Dictionary<AmountKind, Amount> amounts, IReadOnlyList<Reason> labels, IReadOnlyList<CheckResult> checks)
+    {
+        var attention = new Attention();
+        foreach (var (kind, amount) in amounts.Where(a => a.Value.Reason is not null))
+        {
+            attention.Add(amount.Reason!, kind);
+        }
+
+        if (draft.BeforeEdits.Count > 0)
+        {
+            attention.Add(BeforeEdits(draft.BeforeEdits), [.. amounts.Where(a => a.Value.BeforeEdits.Count > 0).Select(a => a.Key)]);
+        }
+
+        // An edit that the item above names already needs no second one.
+        var named = draft.System.Edits.Where(e => draft.BeforeEdits.Contains(e.Name)).Select(e => e.Rule).ToHashSet();
+        foreach (var check in checks.Where(c => c.Status != CheckStatus.Checked && c.Affects.Count > 0 && !named.Contains(c.Rule)))
+        {
+            foreach (var reason in check.Reasons)
+            {
+                attention.Add(reason, [.. check.Affects]);
+            }
+        }
+
+        foreach (var label in labels.Where(l => ForAttention.Contains(l.Code)))
+        {
+            attention.Add(label, Enum.GetValues<AmountKind>());
+        }
+
+        return attention;
+    }
+
+    private IReadOnlyList<DateRange> Available(LineRequest line) =>
+        _available.TryGetValue(line.Id, out var found) ? found : _available[line.Id] = dates.Available(line);
+
+    private IReadOnlyList<AttentionItem> Finish(Attention attention, EvaluatedLine line) =>
+        [.. attention.Items.Select(i => new AttentionItem(i.Key, [.. i.Value], [.. Steps(i.Key, i.Value, line)]))];
+
+    // Only the steps that are available. The layers above add those they know of: loading data and looking things up.
+    private IEnumerable<NextStep> Steps(Reason reason, IReadOnlyCollection<AmountKind> affects, EvaluatedLine line)
+    {
+        foreach (var step in reason.Definition.NextSteps)
+        {
+            switch (step)
+            {
+                case "enterInput" when reason.Details.TryGetValue("field", out var field):
+                    yield return new NextStep(NextAction.EnterInput, field);
+                    break;
+                case "otherDate" when Available(line.Request).Count > 0:
+                    yield return new NextStep(NextAction.OtherDate);
+                    break;
+                case "referenceDate" when offer?.Sets.FirstOrDefault(s => s.Lines.Contains(line.Request.Id)) is { } set:
+                    yield return new NextStep(NextAction.ReferenceDate, Date: set.Date);
+                    break;
+                case "suppliedRate" when affects.Contains(AmountKind.FeeSchedule)
+                    && data.Codes.On(line.Request.DateOfService) is { } codes && Evaluation.Invalid(line.Request, codes.Data, line.Request.DateOfService) is null:
+                    yield return new NextStep(NextAction.SuppliedRate);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    private sealed class Attention
+    {
+        public OrderedDictionary<Reason, SortedSet<AmountKind>> Items { get; } = [];
+
+        public void Add(Reason reason, params AmountKind[] affects)
+        {
+            if (!Items.TryGetValue(reason, out var kinds))
+            {
+                Items.Add(reason, kinds = []);
+            }
+
+            kinds.UnionWith(affects);
+        }
+    }
+}

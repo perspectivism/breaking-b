@@ -1,0 +1,28 @@
+namespace BreakingB.Engine;
+
+/// <summary>One table's file in a release, as the provenance store knows it.</summary>
+public sealed record SourceFile(Guid Artifact, string Table, string Member);
+
+/// <summary>A record's place: its number in its file, from 1 (EXP-03).</summary>
+public readonly record struct FileRow(SourceFile File, int Number);
+
+/// <summary>Days from the first up to, not including, the second.</summary>
+public readonly record struct DateRange(DateOnly From, DateOnly Until)
+{
+    public bool Contains(DateOnly day) => From <= day && day < Until;
+}
+
+/// <summary>A release in a bundle, with what was read from it.</summary>
+/// <param name="Serves">The dates of service it prices.</param>
+public sealed record Served<T>(Guid Release, string Name, IReadOnlyList<DateRange> Serves, T Data);
+
+/// <summary>The releases of one dataset in a bundle. No two price the same date.</summary>
+/// <param name="Title">What a person would call it.</param>
+public sealed record Dataset<T>(string Id, string Title, IReadOnlyList<Served<T>> Releases)
+{
+    /// <summary>The release that prices the date, if one is loaded.</summary>
+    public Served<T>? On(DateOnly day) => Releases.FirstOrDefault(r => r.Serves.Any(s => s.Contains(day)));
+
+    /// <summary>The days from which another release, or none, prices.</summary>
+    public IEnumerable<DateOnly> Changes => Releases.SelectMany(r => r.Serves).SelectMany(s => new[] { s.From, s.Until });
+}

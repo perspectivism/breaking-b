@@ -1,0 +1,243 @@
+namespace BreakingB.Engine;
+
+public sealed record PricingResult
+{
+    /// <summary>The note every result carries (RES-05).</summary>
+    public const string Note = "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.";
+
+    public required PricingRequest Request { get; init; }
+
+    public long? Bundle { get; init; }
+
+    public DateOnly? Cutoff { get; init; }
+
+    public string EngineVersion { get; init; } = PricingEngine.Version;
+
+    /// <summary>Why the request cannot be priced at all.</summary>
+    public IReadOnlyList<Reason> Problems { get; init; } = [];
+
+    /// <summary>About the whole result.</summary>
+    public IReadOnlyList<Reason> Notes { get; init; } = [];
+
+    /// <summary>Calculated for the dates of service; null when there are <see cref="Problems"/>.</summary>
+    public Encounter? Requested { get; init; }
+
+    /// <summary>As of the reference dates the caller accepted.</summary>
+    public Encounter? Provisional { get; init; }
+
+    /// <summary>With the rates the caller supplied, for those that could be used.</summary>
+    public Encounter? Supplied { get; init; }
+
+    /// <summary>Why a line's supplied rate was not used.</summary>
+    public IReadOnlyDictionary<string, Reason> RefusedRates { get; init; } = new Dictionary<string, Reason>();
+
+    /// <summary>The reference dates the caller could accept, when data is missing.</summary>
+    public ReferenceOffer? Offer { get; init; }
+}
+
+/// <summary>One complete way to price the lines.</summary>
+public sealed record Encounter(IReadOnlyList<LineResult> Lines, IReadOnlyList<Total> Totals, IReadOnlyList<Reason> Labels);
+
+public sealed record LineResult
+{
+    public required LineRequest Line { get; init; }
+
+    /// <summary>Why there is no estimate at all.</summary>
+    public Reason? Unavailable { get; init; }
+
+    public IReadOnlyList<LineEstimate> Estimates { get; init; } = [];
+
+    /// <summary>Where the code and its description come from.</summary>
+    public RowSource? CodeSource { get; init; }
+
+    /// <summary>CMS's coverage label; null when it publishes none (CODE-06).</summary>
+    public string? Coverage { get; init; }
+
+    public required DateBasis DateBasis { get; init; }
+
+    /// <summary>What could change an amount or leaves it incomplete, when there is no estimate to carry it.</summary>
+    public IReadOnlyList<AttentionItem> Attention { get; init; } = [];
+
+    /// <summary>The dates of service Breaking B can price the line on, when it cannot on the one asked for (ENG-11).</summary>
+    public IReadOnlyList<DateRange> AvailableDates { get; init; } = [];
+}
+
+/// <param name="Day">The day whose data the line is priced with.</param>
+/// <param name="Provisional">Whether that is a reference date, not the date of service.</param>
+public sealed record DateBasis(DateOnly Day, bool Provisional)
+{
+    internal DateOnly? ReferenceDate => Provisional ? Day : null;
+}
+
+/// <summary>One payment system's estimate of a line, in the order it is read (RES-06).</summary>
+public sealed record LineEstimate
+{
+    public required string System { get; init; }
+
+    public string? Setting { get; init; }
+
+    public required IReadOnlyDictionary<AmountKind, Amount> Amounts { get; init; }
+
+    public required EstimateFacts Facts { get; init; }
+
+    public required IReadOnlyList<AttentionItem> Attention { get; init; }
+
+    public required IReadOnlyList<ReferenceAmount> References { get; init; }
+
+    public required IReadOnlyList<TraceStep> Trace { get; init; }
+
+    public required IReadOnlyList<CheckResult> Checks { get; init; }
+}
+
+public enum AmountKind
+{
+    FeeSchedule,
+    Allowed,
+    MedicarePayment,
+    PatientResponsibility,
+}
+
+public enum AmountStatus
+{
+    Available,
+
+    /// <summary>One amount if the deductible is met, another if not.</summary>
+    Scenarios,
+    Unavailable,
+}
+
+/// <summary>An amount, or why there is none. An unavailable amount is never zero (RES-04).</summary>
+public sealed record Amount
+{
+    public required AmountStatus Status { get; init; }
+
+    public decimal? Value { get; init; }
+
+    public decimal? IfMet { get; init; }
+
+    public decimal? IfNotMet { get; init; }
+
+    public Reason? Reason { get; init; }
+
+    /// <summary>The edits that could change it and could not be evaluated.</summary>
+    public IReadOnlyList<string> BeforeEdits { get; init; } = [];
+
+    public static Amount Of(decimal value) => new() { Status = AmountStatus.Available, Value = value };
+
+    public static Amount Either(decimal ifMet, decimal ifNotMet) => new() { Status = AmountStatus.Scenarios, IfMet = ifMet, IfNotMet = ifNotMet };
+
+    public static Amount None(Reason reason) => new() { Status = AmountStatus.Unavailable, Reason = reason };
+
+    /// <summary>The value in one case.</summary>
+    internal decimal? In(DeductibleCase when) => Value ?? (when == DeductibleCase.Met ? IfMet : IfNotMet);
+}
+
+/// <summary>Which places' amounts an estimate uses.</summary>
+public enum Geography
+{
+    /// <summary>The place entered.</summary>
+    Local,
+
+    /// <summary>A national amount, because no place was entered (WS-01).</summary>
+    National,
+
+    /// <summary>The amount is the same everywhere.</summary>
+    Uniform,
+}
+
+public sealed record EstimateFacts
+{
+    public required DateOnly DateOfService { get; init; }
+
+    public required DateBasis DateBasis { get; init; }
+
+    public required Geography Geography { get; init; }
+
+    /// <summary>Defaults, assumptions and warnings.</summary>
+    public required IReadOnlyList<Reason> Labels { get; init; }
+
+    public required ChargeReview ChargeReview { get; init; }
+
+    public required RateSource? RateSource { get; init; }
+}
+
+public enum RateOrigin
+{
+    CmsDataset,
+    User,
+    WebLookup,
+}
+
+/// <param name="Release">The CMS release, or the web finding.</param>
+/// <param name="Verified">Whether the amount was found in official data; choosing a rate never changes it.</param>
+public sealed record RateSource(RateOrigin Origin, string? Dataset, string? Release, bool Verified);
+
+public enum ChargeStatus
+{
+    BelowFeeSchedule,
+    EqualToFeeSchedule,
+    AboveFeeSchedule,
+    NotCompared,
+}
+
+/// <param name="FeeSchedule">Before any cap by the charge.</param>
+/// <param name="Difference">The charge less the fee schedule amount.</param>
+public sealed record ChargeReview(ChargeStatus Status, Reason Reason, decimal? Charge, decimal? FeeSchedule = null, decimal? Allowed = null, decimal? Difference = null);
+
+public enum CheckStatus
+{
+    Checked,
+    PartiallyChecked,
+    Skipped,
+}
+
+/// <summary>A check or rule family, and whether it ran (EXP-08).</summary>
+/// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
+/// <param name="Affects">The amounts it could change.</param>
+public sealed record CheckResult(string Rule, CheckStatus Status, IReadOnlyList<Reason> Reasons, IReadOnlyList<AmountKind> Affects);
+
+/// <summary>Something the reader should see first.</summary>
+public sealed record AttentionItem(Reason Reason, IReadOnlyList<AmountKind> Affects, IReadOnlyList<NextStep> NextSteps);
+
+public enum NextAction
+{
+    EnterInput,
+    OtherDate,
+    ReferenceDate,
+    SuppliedRate,
+}
+
+/// <param name="Input">The input to enter.</param>
+/// <param name="Date">The reference date to accept.</param>
+public sealed record NextStep(NextAction Action, string? Input = null, DateOnly? Date = null);
+
+/// <summary>An amount CMS publishes for something Medicare does not pay. Never part of a total (PS-10).</summary>
+/// <param name="Label">Says so, or why there is no amount.</param>
+/// <param name="Status">The payment status it belongs to, as published.</param>
+/// <param name="Calculated">Whether a formula CMS documents for the purpose gave it.</param>
+public sealed record ReferenceAmount(Reason Label, string Status, decimal? Amount, bool Calculated, ValueSource? Source);
+
+/// <summary>The sum of one amount over an encounter's lines in one payment system and setting.</summary>
+/// <param name="Amount">Unavailable when a line is missing or the lines do not add up.</param>
+/// <param name="Subtotals">When it is unavailable, of the lines that do.</param>
+public sealed record Total(string System, string? Setting, AmountKind Kind, Amount Amount, LinesIncluded Lines, IReadOnlyList<Subtotal> Subtotals, IReadOnlyList<Reason> Labels);
+
+public sealed record Subtotal(Amount Amount, DateBasis? DateBasis, Geography Geography, LinesIncluded Lines, IReadOnlyList<Reason> Labels);
+
+/// <summary>The totals summary (ENG-09).</summary>
+/// <param name="Of">How many there are.</param>
+public sealed record LinesIncluded(IReadOnlyList<string> Included, int Of, IReadOnlyList<ExcludedLine> Excluded);
+
+public sealed record ExcludedLine(string Line, Reason Reason);
+
+/// <param name="Sets">What each set of linked lines would be priced as of.</param>
+/// <param name="Refused">The lines no earlier date can price, and why.</param>
+public sealed record ReferenceOffer(IReadOnlyList<OfferedSet> Sets, IReadOnlyDictionary<string, Reason> Refused);
+
+/// <param name="Split">Whether the Medicare and patient shares would be available, not only the fee schedule amount.</param>
+/// <param name="Reason">Why the date of service cannot be used, or why the shares are unavailable.</param>
+public sealed record OfferedSet(IReadOnlyList<string> Lines, DateOnly Date, bool Split, Reason Reason);
+
+/// <param name="Reason">Why it matters.</param>
+/// <param name="Choices">The values to choose from; empty when any will do.</param>
+public sealed record InputNeed(string Input, bool Required, string Reason, IReadOnlyList<string> Choices);

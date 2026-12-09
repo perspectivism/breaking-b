@@ -105,7 +105,7 @@ Lines are linked only by a recorded scope (ENG-09):
 | ASC multiple procedures | Session | Verified |
 | OPPS packaging | Claim | Verified for Q1 and Q2; composite criteria open until E2 |
 | OPPS surgical discount | Session | Verified |
-| Deductible | Patient and calendar year | Verified; the order within is a convention ([why](non-functional-requirements.md#design-values)) |
+| Deductible | Patient and calendar year of service | Verified; the order within is a convention ([why](non-functional-requirements.md#design-values)) |
 
 A worksheet is one patient and one practitioner, as its heading says; others need their own. **Session is never assumed:** when several same-day lines are subject to a rule scoped by session, the required inputs ask whether they share one. Until answered, the amounts that depend on it are unavailable as missing input.
 
@@ -151,7 +151,7 @@ Combination rules verified so far:
 | Every anesthesia line needs a payment modifier | [Anesthesia](../payment-systems/anesthesia.md#who-performs-the-service) |
 | A component modifier needs a code that splits into components | [Physician](../payment-systems/physician-fee-schedule.md#policy-indicators) |
 
-Equipment combinations remain an open question and are settled in B4; until then a combination with no published rate row is flagged, not guessed.
+An equipment combination with no published amount is flagged, not guessed.
 
 ## Location
 
@@ -161,12 +161,12 @@ With no location entered (WS-01):
 | --- | --- |
 | Physician | National fee schedule amount, labeled |
 | Drugs, laboratory | The amount; no location needed |
-| Equipment | Asks for a location, though some categories have national amounts; B4 decides per category |
+| Equipment | Asks for a location, unless CMS publishes the same amount for every state or by mail |
 | Ambulance, anesthesia, ASC, OPPS, contractor schedule | Asks for a location |
 
 ## The trace
 
-A tree of steps, each with a rule ID, a formula template, named inputs, a result, any rounding and a source. An input points to a file row, a user's entry or an earlier step (EXP-03). Text, the interface, exports and AI answers all render the same tree; a property test recomputes every step from its inputs.
+A list of steps, each with a rule ID, one operation, named inputs, a result and any rounding; the rule has the source. An input points to a file row, a user's entry or an earlier step (EXP-03). Text, the interface, exports and AI answers all render the same steps; a test recomputes every step from its inputs.
 
 ## Entry points
 

@@ -1,0 +1,89 @@
+namespace BreakingB.Engine;
+
+/// <summary>An encounter to price: one patient's lines (ENG-09).</summary>
+public sealed record PricingRequest
+{
+    public required IReadOnlyList<LineRequest> Lines { get; init; }
+
+    /// <summary>By calendar year. A year that is not listed is unknown (ADJ-07).</summary>
+    public IReadOnlyDictionary<int, Deductible> Deductibles { get; init; } = new Dictionary<int, Deductible>();
+
+    /// <summary>The reference dates the caller accepted (ENG-12).</summary>
+    public IReadOnlyList<AcceptedDate> ReferenceDates { get; init; } = [];
+}
+
+public sealed record LineRequest
+{
+    public required string Id { get; init; }
+
+    public required string Code { get; init; }
+
+    /// <summary>In the order entered.</summary>
+    public IReadOnlyList<string> Modifiers { get; init; } = [];
+
+    public required DateOnly DateOfService { get; init; }
+
+    /// <summary>1 when the caller gives none.</summary>
+    public decimal? Units { get; init; }
+
+    /// <summary>Five digits, or nine.</summary>
+    public string? Zip { get; init; }
+
+    /// <summary>The state, by its postal abbreviation, for a place without a ZIP code.</summary>
+    public string? State { get; init; }
+
+    /// <summary>The submitted charge, for the whole line.</summary>
+    public decimal? Charge { get; init; }
+
+    /// <summary>Which month of renting this is.</summary>
+    public int? RentalMonth { get; init; }
+
+    /// <summary>A label: lines that share one were in the same session.</summary>
+    public string? Session { get; init; }
+
+    public string? Setting { get; init; }
+
+    public SuppliedRate? SuppliedRate { get; init; }
+}
+
+public enum DeductibleStatus
+{
+    Unknown,
+    Met,
+    NotMet,
+    PartlyMet,
+}
+
+/// <param name="Remaining">What is left of it, when partly met.</param>
+public sealed record Deductible(DeductibleStatus Status, decimal? Remaining = null);
+
+public sealed record AcceptedDate(IReadOnlyList<string> Lines, DateOnly Date);
+
+/// <summary>A rate from outside Breaking B's data, which the caller chose to use (ENG-13).</summary>
+public sealed record SuppliedRate
+{
+    /// <summary>A fee schedule amount for one unit.</summary>
+    public const string PerUnit = "fee_schedule_amount_per_unit";
+
+    public required decimal Amount { get; init; }
+
+    /// <summary>The payment system it belongs to.</summary>
+    public required string System { get; init; }
+
+    /// <summary>What it is an amount of.</summary>
+    public string Represents { get; init; } = PerUnit;
+
+    public string? Setting { get; init; }
+
+    /// <summary>The state it is for; null when it is for any.</summary>
+    public string? State { get; init; }
+
+    /// <summary>The web finding it comes from; null when the caller typed it.</summary>
+    public string? Finding { get; init; }
+
+    /// <summary>For a web finding, whether the amount can be found in the linked source. The server decides, never the caller.</summary>
+    public bool Traceable { get; init; } = true;
+
+    /// <summary>For a web finding, whether Breaking B verified it.</summary>
+    public bool Verified { get; init; }
+}

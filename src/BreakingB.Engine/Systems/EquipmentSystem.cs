@@ -1,0 +1,342 @@
+using System.Collections.Frozen;
+
+namespace BreakingB.Engine;
+
+/// <summary>Durable medical equipment, prosthetics, orthotics and supplies (PS-DME). See docs/payment-systems/dmepos.md.</summary>
+public sealed class EquipmentSystem : PaymentSystem
+{
+    internal const string CappedRental = "dmepos.capped-rental";
+    internal const string LesserOf = "dmepos.lesser-of";
+    internal const string Location = "dmepos.location";
+    internal const string MailOrder = "dmepos.mail-order";
+    internal const string Maintenance = "dmepos.maintenance";
+    internal const string Modifiers = "dmepos.modifiers";
+    internal const string OxygenFlow = "dmepos.oxygen-flow";
+    internal const string RentalHistory = "dmepos.rental-history";
+    internal const string UnitsRule = "dmepos.units";
+    internal const string UnlikelyEdits = "dmepos.mue";
+    internal const string WheelchairPurchase = "dmepos.wheelchair-purchase";
+
+    private const int RentalMonths = 13;
+    private const string Rental = "RR";
+
+    private static readonly string[] Conditions = ["NU", Rental, "UE"];
+
+    // KH marks the first month, KI the second and third, KJ the rest.
+    private static readonly FrozenDictionary<string, (int First, int Last)> MonthModifiers =
+        new Dictionary<string, (int, int)> { ["KH"] = (1, 1), ["KI"] = (2, 3), ["KJ"] = (4, RentalMonths) }.ToFrozenDictionary();
+
+    private static readonly FrozenSet<string> StationaryOxygen = new[] { "E0424", "E0439", "E1390", "E1391" }.ToFrozenSet();
+
+    // Below 1 liter a minute, and above 4 liters.
+    private static readonly FrozenDictionary<string, decimal> Flows =
+        new Dictionary<string, decimal> { ["QA"] = 0.5m, ["QE"] = 0.5m, ["QG"] = 1.5m, ["QR"] = 1.5m }.ToFrozenDictionary();
+
+    private static readonly FrozenSet<string> FlowModifiers = new[] { "QA", "QB", "QE", "QF", "QG", "QR" }.ToFrozenSet();
+
+    public override string Id => "dmepos";
+
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1)];
+
+    public override bool Applies(LineContext line) => line.Data.Equipment.On(line.Day) is { } release
+        ? release.Data.Rates.Items.ContainsKey(line.Line.Code)
+        : line.Data.Equipment.Releases.Any(r => r.Data.Rates.Items.ContainsKey(line.Line.Code));
+
+    public override Reason? NoData(LineContext line) => line.Data.Equipment.On(line.Day) is null ? line.Data.Missing(line.Data.Equipment, line.Day) : null;
+
+    public override TraceValue? FindRate(LineContext line, Draft draft)
+    {
+        if (line.Data.Equipment.On(line.Day) is not { } release)
+        {
+            draft.Unavailable(line.Data.Missing(line.Data.Equipment, line.Day));
+            return null;
+        }
+
+        var (prices, purchase, missing) = Match(line, release.Data.Rates);
+        if (prices is null)
+        {
+            draft.Unavailable(missing!);
+            return null;
+        }
+
+        draft.RateSource = new RateSource(RateOrigin.CmsDataset, line.Data.Equipment.Id, release.Name, true);
+        var rate = Locate(line, draft, release, prices);
+        return rate is null || !purchase
+            ? rate
+            : draft.Trace.Add(WheelchairPurchase, "Purchase amount", Operation.Divide, [rate, new TraceValue("Rental share of the purchase amount", 0.15m, new StatedByRule(WheelchairPurchase), ValueFormat.Percent)], true);
+    }
+
+    public override void Calculate(LineContext line, Draft draft, TraceValue rate)
+    {
+        var unmonthed = false;
+        if (IsCappedRental(line) == true)
+        {
+            var (month, problem) = Month(line.Line);
+            if (problem is not null)
+            {
+                draft.Unavailable(problem);
+                return;
+            }
+
+            if (month > RentalMonths)
+            {
+                draft.NotPaid(new Reason(ReasonCodes.RentalEnded, ("months", "13")));
+                return;
+            }
+
+            unmonthed = month is null;
+            if (month > 3)
+            {
+                rate = draft.Trace.Add(CappedRental, "Rental from month 4", Operation.Multiply, [rate, new TraceValue("Share from month 4", IsPowerWheelchair(line.Line.Code) ? 0.4m : 0.75m, new StatedByRule(CappedRental), ValueFormat.Percent)], true, [MonthFact(line.Line)]);
+            }
+        }
+
+        var flows = line.Line.Modifiers.Where(FlowModifiers.Contains).Distinct().ToList();
+        if (flows.Count > 1)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.ModifiersConflict, ("modifiers", string.Join(" and ", flows)), ("field", "modifiers")));
+            return;
+        }
+
+        if (flows.Count == 1 && Flows.TryGetValue(flows[0], out var share))
+        {
+            if (!StationaryOxygen.Contains(line.Line.Code) || !line.Line.Modifiers.Contains(Rental))
+            {
+                draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"modifier {flows[0]} on this item")));
+                return;
+            }
+
+            rate = draft.Trace.Add(OxygenFlow, "Amount for the oxygen flow", Operation.Multiply, [rate, new TraceValue("Share for the oxygen flow", share, new StatedByRule(OxygenFlow), ValueFormat.Percent)], true, [Entered("Modifier", flows[0])]);
+        }
+
+        draft.Found(draft.Trace.Add(UnitsRule, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue]));
+        if (unmonthed)
+        {
+            draft.Label(new Reason(ReasonCodes.FirstRentalMonths, ("field", "rentalMonth")));
+            draft.Incomplete(Missing("the rental month", "rentalMonth"));
+        }
+    }
+
+    public override void Check(LineContext line, Draft draft)
+    {
+        draft.Check(UnlikelyEdits, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[UnlikelyEdits].Name)), Draft.AfterFee);
+        if (line.Line.Modifiers.Contains(Rental))
+        {
+            draft.Check(RentalHistory, CheckStatus.Skipped, new Reason(ReasonCodes.RequiresClaimHistory), Draft.AfterFee);
+        }
+
+        var rates = line.Data.Equipment.On(line.Day)?.Data.Rates;
+        var unknown = line.Line.Modifiers.Where(m => rates?.Modifiers.Contains(m) != true && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m)).Distinct().ToList();
+        if (unknown.Count == 0)
+        {
+            draft.Check(Modifiers, CheckStatus.Checked);
+        }
+        else
+        {
+            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
+        }
+    }
+
+    public override IEnumerable<InputNeed> Inputs(LineContext line)
+    {
+        if (line.Data.Equipment.On(line.Day)?.Data.Rates is not { } rates || !rates.Items.TryGetValue(line.Line.Code, out var item))
+        {
+            yield break;
+        }
+
+        var sets = item.Keys.Order(StringComparer.Ordinal).ToList();
+        if (sets.Count > 1 || sets[0].Length > 0)
+        {
+            yield return new InputNeed("modifiers", !item.ContainsKey(string.Empty), "CMS publishes a separate amount for each of these.", sets);
+        }
+
+        var prices = Match(line, rates).Prices;
+        if (prices is null || prices.Uniform is null)
+        {
+            yield return new InputNeed("zip", true, "The amount depends on where the patient lives.", []);
+        }
+
+        if (IsCappedRental(line) == true)
+        {
+            yield return new InputNeed("rentalMonth", true, "Medicare pays less from the fourth month, and for at most 13 months.", []);
+        }
+    }
+
+    public override Reason? Refuses(SuppliedRate rate, LineContext line)
+    {
+        if (base.Refuses(rate with { State = null }, line) is { } refused)
+        {
+            return refused;
+        }
+
+        if (rate.State is { } state && state != State(line).State)
+        {
+            return new Reason(ReasonCodes.RateMismatch, ("what", "state"));
+        }
+
+        // Rules that the category decides need the category.
+        return IsCappedRental(line) is null ? new Reason(ReasonCodes.RateRulesMissing, ("what", "whether the rental is capped is unknown.")) : null;
+    }
+
+    private static Reason Missing(string input, string field) => new(ReasonCodes.MissingInput, ("input", input), ("field", field));
+
+    private static TraceFact Entered(string name, string value) => new(name, value, new EntrySource("modifiers"));
+
+    // Whether capped rental rules apply; null when the item's category is unknown.
+    private static bool? IsCappedRental(LineContext line) =>
+        !line.Line.Modifiers.Contains(Rental) ? false
+        : line.Data.Equipment.On(line.Day)?.Data.Rates.Items.TryGetValue(line.Line.Code, out var item) == true
+            ? item.Any(i => i.Value.Category == "CR" && EquipmentRates.Split(i.Key).Contains(Rental))
+            : null;
+
+    // K0010 to K0012 and K0813 to K0864 are the power wheelchairs.
+    private static bool IsPowerWheelchair(string code) => Between(code, "K0010", "K0012") || Between(code, "K0813", "K0864");
+
+    // Group 2 with power options, and group 3 (42 CFR 414.202).
+    private static bool IsComplexWheelchair(string code) => Between(code, "K0835", "K0843") || Between(code, "K0848", "K0864");
+
+    private static bool Between(string code, string first, string last) =>
+        code.Length == first.Length && string.CompareOrdinal(first, code) <= 0 && string.CompareOrdinal(code, last) <= 0;
+
+    private static (int? Month, Reason? Problem) Month(LineRequest line)
+    {
+        var marked = line.Modifiers.Where(MonthModifiers.ContainsKey).Distinct().ToList();
+        if (marked.Count > 1)
+        {
+            return (null, new Reason(ReasonCodes.ModifiersConflict, ("modifiers", string.Join(" and ", marked)), ("field", "modifiers")));
+        }
+
+        if (marked.Count == 0)
+        {
+            return (line.RentalMonth, null);
+        }
+
+        var (first, last) = MonthModifiers[marked[0]];
+        return line.RentalMonth is not { } month || (first <= month && (month <= last || first == 4)) ? (line.RentalMonth ?? first, null)
+            : (null, new Reason(ReasonCodes.InputInvalid, ("input", "The rental month"), ("problem", $"modifier {marked[0]} marks another"), ("field", "rentalMonth")));
+    }
+
+    private static TraceFact MonthFact(LineRequest line) => line.RentalMonth is { } month
+        ? new TraceFact("Rental month", month.ToString(System.Globalization.CultureInfo.InvariantCulture), new EntrySource("rentalMonth"))
+        : Entered("Rental month", line.Modifiers.First(MonthModifiers.ContainsKey));
+
+    // The amounts for exactly the modifiers on the line that any amount depends on.
+    private static (EquipmentPrices? Prices, bool Purchase, Reason? Missing) Match(LineContext line, EquipmentRates rates)
+    {
+        var item = rates.Items[line.Line.Code];
+        var modifiers = line.Line.Modifiers.Where(rates.Modifiers.Contains).ToList();
+        if (item.TryGetValue(EquipmentRates.Key(modifiers), out var prices))
+        {
+            return (prices, false, null);
+        }
+
+        if (line.Line.Modifiers.Contains("MS"))
+        {
+            return (null, false, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[Maintenance].Name)));
+        }
+
+        if (modifiers.Contains("NU") && IsComplexWheelchair(line.Line.Code) && item.TryGetValue(EquipmentRates.Key(modifiers.Select(m => m == "NU" ? Rental : m)), out prices))
+        {
+            return (prices, true, null);
+        }
+
+        var choices = Conditions.Where(c => item.ContainsKey(EquipmentRates.Key(modifiers.Append(c)))).ToList();
+        if (choices.Count > 0 && !modifiers.Any(Conditions.Contains))
+        {
+            return (null, false, Missing($"modifier {string.Join(" or ", choices)}", "modifiers"));
+        }
+
+        var shown = modifiers.Count == 0 ? "no modifier that sets the amount" : $"modifiers {string.Join(", ", modifiers)}";
+        return (null, false, new Reason(ReasonCodes.ModifiersNotPublished, ("code", line.Line.Code), ("modifiers", shown), ("field", "modifiers")));
+    }
+
+    // The state, from the ZIP code where CMS lists it and else as entered.
+    private static (string? State, ValueSource? Source, Reason? Missing) State(LineContext line)
+    {
+        var entered = line.Line.State;
+        if (line.Line.Zip is null)
+        {
+            return entered is null ? (null, null, Missing("the ZIP code where the patient lives", "zip")) : (entered, new EntrySource("state"), null);
+        }
+
+        var zip = line.Line.Zip[..5];
+        if (line.Data.Places.On(line.Day) is not { } places)
+        {
+            return (null, null, line.Data.Missing(line.Data.Places, line.Day));
+        }
+
+        if (places.Data.FindByFiveDigits(zip) is { } place)
+        {
+            return (place.State, new RowSource(line.Data.Places.Id, places.Release, places.Name, places.Data.RowOf(zip), "state"), null);
+        }
+
+        return entered is null
+            ? (null, null, new Reason(ReasonCodes.ZipUnknown, ("zip", zip), ("date", Reason.Day(line.Day)), ("field", "zip")))
+            : (entered, new EntrySource("state"), null);
+    }
+
+    // The rate for the place: by mail, in a former bidding area, in a rural ZIP code, or in the state.
+    private static TraceValue? Locate(LineContext line, Draft draft, Served<EquipmentRelease> release, EquipmentPrices prices)
+    {
+        if (prices.MailOrder is { } byMail)
+        {
+            draft.Geography = Geography.Uniform;
+            return Take(byMail, byMail.Fee, "fee", MailOrder, []);
+        }
+
+        var (state, source, missing) = State(line);
+        if (prices.Uniform is { } same && line.Line is { Zip: null, State: null })
+        {
+            draft.Geography = Geography.Uniform;
+            return Take(same, same.Fee, "fee", Location, []);
+        }
+
+        if (missing is not null)
+        {
+            draft.Unavailable(missing);
+            return null;
+        }
+
+        draft.Geography = prices.Uniform is null ? Geography.Local : Geography.Uniform;
+        var facts = new List<TraceFact> { new("State", state!, source!) };
+        var zip = line.Line.Zip?[..5];
+        if (zip is not null && release.Data.Areas.FormerBiddingArea(zip) is { } found && prices.Areas.TryGetValue(found.Area.Name, out var inArea))
+        {
+            facts.Add(new TraceFact("Former competitive bidding area", found.Area.Name, Row(found.Row, "area")));
+            return Take(inArea, inArea.Fee, $"fee: {found.Area.Name}", Location, facts);
+        }
+
+        if (!prices.States.TryGetValue(state!, out var inState))
+        {
+            draft.Unavailable(new Reason(ReasonCodes.LocationNotPublished, ("location", state!)));
+            return null;
+        }
+
+        if (zip is null && (inState.RuralFee is not null || prices.Areas.Count > 0))
+        {
+            draft.Unavailable(Missing("the ZIP code where the patient lives", "zip"));
+            return null;
+        }
+
+        if (inState.RuralFee is { } rural && release.Data.Areas.Rural(zip!) is { } row)
+        {
+            facts.Add(new TraceFact("Rural", "yes", Row(row, "zip")));
+            return Take(inState, rural, "base_fee", Location, facts);
+        }
+
+        return Take(inState, inState.Fee, "fee", Location, facts);
+
+        RowSource Row(FileRow row, string field) => new(line.Data.Equipment.Id, release.Release, release.Name, row, field);
+
+        TraceValue? Take(EquipmentPrice price, decimal? amount, string field, string rule, IReadOnlyList<TraceFact> facts)
+        {
+            if (amount is null)
+            {
+                draft.Unavailable(price.GapFill ? new Reason(ReasonCodes.ContractorPriced) : new Reason(ReasonCodes.NoAmountPublished, ("location", price.Area)));
+                return null;
+            }
+
+            return draft.Trace.Add(rule, "Amount for one unit", Operation.Take, [new TraceValue("Published amount", amount.Value, Row(price.Row, field))], facts: facts);
+        }
+    }
+}

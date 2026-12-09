@@ -24,7 +24,7 @@ One PostgreSQL schema per area (DB-01). There is no table of people's pricing re
 | Schema | Holds | Kept |
 | --- | --- | --- |
 | `release` | Datasets, releases, artifacts, documents, terms, validation, bundles | Always; history is never overwritten |
-| `ref` | Codes, modifiers, geography, rates, edits, policy parameters | Per release |
+| `ref` | Codes, modifiers, geography, rates, edits | Per release |
 | `staging` | The release being loaded | Until published or rejected |
 | `ops` | Settings, audit, attestations, mappings, proposals, rate-limit counters, AI ledger | Settings and audit always; counters per window |
 | `job` | Bulk jobs, pricing inputs, results | 24 hours by default (ADM-09) |
@@ -112,7 +112,8 @@ Each payment system has its own rate table, because their columns differ and one
 | `rate_asc` | code | Rate, indicators | R3 |
 | `rate_opps`, `apc`, `hospital`, `wage_index` | code; group; certification number; area | Status, rate, copayment, index | R3 |
 | `zip_designation` | ZIP code, kind (rural, former bidding area, shortage area) | Area, dates | R1, R2 |
-| `policy_parameter` | name, payment system | Deductible, coinsurance, sequestration, percentages, with a CMS citation | R1 |
+
+The deductible, coinsurance and sequestration are not here: they come from law and notices, not files, so each is a dated, cited entry in `data/rules/policy.json`, built into the engine.
 
 **Effective dating (DB-02).** Service dates are a `daterange`. An exclusion constraint over release, key and dates refuses two rates for one date:
 

@@ -1,3 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- References only the .NET base libraries (ARC-01). -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../data/rules/policy.json" LogicalName="policy.json" />
+    <EmbeddedResource Include="../../data/rules/reason-codes.json" LogicalName="reason-codes.json" />
+    <EmbeddedResource Include="../../data/rules/rules.json" LogicalName="rules.json" />
+  </ItemGroup>
 </Project>

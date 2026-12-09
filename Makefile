@@ -27,6 +27,8 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	node scripts/build/adr-index.mjs --check
 	node scripts/build/dataset-inventory.mjs --check
 	node scripts/build/glossary.mjs --check
+	node scripts/build/reason-codes.mjs --check
+	node scripts/build/rule-coverage.mjs --check
 	scripts/dev/with-test-db.sh node scripts/build/database-schema.mjs --check
 	node scripts/build/trace-tests.mjs
 
@@ -39,6 +41,8 @@ docs: ## Regenerate the generated docs (after build)
 	node scripts/build/adr-index.mjs
 	node scripts/build/dataset-inventory.mjs
 	node scripts/build/glossary.mjs
+	node scripts/build/reason-codes.mjs
+	node scripts/build/rule-coverage.mjs
 	scripts/dev/with-test-db.sh node scripts/build/database-schema.mjs
 
 licenses: ## Check dependency licenses (after setup and build)

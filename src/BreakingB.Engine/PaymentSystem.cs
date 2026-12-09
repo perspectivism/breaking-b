@@ -1,0 +1,138 @@
+namespace BreakingB.Engine;
+
+/// <summary>One line, and the data to price it with.</summary>
+public sealed record LineContext(LineRequest Line, DateBasis Basis, Snapshot Data)
+{
+    /// <summary>The day whose data applies.</summary>
+    public DateOnly Day => Basis.Day;
+
+    public decimal Units => Line.Units ?? 1;
+
+    /// <summary>The code, as the code set for <see cref="Day"/> has it.</summary>
+    public CodeEntry? Code => Data.Codes.On(Day)?.Data.Codes.GetValueOrDefault(Line.Code);
+
+    /// <summary>The units, for a trace.</summary>
+    public TraceValue UnitsValue => new("Units", Units, new EntrySource("units"), ValueFormat.Number);
+}
+
+/// <summary>How one Medicare payment system pays (ENG-03).</summary>
+public abstract class PaymentSystem
+{
+    public abstract string Id { get; }
+
+    /// <summary>What changes a line's running amount, after the fee: reductions, caps and rules across lines.</summary>
+    public virtual IReadOnlyList<Adjustment> Adjustments => [];
+
+    /// <summary>The coding edits whose documented effect on payment could change the amounts (ENG-10).</summary>
+    public virtual IReadOnlyList<CodingEdit> Edits => [];
+
+    /// <summary>When the method of calculating changed or will change (ENG-12).</summary>
+    public virtual IReadOnlyList<MethodChange> MethodChanges => [];
+
+    /// <summary>The days on which its own data changes, beyond the snapshot's.</summary>
+    public virtual IEnumerable<DateOnly> Changes => [];
+
+    /// <summary>Whether it pays for the code. Without data for the day, whether it does on any other.</summary>
+    public abstract bool Applies(LineContext line);
+
+    /// <summary>Why it cannot say whether it pays for the code, if it cannot.</summary>
+    public virtual Reason? NoData(LineContext line) => null;
+
+    /// <summary>The settings it pays differently for, when none is entered. They exclude each other (PS-04).</summary>
+    public virtual IReadOnlyList<string?> Settings(LineContext line) => [null];
+
+    /// <summary>The rate for one unit. Null after telling the draft why there is none, or that Medicare pays nothing.</summary>
+    public abstract TraceValue? FindRate(LineContext line, Draft draft);
+
+    /// <summary>The fee schedule amount from the rate, whoever published or supplied it.</summary>
+    public abstract void Calculate(LineContext line, Draft draft, TraceValue rate);
+
+    /// <summary>Reports the checks that apply, run or not (EXP-08). Adjustments and edits report themselves.</summary>
+    public virtual void Check(LineContext line, Draft draft)
+    {
+    }
+
+    /// <summary>The share of the allowed amount the patient pays, and whether the deductible applies (ADJ-06).</summary>
+    public virtual CostShare CostShare(LineContext line) =>
+        new(true, line.Data.Policy.Find(Policy.Coinsurance, line.Day) is { } standard ? new TraceValue("Coinsurance", standard.Value, new PolicySource(standard), ValueFormat.Percent) : null);
+
+    /// <summary>The inputs that matter for the line, beyond those that always do (ENG-06).</summary>
+    public virtual IEnumerable<InputNeed> Inputs(LineContext line) => [];
+
+    /// <summary>Why a supplied rate does not fit the line, if it does not (ENG-13).</summary>
+    public virtual Reason? Refuses(SuppliedRate rate, LineContext line) =>
+        rate.Represents != SuppliedRate.PerUnit ? new Reason(ReasonCodes.RateMismatch, ("what", "type of amount"))
+        : rate.Setting != line.Line.Setting ? new Reason(ReasonCodes.RateMismatch, ("what", "setting"))
+        : rate.State is not null && rate.State != line.Line.State ? new Reason(ReasonCodes.RateMismatch, ("what", "state"))
+        : null;
+}
+
+/// <param name="Coinsurance">Null when the parameter is missing for the date.</param>
+public sealed record CostShare(bool Deductible, TraceValue? Coinsurance);
+
+/// <param name="From">The first date of service it applies to.</param>
+/// <param name="Implemented">Whether this version can calculate the new method.</param>
+public sealed record MethodChange(DateOnly From, string What, bool Implemented);
+
+/// <summary>Changes the running amount of one line, or of lines it links. Exactly one applies at each position.</summary>
+public abstract class Adjustment
+{
+    /// <summary>Its ID in the <see cref="RuleCatalog"/>.</summary>
+    public abstract string Rule { get; }
+
+    /// <summary>Its place in the system's order.</summary>
+    public abstract int Position { get; }
+
+    public virtual DateRange Dates => new(DateOnly.MinValue, DateOnly.MaxValue);
+
+    /// <summary>The rules at the same position that it never applies together with.</summary>
+    public virtual IReadOnlyList<string> Excludes => [];
+
+    /// <summary>
+    /// Which lines it links: those with the same key, by the scope CMS documents. A null key means it
+    /// does not apply.
+    /// </summary>
+    /// <param name="encounter">Every line of the encounter in the same payment system and setting.</param>
+    public abstract string? Link(LineContext line, IReadOnlyList<LineContext> encounter);
+
+    /// <summary>What it lacks to apply, if anything.</summary>
+    public virtual Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) => null;
+
+    /// <summary>Changes the running amounts, with a step in each trace.</summary>
+    public abstract void Apply(IReadOnlyList<Draft> linked);
+}
+
+/// <summary>The lesser of the charge and the running amount (ADJ-09). A charge of zero caps nothing (CHG-02).</summary>
+public sealed class ChargeCap(string rule, int position) : Adjustment
+{
+    public override string Rule => rule;
+
+    public override int Position => position;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => line.Line.Charge > 0 ? line.Line.Id : null;
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        foreach (var draft in linked)
+        {
+            draft.Change(rule, "Lesser of the charge and the amount", Operation.LesserOf, new TraceValue("Charge", draft.Line.Line.Charge!.Value, new EntrySource("charge")));
+        }
+    }
+}
+
+/// <summary>A coding edit (ENG-10).</summary>
+public abstract class CodingEdit
+{
+    public abstract string Rule { get; }
+
+    /// <summary>What a person would call it.</summary>
+    public abstract string Name { get; }
+
+    /// <summary>Whether a match changes an amount; otherwise the edit only informs.</summary>
+    public abstract bool ChangesAmounts { get; }
+
+    public abstract bool Applies(LineContext line);
+
+    /// <summary>Why it cannot be evaluated, if it cannot.</summary>
+    public abstract Reason? Lacks(LineContext line);
+}

@@ -1,0 +1,116 @@
+using System.Globalization;
+
+namespace BreakingB.Engine;
+
+public enum Operation
+{
+    /// <summary>The value as it is.</summary>
+    Take,
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    LesserOf,
+}
+
+/// <summary>Where a value came from (EXP-03).</summary>
+public abstract record ValueSource;
+
+/// <summary>A published value.</summary>
+/// <param name="Field">The loaded field; the provenance store knows its published name and position.</param>
+public sealed record RowSource(string Dataset, Guid Release, string ReleaseName, FileRow Row, string Field) : ValueSource;
+
+/// <summary>Something the caller entered.</summary>
+public sealed record EntrySource(string Input) : ValueSource;
+
+/// <summary>The result of a step.</summary>
+/// <param name="Line">The line whose trace it is in, when it is another one's.</param>
+public sealed record StepSource(int Step, string? Line = null) : ValueSource;
+
+/// <summary>An amount or percentage from law or CMS policy.</summary>
+public sealed record PolicySource(PolicyParameter Parameter) : ValueSource;
+
+/// <summary>A number that the step's rule states.</summary>
+public sealed record StatedByRule(string Rule) : ValueSource;
+
+/// <summary>A rate the caller supplied.</summary>
+public sealed record SuppliedSource(SuppliedRate Rate) : ValueSource;
+
+public enum ValueFormat
+{
+    Dollars,
+    Number,
+    Percent,
+}
+
+/// <param name="Name">What the value is.</param>
+public sealed record TraceValue(string Name, decimal Value, ValueSource Source, ValueFormat Format = ValueFormat.Dollars)
+{
+    public override string ToString() => Format switch
+    {
+        ValueFormat.Dollars => Value.ToString("$0.00##", CultureInfo.InvariantCulture),
+        ValueFormat.Percent => (Value * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%",
+        _ => Value.ToString("0.####", CultureInfo.InvariantCulture),
+    };
+}
+
+/// <summary>Something that is not a number and decided a step, such as the state.</summary>
+public sealed record TraceFact(string Name, string Value, ValueSource Source);
+
+/// <summary>When the trace differs by whether the deductible is met, the case a step belongs to.</summary>
+public enum DeductibleCase
+{
+    Met,
+    NotMet,
+}
+
+/// <summary>One step of a calculation: one operation on the inputs, left to right (EXP-01).</summary>
+/// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>, which has its source.</param>
+/// <param name="RoundedToCents">Whether the result was rounded, half a cent up (ENG-04).</param>
+/// <param name="Case">The case it belongs to; null when both.</param>
+public sealed record TraceStep(
+    int Number, string Rule, Operation Operation, IReadOnlyList<TraceValue> Inputs, IReadOnlyList<TraceFact> Facts, TraceValue Result, bool RoundedToCents, DeductibleCase? Case)
+{
+    /// <summary>With names: "Fee × Units".</summary>
+    public string Formula => Write(Inputs.Select(i => i.Name));
+
+    /// <summary>With numbers: "$10.00 × 2".</summary>
+    public string Substituted => Write(Inputs.Select(i => i.ToString()));
+
+    private string Write(IEnumerable<string> inputs) => Operation switch
+    {
+        Operation.LesserOf => $"lesser of {string.Join(" and ", inputs)}",
+        _ => string.Join(Operation switch { Operation.Add => " + ", Operation.Subtract => " − ", Operation.Multiply => " × ", _ => " ÷ " }, inputs),
+    };
+}
+
+/// <summary>Calculates, and keeps every step.</summary>
+public sealed class Trace
+{
+    private readonly List<TraceStep> _steps = [];
+
+    public IReadOnlyList<TraceStep> Steps => _steps;
+
+    /// <summary>Calculates a step and returns its result, for the next ones.</summary>
+    public TraceValue Add(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs, bool round = false, IReadOnlyList<TraceFact>? facts = null, DeductibleCase? when = null)
+    {
+        var result = new TraceValue(name, Calculate(operation, inputs.Select(i => i.Value), round), new StepSource(_steps.Count + 1));
+        _steps.Add(new TraceStep(_steps.Count + 1, rule, operation, inputs, facts ?? [], result, round, when));
+        return result;
+    }
+
+    /// <summary>The one place where anything is calculated.</summary>
+    public static decimal Calculate(Operation operation, IEnumerable<decimal> inputs, bool round)
+    {
+        var result = inputs.Aggregate((a, b) => operation switch
+        {
+            Operation.Add => a + b,
+            Operation.Subtract => a - b,
+            Operation.Multiply => a * b,
+            Operation.Divide => a / b,
+            Operation.LesserOf => Math.Min(a, b),
+            _ => throw new ArgumentException("A value taken as it is stands alone.", nameof(operation)),
+        });
+        return round ? Math.Round(result, 2, MidpointRounding.AwayFromZero) : result;
+    }
+}

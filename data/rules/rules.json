@@ -1,0 +1,219 @@
+{
+  "sources": {
+    "cfr-410-152": {
+      "title": "42 CFR 410.152, Amounts of payment",
+      "url": "https://www.ecfr.gov/current/title-42/section-410.152",
+      "retrieved": "2026-12-09"
+    },
+    "cfr-410-160": {
+      "title": "42 CFR 410.160, Part B annual deductible",
+      "url": "https://www.ecfr.gov/current/title-42/section-410.160",
+      "retrieved": "2026-12-09"
+    },
+    "cfr-414-210": {
+      "title": "42 CFR 414.210, General payment rules",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.210",
+      "retrieved": "2026-12-09"
+    },
+    "cfr-414-226": {
+      "title": "42 CFR 414.226, Oxygen and oxygen equipment",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.226",
+      "retrieved": "2026-12-09"
+    },
+    "cfr-414-229": {
+      "title": "42 CFR 414.229, Capped rental items",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.229",
+      "retrieved": "2026-12-09"
+    },
+    "chapter-20": {
+      "title": "Medicare Claims Processing Manual, chapter 20",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
+      "retrieved": "2026-12-08"
+    },
+    "fee-schedule": {
+      "title": "DME26-D: the read-me file and background in the fee schedule archive",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d",
+      "retrieved": "2026-12-08"
+    },
+    "hcpcs": {
+      "title": "Alpha-Numeric HCPCS file, October 2026",
+      "url": "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update",
+      "retrieved": "2026-12-08"
+    },
+    "mue": {
+      "title": "Medically Unlikely Edits",
+      "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits",
+      "retrieved": "2026-12-08"
+    },
+    "sequestration": {
+      "title": "CMS notice of March 8, 2013, Mandatory Payment Reductions",
+      "url": "https://www.cms.gov/outreach-and-education/outreach/ffsprovpartprog/downloads/2013-03-08-standalone.pdf",
+      "retrieved": "2026-12-09"
+    }
+  },
+  "rules": [
+    {
+      "id": "common.validity",
+      "system": "common",
+      "name": "Codes and modifiers are valid on the date of service",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [{ "document": "hcpcs" }]
+    },
+    {
+      "id": "common.deductible",
+      "system": "common",
+      "name": "Annual deductible",
+      "status": "implemented",
+      "limits": "Lines draw on it by date of service, then in the order entered. Medicare uses the order in which it processes claims.",
+      "evidence": "unverified",
+      "sources": [{ "document": "cfr-410-160", "section": "(a), (c)" }]
+    },
+    {
+      "id": "common.coinsurance",
+      "system": "common",
+      "name": "Coinsurance",
+      "status": "implemented",
+      "limits": "Rounded to the cent on each line. No CMS source states the rounding.",
+      "evidence": "unverified",
+      "sources": [{ "document": "cfr-410-152", "section": "(b)" }]
+    },
+    {
+      "id": "common.sequestration",
+      "system": "common",
+      "name": "Sequestration",
+      "status": "implemented",
+      "limits": "Rounded to the cent on each line. No CMS source states the rounding.",
+      "evidence": "unverified",
+      "sources": [{ "document": "sequestration" }]
+    },
+    {
+      "id": "common.supplied-rate",
+      "system": "common",
+      "name": "A rate the caller supplies",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": []
+    },
+    {
+      "id": "dmepos.location",
+      "system": "dmepos",
+      "name": "State, rural or former competitive bidding area amount",
+      "status": "implemented",
+      "limits": "Not in American Samoa, Guam, the Northern Mariana Islands or the freely associated states, for which the file has no amounts.",
+      "evidence": "unverified",
+      "sources": [
+        { "document": "fee-schedule" },
+        { "document": "chapter-20", "section": "10" },
+        { "document": "cfr-414-210", "section": "(g)" }
+      ]
+    },
+    {
+      "id": "dmepos.mail-order",
+      "system": "dmepos",
+      "name": "Diabetic testing supplies by mail",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [{ "document": "fee-schedule" }]
+    },
+    {
+      "id": "dmepos.modifiers",
+      "system": "dmepos",
+      "name": "The amount for the modifiers on the line",
+      "status": "partial",
+      "limits": "Combinations CMS publishes an amount for. A modifier with no payment rule here is reported.",
+      "evidence": "unverified",
+      "sources": [
+        { "document": "fee-schedule" },
+        { "document": "chapter-20", "section": "30.9, 130.9" }
+      ]
+    },
+    {
+      "id": "dmepos.capped-rental",
+      "system": "dmepos",
+      "name": "Capped rental by month",
+      "status": "implemented",
+      "limits": "The month is entered. Rounded to the cent; no CMS source states the rounding.",
+      "evidence": "unverified",
+      "sources": [
+        { "document": "cfr-414-229", "section": "(b), (f)" },
+        { "document": "fee-schedule" }
+      ]
+    },
+    {
+      "id": "dmepos.wheelchair-purchase",
+      "system": "dmepos",
+      "name": "Purchase of a complex rehabilitative power wheelchair",
+      "status": "implemented",
+      "limits": "Rounded to the cent; no CMS source states the rounding.",
+      "evidence": "unverified",
+      "sources": [
+        { "document": "fee-schedule" },
+        { "document": "cfr-414-229", "section": "(h)" }
+      ]
+    },
+    {
+      "id": "dmepos.oxygen-flow",
+      "system": "dmepos",
+      "name": "Oxygen flow below 1 or above 4 liters per minute",
+      "status": "implemented",
+      "limits": "Not the check that portable equipment was billed in the same 30 days. Rounded to the cent; no CMS source states the rounding.",
+      "evidence": "unverified",
+      "sources": [
+        { "document": "chapter-20", "section": "30.6.1, 130.6" },
+        { "document": "cfr-414-226", "section": "(g)" }
+      ]
+    },
+    {
+      "id": "dmepos.units",
+      "system": "dmepos",
+      "name": "Units",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [{ "document": "fee-schedule" }]
+    },
+    {
+      "id": "dmepos.lesser-of",
+      "system": "dmepos",
+      "name": "Lesser of the charge and the fee schedule amount",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [{ "document": "cfr-414-210", "section": "(a)" }]
+    },
+    {
+      "id": "dmepos.rental-history",
+      "system": "dmepos",
+      "name": "Limits that depend on earlier rentals",
+      "status": "not_implemented",
+      "limits": "Needs claims history: rental payments toward a purchase price, and the 36 months of oxygen equipment.",
+      "evidence": "unverified",
+      "sources": [{ "document": "chapter-20", "section": "30.1, 30.6" }]
+    },
+    {
+      "id": "dmepos.mue",
+      "system": "dmepos",
+      "name": "Medically unlikely edits for equipment suppliers",
+      "status": "not_implemented",
+      "evidence": "unverified",
+      "sources": [{ "document": "mue" }]
+    },
+    {
+      "id": "dmepos.maintenance",
+      "system": "dmepos",
+      "name": "Maintenance and servicing fees",
+      "status": "not_implemented",
+      "limits": "A line with modifier MS is priced only where CMS publishes an amount for it.",
+      "evidence": "unverified",
+      "sources": [{ "document": "chapter-20", "section": "40.2" }]
+    },
+    {
+      "id": "dmepos.nutrition",
+      "system": "dmepos",
+      "name": "Parenteral and enteral nutrition",
+      "status": "not_implemented",
+      "limits": "CMS publishes these amounts in a file that only some releases have.",
+      "evidence": "unverified",
+      "sources": [{ "document": "fee-schedule" }]
+    }
+  ]
+}

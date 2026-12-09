@@ -1,0 +1,79 @@
+namespace BreakingB.Engine;
+
+/// <summary>Adds up lines (ENG-09).</summary>
+internal static class Totals
+{
+    private sealed record Item(string Line, LineEstimate Estimate, Amount Amount)
+    {
+        public DateOnly? ReferenceDate => Estimate.Facts.DateBasis.ReferenceDate;
+
+        public Geography Geography => Estimate.Facts.Geography;
+    }
+
+    public static IReadOnlyList<Total> Of(IReadOnlyList<LineResult> lines)
+    {
+        var groups = lines.SelectMany(l => l.Estimates.Select(e => (l.Line.Id, Estimate: e))).GroupBy(e => (e.Estimate.System, e.Estimate.Setting));
+        var unavailable = lines.Where(l => l.Unavailable is not null).ToList();
+        return
+        [
+            .. from g in groups
+               from kind in Enum.GetValues<AmountKind>()
+               select Add(g.Key.System, g.Key.Setting, kind, [.. g.Select(e => new Item(e.Id, e.Estimate, e.Estimate.Amounts[kind]))], unavailable),
+        ];
+    }
+
+    private static Total Add(string system, string? setting, AmountKind kind, List<Item> all, List<LineResult> unavailable)
+    {
+        var items = all.Where(i => i.Amount.Status != AmountStatus.Unavailable).ToList();
+        List<ExcludedLine> excluded =
+        [
+            .. all.Except(items).Select(i => new ExcludedLine(i.Line, i.Amount.Reason!)),
+            .. unavailable.Select(l => new ExcludedLine(l.Line.Id, l.Unavailable!)),
+        ];
+        var mixed = items.Any(i => i.Geography == Geography.National) && items.Any(i => i.Geography == Geography.Local);
+        var subtotals = items.GroupBy(i => (i.ReferenceDate, Geography: mixed ? i.Geography : default)).Select(g => Part([.. g])).ToList();
+        var problem = subtotals.Select(s => s.DateBasis).Distinct().Count() > 1 ? new Reason(ReasonCodes.MixedDates)
+            : mixed ? new Reason(ReasonCodes.MixedLocations, ("field", "zip"))
+            : excluded.Count > 0 ? new Reason(ReasonCodes.LineUnavailable, ("lines", string.Join(", ", excluded.Select(e => e.Line))))
+            : null;
+        var included = Included(items, excluded, all.Count + unavailable.Count);
+        return problem is null
+            ? new Total(system, setting, kind, subtotals[0].Amount, included, [], subtotals[0].Labels)
+            : new Total(system, setting, kind, Amount.None(problem), included, subtotals, []);
+
+        Subtotal Part(List<Item> part) => new(
+            Sum(part),
+            part[0].ReferenceDate is { } day ? new DateBasis(day, true) : null,
+            part.Any(i => i.Geography == Geography.National) ? Geography.National : part.Any(i => i.Geography == Geography.Local) ? Geography.Local : Geography.Uniform,
+            Included(
+                part,
+                [.. excluded, .. items.Except(part).Select(i => new ExcludedLine(i.Line, new Reason(i.ReferenceDate != part[0].ReferenceDate ? ReasonCodes.MixedDates : ReasonCodes.MixedLocations)))],
+                all.Count + unavailable.Count),
+            Labels(part, kind));
+    }
+
+    private static LinesIncluded Included(List<Item> items, List<ExcludedLine> excluded, int of) => new([.. items.Select(i => i.Line)], of, excluded);
+
+    private static Amount Sum(List<Item> items)
+    {
+        decimal Add(DeductibleCase when) => items.Sum(i => i.Amount.In(when)!.Value);
+        var sum = items.Any(i => i.Amount.Status == AmountStatus.Scenarios) ? Amount.Either(Add(DeductibleCase.Met), Add(DeductibleCase.NotMet)) : Amount.Of(Add(DeductibleCase.Met));
+        return sum with { BeforeEdits = [.. items.SelectMany(i => i.Amount.BeforeEdits).Distinct().Order(StringComparer.Ordinal)] };
+    }
+
+    private static List<Reason> Labels(List<Item> items, AmountKind kind)
+    {
+        var labels = new List<Reason>();
+        if (items.Any(i => i.Estimate.Facts.RateSource is { Origin: RateOrigin.User or RateOrigin.WebLookup }))
+        {
+            labels.Add(new Reason(ReasonCodes.SuppliedRateTotal));
+        }
+
+        if (kind is AmountKind.MedicarePayment or AmountKind.PatientResponsibility)
+        {
+            labels.AddRange(items.SelectMany(i => i.Estimate.Facts.Labels).Where(l => l.Code == ReasonCodes.PricedLinesOnly).Distinct());
+        }
+
+        return labels;
+    }
+}
