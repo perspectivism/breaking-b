@@ -692,7 +692,9 @@ public sealed class PipelineTests : IAsyncLifetime
         await Task.WhenAll(_bench.Ingestor.CheckAsync(Cancel), _bench.NewIngestor().CheckAsync(Cancel));
         Assert.Equal([Cy2026, Cy2027], await _bench.InUseAsync());
         Assert.Equal(2, Cms.FilesSent);
-        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'"));
+        // This database's locks only: pg_locks lists the whole server, where other test runs may hold their own.
+        Assert.Equal(0, await _bench.QueryAsync<int>(
+            "SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database WHERE d.datname = current_database() AND locktype = 'advisory'"));
     }
 
     private async Task QueueAsync(string action, params string[] releases)
