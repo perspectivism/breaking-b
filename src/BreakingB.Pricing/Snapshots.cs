@@ -11,18 +11,27 @@ public sealed class SnapshotUnavailableException(string message, Exception? inne
 /// <summary>
 /// The data each pod prices with, held in memory (ENG-08, ADR 0008). The newest bundle is swapped in
 /// whole, so a request sees one bundle or the next, never a mix. Older bundles, for replay, and what was
-/// published by a cutoff day are read once and kept, a few at a time.
+/// published by a cutoff day are read once and kept, a few at a time; at most two are read at once,
+/// and an unknown bundle never takes a place.
 /// </summary>
-public sealed class Snapshots(NpgsqlDataSource database)
+public sealed class Snapshots(NpgsqlDataSource database) : IDisposable
 {
     private const int OlderKept = 4;
+    private const int ReadsAtOnce = 2;
 
     private readonly Lock _gate = new();
     private readonly LinkedList<(string Key, Task<Snapshot> Snapshot)> _older = [];
+    private readonly SemaphoreSlim _reads = new(ReadsAtOnce);
     private State? _state;
 
-    /// <summary>The newest bundle; null until the first one loads.</summary>
+    /// <summary>The newest bundle; null until the first one loads, or while nothing is published.</summary>
     public Snapshot? Current => Volatile.Read(ref _state)?.Snapshot;
+
+    /// <summary>The database was read and holds no published bundle yet: ready, with nothing to price.</summary>
+    public bool Empty => Volatile.Read(ref _state) is { Snapshot: null };
+
+    /// <summary>The newest bundle, or why there is none.</summary>
+    public Snapshot Require() => Current ?? throw new SnapshotUnavailableException(Empty ? "No data has been published yet." : "Data is still loading.");
 
     /// <summary>The catalog as of the last refresh, for next steps: a hint, so it may be a little old.</summary>
     public DataCatalog? Catalog => Volatile.Read(ref _state)?.Catalog;
@@ -34,13 +43,9 @@ public sealed class Snapshots(NpgsqlDataSource database)
         var newest = await connection.ExecuteScalarAsync<long?>("SELECT max(id) FROM release.bundle");
         var catalog = await DataCatalog.ReadAsync(connection);
         var held = Volatile.Read(ref _state);
-        if (newest is null || newest == held?.Snapshot.Bundle)
+        if (newest is null || newest == held?.Snapshot?.Bundle)
         {
-            if (held is not null)
-            {
-                Volatile.Write(ref _state, held with { Catalog = catalog });
-            }
-
+            Volatile.Write(ref _state, (held ?? new State(null, catalog)) with { Catalog = catalog });
             return false;
         }
 
@@ -55,10 +60,15 @@ public sealed class Snapshots(NpgsqlDataSource database)
     /// <summary>The snapshot a request names: a bundle to replay, a cutoff day, or neither for the newest.</summary>
     public async Task<Snapshot> ForAsync(long? bundle, DateOnly? cutoff)
     {
-        var current = Current ?? throw new SnapshotUnavailableException("Data is still loading.");
+        var current = Require();
         if ((bundle is null || bundle == current.Bundle) && cutoff is null)
         {
             return current;
+        }
+
+        if (bundle is { } id && !await ExistsAsync(id))
+        {
+            throw new UnknownBundleException();
         }
 
         var key = bundle is { } b ? $"bundle {b}" : $"cutoff {cutoff:yyyy-MM-dd}";
@@ -90,20 +100,32 @@ public sealed class Snapshots(NpgsqlDataSource database)
         return await task;
     }
 
-    private async Task<Snapshot> ReadAsync(long? bundle, DateOnly? cutoff)
+    private async Task<bool> ExistsAsync(long id)
     {
         await using var connection = await database.OpenConnectionAsync();
-        if (bundle is { } id)
-        {
-            return await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM release.bundle WHERE id = @id)", new { id })
-                ? await PricingData.ReadAsync(connection, id)
-                : throw new UnknownBundleException();
-        }
-
-        return await PricingData.PublishedByAsync(connection, cutoff!.Value);
+        return await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM release.bundle WHERE id = @id)", new { id });
     }
 
-    private sealed record State(Snapshot Snapshot, DataCatalog? Catalog);
+    private async Task<Snapshot> ReadAsync(long? bundle, DateOnly? cutoff)
+    {
+        await _reads.WaitAsync();
+        try
+        {
+            await using var connection = await database.OpenConnectionAsync();
+            return bundle is { } id
+                ? await PricingData.ReadAsync(connection, id)
+                : await PricingData.PublishedByAsync(connection, cutoff!.Value);
+        }
+        finally
+        {
+            _reads.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => _reads.Dispose();
+
+    private sealed record State(Snapshot? Snapshot, DataCatalog? Catalog);
 }
 
 /// <summary>A bundle ID that names no bundle.</summary>

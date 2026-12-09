@@ -32,7 +32,9 @@ flowchart LR
   refresh --> snapshot
 ```
 
-Pricing reads a snapshot of the current data held in memory; every 30 seconds a background task checks for a new bundle, which publishing or rolling back a release adds, and swaps it in whole, so a request never sees half a change. Search, the catalog, loads, rate limits and idempotency keys read the database, which every instance shares. Readiness (`/health/ready`) waits for the first snapshot; liveness (`/health/live`) is the process alone.
+The diagram shows the two built entry points (EP) that call the API. Scheduled loads and CMS files (EP-09, EP-10) reach PostgreSQL through `ingest`, described in the [data pipeline](../data-pipeline.md); the other entry points are not built yet and are in the [architecture specification](../specification/architecture.md).
+
+Pricing reads a snapshot of the current data held in memory; every 30 seconds a background task checks for a new bundle, which publishing or rolling back a release adds, and swaps it in whole, so a request never sees half a change. Search, the catalog, loads, rate limits and idempotency keys read the database, which every instance shares. Readiness (`/health/ready`) waits for the first snapshot, or for a database with nothing published yet, so data can be loaded; liveness (`/health/live`) is the process alone.
 
 ## Keeping it simple
 

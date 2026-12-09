@@ -2045,7 +2045,7 @@ Response `200`:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `kind` | string | yes | cmsDataset, user or webLookup. |
+| `kind` | string | yes | cmsDataset, user or web_lookup. |
 | `dataset` | string | yes |  |
 | `release` | string | yes |  |
 | `verified` | boolean | yes | Whether the amount was found in official data. |
@@ -2213,7 +2213,7 @@ Response `200`:
 | --- | --- | --- | --- |
 | `amount` | string |  | A decimal string. Omitted for a web finding, whose amount the server reads. |
 | `represents` | string |  | What the amount is. Only fee_schedule_amount_per_unit is accepted. |
-| `source` | string |  | user, or webLookup with a findingId. |
+| `source` | string |  | user, or web_lookup with a findingId. |
 | `findingId` | string |  |  |
 | `paymentSystem` | string |  | The payment system the rate belongs to, such as dmepos. |
 | `setting` | string |  |  |

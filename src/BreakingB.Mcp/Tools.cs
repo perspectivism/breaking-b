@@ -59,7 +59,7 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
     [Description(
         "Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. "
         + "When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. "
-        + "More than 50 lines need a REST batch job.")]
+        + "More than 50 lines go in several calls; batch jobs are not built yet.")]
     public async Task<McpPriceResult> PriceAsync(
         RequestContext<CallToolRequestParams> context,
         [Description("One patient's lines, at most 50. Lines with the same session label were in the same session.")] IReadOnlyList<LineBody> lines,
@@ -98,8 +98,8 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
 
     [McpServerTool(Name = "get_dataset_status", Title = "Dataset status", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("The CMS releases being priced with, and the dates of service each prices.")]
-    public Task<DatasetsResponse> DatasetsAsync() =>
-        catalog.DatasetsAsync(snapshots.Current ?? throw new SnapshotUnavailableException("Data is still loading."));
+    public async Task<DatasetsResponse> DatasetsAsync() =>
+        snapshots.Empty ? new DatasetsResponse(null, []) : await catalog.DatasetsAsync(snapshots.Require());
 
     [McpServerTool(Name = "list_catalog", Title = "Medicare data", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Every release the publisher lists, and whether it is ready to price, loading or available to load.")]
@@ -162,7 +162,7 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
         return new([.. found.Items.Select(i => new McpSearchItem(i.Code, new SourceText(i.Description, i.ShortDescription), i.Matched))]);
     }
 
-    /// <summary>Field errors, as a tool error the agent can correct (the messages never repeat the input).</summary>
+    /// <summary>Field errors, as a tool error the agent can correct. Messages repeat no free text from the request.</summary>
     private static McpException Invalid(IReadOnlyList<FieldError> errors) =>
         new("Invalid request. " + string.Join(" ", errors.Select(e => $"{e.Field}: {e.Message}")));
 }

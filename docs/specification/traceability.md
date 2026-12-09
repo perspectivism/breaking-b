@@ -265,7 +265,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
-| API-01 | B6, B9, B10, G1 | Api | API | `docs/api.md` |
+| API-01 | B6, B7, B9, B10, G1 | Api | API | `docs/api.md` |
 | API-02 | B6 | Api | API, CI check | `docs/reference/api.md` |
 | API-03 | B6, B9 | Api | API, integration | `docs/api.md` |
 | API-04 | B9 | Api, Bulk | API | `docs/api.md` |

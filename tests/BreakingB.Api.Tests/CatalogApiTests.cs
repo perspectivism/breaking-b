@@ -11,6 +11,10 @@ namespace BreakingB.Api.Tests;
 /// <summary>The catalog, loads with their idempotency keys, sources, glossary and rule coverage (ING-23, API-03, TST-10).</summary>
 public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture<CatalogApiTests.Factory>
 {
+    private static readonly string[] Evidence = ["verified", "unverified", "licensedTier"];
+    private static readonly string[] RangeFields = ["from", "to"];
+    private static readonly string[] StatusFields = ["status", "reason"];
+
     private static readonly Guid Artifact = Guid.Parse("00000000-0000-7000-8000-000000000003");
 
     [Fact]
@@ -56,7 +60,7 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
     {
         var load = await (await api.As("some-app", Roles.ApiClient).Post("/api/v1/catalog/loads", new { releaseIds = new[] { await api.ReleaseAsync("Refused", 2025) } })).JsonAsync();
         var release = Assert.Single(load.GetProperty("releases").EnumerateArray());
-        Assert.Equal(["refused", "notPermitted"], new[] { "status", "reason" }.Select(p => release.GetProperty(p).GetString()));
+        Assert.Equal(["refused", "notPermitted"], StatusFields.Select(p => release.GetProperty(p).GetString()));
     }
 
     [Fact]
@@ -126,7 +130,7 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         var coverage = await (await api.As("reader").Get("/api/v1/rule-coverage")).JsonAsync();
         var rules = coverage.GetProperty("rules").EnumerateArray().ToList();
         Assert.Equal(Engine.RuleCatalog.All.Count, rules.Count);
-        Assert.All(rules, r => Assert.Contains(r.GetProperty("evidence").GetString(), new[] { "verified", "unverified", "licensedTier" }));
+        Assert.All(rules, r => Assert.Contains(r.GetProperty("evidence").GetString(), Evidence));
         var dmepos = await (await api.As("reader").Get("/api/v1/rule-coverage?paymentSystem=dmepos")).JsonAsync();
         Assert.All(dmepos.GetProperty("rules").EnumerateArray(), r => Assert.Equal("dmepos", r.GetProperty("system").GetString()));
     }
@@ -150,7 +154,7 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Equal("1", datasets.GetProperty("bundleId").GetString());
         var drugs = Assert.Single(datasets.GetProperty("items").EnumerateArray(), d => d.GetProperty("dataset").GetString() == "part-b-drugs");
         var dates = Assert.Single(Assert.Single(drugs.GetProperty("releases").EnumerateArray()).GetProperty("pricingDates").EnumerateArray());
-        Assert.Equal(["2026-01-01", "2026-09-30"], new[] { "from", "to" }.Select(p => dates.GetProperty(p).GetString()));
+        Assert.Equal(["2026-01-01", "2026-09-30"], RangeFields.Select(p => dates.GetProperty(p).GetString()));
     }
 
     [Fact]

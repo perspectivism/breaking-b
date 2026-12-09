@@ -5,7 +5,7 @@ landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules
 links:
   # The current file's link gives only the day it was updated; its rows say what it covers.
-  text: '(Zip Code to Carrier Locality File - Updated \d{1,2}/\d{1,2}/(?<year>\d{4})|(?<stated>(?<year>\d{4})) End of Year Zip Code File( - Revised .+)?)( \(ZIP\))?'
+  text: '(Zip Code to Carrier Locality File - Updated \d{1,2}/\d{1,2}/(?<year>\d{4})|(?<stated>(?<year>\d{4})) End of Year Zip Code File( - Revised \d{1,2}/\d{1,2}/\d{4})?)( \(ZIP\))?'
   published: '(Updated|Revised) (?<date>\d{1,2}/\d{1,2}/\d{4})'
 download: { minimumBytes: 1000000, maximumBytes: 100000000 }
 terms:

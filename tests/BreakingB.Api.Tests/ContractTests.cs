@@ -20,11 +20,14 @@ namespace BreakingB.Api.Tests;
 /// </summary>
 public sealed partial class ContractTests(ContractTests.Factory api) : IClassFixture<ContractTests.Factory>
 {
+    private static readonly string[] LineOne = ["1"];
+    private static readonly string[] NewEquipment = ["NU"];
+
     private static readonly bool Write = Environment.GetEnvironmentVariable("BREAKINGB_WRITE_CONTRACTS") == "1";
 
     private static readonly JsonSerializerOptions Indented = new(ApiFactory.Json) { WriteIndented = true };
 
-    private static readonly object Cane80 = new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01", location = new { zip = Zip }, charge = "80.00" };
+    private static readonly object Cane80 = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, charge = "80.00" };
 
     private static readonly object DrugLate = new { id = "1", code = Drug, dateOfService = "2026-12-10", units = 3 };
 
@@ -89,11 +92,11 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
 
         await RestAsync("Search codes", HttpMethod.Post, "/api/v1/codes/search", new { q = "folding walker", date = "2026-05-01" });
         await RestAsync("Search modifiers", HttpMethod.Post, "/api/v1/modifiers/search", new { q = "new equipment", date = "2026-05-01" });
-        await RestAsync("Required inputs", HttpMethod.Post, "/api/v1/required-inputs", new { lines = new[] { new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01" } } });
+        await RestAsync("Required inputs", HttpMethod.Post, "/api/v1/required-inputs", new { lines = new[] { new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01" } } });
         await RestAsync("Price a line, with charge review", HttpMethod.Post, "/api/v1/price", new { lines = new[] { Cane80 } });
         var unpriced = await RestAsync("A line that cannot be priced", HttpMethod.Post, "/api/v1/price", new { lines = new[] { DrugLate } });
         var offered = unpriced["nextSteps"]!.AsArray().First(s => (string?)s!["action"] == "referenceDate")!["value"]!.GetValue<string>();
-        await RestAsync("Price as of the offered reference date", HttpMethod.Post, "/api/v1/price", new { lines = new[] { DrugLate }, referenceDates = new[] { new { lines = new[] { "1" }, date = offered } } });
+        await RestAsync("Price as of the offered reference date", HttpMethod.Post, "/api/v1/price", new { lines = new[] { DrugLate }, referenceDates = new[] { new { lines = LineOne, date = offered } } });
         await RestAsync("Evaluate policy", HttpMethod.Post, "/api/v1/policy-evaluation", new { lines = new[] { Cane80 } });
         await RestAsync("Explain a price", HttpMethod.Post, "/api/v1/explanations", new { lines = new[] { Cane80 }, bundleId = "1" });
         await RestAsync("Glossary", HttpMethod.Get, "/api/v1/glossary?term=GPCI");
@@ -126,7 +129,7 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
 
         await ToolAsync("search_codes", new { q = "folding walker", date = "2026-05-01" });
         await ToolAsync("search_modifiers", new { q = "new equipment", date = "2026-05-01" });
-        await ToolAsync("get_required_inputs", new { lines = new[] { new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01" } } });
+        await ToolAsync("get_required_inputs", new { lines = new[] { new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01" } } });
         await ToolAsync("price", new { lines = new[] { DrugLate } });
         await ToolAsync("explain_price", new { lines = new[] { Cane80 }, bundleId = "1" });
         await ToolAsync("get_glossary", new { term = "GPCI" });

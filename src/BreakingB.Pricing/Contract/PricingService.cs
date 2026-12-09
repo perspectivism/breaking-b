@@ -48,10 +48,9 @@ public sealed class PricingService(Snapshots snapshots)
 
         var result = Engine.Price(request, data!);
         var writer = new ResultWriter(body.Include.Contains(RequestReader.Trace), Advice(rights, today));
-        if (result.Problems.Count > 0)
+        if (Invalid(result) is { Count: > 0 } invalid)
         {
-            var problem = result.Problems[0];
-            return new PricingOutcome([], Unpriced(problem, null, null, [], [], null, null), null);
+            return new PricingOutcome(invalid, null, null);
         }
 
         var response = writer.Write(result, body);
@@ -147,8 +146,29 @@ public sealed class PricingService(Snapshots snapshots)
     private async Task<(PricingResult? Result, IReadOnlyList<FieldError> Errors)> EvaluateAsync(PriceRequestBody body)
     {
         var (request, errors, data) = await ReadAsync(body);
-        return request is null ? (null, errors) : (Engine.Price(request, data!), []);
+        if (request is null)
+        {
+            return (null, errors);
+        }
+
+        var result = Engine.Price(request, data!);
+        return Invalid(result) is { Count: > 0 } invalid ? (null, invalid) : (result, []);
     }
+
+    /// <summary>
+    /// What the engine refuses in a request that reads well, such as a remaining deductible over the year's, as
+    /// field errors (ADJ-07, DSN-09): invalid input, never an estimate that is unavailable.
+    /// </summary>
+    private static List<FieldError> Invalid(PricingResult result) =>
+        [.. result.Problems.Select(p => new FieldError(
+            p.Details.GetValueOrDefault("field") switch
+            {
+                "cutoff" => "publishedAsOf",
+                "deductible" => "settings.deductible",
+                "referenceDates" => "referenceDates",
+                _ => "lines",
+            },
+            p.Text))];
 
     private async Task<(PricingRequest? Request, IReadOnlyList<FieldError> Errors, Snapshot? Data)> ReadAsync(PriceRequestBody body)
     {

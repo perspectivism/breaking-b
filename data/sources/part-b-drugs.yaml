@@ -5,7 +5,7 @@ landingPages:
   - https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files
 links:
   # "ASP Pricing File" until 2025. "NOC Pricing File" is another file.
-  text: '(?<month>[A-Z]+) (?<year>\d{4}) (ASP Drug Payment Limit|ASP Pricing|Medicare Part B Payment Limit) Files?\b.*'
+  text: '(?<month>[A-Z]+) (?<year>\d{4}) (ASP Drug Payment Limit|ASP Pricing|Medicare Part B Payment Limit) Files?( [-–] (Final [Ff]ile|Revised( \d{1,2}/\d{1,2}/\d{2,4})?))?( \(ZIP\))?'
   exclude: preliminary
   published: '(?<date>\d{1,2}/\d{1,2}/(\d{4}|\d{2}))'
 licensePages:

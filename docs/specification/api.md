@@ -59,7 +59,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 
 `/cpt-status` reports Current Procedural Terminology (CPT) content status.
 
-B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. The others arrive with their milestones: locations and archived files in B7, administration and Entra sign-in in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
+B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. The others arrive with their milestones: locations, archived files and historical comparison (`compareDates`, `dateRange`) in B7, administration and Entra sign-in in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
 
 Searches and lookups by value are `POST`, with the value in the body, so no code, ZIP code or date from an upload can reach a URL or a gateway log (API-03). URLs hold only opaque IDs and public names such as a dataset or state.
 
@@ -296,7 +296,7 @@ Admin endpoints follow the screens in [User interface](user-interface.md#adminis
 
 AI being unavailable never fails pricing; `/questions` and `/lookups` return `503` with a reason.
 
-The [Idempotency-Key](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) header follows the Internet Engineering Task Force draft; B6 rechecks its status. Breaking changes need a new version, announced by the `Deprecation` and `Sunset` headers.
+The [Idempotency-Key](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) header follows the Internet Engineering Task Force draft (draft -09, 2026-11-21, active when B6 checked it). The OpenAPI document is committed under `docs/reference/` and served only by a Development instance. Breaking changes need a new version, announced by the `Deprecation` and `Sunset` headers.
 
 ## Batch jobs
 
@@ -337,7 +337,7 @@ Options are query parameters: `priceAll=true` skips review, and `provisional=tru
 
 ## MCP tools
 
-At `/mcp`, over stateless Streamable HTTP (protocol revision 2026-07-28, and the initialize handshake for older clients), so any instance answers any call. Results are structured, and any CMS text sits in fields named `sourceText`, as data (MCP-02). Each tool calls the service its REST endpoint calls, with the same rate limits; a refused call is a tool error, and over a limit or while data loads, its structured content is `{"error":"rateLimited"|"unavailable","retryAfterSeconds":<n>}`.
+At `/mcp`, over stateless Streamable HTTP (protocol revision 2026-07-28, and the initialize handshake for older clients), so any instance answers any call. Results are structured, and CMS prose, such as descriptions, sits in fields named `sourceText`, as data (MCP-02). Release names come from CMS link text, but discovery takes only text that matches the source definition's pattern, in at most 80 plain characters. Each tool calls the service its REST endpoint calls, with the same rate limits; a refused call is a tool error, and over a limit or while data loads, its structured content is `{"error":"rateLimited"|"unavailable","retryAfterSeconds":<n>}`.
 
 | Tool | Input | Output |
 | --- | --- | --- |
@@ -370,7 +370,7 @@ At `/mcp`, over stateless Streamable HTTP (protocol revision 2026-07-28, and the
 
 A person confirms a paid lookup on a Breaking B page; the agent cannot (MCP-01). There are no admin, batch or upload tools: a request over the cap points to REST jobs.
 
-An agent's token is refused on every REST path. **Sign-in (MCP-03).** An unauthenticated call gets `401` with a `WWW-Authenticate` challenge naming the protected-resource metadata URL. The metadata takes its resource from `Mcp:Resource` and its authorization server from the Entra tenant in `Mcp:TenantId`, which deployments set from B8. Interactive sign-in needs a custom domain verified in the tenant. Details: [ADR 0011](../adr/0011-sign-in.md), an architecture decision record.
+An agent's token is refused on every REST path. **Sign-in (MCP-03).** An unauthenticated call gets `401` with a `WWW-Authenticate` challenge naming the protected-resource metadata URL. The metadata takes its resource from `Mcp:Resource`, without which Production refuses to start, and its authorization server from the Entra tenant in `Mcp:TenantId`, which deployments set from B8. Interactive sign-in needs a custom domain verified in the tenant. Details: [ADR 0011](../adr/0011-sign-in.md), an architecture decision record.
 
 ## Names
 

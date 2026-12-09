@@ -101,7 +101,7 @@ public sealed record SuppliedRateBody
     [Description("What the amount is. Only fee_schedule_amount_per_unit is accepted.")]
     public string Represents { get; init; } = SuppliedRate.PerUnit;
 
-    [Description("user, or webLookup with a findingId.")]
+    [Description("user, or web_lookup with a findingId.")]
     public string Source { get; init; } = "user";
 
     public string? FindingId { get; init; }
@@ -141,12 +141,15 @@ public static partial class RequestReader
         }
         else if (body.Lines.Count > PriceRequestBody.MostLines)
         {
-            errors.Add(new("lines", $"A request has at most {PriceRequestBody.MostLines} lines. Price more as a batch job with POST /api/v1/jobs."));
+            errors.Add(new("lines", $"A request has at most {PriceRequestBody.MostLines} lines; send more in several requests. Batch jobs for larger sets are not built yet."));
         }
 
-        foreach (var include in body.Include.Where(i => i != Trace))
+        for (var i = 0; i < body.Include.Count; i++)
         {
-            errors.Add(new("include", $"Unknown group \"{Clip(include)}\"; the only one is \"trace\"."));
+            if (body.Include[i] != Trace)
+            {
+                errors.Add(new($"include[{i}]", "Unknown group; the only one is \"trace\"."));
+            }
         }
 
         if (body.BundleId is { } bundle && (!long.TryParse(bundle, NumberStyles.None, CultureInfo.InvariantCulture, out _) || body.PublishedAsOf is not null))
@@ -161,13 +164,23 @@ public static partial class RequestReader
             errors.Add(new("lines", "Give each line its own ID."));
         }
 
-        var ids = body.Lines.Select(l => l.Id).ToHashSet();
+        var dates = body.Lines.GroupBy(l => l.Id).ToDictionary(g => g.Key, g => g.First().DateOfService);
         for (var i = 0; i < body.ReferenceDates.Count; i++)
         {
-            if (body.ReferenceDates[i].Lines.Count == 0 || body.ReferenceDates[i].Lines.Any(l => !ids.Contains(l)))
+            var set = body.ReferenceDates[i];
+            if (set.Lines.Count == 0 || set.Lines.Any(l => !dates.ContainsKey(l)))
             {
                 errors.Add(new($"referenceDates[{i}].lines", "Name the lines of the set, by their IDs in this request."));
             }
+            else if (set.Lines.Any(l => dates[l] is { } service && set.Date >= service))
+            {
+                errors.Add(new($"referenceDates[{i}].date", "A reference date comes before the date of service of each line in its set."));
+            }
+        }
+
+        if (body.ReferenceDates.SelectMany(r => r.Lines).GroupBy(l => l).Any(g => g.Count() > 1))
+        {
+            errors.Add(new("referenceDates", "Accept one reference date a line."));
         }
 
         if (errors.Count > 0)
@@ -191,12 +204,14 @@ public static partial class RequestReader
         var deductibles = new Dictionary<int, Deductible>();
         foreach (var (year, value) in settings?.Deductible ?? new Dictionary<string, DeductibleBody>())
         {
-            var field = $"settings.deductible.{Clip(year)}";
+            // The year names the field only once it is known to be one, so the error never repeats other text.
             if (!int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out var y) || y is < 1966 or > 2100)
             {
-                errors.Add(new(field, "Name the year with four digits."));
+                errors.Add(new("settings.deductible", "Name each year with four digits."));
                 continue;
             }
+
+            var field = $"settings.deductible.{y.ToString(CultureInfo.InvariantCulture)}";
 
             DeductibleStatus? status = value.Status switch
             {
@@ -251,6 +266,10 @@ public static partial class RequestReader
         {
             errors.Add(new($"{at}.units", "Enter more than 0 units, and at most 1,000,000."));
         }
+        else if (line.Units is { } units && decimal.Round(units, 3) != units)
+        {
+            errors.Add(new($"{at}.units", "Enter units with at most three decimal places."));
+        }
 
         if (line.Location?.Zip is { } zip && !ZipShape().IsMatch(zip))
         {
@@ -273,9 +292,14 @@ public static partial class RequestReader
             errors.Add(new($"{at}.patients", "Enter from 1 to 99 patients."));
         }
 
-        if (line.Session?.Length > LongestText || line.Setting?.Length > LongestText)
+        if (line.Session?.Length > LongestText)
         {
             errors.Add(new($"{at}.session", $"Keep labels to {LongestText} characters."));
+        }
+
+        if (line.Setting?.Length > LongestText)
+        {
+            errors.Add(new($"{at}.setting", $"Keep the setting to {LongestText} characters."));
         }
 
         var rate = Supplied(line.SuppliedRate, $"{at}.suppliedRate", errors);
@@ -309,7 +333,7 @@ public static partial class RequestReader
             return null;
         }
 
-        if (rate.Source == "webLookup")
+        if (rate.Source == "web_lookup")
         {
             errors.Add(new($"{at}.source", "Web lookup is not available in this version, so a rate can only be typed."));
             return null;
@@ -317,7 +341,7 @@ public static partial class RequestReader
 
         if (rate.Source != "user")
         {
-            errors.Add(new($"{at}.source", "Use user, or webLookup with a findingId."));
+            errors.Add(new($"{at}.source", "Use user, or web_lookup with a findingId."));
         }
 
         if (rate.Represents != SuppliedRate.PerUnit)
@@ -368,7 +392,6 @@ public static partial class RequestReader
     }
 
     // An echoed value is cut short, so an error message never carries much of what was sent.
-    private static string Clip(string text) => text.Length > LongestText ? text[..LongestText] : text;
 
     [GeneratedRegex("^[A-Za-z0-9]{1,10}$")]
     private static partial Regex CodeShape();

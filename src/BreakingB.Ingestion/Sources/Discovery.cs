@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using BreakingB.Ingestion.Download;
@@ -17,6 +18,10 @@ public sealed record ListedRelease(
 /// <summary>Finds releases on landing pages, so moved and renamed files are still found (ING-11).</summary>
 public static class Discovery
 {
+    // A name reaches people and calling agents as a label, outside sourceText, so it keeps to a short, plain shape (MCP-02).
+    private static readonly Regex Label = new(@"^[\p{L}\p{N} ().,/:'&–-]{1,80}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex Path = new("^[A-Za-z0-9/._?=&-]{1,120}$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
     /// <summary>The releases a page lists, in page order. Empty means the page is not as expected.</summary>
     public static IReadOnlyList<ListedRelease> Read(SourceDefinition definition, Uri page, string html)
     {
@@ -30,7 +35,7 @@ public static class Discovery
         {
             var name = PageText.Clean(anchor.TextContent);
             var match = text.Match(name);
-            if (!match.Success || match.Length != name.Length
+            if (!match.Success || match.Length != name.Length || !Label.IsMatch(name)
                 || !Uri.TryCreate(page, anchor.GetAttribute("href"), out var link))
             {
                 continue;
@@ -55,9 +60,12 @@ public static class Discovery
                 !isReleasePage && LooksLikeLicensePage(link)));
         }
 
-        // Two files under one name are told apart by their addresses.
+        // Two files under one name are told apart by their paths, or by their order where a path is not plain.
         return [.. releases.DistinctBy(x => x.Link).GroupBy(x => x.Name)
-            .SelectMany(g => g.Count() == 1 ? g.AsEnumerable() : g.Select(x => x with { Name = $"{x.Name} [{x.Link.PathAndQuery}]" }))];
+            .SelectMany(g => g.Count() == 1 ? g.AsEnumerable() : g.Select((x, i) => x with
+            {
+                Name = $"{x.Name} [{(Path.IsMatch(x.Link.PathAndQuery) ? x.Link.PathAndQuery : (i + 1).ToString(CultureInfo.InvariantCulture))}]",
+            }))];
     }
 
     /// <summary>The release with the one file its own page links under its name. Without one, its file stays unknown.</summary>

@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Globalization;
+using BreakingB.Catalog;
 using BreakingB.Engine;
 
 namespace BreakingB.Api.Tests;
@@ -32,6 +33,21 @@ public static class TestWorld
 
     /// <summary>Drugs priced to September 30, equipment to June 30, 2026.</summary>
     public static readonly Snapshot Snapshot = World(drugsUntil: "2026-10-01");
+
+    /// <summary>A synthetic drug release for October 2026 that CMS lists and nobody has loaded.</summary>
+    public static readonly Guid OctoberDrugs = new("00000000-0000-7000-8000-000000000031");
+
+    /// <summary>The catalog beside <see cref="Snapshot"/>: drugs ready to September 30, October's listed and verified to load.</summary>
+    public static readonly DataCatalog Catalog = new(
+        [
+            new CatalogRelease
+            {
+                Id = OctoberDrugs, Dataset = "part-b-drugs", Title = "The part-b-drugs data", Name = "Synthetic drugs October 2026",
+                Year = 2026, Month = 10, Status = CatalogStatus.AvailableToLoad, TermsVerified = true,
+            },
+        ],
+        [new ReadyDates("part-b-drugs", new DateOnly(2026, 1, 1), new DateOnly(2026, 10, 1))],
+        new Dictionary<string, string[]>());
 
     /// <summary>The data after the drug release for July to September was rolled back.</summary>
     public static readonly Snapshot RolledBack = World(drugsUntil: "2026-07-01") with { Bundle = 2 };

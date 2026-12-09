@@ -197,13 +197,19 @@ function git(...args) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  let tag;
-  try {
-    tag = git("describe", "--tags", "--abbrev=0", "--match", "v*");
-  } catch {
+  // Any git failure, or history too short to see the tags, fails the check rather than passing it.
+  if (git("rev-parse", "--is-shallow-repository") === "true") {
+    console.error(
+      "This clone is shallow, so the last release cannot be found: fetch full history and tags (API-05).",
+    );
+    process.exit(1);
+  }
+  const tags = git("tag", "--list", "v*", "--sort=-v:refname");
+  if (tags === "") {
     console.log("No release tag yet, so no contract to compare with (API-05).");
     process.exit(0);
   }
+  const tag = git("describe", "--tags", "--abbrev=0", "--match", "v*");
   const problems = [];
   for (const [file, compare] of [
     ["docs/reference/openapi.json", compareOpenApi],

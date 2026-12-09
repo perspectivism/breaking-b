@@ -13,7 +13,15 @@ namespace BreakingB.Api.Tests;
 /// </summary>
 public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture<PricingApiTests.Factory>, IDisposable
 {
-    private static readonly object CaneLine = new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01", location = new { zip = Zip } };
+    private static readonly string[] AmountFields = ["allowed", "medicarePayment", "patientResponsibility"];
+    private static readonly string[] BasisFields = ["kind", "date", "reason"];
+    private static readonly string[] LineOne = ["1"];
+    private static readonly string[] NewEquipment = ["NU"];
+    private static readonly string[] ReviewFields = ["charge", "feeSchedule", "allowed", "difference"];
+    private static readonly string[] UnknownGroup = ["everything"];
+    private static readonly string[] WithTrace = ["trace"];
+
+    private static readonly object CaneLine = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip } };
 
     private readonly HttpClient _client = api.As("pricing-tester");
 
@@ -55,7 +63,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     [Trait("Req", "EXP-01")]
     public async Task Trace_cites_the_file_and_row_of_each_published_value()
     {
-        var result = await PriceAsync(new { lines = new[] { CaneLine }, include = new[] { "trace" } });
+        var result = await PriceAsync(new { lines = new[] { CaneLine }, include = WithTrace });
         var steps = Estimate(result.GetProperty("lines")).GetProperty("trace").EnumerateArray().ToList();
         var fee = steps.SelectMany(s => s.GetProperty("inputs").EnumerateArray()).First(i => i.GetProperty("source").GetProperty("kind").GetString() == "file");
         var source = fee.GetProperty("source");
@@ -75,7 +83,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var review = Estimate(result.GetProperty("lines")).GetProperty("facts").GetProperty("chargeReview");
         Assert.Equal("chargeBelowFeeSchedule", review.GetProperty("status").GetString());
         Assert.Equal("charge_below", review.GetProperty("reason").GetProperty("reason").GetString());
-        Assert.Equal(["80.00", "100.00", "80.00", "-20.00"], new[] { "charge", "feeSchedule", "allowed", "difference" }.Select(f => review.GetProperty(f).GetString()));
+        Assert.Equal(["80.00", "100.00", "80.00", "-20.00"], ReviewFields.Select(f => review.GetProperty(f).GetString()));
     }
 
     [Fact]
@@ -109,6 +117,30 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     }
 
     [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "RES-04")]
+    public async Task Missing_data_offers_its_load_first_to_those_who_may_start_it()
+    {
+        api.Use(Snapshot, TestWorld.Catalog);
+        var problem = await (await _client.Post("/api/v1/price", new { lines = new[] { DrugLine("1", "2026-12-10") } })).JsonAsync();
+        Assert.Equal(["load", OctoberDrugs.ToString()], new[] { problem.GetProperty("data").GetProperty("outcome").GetString() }.Concat(Ids(problem.GetProperty("data").GetProperty("releaseIds"))));
+        var load = problem.GetProperty("nextSteps")[0];
+        Assert.Equal("load", load.GetProperty("action").GetString());
+        var request = load.GetProperty("request");
+        Assert.Equal(["POST", "/api/v1/catalog/loads"], new[] { request.GetProperty("method").GetString(), request.GetProperty("path").GetString() });
+        Assert.Equal([OctoberDrugs.ToString()], Ids(request.GetProperty("body").GetProperty("releaseIds")));
+
+        // An application an Admin has not let load is told to ask one, with no load step.
+        using var program = api.As("program", Identity.Roles.ApiClient);
+        var refused = await (await program.Post("/api/v1/price", new { lines = new[] { DrugLine("1", "2026-12-10") } })).JsonAsync();
+        Assert.Equal("askAdmin", refused.GetProperty("data").GetProperty("outcome").GetString());
+        Assert.DoesNotContain("load", refused.GetProperty("nextSteps").EnumerateArray().Select(s => s.GetProperty("action").GetString()));
+
+        static string?[] Ids(JsonElement ids) => [.. ids.EnumerateArray().Select(i => i.GetString())];
+    }
+
+    [Fact]
     [Trait("Req", "ENG-12")]
     [Trait("Req", "RES-04")]
     public async Task Agent_reprices_as_of_the_offered_reference_date()
@@ -118,11 +150,11 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var parameter = offered.GetProperty("parameter").GetString();
         Assert.Equal("referenceDates", parameter);
 
-        var result = await PriceAsync(new { lines = new[] { DrugLine("1", "2026-12-10") }, referenceDates = new[] { new { lines = new[] { "1" }, date = Value(offered) } } });
+        var result = await PriceAsync(new { lines = new[] { DrugLine("1", "2026-12-10") }, referenceDates = new[] { new { lines = LineOne, date = Value(offered) } } });
         var provisional = Estimate(result.GetProperty("provisional").GetProperty("lines"));
         Assert.Equal("30.00", provisional.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
         var basis = provisional.GetProperty("facts").GetProperty("dateBasis");
-        Assert.Equal(["referenceDate", "2026-09-30", "provisional"], new[] { "kind", "date", "reason" }.Select(f => basis.GetProperty(f).GetString()));
+        Assert.Equal(["referenceDate", "2026-09-30", "provisional"], BasisFields.Select(f => basis.GetProperty(f).GetString()));
         Assert.Equal("Provisional estimate as of 2026-09-30, not your date of service 2026-12-10.", basis.GetProperty("text").GetString());
         Assert.Equal("no_data_for_date", Estimate(result.GetProperty("lines")).GetProperty("amounts").GetProperty("allowed").GetProperty("reason").GetProperty("reason").GetString());
         Assert.Equal(JsonValueKind.Null, result.GetProperty("offer").ValueKind);
@@ -133,7 +165,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     public async Task Accepted_date_is_joined_by_a_newly_priceable_requested_date()
     {
         api.Use(Complete);
-        var result = await PriceAsync(new { lines = new[] { DrugLine("1", "2026-12-10") }, referenceDates = new[] { new { lines = new[] { "1" }, date = "2026-09-30" } } });
+        var result = await PriceAsync(new { lines = new[] { DrugLine("1", "2026-12-10") }, referenceDates = new[] { new { lines = LineOne, date = "2026-09-30" } } });
         Assert.Equal("3", result.GetProperty("bundleId").GetString());
         Assert.Equal("30.00", Allowed(Estimate(result.GetProperty("lines"))));
         Assert.Equal("30.00", Allowed(Estimate(result.GetProperty("provisional").GetProperty("lines"))));
@@ -145,7 +177,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     public async Task Accepted_date_no_longer_eligible_is_reported_not_replaced()
     {
         api.Use(RolledBack);
-        var response = await _client.Post("/api/v1/price", new { lines = new[] { DrugLine("1", "2026-12-10") }, referenceDates = new[] { new { lines = new[] { "1" }, date = "2026-09-30" } } });
+        var response = await _client.Post("/api/v1/price", new { lines = new[] { DrugLine("1", "2026-12-10") }, referenceDates = new[] { new { lines = LineOne, date = "2026-09-30" } } });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         var problem = await response.JsonAsync();
         Assert.Equal("reference_date_not_eligible", problem.GetProperty("reason").GetString());
@@ -166,7 +198,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var sets = offered.GetProperty("offer").GetProperty("sets").EnumerateArray().Select(s => $"{string.Join('+', s.GetProperty("lines").EnumerateArray().Select(l => l.GetString()))} {s.GetProperty("date").GetString()}");
         Assert.Equal(["1 2026-09-30", "2 2026-06-30"], sets.Order());
 
-        object[] accepted = [new { lines = new[] { "1" }, date = "2026-09-30" }, new { lines = new[] { "2" }, date = "2026-06-30" }];
+        object[] accepted = [new { lines = LineOne, date = "2026-09-30" }, new { lines = new[] { "2" }, date = "2026-06-30" }];
         var both = (await PriceAsync(new { lines, settings = deductible, referenceDates = accepted })).GetProperty("provisional");
 
         // Line 1: $30.00 allowed, all of it deductible. Line 2: $100.00 allowed, $20.00 deductible left; Medicare pays 80 percent of $80.00, less 2 percent.
@@ -181,7 +213,8 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var two = Estimate(one.GetProperty("lines"), "2");
         Assert.Equal(["100.00", "39.20", "60.00"], Split(two));
         Assert.Contains("priced_lines_only", two.GetProperty("facts").GetProperty("defaults").EnumerateArray().Select(d => d.GetProperty("reason").GetString()));
-        Assert.Contains("priced_lines_only", one.GetProperty("labels").EnumerateArray().Select(d => d.GetProperty("reason").GetString()));
+        var label = Assert.Single(one.GetProperty("labels").EnumerateArray(), d => d.GetProperty("reason").GetString() == "priced_lines_only");
+        Assert.Equal("For priced lines only. Not included: line 1.", label.GetProperty("text").GetString());
     }
 
     [Fact]
@@ -189,7 +222,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     [Trait("Req", "EXP-09")]
     public async Task Supplied_rate_is_a_labeled_estimate_beside_the_default()
     {
-        var line = new { id = "1", code = Unpriced, modifiers = new[] { "NU" }, dateOfService = "2026-05-01", location = new { zip = Zip }, suppliedRate = new { amount = "12.50", paymentSystem = "dmepos", state = State } };
+        var line = new { id = "1", code = Unpriced, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, suppliedRate = new { amount = "12.50", paymentSystem = "dmepos", state = State } };
         var result = await PriceAsync(new { lines = new object[] { line, Line(CaneLine, id: "2") } });
         var refused = result.GetProperty("refusedRates").EnumerateArray().Select(r => r.GetProperty("reason").GetString()).ToList();
         if (refused.Count > 0)
@@ -211,11 +244,47 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     {
         var lines = Enumerable.Range(1, 51).Select(i => Line(CaneLine, id: i.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
         Assert.Equal(["lines"], await ErrorsAsync(new { lines }));
-        Assert.Contains("POST /api/v1/jobs", (await (await _client.Post("/api/v1/price", new { lines })).JsonAsync()).GetProperty("errors")[0].GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains("at most 50 lines", (await (await _client.Post("/api/v1/price", new { lines })).JsonAsync()).GetProperty("errors")[0].GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Equal(["lines[0].charge", "lines[0].code"], await ErrorsAsync(new { lines = new[] { new { id = "1", code = "E01-00", dateOfService = "2026-05-01", charge = "12.345" } } }));
-        Assert.Equal(["include"], await ErrorsAsync(new { lines = new[] { CaneLine }, include = new[] { "everything" } }));
+        Assert.Equal(["include[0]"], await ErrorsAsync(new { lines = new[] { CaneLine }, include = UnknownGroup }));
         Assert.Equal(["lines"], await ErrorsAsync(new { lines = Array.Empty<object>() }));
         Assert.Equal(["bundleId"], await ErrorsAsync(new { lines = new[] { CaneLine }, bundleId = "999" }));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "ENG-12")]
+    public async Task Input_the_engine_refuses_is_invalid_with_its_field_never_unpriced()
+    {
+        // The synthetic deductible is $100, so $150 left cannot be; in a request of several lines too.
+        var tooLarge = new { deductible = new Dictionary<string, object> { ["2026"] = new { status = "partlyMet", remaining = "150.00" } } };
+        Assert.Equal(["settings.deductible"], await ErrorsAsync(new { lines = new[] { CaneLine }, settings = tooLarge }));
+        Assert.Equal(["settings.deductible"], await ErrorsAsync(new { lines = new[] { CaneLine, Line(CaneLine, id: "2") }, settings = tooLarge }));
+
+        Assert.Equal(["lines[0].units"], await ErrorsAsync(new { lines = new[] { new { id = "1", code = Drug, dateOfService = "2026-08-01", units = 1.2345m } } }));
+        Assert.Equal(["referenceDates[0].date"], await ErrorsAsync(new { lines = new[] { DrugLine("1", "2026-12-10") }, referenceDates = new[] { new { lines = LineOne, date = "2026-12-10" } } }));
+        Assert.Equal(["referenceDates"], await ErrorsAsync(new
+        {
+            lines = new[] { DrugLine("1", "2026-12-10") },
+            referenceDates = new[] { new { lines = LineOne, date = "2026-09-30" }, new { lines = LineOne, date = "2026-09-29" } },
+        }));
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Errors_never_repeat_free_text_from_the_request()
+    {
+        const string Marker = "zz-caller-text";
+        var response = await _client.Post("/api/v1/price", new
+        {
+            lines = new[] { CaneLine },
+            include = new[] { Marker },
+            settings = new { deductible = new Dictionary<string, object> { [Marker] = new { status = "met" } } },
+        });
+        var body = await response.Content.ReadAsStringAsync(Http.Cancel);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain(Marker, body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -232,7 +301,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     [Trait("Req", "ENG-06")]
     public async Task Required_inputs_say_why()
     {
-        var response = await _client.Post("/api/v1/required-inputs", new { lines = new[] { new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01" } } });
+        var response = await _client.Post("/api/v1/required-inputs", new { lines = new[] { new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01" } } });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var line = (await response.JsonAsync()).GetProperty("lines")[0];
         Assert.Equal(["dmepos"], line.GetProperty("paymentSystems").EnumerateArray().Select(s => s.GetString()));
@@ -253,7 +322,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     [Trait("Req", "EXP-01")]
     public async Task Explanation_of_a_replayed_bundle_gives_the_same_trace()
     {
-        var priced = await PriceAsync(new { lines = new[] { CaneLine }, include = new[] { "trace" } });
+        var priced = await PriceAsync(new { lines = new[] { CaneLine }, include = WithTrace });
         var explained = await (await _client.Post("/api/v1/explanations", new { lines = new[] { CaneLine }, bundleId = priced.GetProperty("bundleId").GetString() })).JsonAsync();
         Assert.Equal(
             Estimate(priced.GetProperty("lines")).GetProperty("trace").GetRawText(),
@@ -282,7 +351,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     private static string? Allowed(JsonElement estimate) => estimate.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString();
 
     private static string?[] Split(JsonElement estimate) =>
-        [.. new[] { "allowed", "medicarePayment", "patientResponsibility" }.Select(a => estimate.GetProperty("amounts").GetProperty(a).GetProperty("value").GetString())];
+        [.. AmountFields.Select(a => estimate.GetProperty("amounts").GetProperty(a).GetProperty("value").GetString())];
 
     private static string[] Scenarios(JsonElement amount) =>
         [.. amount.GetProperty("scenarios").EnumerateArray().Select(s => $"{s.GetProperty("deductible").GetString()} {s.GetProperty("value").GetString()}")];
@@ -308,6 +377,6 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
 
     public sealed class Factory : ApiFactory
     {
-        public void Use(Engine.Snapshot snapshot) => Services.GetRequiredService<Snapshots>().Use(snapshot);
+        public void Use(Engine.Snapshot snapshot, Catalog.DataCatalog? catalog = null) => Services.GetRequiredService<Snapshots>().Use(snapshot, catalog);
     }
 }

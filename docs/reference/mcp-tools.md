@@ -509,7 +509,7 @@ Structured result:
 
 ## price
 
-**Price.** Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. More than 50 lines need a REST batch job.
+**Price.** Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. More than 50 lines go in several calls; batch jobs are not built yet.
 
 Reads only. Repeating a call has no further effect.
 

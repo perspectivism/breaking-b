@@ -23,10 +23,16 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     protected virtual IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>();
 
+    /// <summary>Whether the test world's snapshot is in memory from the start.</summary>
+    protected virtual bool Priced => true;
+
     public virtual async ValueTask InitializeAsync()
     {
         _database = await TestDatabase.CreateMigratedAsync();
-        Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        if (Priced)
+        {
+            Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
     }
 
     public override async ValueTask DisposeAsync()

@@ -160,7 +160,7 @@ Denial of service and repudiation: see the API.
 | A-2 | S, E | Forged token, or a role used beyond its rights | Token checks; deny by default; role per endpoint | API: role-by-endpoint matrix; wrong audience, issuer and expired tokens refused |
 | A-3 | R | An Admin denies a change | Audit entry in the same transaction; `api` can add entries, never change or delete them | Integration: the role cannot change the audit; Admin: every action logged |
 | A-4 | I | One caller reads another's job, or an ID is guessed | Owner check; unguessable IDs; `404` for others | API: cross-user and cross-application reads refused |
-| A-5 | D | Flooding or very large requests | Shared rate limits, body and line caps, timeouts | API: caps; host test: one limit across pods |
+| A-5 | D | Flooding or very large requests | Shared rate limits, body and line caps, timeouts; at most four older snapshots kept and two read at once | API: caps; host test: one limit across pods |
 | A-6 | I | Upload values or prices in logs, URLs or errors | Values in bodies only; structured logs without inputs | API and Bulk: log scan after synthetic traffic |
 | A-7 | E | Development sign-in left on in production | Refuses to start | API: startup test |
 | A-8 | I, T | A caller reuses another's idempotency key to learn or replace what that request made | Keys belong to the identity that sent them; a different request with a key is refused | API: the same key from two identities makes two loads; a changed body is refused |
@@ -185,7 +185,7 @@ Spoofing and repudiation: as the API.
 | --- | --- | --- | --- | --- |
 | M-1 | S | A token for another service is replayed | Audience and scope checked; no token passed on | MCP: wrong audience refused; a person's token without the scope, and a program's without the role, refused |
 | M-2 | E | An agent spends money or acts as Admin | No admin, upload or job tools; a person confirms a paid lookup on our page, once | MCP: an agent's own, reused, altered or expired approval refused |
-| M-3 | T | CMS text instructs the calling agent | Returned in `sourceText` data fields | MCP: every text field checked |
+| M-3 | T | CMS text instructs the calling agent | Prose returned in `sourceText` data fields; release names taken from link text only in each source's known shape, at most 80 plain characters | MCP: every text field checked; Ingestion: link text outside its shape is not a release |
 | M-4 | E | An agent takes the person's MCP token to the REST API: administration, jobs, or confirming its own lookup | [REST refuses MCP tokens](../adr/0011-sign-in.md); confirming needs the web app's own token | API: an Admin's MCP token, and an MCP client's token carrying `app.access`, refused on every REST endpoint; CI check: Bicep sets that scope to administrator consent |
 
 Information disclosure: CPT reaches MCP only with its own attestation (D-3). Denial of service: A-5.

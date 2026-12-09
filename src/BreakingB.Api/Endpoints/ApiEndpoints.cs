@@ -21,7 +21,6 @@ public static class ApiEndpoints
         var v1 = app.MapGroup("/api/v1")
             .RequireAuthorization(Policies.Read)
             .AddEndpointFilter(Guard)
-            .AddEndpointFilter(Limit(LimitKind.Requests))
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
@@ -61,7 +60,6 @@ public static class ApiEndpoints
                 build.Version, build.Commit, build.Dirty, build.LocalBuild, build.Source, PricingEngine.Version, "AGPL-3.0-only")))
             .RequireAuthorization()
             .AddEndpointFilter(Guard)
-            .AddEndpointFilter(Limit(LimitKind.Requests))
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
@@ -109,7 +107,7 @@ public static class ApiEndpoints
     }
 
     private static async Task<Ok<DatasetsResponse>> DatasetsAsync(CatalogService catalog, Snapshots snapshots) =>
-        TypedResults.Ok(await catalog.DatasetsAsync(snapshots.Current ?? throw new SnapshotUnavailableException("Data is still loading.")));
+        TypedResults.Ok(snapshots.Empty ? new DatasetsResponse(null, []) : await catalog.DatasetsAsync(snapshots.Require()));
 
     private static async Task<Ok<CatalogResponse>> ListAsync(CatalogService catalog, string? dataset, int? year) =>
         TypedResults.Ok(await catalog.ListAsync(dataset, year));
@@ -206,6 +204,35 @@ public static class ApiEndpoints
         {
             return Problems.Unavailable(context.HttpContext, "The database is unavailable.");
         }
+    }
+
+    /// <summary>
+    /// The per-request limit for every signed-in call to /api (API-03), before the body is read, so a
+    /// malformed request counts too. The database being down answers 503, as everywhere (ADR 0008).
+    /// </summary>
+    public static async Task LimitRequestsAsync(HttpContext context, RequestDelegate next)
+    {
+        if (context.User.Identity?.IsAuthenticated == true && context.Request.Path.StartsWithSegments("/api"))
+        {
+            IResult? refused;
+            try
+            {
+                var throttle = await context.RequestServices.GetRequiredService<RateLimits>().TakeAsync(Caller.From(context.User), LimitKind.Requests, context.RequestAborted);
+                refused = throttle is null ? null : Problems.Throttled(context, throttle.RetryAfter);
+            }
+            catch (Npgsql.NpgsqlException)
+            {
+                refused = Problems.Unavailable(context, "The database is unavailable.");
+            }
+
+            if (refused is not null)
+            {
+                await refused.ExecuteAsync(context);
+                return;
+            }
+        }
+
+        await next(context);
     }
 
     private static Func<EndpointFilterInvocationContext, EndpointFilterDelegate, ValueTask<object?>> Limit(LimitKind kind) => async (context, next) =>

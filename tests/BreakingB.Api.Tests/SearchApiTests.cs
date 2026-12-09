@@ -6,6 +6,8 @@ namespace BreakingB.Api.Tests;
 /// <summary>Search of loaded codes and modifiers (SRCH-01, SRCH-03). The descriptions are synthetic.</summary>
 public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<SearchApiTests.Factory>
 {
+    private static readonly string[] ItemFields = ["code", "matched"];
+
     [Theory]
     [Trait("Req", "SRCH-01")]
     [Trait("Req", "SRCH-03")]
@@ -17,7 +19,7 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
     {
         var found = await (await api.As("searcher").Post("/api/v1/codes/search", new { q, date = "2026-05-01" })).JsonAsync();
         var first = found.GetProperty("items")[0];
-        Assert.Equal([code, matched], new[] { "code", "matched" }.Select(p => first.GetProperty(p).GetString()));
+        Assert.Equal([code, matched], ItemFields.Select(p => first.GetProperty(p).GetString()));
     }
 
     [Fact]

@@ -17,13 +17,13 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 
 ## Sign-in
 
-Every path under `/api` needs sign-in, and a role: User, Admin or the API client application role. Microsoft Entra ID sign-in is not built yet. A local instance runs with development sign-in, which signs every request in as one user and refuses to start in Production.
+Every path under `/api` needs sign-in, and every path but `/api/about` a role: User, Admin or the API client application role. Microsoft Entra ID sign-in is not built yet. A local instance runs with development sign-in, which signs every request in as one user and refuses to start in Production.
 
 ## Requests
 
-- JSON bodies; the search text and other inputs go in the body, never the URL.
+- JavaScript Object Notation (JSON) bodies; the search text and other inputs go in the body, never the Uniform Resource Locator (URL).
 - Dates are `YYYY-MM-DD`. Money is a decimal string, such as `"80.00"`.
-- One request prices up to 50 lines of one patient. More lines are a batch job.
+- One request prices up to 50 lines of one patient. Send more lines in several requests; batch jobs are not built yet.
 - `POST /api/v1/required-inputs` takes the same lines and says which inputs each needs, and why, before you price.
 - `bundleId` from a result, sent back with the same body, replays it with the same data; `POST /api/v1/explanations` does the same and returns the step-by-step math.
 
@@ -66,7 +66,7 @@ A key belongs to the identity that sent it and is kept for a day.
 
 ## Errors and limits
 
-Errors are problem details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a `type` such as `/problems/rate-limited`.
+Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-editor.org/rfc/rfc9457)) with a `type` such as `/problems/rate-limited`.
 
 | Status | When |
 | --- | --- |
@@ -80,7 +80,7 @@ Errors are problem details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) 
 
 ## Compatibility
 
-Version 1 is at `/api/v1`. Within a version, changes only add response fields and optional request fields. A removed or renamed field, a new required field or a changed meaning needs a new version; continuous integration (CI) compares the contract with the last release and fails on such a change.
+Version 1 is at `/api/v1`. Within a version, changes only add response fields and optional request fields. A removed or renamed field, a new required field or a changed meaning needs a new version; continuous integration (CI) compares the contract with the last release and fails on such a change. The contract is the OpenAPI document [reference/openapi.json](reference/openapi.json); a Development instance also serves it at `/api/openapi/v1.json`, and a deployment does not.
 
 Clients must:
 

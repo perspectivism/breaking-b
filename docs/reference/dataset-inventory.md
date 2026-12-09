@@ -23,7 +23,7 @@ Ambulance fee schedule.
 | | |
 | --- | --- |
 | Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files> |
-| Link text | `CY (?<year>\d{4}) File( - Updated .+)?( \(ZIP\))?` |
+| Link text | `CY (?<year>\d{4}) File( - Updated \d{1,2}/\d{1,2}/\d{4})?( \(ZIP\))?` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | hcpcs, zip-locality |
@@ -196,7 +196,7 @@ Part B drug payment limits.
 | | |
 | --- | --- |
 | Listed on | <https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files> |
-| Link text | `(?<month>[A-Z]+) (?<year>\d{4}) (ASP Drug Payment Limit\|ASP Pricing\|Medicare Part B Payment Limit) Files?\b.*`, not `preliminary` |
+| Link text | `(?<month>[A-Z]+) (?<year>\d{4}) (ASP Drug Payment Limit\|ASP Pricing\|Medicare Part B Payment Limit) Files?( [-–] (Final [Ff]ile\|Revised( \d{1,2}/\d{1,2}/\d{2,4})?))?( \(ZIP\))?`, not `preliminary` |
 | License pages | `/license/ama?file=<path>`, `/apps/ama/license.asp?file=<path>` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
@@ -229,7 +229,7 @@ ZIP codes to Medicare contractors and localities.
 | | |
 | --- | --- |
 | Listed on | <https://www.cms.gov/medicare/payment/fee-schedules> |
-| Link text | `(Zip Code to Carrier Locality File - Updated \d{1,2}/\d{1,2}/(?<year>\d{4})\|(?<stated>(?<year>\d{4})) End of Year Zip Code File( - Revised .+)?)( \(ZIP\))?` |
+| Link text | `(Zip Code to Carrier Locality File - Updated \d{1,2}/\d{1,2}/(?<year>\d{4})\|(?<stated>(?<year>\d{4})) End of Year Zip Code File( - Revised \d{1,2}/\d{1,2}/\d{4})?)( \(ZIP\))?` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Definition | version 2 |

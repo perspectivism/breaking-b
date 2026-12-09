@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using BreakingB.Identity;
 using ModelContextProtocol.Client;
@@ -13,6 +14,8 @@ namespace BreakingB.Api.Tests;
 /// </summary>
 public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Factory>
 {
+    private static readonly string[] LineOne = ["1"];
+
     private static readonly object DrugLate = new { id = "1", code = Drug, dateOfService = "2026-12-10", units = 3 };
 
     [Fact]
@@ -89,7 +92,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         var second = await CallAsync(client, "price", new
         {
             lines = new[] { DrugLate },
-            referenceDates = new[] { new { lines = new[] { "1" }, date = offered.GetProperty("value").GetString() } },
+            referenceDates = new[] { new { lines = LineOne, date = offered.GetProperty("value").GetString() } },
         });
         var provisional = second.GetProperty("estimate").GetProperty("provisional").GetProperty("lines")[0].GetProperty("estimates")[0];
         Assert.Equal("30.00", provisional.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
@@ -98,13 +101,13 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
 
     [Fact]
     [Trait("Req", "MCP-01")]
-    public async Task More_lines_than_the_cap_point_to_batch_jobs()
+    public async Task More_lines_than_the_cap_are_refused()
     {
         await using var client = await ConnectAsync("mcp-bulk");
         var lines = Enumerable.Range(1, 51).Select(i => new { id = i.ToString(System.Globalization.CultureInfo.InvariantCulture), code = Drug, dateOfService = "2026-08-01", units = 1 });
         var result = await client.CallToolAsync("price", Arguments(new { lines }), cancellationToken: Http.Cancel);
         Assert.True(result.IsError);
-        Assert.Contains("/api/v1/jobs", Text(result), StringComparison.Ordinal);
+        Assert.Contains("at most 50 lines", Text(result), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -202,5 +205,35 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
 
         protected override IReadOnlyDictionary<string, string?> Settings =>
             new Dictionary<string, string?> { ["RateLimits:PersonPerMinute"] = Limit.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+    }
+}
+
+/// <summary>The database down, with the snapshot in memory: both channels say to try again (API-03, ADR 0008).</summary>
+public sealed class DatabaseDownTests(DatabaseDownTests.Factory api) : IClassFixture<DatabaseDownTests.Factory>
+{
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "MCP-01")]
+    public async Task Rest_answers_503_and_mcp_a_retry_hint()
+    {
+        using var rest = api.As("outage");
+        var response = await rest.Get("/api/v1/glossary?term=GPCI");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("5", Assert.Single(response.Headers.GetValues("Retry-After")));
+
+        var http = api.As("outage-agent");
+        var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
+        await using var client = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        var result = await client.CallToolAsync("get_glossary", new Dictionary<string, object?> { ["term"] = "GPCI" }, cancellationToken: Http.Cancel);
+        Assert.True(result.IsError);
+        Assert.Equal("unavailable", result.StructuredContent!.Value.GetProperty("error").GetString());
+        Assert.Equal(5, result.StructuredContent!.Value.GetProperty("retryAfterSeconds").GetInt32());
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        // Nothing listens on the discard port, so every connection fails at once.
+        protected override IReadOnlyDictionary<string, string?> Settings =>
+            new Dictionary<string, string?> { ["ConnectionStrings:Database"] = "Host=127.0.0.1;Port=9;Timeout=1;Pooling=false" };
     }
 }

@@ -10,6 +10,7 @@ using Npgsql;
 var builder = WebApplication.CreateBuilder(args);
 var signIn = builder.Configuration["Authentication:Mode"];
 DevelopmentSignIn.Guard(builder.Environment, signIn);
+McpHosting.RequireResource(builder.Environment, builder.Configuration);
 
 builder.Services.AddHealthChecks().AddCheck<SnapshotReady>("snapshot", tags: ["ready"]);
 builder.Services.AddProblemDetails();
@@ -89,6 +90,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(ApiEndpoints.LimitRequestsAsync);
 
 // Liveness is the process alone; readiness arrives with the first snapshot.
 app.MapHealthChecks("/health/live", new() { Predicate = _ => false });

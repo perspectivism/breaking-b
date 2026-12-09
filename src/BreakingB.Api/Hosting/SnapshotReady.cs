@@ -7,5 +7,5 @@ namespace BreakingB.Api.Hosting;
 public sealed class SnapshotReady(Snapshots snapshots) : IHealthCheck
 {
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
-        Task.FromResult(snapshots.Current is null ? HealthCheckResult.Unhealthy("Data is still loading.") : HealthCheckResult.Healthy());
+        Task.FromResult(snapshots.Current is null && !snapshots.Empty ? HealthCheckResult.Unhealthy("Data is still loading.") : HealthCheckResult.Healthy());
 }

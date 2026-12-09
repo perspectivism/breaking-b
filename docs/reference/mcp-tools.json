@@ -113,7 +113,7 @@
                     "type": "string"
                   },
                   "source": {
-                    "description": "user, or webLookup with a findingId.",
+                    "description": "user, or web_lookup with a findingId.",
                     "type": "string"
                   },
                   "findingId": {
@@ -1028,7 +1028,7 @@
                     "type": "string"
                   },
                   "source": {
-                    "description": "user, or webLookup with a findingId.",
+                    "description": "user, or web_lookup with a findingId.",
                     "type": "string"
                   },
                   "findingId": {
@@ -1300,7 +1300,7 @@
   {
     "name": "price",
     "title": "Price",
-    "description": "Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. More than 50 lines need a REST batch job.",
+    "description": "Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. More than 50 lines go in several calls; batch jobs are not built yet.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1412,7 +1412,7 @@
                     "type": "string"
                   },
                   "source": {
-                    "description": "user, or webLookup with a findingId.",
+                    "description": "user, or web_lookup with a findingId.",
                     "type": "string"
                   },
                   "findingId": {
@@ -1737,7 +1737,7 @@
                             "type": "string"
                           },
                           "source": {
-                            "description": "user, or webLookup with a findingId.",
+                            "description": "user, or web_lookup with a findingId.",
                             "type": "string"
                           },
                           "findingId": {
@@ -2271,7 +2271,7 @@
                               ],
                               "properties": {
                                 "kind": {
-                                  "description": "cmsDataset, user or webLookup.",
+                                  "description": "cmsDataset, user or web_lookup.",
                                   "type": "string"
                                 },
                                 "dataset": {

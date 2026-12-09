@@ -53,7 +53,7 @@ public static class McpHosting
 
     /// <summary>
     /// The protected-resource metadata (RFC 9728) at both addresses ADR 0011 names (MCP-03, K8S-01). The resource is
-    /// <c>Mcp:Resource</c>, which a deployment sets to its public address, or else this request's address; the
+    /// <c>Mcp:Resource</c>, which a deployment sets to its public address, or else, outside Production, this request's address; the
     /// authorization server is the Entra tenant in <c>Mcp:TenantId</c>, once a deployment signs in with Entra.
     /// </summary>
     public static void MapMcpMetadata(this WebApplication app)
@@ -63,6 +63,15 @@ public static class McpHosting
             app.MapGet(path, (HttpContext context, IConfiguration configuration) => TypedResults.Ok(Metadata(context, configuration)))
                 .AllowAnonymous()
                 .ExcludeFromDescription();
+        }
+    }
+
+    /// <summary>Production never takes the metadata's address from a request's Host header, so it needs Mcp:Resource.</summary>
+    public static void RequireResource(IHostEnvironment environment, IConfiguration configuration)
+    {
+        if (environment.IsProduction() && Resource(configuration) is null)
+        {
+            throw new InvalidOperationException("Set Mcp:Resource to this deployment's public https address. In Production, MCP sign-in metadata never takes its address from a request.");
         }
     }
 
@@ -86,9 +95,12 @@ public static class McpHosting
     }
 
     private static string Origin(HttpContext context, IConfiguration configuration) =>
+        Resource(configuration) ?? $"{context.Request.Scheme}://{context.Request.Host}";
+
+    private static string? Resource(IConfiguration configuration) =>
         configuration["Mcp:Resource"] is { } configured && Uri.TryCreate(configured, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
             ? uri.GetLeftPart(UriPartial.Authority)
-            : $"{context.Request.Scheme}://{context.Request.Host}";
+            : null;
 
     /// <summary>
     /// Rate limits (API-03) and the errors REST answers with 429 and 503, as tool errors with a retry hint,
@@ -100,20 +112,15 @@ public static class McpHosting
             var services = context.Services!;
             var caller = Caller.From(context.User!);
             var limits = services.GetRequiredService<RateLimits>();
-            var throttle = await limits.TakeAsync(caller, LimitKind.Requests, cancellationToken);
-            if (throttle is null && context.Params?.Name == "request_load")
-            {
-                throttle = await limits.TakeAsync(caller, LimitKind.Creations, cancellationToken);
-            }
-
-            if (throttle is not null)
-            {
-                return Error("rateLimited", "Too many requests.", throttle.RetryAfter);
-            }
-
             try
             {
-                return await next(context, cancellationToken);
+                var throttle = await limits.TakeAsync(caller, LimitKind.Requests, cancellationToken);
+                if (throttle is null && context.Params?.Name == "request_load")
+                {
+                    throttle = await limits.TakeAsync(caller, LimitKind.Creations, cancellationToken);
+                }
+
+                return throttle is null ? await next(context, cancellationToken) : Error("rateLimited", "Too many requests.", throttle.RetryAfter);
             }
             catch (SnapshotUnavailableException e)
             {

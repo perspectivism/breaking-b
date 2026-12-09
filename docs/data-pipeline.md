@@ -85,7 +85,7 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | Field | Says |
 | --- | --- |
 | `version` | Raised with every change; the highest version in use wins |
-| `landingPages`, `links` | The pages, and patterns for the link text. File addresses are never stored here |
+| `landingPages`, `links` | The pages, and patterns for the link text, which must match all of it. The text becomes the release name only if it is at most 80 letters, digits, spaces and plain punctuation. File addresses are never stored here |
 | `releasePage` | For releases that each have a page of their own, a pattern for its address |
 | `licensePages` | The license page addresses CMS is known to use; any other form is held |
 | `download` | The smallest and largest plausible file |

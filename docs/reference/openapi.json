@@ -2713,7 +2713,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "cmsDataset, user or webLookup."
+            "description": "cmsDataset, user or web_lookup."
           },
           "dataset": {
             "type": [
@@ -3307,7 +3307,7 @@
           },
           "source": {
             "type": "string",
-            "description": "user, or webLookup with a findingId."
+            "description": "user, or web_lookup with a findingId."
           },
           "findingId": {
             "type": [

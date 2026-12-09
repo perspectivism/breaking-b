@@ -1,7 +1,9 @@
 using System.Net;
 using BreakingB.Identity;
+using BreakingB.Pricing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
@@ -81,12 +83,21 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Contains("Development sign-in is on, and this is Production", error.Message, StringComparison.Ordinal);
     }
 
-    private sealed class ProductionFactory : WebApplicationFactory<Program>
+    [Fact]
+    [Trait("Req", "MCP-03")]
+    public void Production_refuses_to_start_without_its_public_address()
+    {
+        using var production = new ProductionFactory(signIn: null);
+        var error = Assert.Throws<InvalidOperationException>(production.CreateClient);
+        Assert.Contains("Set Mcp:Resource", error.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Production");
-            builder.UseSetting("Authentication:Mode", DevelopmentSignIn.Name);
+            builder.UseSetting("Authentication:Mode", signIn);
             builder.UseSetting("ConnectionStrings:Database", "Host=localhost");
         }
     }
@@ -150,5 +161,32 @@ public sealed class SignedOutTests(SignedOutTests.Factory api) : IClassFixture<S
             ["Mcp:Resource"] = Host,
             ["Mcp:TenantId"] = Tenant,
         };
+    }
+}
+
+/// <summary>A new deployment, before anything is published (ENG-08, ING-23).</summary>
+public sealed class EmptyDatabaseTests(EmptyDatabaseTests.Factory api) : IClassFixture<EmptyDatabaseTests.Factory>
+{
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    [Trait("Req", "ING-23")]
+    public async Task Ready_once_the_empty_database_is_read_so_data_can_be_loaded()
+    {
+        var client = api.As("first-user");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.Get("/health/ready")).StatusCode);
+
+        Assert.False(await api.Services.GetRequiredService<Snapshots>().RefreshAsync(Http.Cancel));
+        Assert.Equal(HttpStatusCode.OK, (await client.Get("/health/ready")).StatusCode);
+        Assert.Empty((await (await client.Get("/api/v1/datasets")).JsonAsync()).GetProperty("items").EnumerateArray());
+        Assert.Equal(HttpStatusCode.OK, (await client.Get("/api/v1/catalog")).StatusCode);
+
+        var price = await client.Post("/api/v1/price", new { lines = new[] { new { id = "1", code = TestWorld.Cane, dateOfService = "2026-05-01" } } });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, price.StatusCode);
+        Assert.Equal("No data has been published yet.", (await price.JsonAsync()).GetProperty("detail").GetString());
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        protected override bool Priced => false;
     }
 }

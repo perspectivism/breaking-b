@@ -169,7 +169,7 @@ public sealed record ChargeReviewBody
 }
 
 public sealed record RateSourceBody(
-    [property: Description("cmsDataset, user or webLookup.")] string Kind,
+    [property: Description("cmsDataset, user or web_lookup.")] string Kind,
     string? Dataset,
     string? Release,
     [property: Description("Whether the amount was found in official data.")] bool Verified);
