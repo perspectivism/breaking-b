@@ -2020,6 +2020,7 @@ export interface components {
       /** @description The request member to set. */
       parameter?: null | string;
       request?: null | components['schemas']['RequestBody'];
+      /** @description The value to set: the date, for referenceDate; the payment system the rate is for, for suppliedRate. */
       value?: null | string;
     };
     OfferBody: {

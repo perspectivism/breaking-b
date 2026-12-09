@@ -117,7 +117,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.All(problem.GetProperty("amounts").EnumerateObject(), a => Assert.Equal(JsonValueKind.Null, a.Value.ValueKind));
         Assert.Equal(4, problem.GetProperty("amounts").EnumerateObject().Count());
         var steps = problem.GetProperty("nextSteps").EnumerateArray().ToList();
-        Assert.Equal(["referenceDate 2026-09-30", "otherDate ", "suppliedRate "], steps.Select(s => $"{s.GetProperty("action").GetString()} {Value(s)}"));
+        Assert.Equal(["referenceDate 2026-09-30", "otherDate ", "suppliedRate part-b-drugs"], steps.Select(s => $"{s.GetProperty("action").GetString()} {Value(s)}"));
         Assert.All(steps, s => Assert.Equal(["rate"], s.GetProperty("fills").EnumerateArray().Select(f => f.GetString())));
     }
 

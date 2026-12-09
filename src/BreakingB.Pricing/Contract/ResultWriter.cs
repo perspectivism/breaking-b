@@ -177,7 +177,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
         NextAction.EnterInput => new NextStepBody { Action = "enterInput", Fills = [], Parameter = step.Input },
         NextAction.OtherDate => new NextStepBody { Action = "otherDate", Fills = ["rate"], Parameter = "dateOfService" },
         NextAction.ReferenceDate => new NextStepBody { Action = "referenceDate", Fills = ["rate"], Parameter = "referenceDates", Value = Day(step.Date!.Value) },
-        _ => new NextStepBody { Action = "suppliedRate", Fills = ["rate"], Parameter = "suppliedRate" },
+        _ => new NextStepBody { Action = "suppliedRate", Fills = ["rate"], Parameter = "suppliedRate", Value = step.System },
     };
 
     // Loading official data comes first: it is confirmed data (RES-04).

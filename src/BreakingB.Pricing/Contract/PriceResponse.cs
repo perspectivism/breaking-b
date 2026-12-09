@@ -191,6 +191,7 @@ public sealed record NextStepBody
     [Description("The request member to set.")]
     public string? Parameter { get; init; }
 
+    [Description("The value to set: the date, for referenceDate; the payment system the rate is for, for suppliedRate.")]
     public string? Value { get; init; }
 
     [Description("The request to send, for load.")]

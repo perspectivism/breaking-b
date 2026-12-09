@@ -139,6 +139,8 @@ In the web app, **Compare dates** under the result compares the inputs last pric
 
 Where a rate is all that is missing, you can supply one. It replaces only the rate, every other rule still applies, and the result appears beside the default one, labeled. It is refused, with the reason, if the code is not valid on the date, if something else is missing too, such as a modifier or ZIP code, if its payment system, type, setting or state does not match the line, if rules it needs are missing, or if a rate found on the web cannot be traced to its page.
 
+In the worksheet, choose **Use your own rate** where the result offers it, and enter the fee schedule amount for one unit, such as your Medicare contractor's published rate. If no fee schedule Breaking B prices lists the code, also choose the payment system the rate is for. After **Reprice**, the estimate using your rate appears under **Estimate using your supplied rate**, marked **Your supplied rate**; a rate that was refused says **Your rate was not used**, with the reason. The rate is saved with the draft in this browser tab and never on the server; **Remove your rate** takes it off the line, and changing the code clears it.
+
 ## Charge review
 
 A submitted charge is compared with the fee schedule amount before any cap, after the reductions CMS makes to that amount, such as for an ambulance trip shared with other patients: below, equal, above, or not compared, with the reason. A line without a charge is priced as if the charge were at least that amount. A charge of zero is flagged and not used. The review never says a claim was paid wrongly.

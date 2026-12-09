@@ -11,7 +11,8 @@ export type LineField =
   | 'charge'
   | 'rentalMonth'
   | 'patients'
-  | 'session';
+  | 'session'
+  | 'suppliedRate';
 
 /** The worksheet's own fields, which apply to every line. */
 export type WorksheetField = 'zip' | 'state' | 'deductible' | 'publishedAsOf';
@@ -36,6 +37,10 @@ export interface LineDraft {
   readonly rentalMonth: string;
   readonly patients: string;
   readonly session: string;
+  /** A rate the user typed for one unit, used only in a separate, labeled estimate (ENG-13). */
+  readonly suppliedRate: string;
+  /** The payment system that rate is for, from the result that offered it. */
+  readonly rateSystem: string;
   /** Fields that came from an upload (WS-05). Edits keep the mark; duplicates inherit it. */
   readonly uploadMarked: readonly LineField[];
 }
@@ -67,6 +72,7 @@ export const codeFields: readonly LineField[] = [
   'rentalMonth',
   'patients',
   'charge',
+  'suppliedRate',
 ];
 
 let keys = 0;
@@ -89,6 +95,8 @@ export function newLine(fields: Partial<LineDraft> = {}): LineDraft {
     rentalMonth: '',
     patients: '',
     session: '',
+    suppliedRate: '',
+    rateSystem: '',
     uploadMarked: [],
     ...fields,
   };
@@ -119,6 +127,8 @@ export function setCode(ws: Worksheet, key: string, code: string): Worksheet {
     rentalMonth: '',
     patients: '',
     charge: '',
+    suppliedRate: '',
+    rateSystem: '',
   };
   return setLine(ws, key, cleared);
 }
@@ -186,6 +196,7 @@ const lineFields: readonly LineField[] = [
   'rentalMonth',
   'patients',
   'session',
+  'suppliedRate',
 ];
 
 export function markers(current: Worksheet, priced: Worksheet | null): Markers {
@@ -290,6 +301,11 @@ export function problems(ws: Worksheet): FieldProblem[] {
     if (line.charge.trim() !== '' && !matches(inputShapes.money, money(line.charge))) {
       add(line.key, 'charge', inputShapes.money.message);
     }
+    if (line.suppliedRate.trim() !== '' && !matches(inputShapes.money, money(line.suppliedRate))) {
+      add(line.key, 'suppliedRate', inputShapes.money.message);
+    } else if (line.suppliedRate.trim() !== '' && line.rateSystem === '') {
+      add(line.key, 'suppliedRate', 'Choose the payment system your rate is for.');
+    }
   }
   if (ws.zip.trim() !== '' && !matches(inputShapes.zip, ws.zip)) {
     add(null, 'zip', inputShapes.zip.message);
@@ -342,6 +358,10 @@ export function request(ws: Worksheet): Priceable {
       rentalMonth: optional(l.rentalMonth),
       patients: optional(l.patients),
       session: optional(l.session),
+      suppliedRate:
+        optional(l.suppliedRate) && l.rateSystem
+          ? { amount: money(l.suppliedRate), paymentSystem: l.rateSystem, source: 'user' }
+          : undefined,
       uploadMarked: l.uploadMarked.map((f) => (f === 'zip' ? 'location.zip' : f)),
     };
   });

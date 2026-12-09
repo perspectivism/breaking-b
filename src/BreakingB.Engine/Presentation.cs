@@ -49,7 +49,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             CodeSource = code?.Row is { } row ? new RowSource(data.Codes.Id, codes!.Release, codes.Name, row, "code") : null,
             Coverage = code?.Coverage,
             DateBasis = line.Basis,
-            Attention = Finish(attention, line),
+            Attention = Finish(attention, line, line.Drafts is [var only] ? only.System.Id : null),
             AvailableDates = line.HasBase ? [] : Available(line.Request),
         };
     }
@@ -88,7 +88,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
                 ChargeReview = review,
                 RateSource = draft.Fee is null ? null : draft.RateSource,
             },
-            Attention = Finish(Collect(draft, amounts, labels, checks), line),
+            Attention = Finish(Collect(draft, amounts, labels, checks), line, draft.System.Id),
             References = draft.References,
             Trace = draft.Trace.Steps,
             Checks = checks,
@@ -203,11 +203,11 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
     private IReadOnlyList<DateRange> Available(LineRequest line) =>
         _available.TryGetValue(line.Id, out var found) ? found : _available[line.Id] = dates.Available(line);
 
-    private IReadOnlyList<AttentionItem> Finish(Attention attention, EvaluatedLine line) =>
-        [.. attention.Items.Select(i => new AttentionItem(i.Key, [.. i.Value], [.. Steps(i.Key, i.Value, line)]))];
+    private IReadOnlyList<AttentionItem> Finish(Attention attention, EvaluatedLine line, string? system = null) =>
+        [.. attention.Items.Select(i => new AttentionItem(i.Key, [.. i.Value], [.. Steps(i.Key, i.Value, line, system)]))];
 
     // Only the steps that are available. The layers above add those they know of: loading data and looking things up.
-    private IEnumerable<NextStep> Steps(Reason reason, IReadOnlyCollection<AmountKind> affects, EvaluatedLine line)
+    private IEnumerable<NextStep> Steps(Reason reason, IReadOnlyCollection<AmountKind> affects, EvaluatedLine line, string? system)
     {
         foreach (var step in reason.Definition.NextSteps)
         {
@@ -224,7 +224,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
                     break;
                 case "suppliedRate" when affects.Contains(AmountKind.FeeSchedule)
                     && data.Codes.On(line.Request.DateOfService) is { } codes && Evaluation.Invalid(line.Request, codes.Data, line.Request.DateOfService) is null:
-                    yield return new NextStep(NextAction.SuppliedRate);
+                    yield return new NextStep(NextAction.SuppliedRate, System: system);
                     break;
                 default:
                     break;

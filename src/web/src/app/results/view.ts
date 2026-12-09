@@ -62,6 +62,9 @@ const systemNames: Readonly<Record<string, string>> = {
   'part-b-drugs': 'Part B drugs',
 };
 
+/** The payment systems Breaking B prices, by ID. */
+export const paymentSystems: readonly string[] = Object.keys(systemNames).sort();
+
 /** A payment system's plain-language name. */
 export function systemName(system: string): string {
   return systemNames[system] ?? system;

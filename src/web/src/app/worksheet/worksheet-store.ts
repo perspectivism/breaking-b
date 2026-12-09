@@ -22,6 +22,7 @@ import {
   repriced,
   request,
   setCode,
+  setLine,
   today,
   type Worksheet,
 } from './model';
@@ -85,6 +86,23 @@ export class WorksheetStore {
 
   readonly worksheet = computed(() => this.history().present);
   readonly priced = signal<Priced | null>(null);
+  /** Lines a result offered a typed rate for, by key, with its payment system (ENG-13). Page memory only. */
+  readonly rateOffers = signal<ReadonlyMap<string, string>>(new Map());
+  /** Why the last priced estimate did not use a line's rate, by key. */
+  readonly refusedRates = computed(() => {
+    const priced = this.priced();
+    const refused = new Map<string, string>();
+    if (priced?.outcome.kind === 'priced') {
+      const keys = new Map([...priced.ids].map(([key, id]) => [id, key]));
+      for (const r of priced.outcome.result.refusedRates) {
+        const key = keys.get(r.line);
+        if (key) {
+          refused.set(key, r.text);
+        }
+      }
+    }
+    return refused;
+  });
   readonly inFlight = signal(false);
   /** Why the last request failed; the draft and history are kept. */
   readonly failure = signal<string | null>(null);
@@ -212,6 +230,36 @@ export class WorksheetStore {
         ? setCode(ws, empty.key, item.code)
         : { ...ws, lines: [...ws.lines, newLine({ code: item.code, dateOfService: date })] },
     );
+  }
+
+  /** Shows a line's rate field for the payment system a result named (ENG-13). */
+  offerRate(key: string, system: string): void {
+    this.rateOffers.update((offers) => new Map(offers).set(key, system));
+  }
+
+  /** Sets a line's typed rate, for the payment system the result named, if it named one. */
+  setRate(key: string, amount: string): void {
+    const line = this.worksheet().lines.find((l) => l.key === key);
+    const system = this.rateOffers().get(key) || line?.rateSystem || '';
+    this.edit(
+      (ws) => setLine(ws, key, { suppliedRate: amount, rateSystem: system }),
+      `suppliedRate:${key}`,
+    );
+  }
+
+  /** Sets the payment system a line's rate is for, when the result could not name one. */
+  setRateSystem(key: string, system: string): void {
+    this.edit((ws) => setLine(ws, key, { rateSystem: system }));
+  }
+
+  /** Removes a line's rate and its field. */
+  removeRate(key: string): void {
+    this.rateOffers.update((offers) => {
+      const next = new Map(offers);
+      next.delete(key);
+      return next;
+    });
+    this.edit((ws) => setLine(ws, key, { suppliedRate: '', rateSystem: '' }));
   }
 
   /** Adds pasted or imported lines, with their upload marks, in place of empty lines (WS-05). */
@@ -437,7 +485,12 @@ function named(errors: readonly FieldError[], ids: ReadonlyMap<string, string>):
   return errors.map((e) => {
     const match = /^lines\[(\d+)\]\.(.+)$/.exec(e.field);
     if (match) {
-      const field = match[2] === 'location.zip' ? 'zip' : match[2];
+      const field =
+        match[2] === 'location.zip'
+          ? 'zip'
+          : match[2].startsWith('suppliedRate')
+            ? 'suppliedRate'
+            : match[2];
       return {
         line: keys.get(String(Number(match[1]) + 1)) ?? null,
         field,

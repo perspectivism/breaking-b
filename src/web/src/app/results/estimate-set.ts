@@ -1,4 +1,12 @@
-import { Component, DOCUMENT, computed, inject, input } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 import type { Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
@@ -201,6 +209,7 @@ export class EstimateSet {
   private readonly store = inject(WorksheetStore);
   private readonly preference = inject(DescriptionPreference);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
 
   protected changed(id: string): boolean {
     const key = this.store.keyOf(id);
@@ -218,18 +227,35 @@ export class EstimateSet {
 
   /** The next steps this page can take now; the reference-date offer is shown once, above the results. */
   protected usable(steps: readonly Schemas['NextStepBody'][]): Schemas['NextStepBody'][] {
-    return steps.filter((s) => s.action === 'enterInput' || s.action === 'otherDate');
+    return steps.filter(
+      (s) => s.action === 'enterInput' || s.action === 'otherDate' || s.action === 'suppliedRate',
+    );
   }
 
   protected stepName(step: Schemas['NextStepBody']): string {
     return step.action === 'otherDate'
       ? 'Choose another date'
-      : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
+      : step.action === 'suppliedRate'
+        ? 'Use your own rate'
+        : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
   }
 
   /** Moves focus to the worksheet field the step fills. */
   protected act(step: Schemas['NextStepBody'], lineId: string | undefined): void {
     const key = lineId ? this.store.keyOf(lineId) : null;
+    if (step.action === 'suppliedRate' && key) {
+      // The field appears on the next render (ENG-13).
+      this.store.offerRate(key, step.value ?? '');
+      afterNextRender(
+        () => {
+          const field = this.document.getElementById(`suppliedRate-${key}`);
+          field?.focus();
+          field?.scrollIntoView({ block: 'center' });
+        },
+        { injector: this.injector },
+      );
+      return;
+    }
     const field = step.action === 'otherDate' ? 'dateOfService' : (step.parameter ?? '');
     const id =
       field === 'location' || field === 'zip' || !key ? 'worksheet-zip' : `${field}-${key}`;

@@ -1,4 +1,13 @@
-import { Component, DOCUMENT, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import type { Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
@@ -49,6 +58,11 @@ import { checkWord, dollars, systemName } from './view';
             }
             @if (hasOtherDate(u.nextSteps)) {
               <button type="button" (click)="chooseDate(u.line)">Choose another date</button>
+            }
+            @if (rateStep(u.nextSteps); as step) {
+              <button type="button" (click)="useRate(u.line, step.value ?? '')">
+                Use your own rate
+              </button>
             }
           </div>
         } @else {
@@ -213,6 +227,7 @@ export class Results {
   protected readonly checkWord = checkWord;
   private readonly document = inject(DOCUMENT);
   private readonly preference = inject(DescriptionPreference);
+  private readonly injector = inject(Injector);
   protected readonly exported = signal('');
 
   private readonly result = computed(() => {
@@ -296,6 +311,27 @@ export class Results {
 
   protected hasOtherDate(steps: readonly Schemas['NextStepBody'][]): boolean {
     return steps.some((s) => s.action === 'otherDate');
+  }
+
+  /** The offer of a typed rate, preferring one that names its payment system (ENG-13). */
+  protected rateStep(steps: readonly Schemas['NextStepBody'][]): Schemas['NextStepBody'] | null {
+    const offered = steps.filter((s) => s.action === 'suppliedRate');
+    return offered.find((s) => s.value) ?? offered.at(0) ?? null;
+  }
+
+  protected useRate(line: string | null | undefined, system: string): void {
+    const key = line ? this.store.keyOf(line) : null;
+    if (key) {
+      this.store.offerRate(key, system);
+      afterNextRender(
+        () => {
+          const field = this.document.getElementById(`suppliedRate-${key}`);
+          field?.focus();
+          field?.scrollIntoView({ block: 'center' });
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   protected chooseDate(line: string | null | undefined): void {

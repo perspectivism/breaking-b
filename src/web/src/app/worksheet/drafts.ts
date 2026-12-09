@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { type Worksheet, hasUploadMarks } from './model';
+import { type Worksheet, hasUploadMarks, newLine } from './model';
 
 /** The tab's draft, in session storage (WS-07). */
 export const draftKey = 'breakingb.draft';
@@ -46,7 +46,11 @@ export class Drafts {
       this.clear();
       return null;
     }
-    return draft.worksheet;
+    // Lines saved by an earlier version get the fields added since.
+    return {
+      ...draft.worksheet,
+      lines: draft.worksheet.lines.map((l) => newLine(l)),
+    };
   }
 
   clear(): void {

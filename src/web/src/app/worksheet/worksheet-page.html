@@ -500,6 +500,72 @@
                     }
                   </div>
                 }
+                @if (showsRate(line)) {
+                  <div class="field rate">
+                    <label [for]="id('suppliedRate', line.key)">
+                      Your rate for one unit
+                      @if (changed(line.key, "suppliedRate")) {
+                        <app-status kind="info" class="marker">Changed</app-status>
+                      }
+                    </label>
+                    <input
+                      [id]="id('suppliedRate', line.key)"
+                      [attr.aria-label]="'Line ' + n + ' your rate for one unit'"
+                      type="text"
+                      inputmode="decimal"
+                      [value]="line.suppliedRate"
+                      [readOnly]="locked()"
+                      [attr.aria-invalid]="problem('suppliedRate', line.key) ? true : null"
+                      [attr.aria-describedby]="
+                        describedBy('suppliedRate', line.key, 'rate-hint-' + line.key)
+                      "
+                      (input)="store.setRate(line.key, $any($event.target).value)"
+                      (blur)="leave('suppliedRate', line.key)"
+                    />
+                    <p class="hint" [id]="'rate-hint-' + line.key">
+                      The fee schedule amount for one unit, such as your Medicare contractor's
+                      published rate. It prices a separate estimate labeled as yours; the default
+                      estimate does not change.
+                    </p>
+                    @if (store.rateOffers().get(line.key); as system) {
+                      <p class="hint">Payment system: {{ systemName(system) }}</p>
+                    } @else {
+                      <label [for]="id('rateSystem', line.key)">Payment system for your rate</label>
+                      <select
+                        [id]="id('rateSystem', line.key)"
+                        [attr.aria-label]="'Line ' + n + ' payment system for your rate'"
+                        [disabled]="locked()"
+                        (change)="store.setRateSystem(line.key, $any($event.target).value)"
+                      >
+                        <option value="" [selected]="line.rateSystem === ''">Choose one</option>
+                        @for (s of systems; track s) {
+                          <option [value]="s" [selected]="line.rateSystem === s">
+                            {{ systemName(s) }}
+                          </option>
+                        }
+                      </select>
+                    }
+                    @if (store.refusedRates().get(line.key); as why) {
+                      <p>
+                        <app-status kind="caution">Your rate was not used</app-status> {{ why }}
+                      </p>
+                    }
+                    @if (problem("suppliedRate", line.key); as message) {
+                      <p class="error" [id]="id('suppliedRate', line.key) + '-error'">
+                        {{ message }}
+                      </p>
+                    }
+                    <button
+                      type="button"
+                      class="link"
+                      [attr.aria-disabled]="locked()"
+                      [attr.aria-label]="'Remove your rate from line ' + n"
+                      (click)="!locked() && store.removeRate(line.key)"
+                    >
+                      Remove your rate
+                    </button>
+                  </div>
+                }
               </td>
             </tr>
           </tbody>

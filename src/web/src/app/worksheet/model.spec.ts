@@ -152,4 +152,21 @@ describe('The request', () => {
     const own = { ...ws, lines: [{ ...cane, zip: '00501' }] };
     expect(request(own).body.lines?.[0].location).toEqual({ zip: '00501', state: undefined });
   });
+
+  // A synthetic typed rate (labeled synthetic); nothing is priced.
+  it('sends a typed rate only with its payment system, and a new code clears it [ENG-13]', () => {
+    const rated = { ...cane, suppliedRate: '$1,012.5', rateSystem: 'dmepos' };
+    expect(request(sheet(rated)).body.lines?.[0].suppliedRate).toEqual({
+      amount: '1012.5',
+      paymentSystem: 'dmepos',
+      source: 'user',
+    });
+    const unchosen = { ...rated, rateSystem: '' };
+    expect(request(sheet(unchosen)).body.lines?.[0].suppliedRate).toBeUndefined();
+    expect(problems(sheet(unchosen)).map((p) => p.message)).toEqual([
+      'Choose the payment system your rate is for.',
+    ]);
+    const recoded = setCode(sheet(rated), rated.key, 'E0105').lines[0];
+    expect([recoded.suppliedRate, recoded.rateSystem]).toEqual(['', '']);
+  });
 });

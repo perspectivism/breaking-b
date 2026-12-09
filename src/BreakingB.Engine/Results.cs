@@ -209,7 +209,8 @@ public enum NextAction
 
 /// <param name="Input">The input to enter.</param>
 /// <param name="Date">The reference date to accept.</param>
-public sealed record NextStep(NextAction Action, string? Input = null, DateOnly? Date = null);
+/// <param name="System">The payment system a supplied rate is for.</param>
+public sealed record NextStep(NextAction Action, string? Input = null, DateOnly? Date = null, string? System = null);
 
 /// <summary>An amount CMS publishes for something Medicare does not pay. Never part of a total (PS-10).</summary>
 /// <param name="Label">Says so, or why there is no amount.</param>

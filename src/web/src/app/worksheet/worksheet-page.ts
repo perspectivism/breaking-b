@@ -3,6 +3,7 @@ import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
 import { inputShapes } from '../core/input-shapes';
 import { Results } from '../results/results';
+import { paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
 import { PasteRows } from './paste-rows';
 import {
@@ -59,6 +60,8 @@ export class WorksheetPage {
   protected readonly shapes = inputShapes;
   protected readonly conditional = conditional;
   protected readonly labels = labels;
+  protected readonly systemName = systemName;
+  protected readonly systems = paymentSystems;
   protected readonly worksheet = this.store.worksheet;
   /** Lines that are not blank: a paste replaces the blank ones. */
   protected readonly filledLines = computed(
@@ -313,6 +316,13 @@ export class WorksheetPage {
     return inputs
       ? ([...inputs.required, ...inputs.optional].find((i) => i.input === input) ?? null)
       : null;
+  }
+
+  /** Whether a line shows its rate field: a result offered it, or the line holds a rate (ENG-13). */
+  protected showsRate(line: LineDraft): boolean {
+    return (
+      this.store.rateOffers().has(line.key) || line.suppliedRate !== '' || line.rateSystem !== ''
+    );
   }
 
   /** The conditional fields a line shows: those its code needs, and any that already hold a value. */

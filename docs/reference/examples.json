@@ -546,7 +546,7 @@
               "rate"
             ],
             "parameter": "suppliedRate",
-            "value": null,
+            "value": "part-b-drugs",
             "request": null
           }
         ],
@@ -760,7 +760,7 @@
                           "rate"
                         ],
                         "parameter": "suppliedRate",
-                        "value": null,
+                        "value": "part-b-drugs",
                         "request": null
                       }
                     ]
@@ -4139,7 +4139,7 @@
                 "rate"
               ],
               "parameter": "suppliedRate",
-              "value": null,
+              "value": "part-b-drugs",
               "request": null
             }
           ],

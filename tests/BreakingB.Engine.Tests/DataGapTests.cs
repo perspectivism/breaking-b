@@ -21,7 +21,7 @@ public sealed class DataGapTests
         Assert.Equal([First, Third], result.Requested.Line().AvailableDates);
         var item = Assert.Single(result.Requested.Estimate().Attention);
         Assert.Equal("Breaking B has no data for 2026-05-01 from this source: The synthetic rates.", item.Reason.Text);
-        Assert.Equal([new(NextAction.ReferenceDate, Date: On("2026-03-31")), new(NextAction.OtherDate), new NextStep(NextAction.SuppliedRate)], item.NextSteps);
+        Assert.Equal([new(NextAction.ReferenceDate, Date: On("2026-03-31")), new(NextAction.OtherDate), new NextStep(NextAction.SuppliedRate, System: "synthetic")], item.NextSteps);
     }
 
     [Fact]

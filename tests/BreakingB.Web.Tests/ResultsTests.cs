@@ -218,6 +218,48 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.True(violations.Length == 0, violations.Describe());
     }
 
+    // A synthetic typed rate (labeled synthetic): the allowed amount is the rate times one unit.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "ENG-13")]
+    [Trait("Req", "EXP-09")]
+    [Trait("Req", "WS-07")]
+    public async Task A_typed_rate_prices_a_separate_labeled_estimate_and_stays_in_the_draft(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Unpriced);
+        await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+        await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Use your own rate" }).ClickAsync();
+        var rate = page.GetByLabel("Line 1 your rate for one unit");
+        await Expect(rate).ToBeFocusedAsync();
+        // No fee schedule Breaking B prices lists the code, so the person says which payment system the rate is for.
+        await rate.FillAsync("12.5");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+        await Expect(page.GetByText("Choose the payment system your rate is for.")).ToBeVisibleAsync();
+        await page.GetByLabel("Line 1 payment system for your rate").SelectOptionAsync("dmepos");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+
+        var supplied = page.GetByRole(AriaRole.Region, new() { Name = "Estimate using your supplied rate" });
+        await Expect(supplied.Locator(".total").Filter(new() { HasText = "Allowed amount" }).Locator(".amount").First).ToHaveTextAsync("$12.50");
+        await Expect(supplied.GetByText("Your supplied rate").First).ToBeVisibleAsync();
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+
+        await page.ReloadAsync();
+        await Expect(page.GetByText("Draft restored")).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Line 1 your rate for one unit")).ToHaveValueAsync("12.5");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove your rate from line 1" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 your rate for one unit")).ToBeHiddenAsync();
+    }
+
     [Fact]
     [Trait("Req", "WS-07")]
     [Trait("Req", "ADJ-07")]

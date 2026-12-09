@@ -247,7 +247,12 @@ A single request that cannot be priced returns RFC 9457 problem details, `422` w
       "value": "<date>"
     },
     { "action": "otherDate", "fills": ["rate"], "parameter": "dateOfService" },
-    { "action": "suppliedRate", "fills": ["rate"], "parameter": "suppliedRate" }
+    {
+      "action": "suppliedRate",
+      "fills": ["rate"],
+      "parameter": "suppliedRate",
+      "value": "<payment system>"
+    }
   ]
 }
 ```

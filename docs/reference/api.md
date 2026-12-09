@@ -2854,7 +2854,7 @@ Response `200`:
 | `action` | string | yes | load, referenceDate, otherDate, enterInput or suppliedRate. |
 | `fills` | string[] | yes | What it fills: rate, code or description. |
 | `parameter` | string |  | The request member to set. |
-| `value` | string |  |  |
+| `value` | string |  | The value to set: the date, for referenceDate; the payment system the rate is for, for suppliedRate. |
 | `request` | [RequestBody](#requestbody) |  |  |
 
 ### OfferBody
