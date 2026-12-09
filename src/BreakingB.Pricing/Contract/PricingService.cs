@@ -98,10 +98,17 @@ public sealed class PricingService(Snapshots snapshots)
                 [.. inputs.Inputs.Where(i => i.Required).Select(Input)],
                 [.. inputs.Inputs.Where(i => !i.Required).Select(Input)],
                 inputs.Unavailable is { } reason ? ResultWriter.Reason(reason) : null,
-                [.. inputs.AvailableDates.Select(ResultWriter.Range)]);
+                [.. inputs.AvailableDates.Select(ResultWriter.Range)])
+            {
+                Coverage = inputs.Coverage is { } coverage ? ResultWriter.Coverage(coverage) : null,
+            };
         })]), []);
 
-        static InputBody Input(InputNeed need) => new(need.Input, need.Reason, need.Choices);
+        static InputBody Input(InputNeed need) => new(need.Input, need.Reason, need.Choices)
+        {
+            Rule = need.Rule,
+            Indicator = need.Indicator is { } indicator ? new FactBody(indicator.Name, indicator.Value, ResultWriter.Source(indicator.Source)) : null,
+        };
     }
 
     public async Task<(PolicyEvaluationResponse? Result, IReadOnlyList<FieldError> Errors)> ChecksAsync(PriceRequestBody body)

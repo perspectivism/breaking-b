@@ -63,6 +63,8 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
     [Trait("Req", "WS-05")]
     [Trait("Req", "RES-04")]
     [Trait("Req", "BULK-07")]
+    [Trait("Req", "DESC-05")]
+    [Trait("Req", "CODE-06")]
     public async Task An_imported_CSV_file_prices_and_exports_with_leading_zeros_and_the_last_priced_label()
     {
         var page = await OpenAsync();
@@ -78,7 +80,7 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
 
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Import CSV" });
         await Expect(dialog.GetByText("lines.csv")).ToBeVisibleAsync();
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 lines" }).ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 line" }).ClickAsync();
         await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Cane);
         await Expect(page.GetByLabel("Line 1 charge")).ToHaveValueAsync("120.00");
 
@@ -87,6 +89,8 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
 
         var current = await ExportAsync(page);
         Assert.Equal(Cane, current["code"]);
+        Assert.Equal("Synthetic cane, any material", current["description"]);
+        Assert.Equal("No CMS coverage indicator is published for this code.", current["coverage"]);
         Assert.Equal(Zip, current["zip"]);
         Assert.Equal("120.00", current["charge"]);
         Assert.Equal("100.00", current["allowed_amount"]);

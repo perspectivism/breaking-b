@@ -1,4 +1,5 @@
 import { Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
+import { linesOf } from '../results/view';
 import { Status } from '../shared/status';
 import type { LineDraft } from './model';
 import { columnSummary, mostLines, parseRows } from './rows';
@@ -98,7 +99,7 @@ import { columnSummary, mostLines, parseRows } from './rows';
           [attr.aria-disabled]="adding().length === 0"
           (click)="add()"
         >
-          Add {{ adding().length }} of {{ parsed()?.rows?.length ?? 0 }} lines
+          Add {{ linesOf(adding().length, parsed()?.rows?.length ?? 0) }}
         </button>
       </div>
     </dialog>
@@ -112,6 +113,7 @@ export class PasteRows {
   readonly added = output<LineDraft[]>();
 
   protected readonly most = mostLines;
+  protected readonly linesOf = linesOf;
   protected readonly source = signal<'paste' | 'file'>('paste');
   protected readonly text = signal('');
   protected readonly fileName = signal('');

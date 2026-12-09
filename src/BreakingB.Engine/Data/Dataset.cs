@@ -23,6 +23,21 @@ public sealed record Dataset<T>(string Id, string Title, IReadOnlyList<Served<T>
     /// <summary>The release that prices the date, if one is loaded.</summary>
     public Served<T>? On(DateOnly day) => Releases.FirstOrDefault(r => r.Serves.Any(s => s.Contains(day)));
 
+    /// <summary>Where a value in the release comes from, with the dates it is effective around the day priced (EXP-03).</summary>
+    public RowSource Source(Served<T> release, FileRow row, string field, DateOnly day) =>
+        new(Id, release.Release, release.Name, row, field)
+        {
+            Title = Title,
+            Effective = Effective(release, day),
+        };
+
+    /// <summary>A rate taken from the release (EXP-09).</summary>
+    public RateSource Rate(Served<T> release, DateOnly day) =>
+        new(RateOrigin.CmsDataset, Id, release.Name, true) { Title = Title, Effective = Effective(release, day) };
+
     /// <summary>The days from which another release, or none, prices.</summary>
     public IEnumerable<DateOnly> Changes => Releases.SelectMany(r => r.Serves).SelectMany(s => new[] { s.From, s.Until });
+
+    private static DateRange? Effective(Served<T> release, DateOnly day) =>
+        release.Serves.Where(s => s.Contains(day)).Select(s => (DateRange?)s).FirstOrDefault();
 }

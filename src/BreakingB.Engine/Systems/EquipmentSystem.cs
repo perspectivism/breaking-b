@@ -76,7 +76,7 @@ public sealed class EquipmentSystem : PaymentSystem
             return null;
         }
 
-        draft.RateSource = new RateSource(RateOrigin.CmsDataset, line.Data.Equipment.Id, release.Name, true);
+        draft.RateSource = line.Data.Equipment.Rate(release, line.Day);
         var rate = Locate(line, draft, release, prices);
         return (rate, derived) switch
         {
@@ -180,31 +180,44 @@ public sealed class EquipmentSystem : PaymentSystem
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)
     {
-        if (line.Data.Equipment.On(line.Day)?.Data.Rates is not { } rates || !rates.Items.TryGetValue(line.Line.Code, out var item))
+        if (line.Data.Equipment.On(line.Day) is not { } release || !release.Data.Rates.Items.TryGetValue(line.Line.Code, out var item))
         {
             yield break;
         }
 
+        var rates = release.Data.Rates;
+
         var sets = item.Keys.Concat(IsComplexWheelchair(line.Line.Code) ? item.Keys.Select(Bought) : []).Concat(item.Where(i => i.Value.Category == NerveStimulator).Select(i => Rented(i.Key))).Distinct().Order(StringComparer.Ordinal).ToList();
         if (sets.Count > 1 || sets[0].Length > 0)
         {
-            yield return new InputNeed("modifiers", !item.ContainsKey(string.Empty), "CMS publishes a separate amount for each of these.", sets);
+            yield return new InputNeed("modifiers", !item.ContainsKey(string.Empty), "CMS publishes a separate amount for each of these.", sets) { Rule = Modifiers };
         }
 
         var prices = Match(line, rates).Prices;
         if (prices is null || prices.Uniform is null)
         {
-            yield return new InputNeed("zip", true, "The amount depends on where the patient lives.", []);
+            yield return new InputNeed("zip", true, "The amount depends on where the patient lives.", []) { Rule = Location };
         }
 
         if (IsCappedRental(line) == true)
         {
-            yield return new InputNeed("rentalMonth", true, "Medicare pays less from the fourth month, and for at most 13 months.", []);
+            yield return new InputNeed("rentalMonth", true, "Medicare pays less from the fourth month, and for at most 13 months.", [])
+            {
+                Rule = CappedRental,
+                Indicator = Category(item.First(i => i.Value.Category == "CR" && EquipmentRates.Split(i.Key).Contains(Rental)).Value),
+            };
         }
         else if (IsNerveStimulatorRental(line))
         {
-            yield return new InputNeed("rentalMonth", false, "Medicare pays for at most 2 months.", []);
+            yield return new InputNeed("rentalMonth", false, "Medicare pays for at most 2 months.", [])
+            {
+                Rule = NerveStimulatorRental,
+                Indicator = Category(item.Values.First(p => p.Category == NerveStimulator)),
+            };
         }
+
+        TraceFact Category(EquipmentPrices prices) =>
+            new("Category", prices.Category, line.Data.Equipment.Source(release, (prices.States.Values.Concat(prices.Areas.Values).FirstOrDefault() ?? prices.MailOrder!).Row, "category", line.Day));
     }
 
     public override Reason? Refuses(SuppliedRate rate, LineContext line)
@@ -363,7 +376,7 @@ public sealed class EquipmentSystem : PaymentSystem
 
         if (places.Data.FindByFiveDigits(zip) is { } place)
         {
-            return (place.State, new RowSource(line.Data.Places.Id, places.Release, places.Name, places.Data.RowOf(zip), "state"), null);
+            return (place.State, line.Data.Places.Source(places, places.Data.RowOf(zip), "state", line.Day), null);
         }
 
         return entered is null
@@ -423,7 +436,7 @@ public sealed class EquipmentSystem : PaymentSystem
 
         return Take(inState, inState.Fee, "fee", Location, facts);
 
-        RowSource Row(FileRow row, string field) => new(line.Data.Equipment.Id, release.Release, release.Name, row, field);
+        RowSource Row(FileRow row, string field) => line.Data.Equipment.Source(release, row, field, line.Day);
 
         TraceValue? Take(EquipmentPrice price, decimal? amount, string field, string rule, IReadOnlyList<TraceFact> facts)
         {

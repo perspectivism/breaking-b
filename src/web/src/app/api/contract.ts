@@ -1745,6 +1745,13 @@ export interface components {
       to: string;
       totals: components['schemas']['PointTotal'][];
     };
+    CoverageBody: {
+      /** @description CMS's label, quoted from the record layout; null when CMS publishes none for the code. */
+      label: null | string;
+      source: null | components['schemas']['SourceBody'];
+      /** @description What the indicator means here, in plain language. */
+      text: string;
+    };
     CptStatusResponse: {
       /** @description The channels that may serve Level I content. */
       channels: string[];
@@ -1906,8 +1913,11 @@ export interface components {
     };
     InputBody: {
       choices: string[];
+      indicator?: null | components['schemas']['FactBody'];
       input: string;
       reason: string;
+      /** @description The rule that asks for it, as GET /api/v1/rules lists it (WS-02). */
+      rule?: null | string;
     };
     LineBody: {
       /** @description The submitted charge for the whole line, as a decimal string. */
@@ -1945,8 +1955,7 @@ export interface components {
       /** @description The dates of service this line can be priced on, when it cannot be on the one asked for (ENG-11). */
       availablePricingDates: components['schemas']['DateRangeBody'][];
       codeSource?: null | components['schemas']['SourceBody'];
-      /** @description CMS's coverage label for the code, as general information; it changes no amount. */
-      coverage?: null | string;
+      coverage?: null | components['schemas']['CoverageBody'];
       data?: null | components['schemas']['CatalogStateBody'];
       dateBasis: components['schemas']['DateBasisBody'];
       /** @description One per payment system that applies, side by side (RES-01). */
@@ -1963,6 +1972,7 @@ export interface components {
     };
     LineInputs: {
       availablePricingDates: components['schemas']['DateRangeBody'][];
+      coverage?: null | components['schemas']['CoverageBody'];
       line: string;
       optional: components['schemas']['InputBody'][];
       paymentSystems: string[];
@@ -2124,9 +2134,12 @@ export interface components {
     };
     RateSourceBody: {
       dataset: null | string;
+      effective?: null | components['schemas']['DateRangeBody'];
       /** @description cmsDataset, user or web_lookup. */
       kind: string;
       release: null | string;
+      /** @description For cmsDataset: the dataset's name. */
+      title?: null | string;
       /** @description Whether the amount was found in official data. */
       verified: boolean;
     };
@@ -2234,6 +2247,7 @@ export interface components {
     };
     SourceBody: {
       dataset?: null | string;
+      effective?: null | components['schemas']['DateRangeBody'];
       /** @description The loaded field. */
       field?: null | string;
       /** @description The file, or the member of an archive. */
@@ -2265,6 +2279,7 @@ export interface components {
        * @description For step: the step number, and the line when it is another line's.
        */
       step?: null | number | string;
+      /** @description For file: the dataset's name. For policy: the source document's title. */
       title?: null | string;
       /** Format: uri */
       url?: null | string;
@@ -2293,6 +2308,8 @@ export interface components {
       /** @description Whether GET /api/v1/sources/{id}/file serves the archived copy, and if not, why. */
       archivedCopy: components['schemas']['ArchivedCopy'];
       dataset: string;
+      /** @description The dataset's name. */
+      datasetTitle: string;
       /** @description Each loaded field's published name and position in the file (EXP-03). */
       fields: components['schemas']['SourceField'][];
       file: string;

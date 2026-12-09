@@ -110,7 +110,7 @@ public sealed class AmbulanceSystem : PaymentSystem
 
         draft.Geography = Geography.Local;
         draft.Label(new Reason(ReasonCodes.InformationalAmounts));
-        draft.RateSource = new RateSource(RateOrigin.CmsDataset, line.Data.Ambulance.Id, release.Name, true);
+        draft.RateSource = line.Data.Ambulance.Rate(release, line.Day);
         var rule = Died(line) ? Death : Location;
         return draft.Trace.Add(rule, IsMileage(line.Line.Code) ? "Amount for one mile" : "Amount for one transport", Operation.Take, [Published(line, release, rate, amount.Value, field)], facts: facts);
     }
@@ -147,18 +147,18 @@ public sealed class AmbulanceSystem : PaymentSystem
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)
     {
-        yield return new InputNeed("zip", true, "The amount depends on where the patient is picked up.", []);
+        yield return new InputNeed("zip", true, "The amount depends on where the patient is picked up.", []) { Rule = Location };
         if (IsMileage(line.Line.Code))
         {
-            yield return new InputNeed("units", true, "The miles with the patient on board.", []);
+            yield return new InputNeed("units", true, "The miles with the patient on board.", []) { Rule = Mileage };
         }
 
         if (line.Line.Code is GroundMileage or BasicNonEmergency && Trips(line).Count == 0)
         {
-            yield return new InputNeed("modifiers", false, "Where the trip began and ended. Medicare pays less for trips to and from dialysis.", []);
+            yield return new InputNeed("modifiers", false, "Where the trip began and ended. Medicare pays less for trips to and from dialysis.", []) { Rule = Modifiers };
         }
 
-        yield return new InputNeed("patients", line.Line.Modifiers.Contains(Shared), "Medicare pays less for each of several patients on one trip.", []);
+        yield return new InputNeed("patients", line.Line.Modifiers.Contains(Shared), "Medicare pays less for each of several patients on one trip.", []) { Rule = SharedTrip };
     }
 
     public override Reason? Refuses(SuppliedRate rate, LineContext line)
@@ -198,7 +198,7 @@ public sealed class AmbulanceSystem : PaymentSystem
     private static bool IsRuralGroundMileage(LineContext line, Place place) => line.Line.Code == GroundMileage && place.Area != "urban";
 
     private static TraceValue Published(LineContext line, Served<AmbulanceRates> release, AmbulanceRate rate, decimal amount, string field) =>
-        new("Published amount", amount, new RowSource(line.Data.Ambulance.Id, release.Release, release.Name, rate.Row, field));
+        new("Published amount", amount, line.Data.Ambulance.Source(release, rate.Row, field, line.Day));
 
     // Why a line has no price whatever its rate.
     private static Reason? NotPriced(LineContext line)
@@ -249,7 +249,7 @@ public sealed class AmbulanceSystem : PaymentSystem
             return (null, new Reason(ReasonCodes.ZipUnknown, ("zip", zip), ("date", Reason.Day(line.Day)), ("field", "zip")));
         }
 
-        TraceFact Fact(string name, string value, string field) => new(name, value, new RowSource(line.Data.Places.Id, places.Release, places.Name, places.Data.RowOf(zip), field));
+        TraceFact Fact(string name, string value, string field) => new(name, value, line.Data.Places.Source(places, places.Data.RowOf(zip), field, line.Day));
         return ((place, [Fact("Contractor", place.Contractor, "contractor"), Fact("Locality", place.Locality, "locality"), Fact("Area", place.Area.Replace('_', ' '), "area")]), null);
     }
 }

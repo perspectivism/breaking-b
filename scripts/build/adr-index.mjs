@@ -24,7 +24,12 @@ const FOOTER = `
 - [Spec 2, architecture](../../specs/02-application/spec.md#18-architecture)
 `;
 
-const STATUS = /^(Proposed|Accepted|Superseded by \[[^\]]+\]\([^)]+\))$/;
+// A record whose decisions all changed is superseded; one with a single changed decision stays accepted and names
+// the record that replaced that part, which keeps the rest in force.
+const LINK = String.raw`\[[^\]]+\]\([^)]+\)`;
+const STATUS = new RegExp(
+  `^(Proposed|Accepted|Accepted; partly superseded by ${LINK}|Superseded by ${LINK})$`,
+);
 
 /** One table row; throws when the title, status or affected scope is missing. */
 export function row(file, text) {

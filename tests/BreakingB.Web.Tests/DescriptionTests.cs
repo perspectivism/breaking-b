@@ -9,7 +9,7 @@ namespace BreakingB.Web.Tests;
 
 /// <summary>
 /// Other descriptions on request (DESC-04): collapsed by default, each with its source, long text cut with Show more,
-/// and the preferred type kept in this browser. Synthetic descriptions.
+/// and the preferred type kept in this browser; why a search result matched (DESC-03). Synthetic descriptions.
 /// </summary>
 public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<DescriptionTests.App>
 {
@@ -23,7 +23,7 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         var page = await web.OpenAsync(width, identity: $"descriptions-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/");
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line", Exact = true }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(App.Walker);
 
         // The long description first; the short one behind a collapsed control, with its source.
@@ -33,11 +33,13 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await others.ClickAsync();
         await Expect(page.Locator(".others li")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^CMS short\s*Synthetic folding walker$"));
 
-        // Short first, kept after a reload; the long text is then cut to a few lines with Show more.
+        // Short first, kept in this browser: a new tab starts without the worksheet draft but with the preference.
+        // The long text is then cut to a few lines with Show more.
         await page.GetByText("Advanced pricing").ClickAsync();
         await page.GetByLabel("Show descriptions").SelectOptionAsync("short");
-        await page.ReloadAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        page = await page.Context.NewPageAsync();
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line", Exact = true }).ClickAsync();
         await page.GetByLabel("Line 1 code").FillAsync(App.Walker);
         await Expect(page.Locator(".details .description")).ToHaveTextAsync("Synthetic folding walker");
         await page.GetByRole(AriaRole.Button, new() { Name = "Other descriptions (1)" }).ClickAsync();
@@ -53,10 +55,37 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         Assert.True(violations.Length == 0, violations.Describe());
     }
 
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "DESC-03")]
+    public async Task A_match_on_another_description_says_which(int width)
+    {
+        var page = await web.OpenAsync(width, identity: $"matched-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByLabel("Search for a code or a service").FillAsync("rollator");
+
+        // Only the short description has the word, so the option shows the long one and names the match.
+        var option = page.GetByRole(AriaRole.Option).Filter(new() { HasText = App.Rollator });
+        await Expect(option).ToContainTextAsync(App.RollatorLong);
+        await Expect(option.Locator(".matched")).ToHaveTextAsync("matched: “Synthetic rollator”");
+
+        // A match on the primary description needs no such line.
+        await page.GetByLabel("Search for a code or a service").FillAsync("seat and wheels");
+        await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = App.Rollator })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = App.Rollator }).Locator(".matched")).ToHaveCountAsync(0);
+    }
+
     /// <summary>The code catalog, with descriptions for the walker: a long one of more than three lines, and a short one that is not a part of it.</summary>
     public sealed class App : WebApp
     {
         public const string Walker = "E0135";
+
+        public const string Rollator = "E0149";
+
+        /// <summary>Synthetic: the long description lacks the short one's word.</summary>
+        public const string RollatorLong = "Synthetic walker with seat and wheels";
 
         /// <summary>Synthetic: the same sentence many times.</summary>
         public static readonly string LongText = "Synthetic walker, folding" + string.Concat(Enumerable.Repeat(", with a synthetic part that makes this description long", 12)) + ".";
@@ -67,6 +96,13 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
             await TestCatalog.CodesAsync(Database.Source);
             await using var connection = await Database.Source.OpenConnectionAsync();
             await connection.ExecuteAsync("UPDATE ref.hcpcs_code SET long_description = @LongText, short_description = 'Synthetic folding walker' WHERE code = @Walker", new { LongText, Walker });
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+                VALUES ('00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', @Rollator, 'Synthetic rollator', @RollatorLong,
+                  '2000-01-01', '{}', '00000000-0000-7000-8000-000000000012', 'h.txt', 5)
+                """,
+                new { Rollator, RollatorLong });
         }
     }
 }

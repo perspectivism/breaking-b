@@ -72,13 +72,16 @@ public sealed class PricingEngine
         InputNeed[] common =
         [
             new("units", false, "Assumed to be 1.", []),
-            .. systems.Any(s => s.Adjustments.OfType<ChargeCap>().Any()) ? [new InputNeed("charge", false, "Medicare pays on the lesser of the charge and the fee schedule amount.", [])] : Array.Empty<InputNeed>(),
+            .. systems.Any(s => s.Adjustments.OfType<ChargeCap>().Any()) ? [new InputNeed("charge", false, "Medicare pays on the lesser of the charge and the fee schedule amount.", []) { Rule = systems.SelectMany(s => s.Adjustments.OfType<ChargeCap>()).First().Rule }] : Array.Empty<InputNeed>(),
             .. systems.Any(s => s.CostShare(context).Deductible)
-                ? [new InputNeed("deductible", false, "How much of the annual deductible is left changes what Medicare and the patient pay.", ["unknown", "met", "notMet", "partlyMet"])]
+                ? [new InputNeed("deductible", false, "How much of the annual deductible is left changes what Medicare and the patient pay.", ["unknown", "met", "notMet", "partlyMet"]) { Rule = "common.deductible" }]
                 : Array.Empty<InputNeed>(),
         ];
         var own = systems.SelectMany(s => s.Inputs(context)).ToList();
-        return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap, available);
+        return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap, available)
+        {
+            Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
+        };
     }
 
     // What a publication cutoff means for the request (ING-19).
@@ -318,4 +321,8 @@ public sealed class PricingEngine
 
 /// <param name="Systems">The payment systems that pay for the code.</param>
 /// <param name="Unavailable">Why the line cannot be priced on its date, if it cannot.</param>
-public sealed record RequiredInputs(IReadOnlyList<InputNeed> Inputs, IReadOnlyList<string> Systems, Reason? Unavailable, IReadOnlyList<DateRange> AvailableDates);
+public sealed record RequiredInputs(IReadOnlyList<InputNeed> Inputs, IReadOnlyList<string> Systems, Reason? Unavailable, IReadOnlyList<DateRange> AvailableDates)
+{
+    /// <summary>CMS's coverage indicator on the date of service; null when the code was not found (CODE-06).</summary>
+    public CodeCoverage? Coverage { get; init; }
+}

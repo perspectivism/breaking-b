@@ -23,6 +23,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     private static readonly string[] LineOne = ["1"];
     private static readonly string[] NewEquipment = ["NU"];
     private static readonly string[] ReviewFields = ["charge", "feeSchedule", "allowed", "difference"];
+    private static readonly string[] SourceFields = ["kind", "dataset", "title", "field", "file"];
     private static readonly string[] UnknownGroup = ["everything"];
     private static readonly string[] WithTrace = ["trace"];
 
@@ -61,6 +62,33 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal("Calculated for the requested date.", facts.GetProperty("dateBasis").GetProperty("text").GetString());
         Assert.Equal("cmsDataset", facts.GetProperty("rateSource").GetProperty("kind").GetString());
         Assert.Equal("dmepos", facts.GetProperty("rateSource").GetProperty("dataset").GetString());
+        Assert.Equal("Synthetic dmepos data", facts.GetProperty("rateSource").GetProperty("title").GetString());
+        Assert.Equal(["2026-01-01", "2026-06-30"], Effective(facts.GetProperty("rateSource")));
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-06")]
+    [Trait("Req", "EXP-03")]
+    public async Task Coverage_indicator_is_quoted_with_its_source_or_said_to_be_unpublished()
+    {
+        var lines = (await PriceAsync(new { lines = new[] { CaneLine, DrugLine("2", "2026-08-01") } })).GetProperty("lines");
+        var none = lines[0].GetProperty("coverage");
+        Assert.Equal(JsonValueKind.Null, none.GetProperty("label").ValueKind);
+        Assert.Equal("No CMS coverage indicator is published for this code.", none.GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.Null, none.GetProperty("source").ValueKind);
+
+        var quoted = lines[1].GetProperty("coverage");
+        Assert.Equal(DrugCoverage, quoted.GetProperty("label").GetString());
+        Assert.Equal(
+            $"CMS coverage indicator: {DrugCoverage}. General CMS reference information, not a coverage decision for any patient.",
+            quoted.GetProperty("text").GetString());
+        var source = quoted.GetProperty("source");
+        Assert.Equal(["file", "hcpcs", "Synthetic hcpcs data", "coverage", "hcpcs_code.txt"], SourceFields.Select(f => source.GetProperty(f).GetString()));
+        Assert.Equal(["2025-01-01", "2027-12-31"], Effective(source));
+
+        // The worksheet shows the same indicator before pricing.
+        var inputs = await (await _client.Post("/api/v1/required-inputs", new { lines = new[] { DrugLine("2", "2026-08-01") } })).JsonAsync();
+        Assert.Equal(quoted.GetRawText(), inputs.GetProperty("lines")[0].GetProperty("coverage").GetRawText());
     }
 
     [Fact]
@@ -75,6 +103,8 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal("rate_dme.txt", source.GetProperty("file").GetString());
         Assert.Equal(1, source.GetProperty("row").GetInt32());
         Assert.Equal("dmepos", source.GetProperty("dataset").GetString());
+        Assert.Equal("Synthetic dmepos data", source.GetProperty("title").GetString());
+        Assert.Equal(["2026-01-01", "2026-06-30"], Effective(source));
         Assert.Equal(Guid.Empty, source.GetProperty("sourceId").GetGuid());
         Assert.All(steps, s => Assert.False(string.IsNullOrEmpty(s.GetProperty("formula").GetString())));
     }
@@ -346,6 +376,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
 
     [Fact]
     [Trait("Req", "ENG-06")]
+    [Trait("Req", "WS-02")]
     public async Task Required_inputs_say_why()
     {
         var response = await _client.Post("/api/v1/required-inputs", new { lines = new[] { new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01" } } });
@@ -353,6 +384,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var line = (await response.JsonAsync()).GetProperty("lines")[0];
         Assert.Equal(["dmepos"], line.GetProperty("paymentSystems").EnumerateArray().Select(s => s.GetString()));
         Assert.All(line.GetProperty("optional").EnumerateArray().Concat(line.GetProperty("required").EnumerateArray()), i => Assert.False(string.IsNullOrEmpty(i.GetProperty("reason").GetString())));
+        Assert.Equal("dmepos.location", line.GetProperty("required").EnumerateArray().Single(i => i.GetProperty("input").GetString() == "zip").GetProperty("rule").GetString());
 
         // Every deductible choice it offers is one pricing accepts.
         var deductible = line.GetProperty("optional").EnumerateArray().Single(i => i.GetProperty("input").GetString() == "deductible");
@@ -442,6 +474,8 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
 
     private static string[] Points(JsonElement comparison) =>
         [.. comparison.GetProperty("points").EnumerateArray().Select(p => $"{p.GetProperty("from").GetString()} {p.GetProperty("to").GetString()} {p.GetProperty("lines")[0].GetProperty("allowed").GetString()}")];
+
+    private static string?[] Effective(JsonElement source) => [source.GetProperty("effective").GetProperty("from").GetString(), source.GetProperty("effective").GetProperty("to").GetString()];
 
     private static object DrugLine(string id, string date) => new { id, code = Drug, dateOfService = date, units = 3 };
 

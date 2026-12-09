@@ -52,6 +52,12 @@ public sealed record ReasonBody(string Reason, string Text);
 
 public sealed record LineReason(string Line, string Reason, string Text);
 
+/// <summary>CMS's coverage indicator for a code on the date (CODE-06).</summary>
+public sealed record CoverageBody(
+    [property: Description("CMS's label, quoted from the record layout; null when CMS publishes none for the code.")] string? Label,
+    [property: Description("What the indicator means here, in plain language.")] string Text,
+    [property: Description("Where the label comes from; null when CMS publishes none.")] SourceBody? Source);
+
 public sealed record DateRangeBody([property: Description("The first day.")] DateOnly From, [property: Description("The last day.")] DateOnly To);
 
 public sealed record LineBodyResult
@@ -66,8 +72,8 @@ public sealed record LineBodyResult
 
     public required DateBasisBody DateBasis { get; init; }
 
-    [Description("CMS's coverage label for the code, as general information; it changes no amount.")]
-    public string? Coverage { get; init; }
+    [Description("CMS's coverage indicator for the code, as general reference information; it changes no amount. Null when the code was not found.")]
+    public CoverageBody? Coverage { get; init; }
 
     public SourceBody? CodeSource { get; init; }
 
@@ -175,7 +181,14 @@ public sealed record RateSourceBody(
     [property: Description("cmsDataset, user or web_lookup.")] string Kind,
     string? Dataset,
     string? Release,
-    [property: Description("Whether the amount was found in official data.")] bool Verified);
+    [property: Description("Whether the amount was found in official data.")] bool Verified)
+{
+    [Description("For cmsDataset: the dataset's name.")]
+    public string? Title { get; init; }
+
+    [Description("For cmsDataset: the dates of service the release is effective for, around the one priced.")]
+    public DateRangeBody? Effective { get; init; }
+}
 
 public sealed record AttentionBody(string Reason, string Text, IReadOnlyList<string> Affects, IReadOnlyList<NextStepBody> NextSteps);
 
@@ -274,7 +287,11 @@ public sealed record SourceBody
     [Description("For policy and rule: the parameter or rule.")]
     public string? Name { get; init; }
 
+    [Description("For file: the dataset's name. For policy: the source document's title.")]
     public string? Title { get; init; }
+
+    [Description("For file: the dates of service the release is effective for, around the one priced.")]
+    public DateRangeBody? Effective { get; init; }
 
     public Uri? Url { get; init; }
 
@@ -327,9 +344,20 @@ public sealed record LineInputs(
     IReadOnlyList<InputBody> Required,
     IReadOnlyList<InputBody> Optional,
     ReasonBody? Unavailable,
-    IReadOnlyList<DateRangeBody> AvailablePricingDates);
+    IReadOnlyList<DateRangeBody> AvailablePricingDates)
+{
+    [Description("CMS's coverage indicator on the date of service, as general reference information; null when the code was not found (CODE-06).")]
+    public CoverageBody? Coverage { get; init; }
+}
 
-public sealed record InputBody(string Input, string Reason, IReadOnlyList<string> Choices);
+public sealed record InputBody(string Input, string Reason, IReadOnlyList<string> Choices)
+{
+    [Description("The rule that asks for it, as GET /api/v1/rules lists it (WS-02).")]
+    public string? Rule { get; init; }
+
+    [Description("The published value that made the rule apply to the code, with its source, when one did.")]
+    public FactBody? Indicator { get; init; }
+}
 
 /// <summary>The checks alone, without amounts or totals.</summary>
 public sealed record PolicyEvaluationResponse(string? BundleId, IReadOnlyList<LineChecks> Lines);

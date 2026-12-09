@@ -29,7 +29,7 @@ public sealed class DrugSystem : PaymentSystem
 
     public override string Id => "part-b-drugs";
 
-    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1)];
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1, "Lesser of the charge and the payment limit")];
 
     public override bool Applies(LineContext line)
     {
@@ -68,7 +68,7 @@ public sealed class DrugSystem : PaymentSystem
         }
 
         draft.Geography = Geography.Uniform;
-        draft.RateSource = new RateSource(RateOrigin.CmsDataset, line.Data.Drugs.Id, release.Name, true);
+        draft.RateSource = line.Data.Drugs.Rate(release, line.Day);
         IReadOnlyList<TraceFact> facts = drug.Dosage is null ? [] : [new TraceFact("One unit", drug.Dosage, Source(line, release, drug.Row, "dosage"))];
         return draft.Trace.Add(Limit, "Amount for one unit", Operation.Take, [new TraceValue("Payment limit", limit, Source(line, release, drug.Row, "payment_limit"))], facts: facts);
     }
@@ -116,21 +116,25 @@ public sealed class DrugSystem : PaymentSystem
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)
     {
-        if (line.Data.Drugs.On(line.Day)?.Data.Limits.GetValueOrDefault(line.Line.Code)?.Dosage is { } dosage)
+        if (line.Data.Drugs.On(line.Day) is { } release && release.Data.Limits.GetValueOrDefault(line.Line.Code) is { Dosage: { } dosage } drug)
         {
-            yield return new InputNeed("units", false, $"One unit is {dosage}. Assumed to be 1.", []);
+            yield return new InputNeed("units", false, $"One unit is {dosage}. Assumed to be 1.", [])
+            {
+                Rule = Limit,
+                Indicator = new TraceFact("One unit", dosage, Source(line, release, drug.Row, "dosage")),
+            };
         }
 
         if (Supply(line) is { Missing: not null })
         {
-            yield return new InputNeed("modifiers", true, "Whether the insulin is for one month or three changes what the patient pays.", [OneMonth, ThreeMonths]);
+            yield return new InputNeed("modifiers", true, "Whether the insulin is for one month or three changes what the patient pays.", [OneMonth, ThreeMonths]) { Rule = Insulin };
         }
     }
 
     public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
         base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
 
-    private static RowSource Source(LineContext line, Served<DrugRelease> release, FileRow row, string field) => new(line.Data.Drugs.Id, release.Release, release.Name, row, field);
+    private static RowSource Source(LineContext line, Served<DrugRelease> release, FileRow row, string field) => line.Data.Drugs.Source(release, row, field, line.Day);
 
     // Why a line has no price whatever its rate. Units are multiples of the dosage, rounded up (Claims Processing Manual, chapter 17, 10 and 70).
     private static Reason? NotPriced(LineContext line) => decimal.IsInteger(line.Units)

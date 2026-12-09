@@ -89,7 +89,9 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Web app | REST | MCP |
 | --- | --- | --- |
 | **Price**, **Reprice** | `POST /api/v1/price` | `price` |
-| Why am I being asked this? | `POST /api/v1/required-inputs`, `reason` | `get_required_inputs`, `reason` |
+| Search a code or service | `POST /api/v1/codes/search` | `search_codes` |
+| Modifiers | `POST /api/v1/modifiers/search` | `search_modifiers` |
+| Why am I being asked this? | `POST /api/v1/required-inputs`, `reason`, `rule`, `indicator` | `get_required_inputs`, `reason`, `rule`, `indicator` |
 | Available pricing dates | `availablePricingDates` | `availablePricingDates` |
 | Estimate unavailable | `422`, `reason` | `unpriced`, `reason` |
 | ZIP code | `location.zip` | `location.zip` |
@@ -97,7 +99,19 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Part B deductible | `settings.deductible` | `settings.deductible` |
 | Price as published on a date | `publishedAsOf` | `publishedAsOf` |
 | Other descriptions | `descriptions` | `descriptions` |
+| CMS coverage indicator | `coverage` | `coverage` |
 | Allowed amount | `amounts.allowed` | `amounts.allowed` |
+| Attention | `attention` | `attention` |
+| Checks | `checks`; `POST /api/v1/policy-evaluation` | `checks` |
+| Show the math, **Copy calculation** | `trace`; `POST /api/v1/explanations` | `trace`; `explain_price` |
+| Evidence: Summary, File rows | `source`; `GET /api/v1/sources/{id}`, `fields` | `source` |
+| **Download archived copy** | `GET /api/v1/sources/{id}/file` | none: files are not served to agents |
+| **Show provisional estimate(s)** | `offer`, `referenceDates` | `offer`, `referenceDates` |
+| **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |
+| **Compare dates** | `compareDates`, `dateRange`, `comparison` | `compareDates`, `dateRange`, `comparison` |
+| **Load data for** a date, **Load data and reprice** | `POST /api/v1/catalog/loads` | `request_load`, `get_load_status` |
+| Medicare data | `GET /api/v1/catalog`, `GET /api/v1/datasets` | `list_catalog`, `get_dataset_status` |
+| Glossary | `GET /api/v1/glossary` | `get_glossary` |
 
 ## Related
 

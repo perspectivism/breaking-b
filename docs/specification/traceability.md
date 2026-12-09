@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, API-02, API-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, EXP-02, EXP-06, GEO-01, GEO-02, GLOS-01, IAM-07, ING-01, ING-03 to ING-06, ING-09, ING-11 to ING-13, ING-18, ING-20, ING-22, MOD-01, OBJ-01, OBJ-02, OBJ-05, PS-05, QUAL-01, TST-02, TST-09 and TST-10; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, API-02, API-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CODE-06, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, DESC-02 to DESC-05, DOCS-06, DSN-01 to DSN-07, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, EXP-01 to EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-07, ING-01, ING-03 to ING-06, ING-09, ING-11 to ING-13, ING-18 to ING-20, ING-22, ING-23, LIC-06, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, PS-02, PS-05, QUAL-01, RES-01, RES-02, RES-05, RES-06, RESP-01, RESP-04, RESP-05, SEC-03, SEC-07, SRCH-02, SRCH-04, SRCH-06, TST-02, TST-06, TST-09, TST-10, WS-01, WS-02, WS-04 and WS-06; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -185,13 +185,13 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
 | UI-00 | A2 | docs | gate review | `docs/specification/user-interface.md` |
-| SRCH-01 | B7 | Catalog, Web | catalog, browser | `docs/search.md` |
+| SRCH-01 | B7, B10 | Catalog, Web | catalog, browser | `docs/search.md` |
 | SRCH-02 | B7 | Catalog, Api, Web | API, browser | `docs/search.md` |
 | SRCH-03 | B7, B10 | Catalog | catalog, integration | `docs/search.md` |
 | SRCH-04 | B7 | Catalog | catalog | `docs/search.md` |
 | SRCH-05 | B7, B10 | Catalog | catalog, AI (fakes) | `docs/search.md` |
 | SRCH-06 | B7 | Web | browser | `docs/search.md` |
-| DESC-01 | B7 | Catalog, Web | catalog, browser | `docs/search.md` |
+| DESC-01 | B7, B8 | Catalog, Web | catalog, browser | `docs/search.md` |
 | DESC-02 | B7 | Catalog | catalog | `docs/search.md` |
 | DESC-03 | B7 | Web | browser | `docs/search.md` |
 | DESC-04 | B7 | Web | browser | `docs/search.md` |
@@ -202,7 +202,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | WS-04 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | WS-05 | B7, B9 | Web | browser | `docs/bulk-and-edi.md`, `docs/pricing-explanations.md` |
 | WS-06 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
-| WS-07 | B7 | Web | browser | `docs/pricing-explanations.md` |
+| WS-07 | B7, B10 | Web | browser | `docs/pricing-explanations.md` |
 | RES-01 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | RES-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | RES-03 | B10 | Web, Ai | browser, AI (fakes) | `docs/ai-features.md` |
@@ -322,10 +322,10 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | DSN-06 | B7 | Web | accessibility, browser | `docs/specification/user-interface.md` |
 | DSN-07 | B7 | Web | browser | `docs/specification/user-interface.md` |
 | DSN-08 | B7, B9, G1 | Web | browser, accessibility | `docs/pricing-explanations.md` |
-| DSN-09 | B6, B7 | Web, Catalog | browser, API, MCP, licensed tier | `docs/pricing-explanations.md` |
+| DSN-09 | B6, B7, C1 | Web, Catalog | browser, API, MCP, licensed tier | `docs/pricing-explanations.md` |
 | RESP-01 | B7 | Web | browser | `docs/accessibility.md` |
-| RESP-02 | B7 | Web | browser | `docs/specification/user-interface.md` |
-| RESP-03 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
+| RESP-02 | B7, B8, B10 | Web | browser | `docs/specification/user-interface.md` |
+| RESP-03 | B7, B10 | Web | browser, accessibility | `docs/accessibility.md` |
 | RESP-04 | B7 | Web | browser, accessibility, CI check | `docs/development.md` |
 | RESP-05 | B7 | Web | CI check | `docs/pricing-explanations.md` |
 | A11Y-01 | B7, F1 | Web | accessibility, browser, gate review | `docs/accessibility.md` |

@@ -56,7 +56,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             Input = input,
             Unavailable = line.Unavailable is { } unavailable ? Reason(unavailable) : null,
             DateBasis = Basis(line.DateBasis, line.Line.DateOfService),
-            Coverage = line.Coverage,
+            Coverage = line.Coverage is { } coverage ? Coverage(coverage) : null,
             CodeSource = line.CodeSource is { } code ? Source(code) : null,
             AvailablePricingDates = [.. line.AvailableDates.Select(Range)],
             Attention = [.. line.Attention.Select(a => Attention(a, load))],
@@ -64,6 +64,12 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             Estimates = [.. line.Estimates.Select(e => Estimate(e, load))],
         };
     }
+
+    public const string NoCoverageIndicator = "No CMS coverage indicator is published for this code.";
+
+    public static CoverageBody Coverage(CodeCoverage coverage) => coverage.Label is not { } label
+        ? new(null, NoCoverageIndicator, null)
+        : new(label, $"CMS coverage indicator: {label}. General CMS reference information, not a coverage decision for any patient.", coverage.Source is { } source ? Source(source) : null);
 
     public static DateBasisBody Basis(DateBasis basis, DateOnly dateOfService)
     {
@@ -113,6 +119,8 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             File = row.Row.File.Member,
             Row = row.Row.Number,
             Field = row.Field,
+            Title = row.Title,
+            Effective = row.Effective is { } effective ? Range(effective) : null,
         },
         EntrySource entry => new SourceBody { Kind = "input", Input = entry.Input },
         StepSource step => new SourceBody { Kind = "step", Step = step.Step, Line = step.Line },
@@ -208,7 +216,11 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
                 rate.Origin switch { RateOrigin.CmsDataset => "cmsDataset", RateOrigin.User => "user", _ => "web_lookup" },
                 rate.Dataset,
                 rate.Release,
-                rate.Verified) : null,
+                rate.Verified)
+            {
+                Title = rate.Title,
+                Effective = rate.Effective is { } effective ? Range(effective) : null,
+            } : null,
         },
         Attention = [.. estimate.Attention.Select(a => Attention(a, load))],
         References = [.. estimate.References.Select(r => new ReferenceBody(

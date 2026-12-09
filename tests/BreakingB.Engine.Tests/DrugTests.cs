@@ -253,6 +253,15 @@ public sealed class DrugTests
     }
 
     [Fact]
+    [Trait("Req", "WS-02")]
+    public void Units_cite_the_dosage_in_the_file()
+    {
+        var units = PricingEngine.Standard.Inputs(Dose(Drug), World).Inputs[0];
+        Assert.Equal(("part-b-drugs.limit", "One unit", "10 MG"), (units.Rule, units.Indicator!.Name, units.Indicator.Value));
+        Assert.Equal("dosage", Assert.IsType<RowSource>(units.Indicator.Source).Field);
+    }
+
+    [Fact]
     [Trait("Req", "ENG-11")]
     public void Without_a_release_for_the_date_there_is_no_amount()
     {

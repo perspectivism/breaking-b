@@ -50,8 +50,8 @@ public sealed record LineResult
     /// <summary>Where the code and its description come from.</summary>
     public RowSource? CodeSource { get; init; }
 
-    /// <summary>CMS's coverage label; null when it publishes none (CODE-06).</summary>
-    public string? Coverage { get; init; }
+    /// <summary>CMS's coverage indicator; null when the code was not found (CODE-06).</summary>
+    public CodeCoverage? Coverage { get; init; }
 
     public required DateBasis DateBasis { get; init; }
 
@@ -170,7 +170,14 @@ public enum RateOrigin
 
 /// <param name="Release">The CMS release, or the web finding.</param>
 /// <param name="Verified">Whether the amount was found in official data; choosing a rate never changes it.</param>
-public sealed record RateSource(RateOrigin Origin, string? Dataset, string? Release, bool Verified);
+public sealed record RateSource(RateOrigin Origin, string? Dataset, string? Release, bool Verified)
+{
+    /// <summary>The CMS dataset's name.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>The dates of service the CMS release is effective for, around the day priced.</summary>
+    public DateRange? Effective { get; init; }
+}
 
 public enum ChargeStatus
 {
@@ -241,4 +248,29 @@ public sealed record OfferedSet(IReadOnlyList<string> Lines, DateOnly Date, bool
 
 /// <param name="Reason">Why it matters.</param>
 /// <param name="Choices">The values to choose from; empty when any will do.</param>
-public sealed record InputNeed(string Input, bool Required, string Reason, IReadOnlyList<string> Choices);
+/// <summary>CMS's coverage indicator for a code on a day (CODE-06). It decides no amount.</summary>
+/// <param name="Label">CMS's label, quoted; null when CMS publishes none for the code.</param>
+/// <param name="Source">Where the label comes from; null when there is none.</param>
+public sealed record CodeCoverage(string? Label, RowSource? Source)
+{
+    /// <summary>The indicator, or null when the code set for the day does not have the code.</summary>
+    public static CodeCoverage? Of(Snapshot data, string code, DateOnly day)
+    {
+        var codes = data.Codes.On(day);
+        if (codes?.Data.Codes.GetValueOrDefault(code) is not { Row: { } row } entry)
+        {
+            return null;
+        }
+
+        return new(entry.Coverage, entry.Coverage is null ? null : data.Codes.Source(codes, row, "coverage", day));
+    }
+}
+
+public sealed record InputNeed(string Input, bool Required, string Reason, IReadOnlyList<string> Choices)
+{
+    /// <summary>The rule that asks for it (WS-02).</summary>
+    public string? Rule { get; init; }
+
+    /// <summary>The published value that made the rule apply to the code, when one did.</summary>
+    public TraceFact? Indicator { get; init; }
+}

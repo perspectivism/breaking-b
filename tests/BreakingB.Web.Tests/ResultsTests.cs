@@ -32,12 +32,14 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
     [Trait("Req", "CHG-01")]
     [Trait("Req", "PS-02")]
     [Trait("Req", "RES-01")]
+    [Trait("Req", "CODE-06")]
+    [Trait("Req", "EXP-03")]
     public async Task Amounts_facts_and_attention_come_first_then_the_lines_and_the_details(int width)
     {
         var page = await PricedAsync(width, charge: "80");
 
         await Expect(Total(page, "Allowed amount")).ToContainTextAsync("$80.00");
-        await Expect(Total(page, "Allowed amount")).ToContainTextAsync("1 of 1 lines");
+        await Expect(Total(page, "Allowed amount")).ToContainTextAsync("1 of 1 line");
         await Expect(Total(page, "Estimated Medicare payment")).ToContainTextAsync("Deductible met $62.72");
         await Expect(Total(page, "Estimated Medicare payment")).ToContainTextAsync("Deductible not met $0.00");
         await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible met $16.00");
@@ -65,8 +67,9 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var line = page.Locator("app-line-result");
         await Expect(line).ToContainTextAsync("Fee schedule amount");
         await Expect(line).ToContainTextAsync("$100.00");
-        await Expect(line).ToContainTextAsync("CMS dmepos, Synthetic release");
+        await Expect(line).ToContainTextAsync("Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30");
         await Expect(line).ToContainTextAsync("Charge review: The charge is below the fee schedule amount.");
+        await Expect(line).ToContainTextAsync("No CMS coverage indicator is published for this code.");
 
         await page.GetByText("Checks", new() { Exact = true }).ClickAsync();
         var checks = page.GetByRole(AriaRole.Table, new() { Name = "Checks by line" });
@@ -106,7 +109,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Press(page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }), touch);
 
         var published = page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true });
-        await Expect(published).ToHaveAccessibleDescriptionAsync("CMS dmepos, Synthetic release, rate_dme.txt row 1");
+        await Expect(published).ToHaveAccessibleDescriptionAsync("Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30, rate_dme.txt row 1");
         await Expect(page.GetByText("$80.00 × 20% = $16.00").First).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Coinsurance 20%", Exact = true }).First).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sequestration 2%", Exact = true }).First).ToBeVisibleAsync();
@@ -159,6 +162,65 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.True(violations.Length == 0, violations.Describe());
     }
 
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "RESP-02")]
+    public async Task Payment_systems_sit_side_by_side_on_a_wide_screen_and_take_turns_on_a_phone(int width)
+    {
+        // The cane is priced by the equipment fee schedule, the drug by the drug payment limits: two payment systems.
+        var page = await PricedAsync(width);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line", Exact = true }).ClickAsync();
+        await page.GetByLabel("Line 2 code").FillAsync(Drug);
+        await page.GetByLabel("Line 2 date of service").FillAsync("2026-08-01");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+        await Expect(page.Locator("app-line-result")).ToHaveCountAsync(2);
+
+        if (width >= 960)
+        {
+            var groups = page.Locator("section.group");
+            await Expect(groups).ToHaveCountAsync(2);
+            var first = (await groups.Nth(0).BoundingBoxAsync())!;
+            var second = (await groups.Nth(1).BoundingBoxAsync())!;
+            Assert.Equal(first.Y, second.Y, 1);
+            Assert.True(second.X >= first.X + first.Width, "The payment systems are not side by side.");
+        }
+        else
+        {
+            var groups = page.Locator("details.group");
+            await Expect(groups).ToHaveCountAsync(2);
+            await Expect(groups.Nth(0)).ToHaveAttributeAsync("open", string.Empty);
+            await Expect(groups.Nth(1)).Not.ToHaveAttributeAsync("open", string.Empty);
+            await groups.Nth(1).Locator("summary").ClickAsync();
+            await Expect(groups.Nth(1).Locator("app-line-result")).ToBeVisibleAsync();
+        }
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-06")]
+    public async Task Coverage_indicator_shows_with_its_source_on_the_worksheet_line_and_in_the_result()
+    {
+        var page = await OpenAsync(1280, ColorScheme.Light, false);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "add a line" })).First.ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Drug);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-08-01");
+
+        var text = $"CMS coverage indicator: {DrugCoverage}. General CMS reference information, not a coverage decision for any patient.";
+        const string Source = "Synthetic hcpcs data, Synthetic release, effective 2025-01-01 to 2027-12-31, hcpcs_code.txt row 1";
+        var worksheet = page.Locator("p.hint.coverage");
+        await Expect(worksheet).ToContainTextAsync(text);
+        await Expect(worksheet).ToContainTextAsync(Source);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        var result = page.Locator("app-line-result p.coverage");
+        await Expect(result).ToContainTextAsync(text);
+        await Expect(result).ToContainTextAsync(Source);
+    }
+
     [Fact]
     [Trait("Req", "EXP-05")]
     public async Task Copy_calculation_copies_the_math_labels_and_citations()
@@ -172,11 +234,12 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
         Assert.Contains($"Line 1: {Cane} NU, date of service {Day}", text, StringComparison.Ordinal);
         Assert.Contains("Allowed amount: $80.00", text, StringComparison.Ordinal);
+        Assert.Contains("No CMS coverage indicator is published for this code.", text, StringComparison.Ordinal);
         Assert.Contains("Assumes 1 unit.", text, StringComparison.Ordinal);
         Assert.Contains("The math", text, StringComparison.Ordinal);
         Assert.Contains("lesser of $100.00 and $80.00 = $80.00", text, StringComparison.Ordinal);
-        Assert.Contains("Published amount: $100.00 (CMS dmepos, Synthetic release, rate_dme.txt row 1)", text, StringComparison.Ordinal);
-        Assert.Contains($"CMS dmepos, Synthetic release, rates.zip: https://www.cms.gov/rates.zip (retrieved", text, StringComparison.Ordinal);
+        Assert.Contains("Published amount: $100.00 (Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30, rate_dme.txt row 1)", text, StringComparison.Ordinal);
+        Assert.Contains($"CMS Synthetic equipment fee schedule, Synthetic release, rates.zip: https://www.cms.gov/rates.zip (retrieved", text, StringComparison.Ordinal);
         Assert.Contains($"SHA-256 {App.Checksum}", text, StringComparison.Ordinal);
         Assert.Contains("Original Medicare Part B estimate.", text, StringComparison.Ordinal);
     }

@@ -1,6 +1,6 @@
 # Search
 
-One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its code, its description, an abbreviation or everyday words. You never choose a fee schedule first.
+One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its code or words from its descriptions. You never choose a fee schedule first. Abbreviations and everyday words that no description uses are not matched yet ([known limitations](known-limitations.md)).
 
 ## Searching
 
@@ -17,7 +17,7 @@ One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its co
 - Each code shows one description: the most complete, the long one, unless you chose to show short ones first under **Advanced pricing**. The choice is saved in this browser.
 - When your words matched another description, the result shows it on a second line, for example _matched: "folding walker with wheels"_.
 - In a line, **Other descriptions** opens each distinct description of the code once, with its source and type. Descriptions that differ only in case, spacing or punctuation, or a short one that only cuts a long one off, count as one. Text longer than three lines is cut, with **Show more**.
-- The REST application programming interface (API) and the Model Context Protocol (MCP) server return the same list in `descriptions`, with `matchedDescription`: see [REST API](api.md#requests).
+- The Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server return the same list in `descriptions`, with `matchedDescription`: see [REST API](api.md#requests).
 
 ## Related
 

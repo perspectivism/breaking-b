@@ -78,6 +78,7 @@ public sealed record SourceResponse(
     Guid ReleaseId,
     string Release,
     string Dataset,
+    [property: Description("The dataset's name.")] string DatasetTitle,
     [property: Description("Each loaded field's published name and position in the file (EXP-03).")] IReadOnlyList<SourceField> Fields,
     [property: Description("Whether GET /api/v1/sources/{id}/file serves the archived copy, and if not, why.")] ArchivedCopy ArchivedCopy);
 
@@ -167,7 +168,7 @@ public sealed class CatalogService(NpgsqlDataSource database)
         var landing = new Uri(row.LandingPage);
         var publisher = landing.Host == "cms.gov" || landing.Host.EndsWith(".cms.gov", StringComparison.Ordinal) ? "CMS" : landing.Host;
         return new SourceResponse(
-            row.Id, publisher, row.File, row.Url is null ? null : new Uri(row.Url), landing, row.Sha256, row.FilteredSha256, row.Retrieved, row.ReleaseId, row.Release, row.Dataset,
+            row.Id, publisher, row.File, row.Url is null ? null : new Uri(row.Url), landing, row.Sha256, row.FilteredSha256, row.Retrieved, row.ReleaseId, row.Release, row.Dataset, row.DatasetTitle,
             [.. fields.Select(f => f.Length is null
                 ? new SourceField(f.Member, f.Field, f.PublishedName, ColumnLetter(f.Position), null, null)
                 : new SourceField(f.Member, f.Field, f.PublishedName, null, f.Position, f.Length))],
@@ -216,8 +217,9 @@ public sealed class CatalogService(NpgsqlDataSource database)
             """
             SELECT a.id AS Id, a.file_name AS File, a.download_url AS Url, a.landing_url AS LandingPage, a.sha256 AS Sha256,
               a.filtered_sha256 AS FilteredSha256, a.retrieved_at AS Retrieved, r.id AS ReleaseId, r.name AS Release, r.dataset_id AS Dataset,
-              t.may_serve_file AS MayServeFile, r.needs_license AS NeedsLicense
-            FROM release.artifact a JOIN release.release r ON r.id = a.release_id JOIN release.terms t ON t.id = a.terms_id
+              d.title AS DatasetTitle, t.may_serve_file AS MayServeFile, r.needs_license AS NeedsLicense
+            FROM release.artifact a JOIN release.release r ON r.id = a.release_id JOIN release.dataset d ON d.id = r.dataset_id
+              JOIN release.terms t ON t.id = a.terms_id
             WHERE a.id = @id
             """,
             new { id });
@@ -304,6 +306,8 @@ public sealed class CatalogService(NpgsqlDataSource database)
         public required string Release { get; init; }
 
         public required string Dataset { get; init; }
+
+        public required string DatasetTitle { get; init; }
 
         public bool MayServeFile { get; init; }
 

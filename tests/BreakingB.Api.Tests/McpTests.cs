@@ -64,6 +64,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     [Fact]
     [Trait("Req", "MCP-01")]
     [Trait("Req", "RES-06")]
+    [Trait("Req", "CODE-06")]
     public async Task Price_returns_the_same_estimate_as_rest()
     {
         var line = new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01", location = new { zip = Zip } };
@@ -74,6 +75,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         using var rest = api.As("mcp-pricer");
         var expected = await (await rest.Post("/api/v1/price", new { lines = new[] { line } })).JsonAsync();
         Assert.True(JsonElement.DeepEquals(expected, result.GetProperty("estimate")));
+        Assert.Equal("No CMS coverage indicator is published for this code.", result.GetProperty("estimate").GetProperty("lines")[0].GetProperty("coverage").GetProperty("text").GetString());
     }
 
     [Fact]
@@ -129,6 +131,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
 
     [Fact]
     [Trait("Req", "MCP-02")]
+    [Trait("Req", "DESC-05")]
     public async Task Publisher_text_is_delimited_as_source_text()
     {
         await using var client = await ConnectAsync("mcp-searcher");
@@ -137,6 +140,13 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         Assert.Equal(["code", "matched", "sourceText"], item.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal("E0135", item.GetProperty("code").GetString());
         Assert.Equal("Synthetic walker, folding", item.GetProperty("sourceText").GetProperty("description").GetString());
+
+        // The primary description, then each different one once, with its type and source, as REST returns them.
+        var transport = (await CallAsync(client, "search_codes", new { q = "A0428", date = "2026-05-01" })).GetProperty("items")[0].GetProperty("sourceText");
+        Assert.Equal("Synthetic ground transport", transport.GetProperty("description").GetString());
+        Assert.Equal(
+            ["Synthetic ground transport long CMS", "Synthetic transport short CMS"],
+            transport.GetProperty("descriptions").EnumerateArray().Select(d => $"{d.GetProperty("text").GetString()} {d.GetProperty("type").GetString()} {d.GetProperty("source").GetString()}"));
 
         var refused = await client.CallToolAsync("search_codes", Arguments(new { q = new string('x', 101) }), cancellationToken: Http.Cancel);
         Assert.True(refused.IsError);

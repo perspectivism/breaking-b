@@ -99,7 +99,10 @@ public sealed class EquipmentTests
         Assert.Equal(
             [("State", "XX", "zip_locality", 2), ("Rural", "yes", "dmepos_rural_zip", 1)],
             step.Facts.Select(f => (f.Name, f.Value, ((RowSource)f.Source).Row.File.Table, ((RowSource)f.Source).Row.Number)));
-        Assert.Equal(new RateSource(RateOrigin.CmsDataset, "dmepos", "Synthetic release", true), estimate.Facts.RateSource);
+        Assert.Equal(
+            new RateSource(RateOrigin.CmsDataset, "dmepos", "Synthetic release", true) { Title = "The dmepos data", Effective = Always },
+            estimate.Facts.RateSource);
+        Assert.Equal(("The dmepos data", Always), (source.Title, source.Effective));
         Assert.Equal("$14.00 × 3", estimate.Trace[1].Substituted);
         Assert.Equal("fee: Near, XX", Assert.IsType<RowSource>(Estimate(Item(Cane, "NU") with { Zip = AreaZip }).Trace[0].Inputs[0].Source).Field);
     }
@@ -566,6 +569,27 @@ public sealed class EquipmentTests
         Assert.Equal(["NU", "RR"], PricingEngine.Standard.Inputs(Item(ComplexChair), World).Inputs[0].Choices);
         Assert.Equal(ReasonCodes.InputInvalid, PricingEngine.Standard.Inputs(Item(Cane) with { Zip = "12" }, World).Unavailable!.Code);
         Assert.Equal(["NU", "RR", "UE"], PricingEngine.Standard.Inputs(Item(Cane), World).Inputs[0].Choices);
+    }
+
+    [Fact]
+    [Trait("Req", "WS-02")]
+    public void Each_input_cites_the_rule_and_the_indicator_that_ask_for_it()
+    {
+        var inputs = PricingEngine.Standard.Inputs(Item(Bed, "RR"), World).Inputs;
+        Assert.Equal(
+            ["modifiers dmepos.modifiers", "zip dmepos.location", "rentalMonth dmepos.capped-rental", "units ", "charge dmepos.lesser-of", "deductible common.deductible"],
+            inputs.Select(i => $"{i.Input} {i.Rule}"));
+
+        // The rental month is asked for because the fee schedule file puts the item in the capped rental category.
+        var indicator = inputs.Single(i => i.Input == "rentalMonth").Indicator!;
+        Assert.Equal(("Category", "CR"), (indicator.Name, indicator.Value));
+        var source = Assert.IsType<RowSource>(indicator.Source);
+        Assert.Equal(("dmepos", "category"), (source.Dataset, source.Field));
+        Assert.Equal(World.Equipment.Title, source.Title);
+        Assert.NotNull(source.Effective);
+
+        var stimulator = PricingEngine.Standard.Inputs(Item(Stimulator, "RR"), World).Inputs.Single(i => i.Input == "rentalMonth");
+        Assert.Equal(("dmepos.tens-rental", "TE"), (stimulator.Rule, stimulator.Indicator!.Value));
     }
 
     [Fact]

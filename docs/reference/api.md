@@ -200,7 +200,11 @@ Response `200`:
         "reason": "requested_date",
         "text": "Calculated for the requested date."
       },
-      "coverage": null,
+      "coverage": {
+        "label": null,
+        "text": "No CMS coverage indicator is published for this code.",
+        "source": null
+      },
       "codeSource": {
         "kind": "file",
         "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -214,7 +218,11 @@ Response `200`:
         "step": null,
         "line": null,
         "name": null,
-        "title": null,
+        "title": "Synthetic hcpcs data",
+        "effective": {
+          "from": "2025-01-01",
+          "to": "2027-12-31"
+        },
         "url": null,
         "retrieved": null
       },
@@ -308,7 +316,12 @@ Response `200`:
               "kind": "cmsDataset",
               "dataset": "dmepos",
               "release": "Synthetic release",
-              "verified": true
+              "verified": true,
+              "title": "Synthetic dmepos data",
+              "effective": {
+                "from": "2026-01-01",
+                "to": "2026-06-30"
+              }
             }
           },
           "attention": [
@@ -426,7 +439,7 @@ Response `422`:
   "type": "/problems/estimate-unavailable",
   "title": "Estimate unavailable",
   "status": 422,
-  "detail": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+  "detail": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data.",
   "reason": "no_data_for_date",
   "line": "1",
   "dateOfService": "2026-12-10",
@@ -474,7 +487,7 @@ Response `422`:
         "split": true,
         "reason": {
           "reason": "no_data_for_date",
-          "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+          "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
         }
       }
     ],
@@ -541,7 +554,31 @@ Response `200`:
         "reason": "requested_date",
         "text": "Calculated for the requested date."
       },
-      "coverage": null,
+      "coverage": {
+        "label": "Special coverage instructions apply",
+        "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+        "source": {
+          "kind": "file",
+          "sourceId": "00000000-0000-4000-8000-000000000001",
+          "dataset": "hcpcs",
+          "release": "Synthetic release",
+          "releaseId": "00000000-0000-4000-8000-000000000001",
+          "file": "hcpcs_code.txt",
+          "row": 1,
+          "field": "coverage",
+          "input": null,
+          "step": null,
+          "line": null,
+          "name": null,
+          "title": "Synthetic hcpcs data",
+          "effective": {
+            "from": "2025-01-01",
+            "to": "2027-12-31"
+          },
+          "url": null,
+          "retrieved": null
+        }
+      },
       "codeSource": {
         "kind": "file",
         "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -555,7 +592,11 @@ Response `200`:
         "step": null,
         "line": null,
         "name": null,
-        "title": null,
+        "title": "Synthetic hcpcs data",
+        "effective": {
+          "from": "2025-01-01",
+          "to": "2027-12-31"
+        },
         "url": null,
         "retrieved": null
       },
@@ -578,7 +619,7 @@ Response `200`:
               "scenarios": null,
               "reason": {
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               },
               "beforeEdits": []
             },
@@ -588,7 +629,7 @@ Response `200`:
               "scenarios": null,
               "reason": {
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               },
               "beforeEdits": []
             },
@@ -598,7 +639,7 @@ Response `200`:
               "scenarios": null,
               "reason": {
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               },
               "beforeEdits": []
             },
@@ -608,7 +649,7 @@ Response `200`:
               "scenarios": null,
               "reason": {
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               },
               "beforeEdits": []
             }
@@ -639,7 +680,7 @@ Response `200`:
           "attention": [
             {
               "reason": "no_data_for_date",
-              "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+              "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data.",
               "affects": [
                 "feeSchedule",
                 "allowed",
@@ -729,7 +770,7 @@ Response `200`:
         {
           "line": "1",
           "reason": "no_data_for_date",
-          "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+          "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
         }
       ],
       "subtotals": [],
@@ -755,7 +796,7 @@ Response `200`:
         {
           "line": "1",
           "reason": "no_data_for_date",
-          "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+          "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
         }
       ],
       "subtotals": [],
@@ -790,7 +831,31 @@ Response `200`:
           "reason": "provisional",
           "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
         },
-        "coverage": null,
+        "coverage": {
+          "label": "Special coverage instructions apply",
+          "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+          "source": {
+            "kind": "file",
+            "sourceId": "00000000-0000-4000-8000-000000000001",
+            "dataset": "hcpcs",
+            "release": "Synthetic release",
+            "releaseId": "00000000-0000-4000-8000-000000000001",
+            "file": "hcpcs_code.txt",
+            "row": 1,
+            "field": "coverage",
+            "input": null,
+            "step": null,
+            "line": null,
+            "name": null,
+            "title": "Synthetic hcpcs data",
+            "effective": {
+              "from": "2025-01-01",
+              "to": "2027-12-31"
+            },
+            "url": null,
+            "retrieved": null
+          }
+        },
         "codeSource": {
           "kind": "file",
           "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -804,7 +869,11 @@ Response `200`:
           "step": null,
           "line": null,
           "name": null,
-          "title": null,
+          "title": "Synthetic hcpcs data",
+          "effective": {
+            "from": "2025-01-01",
+            "to": "2027-12-31"
+          },
           "url": null,
           "retrieved": null
         },
@@ -898,7 +967,12 @@ Response `200`:
                 "kind": "cmsDataset",
                 "dataset": "part-b-drugs",
                 "release": "Synthetic release",
-                "verified": true
+                "verified": true,
+                "title": "Synthetic part-b-drugs data",
+                "effective": {
+                  "from": "2026-01-01",
+                  "to": "2026-09-30"
+                }
               }
             },
             "attention": [
@@ -1078,7 +1152,11 @@ Response `200`:
         "reason": "requested_date",
         "text": "Calculated for the requested date."
       },
-      "coverage": null,
+      "coverage": {
+        "label": null,
+        "text": "No CMS coverage indicator is published for this code.",
+        "source": null
+      },
       "codeSource": {
         "kind": "file",
         "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -1092,7 +1170,11 @@ Response `200`:
         "step": null,
         "line": null,
         "name": null,
-        "title": null,
+        "title": "Synthetic hcpcs data",
+        "effective": {
+          "from": "2025-01-01",
+          "to": "2027-12-31"
+        },
         "url": null,
         "retrieved": null
       },
@@ -1186,7 +1268,12 @@ Response `200`:
               "kind": "cmsDataset",
               "dataset": "dmepos",
               "release": "Synthetic release",
-              "verified": true
+              "verified": true,
+              "title": "Synthetic dmepos data",
+              "effective": {
+                "from": "2026-01-01",
+                "to": "2026-06-30"
+              }
             }
           },
           "attention": [
@@ -1314,7 +1401,7 @@ Response `200`:
             "allowed": null,
             "reason": {
               "reason": "no_data_for_date",
-              "text": "Breaking B has no data for 2026-08-01 from this source: The dmepos data."
+              "text": "Breaking B has no data for 2026-08-01 from this source: Synthetic dmepos data."
             },
             "releases": []
           }
@@ -1399,7 +1486,11 @@ Response `200`:
         "reason": "requested_date",
         "text": "Calculated for the requested date."
       },
-      "coverage": null,
+      "coverage": {
+        "label": null,
+        "text": "No CMS coverage indicator is published for this code.",
+        "source": null
+      },
       "codeSource": {
         "kind": "file",
         "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -1413,7 +1504,11 @@ Response `200`:
         "step": null,
         "line": null,
         "name": null,
-        "title": null,
+        "title": "Synthetic hcpcs data",
+        "effective": {
+          "from": "2025-01-01",
+          "to": "2027-12-31"
+        },
         "url": null,
         "retrieved": null
       },
@@ -1507,7 +1602,12 @@ Response `200`:
               "kind": "cmsDataset",
               "dataset": "dmepos",
               "release": "Synthetic release",
-              "verified": true
+              "verified": true,
+              "title": "Synthetic dmepos data",
+              "effective": {
+                "from": "2026-01-01",
+                "to": "2026-06-30"
+              }
             }
           },
           "attention": [
@@ -1635,7 +1735,7 @@ Response `200`:
             "allowed": null,
             "reason": {
               "reason": "no_data_for_date",
-              "text": "Breaking B has no data for 2026-07-01 from this source: The dmepos data."
+              "text": "Breaking B has no data for 2026-07-01 from this source: Synthetic dmepos data."
             },
             "releases": []
           }
@@ -1697,24 +1797,32 @@ Response `200`:
           "reason": "CMS publishes a separate amount for each of these.",
           "choices": [
             "NU"
-          ]
+          ],
+          "rule": "dmepos.modifiers",
+          "indicator": null
         },
         {
           "input": "zip",
           "reason": "The amount depends on where the patient lives.",
-          "choices": []
+          "choices": [],
+          "rule": "dmepos.location",
+          "indicator": null
         }
       ],
       "optional": [
         {
           "input": "units",
           "reason": "Assumed to be 1.",
-          "choices": []
+          "choices": [],
+          "rule": null,
+          "indicator": null
         },
         {
           "input": "charge",
           "reason": "Medicare pays on the lesser of the charge and the fee schedule amount.",
-          "choices": []
+          "choices": [],
+          "rule": "dmepos.lesser-of",
+          "indicator": null
         },
         "… 1 more"
       ],
@@ -1724,7 +1832,12 @@ Response `200`:
           "from": "2026-01-01",
           "to": "2026-06-30"
         }
-      ]
+      ],
+      "coverage": {
+        "label": null,
+        "text": "No CMS coverage indicator is published for this code.",
+        "source": null
+      }
     }
   ]
 }
@@ -1871,7 +1984,11 @@ Response `200`:
                     "step": null,
                     "line": null,
                     "name": null,
-                    "title": null,
+                    "title": "Synthetic dmepos data",
+                    "effective": {
+                      "from": "2026-01-01",
+                      "to": "2026-06-30"
+                    },
                     "url": null,
                     "retrieved": null
                   }
@@ -1894,7 +2011,11 @@ Response `200`:
                     "step": null,
                     "line": null,
                     "name": null,
-                    "title": null,
+                    "title": "Synthetic zip-locality data",
+                    "effective": {
+                      "from": "2025-01-01",
+                      "to": "2027-12-31"
+                    },
                     "url": null,
                     "retrieved": null
                   }
@@ -1918,6 +2039,7 @@ Response `200`:
                   "line": null,
                   "name": null,
                   "title": null,
+                  "effective": null,
                   "url": null,
                   "retrieved": null
                 }
@@ -1950,6 +2072,7 @@ Response `200`:
                     "line": null,
                     "name": null,
                     "title": null,
+                    "effective": null,
                     "url": null,
                     "retrieved": null
                   }
@@ -1972,6 +2095,7 @@ Response `200`:
                     "line": null,
                     "name": null,
                     "title": null,
+                    "effective": null,
                     "url": null,
                     "retrieved": null
                   }
@@ -1996,6 +2120,7 @@ Response `200`:
                   "line": null,
                   "name": null,
                   "title": null,
+                  "effective": null,
                   "url": null,
                   "retrieved": null
                 }
@@ -2070,7 +2195,7 @@ Response `200`:
     },
     {
       "dataset": "dmepos",
-      "title": "The dmepos data",
+      "title": "Synthetic dmepos data",
       "checkedAt": null,
       "heldSince": null,
       "releases": [
@@ -2284,6 +2409,7 @@ Response `200`:
   "releaseId": "00000000-0000-4000-8000-000000000005",
   "release": "Synthetic",
   "dataset": "hcpcs",
+  "datasetTitle": "HCPCS codes",
   "fields": [
     {
       "member": "h.txt",
@@ -2559,6 +2685,14 @@ Response `200`:
 | `lines` | [PointLine](#pointline)[] | yes |  |
 | `totals` | [PointTotal](#pointtotal)[] | yes |  |
 
+### CoverageBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `label` | string | yes | CMS's label, quoted from the record layout; null when CMS publishes none for the code. |
+| `text` | string | yes | What the indicator means here, in plain language. |
+| `source` | [SourceBody](#sourcebody) | yes |  |
+
 ### CptStatusResponse
 
 | Field | Type | Required | Description |
@@ -2736,6 +2870,8 @@ Response `200`:
 | `input` | string | yes |  |
 | `reason` | string | yes |  |
 | `choices` | string[] | yes |  |
+| `rule` | string |  | The rule that asks for it, as GET /api/v1/rules lists it (WS-02). |
+| `indicator` | [FactBody](#factbody) |  |  |
 
 ### LineBody
 
@@ -2763,7 +2899,7 @@ Response `200`:
 | `input` | [LineBody](#linebody) | yes | The line as entered. |
 | `unavailable` | [ReasonBody](#reasonbody) |  |  |
 | `dateBasis` | [DateBasisBody](#datebasisbody) | yes |  |
-| `coverage` | string |  | CMS's coverage label for the code, as general information; it changes no amount. |
+| `coverage` | [CoverageBody](#coveragebody) |  |  |
 | `codeSource` | [SourceBody](#sourcebody) |  |  |
 | `availablePricingDates` | [DateRangeBody](#daterangebody)[] | yes | The dates of service this line can be priced on, when it cannot be on the one asked for (ENG-11). |
 | `attention` | [AttentionBody](#attentionbody)[] | yes | What to do about a line with no estimate, with next steps. |
@@ -2788,6 +2924,7 @@ Response `200`:
 | `optional` | [InputBody](#inputbody)[] | yes |  |
 | `unavailable` | [ReasonBody](#reasonbody) | yes |  |
 | `availablePricingDates` | [DateRangeBody](#daterangebody)[] | yes |  |
+| `coverage` | [CoverageBody](#coveragebody) |  |  |
 
 ### LineReason
 
@@ -2961,6 +3098,8 @@ Response `200`:
 | `dataset` | string | yes |  |
 | `release` | string | yes |  |
 | `verified` | boolean | yes | Whether the amount was found in official data. |
+| `title` | string |  | For cmsDataset: the dataset's name. |
+| `effective` | [DateRangeBody](#daterangebody) |  |  |
 
 ### ReadySpan
 
@@ -3091,7 +3230,8 @@ Response `200`:
 | `step` | integer |  | For step: the step number, and the line when it is another line's. |
 | `line` | string |  |  |
 | `name` | string |  | For policy and rule: the parameter or rule. |
-| `title` | string |  |  |
+| `title` | string |  | For file: the dataset's name. For policy: the source document's title. |
+| `effective` | [DateRangeBody](#daterangebody) |  |  |
 | `url` | string (uri) |  |  |
 | `retrieved` | string (date) |  |  |
 
@@ -3121,6 +3261,7 @@ Response `200`:
 | `releaseId` | string (uuid) | yes |  |
 | `release` | string | yes |  |
 | `dataset` | string | yes |  |
+| `datasetTitle` | string | yes | The dataset's name. |
 | `fields` | [SourceField](#sourcefield)[] | yes | Each loaded field's published name and position in the file (EXP-03). |
 | `archivedCopy` | [ArchivedCopy](#archivedcopy) | yes | Whether GET /api/v1/sources/{id}/file serves the archived copy, and if not, why. |
 

@@ -1,5 +1,6 @@
 :host {
   display: block;
+  container-type: inline-size;
 }
 
 article {
@@ -50,6 +51,29 @@ dd {
   align-items: end;
   margin: 0;
   text-align: end;
+
+  // A long source name wraps instead of narrowing the labels.
+  .badge {
+    max-width: 20rem;
+  }
+}
+
+// A narrow card puts each value under its label, so neither is squeezed to a word per line.
+@container (width < 30rem) {
+  .amounts {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  dd {
+    align-items: start;
+    margin-bottom: var(--space-2);
+    text-align: start;
+  }
+
+  .scenario {
+    justify-content: start;
+  }
 }
 
 .amount {
@@ -79,4 +103,8 @@ dd {
 
 .copied {
   color: var(--color-text-secondary);
+}
+
+.coverage .badge {
+  display: block;
 }

@@ -1,7 +1,18 @@
 import type { Schemas } from '../api/api';
 import { newLine, referenceDates, repriced } from '../worksheet/model';
 import { emptyWorksheet } from '../worksheet/model';
-import { affectsText, attention, bars, cents, dollars, groups, lineNames, percent } from './view';
+import {
+  affectsText,
+  attention,
+  bars,
+  cents,
+  dollars,
+  groups,
+  lineNames,
+  linesOf,
+  percent,
+  shown,
+} from './view';
 
 // Amounts are synthetic and arithmetic (labeled synthetic): no CMS value is asserted here.
 type Amount = Schemas['AmountBody'];
@@ -86,6 +97,18 @@ describe('Amounts as text', () => {
   it('formats dollars without rounding, with thousands and a minus sign', () => {
     expect(dollars('1234.5')).toBe('$1,234.50');
     expect(dollars('-20.00')).toBe('−$20.00');
+  });
+
+  it('shows a rate at its source precision [DSN-09]', () => {
+    const source = { kind: 'file' };
+    expect(dollars('0.12345')).toBe('$0.12345');
+    expect(shown({ name: 'Rate', value: '1.0625', format: 'number', source })).toBe('1.0625');
+    expect(shown({ name: 'Rate', value: '12.3456', format: 'dollars', source })).toBe('$12.3456');
+  });
+
+  it('counts lines in the singular for one [RES-06]', () => {
+    expect(linesOf(1, 1)).toBe('1 of 1 line');
+    expect(linesOf(1, 2)).toBe('1 of 2 lines');
   });
 
   it('reads exact cents, and nothing else', () => {

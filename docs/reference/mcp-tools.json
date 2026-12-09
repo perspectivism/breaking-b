@@ -405,9 +405,33 @@
                                       ]
                                     },
                                     "title": {
+                                      "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
                                       "type": [
                                         "string",
                                         "null"
+                                      ]
+                                    },
+                                    "effective": {
+                                      "description": "For file: the dates of service the release is effective for, around the one priced.",
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "properties": {
+                                        "from": {
+                                          "description": "The first day.",
+                                          "type": "string",
+                                          "format": "date"
+                                        },
+                                        "to": {
+                                          "description": "The last day.",
+                                          "type": "string",
+                                          "format": "date"
+                                        }
+                                      },
+                                      "required": [
+                                        "from",
+                                        "to"
                                       ]
                                     },
                                     "url": {
@@ -532,10 +556,15 @@
                                       ]
                                     },
                                     "title": {
+                                      "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
                                       "type": [
                                         "string",
                                         "null"
                                       ]
+                                    },
+                                    "effective": {
+                                      "description": "For file: the dates of service the release is effective for, around the one priced.",
+                                      "$ref": "#/properties/lines/items/properties/estimates/items/properties/trace/items/properties/inputs/items/properties/source/properties/effective"
                                     },
                                     "url": {
                                       "type": [
@@ -1104,6 +1133,164 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "rule": {
+                      "description": "The rule that asks for it, as GET /api/v1/rules lists it (WS-02).",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "indicator": {
+                      "description": "The published value that made the rule apply to the code, with its source, when one did.",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "description": "file, input, step, policy, rule or supplied.",
+                              "type": "string"
+                            },
+                            "sourceId": {
+                              "description": "For file: the archived file\u0027s ID, for GET /api/v1/sources/{id}.",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "uuid"
+                            },
+                            "dataset": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "release": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "releaseId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "uuid"
+                            },
+                            "file": {
+                              "description": "The file, or the member of an archive.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "row": {
+                              "description": "The record\u0027s number in the file, from 1.",
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "field": {
+                              "description": "The loaded field.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "input": {
+                              "description": "For input: the request member.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "step": {
+                              "description": "For step: the step number, and the line when it is another line\u0027s.",
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "line": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "name": {
+                              "description": "For policy and rule: the parameter or rule.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "title": {
+                              "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "effective": {
+                              "description": "For file: the dates of service the release is effective for, around the one priced.",
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "from": {
+                                  "description": "The first day.",
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "to": {
+                                  "description": "The last day.",
+                                  "type": "string",
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "to"
+                              ]
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "uri"
+                            },
+                            "retrieved": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value",
+                        "source"
+                      ]
                     }
                   },
                   "required": [
@@ -1158,6 +1345,147 @@
                     "to"
                   ]
                 }
+              },
+              "coverage": {
+                "description": "CMS\u0027s coverage indicator on the date of service, as general reference information; null when the code was not found (CODE-06).",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "label": {
+                    "description": "CMS\u0027s label, quoted from the record layout; null when CMS publishes none for the code.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "text": {
+                    "description": "What the indicator means here, in plain language.",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Where the label comes from; null when CMS publishes none.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "description": "file, input, step, policy, rule or supplied.",
+                        "type": "string"
+                      },
+                      "sourceId": {
+                        "description": "For file: the archived file\u0027s ID, for GET /api/v1/sources/{id}.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "uuid"
+                      },
+                      "dataset": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "release": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "releaseId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "uuid"
+                      },
+                      "file": {
+                        "description": "The file, or the member of an archive.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "row": {
+                        "description": "The record\u0027s number in the file, from 1.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "field": {
+                        "description": "The loaded field.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "input": {
+                        "description": "For input: the request member.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "step": {
+                        "description": "For step: the step number, and the line when it is another line\u0027s.",
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "line": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "name": {
+                        "description": "For policy and rule: the parameter or rule.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "title": {
+                        "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "effective": {
+                        "description": "For file: the dates of service the release is effective for, around the one priced.",
+                        "$ref": "#/properties/lines/items/properties/required/items/properties/indicator/properties/source/properties/effective"
+                      },
+                      "url": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "uri"
+                      },
+                      "retrieved": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "text",
+                  "source"
+                ]
               }
             },
             "required": [
@@ -1908,10 +2236,163 @@
                     ]
                   },
                   "coverage": {
-                    "description": "CMS\u0027s coverage label for the code, as general information; it changes no amount.",
+                    "description": "CMS\u0027s coverage indicator for the code, as general reference information; it changes no amount. Null when the code was not found.",
                     "type": [
-                      "string",
+                      "object",
                       "null"
+                    ],
+                    "properties": {
+                      "label": {
+                        "description": "CMS\u0027s label, quoted from the record layout; null when CMS publishes none for the code.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "text": {
+                        "description": "What the indicator means here, in plain language.",
+                        "type": "string"
+                      },
+                      "source": {
+                        "description": "Where the label comes from; null when CMS publishes none.",
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "description": "file, input, step, policy, rule or supplied.",
+                            "type": "string"
+                          },
+                          "sourceId": {
+                            "description": "For file: the archived file\u0027s ID, for GET /api/v1/sources/{id}.",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "dataset": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "release": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "releaseId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "file": {
+                            "description": "The file, or the member of an archive.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "row": {
+                            "description": "The record\u0027s number in the file, from 1.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "field": {
+                            "description": "The loaded field.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "input": {
+                            "description": "For input: the request member.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "step": {
+                            "description": "For step: the step number, and the line when it is another line\u0027s.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "line": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "description": "For policy and rule: the parameter or rule.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "title": {
+                            "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "effective": {
+                            "description": "For file: the dates of service the release is effective for, around the one priced.",
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "from": {
+                                "description": "The first day.",
+                                "type": "string",
+                                "format": "date"
+                              },
+                              "to": {
+                                "description": "The last day.",
+                                "type": "string",
+                                "format": "date"
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "to"
+                            ]
+                          },
+                          "url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uri"
+                          },
+                          "retrieved": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "text",
+                      "source"
                     ]
                   },
                   "codeSource": {
@@ -2000,10 +2481,15 @@
                         ]
                       },
                       "title": {
+                        "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
                         "type": [
                           "string",
                           "null"
                         ]
+                      },
+                      "effective": {
+                        "description": "For file: the dates of service the release is effective for, around the one priced.",
+                        "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                       },
                       "url": {
                         "type": [
@@ -2377,6 +2863,36 @@
                                 "verified": {
                                   "description": "Whether the amount was found in official data.",
                                   "type": "boolean"
+                                },
+                                "title": {
+                                  "description": "For cmsDataset: the dataset\u0027s name.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "effective": {
+                                  "description": "For cmsDataset: the dates of service the release is effective for, around the one priced.",
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "from": {
+                                      "description": "The first day.",
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    "to": {
+                                      "description": "The last day.",
+                                      "type": "string",
+                                      "format": "date"
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to"
+                                  ]
                                 }
                               },
                               "required": [
@@ -2521,10 +3037,15 @@
                                     ]
                                   },
                                   "title": {
+                                    "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
                                     "type": [
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "effective": {
+                                    "description": "For file: the dates of service the release is effective for, around the one priced.",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                   },
                                   "url": {
                                     "type": [
@@ -2679,10 +3200,15 @@
                                           ]
                                         },
                                         "title": {
+                                          "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
                                           "type": [
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "effective": {
+                                          "description": "For file: the dates of service the release is effective for, around the one priced.",
+                                          "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                         },
                                         "url": {
                                           "type": [
@@ -2806,10 +3332,15 @@
                                           ]
                                         },
                                         "title": {
+                                          "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
                                           "type": [
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "effective": {
+                                          "description": "For file: the dates of service the release is effective for, around the one priced.",
+                                          "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                         },
                                         "url": {
                                           "type": [

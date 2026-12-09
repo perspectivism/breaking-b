@@ -100,7 +100,11 @@ Structured result:
                     "step": null,
                     "line": null,
                     "name": null,
-                    "title": null,
+                    "title": "Synthetic dmepos data",
+                    "effective": {
+                      "from": "2026-01-01",
+                      "to": "2026-06-30"
+                    },
                     "url": null,
                     "retrieved": null
                   }
@@ -123,7 +127,11 @@ Structured result:
                     "step": null,
                     "line": null,
                     "name": null,
-                    "title": null,
+                    "title": "Synthetic zip-locality data",
+                    "effective": {
+                      "from": "2025-01-01",
+                      "to": "2027-12-31"
+                    },
                     "url": null,
                     "retrieved": null
                   }
@@ -147,6 +155,7 @@ Structured result:
                   "line": null,
                   "name": null,
                   "title": null,
+                  "effective": null,
                   "url": null,
                   "retrieved": null
                 }
@@ -179,6 +188,7 @@ Structured result:
                     "line": null,
                     "name": null,
                     "title": null,
+                    "effective": null,
                     "url": null,
                     "retrieved": null
                   }
@@ -201,6 +211,7 @@ Structured result:
                     "line": null,
                     "name": null,
                     "title": null,
+                    "effective": null,
                     "url": null,
                     "retrieved": null
                   }
@@ -225,6 +236,7 @@ Structured result:
                   "line": null,
                   "name": null,
                   "title": null,
+                  "effective": null,
                   "url": null,
                   "retrieved": null
                 }
@@ -275,7 +287,7 @@ Structured result:
     },
     {
       "dataset": "dmepos",
-      "title": "The dmepos data",
+      "title": "Synthetic dmepos data",
       "checkedAt": null,
       "heldSince": null,
       "releases": [
@@ -428,24 +440,32 @@ Structured result:
           "reason": "CMS publishes a separate amount for each of these.",
           "choices": [
             "NU"
-          ]
+          ],
+          "rule": "dmepos.modifiers",
+          "indicator": null
         },
         {
           "input": "zip",
           "reason": "The amount depends on where the patient lives.",
-          "choices": []
+          "choices": [],
+          "rule": "dmepos.location",
+          "indicator": null
         }
       ],
       "optional": [
         {
           "input": "units",
           "reason": "Assumed to be 1.",
-          "choices": []
+          "choices": [],
+          "rule": null,
+          "indicator": null
         },
         {
           "input": "charge",
           "reason": "Medicare pays on the lesser of the charge and the fee schedule amount.",
-          "choices": []
+          "choices": [],
+          "rule": "dmepos.lesser-of",
+          "indicator": null
         },
         "… 1 more"
       ],
@@ -455,7 +475,12 @@ Structured result:
           "from": "2026-01-01",
           "to": "2026-06-30"
         }
-      ]
+      ],
+      "coverage": {
+        "label": null,
+        "text": "No CMS coverage indicator is published for this code.",
+        "source": null
+      }
     }
   ]
 }
@@ -558,7 +583,7 @@ Structured result:
   "estimate": null,
   "unpriced": {
     "reason": "no_data_for_date",
-    "detail": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+    "detail": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data.",
     "line": "1",
     "dateOfService": "2026-12-10",
     "availablePricingDates": [
@@ -605,7 +630,7 @@ Structured result:
           "split": true,
           "reason": {
             "reason": "no_data_for_date",
-            "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+            "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
           }
         }
       ],

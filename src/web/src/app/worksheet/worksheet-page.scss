@@ -227,6 +227,14 @@ input.units {
   font-size: var(--font-size-small);
 }
 
+.why-text p {
+  margin: 0 0 var(--space-1);
+}
+
+.coverage .source {
+  display: block;
+}
+
 @media (width < 60rem) {
   thead {
     display: none;

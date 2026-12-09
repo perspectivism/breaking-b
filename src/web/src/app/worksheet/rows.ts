@@ -2,6 +2,7 @@ import Papa from 'papaparse';
 import type { Schemas } from '../api/api';
 import { inputShapes } from '../core/input-shapes';
 import { amountName, scenarioName } from '../results/view';
+import { sourceText } from '../shared/source-text';
 import { type LineDraft, type LineField, holds, matches, money, newLine, normalize } from './model';
 
 /** The pricing columns a paste or a CSV file may bring in (WS-05); every other column is dropped in the browser. */
@@ -257,7 +258,8 @@ export function columnSummary(columns: readonly Column[]): { kept: string[]; dro
 }
 
 /**
- * The last priced estimate as CSV (WS-05): each line's inputs and amounts, with its primary description (DESC-05).
+ * The last priced estimate as CSV (WS-05): each line's inputs and amounts, with its primary description (DESC-05)
+ * and CMS's coverage indicator with its source (CODE-06).
  * Codes, modifiers and ZIP codes stay text; a value a spreadsheet would run as a formula is escaped (BULK-07).
  */
 export function exportCsv(
@@ -276,6 +278,8 @@ export function exportCsv(
     'units',
     'zip',
     'charge',
+    'coverage',
+    'coverage_source',
     'payment_system',
     'fee_schedule_amount',
     'allowed_amount',
@@ -310,6 +314,8 @@ export function exportCsv(
       input.units === null || input.units === undefined ? '' : String(input.units),
       input.location?.zip ?? '',
       input.charge ?? '',
+      line.coverage?.text ?? '',
+      line.coverage?.source ? sourceText(line.coverage.source) : '',
     ];
     if (line.estimates.length === 0) {
       rows.push([

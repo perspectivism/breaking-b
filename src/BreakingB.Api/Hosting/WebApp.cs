@@ -4,7 +4,7 @@ using Microsoft.Extensions.FileProviders;
 namespace BreakingB.Api.Hosting;
 
 /// <summary>
-/// Serves the web app's page under a Content Security Policy (SEC-07, ADR 0013): scripts and styles only from this
+/// Serves the web app's page under a Content Security Policy (SEC-07, ADR 0025): scripts and styles only from this
 /// origin, plus the inline theme script and the styles Angular adds, which carry the nonce of this response; never
 /// framed.
 /// </summary>

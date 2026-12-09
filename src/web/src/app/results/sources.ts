@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { DOCUMENT, Injectable, type Signal, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, firstValueFrom, of } from 'rxjs';
+import { DOCUMENT, Injectable, type Signal, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { Api, type Schemas } from '../api/api';
+import { Rules } from '../core/rules';
 
 /** A file's citation as it loads (EXP-03). */
 export type CitationState =
@@ -13,18 +13,15 @@ export type CitationState =
 /** The rules' names, read once, for the math and the check list (TST-10). */
 @Injectable({ providedIn: 'root' })
 export class RuleNames {
-  private readonly coverage = toSignal(
-    inject(Api)
-      .ruleCoverage()
-      .pipe(catchError(() => of(null))),
-  );
-  private readonly names = computed(
-    () => new Map((this.coverage()?.rules ?? []).map((r) => [r.id, r.name])),
-  );
+  private readonly rules = inject(Rules);
+
+  constructor() {
+    this.rules.load();
+  }
 
   /** The rule's name, or its ID until the names are read. */
   name(id: string): string {
-    return this.names().get(id) ?? id;
+    return this.rules.find(id)?.name ?? id;
   }
 }
 

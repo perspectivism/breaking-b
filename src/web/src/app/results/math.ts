@@ -13,7 +13,8 @@ import { GlossaryService } from '../core/glossary';
 import { Term } from '../shared/term';
 import { Citation } from './citation';
 import { type CitationState, RuleNames, Sources } from './sources';
-import { scenarioName, shown, sourceText } from './view';
+import { sourceText } from '../shared/source-text';
+import { scenarioName, shown } from './view';
 
 type Step = Schemas['StepBody'];
 type Value = Schemas['ValueBody'] | Schemas['FactBody'];

@@ -18,7 +18,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0010: In-house EDI reader](0010-edi-parser.md) | Accepted | EDI-04, EDI-06 to EDI-14, RCN-04; B9, E2, G1 |
 | [0011: Entra sign-in for people, programs and MCP clients](0011-sign-in.md) | Accepted | IAM-01 to IAM-08, ADM-07, MCP-01, MCP-03, K8S-01; B6, B8, B12, P1 |
 | [0012: Foundry through the OpenAI .NET library](0012-foundry.md) | Accepted | AI-01 to AI-16, ADM-11, SEC-02; B10, P4 |
-| [0013: Interface styling and charts without libraries](0013-user-interface.md) | Accepted | DSN-01 to DSN-09, RESP-01 to RESP-05, A11Y-01, SEC-07; B1, B7, B9, G1 |
+| [0013: Interface styling and charts without libraries](0013-user-interface.md) | Accepted; partly superseded by [ADR 0025](0025-csp-nonce.md) | DSN-01 to DSN-09, RESP-01 to RESP-05, A11Y-01, SEC-07; B1, B7, B9, G1 |
 | [0014: Hosting on AKS](0014-aks-hosting.md) | Accepted | INF-01, K8S-01, K8S-02, SCL-01 to SCL-03, SEC-12, DB-09, CI-05; B12, P1, P3 |
 | [0015: Trusting mapping packs, images and secrets](0015-supply-chain.md) | Accepted | ING-15, SEC-05, SEC-13, INF-01, CI-04; B2, B12, B13 |
 | [0016: Payment systems and the first contractor](0016-payment-scope.md) | Accepted | PS-01, PS-09, ING-20; R1 to R3, C4 |
@@ -30,6 +30,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0022: Stateless MCP transport](0022-stateless-mcp.md) | Accepted | MCP-01, MCP-03, SCL-01, AI-04; B6, B10 |
 | [0023: Worksheet state, drafts and accounts in the browser](0023-worksheet-state.md) | Accepted | WS-04, WS-05, WS-07, DSN-09; B7, B8 |
 | [0024: Charts drawn by the web app's own templates](0024-charts.md) | Accepted | DSN-08, EXP-07, SEC-07, RESP-01; B7, B9 |
+| [0025: A nonce for each page load in the Content Security Policy](0025-csp-nonce.md) | Accepted | SEC-07, DSN-01; B7 |
 
 ## Related
 

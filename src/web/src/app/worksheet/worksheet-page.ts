@@ -1,9 +1,11 @@
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
+import { Rules } from '../core/rules';
 import { inputShapes } from '../core/input-shapes';
 import { Results } from '../results/results';
 import { ClampedText } from '../shared/clamped-text';
+import { sourceText } from '../shared/source-text';
 import { paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
 import { ModifierPicker } from './modifier-picker';
@@ -58,6 +60,8 @@ export class WorksheetPage {
   private readonly api = inject(Api);
   protected readonly store = inject(WorksheetStore);
   protected readonly preference = inject(DescriptionPreference);
+  protected readonly rules = inject(Rules);
+  protected readonly sourceText = sourceText;
 
   protected readonly shapes = inputShapes;
   /** Today, for a line whose date of service is empty. */
@@ -340,6 +344,9 @@ export class WorksheetPage {
   }
 
   protected toggle(id: string): void {
+    if (id.startsWith('why-')) {
+      this.rules.load();
+    }
     this.open.update((o) => {
       const next = new Set(o);
       if (!next.delete(id)) {

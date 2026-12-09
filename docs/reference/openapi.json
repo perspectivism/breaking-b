@@ -1968,6 +1968,38 @@
           }
         }
       },
+      "CoverageBody": {
+        "required": [
+          "label",
+          "text",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "CMS\u0027s label, quoted from the record layout; null when CMS publishes none for the code."
+          },
+          "text": {
+            "type": "string",
+            "description": "What the indicator means here, in plain language."
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Where the label comes from; null when CMS publishes none.",
+                "$ref": "#/components/schemas/SourceBody"
+              }
+            ]
+          }
+        }
+      },
       "CptStatusResponse": {
         "required": [
           "mode",
@@ -2530,6 +2562,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The rule that asks for it, as GET /api/v1/rules lists it (WS-02)."
+          },
+          "indicator": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The published value that made the rule apply to the code, with its source, when one did.",
+                "$ref": "#/components/schemas/FactBody"
+              }
+            ]
           }
         }
       },
@@ -2669,11 +2719,15 @@
             "$ref": "#/components/schemas/DateBasisBody"
           },
           "coverage": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "CMS\u0027s coverage label for the code, as general information; it changes no amount."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "CMS\u0027s coverage indicator for the code, as general reference information; it changes no amount. Null when the code was not found.",
+                "$ref": "#/components/schemas/CoverageBody"
+              }
+            ]
           },
           "codeSource": {
             "oneOf": [
@@ -2795,6 +2849,17 @@
             "items": {
               "$ref": "#/components/schemas/DateRangeBody"
             }
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "CMS\u0027s coverage indicator on the date of service, as general reference information; null when the code was not found (CODE-06).",
+                "$ref": "#/components/schemas/CoverageBody"
+              }
+            ]
           }
         }
       },
@@ -3454,6 +3519,24 @@
           "verified": {
             "type": "boolean",
             "description": "Whether the amount was found in official data."
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For cmsDataset: the dataset\u0027s name."
+          },
+          "effective": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "For cmsDataset: the dates of service the release is effective for, around the one priced.",
+                "$ref": "#/components/schemas/DateRangeBody"
+              }
+            ]
           }
         }
       },
@@ -3893,6 +3976,18 @@
             "type": [
               "null",
               "string"
+            ],
+            "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title."
+          },
+          "effective": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "For file: the dates of service the release is effective for, around the one priced.",
+                "$ref": "#/components/schemas/DateRangeBody"
+              }
             ]
           },
           "url": {
@@ -3976,6 +4071,7 @@
           "releaseId",
           "release",
           "dataset",
+          "datasetTitle",
           "fields",
           "archivedCopy"
         ],
@@ -4026,6 +4122,10 @@
           },
           "dataset": {
             "type": "string"
+          },
+          "datasetTitle": {
+            "type": "string",
+            "description": "The dataset\u0027s name."
           },
           "fields": {
             "type": "array",

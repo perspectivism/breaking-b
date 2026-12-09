@@ -18,7 +18,14 @@ public abstract record ValueSource;
 
 /// <summary>A published value.</summary>
 /// <param name="Field">The loaded field; the provenance store knows its published name and position.</param>
-public sealed record RowSource(string Dataset, Guid Release, string ReleaseName, FileRow Row, string Field) : ValueSource;
+public sealed record RowSource(string Dataset, Guid Release, string ReleaseName, FileRow Row, string Field) : ValueSource
+{
+    /// <summary>What a person would call the dataset.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>The dates of service the release prices around the day priced.</summary>
+    public DateRange? Effective { get; init; }
+}
 
 /// <summary>Something the caller entered.</summary>
 public sealed record EntrySource(string Input) : ValueSource;

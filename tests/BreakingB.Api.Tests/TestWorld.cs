@@ -11,11 +11,14 @@ namespace BreakingB.Api.Tests;
 /// </summary>
 public static class TestWorld
 {
-    /// <summary>A drug, from July 2026: $10.00 a unit, 20 percent coinsurance (synthetic).</summary>
+    /// <summary>A drug, from July 2026: $10.00 a unit, 20 percent coinsurance (synthetic), with a coverage label from the HCPCS record layout.</summary>
     public const string Drug = "J0739";
 
     /// <summary>A cane: $100.00 in state XX (synthetic).</summary>
     public const string Cane = "E0100";
+
+    /// <summary>One of the labels the HCPCS record layout lists for the coverage code (CODE-06).</summary>
+    public const string DrugCoverage = "Special coverage instructions apply";
 
     /// <summary>A quad cane, for which the data has no amount.</summary>
     public const string Unpriced = "E0105";
@@ -42,7 +45,7 @@ public static class TestWorld
         [
             new CatalogRelease
             {
-                Id = OctoberDrugs, Dataset = "part-b-drugs", Title = "The part-b-drugs data", Name = "Synthetic drugs October 2026",
+                Id = OctoberDrugs, Dataset = "part-b-drugs", Title = "Synthetic part-b-drugs data", Name = "Synthetic drugs October 2026",
                 Year = 2026, Month = 10, Status = CatalogStatus.AvailableToLoad, TermsVerified = true,
             },
         ],
@@ -61,7 +64,7 @@ public static class TestWorld
     public static readonly Snapshot Repriced = Snapshot with
     {
         Bundle = 4,
-        Equipment = new("dmepos", "The dmepos data", [
+        Equipment = new("dmepos", "Synthetic dmepos data", [
             Snapshot.Equipment.Releases[0] with { Name = "Synthetic equipment January 2026" },
             new(new Guid("00000000-0000-7000-8000-000000000032"), "Synthetic equipment July 2026", [Span("2026-07-01", "2027-01-01")], Equipment(110))]),
     };
@@ -74,7 +77,7 @@ public static class TestWorld
     {
         Bundle = 1,
         Codes = Dataset("hcpcs", new CodeSet(
-            [Code(Drug, pricing: "51", added: "2026-07-01"), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32")],
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32")],
             Modifiers.Select(m => Code(m))), Always),
         Places = Dataset("zip-locality", new Places([(Zip, new Place(State, "0", "0", string.Empty), false, Row("zip_locality", 1))], []), Always),
         Drugs = Dataset(
@@ -102,12 +105,13 @@ public static class TestWorld
                 }.ToFrozenDictionary()),
                 new EquipmentAreas([], []));
 
-    private static Dataset<T> Dataset<T>(string id, T data, DateRange serves) => new(id, $"The {id} data", [new(Guid.Empty, "Synthetic release", [serves], data)]);
+    private static Dataset<T> Dataset<T>(string id, T data, DateRange serves) => new(id, $"Synthetic {id} data", [new(Guid.Empty, "Synthetic release", [serves], data)]);
 
-    private static CodeEntry Code(string code, string? pricing = null, string? added = null) => new()
+    private static CodeEntry Code(string code, string? pricing = null, string? added = null, string? coverage = null) => new()
     {
         Code = code,
         Pricing = pricing,
+        Coverage = coverage,
         Added = added is null ? DateOnly.MinValue : On(added),
         Row = Row("hcpcs_code", 1),
     };

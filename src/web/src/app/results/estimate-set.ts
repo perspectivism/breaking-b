@@ -1,11 +1,14 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DOCUMENT,
+  DestroyRef,
   Injector,
   afterNextRender,
   computed,
   inject,
   input,
+  signal,
 } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
@@ -24,6 +27,7 @@ import {
   facts,
   groups,
   lineNames,
+  linesOf,
   scenarioName,
   systemName,
   totalKinds,
@@ -47,120 +51,150 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-estimate-set',
-  imports: [BreakdownBar, LineResult, Status],
+  imports: [BreakdownBar, LineResult, NgTemplateOutlet, Status],
   styleUrl: './estimate-set.scss',
   template: `
-    @for (group of groups(); track group.key) {
+    <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). -->
+    <div class="systems" [class.several]="groups().length > 1">
+      @for (group of groups(); track group.key) {
+        @if (accordion()) {
+          <details class="group" [open]="$first">
+            <summary>
+              <ng-container
+                [ngTemplateOutlet]="heading"
+                [ngTemplateOutletContext]="{ $implicit: group }"
+              />
+            </summary>
+            <ng-container
+              [ngTemplateOutlet]="body"
+              [ngTemplateOutletContext]="{ $implicit: group }"
+            />
+          </details>
+        } @else {
+          <section class="group" [attr.aria-labelledby]="prefix() + group.key + '-heading'">
+            <ng-container
+              [ngTemplateOutlet]="heading"
+              [ngTemplateOutletContext]="{ $implicit: group }"
+            />
+            <ng-container
+              [ngTemplateOutlet]="body"
+              [ngTemplateOutletContext]="{ $implicit: group }"
+            />
+          </section>
+        }
+      }
+    </div>
+    <ng-template #heading let-group>
+      <h3 [id]="prefix() + group.key + '-heading'">
+        {{ systemName(group.system) }}
+        @if (group.setting) {
+          <span class="setting">{{ group.setting }}</span>
+        }
+      </h3>
+    </ng-template>
+    <ng-template #body let-group>
       @let f = facts(group);
       @let items = attention(group);
-      <section class="group" [attr.aria-labelledby]="prefix() + group.key + '-heading'">
-        <h3 [id]="prefix() + group.key + '-heading'">
-          {{ systemName(group.system) }}
-          @if (group.setting) {
-            <span class="setting">{{ group.setting }}</span>
-          }
-        </h3>
-        <div class="first">
-          <div class="summary">
-            <dl class="totals">
-              @for (kind of totalKinds; track kind) {
-                @if (group.totals.get(kind); as total) {
-                  <div class="total">
-                    <dt>{{ amountName(kind) }}</dt>
-                    <dd>
-                      @switch (total.value.status) {
-                        @case ('available') {
-                          <span class="amount">{{ amountText(total.value) }}</span>
-                        }
-                        @case ('scenarios') {
-                          @for (s of total.value.scenarios ?? []; track s.deductible) {
-                            <span class="scenario">
-                              {{ scenarioName(s.deductible) }}
-                              <span class="amount">{{ dollars(s.value) }}</span>
-                            </span>
-                          }
-                        }
-                        @default {
-                          <app-status kind="muted">Unavailable</app-status>
-                          <span>{{ total.value.reason?.text }}</span>
+      <div class="first">
+        <div class="summary">
+          <dl class="totals">
+            @for (kind of totalKinds; track kind) {
+              @if (group.totals.get(kind); as total) {
+                <div class="total">
+                  <dt>{{ amountName(kind) }}</dt>
+                  <dd>
+                    @switch (total.value.status) {
+                      @case ('available') {
+                        <span class="amount">{{ amountText(total.value) }}</span>
+                      }
+                      @case ('scenarios') {
+                        @for (s of total.value.scenarios ?? []; track s.deductible) {
+                          <span class="scenario">
+                            {{ scenarioName(s.deductible) }}
+                            <span class="amount">{{ dollars(s.value) }}</span>
+                          </span>
                         }
                       }
-                      <span class="count">
-                        {{ total.linesIncluded.length }} of {{ total.linesTotal }} lines
+                      @default {
+                        <app-status kind="muted">Unavailable</app-status>
+                        <span>{{ total.value.reason?.text }}</span>
+                      }
+                    }
+                    <span class="count">
+                      {{ linesOf(total.linesIncluded.length, total.linesTotal) }}
+                    </span>
+                    @for (sub of total.subtotals; track $index) {
+                      <span class="subtotal">
+                        Subtotal, {{ lineNames(sub.linesIncluded) }}: {{ amountText(sub.value) }}
                       </span>
-                      @for (sub of total.subtotals; track $index) {
-                        <span class="subtotal">
-                          Subtotal, {{ lineNames(sub.linesIncluded) }}: {{ amountText(sub.value) }}
-                        </span>
-                      }
-                      @for (x of total.excluded; track x.line) {
-                        <span class="excluded">Line {{ x.line }} not included: {{ x.text }}</span>
-                      }
-                      @for (label of total.labels; track label.reason) {
-                        <app-status kind="info">{{ label.text }}</app-status>
-                      }
-                    </dd>
-                  </div>
-                }
+                    }
+                    @for (x of total.excluded; track x.line) {
+                      <span class="excluded">Line {{ x.line }} not included: {{ x.text }}</span>
+                    }
+                    @for (label of total.labels; track label.reason) {
+                      <app-status kind="info">{{ label.text }}</app-status>
+                    }
+                  </dd>
+                </div>
               }
-            </dl>
-            @for (bar of bars(group); track bar.name) {
-              <app-breakdown-bar [bar]="bar" />
             }
-            <ul class="facts" aria-label="Facts">
-              <li>Date of service {{ f.dates.join(', ') }}. {{ f.dateBases.join(' ') }}</li>
-              <li>{{ f.geography.join(', ') }}</li>
-              @for (d of f.defaults; track d.reason) {
-                <li>{{ d.text }}</li>
+          </dl>
+          @for (bar of bars(group); track bar.name) {
+            <app-breakdown-bar [bar]="bar" />
+          }
+          <ul class="facts" aria-label="Facts">
+            <li>Date of service {{ f.dates.join(', ') }}. {{ f.dateBases.join(' ') }}</li>
+            <li>{{ f.geography.join(', ') }}</li>
+            @for (d of f.defaults; track d.reason) {
+              <li>{{ d.text }}</li>
+            }
+          </ul>
+        </div>
+        @if (items.length > 0) {
+          <aside class="attention" [attr.aria-labelledby]="prefix() + group.key + '-attention'">
+            <h4 [id]="prefix() + group.key + '-attention'">
+              <app-status kind="caution">Attention ({{ items.length }})</app-status>
+            </h4>
+            <ul>
+              @for (item of items; track item.reason + item.text) {
+                <li>
+                  <p>
+                    <strong>{{ lineNames(item.lines) }}:</strong> {{ item.text }}
+                    {{ affectsText(item.affects) }}
+                  </p>
+                  @for (
+                    step of usable(item.nextSteps);
+                    track step.action + (step.parameter ?? '')
+                  ) {
+                    <button type="button" (click)="act(step, item.lines[0])">
+                      {{ stepName(step) }}
+                    </button>
+                  }
+                </li>
               }
             </ul>
-          </div>
-          @if (items.length > 0) {
-            <aside class="attention" [attr.aria-labelledby]="prefix() + group.key + '-attention'">
-              <h4 [id]="prefix() + group.key + '-attention'">
-                <app-status kind="caution">Attention ({{ items.length }})</app-status>
-              </h4>
-              <ul>
-                @for (item of items; track item.reason + item.text) {
-                  <li>
-                    <p>
-                      <strong>{{ lineNames(item.lines) }}:</strong> {{ item.text }}
-                      {{ affectsText(item.affects) }}
-                    </p>
-                    @for (
-                      step of usable(item.nextSteps);
-                      track step.action + (step.parameter ?? '')
-                    ) {
-                      <button type="button" (click)="act(step, item.lines[0])">
-                        {{ stepName(step) }}
-                      </button>
-                    }
-                  </li>
-                }
-              </ul>
-            </aside>
+          </aside>
+        }
+      </div>
+      <div class="lines">
+        @for (entry of group.entries; track entry.line.id + entry.estimate.paymentSystem) {
+          @if (changed(entry.line.id)) {
+            <p>
+              <app-status kind="info"
+                >Line {{ entry.line.id }}: amount changed after repricing</app-status
+              >
+            </p>
           }
-        </div>
-        <div class="lines">
-          @for (entry of group.entries; track entry.line.id + entry.estimate.paymentSystem) {
-            @if (changed(entry.line.id)) {
-              <p>
-                <app-status kind="info"
-                  >Line {{ entry.line.id }}: amount changed after repricing</app-status
-                >
-              </p>
-            }
-            <app-line-result
-              [line]="entry.line"
-              [estimate]="entry.estimate"
-              [key]="prefix() + 'line-' + entry.line.id + '-' + group.key"
-              [note]="note()"
-              [description]="description(entry.line.input.code)"
-            />
-          }
-        </div>
-      </section>
-    }
+          <app-line-result
+            [line]="entry.line"
+            [estimate]="entry.estimate"
+            [key]="prefix() + 'line-' + entry.line.id + '-' + group.key"
+            [note]="note()"
+            [description]="description(entry.line.input.code)"
+          />
+        }
+      </div>
+    </ng-template>
     @for (line of unpriced(); track line.id) {
       <section class="group" [attr.aria-labelledby]="prefix() + 'unpriced-' + line.id">
         <h3 [id]="prefix() + 'unpriced-' + line.id">
@@ -202,6 +236,7 @@ export class EstimateSet {
   protected readonly bars = bars;
   protected readonly facts = facts;
   protected readonly lineNames = lineNames;
+  protected readonly linesOf = linesOf;
   protected readonly dollars = dollars;
   protected readonly scenarioName = scenarioName;
   protected readonly systemName = systemName;
@@ -214,6 +249,24 @@ export class EstimateSet {
   private readonly preference = inject(DescriptionPreference);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
+  private readonly narrow = signal(false);
+
+  /** Several payment systems on a narrow screen take turns, never compressed columns (RESP-02). */
+  protected readonly accordion = computed(() => this.narrow() && this.groups().length > 1);
+
+  constructor() {
+    const query = this.document.defaultView?.matchMedia('(width < 60rem)');
+    if (query) {
+      this.narrow.set(query.matches);
+      const changed = (e: MediaQueryListEvent): void => {
+        this.narrow.set(e.matches);
+      };
+      query.addEventListener('change', changed);
+      inject(DestroyRef).onDestroy(() => {
+        query.removeEventListener('change', changed);
+      });
+    }
+  }
 
   protected changed(id: string): boolean {
     const key = this.store.keyOf(id);

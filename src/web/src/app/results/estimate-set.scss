@@ -4,6 +4,38 @@
 
 .group {
   margin-bottom: var(--space-5);
+  container-type: inline-size;
+}
+
+// Several payment systems sit side by side where each column has room; otherwise one below another (RESP-02).
+.systems.several {
+  @media (width >= 60rem) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+    gap: var(--space-4);
+    align-items: start;
+  }
+}
+
+details.group {
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  padding: var(--space-2) var(--space-3);
+
+  > summary {
+    min-height: 24px;
+    cursor: pointer;
+  }
+
+  > summary h3 {
+    display: inline;
+    margin: 0;
+  }
+
+  &[open] > summary {
+    margin-bottom: var(--space-3);
+  }
 }
 
 h3 {
@@ -29,14 +61,14 @@ h4 {
   font-family: var(--font-mono);
 }
 
-// Amounts first, attention beside them on wide screens (RES-06); stacked on narrow ones.
+// Amounts first, attention beside them where the group is wide (RES-06); stacked where it is narrow.
 .first {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   margin-bottom: var(--space-4);
 
-  @media (width >= 60rem) {
+  @container (width >= 48rem) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     align-items: start;
   }
@@ -47,6 +79,14 @@ h4 {
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: var(--space-3);
   margin: 0 0 var(--space-3);
+}
+
+// Each total spans two rows of the list, so headings that wrap still leave the amounts beside each other aligned.
+.total {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: var(--space-1);
 }
 
 .total dt {

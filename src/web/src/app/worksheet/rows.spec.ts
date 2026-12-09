@@ -90,11 +90,16 @@ describe('parseRows [WS-05]', () => {
   });
 });
 
-describe('exportCsv [WS-05] [BULK-07]', () => {
+describe('exportCsv [WS-05] [BULK-07] [CODE-06]', () => {
   // A minimal priced line; only the fields the export reads are set.
   const line = {
     id: '1',
     input: { id: '1', code: 'E0100', modifiers: ['NU'], units: 1, location: { zip: '01234' } },
+    coverage: {
+      label: 'Synthetic label',
+      text: 'CMS coverage indicator: Synthetic label.',
+      source: { kind: 'file', title: 'Synthetic codes', release: 'R1', file: 'c.txt', row: 3 },
+    },
     attention: [],
     dateBasis: { text: 'Calculated for the requested date' },
     estimates: [
@@ -138,6 +143,8 @@ describe('exportCsv [WS-05] [BULK-07]', () => {
     expect(cell('attention')).toBe('Check the rental month');
     expect(cell('label')).toBe('Last priced estimate');
     expect(cell('note')).toBe('Estimate only.');
+    expect(cell('coverage')).toBe('CMS coverage indicator: Synthetic label.');
+    expect(cell('coverage_source')).toBe('Synthetic codes, R1, c.txt row 3');
     // A spreadsheet must not run a description as a formula.
     expect(cell('description')).toBe("'=cane");
   });

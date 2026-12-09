@@ -156,7 +156,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
                 UPDATE release.dataset SET loadable = true, may_retrieve = true WHERE id = 'hcpcs';
                 INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES
                   ('ambulance', 'Synthetic ambulance fee schedule', true, true),
-                  ('part-b-drugs', 'The part-b-drugs data', true, true);
+                  ('part-b-drugs', 'Synthetic part-b-drugs data', true, true);
                 INSERT INTO release.release (id, dataset_id, name, year, month, landing_url, link) VALUES
                   (@CodesJanuary2025, 'hcpcs', 'Synthetic codes January 2025', 2025, 1, 'https://www.cms.gov/c', 'https://www.cms.gov/c1.zip'),
                   (gen_random_uuid(), 'ambulance', @AmbulanceWide, 2026, 1, 'https://www.cms.gov/a', 'https://www.cms.gov/a1.zip'),

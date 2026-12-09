@@ -117,7 +117,8 @@ public abstract class Adjustment
 }
 
 /// <summary>The lesser of the charge and the running amount (ADJ-09). A charge of zero caps nothing (CHG-02).</summary>
-public sealed class ChargeCap(string rule, int position) : Adjustment
+/// <param name="name">What the step gives, as the rule is named.</param>
+public sealed class ChargeCap(string rule, int position, string name = "Lesser of the charge and the fee schedule amount") : Adjustment
 {
     public override string Rule => rule;
 
@@ -130,7 +131,7 @@ public sealed class ChargeCap(string rule, int position) : Adjustment
         foreach (var draft in linked)
         {
             draft.BeforeCap = draft.Running?.Value;
-            draft.Change(rule, "Lesser of the charge and the amount", Operation.LesserOf, new TraceValue("Charge", draft.Line.Line.Charge!.Value, new EntrySource("charge")));
+            draft.Change(rule, name, Operation.LesserOf, new TraceValue("Charge", draft.Line.Line.Charge!.Value, new EntrySource("charge")));
         }
     }
 }

@@ -24,6 +24,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     [Trait("Req", "RESP-02")]
     [Trait("Req", "OBJ-03")]
     [Trait("Req", "SRCH-06")]
+    [Trait("Req", "WS-07")]
     public async Task Search_adds_a_line_that_prices_with_the_location(int width)
     {
         var page = await OpenAsync(width);
@@ -42,7 +43,13 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
         await Expect(Allowed(page)).ToHaveTextAsync("$100.00");
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
+
+        // Change an input and reprice: two units of the $100.00 cane (synthetic).
+        await page.GetByLabel("Line 1 units").FillAsync("2");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+        await Expect(Allowed(page)).ToHaveTextAsync("$200.00");
+        await Expect(page.GetByText("Changes pending")).ToBeHiddenAsync();
         Assert.False(await page.OverflowsAsync());
         Assert.Empty(await page.ViolationsAsync());
     }
@@ -217,6 +224,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     [Fact]
     [Trait("Req", "DSN-09")]
     [Trait("Req", "WS-02")]
+    [Trait("Req", "CODE-06")]
     public async Task A_currency_paste_and_a_leading_zero_are_kept_and_conditional_fields_say_why()
     {
         var page = await ReadyAsync();
@@ -230,6 +238,14 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await why.ClickAsync();
         await Expect(why).ToHaveAttributeAsync("aria-expanded", "true");
         await Expect(page.GetByText("Medicare pays on the lesser of the charge and the fee schedule amount.")).ToBeVisibleAsync();
+
+        // The explanation cites the rule that asks, with the rule's CMS sources as links.
+        var explained = page.Locator(".why-text").Filter(new() { HasText = "lesser of the charge" });
+        await Expect(explained).ToContainTextAsync("Rule: Lesser of the charge and the fee schedule amount.");
+        await Expect(explained.GetByRole(AriaRole.Link).First).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex("^https://"));
+
+        // The line shows CMS's coverage indicator for the code, or says there is none (CODE-06).
+        await Expect(page.Locator("p.hint.coverage")).ToHaveTextAsync("No CMS coverage indicator is published for this code.");
 
         await charge.FillAsync("$1,080.00");
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();

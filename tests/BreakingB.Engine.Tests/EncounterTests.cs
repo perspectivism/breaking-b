@@ -176,6 +176,23 @@ public sealed class EncounterTests
         Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Line("1", B)), Data(entries: Code(B, coverage: "Non-covered by Medicare")), SyntheticSystem.Of(100)).Requested.Line().Unavailable!.Code);
     }
 
+    [Fact]
+    [Trait("Req", "CODE-06")]
+    [Trait("Req", "EXP-03")]
+    public void Coverage_indicator_carries_its_source_and_effective_dates()
+    {
+        var data = Data(entries: Code(A, coverage: "Non-covered by Medicare"));
+        var coverage = Price(Request(Line("1")), data, SyntheticSystem.Of(100)).Requested.Line().Coverage!;
+        Assert.Equal("Non-covered by Medicare", coverage.Label);
+        Assert.Equal(("hcpcs", "The hcpcs data", "coverage", 1), (coverage.Source!.Dataset, coverage.Source.Title, coverage.Source.Field, coverage.Source.Row.Number));
+        Assert.Equal(Always, coverage.Source.Effective);
+        Assert.Equal(coverage, new PricingEngine([SyntheticSystem.Of(100)]).Inputs(Line("1"), data).Coverage);
+
+        // No label: the indicator says so, without a source. An unknown code has none at all.
+        Assert.Equal(new CodeCoverage(null, null), Price(Request(Line("1")), Data(), SyntheticSystem.Of(100)).Requested.Line().Coverage);
+        Assert.Null(new PricingEngine([SyntheticSystem.Of(100)]).Inputs(Line("1", "TEST-0009"), Data()).Coverage);
+    }
+
     [Theory]
     [Trait("Req", "ENG-03")]
     [InlineData(false)]

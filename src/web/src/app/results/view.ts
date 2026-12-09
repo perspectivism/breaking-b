@@ -1,4 +1,5 @@
 import type { Schemas } from '../api/api';
+import { releaseText, sourceText } from '../shared/source-text';
 
 type Line = Schemas['LineBodyResult'];
 type Estimate = Schemas['EstimateBody'];
@@ -108,6 +109,11 @@ export function listing(items: readonly string[]): string {
   return items.length <= 1
     ? (items[0] ?? '')
     : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
+}
+
+/** "1 of 1 line", "1 of 2 lines": a count of lines out of a total. */
+export function linesOf(count: number, total: number | string): string {
+  return `${String(count)} of ${String(total)} ${Number(total) === 1 ? 'line' : 'lines'}`;
 }
 
 /** "Line 1", "Lines 1 and 2". */
@@ -353,38 +359,6 @@ export function percent(fraction: string): string {
   return `${negative ? '-' : ''}${integer}${decimals ? `.${decimals}` : ''}`;
 }
 
-/** Where a value came from, in a few words, for its badge and its screen-reader description (EXP-09, EXP-10). */
-export function sourceText(
-  source: Source | null | undefined,
-  step?: (n: number) => string,
-): string {
-  if (!source) {
-    return 'No source recorded';
-  }
-  switch (source.kind) {
-    case 'file':
-      return [
-        `CMS ${source.dataset ?? 'data'}`,
-        source.release,
-        source.file && `${source.file} row ${String(source.row ?? '')}`,
-      ]
-        .filter(Boolean)
-        .join(', ');
-    case 'input':
-      return `Your entry: ${source.input ?? ''}`;
-    case 'step':
-      return step ? step(Number(source.step)) : `Step ${String(source.step ?? '')}`;
-    case 'policy':
-      return source.title ?? source.name ?? 'Policy';
-    case 'rule':
-      return `Stated by the rule ${source.name ?? ''}`;
-    case 'supplied':
-      return 'Your supplied rate';
-    default:
-      return source.kind;
-  }
-}
-
 /** The rate's source, as its badge says it (EXP-09). */
 export function rateText(rate: Schemas['RateSourceBody'] | null | undefined): string | null {
   if (!rate) {
@@ -392,7 +366,7 @@ export function rateText(rate: Schemas['RateSourceBody'] | null | undefined): st
   }
   switch (rate.kind) {
     case 'cmsDataset':
-      return [`CMS ${rate.dataset ?? 'data'}`, rate.release].filter(Boolean).join(', ');
+      return releaseText(rate.title, rate.dataset, rate.release, rate.effective);
     case 'user':
       return 'Your supplied rate';
     default:
@@ -421,6 +395,11 @@ export function calculation(
       continue;
     }
     out.push(`${amountName(kind)}: ${amountText(amount)}`);
+  }
+  if (line.coverage) {
+    out.push(
+      line.coverage.text + (line.coverage.source ? ` (${sourceText(line.coverage.source)})` : ''),
+    );
   }
   out.push(estimate.facts.dateBasis.text);
   out.push(geographyName(estimate.facts.geographicBasis));
@@ -463,7 +442,7 @@ export function calculation(
       const c = citations.get(id);
       out.push(
         c
-          ? `${c.publisher} ${c.dataset}, ${c.release}, ${c.file}: ${c.url ?? c.landingPage} (retrieved ${c.retrieved.slice(0, 10)}, SHA-256 ${c.sha256})`
+          ? `${c.publisher} ${c.datasetTitle}, ${c.release}, ${c.file}: ${c.url ?? c.landingPage} (retrieved ${c.retrieved.slice(0, 10)}, SHA-256 ${c.sha256})`
           : `File ${id}: its citation could not be read.`,
       );
     }

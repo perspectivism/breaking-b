@@ -132,10 +132,10 @@ public sealed class ResultTests
             [
                 "Rate = Published rate = $100.00 = $100.00",
                 "Fee schedule amount = Rate × Units = $100.00 × 2 = $200.00",
-                "Lesser of the charge and the amount = lesser of Fee schedule amount and Charge = lesser of $200.00 and $150.00 = $150.00",
-                "Deductible applied = lesser of Lesser of the charge and the amount and Remaining deductible = lesser of $150.00 and $30.00 = $30.00",
+                "Lesser of the charge and the fee schedule amount = lesser of Fee schedule amount and Charge = lesser of $200.00 and $150.00 = $150.00",
+                "Deductible applied = lesser of Lesser of the charge and the fee schedule amount and Remaining deductible = lesser of $150.00 and $30.00 = $30.00",
                 "Remaining deductible = Remaining deductible − Deductible applied = $30.00 − $30.00 = $0.00",
-                "After the deductible = Lesser of the charge and the amount − Deductible applied = $150.00 − $30.00 = $120.00",
+                "After the deductible = Lesser of the charge and the fee schedule amount − Deductible applied = $150.00 − $30.00 = $120.00",
                 "Coinsurance = After the deductible × Coinsurance = $120.00 × 20% = $24.00",
                 "Estimated patient responsibility = Deductible applied + Coinsurance = $30.00 + $24.00 = $54.00",
                 "Medicare payment before sequestration = After the deductible − Coinsurance = $120.00 − $24.00 = $96.00",

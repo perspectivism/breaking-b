@@ -106,24 +106,32 @@
                 "reason": "CMS publishes a separate amount for each of these.",
                 "choices": [
                   "NU"
-                ]
+                ],
+                "rule": "dmepos.modifiers",
+                "indicator": null
               },
               {
                 "input": "zip",
                 "reason": "The amount depends on where the patient lives.",
-                "choices": []
+                "choices": [],
+                "rule": "dmepos.location",
+                "indicator": null
               }
             ],
             "optional": [
               {
                 "input": "units",
                 "reason": "Assumed to be 1.",
-                "choices": []
+                "choices": [],
+                "rule": null,
+                "indicator": null
               },
               {
                 "input": "charge",
                 "reason": "Medicare pays on the lesser of the charge and the fee schedule amount.",
-                "choices": []
+                "choices": [],
+                "rule": "dmepos.lesser-of",
+                "indicator": null
               },
               {
                 "input": "deductible",
@@ -133,7 +141,9 @@
                   "met",
                   "notMet",
                   "partlyMet"
-                ]
+                ],
+                "rule": "common.deductible",
+                "indicator": null
               }
             ],
             "unavailable": null,
@@ -142,7 +152,12 @@
                 "from": "2026-01-01",
                 "to": "2026-06-30"
               }
-            ]
+            ],
+            "coverage": {
+              "label": null,
+              "text": "No CMS coverage indicator is published for this code.",
+              "source": null
+            }
           }
         ]
       }
@@ -210,7 +225,11 @@
               "reason": "requested_date",
               "text": "Calculated for the requested date."
             },
-            "coverage": null,
+            "coverage": {
+              "label": null,
+              "text": "No CMS coverage indicator is published for this code.",
+              "source": null
+            },
             "codeSource": {
               "kind": "file",
               "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -224,7 +243,11 @@
               "step": null,
               "line": null,
               "name": null,
-              "title": null,
+              "title": "Synthetic hcpcs data",
+              "effective": {
+                "from": "2025-01-01",
+                "to": "2027-12-31"
+              },
               "url": null,
               "retrieved": null
             },
@@ -321,7 +344,12 @@
                     "kind": "cmsDataset",
                     "dataset": "dmepos",
                     "release": "Synthetic release",
-                    "verified": true
+                    "verified": true,
+                    "title": "Synthetic dmepos data",
+                    "effective": {
+                      "from": "2026-01-01",
+                      "to": "2026-06-30"
+                    }
                   }
                 },
                 "attention": [
@@ -507,7 +535,7 @@
         "type": "/problems/estimate-unavailable",
         "title": "Estimate unavailable",
         "status": 422,
-        "detail": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+        "detail": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data.",
         "reason": "no_data_for_date",
         "line": "1",
         "dateOfService": "2026-12-10",
@@ -563,7 +591,7 @@
               "split": true,
               "reason": {
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               }
             }
           ],
@@ -632,7 +660,31 @@
               "reason": "requested_date",
               "text": "Calculated for the requested date."
             },
-            "coverage": null,
+            "coverage": {
+              "label": "Special coverage instructions apply",
+              "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+              "source": {
+                "kind": "file",
+                "sourceId": "00000000-0000-4000-8000-000000000001",
+                "dataset": "hcpcs",
+                "release": "Synthetic release",
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "file": "hcpcs_code.txt",
+                "row": 1,
+                "field": "coverage",
+                "input": null,
+                "step": null,
+                "line": null,
+                "name": null,
+                "title": "Synthetic hcpcs data",
+                "effective": {
+                  "from": "2025-01-01",
+                  "to": "2027-12-31"
+                },
+                "url": null,
+                "retrieved": null
+              }
+            },
             "codeSource": {
               "kind": "file",
               "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -646,7 +698,11 @@
               "step": null,
               "line": null,
               "name": null,
-              "title": null,
+              "title": "Synthetic hcpcs data",
+              "effective": {
+                "from": "2025-01-01",
+                "to": "2027-12-31"
+              },
               "url": null,
               "retrieved": null
             },
@@ -669,7 +725,7 @@
                     "scenarios": null,
                     "reason": {
                       "reason": "no_data_for_date",
-                      "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                      "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
                     },
                     "beforeEdits": []
                   },
@@ -679,7 +735,7 @@
                     "scenarios": null,
                     "reason": {
                       "reason": "no_data_for_date",
-                      "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                      "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
                     },
                     "beforeEdits": []
                   },
@@ -689,7 +745,7 @@
                     "scenarios": null,
                     "reason": {
                       "reason": "no_data_for_date",
-                      "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                      "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
                     },
                     "beforeEdits": []
                   },
@@ -699,7 +755,7 @@
                     "scenarios": null,
                     "reason": {
                       "reason": "no_data_for_date",
-                      "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                      "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
                     },
                     "beforeEdits": []
                   }
@@ -730,7 +786,7 @@
                 "attention": [
                   {
                     "reason": "no_data_for_date",
-                    "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+                    "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data.",
                     "affects": [
                       "feeSchedule",
                       "allowed",
@@ -834,7 +890,7 @@
               {
                 "line": "1",
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               }
             ],
             "subtotals": [],
@@ -860,7 +916,7 @@
               {
                 "line": "1",
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               }
             ],
             "subtotals": [],
@@ -886,7 +942,7 @@
               {
                 "line": "1",
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               }
             ],
             "subtotals": [],
@@ -912,7 +968,7 @@
               {
                 "line": "1",
                 "reason": "no_data_for_date",
-                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
               }
             ],
             "subtotals": [],
@@ -946,7 +1002,31 @@
                 "reason": "provisional",
                 "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
               },
-              "coverage": null,
+              "coverage": {
+                "label": "Special coverage instructions apply",
+                "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+                "source": {
+                  "kind": "file",
+                  "sourceId": "00000000-0000-4000-8000-000000000001",
+                  "dataset": "hcpcs",
+                  "release": "Synthetic release",
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "file": "hcpcs_code.txt",
+                  "row": 1,
+                  "field": "coverage",
+                  "input": null,
+                  "step": null,
+                  "line": null,
+                  "name": null,
+                  "title": "Synthetic hcpcs data",
+                  "effective": {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  },
+                  "url": null,
+                  "retrieved": null
+                }
+              },
               "codeSource": {
                 "kind": "file",
                 "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -960,7 +1040,11 @@
                 "step": null,
                 "line": null,
                 "name": null,
-                "title": null,
+                "title": "Synthetic hcpcs data",
+                "effective": {
+                  "from": "2025-01-01",
+                  "to": "2027-12-31"
+                },
                 "url": null,
                 "retrieved": null
               },
@@ -1061,7 +1145,12 @@
                       "kind": "cmsDataset",
                       "dataset": "part-b-drugs",
                       "release": "Synthetic release",
-                      "verified": true
+                      "verified": true,
+                      "title": "Synthetic part-b-drugs data",
+                      "effective": {
+                        "from": "2026-01-01",
+                        "to": "2026-09-30"
+                      }
                     }
                   },
                   "attention": [
@@ -1304,7 +1393,11 @@
               "reason": "requested_date",
               "text": "Calculated for the requested date."
             },
-            "coverage": null,
+            "coverage": {
+              "label": null,
+              "text": "No CMS coverage indicator is published for this code.",
+              "source": null
+            },
             "codeSource": {
               "kind": "file",
               "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -1318,7 +1411,11 @@
               "step": null,
               "line": null,
               "name": null,
-              "title": null,
+              "title": "Synthetic hcpcs data",
+              "effective": {
+                "from": "2025-01-01",
+                "to": "2027-12-31"
+              },
               "url": null,
               "retrieved": null
             },
@@ -1415,7 +1512,12 @@
                     "kind": "cmsDataset",
                     "dataset": "dmepos",
                     "release": "Synthetic release",
-                    "verified": true
+                    "verified": true,
+                    "title": "Synthetic dmepos data",
+                    "effective": {
+                      "from": "2026-01-01",
+                      "to": "2026-06-30"
+                    }
                   }
                 },
                 "attention": [
@@ -1609,7 +1711,7 @@
                   "allowed": null,
                   "reason": {
                     "reason": "no_data_for_date",
-                    "text": "Breaking B has no data for 2026-08-01 from this source: The dmepos data."
+                    "text": "Breaking B has no data for 2026-08-01 from this source: Synthetic dmepos data."
                   },
                   "releases": []
                 }
@@ -1696,7 +1798,11 @@
               "reason": "requested_date",
               "text": "Calculated for the requested date."
             },
-            "coverage": null,
+            "coverage": {
+              "label": null,
+              "text": "No CMS coverage indicator is published for this code.",
+              "source": null
+            },
             "codeSource": {
               "kind": "file",
               "sourceId": "00000000-0000-4000-8000-000000000001",
@@ -1710,7 +1816,11 @@
               "step": null,
               "line": null,
               "name": null,
-              "title": null,
+              "title": "Synthetic hcpcs data",
+              "effective": {
+                "from": "2025-01-01",
+                "to": "2027-12-31"
+              },
               "url": null,
               "retrieved": null
             },
@@ -1807,7 +1917,12 @@
                     "kind": "cmsDataset",
                     "dataset": "dmepos",
                     "release": "Synthetic release",
-                    "verified": true
+                    "verified": true,
+                    "title": "Synthetic dmepos data",
+                    "effective": {
+                      "from": "2026-01-01",
+                      "to": "2026-06-30"
+                    }
                   }
                 },
                 "attention": [
@@ -2001,7 +2116,7 @@
                   "allowed": null,
                   "reason": {
                     "reason": "no_data_for_date",
-                    "text": "Breaking B has no data for 2026-07-01 from this source: The dmepos data."
+                    "text": "Breaking B has no data for 2026-07-01 from this source: Synthetic dmepos data."
                   },
                   "releases": []
                 }
@@ -2162,7 +2277,11 @@
                           "step": null,
                           "line": null,
                           "name": null,
-                          "title": null,
+                          "title": "Synthetic dmepos data",
+                          "effective": {
+                            "from": "2026-01-01",
+                            "to": "2026-06-30"
+                          },
                           "url": null,
                           "retrieved": null
                         }
@@ -2185,7 +2304,11 @@
                           "step": null,
                           "line": null,
                           "name": null,
-                          "title": null,
+                          "title": "Synthetic zip-locality data",
+                          "effective": {
+                            "from": "2025-01-01",
+                            "to": "2027-12-31"
+                          },
                           "url": null,
                           "retrieved": null
                         }
@@ -2209,6 +2332,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2241,6 +2365,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2263,6 +2388,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2287,6 +2413,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2319,6 +2446,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2341,6 +2469,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2348,7 +2477,7 @@
                     ],
                     "facts": [],
                     "result": {
-                      "name": "Lesser of the charge and the amount",
+                      "name": "Lesser of the charge and the fee schedule amount",
                       "value": "80.00",
                       "format": "dollars",
                       "source": {
@@ -2365,6 +2494,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2376,11 +2506,11 @@
                     "step": 4,
                     "rule": "common.coinsurance",
                     "operation": "multiply",
-                    "formula": "Lesser of the charge and the amount \u00D7 Coinsurance",
+                    "formula": "Lesser of the charge and the fee schedule amount \u00D7 Coinsurance",
                     "substituted": "$80.00 \u00D7 20%",
                     "inputs": [
                       {
-                        "name": "Lesser of the charge and the amount",
+                        "name": "Lesser of the charge and the fee schedule amount",
                         "value": "80.00",
                         "format": "dollars",
                         "source": {
@@ -2397,6 +2527,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2419,6 +2550,7 @@
                           "line": null,
                           "name": "coinsurance",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -2443,6 +2575,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2475,6 +2608,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2499,6 +2633,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2510,11 +2645,11 @@
                     "step": 6,
                     "rule": "common.coinsurance",
                     "operation": "subtract",
-                    "formula": "Lesser of the charge and the amount \u2212 Coinsurance",
+                    "formula": "Lesser of the charge and the fee schedule amount \u2212 Coinsurance",
                     "substituted": "$80.00 \u2212 $16.00",
                     "inputs": [
                       {
-                        "name": "Lesser of the charge and the amount",
+                        "name": "Lesser of the charge and the fee schedule amount",
                         "value": "80.00",
                         "format": "dollars",
                         "source": {
@@ -2531,6 +2666,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2553,6 +2689,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2577,6 +2714,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2609,6 +2747,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2631,6 +2770,7 @@
                           "line": null,
                           "name": "sequestration",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -2655,6 +2795,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2687,6 +2828,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2709,6 +2851,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2733,6 +2876,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2744,11 +2888,11 @@
                     "step": 9,
                     "rule": "common.deductible",
                     "operation": "lesserOf",
-                    "formula": "lesser of Lesser of the charge and the amount and Remaining deductible",
+                    "formula": "lesser of Lesser of the charge and the fee schedule amount and Remaining deductible",
                     "substituted": "lesser of $80.00 and $100.00",
                     "inputs": [
                       {
-                        "name": "Lesser of the charge and the amount",
+                        "name": "Lesser of the charge and the fee schedule amount",
                         "value": "80.00",
                         "format": "dollars",
                         "source": {
@@ -2765,6 +2909,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2787,6 +2932,7 @@
                           "line": null,
                           "name": "deductible",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -2811,6 +2957,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2843,6 +2990,7 @@
                           "line": null,
                           "name": "deductible",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -2865,6 +3013,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2889,6 +3038,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2900,11 +3050,11 @@
                     "step": 11,
                     "rule": "common.deductible",
                     "operation": "subtract",
-                    "formula": "Lesser of the charge and the amount \u2212 Deductible applied",
+                    "formula": "Lesser of the charge and the fee schedule amount \u2212 Deductible applied",
                     "substituted": "$80.00 \u2212 $80.00",
                     "inputs": [
                       {
-                        "name": "Lesser of the charge and the amount",
+                        "name": "Lesser of the charge and the fee schedule amount",
                         "value": "80.00",
                         "format": "dollars",
                         "source": {
@@ -2921,6 +3071,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2943,6 +3094,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -2967,6 +3119,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -2999,6 +3152,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -3021,6 +3175,7 @@
                           "line": null,
                           "name": "coinsurance",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -3045,6 +3200,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -3077,6 +3233,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -3099,6 +3256,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -3123,6 +3281,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -3155,6 +3314,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -3177,6 +3337,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -3201,6 +3362,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -3233,6 +3395,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -3255,6 +3418,7 @@
                           "line": null,
                           "name": "sequestration",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -3279,6 +3443,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -3311,6 +3476,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -3333,6 +3499,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -3357,6 +3524,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -3426,7 +3594,7 @@
           },
           {
             "dataset": "dmepos",
-            "title": "The dmepos data",
+            "title": "Synthetic dmepos data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [
@@ -3444,7 +3612,7 @@
           },
           {
             "dataset": "hcpcs",
-            "title": "The hcpcs data",
+            "title": "Synthetic hcpcs data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [
@@ -3462,7 +3630,7 @@
           },
           {
             "dataset": "part-b-drugs",
-            "title": "The part-b-drugs data",
+            "title": "Synthetic part-b-drugs data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [
@@ -3480,7 +3648,7 @@
           },
           {
             "dataset": "zip-locality",
-            "title": "The zip-locality data",
+            "title": "Synthetic zip-locality data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [
@@ -3616,6 +3784,7 @@
         "releaseId": "00000000-0000-4000-8000-000000000005",
         "release": "Synthetic",
         "dataset": "hcpcs",
+        "datasetTitle": "HCPCS codes",
         "fields": [
           {
             "member": "h.txt",
@@ -4043,24 +4212,32 @@
                 "reason": "CMS publishes a separate amount for each of these.",
                 "choices": [
                   "NU"
-                ]
+                ],
+                "rule": "dmepos.modifiers",
+                "indicator": null
               },
               {
                 "input": "zip",
                 "reason": "The amount depends on where the patient lives.",
-                "choices": []
+                "choices": [],
+                "rule": "dmepos.location",
+                "indicator": null
               }
             ],
             "optional": [
               {
                 "input": "units",
                 "reason": "Assumed to be 1.",
-                "choices": []
+                "choices": [],
+                "rule": null,
+                "indicator": null
               },
               {
                 "input": "charge",
                 "reason": "Medicare pays on the lesser of the charge and the fee schedule amount.",
-                "choices": []
+                "choices": [],
+                "rule": "dmepos.lesser-of",
+                "indicator": null
               },
               {
                 "input": "deductible",
@@ -4070,7 +4247,9 @@
                   "met",
                   "notMet",
                   "partlyMet"
-                ]
+                ],
+                "rule": "common.deductible",
+                "indicator": null
               }
             ],
             "unavailable": null,
@@ -4079,7 +4258,12 @@
                 "from": "2026-01-01",
                 "to": "2026-06-30"
               }
-            ]
+            ],
+            "coverage": {
+              "label": null,
+              "text": "No CMS coverage indicator is published for this code.",
+              "source": null
+            }
           }
         ]
       }
@@ -4107,7 +4291,7 @@
         "estimate": null,
         "unpriced": {
           "reason": "no_data_for_date",
-          "detail": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+          "detail": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data.",
           "line": "1",
           "dateOfService": "2026-12-10",
           "availablePricingDates": [
@@ -4162,7 +4346,7 @@
                 "split": true,
                 "reason": {
                   "reason": "no_data_for_date",
-                  "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                  "text": "Breaking B has no data for 2026-12-10 from this source: Synthetic part-b-drugs data."
                 }
               }
             ],
@@ -4231,7 +4415,11 @@
                           "step": null,
                           "line": null,
                           "name": null,
-                          "title": null,
+                          "title": "Synthetic dmepos data",
+                          "effective": {
+                            "from": "2026-01-01",
+                            "to": "2026-06-30"
+                          },
                           "url": null,
                           "retrieved": null
                         }
@@ -4254,7 +4442,11 @@
                           "step": null,
                           "line": null,
                           "name": null,
-                          "title": null,
+                          "title": "Synthetic zip-locality data",
+                          "effective": {
+                            "from": "2025-01-01",
+                            "to": "2027-12-31"
+                          },
                           "url": null,
                           "retrieved": null
                         }
@@ -4278,6 +4470,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4310,6 +4503,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4332,6 +4526,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4356,6 +4551,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4388,6 +4584,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4410,6 +4607,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4417,7 +4615,7 @@
                     ],
                     "facts": [],
                     "result": {
-                      "name": "Lesser of the charge and the amount",
+                      "name": "Lesser of the charge and the fee schedule amount",
                       "value": "80.00",
                       "format": "dollars",
                       "source": {
@@ -4434,6 +4632,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4445,11 +4644,11 @@
                     "step": 4,
                     "rule": "common.coinsurance",
                     "operation": "multiply",
-                    "formula": "Lesser of the charge and the amount \u00D7 Coinsurance",
+                    "formula": "Lesser of the charge and the fee schedule amount \u00D7 Coinsurance",
                     "substituted": "$80.00 \u00D7 20%",
                     "inputs": [
                       {
-                        "name": "Lesser of the charge and the amount",
+                        "name": "Lesser of the charge and the fee schedule amount",
                         "value": "80.00",
                         "format": "dollars",
                         "source": {
@@ -4466,6 +4665,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4488,6 +4688,7 @@
                           "line": null,
                           "name": "coinsurance",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -4512,6 +4713,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4544,6 +4746,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4568,6 +4771,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4579,11 +4783,11 @@
                     "step": 6,
                     "rule": "common.coinsurance",
                     "operation": "subtract",
-                    "formula": "Lesser of the charge and the amount \u2212 Coinsurance",
+                    "formula": "Lesser of the charge and the fee schedule amount \u2212 Coinsurance",
                     "substituted": "$80.00 \u2212 $16.00",
                     "inputs": [
                       {
-                        "name": "Lesser of the charge and the amount",
+                        "name": "Lesser of the charge and the fee schedule amount",
                         "value": "80.00",
                         "format": "dollars",
                         "source": {
@@ -4600,6 +4804,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4622,6 +4827,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4646,6 +4852,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4678,6 +4885,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4700,6 +4908,7 @@
                           "line": null,
                           "name": "sequestration",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -4724,6 +4933,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4756,6 +4966,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4778,6 +4989,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4802,6 +5014,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4813,11 +5026,11 @@
                     "step": 9,
                     "rule": "common.deductible",
                     "operation": "lesserOf",
-                    "formula": "lesser of Lesser of the charge and the amount and Remaining deductible",
+                    "formula": "lesser of Lesser of the charge and the fee schedule amount and Remaining deductible",
                     "substituted": "lesser of $80.00 and $100.00",
                     "inputs": [
                       {
-                        "name": "Lesser of the charge and the amount",
+                        "name": "Lesser of the charge and the fee schedule amount",
                         "value": "80.00",
                         "format": "dollars",
                         "source": {
@@ -4834,6 +5047,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4856,6 +5070,7 @@
                           "line": null,
                           "name": "deductible",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -4880,6 +5095,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4912,6 +5128,7 @@
                           "line": null,
                           "name": "deductible",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -4934,6 +5151,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -4958,6 +5176,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -4969,11 +5188,11 @@
                     "step": 11,
                     "rule": "common.deductible",
                     "operation": "subtract",
-                    "formula": "Lesser of the charge and the amount \u2212 Deductible applied",
+                    "formula": "Lesser of the charge and the fee schedule amount \u2212 Deductible applied",
                     "substituted": "$80.00 \u2212 $80.00",
                     "inputs": [
                       {
-                        "name": "Lesser of the charge and the amount",
+                        "name": "Lesser of the charge and the fee schedule amount",
                         "value": "80.00",
                         "format": "dollars",
                         "source": {
@@ -4990,6 +5209,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5012,6 +5232,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5036,6 +5257,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -5068,6 +5290,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5090,6 +5313,7 @@
                           "line": null,
                           "name": "coinsurance",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -5114,6 +5338,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -5146,6 +5371,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5168,6 +5394,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5192,6 +5419,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -5224,6 +5452,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5246,6 +5475,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5270,6 +5500,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -5302,6 +5533,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5324,6 +5556,7 @@
                           "line": null,
                           "name": "sequestration",
                           "title": "Synthetic",
+                          "effective": null,
                           "url": "https://example.com/synthetic",
                           "retrieved": "2026-01-01"
                         }
@@ -5348,6 +5581,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -5380,6 +5614,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5402,6 +5637,7 @@
                           "line": null,
                           "name": null,
                           "title": null,
+                          "effective": null,
                           "url": null,
                           "retrieved": null
                         }
@@ -5426,6 +5662,7 @@
                         "line": null,
                         "name": null,
                         "title": null,
+                        "effective": null,
                         "url": null,
                         "retrieved": null
                       }
@@ -5491,7 +5728,7 @@
           },
           {
             "dataset": "dmepos",
-            "title": "The dmepos data",
+            "title": "Synthetic dmepos data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [
@@ -5509,7 +5746,7 @@
           },
           {
             "dataset": "hcpcs",
-            "title": "The hcpcs data",
+            "title": "Synthetic hcpcs data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [
@@ -5527,7 +5764,7 @@
           },
           {
             "dataset": "part-b-drugs",
-            "title": "The part-b-drugs data",
+            "title": "Synthetic part-b-drugs data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [
@@ -5545,7 +5782,7 @@
           },
           {
             "dataset": "zip-locality",
-            "title": "The zip-locality data",
+            "title": "Synthetic zip-locality data",
             "checkedAt": null,
             "heldSince": null,
             "releases": [

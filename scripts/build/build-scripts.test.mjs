@@ -102,11 +102,13 @@ test("[ARC-04] ADR index row", () => {
     "| [0001: T](0001-t.md) | Accepted | B1 |\n",
   );
   row("0001-t.md", adr("Superseded by [0002](0002-u.md)", "B1"));
+  row("0001-t.md", adr("Accepted; partly superseded by [0002](0002-u.md)", "B1"));
 });
 
 test("ADR index generation fails without a valid status or an affected scope", () => {
   assert.throws(() => row("0001-t.md", adr("", "B1")), /no status/);
   assert.throws(() => row("0001-t.md", adr("Maybe", "B1")), /unknown status/);
+  assert.throws(() => row("0001-t.md", adr("Accepted; partly superseded", "B1")), /unknown status/);
   assert.throws(() => row("0001-t.md", adr("Accepted", "")), /no affected scope/);
   assert.throws(() => row("0002-t.md", adr("Accepted", "B1")), /lacks its number/);
 });

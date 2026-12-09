@@ -12,9 +12,9 @@ import {
   dollars,
   rateText,
   scenarioName,
-  sourceText,
   systemName,
 } from './view';
+import { sourceText } from '../shared/source-text';
 
 /**
  * One line's estimate (RES-06): its amounts with their sources (EXP-09), references beside it (PS-10, PS-11), the
@@ -42,6 +42,14 @@ import {
       }
       @if (l.codeSource; as cs) {
         <p class="badge">Code: {{ sourceText(cs) }}</p>
+      }
+      @if (l.coverage; as c) {
+        <p class="coverage">
+          {{ c.text }}
+          @if (c.source) {
+            <span class="badge">{{ sourceText(c.source) }}</span>
+          }
+        </p>
       }
       <dl class="amounts">
         @for (kind of kinds; track kind) {

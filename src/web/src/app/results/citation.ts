@@ -23,6 +23,8 @@ import { Sources } from './sources';
           <dl>
             <dt>Publisher</dt>
             <dd>{{ c.publisher }}</dd>
+            <dt>Dataset</dt>
+            <dd>{{ c.datasetTitle }}</dd>
             <dt>Release</dt>
             <dd>{{ c.release }}</dd>
             <dt>File</dt>

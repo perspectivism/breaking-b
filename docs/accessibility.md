@@ -16,16 +16,16 @@ Breaking B's web app targets the Web Content Accessibility Guidelines (WCAG) 2.2
 
 | Check | State |
 | --- | --- |
-| Automated axe checks on every screen, both themes, four widths | Pass in continuous integration (CI) |
+| Automated axe checks on every screen, both themes, four widths | Pass locally; run in continuous integration (CI) on every push and pull request |
 | Keyboard-only estimate, from search to the math | Tested |
-| Lighthouse accessibility score of the worksheet | 100, checked in CI |
+| Lighthouse accessibility score of the worksheet | 100 locally; checked in CI |
 | Manual review against each WCAG 2.2 AA success criterion, with a screen reader | Not done yet; planned before the first release |
 
 Until the manual review is recorded here, the README lists accessibility as **Planned**.
 
 ## Automated checks
 
-The browser tests in `tests/BreakingB.Web.Tests` run [axe](https://github.com/dequelabs/axe-core) with the WCAG 2.0, 2.1 and 2.2 A and AA rules on every screen: the worksheet empty and priced, the result with the math, evidence, checks and charge review open, Compare dates with its step chart, **Paste rows**, the Medicare data page, About, the glossary and the not-found page. Each runs at 320, 375, 768 and 1280 CSS pixels, most in both the light and the dark theme, and fails on any violation or on sideways scrolling. `scripts/build/contrast.test.mjs` checks every color token pair for WCAG contrast in both themes.
+The browser tests in `tests/BreakingB.Web.Tests` run [axe](https://github.com/dequelabs/axe-core) with the WCAG 2.0, 2.1 and 2.2 A and AA rules on every screen: the worksheet empty and priced, the result with the math, evidence, checks and charge review open, Compare dates with its step chart, **Paste rows**, the Medicare data page, About, the glossary and the not-found page. Each runs at 320, 375, 768 and 1280 Cascading Style Sheets (CSS) pixels, most in both the light and the dark theme, and fails on any violation or on sideways scrolling. `scripts/build/contrast.test.mjs` checks every color token pair for WCAG contrast in both themes.
 
 ## Keyboard
 

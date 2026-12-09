@@ -301,6 +301,14 @@
                 @if (problem("code", line.key); as message) {
                   <p class="error" [id]="id('code', line.key) + '-error'">{{ message }}</p>
                 }
+                @if (inputs(line.key)?.coverage; as coverage) {
+                  <p class="hint coverage">
+                    {{ coverage.text }}
+                    @if (coverage.source) {
+                      <span class="source">{{ sourceText(coverage.source) }}</span>
+                    }
+                  </p>
+                }
               </td>
               <td>
                 <label [for]="id('modifiers', line.key)" class="cell-label">
@@ -483,13 +491,29 @@
                           >
                             Why am I being asked this?
                           </button>
-                          <p
-                            class="hint"
+                          <div
+                            class="hint why-text"
                             [id]="'why-' + field + '-' + line.key"
                             [hidden]="!isOpen('why-' + field + '-' + line.key)"
                           >
-                            {{ why.reason }}
-                          </p>
+                            <p>{{ why.reason }}</p>
+                            @if (why.indicator; as indicator) {
+                              <p>
+                                {{ indicator.name }}: {{ indicator.value }}
+                                <span class="source">({{ sourceText(indicator.source) }})</span>
+                              </p>
+                            }
+                            @if (rules.find(why.rule); as rule) {
+                              <p>
+                                Rule: {{ rule.name }}.
+                                @for (c of rule.sources; track c.url; let last = $last) {
+                                  <a [href]="c.url" rel="noopener noreferrer" target="_blank"
+                                    >{{ c.title }}{{ c.section ? ", " + c.section : "" }}</a
+                                  >{{ last ? "" : "; " }}
+                                }
+                              </p>
+                            }
+                          </div>
                         }
                         @if (problem(field, line.key); as message) {
                           <p class="error" [id]="id(field, line.key) + '-error'">{{ message }}</p>
