@@ -18,7 +18,7 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 
 ## Sign-in
 
-Every path under `/api` needs sign-in, and every path but `/api/about` a role: User, Admin or the API client application role. Microsoft Entra ID sign-in is not built yet. A local instance runs with development sign-in, which signs every request in as one user and refuses to start in Production.
+Every path under `/api` needs sign-in, and every path but `/api/about` and the license and notice under it a role: User, Admin or the API client application role. Microsoft Entra ID sign-in is not built yet. A local instance runs with development sign-in, which signs every request in as one user and refuses to start in Production.
 
 ## Requests
 

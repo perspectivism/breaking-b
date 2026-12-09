@@ -8,6 +8,16 @@ export const routes: Routes = [
     loadComponent: () => import('./worksheet/worksheet-page').then((m) => m.WorksheetPage),
   },
   {
+    path: 'about',
+    title: 'About · Breaking B',
+    loadComponent: () => import('./pages/about').then((m) => m.About),
+  },
+  {
+    path: 'glossary',
+    title: 'Glossary · Breaking B',
+    loadComponent: () => import('./pages/glossary').then((m) => m.Glossary),
+  },
+  {
     path: 'style-guide',
     title: 'Style guide · Breaking B',
     canMatch: [() => isDevMode()],

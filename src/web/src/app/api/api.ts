@@ -15,6 +15,16 @@ export class Api {
     return this.http.get<Schemas['AboutResponse']>('/api/about');
   }
 
+  /** The license text, AGPL-3.0-only (LIC-07). */
+  aboutLicense(): Observable<string> {
+    return this.http.get('/api/about/license', { responseType: 'text' });
+  }
+
+  /** The NOTICE file (LIC-07). */
+  aboutNotice(): Observable<string> {
+    return this.http.get('/api/about/notice', { responseType: 'text' });
+  }
+
   account(): Observable<Schemas['AccountResponse']> {
     return this.http.get<Schemas['AccountResponse']>('/api/v1/account');
   }

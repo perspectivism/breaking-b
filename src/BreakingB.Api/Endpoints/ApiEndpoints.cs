@@ -78,6 +78,24 @@ public static class ApiEndpoints
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("This build: version, commit and source link (LIC-07)");
+
+        app.MapGet("/api/about/license", () => TypedResults.Text(LegalNotices.License, "text/plain; charset=utf-8"))
+            .RequireAuthorization()
+            .AddEndpointFilter(Guard)
+            .Produces<string>(StatusCodes.Status200OK, "text/plain")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("The license text, AGPL-3.0-only (LIC-07)");
+
+        app.MapGet("/api/about/notice", () => TypedResults.Text(LegalNotices.Notice, "text/plain; charset=utf-8"))
+            .RequireAuthorization()
+            .AddEndpointFilter(Guard)
+            .Produces<string>(StatusCodes.Status200OK, "text/plain")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("The NOTICE file: copyright, license and warranty (LIC-07)");
     }
 
     /// <summary>The caller's load rights, as the cached settings give them.</summary>

@@ -36,6 +36,18 @@ Response `200`:
 }
 ```
 
+### GET `/api/about/license`
+
+The license text, AGPL-3.0-only (LIC-07)
+
+**Responses:** 200 · 401 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/about/notice`
+
+The NOTICE file: copyright, license and warranty (LIC-07)
+
+**Responses:** 200 · 401 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
 ### POST `/api/v1/codes/search`
 
 Search codes loaded for a date. By code, part of one, or words from the description. The search text is in the body, never the URL.

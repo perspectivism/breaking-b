@@ -8,6 +8,7 @@
 !NOTICE
 !data/documents
 !data/glossary
+!data/rules
 !data/sources
 !global.json
 !nuget.config

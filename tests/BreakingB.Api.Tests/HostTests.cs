@@ -73,6 +73,33 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    [Trait("Req", "LIC-07")]
+    public async Task The_notice_and_the_license_are_served_as_the_repository_holds_them()
+    {
+        var root = FindRoot();
+        var notice = await api.As("someone").Get("/api/about/notice");
+        Assert.Equal("text/plain", notice.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(await File.ReadAllTextAsync(Path.Combine(root, "NOTICE"), Http.Cancel), await notice.Content.ReadAsStringAsync(Http.Cancel));
+        Assert.Contains("without warranty", await notice.Content.ReadAsStringAsync(Http.Cancel), StringComparison.Ordinal);
+
+        var license = await api.As("someone").Get("/api/about/license");
+        Assert.Equal(await File.ReadAllTextAsync(Path.Combine(root, "LICENSE"), Http.Cancel), await license.Content.ReadAsStringAsync(Http.Cancel));
+    }
+
+    private static string FindRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "BreakingB.slnx")))
+            {
+                return directory.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("The repository root was not found.");
+    }
+
+    [Fact]
     [Trait("Req", "IAM-07")]
     public void Development_sign_in_refuses_to_start_in_production()
     {
@@ -128,6 +155,8 @@ public sealed class SignedOutTests(SignedOutTests.Factory api) : IClassFixture<S
     [InlineData("/api/v1/glossary")]
     [InlineData("/api/v1/sources/00000000-0000-7000-8000-000000000101/file")]
     [InlineData("/api/about")]
+    [InlineData("/api/about/license")]
+    [InlineData("/api/about/notice")]
     public async Task Every_api_path_needs_sign_in(string path)
     {
         var response = await api.CreateClient().Get(path);
