@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../data/rules/input-shapes.json" LogicalName="input-shapes.json" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../BreakingB.Catalog/BreakingB.Catalog.csproj" />
     <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
     <ProjectReference Include="../BreakingB.Engine/BreakingB.Engine.csproj" />

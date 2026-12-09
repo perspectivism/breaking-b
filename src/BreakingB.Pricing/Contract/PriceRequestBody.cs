@@ -279,14 +279,14 @@ public static partial class RequestReader
             errors.Add(new($"{at}.id", $"Give each line an ID of 1 to {LongestText} characters."));
         }
 
-        if (!CodeShape().IsMatch(line.Code))
+        if (!InputShapes.Code.Matches(line.Code))
         {
-            errors.Add(new($"{at}.code", "Enter a code of 1 to 10 letters and digits."));
+            errors.Add(new($"{at}.code", InputShapes.Code.Message));
         }
 
-        if (line.Modifiers.Count > 4 || line.Modifiers.Any(m => !ModifierShape().IsMatch(m)))
+        if (line.Modifiers.Count > InputShapes.Modifier.Most || line.Modifiers.Any(m => !InputShapes.Modifier.Matches(m)))
         {
-            errors.Add(new($"{at}.modifiers", "Enter up to four modifiers, each two letters or digits."));
+            errors.Add(new($"{at}.modifiers", InputShapes.Modifier.Message));
         }
 
         if (line.DateOfService is null)
@@ -294,34 +294,30 @@ public static partial class RequestReader
             errors.Add(new($"{at}.dateOfService", "Enter the date of service."));
         }
 
-        if (line.Units is <= 0 or > 1_000_000)
+        if (line.Units is { } units && !InputShapes.Units.Holds(units))
         {
-            errors.Add(new($"{at}.units", "Enter more than 0 units, and at most 1,000,000."));
-        }
-        else if (line.Units is { } units && decimal.Round(units, 3) != units)
-        {
-            errors.Add(new($"{at}.units", "Enter units with at most three decimal places."));
+            errors.Add(new($"{at}.units", InputShapes.Units.Message));
         }
 
-        if (line.Location?.Zip is { } zip && !ZipShape().IsMatch(zip))
+        if (line.Location?.Zip is { } zip && !InputShapes.Zip.Matches(zip))
         {
-            errors.Add(new($"{at}.location.zip", "Enter five digits, or nine."));
+            errors.Add(new($"{at}.location.zip", InputShapes.Zip.Message));
         }
 
-        if (line.Location?.State is { } state && !StateShape().IsMatch(state))
+        if (line.Location?.State is { } state && !InputShapes.State.Matches(state))
         {
-            errors.Add(new($"{at}.location.state", "Enter the state's two-letter postal abbreviation."));
+            errors.Add(new($"{at}.location.state", InputShapes.State.Message));
         }
 
         var charge = Money(line.Charge, $"{at}.charge", errors);
-        if (line.RentalMonth is < 1 or > 99)
+        if (line.RentalMonth is { } month && !InputShapes.RentalMonth.Holds(month))
         {
-            errors.Add(new($"{at}.rentalMonth", "Enter a month from 1 to 99."));
+            errors.Add(new($"{at}.rentalMonth", InputShapes.RentalMonth.Message));
         }
 
-        if (line.Patients is < 1 or > 99)
+        if (line.Patients is { } patients && !InputShapes.Patients.Holds(patients))
         {
-            errors.Add(new($"{at}.patients", "Enter from 1 to 99 patients."));
+            errors.Add(new($"{at}.patients", InputShapes.Patients.Message));
         }
 
         if (line.Session?.Length > LongestText)
@@ -343,12 +339,12 @@ public static partial class RequestReader
         return new LineRequest
         {
             Id = line.Id,
-            Code = line.Code.ToUpperInvariant(),
-            Modifiers = [.. line.Modifiers.Select(m => m.ToUpperInvariant())],
+            Code = InputShapes.Code.Normalize(line.Code),
+            Modifiers = [.. line.Modifiers.Select(InputShapes.Modifier.Normalize)],
             DateOfService = line.DateOfService!.Value,
             Units = line.Units,
-            Zip = line.Location?.Zip?.Replace("-", string.Empty, StringComparison.Ordinal),
-            State = line.Location?.State?.ToUpperInvariant(),
+            Zip = line.Location?.Zip is { } typed ? InputShapes.Zip.Normalize(typed).Replace("-", string.Empty, StringComparison.Ordinal) : null,
+            State = line.Location?.State is { } place ? InputShapes.State.Normalize(place) : null,
             Charge = charge,
             RentalMonth = line.RentalMonth,
             Patients = line.Patients,
@@ -386,9 +382,9 @@ public static partial class RequestReader
             errors.Add(new($"{at}.paymentSystem", "Name the payment system the rate belongs to."));
         }
 
-        if (rate.State is { } state && !StateShape().IsMatch(state))
+        if (rate.State is { } state && !InputShapes.State.Matches(state))
         {
-            errors.Add(new($"{at}.state", "Enter the state's two-letter postal abbreviation."));
+            errors.Add(new($"{at}.state", InputShapes.State.Message));
         }
 
         var amount = Money(rate.Amount, $"{at}.amount", errors, positive: true);
@@ -403,7 +399,7 @@ public static partial class RequestReader
             System = rate.PaymentSystem,
             Represents = rate.Represents,
             Setting = rate.Setting,
-            State = rate.State?.ToUpperInvariant(),
+            State = rate.State is { } place ? InputShapes.State.Normalize(place) : null,
         };
     }
 
@@ -415,9 +411,9 @@ public static partial class RequestReader
             return null;
         }
 
-        if (!MoneyShape().IsMatch(text) || !decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
+        if (!InputShapes.Money.Matches(text) || !decimal.TryParse(InputShapes.Money.Normalize(text), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
         {
-            errors.Add(new(field, "Enter dollars and cents as a string, such as \"125.50\"."));
+            errors.Add(new(field, InputShapes.Money.Message));
             return null;
         }
 
@@ -430,18 +426,4 @@ public static partial class RequestReader
         return value;
     }
 
-    [GeneratedRegex("^[A-Za-z0-9]{1,10}$")]
-    private static partial Regex CodeShape();
-
-    [GeneratedRegex("^[A-Za-z0-9]{2}$")]
-    private static partial Regex ModifierShape();
-
-    [GeneratedRegex(@"^\d{5}(-?\d{4})?$")]
-    internal static partial Regex ZipShape();
-
-    [GeneratedRegex("^[A-Za-z]{2}$")]
-    private static partial Regex StateShape();
-
-    [GeneratedRegex(@"^\d{1,9}(\.\d{1,2})?$")]
-    private static partial Regex MoneyShape();
 }

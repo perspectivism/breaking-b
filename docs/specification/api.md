@@ -50,6 +50,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 | `GET /sources/{id}`, `GET /sources/{id}/file` | Provenance; archived copy where permitted | User, API client |
 | `GET /rule-coverage` | What this release can evaluate | User, API client |
 | `GET /cpt-status` | Whether licensed content is enabled | User, API client |
+| `GET /account` | Who is signed in, with their roles ([ADR 0023](../adr/0023-worksheet-state.md)) | User, API client |
 | `POST /jobs`, `GET`, `PATCH`, `DELETE /jobs/{id}` | Create, follow, review or delete a batch job | User, Batch client |
 | `POST /jobs/{id}/queue` | **Price all** | User, Batch client |
 | `GET /jobs/{id}/results` | Summary, pages or a stream | User, Batch client |
@@ -59,7 +60,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 
 `/cpt-status` reports Current Procedural Terminology (CPT) content status.
 
-B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. B7 adds `POST /locations/resolve`, field positions and the archived copy on sources, historical comparison (`compareDates`, `dateRange`) and every description of a code with its source (DESC-05). `GET /locations/counties` and nearby ZIP codes wait for C1, where physician fee schedule localities first need a county, and for a confirmed ZIP area source ([Phase A questions](phase-a-questions.md)); until then `nearby` is empty. The others arrive with their milestones: administration and Entra sign-in in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
+B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. B7 adds `GET /account`, `POST /locations/resolve`, field positions and the archived copy on sources, historical comparison (`compareDates`, `dateRange`) and every description of a code with its source (DESC-05). `GET /locations/counties` and nearby ZIP codes wait for C1, where physician fee schedule localities first need a county, and for a confirmed ZIP area source ([Phase A questions](phase-a-questions.md)); until then `nearby` is empty. The others arrive with their milestones: administration and Entra sign-in in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
 
 Searches and lookups by value are `POST`, with the value in the body, so no code, ZIP code or date from an upload can reach a URL or a gateway log (API-03). URLs hold only opaque IDs and public names such as a dataset or state.
 

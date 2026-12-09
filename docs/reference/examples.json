@@ -3897,6 +3897,25 @@
     }
   },
   {
+    "name": "The signed-in account",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/account",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "example-user",
+        "roles": [
+          "User"
+        ]
+      }
+    }
+  },
+  {
     "name": "About this build",
     "channel": "rest",
     "request": {

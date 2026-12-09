@@ -2369,6 +2369,25 @@ Response `200`:
 }
 ```
 
+### GET `/api/v1/account`
+
+Who is signed in, so the web app keeps each account's worksheet draft apart.
+
+**Responses:** 200 [AccountResponse](#accountresponse) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: The signed-in account.** `GET /api/v1/account`
+
+Response `200`:
+
+```json
+{
+  "id": "example-user",
+  "roles": [
+    "User"
+  ]
+}
+```
+
 ### GET `/api/v1/cpt-status`
 
 Whether licensed CPT content is enabled, and for which channels.
@@ -2406,6 +2425,13 @@ Response `200`:
 | --- | --- | --- | --- |
 | `lines` | string[] |  |  |
 | `date` | string (date) |  |  |
+
+### AccountResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string | yes | The account's object ID. |
+| `roles` | string[] | yes | Its roles, such as User or Admin. |
 
 ### AmountBody
 

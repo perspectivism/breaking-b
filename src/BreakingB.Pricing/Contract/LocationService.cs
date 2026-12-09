@@ -33,9 +33,9 @@ public sealed class LocationService(Snapshots snapshots)
     public (LocationResponse? Location, IReadOnlyList<FieldError> Errors) Resolve(ResolveLocationBody body, DateOnly today)
     {
         var zip = body.Zip?.Trim();
-        if (zip is null || !RequestReader.ZipShape().IsMatch(zip))
+        if (zip is null || !InputShapes.Zip.Matches(zip))
         {
-            return (null, [new FieldError("zip", "Enter five digits, or nine.")]);
+            return (null, [new FieldError("zip", InputShapes.Zip.Message)]);
         }
 
         var five = zip[..5];

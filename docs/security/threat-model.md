@@ -166,6 +166,7 @@ Denial of service and repudiation: see the API.
 | A-8 | I, T | A caller reuses another's idempotency key to learn or replace what that request made | Keys belong to the identity that sent them; a different request with a key is refused | API: the same key from two identities makes two loads; a changed body is refused |
 | A-9 | I | The contract served without sign-in at `/openapi` helps an attacker | It holds only the published contract, already in the public source; no data or settings | API: served in Production without sign-in |
 | A-10 | I, E | An archived copy is served against its terms, with Level I content, or from outside the archive | Terms and Level I checked on every download, so a later withdrawal applies to an older link; the file is found by its recorded checksum, never a path from the request; streamed behind sign-in, never as a pre-signed link or over MCP | API: `SourceTests` |
+| A-11 | I | `GET /api/v1/account` names someone other than the caller | No parameters: the ID and roles come from the caller's own token | API: `CatalogApiTests` |
 
 ### Uploads and workers
 

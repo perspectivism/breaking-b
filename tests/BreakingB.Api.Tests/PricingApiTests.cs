@@ -257,6 +257,20 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal(["publishedAsOf"], await ErrorsAsync(new { lines = new[] { CaneLine }, publishedAsOf = "2999-01-01" }));
     }
 
+    // DSN-09: surrounding spaces are trimmed, codes and modifiers stored in uppercase, and a ZIP code's leading zero kept.
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    public async Task Typed_values_are_trimmed_and_stored_in_uppercase()
+    {
+        var typed = new { id = "1", code = $" {Cane.ToLowerInvariant()} ", modifiers = new[] { " nu" }, dateOfService = "2026-05-01", location = new { zip = $" {Zip} " } };
+        Assert.StartsWith("0", Zip, StringComparison.Ordinal);
+
+        // Synthetic: $100.00 only for the cane with NU in the ZIP code's state, so each value was read as stored.
+        var estimate = Estimate((await PriceAsync(new { lines = new[] { typed } })).GetProperty("lines"));
+        Assert.Equal("100.00", Allowed(estimate));
+        Assert.Equal("local", estimate.GetProperty("facts").GetProperty("geographicBasis").GetString());
+    }
+
     [Fact]
     [Trait("Req", "API-03")]
     public async Task Many_errors_are_listed_up_to_a_limit()

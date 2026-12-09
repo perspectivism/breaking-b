@@ -229,6 +229,28 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         Assert.InRange(error.GetProperty("retryAfterSeconds").GetInt32(), 1, 3600);
     }
 
+    // One rule behind every channel: the REST API and MCP refuse the same field with the same message.
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "TST-03")]
+    public async Task A_synthetic_test_code_is_refused_alike_by_REST_and_MCP()
+    {
+        // Built here so no file holds the synthetic code: the application as built has no family for it.
+        var synthetic = string.Concat("TEST", "-", "0001");
+        object[] lines = [new { id = "1", code = synthetic, dateOfService = "2026-05-01" }];
+        using var rest = api.As("shape-rest");
+        var problem = await (await rest.Post("/api/v1/price", new { lines })).JsonAsync();
+        var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
+        Assert.Equal("lines[0].code", error.GetProperty("field").GetString());
+        var message = error.GetProperty("message").GetString()!;
+        Assert.Equal("Enter the five-character procedure code.", message);
+
+        await using var client = await ConnectAsync("shape-mcp");
+        var result = await client.CallToolAsync("price", Arguments(new { lines }), cancellationToken: Http.Cancel);
+        Assert.True(result.IsError);
+        Assert.EndsWith($"Invalid request. lines[0].code: {message}", Text(result), StringComparison.Ordinal);
+    }
+
     private async Task<McpClient> ConnectAsync(string identity, params string[] roles)
     {
         var http = api.As(identity, roles.Length == 0 ? [Roles.User] : roles);

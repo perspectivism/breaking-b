@@ -61,6 +61,12 @@ public static class ApiEndpoints
             .WithSummary("The archived copy, streamed behind sign-in, where the file's terms permit (EXP-03)");
         v1.MapGet("/rule-coverage", ([FromQuery] string? paymentSystem) => TypedResults.Ok(CatalogService.Rules(paymentSystem)))
             .WithSummary("The rules this version applies, and how far");
+        v1.MapGet("/account", (System.Security.Claims.ClaimsPrincipal user) =>
+            {
+                var caller = Caller.From(user);
+                return TypedResults.Ok(new AccountResponse(caller.Id, [.. caller.Roles.Order(StringComparer.Ordinal)]));
+            })
+            .WithSummary("Who is signed in, so the web app keeps each account's worksheet draft apart");
         v1.MapGet("/cpt-status", () => TypedResults.Ok(new CptStatusResponse("none", [])))
             .WithSummary("Whether licensed CPT content is enabled, and for which channels");
 
@@ -280,6 +286,11 @@ public static class ApiEndpoints
         return throttle is null ? await next(context) : Problems.Throttled(context.HttpContext, throttle.RetryAfter);
     };
 }
+
+/// <summary>The signed-in account (WS-07).</summary>
+public sealed record AccountResponse(
+    [property: System.ComponentModel.Description("The account's object ID.")] string Id,
+    [property: System.ComponentModel.Description("Its roles, such as User or Admin.")] IReadOnlyList<string> Roles);
 
 public sealed record CptStatusResponse(
     [property: System.ComponentModel.Description("none, cmsFiles or upload (CPT-01 to CPT-03). Only none until an Admin can enable CPT content.")] string Mode,

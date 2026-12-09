@@ -165,6 +165,15 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Empty(status.GetProperty("channels").EnumerateArray());
     }
 
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task Account_names_the_caller_and_its_roles()
+    {
+        var account = await (await api.As("account-reader", Roles.Admin, Roles.User).Get("/api/v1/account")).JsonAsync();
+        Assert.Equal("account-reader", account.GetProperty("id").GetString());
+        Assert.Equal([Roles.Admin, Roles.User], account.GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
+    }
+
     private static Task<HttpResponseMessage> PostWithKeyAsync(HttpClient client, string key, Guid release)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/catalog/loads", UriKind.Relative))

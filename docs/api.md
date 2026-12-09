@@ -23,11 +23,13 @@ Every path under `/api` needs sign-in, and every path but `/api/about` a role: U
 
 - JavaScript Object Notation (JSON) bodies; the search text and other inputs go in the body, never the Uniform Resource Locator (URL).
 - Dates are `YYYY-MM-DD`. Money is a decimal string, such as `"80.00"`.
+- A code is five letters or digits and a modifier two; surrounding spaces are trimmed and both are read in uppercase. Each field's rule and message are in `data/rules/input-shapes.json`, which the web app shares.
 - One request prices up to 50 lines of one patient. Send more lines in several requests; batch jobs are not built yet.
 - `POST /api/v1/required-inputs` takes the same lines and says which inputs each needs, and why, before you price.
 - `POST /api/v1/locations/resolve` with `{"zip": "<zip>", "date": "<date>"}` says where a ZIP code is as pricing reads it: `found`, with its state, contractor and locality; `notFound` when the Centers for Medicare & Medicaid Services (CMS) file does not list it, which Breaking B never replaces with another ZIP code; or `noData` for a date without ZIP code data.
 - Search results carry `descriptions`, every distinct description of the code with its type and source, the primary one first, and `matchedDescription` when the search matched another one.
 - `compareDates` (two dates) or `dateRange` (`{"from": "<date>", "to": "<date>"}`, at most ten years) adds `comparison` to a priced result: the lines priced on each date, or over each span of days where the estimate stays the same ([Other dates](pricing-explanations.md#other-dates)).
+- `GET /api/v1/account` names the signed-in account and its roles.
 - `bundleId` from a result, sent back with the same body, replays it with the same data; `POST /api/v1/explanations` does the same and returns the step-by-step math.
 
 ```bash
