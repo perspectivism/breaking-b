@@ -1,0 +1,45 @@
+using System.Globalization;
+using BreakingB.Pricing.Contract;
+
+namespace BreakingB.Api.Hosting;
+
+/// <summary>Error responses as RFC 9457 problem details (API-03).</summary>
+public static class Problems
+{
+    public static IResult Invalid(IReadOnlyList<FieldError> errors) => TypedResults.Problem(
+        title: "The request is not valid",
+        detail: "Correct the fields listed in errors.",
+        statusCode: StatusCodes.Status400BadRequest,
+        type: "/problems/invalid-request",
+        extensions: new Dictionary<string, object?> { ["errors"] = errors });
+
+    /// <summary>A request that cannot be priced, with the unpriced-result fields as extension members (RES-04).</summary>
+    public static IResult Unpriced(UnpricedBody unpriced) => TypedResults.Problem(
+        title: "Estimate unavailable",
+        detail: unpriced.Detail,
+        statusCode: StatusCodes.Status422UnprocessableEntity,
+        type: "/problems/estimate-unavailable",
+        extensions: new Dictionary<string, object?>
+        {
+            ["reason"] = unpriced.Reason,
+            ["line"] = unpriced.Line,
+            ["dateOfService"] = unpriced.DateOfService,
+            ["availablePricingDates"] = unpriced.AvailablePricingDates,
+            ["amounts"] = unpriced.Amounts,
+            ["nextSteps"] = unpriced.NextSteps,
+            ["data"] = unpriced.Data,
+            ["offer"] = unpriced.Offer,
+        });
+
+    public static IResult Throttled(HttpContext context, TimeSpan retryAfter) =>
+        WithRetry(context, retryAfter, StatusCodes.Status429TooManyRequests, "/problems/rate-limited", "Too many requests", "Wait, then try again.");
+
+    public static IResult Unavailable(HttpContext context, string detail) =>
+        WithRetry(context, TimeSpan.FromSeconds(5), StatusCodes.Status503ServiceUnavailable, "/problems/unavailable", "Not available yet", detail);
+
+    public static IResult WithRetry(HttpContext context, TimeSpan retryAfter, int status, string type, string title, string detail)
+    {
+        context.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        return TypedResults.Problem(title: title, detail: detail, statusCode: status, type: type);
+    }
+}

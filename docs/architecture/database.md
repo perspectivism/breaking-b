@@ -127,14 +127,14 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | `ledger_writer` | Nothing yet; later, record artificial intelligence usage |
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
-| `ops_writer` | Write settings, requests, definitions and license acceptances; add to the audit log; write `search` |
+| `ops_writer` | Write settings, requests, definitions and license acceptances; count requests and keep idempotency keys; add to the audit log; write `search` |
 | `people_reader` | Read everything except `job` |
 
 The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).
 
 ## Privacy and retention
 
-Protected health information can only ever be in `job`, whose rows will expire after 24 hours by default ([ADR 0009](../adr/0009-upload-privacy.md)). `ops` holds the identities of people who change things. Releases and audit entries are kept.
+Protected health information can only ever be in `job`, whose rows will expire after 24 hours by default ([ADR 0009](../adr/0009-upload-privacy.md)). `ops` holds the identities of people who change things. Request counters (an unlogged table, lost on a crash) go two hours after their window; idempotency keys, which keep a hash of the request and never the request, go when they expire. Releases and audit entries are kept.
 
 `level_one` in `ref.drug_not_payable` and `ref.rate_drug` marks rows that are Current Procedural Terminology content, so that they can be removed ([Data licensing](../data-licensing.md)).
 

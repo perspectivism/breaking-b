@@ -50,6 +50,21 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((version > 0))`
 - `UNIQUE INDEX btree (dataset_id, version) WHERE (approved_at IS NOT NULL)`
 
+### ops.idempotency_key
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `identity` | text | yes |  |
+| `key` | text | yes |  |
+| `fingerprint` | bytea | yes |  |
+| `lease_until` | timestamp with time zone |  |  |
+| `location` | text |  |  |
+| `expires_at` | timestamp with time zone | yes |  |
+
+- `PRIMARY KEY (identity, key)`
+- `CHECK (((lease_until IS NULL) <> (location IS NULL)))`
+- `CHECK (((length(key) >= 1) AND (length(key) <= 255)))`
+
 ### ops.license_acceptance
 
 | Column | Type | Required | Default |
@@ -63,6 +78,29 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 - `PRIMARY KEY (id)`
 - `CHECK ((text_sha256 ~ '^[0-9a-f]{64}$'::text))`
+
+### ops.load_request
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `requested_by` | text | yes |  |
+| `requested_at` | timestamp with time zone | yes | `now()` |
+| `releases` | jsonb | yes |  |
+
+- `PRIMARY KEY (id)`
+
+### ops.rate_window
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `identity` | text | yes |  |
+| `kind` | text | yes |  |
+| `window_start` | timestamp with time zone | yes |  |
+| `requests` | integer | yes |  |
+
+- `PRIMARY KEY (identity, kind, window_start)`
+- `CHECK ((requests > 0))`
 
 ### ops.release_command
 

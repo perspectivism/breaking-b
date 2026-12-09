@@ -120,6 +120,7 @@ public static class ReasonCodes
     public const string ReferenceUnavailable = "reference_unavailable";
     public const string ReferenceYear = "reference_year";
     public const string RentalEnded = "rental_ended";
+    public const string RequestedDate = "requested_date";
     public const string RequiresClaimHistory = "requires_claim_history";
     public const string SourceAuthorizationMissing = "source_authorization_missing";
     public const string SourceHeld = "source_held";

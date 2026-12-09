@@ -9,4 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/BreakingB.Api/BreakingB.Api.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../BreakingB.Database.Tests/TestDatabase.cs" Link="TestDatabase.cs" />
+  </ItemGroup>
 </Project>

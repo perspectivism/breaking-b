@@ -163,6 +163,7 @@ Denial of service and repudiation: see the API.
 | A-5 | D | Flooding or very large requests | Shared rate limits, body and line caps, timeouts | API: caps; host test: one limit across pods |
 | A-6 | I | Upload values or prices in logs, URLs or errors | Values in bodies only; structured logs without inputs | API and Bulk: log scan after synthetic traffic |
 | A-7 | E | Development sign-in left on in production | Refuses to start | API: startup test |
+| A-8 | I, T | A caller reuses another's idempotency key to learn or replace what that request made | Keys belong to the identity that sent them; a different request with a key is refused | API: the same key from two identities makes two loads; a changed body is refused |
 
 ### Uploads and workers
 
@@ -275,6 +276,7 @@ Repudiation: Azure's activity log.
 | The cluster does not refuse unattested images | Only a preview exists ([ADR 0015](../adr/0015-supply-chain.md)) |
 | Web lookup data may leave Azure's compliance boundary | Off by default, disclosed, and approved each time |
 | A request in flight can pass a spending threshold | Disclosed as soft (AI-08) |
+| Request counters are lost if the database crashes, so a caller gets a fresh limit | Unlogged for write speed; a minute's window refills soon anyway |
 
 ADR is an architecture decision record.
 

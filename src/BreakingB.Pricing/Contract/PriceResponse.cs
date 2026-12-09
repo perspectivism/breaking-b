@@ -1,0 +1,342 @@
+using System.ComponentModel;
+
+namespace BreakingB.Pricing.Contract;
+
+/// <summary>A pricing result as the REST API and MCP return it (RES-04, RES-06).</summary>
+public sealed record PriceResponse
+{
+    [Description("Send it back as bundleId to replay this result with the same data. Null for a result priced as published on a date.")]
+    public string? BundleId { get; init; }
+
+    public required string EngineVersion { get; init; }
+
+    public DateOnly? PublishedAsOf { get; init; }
+
+    [Description("Every result carries it (RES-05).")]
+    public required string Note { get; init; }
+
+    [Description("About the whole result, such as releases left out by publishedAsOf.")]
+    public required IReadOnlyList<ReasonBody> Notes { get; init; }
+
+    [Description("The lines priced for their dates of service.")]
+    public required IReadOnlyList<LineBodyResult> Lines { get; init; }
+
+    public required IReadOnlyList<TotalBody> Totals { get; init; }
+
+    [Description("About the whole encounter, such as \"For priced lines only\".")]
+    public required IReadOnlyList<ReasonBody> Labels { get; init; }
+
+    [Description("The lines priced as of the reference dates the request accepted (ENG-12).")]
+    public EncounterBody? Provisional { get; init; }
+
+    [Description("The lines priced with the rates the request supplied (ENG-13), beside the default result.")]
+    public EncounterBody? Supplied { get; init; }
+
+    [Description("Why a line's supplied rate was not used.")]
+    public required IReadOnlyList<LineReason> RefusedRates { get; init; }
+
+    [Description("The reference dates the caller could accept, one per set of linked lines (ENG-12).")]
+    public OfferBody? Offer { get; init; }
+
+    [Description("Web lookup findings, apart from amounts (AI-04). Empty in this version.")]
+    public required IReadOnlyList<object> ExternalFindings { get; init; }
+}
+
+public sealed record EncounterBody(IReadOnlyList<LineBodyResult> Lines, IReadOnlyList<TotalBody> Totals, IReadOnlyList<ReasonBody> Labels);
+
+/// <summary>A reason from the catalog: its stable code and its text (RES-04).</summary>
+public sealed record ReasonBody(string Reason, string Text);
+
+public sealed record LineReason(string Line, string Reason, string Text);
+
+public sealed record DateRangeBody([property: Description("The first day.")] DateOnly From, [property: Description("The last day.")] DateOnly To);
+
+public sealed record LineBodyResult
+{
+    public required string Id { get; init; }
+
+    [Description("The line as entered.")]
+    public required LineBody Input { get; init; }
+
+    [Description("Why there is no estimate at all; null when there is one.")]
+    public ReasonBody? Unavailable { get; init; }
+
+    public required DateBasisBody DateBasis { get; init; }
+
+    [Description("CMS's coverage label for the code, as general information; it changes no amount.")]
+    public string? Coverage { get; init; }
+
+    public SourceBody? CodeSource { get; init; }
+
+    [Description("The dates of service this line can be priced on, when it cannot be on the one asked for (ENG-11).")]
+    public required IReadOnlyList<DateRangeBody> AvailablePricingDates { get; init; }
+
+    [Description("What to do about a line with no estimate, with next steps.")]
+    public required IReadOnlyList<AttentionBody> Attention { get; init; }
+
+    [Description("The state of loading the data the line needs, when it is not loaded (ING-23).")]
+    public CatalogStateBody? Data { get; init; }
+
+    [Description("One per payment system that applies, side by side (RES-01).")]
+    public required IReadOnlyList<EstimateBody> Estimates { get; init; }
+}
+
+public sealed record DateBasisBody(
+    [property: Description("requestedDate, or referenceDate for a provisional estimate.")] string Kind,
+    [property: Description("The day whose data the line is priced with.")] DateOnly Date,
+    [property: Description("requested_date or provisional, from the reason-code catalog.")] string Reason,
+    string Text);
+
+public sealed record CatalogStateBody(
+    [property: Description("load, askAdmin, loading, needsAdminReview, notListed or notPublishedYet.")] string Outcome,
+    IReadOnlyList<string> ReleaseIds);
+
+public sealed record EstimateBody
+{
+    public required string PaymentSystem { get; init; }
+
+    public string? Setting { get; init; }
+
+    [Description("feeSchedule, allowed, medicarePayment and patientResponsibility.")]
+    public required IReadOnlyDictionary<string, AmountBody> Amounts { get; init; }
+
+    public required FactsBody Facts { get; init; }
+
+    [Description("Only what could change an amount or leave it incomplete, with next steps.")]
+    public required IReadOnlyList<AttentionBody> Attention { get; init; }
+
+    [Description("CMS reference amounts; never in a total (PS-10).")]
+    public required IReadOnlyList<ReferenceBody> References { get; init; }
+
+    [Description("The step-by-step math, when the request includes \"trace\".")]
+    public IReadOnlyList<StepBody>? Trace { get; init; }
+
+    public required IReadOnlyList<CheckBody> Checks { get; init; }
+}
+
+public sealed record AmountBody
+{
+    [Description("available, scenarios or unavailable.")]
+    public required string Status { get; init; }
+
+    [Description("A decimal string; null when unavailable, never 0 for unknown.")]
+    public string? Value { get; init; }
+
+    [Description("One amount if the deductible is met, another if not.")]
+    public IReadOnlyList<ScenarioBody>? Scenarios { get; init; }
+
+    public ReasonBody? Reason { get; init; }
+
+    [Description("The coding edits that could change it and were not evaluated (\"Before edits\").")]
+    public required IReadOnlyList<string> BeforeEdits { get; init; }
+}
+
+public sealed record ScenarioBody([property: Description("met or notMet.")] string Deductible, string Value);
+
+public sealed record FactsBody
+{
+    public required DateOnly DateOfService { get; init; }
+
+    public required DateBasisBody DateBasis { get; init; }
+
+    [Description("local, national (no place entered) or uniform (the same everywhere).")]
+    public required string GeographicBasis { get; init; }
+
+    [Description("Labeled defaults, assumptions and warnings.")]
+    public required IReadOnlyList<ReasonBody> Defaults { get; init; }
+
+    public required ChargeReviewBody ChargeReview { get; init; }
+
+    public RateSourceBody? RateSource { get; init; }
+}
+
+public sealed record ChargeReviewBody
+{
+    [Description("chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule or notCompared.")]
+    public required string Status { get; init; }
+
+    public required ReasonBody Reason { get; init; }
+
+    public string? Charge { get; init; }
+
+    [Description("The fee schedule amount before any cap by the charge.")]
+    public string? FeeSchedule { get; init; }
+
+    public string? Allowed { get; init; }
+
+    [Description("The charge less the fee schedule amount.")]
+    public string? Difference { get; init; }
+}
+
+public sealed record RateSourceBody(
+    [property: Description("cmsDataset, user or webLookup.")] string Kind,
+    string? Dataset,
+    string? Release,
+    [property: Description("Whether the amount was found in official data.")] bool Verified);
+
+public sealed record AttentionBody(string Reason, string Text, IReadOnlyList<string> Affects, IReadOnlyList<NextStepBody> NextSteps);
+
+/// <summary>An action the caller can take, in priority order, official data first (RES-04).</summary>
+public sealed record NextStepBody
+{
+    [Description("load, referenceDate, otherDate, enterInput or suppliedRate.")]
+    public required string Action { get; init; }
+
+    [Description("What it fills: rate, code or description.")]
+    public required IReadOnlyList<string> Fills { get; init; }
+
+    [Description("The request member to set.")]
+    public string? Parameter { get; init; }
+
+    public string? Value { get; init; }
+
+    [Description("The request to send, for load.")]
+    public RequestBody? Request { get; init; }
+}
+
+public sealed record RequestBody(string Method, string Path, LoadBody Body);
+
+public sealed record LoadBody
+{
+    public IReadOnlyList<Guid> ReleaseIds { get; init; } = [];
+}
+
+public sealed record ReferenceBody(ReasonBody Label, string Status, string? Amount, bool Calculated, SourceBody? Source);
+
+public sealed record CheckBody(string Check, string Status, IReadOnlyList<ReasonBody> Reasons, IReadOnlyList<string> Affects);
+
+public sealed record StepBody
+{
+    public required int Step { get; init; }
+
+    public required string Rule { get; init; }
+
+    public required string Operation { get; init; }
+
+    [Description("With names, such as \"Fee × Units\".")]
+    public required string Formula { get; init; }
+
+    [Description("With numbers, such as \"$10.00 × 2\".")]
+    public required string Substituted { get; init; }
+
+    public required IReadOnlyList<ValueBody> Inputs { get; init; }
+
+    public required IReadOnlyList<FactBody> Facts { get; init; }
+
+    public required ValueBody Result { get; init; }
+
+    public required bool RoundedToCents { get; init; }
+
+    [Description("met or notMet when the step belongs to one deductible case.")]
+    public string? Case { get; init; }
+}
+
+public sealed record ValueBody(string Name, string Value, [property: Description("dollars, number or percent.")] string Format, SourceBody Source);
+
+public sealed record FactBody(string Name, string Value, SourceBody Source);
+
+/// <summary>Where a value came from (EXP-03, EXP-09).</summary>
+public sealed record SourceBody
+{
+    [Description("file, input, step, policy, rule or supplied.")]
+    public required string Kind { get; init; }
+
+    [Description("For file: the archived file's ID, for GET /api/v1/sources/{id}.")]
+    public Guid? SourceId { get; init; }
+
+    public string? Dataset { get; init; }
+
+    public string? Release { get; init; }
+
+    public Guid? ReleaseId { get; init; }
+
+    [Description("The file, or the member of an archive.")]
+    public string? File { get; init; }
+
+    [Description("The record's number in the file, from 1.")]
+    public int? Row { get; init; }
+
+    [Description("The loaded field.")]
+    public string? Field { get; init; }
+
+    [Description("For input: the request member.")]
+    public string? Input { get; init; }
+
+    [Description("For step: the step number, and the line when it is another line's.")]
+    public int? Step { get; init; }
+
+    public string? Line { get; init; }
+
+    [Description("For policy and rule: the parameter or rule.")]
+    public string? Name { get; init; }
+
+    public string? Title { get; init; }
+
+    public Uri? Url { get; init; }
+
+    public DateOnly? Retrieved { get; init; }
+}
+
+public sealed record TotalBody
+{
+    public required string PaymentSystem { get; init; }
+
+    public string? Setting { get; init; }
+
+    [Description("feeSchedule, allowed, medicarePayment or patientResponsibility.")]
+    public required string Amount { get; init; }
+
+    public required AmountBody Value { get; init; }
+
+    public required IReadOnlyList<string> LinesIncluded { get; init; }
+
+    public required int LinesTotal { get; init; }
+
+    public required IReadOnlyList<LineReason> Excluded { get; init; }
+
+    [Description("When the total is unavailable, of the lines that add up.")]
+    public required IReadOnlyList<SubtotalBody> Subtotals { get; init; }
+
+    public required IReadOnlyList<ReasonBody> Labels { get; init; }
+}
+
+public sealed record SubtotalBody(
+    AmountBody Value,
+    [property: Description("requestedDate or referenceDate, when the lines share one.")] string? DateBasis,
+    DateOnly? BasisDate,
+    string GeographicBasis, IReadOnlyList<string> LinesIncluded, IReadOnlyList<ReasonBody> Labels);
+
+public sealed record OfferBody(IReadOnlyList<OfferedSetBody> Sets, IReadOnlyList<LineReason> Refused);
+
+public sealed record OfferedSetBody(
+    IReadOnlyList<string> Lines,
+    DateOnly Date,
+    [property: Description("Whether the Medicare and patient shares would be available, not only the fee schedule amount.")] bool Split,
+    ReasonBody Reason);
+
+/// <summary>The inputs lines need (ENG-06).</summary>
+public sealed record RequiredInputsResponse(IReadOnlyList<LineInputs> Lines);
+
+public sealed record LineInputs(
+    string Line,
+    IReadOnlyList<string> PaymentSystems,
+    IReadOnlyList<InputBody> Required,
+    IReadOnlyList<InputBody> Optional,
+    ReasonBody? Unavailable,
+    IReadOnlyList<DateRangeBody> AvailablePricingDates);
+
+public sealed record InputBody(string Input, string Reason, IReadOnlyList<string> Choices);
+
+/// <summary>The checks alone, without amounts or totals.</summary>
+public sealed record PolicyEvaluationResponse(string? BundleId, IReadOnlyList<LineChecks> Lines);
+
+public sealed record LineChecks(string Line, ReasonBody? Unavailable, IReadOnlyList<EstimateChecks> Estimates);
+
+public sealed record EstimateChecks(string PaymentSystem, string? Setting, IReadOnlyList<CheckBody> Checks);
+
+/// <summary>The trace of each estimate.</summary>
+public sealed record ExplanationResponse(string? BundleId, string EngineVersion, IReadOnlyList<LineSteps> Lines);
+
+public sealed record LineSteps(string Line, IReadOnlyList<EstimateSteps> Estimates);
+
+public sealed record EstimateSteps(string PaymentSystem, string? Setting, IReadOnlyList<StepBody> Trace);

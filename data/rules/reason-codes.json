@@ -422,6 +422,12 @@
       "nextSteps": []
     },
     {
+      "code": "requested_date",
+      "text": "Calculated for the requested date.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "requires_claim_history",
       "text": "It needs earlier claims that Breaking B cannot see.",
       "appliesTo": ["check"],

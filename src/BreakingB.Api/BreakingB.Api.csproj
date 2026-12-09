@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../BreakingB.Admin/BreakingB.Admin.csproj" />
     <ProjectReference Include="../BreakingB.Ai/BreakingB.Ai.csproj" />
     <ProjectReference Include="../BreakingB.Bulk/BreakingB.Bulk.csproj" />

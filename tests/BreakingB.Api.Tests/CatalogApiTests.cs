@@ -1,0 +1,252 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BreakingB.Identity;
+using Dapper;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>The catalog, loads with their idempotency keys, sources, glossary and rule coverage (ING-23, API-03, TST-10).</summary>
+public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture<CatalogApiTests.Factory>
+{
+    private static readonly Guid Artifact = Guid.Parse("00000000-0000-7000-8000-000000000003");
+
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "API-01")]
+    public async Task Catalog_lists_releases_with_their_status()
+    {
+        var listed = await api.ReleaseAsync("Listed", 2021);
+        var catalog = await (await api.As("reader").Get("/api/v1/catalog?dataset=ambulance&year=2021")).JsonAsync();
+        var item = Assert.Single(catalog.GetProperty("items").EnumerateArray());
+        Assert.Equal(listed, item.GetProperty("releaseId").GetGuid());
+        Assert.Equal("availableToLoad", item.GetProperty("status").GetString());
+        Assert.Equal("Listed", item.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "API-04")]
+    public async Task Load_is_accepted_and_followed()
+    {
+        var client = api.As("loader");
+        var response = await client.Post("/api/v1/catalog/loads", new { releaseIds = new[] { await api.ReleaseAsync("Followed", 2025) } });
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal("5", Assert.Single(response.Headers.GetValues("Retry-After")));
+        var location = response.Headers.Location!.ToString();
+        Assert.StartsWith("/api/v1/catalog/loads/", location, StringComparison.Ordinal);
+        var body = await response.JsonAsync();
+        Assert.Equal("loading", body.GetProperty("status").GetString());
+
+        var followed = await (await client.Get(location)).JsonAsync();
+        Assert.Equal(body.GetProperty("id").GetGuid(), followed.GetProperty("id").GetGuid());
+
+        // Someone else cannot see it; an Admin can.
+        Assert.Equal(HttpStatusCode.NotFound, (await api.As("stranger").Get(location)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.As("admin", Roles.Admin).Get(location)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "IAM-02")]
+    public async Task Application_may_load_only_when_an_admin_enabled_it()
+    {
+        var load = await (await api.As("some-app", Roles.ApiClient).Post("/api/v1/catalog/loads", new { releaseIds = new[] { await api.ReleaseAsync("Refused", 2025) } })).JsonAsync();
+        var release = Assert.Single(load.GetProperty("releases").EnumerateArray());
+        Assert.Equal(["refused", "notPermitted"], new[] { "status", "reason" }.Select(p => release.GetProperty(p).GetString()));
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Identical_retry_returns_the_same_load_and_a_changed_one_is_refused()
+    {
+        var client = api.As("retrier");
+        var key = Guid.NewGuid().ToString();
+        var (one, two) = (await api.ReleaseAsync("Retried", 2025), await api.ReleaseAsync("Changed", 2025));
+        var first = await PostWithKeyAsync(client, key, one);
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        var retry = await PostWithKeyAsync(client, key, one);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(first.Headers.Location, retry.Headers.Location);
+        Assert.Equal((await first.JsonAsync()).GetProperty("id").GetGuid(), (await retry.JsonAsync()).GetProperty("id").GetGuid());
+
+        var changed = await PostWithKeyAsync(client, key, two);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, changed.StatusCode);
+        Assert.Equal("/problems/key-reused", (await changed.JsonAsync()).GetProperty("type").GetString());
+
+        // A key belongs to the identity that sent it.
+        Assert.Equal(HttpStatusCode.Accepted, (await PostWithKeyAsync(api.As("another"), key, two)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Key_whose_first_request_is_in_progress_gets_409()
+    {
+        var key = Guid.NewGuid().ToString();
+        var waited = await api.ReleaseAsync("Waited", 2025);
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            // As the first request would have left it while still arriving.
+            await connection.ExecuteAsync(
+                "INSERT INTO ops.idempotency_key (identity, key, fingerprint, lease_until, expires_at) VALUES ('waiter', @key, @fingerprint, now() + interval '5 minutes', now() + interval '1 day')",
+                new { key, fingerprint = Hosting.IdempotencyKeys.Fingerprint("POST", "/api/v1/catalog/loads", JsonSerializer.SerializeToUtf8Bytes(new[] { waited })) });
+        }
+
+        var response = await PostWithKeyAsync(api.As("waiter"), key, waited);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.InRange(int.Parse(Assert.Single(response.Headers.GetValues("Retry-After")), System.Globalization.CultureInfo.InvariantCulture), 1, 300);
+
+        // Once its lease runs out, as after a dropped upload, the next attempt proceeds.
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync("UPDATE ops.idempotency_key SET lease_until = now() - interval '1 second' WHERE identity = 'waiter' AND key = @key", new { key });
+        }
+
+        Assert.Equal(HttpStatusCode.Accepted, (await PostWithKeyAsync(api.As("waiter"), key, waited)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    public async Task Source_names_its_file_and_checksum()
+    {
+        var source = await (await api.As("reader").Get($"/api/v1/sources/{Artifact}")).JsonAsync();
+        Assert.Equal("CMS", source.GetProperty("publisher").GetString());
+        Assert.Equal("file.zip", source.GetProperty("file").GetString());
+        Assert.Equal(new string('a', 64), source.GetProperty("sha256").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await api.As("reader").Get($"/api/v1/sources/{Guid.NewGuid()}")).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "TST-10")]
+    public async Task Rule_coverage_lists_every_rule_with_its_evidence()
+    {
+        var coverage = await (await api.As("reader").Get("/api/v1/rule-coverage")).JsonAsync();
+        var rules = coverage.GetProperty("rules").EnumerateArray().ToList();
+        Assert.Equal(Engine.RuleCatalog.All.Count, rules.Count);
+        Assert.All(rules, r => Assert.Contains(r.GetProperty("evidence").GetString(), new[] { "verified", "unverified", "licensedTier" }));
+        var dmepos = await (await api.As("reader").Get("/api/v1/rule-coverage?paymentSystem=dmepos")).JsonAsync();
+        Assert.All(dmepos.GetProperty("rules").EnumerateArray(), r => Assert.Equal("dmepos", r.GetProperty("system").GetString()));
+    }
+
+    [Fact]
+    [Trait("Req", "GLOS-02")]
+    public async Task Glossary_finds_a_term_by_its_abbreviation_or_name()
+    {
+        var all = await (await api.As("reader").Get("/api/v1/glossary")).JsonAsync();
+        var first = all.GetProperty("items")[0];
+        var term = first.GetProperty("term").GetString()!;
+        var found = await (await api.As("reader").Get($"/api/v1/glossary?term={Uri.EscapeDataString(term.ToLowerInvariant())}")).JsonAsync();
+        Assert.Equal(term, Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("term").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    public async Task Datasets_list_the_releases_and_their_pricing_dates()
+    {
+        var datasets = await (await api.As("reader").Get("/api/v1/datasets")).JsonAsync();
+        Assert.Equal("1", datasets.GetProperty("bundleId").GetString());
+        var drugs = Assert.Single(datasets.GetProperty("items").EnumerateArray(), d => d.GetProperty("dataset").GetString() == "part-b-drugs");
+        var dates = Assert.Single(Assert.Single(drugs.GetProperty("releases").EnumerateArray()).GetProperty("pricingDates").EnumerateArray());
+        Assert.Equal(["2026-01-01", "2026-09-30"], new[] { "from", "to" }.Select(p => dates.GetProperty(p).GetString()));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-01")]
+    public async Task Cpt_content_is_off()
+    {
+        var status = await (await api.As("reader").Get("/api/v1/cpt-status")).JsonAsync();
+        Assert.Equal("none", status.GetProperty("mode").GetString());
+        Assert.Empty(status.GetProperty("channels").EnumerateArray());
+    }
+
+    private static Task<HttpResponseMessage> PostWithKeyAsync(HttpClient client, string key, Guid release)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/catalog/loads", UriKind.Relative))
+        {
+            Content = JsonContent.Create(new { releaseIds = new[] { release } }),
+        };
+        request.Headers.Add("Idempotency-Key", key);
+        return client.SendAsync(request, Http.Cancel);
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        /// <summary>A release the publisher lists and nobody has loaded.</summary>
+        public async Task<Guid> ReleaseAsync(string name, int year)
+        {
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            return await connection.ExecuteScalarAsync<Guid>(
+                "INSERT INTO release.release (dataset_id, name, year, landing_url, link) VALUES ('ambulance', @name, @year, 'https://www.cms.gov/a', @link) RETURNING id",
+                new { name, year, link = $"https://www.cms.gov/{name}.zip" });
+        }
+
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('ambulance', 'Ambulance fee schedule', true, true);
+                INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+                VALUES ('https://www.cms.gov/a', '2026-12-01', 'test', true, true, true, true, false);
+                """);
+            var release = await ReleaseAsync("Archived", 2020);
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+                SELECT @Artifact, @release, 'file.zip', 'https://www.cms.gov/a', 'https://www.cms.gov/b.zip', repeat('a', 64), 10, 'download', id, now() FROM release.terms;
+                """,
+                new { Artifact, release });
+        }
+    }
+}
+
+/// <summary>Limits per identity, in the database every pod shares (API-03, SCL-11).</summary>
+public sealed class RateLimitTests(RateLimitTests.Factory api) : IClassFixture<RateLimitTests.Factory>
+{
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "SCL-11")]
+    public async Task Over_the_limit_is_429_with_a_time_to_retry()
+    {
+        var client = api.As("busy");
+        Assert.Equal(HttpStatusCode.OK, (await client.Get("/api/v1/cpt-status")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.Get("/api/v1/cpt-status")).StatusCode);
+        var third = await client.Get("/api/v1/cpt-status");
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.InRange(int.Parse(Assert.Single(third.Headers.GetValues("Retry-After")), System.Globalization.CultureInfo.InvariantCulture), 1, 60);
+        Assert.Equal("/problems/rate-limited", (await third.JsonAsync()).GetProperty("type").GetString());
+
+        // Each identity has its own count; applications have a larger one.
+        Assert.Equal(HttpStatusCode.OK, (await api.As("calm").Get("/api/v1/cpt-status")).StatusCode);
+        var app = api.As("program", Roles.ApiClient);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await app.Get("/api/v1/cpt-status")).StatusCode);
+        }
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>
+        {
+            ["RateLimits:PersonPerMinute"] = "2",
+            ["RateLimits:ApplicationPerMinute"] = "5",
+        };
+
+        // Within one minute, so the window cannot turn over during the test.
+        protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureServices(s => s.AddSingleton<TimeProvider>(new Fixed()));
+        }
+
+        private sealed class Fixed : TimeProvider
+        {
+            public override DateTimeOffset GetUtcNow() => new(2026, 12, 9, 12, 0, 30, TimeSpan.Zero);
+        }
+    }
+}

@@ -1,15 +1,79 @@
+using BreakingB.Api.Endpoints;
+using BreakingB.Api.Hosting;
+using BreakingB.Catalog;
+using BreakingB.Identity;
+using BreakingB.Pricing;
+using BreakingB.Pricing.Contract;
+using Microsoft.AspNetCore.Authentication;
+using Npgsql;
+
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddHealthChecks();
+var signIn = builder.Configuration["Authentication:Mode"];
+DevelopmentSignIn.Guard(builder.Environment, signIn);
+
+builder.Services.AddHealthChecks().AddCheck<SnapshotReady>("snapshot", tags: ["ready"]);
 builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
+    builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("ConnectionStrings:Database is not set.")));
+builder.Services.AddSingleton<Snapshots>();
+builder.Services.AddSingleton<PricingService>();
+builder.Services.AddSingleton<CatalogService>();
+builder.Services.AddSingleton<SearchService>();
+builder.Services.AddSingleton<LoadPermissions>();
+builder.Services.AddSingleton<RateLimits>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get<RateLimitOptions>() ?? new RateLimitOptions());
+builder.Services.AddSingleton<IdempotencyKeys>();
+builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
+if (builder.Configuration.GetValue("Pricing:Refresh", true))
+{
+    builder.Services.AddHostedService<SnapshotRefresh>();
+}
+
+var authentication = builder.Services.AddAuthentication(signIn == DevelopmentSignIn.Name ? DevelopmentSignIn.Name : NoSignIn.Name);
+if (signIn == DevelopmentSignIn.Name)
+{
+    authentication.AddScheme<DevelopmentSignInOptions, DevelopmentSignIn>(DevelopmentSignIn.Name, o => builder.Configuration.GetSection("Authentication:Development").Bind(o));
+}
+else
+{
+    authentication.AddScheme<AuthenticationSchemeOptions, NoSignIn>(NoSignIn.Name, null);
+}
+
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(Policies.Read, p => p.RequireRole(Roles.User, Roles.Admin, Roles.ApiClient))
+    .AddPolicy(Policies.Load, p => p.RequireRole(Roles.User, Roles.Admin, Roles.ApiClient));
 
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.Use(async (context, next) =>
+{
+    // Responses from the API carry user data, so nothing may cache them (API-03, SEC-07).
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/mcp"))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+    }
+
+    await next();
+});
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Liveness is the process alone; readiness arrives with the first snapshot.
-app.MapHealthChecks("/health/live");
+app.MapHealthChecks("/health/live", new() { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("ready") });
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi("/api/openapi/{documentName}.json");
+}
+
+app.MapApi();
 
 // Unknown API paths are errors, never the web app.
 app.Map("/api/{**path}", () => Results.NotFound());

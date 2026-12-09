@@ -1,3 +1,6 @@
 # Test names are sentences: words joined by underscores.
 [*.cs]
 dotnet_diagnostic.CA1707.severity = none
+
+# Request bodies are built inline, where the test reads them, and each runs once.
+dotnet_diagnostic.CA1861.severity = none

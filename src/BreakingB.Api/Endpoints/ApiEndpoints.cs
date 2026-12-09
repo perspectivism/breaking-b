@@ -1,0 +1,217 @@
+using System.Text.Json;
+using BreakingB.Api.Hosting;
+using BreakingB.Catalog;
+using BreakingB.Engine;
+using BreakingB.Identity;
+using BreakingB.Pricing;
+using BreakingB.Pricing.Contract;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BreakingB.Api.Endpoints;
+
+/// <summary>The REST API, version 1 (API-01). Each endpoint calls the same services as MCP.</summary>
+public static class ApiEndpoints
+{
+    /// <summary>How long a load request's idempotency key is kept.</summary>
+    public static readonly TimeSpan LoadKeyKept = TimeSpan.FromDays(1);
+
+    public static void MapApi(this WebApplication app)
+    {
+        var v1 = app.MapGroup("/api/v1")
+            .RequireAuthorization(Policies.Read)
+            .AddEndpointFilter(Guard)
+            .AddEndpointFilter(Limit(LimitKind.Requests));
+
+        v1.MapPost("/codes/search", (SearchBody body, SearchService search, TimeProvider clock) => SearchAsync(body, clock, search.CodesAsync))
+            .WithSummary("Search codes loaded for a date").WithDescription("By code, part of one, or words from the description. The search text is in the body, never the URL.");
+        v1.MapPost("/modifiers/search", (SearchBody body, SearchService search, TimeProvider clock) => SearchAsync(body, clock, search.ModifiersAsync))
+            .WithSummary("Search modifiers loaded for a date");
+        v1.MapPost("/price", PriceAsync).WithSummary("Price one line or an encounter").WithDescription(
+            "Prices up to 50 lines of one patient. A single line that cannot be priced at all returns 422 with the reason and next steps; in a longer request, each line carries them.");
+        v1.MapPost("/required-inputs", InputsAsync).WithSummary("The inputs lines need, with reasons");
+        v1.MapPost("/policy-evaluation", ChecksAsync).WithSummary("Run the checks without amounts or totals");
+        v1.MapPost("/explanations", ExplainAsync).WithSummary("The step-by-step math for a request")
+            .WithDescription("Send the same body as to /price, with the bundleId it returned, to get the same trace. Nothing is stored between the two.");
+
+        v1.MapGet("/glossary", ([FromQuery] string? term) => TypedResults.Ok(CatalogService.Glossary(term))).WithSummary("Terms and their sources");
+        v1.MapGet("/datasets", DatasetsAsync).WithSummary("The releases being priced with, and their pricing dates");
+        v1.MapGet("/catalog", ([FromQuery] string? dataset, [FromQuery] int? year, CatalogService catalog) => ListAsync(catalog, dataset, year))
+            .WithSummary("Every release the publisher lists, and its status");
+        v1.MapPost("/catalog/loads", LoadAsync).RequireAuthorization(Policies.Load).AddEndpointFilter(Limit(LimitKind.Creations))
+            .WithSummary("Ask to load releases").WithDescription("Accepts an Idempotency-Key header. An identical retry returns the same load; the key reused with other releases gets 422.");
+        v1.MapGet("/catalog/loads/{id:guid}", LoadStatusAsync).WithSummary("Follow a load");
+        v1.MapGet("/sources/{id:guid}", SourceAsync).WithSummary("Where a file came from, with its checksum");
+        v1.MapGet("/rule-coverage", ([FromQuery] string? paymentSystem) => TypedResults.Ok(CatalogService.Rules(paymentSystem)))
+            .WithSummary("The rules this version applies, and how far");
+        v1.MapGet("/cpt-status", () => TypedResults.Ok(new CptStatusResponse("none", [])))
+            .WithSummary("Whether licensed CPT content is enabled, and for which channels");
+
+        app.MapGet("/api/about", (BuildInfo build) => TypedResults.Ok(new AboutResponse(
+                build.Version, build.Commit, build.Dirty, build.LocalBuild, build.Source, PricingEngine.Version, "AGPL-3.0-only")))
+            .RequireAuthorization()
+            .AddEndpointFilter(Guard)
+            .AddEndpointFilter(Limit(LimitKind.Requests))
+            .WithSummary("This build: version, commit and source link (LIC-07)");
+    }
+
+    /// <summary>The caller's load rights, as the cached settings give them.</summary>
+    public static LoadRights Rights(HttpContext context) =>
+        context.RequestServices.GetRequiredService<LoadPermissions>().For(Caller.From(context.User));
+
+    private static async Task<Results<Ok<PriceResponse>, ProblemHttpResult>> PriceAsync(
+        PriceRequestBody body, PricingService pricing, TimeProvider clock, HttpContext context)
+    {
+        var outcome = await pricing.PriceAsync(body, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        return outcome switch
+        {
+            { Result: { } result } => TypedResults.Ok(result),
+            { Unpriced: { } unpriced } => (ProblemHttpResult)Problems.Unpriced(unpriced),
+            _ => (ProblemHttpResult)Problems.Invalid(outcome.Errors),
+        };
+    }
+
+    private static async Task<Results<Ok<SearchResponse>, ProblemHttpResult>> SearchAsync(
+        SearchBody body, TimeProvider clock, Func<string, DateOnly, Task<SearchResponse>> search) =>
+        body.Q.Trim().Length is 0 or > SearchService.LongestQuery
+            ? (ProblemHttpResult)Problems.Invalid([new FieldError("q", $"Enter 1 to {SearchService.LongestQuery} characters.")])
+            : TypedResults.Ok(await search(body.Q, body.Date ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)));
+
+    private static async Task<Results<Ok<RequiredInputsResponse>, ProblemHttpResult>> InputsAsync(PriceRequestBody body, PricingService pricing)
+    {
+        var (result, errors) = await pricing.InputsAsync(body);
+        return result is null ? (ProblemHttpResult)Problems.Invalid(errors) : TypedResults.Ok(result);
+    }
+
+    private static async Task<Results<Ok<PolicyEvaluationResponse>, ProblemHttpResult>> ChecksAsync(PriceRequestBody body, PricingService pricing)
+    {
+        var (result, errors) = await pricing.ChecksAsync(body);
+        return result is null ? (ProblemHttpResult)Problems.Invalid(errors) : TypedResults.Ok(result);
+    }
+
+    private static async Task<Results<Ok<ExplanationResponse>, ProblemHttpResult>> ExplainAsync(PriceRequestBody body, PricingService pricing)
+    {
+        var (result, errors) = await pricing.ExplainAsync(body);
+        return result is null ? (ProblemHttpResult)Problems.Invalid(errors) : TypedResults.Ok(result);
+    }
+
+    private static async Task<Ok<DatasetsResponse>> DatasetsAsync(CatalogService catalog, Snapshots snapshots) =>
+        TypedResults.Ok(await catalog.DatasetsAsync(snapshots.Current ?? throw new SnapshotUnavailableException("Data is still loading.")));
+
+    private static async Task<Ok<CatalogResponse>> ListAsync(CatalogService catalog, string? dataset, int? year) =>
+        TypedResults.Ok(await catalog.ListAsync(dataset, year));
+
+    private static async Task<Results<Accepted<LoadStatusBody>, Ok<LoadStatusBody>, ProblemHttpResult>> LoadAsync(
+        LoadRequestBody body, CatalogService catalog, IdempotencyKeys keys, TimeProvider clock, HttpContext context,
+        [FromHeader(Name = "Idempotency-Key")] string? key)
+    {
+        if (body.ReleaseIds.Count is 0 or > 50)
+        {
+            return (ProblemHttpResult)Problems.Invalid([new FieldError("releaseIds", "Name from 1 to 50 releases.")]);
+        }
+
+        var caller = Caller.From(context.User);
+        if (key is { Length: > 255 } or { Length: 0 })
+        {
+            return (ProblemHttpResult)Problems.Invalid([new FieldError("Idempotency-Key", "Use a key of 1 to 255 characters.")]);
+        }
+
+        if (key is not null)
+        {
+            var fingerprint = IdempotencyKeys.Fingerprint("POST", "/api/v1/catalog/loads", JsonSerializer.SerializeToUtf8Bytes(body.ReleaseIds.Order().ToList()));
+            var claim = await keys.ClaimAsync(caller.Id, key, fingerprint, LoadKeyKept, context.RequestAborted);
+            switch (claim.State)
+            {
+                case KeyState.InProgress:
+                    return (ProblemHttpResult)Problems.WithRetry(context, claim.RetryAfter!.Value, StatusCodes.Status409Conflict, "/problems/request-in-progress", "Request in progress", "The first request with this key has not finished.");
+                case KeyState.Mismatch:
+                    return (ProblemHttpResult)TypedResults.Problem(title: "Key reused", detail: "This idempotency key was used for a different request.", statusCode: StatusCodes.Status422UnprocessableEntity, type: "/problems/key-reused");
+                case KeyState.Done:
+                    var id = Guid.Parse(claim.Location!.Split('/')[^1]);
+                    context.Response.Headers.Location = claim.Location;
+                    return TypedResults.Ok(await catalog.LoadStatusAsync(id, caller.Id, caller.IsAdmin));
+            }
+        }
+
+        LoadStatusBody status;
+        try
+        {
+            status = await catalog.RequestLoadAsync(body.ReleaseIds, caller.Id, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        }
+        catch
+        {
+            if (key is not null)
+            {
+                await keys.ReleaseAsync(caller.Id, key);
+            }
+
+            throw;
+        }
+
+        var location = $"/api/v1/catalog/loads/{status.Id}";
+        if (key is not null)
+        {
+            await keys.CompleteAsync(caller.Id, key, location, CancellationToken.None);
+        }
+
+        context.Response.Headers.RetryAfter = "5";
+        return TypedResults.Accepted(location, status);
+    }
+
+    private static async Task<Results<Ok<LoadStatusBody>, NotFound>> LoadStatusAsync(Guid id, CatalogService catalog, HttpContext context)
+    {
+        var caller = Caller.From(context.User);
+        var status = await catalog.LoadStatusAsync(id, caller.Id, caller.IsAdmin);
+        if (status is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (status.Status == "loading")
+        {
+            context.Response.Headers.RetryAfter = "5";
+        }
+
+        return TypedResults.Ok(status);
+    }
+
+    private static async Task<Results<Ok<SourceResponse>, NotFound>> SourceAsync(Guid id, CatalogService catalog) =>
+        await catalog.SourceAsync(id) is { } source ? TypedResults.Ok(source) : TypedResults.NotFound();
+
+    // Data still loading, or the database unavailable, is 503 with a time to retry, never a wrong answer.
+    private static async ValueTask<object?> Guard(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        try
+        {
+            return await next(context);
+        }
+        catch (SnapshotUnavailableException e)
+        {
+            return Problems.Unavailable(context.HttpContext, e.Message);
+        }
+        catch (Npgsql.NpgsqlException)
+        {
+            return Problems.Unavailable(context.HttpContext, "The database is unavailable.");
+        }
+    }
+
+    private static Func<EndpointFilterInvocationContext, EndpointFilterDelegate, ValueTask<object?>> Limit(LimitKind kind) => async (context, next) =>
+    {
+        var limits = context.HttpContext.RequestServices.GetRequiredService<RateLimits>();
+        var throttle = await limits.TakeAsync(Caller.From(context.HttpContext.User), kind, context.HttpContext.RequestAborted);
+        return throttle is null ? await next(context) : Problems.Throttled(context.HttpContext, throttle.RetryAfter);
+    };
+}
+
+public sealed record CptStatusResponse(
+    [property: System.ComponentModel.Description("none, cmsFiles or upload (CPT-01 to CPT-03). Only none until an Admin can enable CPT content.")] string Mode,
+    [property: System.ComponentModel.Description("The channels that may serve Level I content.")] IReadOnlyList<string> Channels);
+
+public sealed record AboutResponse(
+    string Version,
+    [property: System.ComponentModel.Description("The full commit SHA, only for a build of an exported snapshot of it.")] string? Commit,
+    bool Dirty,
+    [property: System.ComponentModel.Description("True unless built from an exported snapshot of a commit.")] bool LocalBuild,
+    [property: System.ComponentModel.Description("The corresponding source (AGPL section 13).")] Uri? Source,
+    string EngineVersion,
+    string License);

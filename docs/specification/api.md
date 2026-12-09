@@ -23,7 +23,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 - Base path `/api/v1`, except `/api/about`. Sign-in with an Entra token; roles in the tables.
 - **Amounts in the examples are placeholders** such as `"<amount>"`: no price is shown until a test produces it. Codes are HCPCS Level II.
 - Amounts are decimal strings, so no client rounds them. An unavailable amount is `null`, with a reason.
-- Codes, modifiers and ZIP codes are strings. Dates are `YYYY-MM-DD`.
+- Codes, modifiers and ZIP codes are strings. Dates are `YYYY-MM-DD`. A date range's `from` and `to` are its first and last days.
 - Clients ignore fields they do not know, and treat an unknown status or reason as needing review.
 - Responses with pricing, jobs or results are sent `Cache-Control: no-store`.
 
@@ -59,6 +59,8 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 
 `/cpt-status` reports Current Procedural Terminology (CPT) content status.
 
+B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. The others arrive with their milestones: locations and archived files in B7, administration in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
+
 Searches and lookups by value are `POST`, with the value in the body, so no code, ZIP code or date from an upload can reach a URL or a gateway log (API-03). URLs hold only opaque IDs and public names such as a dataset or state.
 
 ## Pricing example
@@ -67,7 +69,7 @@ Searches and lookups by value are `POST`, with the value in the body, so no code
 
 ```json
 {
-  "settings": { "deductible": { "2026": "unknown" } },
+  "settings": { "deductible": { "2026": { "status": "unknown" } } },
   "lines": [
     {
       "id": "1",
@@ -117,11 +119,23 @@ Searches and lookups by value are `POST`, with the value in the body, so no code
             }
           },
           "facts": {
-            "dateBasis": { "kind": "requestedDate", "date": "2026-11-03" },
+            "dateBasis": {
+              "kind": "requestedDate",
+              "date": "2026-11-03",
+              "reason": "requested_date",
+              "text": "Calculated for the requested date."
+            },
             "geographicBasis": "local",
             "defaults": [],
             "chargeReview": {
               "status": "chargeBelowFeeSchedule",
+              "reason": {
+                "reason": "charge_below",
+                "text": "<from the catalog>"
+              },
+              "charge": "<amount>",
+              "feeSchedule": "<amount>",
+              "allowed": "<amount>",
               "difference": "<signed amount>"
             },
             "rateSource": {
@@ -230,28 +244,29 @@ A single request that cannot be priced returns RFC 9457 problem details, `422` w
       "parameter": "referenceDates",
       "value": "<date>"
     },
-    { "action": "otherDate", "fills": ["rate"], "parameter": "dateOfService" }
+    { "action": "otherDate", "fills": ["rate"], "parameter": "dateOfService" },
+    { "action": "suppliedRate", "fills": ["rate"], "parameter": "suppliedRate" }
   ]
 }
 ```
 
-Next steps are in priority order, official data first; a step appears only if this caller can take it. In a multi-line request the same members sit on the line, and the response is `200`.
+Next steps are in priority order, official data first; a step appears only if this caller can take it. `data` says what loading the missing release would take, when the caller cannot start it. A request is unavailable when no amount at all is known; an accepted reference date that can no longer be used is reported as its reason. In a multi-line request the same members sit on the line, and the response is `200`.
 
 ## Other examples
 
 | Request | Response, abridged |
 | --- | --- |
-| `POST /codes/search` `{"q":"folding walker","date":"2026-11-03"}` | `{"items":[{"code":"E0143","description":"<primary>","descriptions":[{"source":"cms","type":"short"}],"matched":"<text>"}],"next":null}` |
-| `POST /modifiers/search` `{"q":"rental","date":"2026-11-03"}` | `{"items":[{"code":"RR","description":"<text>"}],"next":null}` |
-| `POST /required-inputs` `{"lines":[{"id":"1","code":"A0428","dateOfService":"2026-11-03"}]}` | `{"required":[{"line":"1","input":"pickupZip","reason":"<why>"}],"optional":[{"input":"charge","reason":"<why>"}],"availablePricingDates":[{"from":"<date>","to":"<date>"}]}` |
-| `POST /policy-evaluation` (a pricing body) | `{"checks":[{"check":"mue","status":"skipped","reasons":["not_implemented_in_release"]}]}` |
+| `POST /codes/search` `{"q":"folding walker","date":"2026-11-03"}` | `{"items":[{"code":"E0143","description":"<long>","shortDescription":"<short>","matched":"words"}],"next":null}` |
+| `POST /modifiers/search` `{"q":"rental","date":"2026-11-03"}` | `{"items":[{"code":"RR","description":"<text>","shortDescription":"<text>","matched":"words"}],"next":null}` |
+| `POST /required-inputs` `{"lines":[{"id":"1","code":"A0428","dateOfService":"2026-11-03"}]}` | `{"lines":[{"line":"1","paymentSystems":["ambulance"],"required":[{"input":"zip","reason":"<why>","choices":[]}],"optional":[{"input":"charge","reason":"<why>","choices":[]}],"unavailable":null,"availablePricingDates":[]}]}` |
+| `POST /policy-evaluation` (a pricing body) | `{"bundleId":"<id>","lines":[{"line":"1","estimates":[{"paymentSystem":"dmepos","checks":[{"check":"<rule>","status":"skipped","reasons":[{"reason":"not_implemented_in_release","text":"<text>"}],"affects":["allowed"]}]}]}]}` |
 | `POST /lookups` `{"approved":true,"items":[{"line":"1","fields":["description"],"code":"E0143"}]}` | `{"outcomes":[{"line":"1","field":"description","status":"noMatch"}],"externalFindings":[]}` |
 | `POST /questions` `{"request":{},"bundleId":"<id>","question":"Why this payment system?"}` | `{"answer":[{"text":"<sentence>","kind":"fact","citations":["<id>"]}]}` |
 | `GET /glossary?term=GPCI` | `{"items":[{"term":"GPCI","fullName":"Geographic Practice Cost Index","definition":"<sentence>","sourceId":"<id>"}]}` |
-| `GET /datasets` | `{"items":[{"dataset":"dmepos","release":"DME26-D","pricingDates":[{"from":"<date>","to":"<date>"}]}]}` |
-| `GET /catalog?dataset=dmepos&year=2026` | `{"items":[{"releaseId":"<id>","name":"DME26-D","status":"readyToPrice"}]}` |
-| `POST /catalog/loads` `{"releaseIds":["<id>"]}` | `202`, `Location`, `Retry-After`; `{"id":"<id>","status":"loading","missing":[]}` |
-| `GET /catalog/loads/{id}` | `{"id":"<id>","status":"partial","ready":["<dates>"],"missing":[{"releaseId":"<id>","status":"needsAdminReview","reason":"<why>"}]}` |
+| `GET /datasets` | `{"bundleId":"<id>","items":[{"dataset":"dmepos","title":"<title>","checkedAt":"<time>","heldSince":null,"releases":[{"releaseId":"<id>","name":"DME26-D","pricingDates":[{"from":"<date>","to":"<date>"}]}]}]}` |
+| `GET /catalog?dataset=dmepos&year=2026` | `{"items":[{"releaseId":"<id>","dataset":"dmepos","name":"DME26-D","year":2026,"status":"readyToPrice"}]}` |
+| `POST /catalog/loads` `{"releaseIds":["<id>"]}` | `202`, `Location`, `Retry-After`; `{"id":"<id>","status":"loading","releases":[{"releaseId":"<id>","status":"loading","reason":null}]}` |
+| `GET /catalog/loads/{id}` | `{"id":"<id>","status":"partial","releases":[{"releaseId":"<id>","status":"refused","reason":"needsAdminReview"}]}` |
 | `POST /locations/resolve` `{"zip":"<zip>","date":"2026-11-03"}` | `{"status":"notFound","nearby":[{"zip":"<zip>","locality":"<name>"}]}` |
 | `POST /hospitals/search` `{"q":"<name>","date":"<date>"}` | `{"items":[{"ccn":"<number>","name":"<name>"}],"next":null}` (the CMS Certification Number) |
 | `POST /codes/explain` `{"code":"E0143"}` | `{"label":"AI explanation","text":"<sentence>","original":"<description>"}` |
@@ -260,10 +275,10 @@ Next steps are in priority order, official data first; a step appears only if th
 | `PATCH /jobs/{id}` `{"edits":[{"line":17,"field":"modifiers","value":["NU"]}]}` | `{"state":"review","flagged":1}` |
 | `GET /jobs/{id}/results?view=summary` | `{"lines":{"read":100,"priced":98,"unavailable":2},"claims":{"flagged":1},"totals":[],"reasons":{"<code>":2},"chargeReview":{}}` |
 | `GET /jobs/{id}/results?cursor=` | `{"items":[{"claim":"<id>","line":17,"estimates":[]}],"next":"<cursor>"}` |
-| `GET /sources/{id}` | `{"publisher":"CMS","file":"<name>","url":"<link>","landingPage":"<link>","sha256":"<checksum>","retrieved":"<date>","download":{"allowed":false,"reason":"<why>"}}` |
-| `GET /rule-coverage` | `{"rules":[{"id":"<rule>","system":"dmepos","status":"implemented","evidence":"verified"}]}` |
+| `GET /sources/{id}` | `{"sourceId":"<id>","publisher":"CMS","file":"<name>","url":"<link>","landingPage":"<link>","sha256":"<checksum>","retrieved":"<time>","release":"<name>","dataset":"<id>"}`; B7 adds the archived copy's download |
+| `GET /rule-coverage` | `{"rules":[{"id":"<rule>","system":"dmepos","name":"<name>","status":"implemented","evidence":"verified","limits":null,"sources":[]}]}` |
 | `GET /cpt-status` | `{"mode":"none","channels":[]}` |
-| `GET /api/about` | `{"version":"<version>","commit":"<sha>","dirty":false,"source":"<link>"}` |
+| `GET /api/about` | `{"version":"<version>","commit":"<sha>","dirty":false,"localBuild":false,"source":"<link>","engineVersion":"<version>","license":"AGPL-3.0-only"}` |
 
 Admin endpoints follow the screens in [User interface](user-interface.md#administration) and are specified with their examples in B8.
 

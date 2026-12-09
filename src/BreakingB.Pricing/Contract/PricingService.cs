@@ -1,0 +1,170 @@
+using System.ComponentModel;
+using BreakingB.Catalog;
+using BreakingB.Engine;
+
+namespace BreakingB.Pricing.Contract;
+
+/// <summary>
+/// A request that cannot be priced at all, with the fields RES-04 names. REST sends it as problem
+/// details; MCP returns it as structured output.
+/// </summary>
+public sealed record UnpricedBody
+{
+    public required string Reason { get; init; }
+
+    public required string Detail { get; init; }
+
+    public string? Line { get; init; }
+
+    public DateOnly? DateOfService { get; init; }
+
+    public required IReadOnlyList<DateRangeBody> AvailablePricingDates { get; init; }
+
+    [Description("Every amount, null: none is known.")]
+    public required IReadOnlyDictionary<string, string?> Amounts { get; init; }
+
+    public required IReadOnlyList<NextStepBody> NextSteps { get; init; }
+
+    public CatalogStateBody? Data { get; init; }
+
+    public OfferBody? Offer { get; init; }
+}
+
+/// <summary>One of: field errors, a request that cannot be priced, or a result.</summary>
+public sealed record PricingOutcome(IReadOnlyList<FieldError> Errors, UnpricedBody? Unpriced, PriceResponse? Result);
+
+/// <summary>Pricing for every channel: the REST API and MCP call the same methods (MCP-01).</summary>
+public sealed class PricingService(Snapshots snapshots)
+{
+    private static readonly PricingEngine Engine = PricingEngine.Standard;
+
+    public async Task<PricingOutcome> PriceAsync(PriceRequestBody body, LoadRights rights, DateOnly today)
+    {
+        var (request, errors, data) = await ReadAsync(body);
+        if (request is null)
+        {
+            return new PricingOutcome(errors, null, null);
+        }
+
+        var result = Engine.Price(request, data!);
+        var writer = new ResultWriter(body.Include.Contains(RequestReader.Trace), Advice(rights, today));
+        if (result.Problems.Count > 0)
+        {
+            var problem = result.Problems[0];
+            return new PricingOutcome([], Unpriced(problem, null, null, [], [], null, null), null);
+        }
+
+        var response = writer.Write(result, body);
+
+        // A single request with no amount at all is unpriced (RES-04); one priced as of an accepted date, or with a supplied rate, is not.
+        if (result.Requested!.Lines is [var only] && Unpriced(only) is { } requested
+            && !(result.Provisional?.Lines ?? []).Concat(result.Supplied?.Lines ?? []).Any(l => Unpriced(l) is null))
+        {
+            // An accepted date that can no longer be used says so, before what it was meant to fill.
+            var (why, line) = result.Provisional?.Lines is [var accepted] && Unpriced(accepted) is { } refused
+                ? (refused, response.Provisional!.Lines[0])
+                : (requested, response.Lines[0]);
+            var steps = line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)).Where(a => a.Reason == why.Code).SelectMany(a => a.NextSteps);
+            return new PricingOutcome([], Unpriced(
+                why, line.Id, line.Input.DateOfService, line.AvailablePricingDates, [.. steps.DistinctBy(s => (s.Action, s.Value))], line.Data, response.Offer), null);
+        }
+
+        return new PricingOutcome([], null, response);
+    }
+
+    public async Task<(RequiredInputsResponse? Result, IReadOnlyList<FieldError> Errors)> InputsAsync(PriceRequestBody body)
+    {
+        var (request, errors, data) = await ReadAsync(body);
+        if (request is null)
+        {
+            return (null, errors);
+        }
+
+        return (new RequiredInputsResponse([.. request.Lines.Select(line =>
+        {
+            var inputs = Engine.Inputs(line, data!);
+            return new LineInputs(
+                line.Id,
+                inputs.Systems,
+                [.. inputs.Inputs.Where(i => i.Required).Select(Input)],
+                [.. inputs.Inputs.Where(i => !i.Required).Select(Input)],
+                inputs.Unavailable is { } reason ? ResultWriter.Reason(reason) : null,
+                [.. inputs.AvailableDates.Select(ResultWriter.Range)]);
+        })]), []);
+
+        static InputBody Input(InputNeed need) => new(need.Input, need.Reason, need.Choices);
+    }
+
+    public async Task<(PolicyEvaluationResponse? Result, IReadOnlyList<FieldError> Errors)> ChecksAsync(PriceRequestBody body)
+    {
+        var (result, errors) = await EvaluateAsync(body);
+        return result is null ? (null, errors) : (new PolicyEvaluationResponse(
+            result.Bundle?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [.. Lines(result).Select(l => new LineChecks(
+                l.Line.Id,
+                l.Unavailable is { } reason ? ResultWriter.Reason(reason) : null,
+                [.. l.Estimates.Select(e => new EstimateChecks(e.System, e.Setting, [.. e.Checks.Select(ResultWriter.Check)]))]))]), []);
+    }
+
+    public async Task<(ExplanationResponse? Result, IReadOnlyList<FieldError> Errors)> ExplainAsync(PriceRequestBody body)
+    {
+        var (result, errors) = await EvaluateAsync(body);
+        return result is null ? (null, errors) : (new ExplanationResponse(
+            result.Bundle?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            result.EngineVersion,
+            [.. Lines(result).Select(l => new LineSteps(
+                l.Line.Id,
+                [.. l.Estimates.Select(e => new EstimateSteps(e.System, e.Setting, [.. e.Trace.Select(ResultWriter.Step)]))]))]), []);
+    }
+
+    private static UnpricedBody Unpriced(
+        Reason reason, string? line, DateOnly? date, IReadOnlyList<DateRangeBody> dates, IReadOnlyList<NextStepBody> steps, CatalogStateBody? data, OfferBody? offer) => new()
+        {
+            Reason = reason.Code,
+            Detail = reason.Text,
+            Line = line,
+            DateOfService = date,
+            AvailablePricingDates = dates,
+            Amounts = Enum.GetValues<AmountKind>().ToDictionary(ResultWriter.Kind, _ => (string?)null),
+            NextSteps = steps,
+            Data = data,
+            Offer = offer,
+        };
+
+    // Why a line has no amount at all; null when it has one.
+    private static Reason? Unpriced(LineResult line) =>
+        line.Unavailable
+        ?? (line.Estimates.Count > 0 && line.Estimates.All(e => e.Amounts.Values.All(a => a.Status == AmountStatus.Unavailable))
+            ? line.Estimates[0].Amounts[AmountKind.FeeSchedule].Reason
+            : null);
+
+    // The lines as accepted: provisional where the caller accepted a reference date.
+    private static IEnumerable<LineResult> Lines(PricingResult result) =>
+        result.Requested?.Lines.Select(l => result.Provisional?.Lines.FirstOrDefault(p => p.Line.Id == l.Line.Id && p.Estimates.Count > 0) ?? l) ?? [];
+
+    private CatalogAdvice? Advice(LoadRights rights, DateOnly today) => snapshots.Catalog is { } catalog ? new CatalogAdvice(catalog, rights, today) : null;
+
+    private async Task<(PricingResult? Result, IReadOnlyList<FieldError> Errors)> EvaluateAsync(PriceRequestBody body)
+    {
+        var (request, errors, data) = await ReadAsync(body);
+        return request is null ? (null, errors) : (Engine.Price(request, data!), []);
+    }
+
+    private async Task<(PricingRequest? Request, IReadOnlyList<FieldError> Errors, Snapshot? Data)> ReadAsync(PriceRequestBody body)
+    {
+        var (request, errors) = RequestReader.Read(body);
+        if (request is null)
+        {
+            return (null, errors, null);
+        }
+
+        try
+        {
+            return (request, [], await snapshots.ForAsync(RequestReader.Bundle(body), body.PublishedAsOf));
+        }
+        catch (UnknownBundleException)
+        {
+            return (null, [new FieldError("bundleId", "No bundle has this ID. Use a bundleId that a result returned.")], null);
+        }
+    }
+}

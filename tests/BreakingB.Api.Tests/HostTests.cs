@@ -1,15 +1,25 @@
 using System.Net;
+using BreakingB.Identity;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
 
-public sealed class HostTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
 {
     [Fact]
     public async Task Liveness_answers()
     {
-        var response = await factory.CreateClient().GetAsync(new Uri("/health/live", UriKind.Relative), TestContext.Current.CancellationToken);
+        var response = await api.CreateClient().Get("/health/live");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    public async Task Ready_once_data_is_in_memory()
+    {
+        var response = await api.CreateClient().Get("/health/ready");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -18,8 +28,85 @@ public sealed class HostTests(WebApplicationFactory<Program> factory) : IClassFi
     [InlineData("/api/v1/unknown")]
     public async Task Unknown_api_path_is_problem_details(string path)
     {
-        var response = await factory.CreateClient().GetAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
+        var response = await api.As("someone").Get(path);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "SEC-07")]
+    public async Task Api_responses_are_never_cached()
+    {
+        var response = await api.As("someone").Get("/api/v1/glossary");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+
+        // The generic app shell caches normally.
+        var shell = await api.CreateClient().Get("/");
+        Assert.NotEqual(true, shell.Headers.CacheControl?.NoStore);
+    }
+
+    [Theory]
+    [Trait("Req", "IAM-02")]
+    [InlineData(Roles.User, HttpStatusCode.OK)]
+    [InlineData(Roles.Admin, HttpStatusCode.OK)]
+    [InlineData(Roles.ApiClient, HttpStatusCode.OK)]
+    [InlineData(Roles.BatchClient, HttpStatusCode.Forbidden)]
+    [InlineData("Other", HttpStatusCode.Forbidden)]
+    public async Task Each_role_reaches_what_it_may(string role, HttpStatusCode expected)
+    {
+        var response = await api.As("someone", role).Get("/api/v1/rule-coverage");
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "LIC-07")]
+    public async Task About_names_the_build()
+    {
+        var about = await (await api.As("someone").Get("/api/about")).JsonAsync();
+        Assert.Equal("AGPL-3.0-only", about.GetProperty("license").GetString());
+        Assert.True(about.GetProperty("localBuild").GetBoolean());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, about.GetProperty("commit").ValueKind);
+        Assert.False(string.IsNullOrEmpty(about.GetProperty("version").GetString()));
+    }
+
+    [Fact]
+    [Trait("Req", "IAM-07")]
+    public void Development_sign_in_refuses_to_start_in_production()
+    {
+        using var production = new ProductionFactory();
+        var error = Assert.Throws<InvalidOperationException>(production.CreateClient);
+        Assert.Contains("Development sign-in is on, and this is Production", error.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class ProductionFactory : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("Authentication:Mode", DevelopmentSignIn.Name);
+            builder.UseSetting("ConnectionStrings:Database", "Host=localhost");
+        }
+    }
+}
+
+/// <summary>Without development sign-in and before Entra, nobody is signed in.</summary>
+public sealed class SignedOutTests(SignedOutTests.Factory api) : IClassFixture<SignedOutTests.Factory>
+{
+    [Theory]
+    [Trait("Req", "IAM-03")]
+    [InlineData("/api/v1/glossary")]
+    [InlineData("/api/about")]
+    public async Task Every_api_path_needs_sign_in(string path)
+    {
+        var response = await api.CreateClient().Get(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        protected override string? SignIn => null;
     }
 }

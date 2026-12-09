@@ -1,0 +1,89 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using BreakingB.Engine;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>
+/// Synthetic data with real HCPCS Level II codes. Its amounts, dates and policy are made up, so the amounts
+/// expected from it are arithmetic and say nothing about what Medicare pays.
+/// </summary>
+public static class TestWorld
+{
+    /// <summary>A drug, from July 2026: $10.00 a unit, 20 percent coinsurance (synthetic).</summary>
+    public const string Drug = "J0739";
+
+    /// <summary>A cane: $100.00 in state XX (synthetic).</summary>
+    public const string Cane = "E0100";
+
+    /// <summary>A quad cane, for which the data has no amount.</summary>
+    public const string Unpriced = "E0105";
+
+    public const string State = "XX";
+
+    /// <summary>A made-up ZIP code in state XX.</summary>
+    public static readonly string Zip = 10.ToString("D5", CultureInfo.InvariantCulture);
+
+    private static readonly string[] Modifiers = ["NU", "RR"];
+
+    public static readonly OfficialSource Source = new("Synthetic", new Uri("https://example.com/synthetic"), new DateOnly(2026, 1, 1));
+
+    public static readonly DateRange Always = Span("2025-01-01", "2028-01-01");
+
+    /// <summary>Drugs priced to September 30, equipment to June 30, 2026.</summary>
+    public static readonly Snapshot Snapshot = World(drugsUntil: "2026-10-01");
+
+    /// <summary>The data after the drug release for July to September was rolled back.</summary>
+    public static readonly Snapshot RolledBack = World(drugsUntil: "2026-07-01") with { Bundle = 2 };
+
+    /// <summary>The data once drug and equipment releases cover all of 2026 and 2027.</summary>
+    public static readonly Snapshot Complete = World(drugsUntil: "2028-01-01", equipmentUntil: "2028-01-01") with { Bundle = 3 };
+
+    public static DateOnly On(string day) => DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static DateRange Span(string from, string until) => new(On(from), On(until));
+
+    private static Snapshot World(string drugsUntil, string equipmentUntil = "2026-07-01") => new()
+    {
+        Bundle = 1,
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01"), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32")],
+            Modifiers.Select(m => Code(m))), Always),
+        Places = Dataset("zip-locality", new Places([(Zip, new Place(State, "0", "0", string.Empty), false, Row("zip_locality", 1))], []), Always),
+        Drugs = Dataset(
+            "part-b-drugs",
+            new DrugRelease(new Dictionary<string, DrugLimit> { [Drug] = new(null, 10, 0.2m, Row("rate_drug", 1)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty),
+            Span("2026-01-01", drugsUntil)),
+        Equipment = Dataset(
+            "dmepos",
+            new EquipmentRelease(
+                new EquipmentRates(new Dictionary<string, FrozenDictionary<string, EquipmentPrices>>
+                {
+                    [Cane] = new Dictionary<string, EquipmentPrices>
+                    {
+                        [EquipmentRates.Key(EquipmentRates.Split("NU"))] = new()
+                        {
+                            Category = "IN",
+                            States = new Dictionary<string, EquipmentPrice> { [State] = new(State, 100, null, false, Row("rate_dme", 1)) }.ToFrozenDictionary(),
+                            Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
+                        },
+                    }.ToFrozenDictionary(),
+                }.ToFrozenDictionary()),
+                new EquipmentAreas([], [])),
+            Span("2026-01-01", equipmentUntil)),
+        Policy = new Policy([.. new[] { (Policy.Coinsurance, 0.2m), (Policy.Deductible, 100m), (Policy.Sequestration, 0.02m) }
+            .Select(p => new PolicyParameter(p.Item1, Always.From, Always.Until, null, p.Item2, Source))]),
+    };
+
+    private static Dataset<T> Dataset<T>(string id, T data, DateRange serves) => new(id, $"The {id} data", [new(Guid.Empty, "Synthetic release", [serves], data)]);
+
+    private static CodeEntry Code(string code, string? pricing = null, string? added = null) => new()
+    {
+        Code = code,
+        Pricing = pricing,
+        Added = added is null ? DateOnly.MinValue : On(added),
+        Row = Row("hcpcs_code", 1),
+    };
+
+    private static FileRow Row(string table, int number) => new(new SourceFile(Guid.Empty, table, $"{table}.txt"), number);
+}

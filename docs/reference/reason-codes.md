@@ -78,6 +78,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `reference_unavailable` | CMS reference amount unavailable: {why} | reference |  |
 | `reference_year` | The estimate is as of another calendar year, so it does not reflect annual updates such as rates and the deductible. | label |  |
 | `rental_ended` | Medicare pays rent for at most {months} months. | amount, charge |  |
+| `requested_date` | Calculated for the requested date. | label |  |
 | `requires_claim_history` | It needs earlier claims that Breaking B cannot see. | check |  |
 | `source_authorization_missing` | The terms of the file it needs have not been accepted. | check |  |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | amount, result | Load data, Reference date, Other date, Supply a rate |
