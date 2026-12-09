@@ -1,5 +1,6 @@
 using BreakingB.Engine;
 using BreakingB.Pricing;
+using Dapper;
 using Npgsql;
 using Xunit;
 using static BreakingB.Ingestion.Tests.EquipmentRateTests;
@@ -143,6 +144,60 @@ public sealed class PricingDataTests : IAsyncLifetime
         Assert.Equal(0.52m, Fee(PricingEngine.Standard.Price(Request("A4216"), earlier)));
 
         await Assert.ThrowsAsync<FutureCutoffException>(() => snapshots.ForAsync(null, today.AddDays(1)));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    public async Task Two_older_reads_run_at_once_and_a_third_is_refused_without_evicting_any()
+    {
+        await using var source = NpgsqlDataSource.Create(_bench.Database.ConnectionString);
+        using var snapshots = new Snapshots(source, _bench.Time);
+        var (monday, _) = await CorrectAsync("monday");
+        Assert.True(await snapshots.RefreshAsync(Cancel));
+
+        // Four bundles besides the newest: two copies of the first.
+        for (var i = 0; i < 2; i++)
+        {
+            await _bench.ExecuteAsync("""
+                WITH copy AS (INSERT INTO release.bundle (cause) VALUES ('test copy') RETURNING id)
+                INSERT INTO release.bundle_release (bundle_id, release_id, serves)
+                SELECT copy.id, b.release_id, b.serves FROM copy, release.bundle_release b WHERE b.bundle_id = (SELECT min(id) FROM release.bundle)
+                """);
+        }
+
+        var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
+        Assert.True(older.Length >= 4, $"{older.Length} older bundles");
+        var cached = await snapshots.ForAsync(older[0], null);
+        await snapshots.ForAsync(older[3], null);
+
+        // Reading a bundle's contents now waits on the lock, so two reads hold both places.
+        await using var holder = await source.OpenConnectionAsync(Cancel);
+        await using var transaction = await holder.BeginTransactionAsync(Cancel);
+        await holder.ExecuteAsync("LOCK TABLE release.bundle_release IN ACCESS EXCLUSIVE MODE", transaction: transaction);
+        var first = snapshots.ForAsync(older[1], null);
+        var second = snapshots.ForAsync(older[2], null);
+        await WaitersAsync(holder, 2);
+
+        // A third read is refused at once, not queued.
+        var refused = await Assert.ThrowsAsync<SnapshotUnavailableException>(() => snapshots.ForAsync(null, monday.AddDays(-1)).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        Assert.Contains("being read for other requests", refused.Message, StringComparison.Ordinal);
+
+        // The cache was full, and the refusal pushed nothing out of it. A cached bundle needs no query: it answers while its table is locked too.
+        await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: transaction);
+        Assert.Same(cached, await snapshots.ForAsync(older[0], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+
+        await transaction.RollbackAsync(Cancel);
+        Assert.Equal([older[1], older[2]], (await Task.WhenAll(first, second)).Select(s => s.Bundle!.Value));
+    }
+
+    // pg_locks, not pg_stat_activity, which a transaction sees as it was when first read.
+    private static async Task WaitersAsync(NpgsqlConnection connection, int count)
+    {
+        for (var i = 0; await connection.ExecuteScalarAsync<long>("SELECT count(*) FROM pg_locks WHERE NOT granted") < count; i++)
+        {
+            Assert.True(i < 100, "The reads never reached the lock.");
+            await Task.Delay(100, Cancel);
+        }
     }
 
     // CMS corrects a file on Monday. Breaking B loads it on Thursday.

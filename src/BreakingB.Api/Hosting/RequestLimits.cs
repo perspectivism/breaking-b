@@ -1,19 +1,12 @@
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Http.Timeouts;
 
 namespace BreakingB.Api.Hosting;
 
-/// <summary>Bounds on one request to /api or /mcp, so no single request can tie up an instance (A-5). Starting values.</summary>
+/// <summary>The body limit on /api and /mcp, so no single request can make an instance read a large body (A-5). A starting value.</summary>
 public static class RequestLimits
 {
     /// <summary>The largest JSON body: 50 lines need a small part of it. Uploads (B9) set their own.</summary>
     public const long MaxBody = 1024 * 1024;
-
-    /// <summary>How long a request may run before it is canceled.</summary>
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
-
-    public static IServiceCollection AddRequestLimits(this IServiceCollection services) =>
-        services.AddRequestTimeouts(o => o.DefaultPolicy = new RequestTimeoutPolicy { Timeout = Timeout, TimeoutStatusCode = StatusCodes.Status503ServiceUnavailable });
 
     /// <summary>Refuses a body over the limit before anything reads it; a body without a declared length is cut off at the limit.</summary>
     public static async Task LimitBodyAsync(HttpContext context, RequestDelegate next)

@@ -9,11 +9,6 @@
     },
     "version": "v1"
   },
-  "servers": [
-    {
-      "url": "http://localhost/"
-    }
-  ],
   "paths": {
     "/api/about": {
       "get": {

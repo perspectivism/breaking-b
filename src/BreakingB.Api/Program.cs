@@ -23,6 +23,9 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
         Description = "Medicare Part B estimates from CMS data, each amount with its source. Clients ignore unknown fields and treat an unknown value of a known field as needing review.",
         License = new() { Name = "AGPL-3.0-only", Identifier = "AGPL-3.0-only" },
     };
+
+    // No server address: a request's Host header never reaches the document, and clients use the address they called.
+    document.Servers = [];
     return Task.CompletedTask;
 }));
 builder.Services.AddSingleton(TimeProvider.System);
@@ -38,7 +41,6 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get
 builder.Services.AddSingleton<IdempotencyKeys>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
 builder.Services.AddMcp();
-builder.Services.AddRequestLimits();
 if (builder.Configuration.GetValue("Pricing:Refresh", true))
 {
     builder.Services.AddHostedService<SnapshotRefresh>();
@@ -93,13 +95,13 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(ApiEndpoints.LimitRequestsAsync);
-app.UseRequestTimeouts();
 
 // Liveness is the process alone; readiness arrives with the first snapshot.
 app.MapHealthChecks("/health/live", new() { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("ready") });
 // The contract is public, as the source is: every deployment serves it without sign-in (K8S-01, DEP-06).
 app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
+app.MapGet("/openapi", () => TypedResults.Redirect("/openapi/v1.json")).AllowAnonymous().ExcludeFromDescription();
 
 app.MapApi();
 app.MapMcp(McpHosting.Path).RequireAuthorization(Policies.Read);

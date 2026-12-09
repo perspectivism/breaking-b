@@ -35,7 +35,7 @@ Spec 2 leaves these to Phase A. **All are targets or starting values, not measur
 | Motion and progress delay (DSN-07, WS-07) | 120 ms small, 200 ms large, ease-out; progress after 300 ms | Brief; no flicker on fast answers |
 | Publication bounds (ING-13) | Hold if over 10 percent of rows are added or removed, any amount more than doubles or halves, or over 5 percent of amounts move over 25 percent; per-dataset overrides. Drugs: over 4 percent double or halve, or over 15 percent move over 25 percent | Holding costs a review, a wrong publication costs wrong prices. Drug limits move more: in the 15 quarterly changes to October 2026, up to 2.8 and 11 percent |
 | Rate limits per identity (API-03) | Pricing and search 120 a minute, applications 600; jobs and catalog loads 10 an hour; aggregate tolerance 10 percent | Above any person's pace |
-| Request limits (API-03), set in B6 | JSON bodies on `/api` and `/mcp` 1 MiB; 30 s a request; 20 errors listed | 50 lines need a small part of the body limit; a large body never makes a large answer |
+| Request limits (API-03), set in B6 | JSON bodies on `/api` and `/mcp` 1 MiB; 20 errors listed | 50 lines need a small part of the body limit; a large body never makes a large answer |
 | Upload limits (BULK-03, EDI-10) | 100 MB, 50,000 claims a file | Placeholder until B9 measures streaming |
 | Job lease (BULK-10) | 60 s, renewed every 20 s, 3 attempts | Two missed renewals before a takeover |
 | Idempotency reservation (API-03) | Ends 5 minutes after the last byte received | Survives a slow upload |

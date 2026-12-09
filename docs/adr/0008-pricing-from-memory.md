@@ -22,7 +22,7 @@ Prices are never read from the database for the active bundle. Four reads are al
 | --- | --- | --- |
 | Rate-limit counter | Every request, before pricing | Must be one count for all pods |
 | CPT permission | A request or job step that uses Level I content | Withdrawal must take effect at once |
-| An older snapshot | A cutoff or replay whose releases are not loaded | Loaded once, then reused; the four most recently used are kept. Cutoff days that resolve to the same releases share one read, and those of the newest bundle use it. At most two are read at once, and a third is refused with `503`, not queued. An unknown bundle or a day after today is refused before it takes a place |
+| An older snapshot | A cutoff or replay whose releases are not loaded | Loaded once, then reused; the four most recently used are kept. Cutoff days that resolve to the same releases share one read, and those of the newest bundle use it. At most two are read at once, and a third is refused with `503` before it takes a place, never queued. An unknown bundle or a day after today is refused before it takes a place |
 | A web finding | A request that uses its rate | Checks that it exists, has not expired and may be used by this person |
 
 - **Limits** use one atomic insert-or-update per request, keyed by identity, kind of limit and time window, in an unlogged table; old windows are deleted. Losing it in a crash only resets a window.

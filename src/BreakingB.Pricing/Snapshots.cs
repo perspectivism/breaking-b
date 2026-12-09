@@ -62,8 +62,9 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     /// <summary>The snapshot a request names: a bundle to replay, a cutoff day, or neither for the newest.</summary>
     public async Task<Snapshot> ForAsync(long? bundle, DateOnly? cutoff)
     {
+        // One read of the state, so a refresh in between can never mix two bundles.
         var state = Volatile.Read(ref _state);
-        var current = Require();
+        var current = state?.Snapshot ?? throw new SnapshotUnavailableException("Data is still loading.");
         if ((bundle is null || bundle == current.Bundle) && cutoff is null)
         {
             return current;
@@ -96,11 +97,22 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
             throw new FutureCutoffException();
         }
 
-        // Days that resolve to the same releases share their data, so each new day costs a query, not a read.
-        await using var reading = await database.OpenConnectionAsync();
-        return await PricingData.PublishedByAsync(reading, cutoff!.Value, releases =>
-            releases.Key == state?.Releases ? Task.FromResult(current)
-            : Cached($"releases {releases.Key}") ?? Add($"releases {releases.Key}", () => PricingData.ReadAsync(reading, releases)));
+        // Every cutoff request resolves its releases with a few small queries. Only a set of releases not yet held is
+        // read in full, on its own connection, so the requests sharing that read never depend on the one that started it.
+        var day = cutoff!.Value;
+        await using var resolving = await database.OpenConnectionAsync();
+        return await PricingData.PublishedByAsync(resolving, day, releases =>
+        {
+            var key = $"releases {releases.Key}";
+            return releases.Key == state.Releases ? Task.FromResult(current) : Cached(key) ?? Add(key, async () =>
+            {
+                await using var own = await database.OpenConnectionAsync();
+                var same = await BundledReleases.PublishedByAsync(own, day);
+                return same.Key == releases.Key
+                    ? await PricingData.ReadAsync(own, same)
+                    : throw new SnapshotUnavailableException("Data was published while it was read. Try again.");
+            });
+        });
     }
 
     private Task<Snapshot>? Cached(string key)
@@ -129,12 +141,18 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 return found.Snapshot;
             }
 
+            // Refused before it takes a place, so a refusal never pushes out a snapshot that works; never queued.
+            if (!_reads.Wait(0))
+            {
+                throw new SnapshotUnavailableException("Older data is being read for other requests. Try again shortly.");
+            }
+
             if (found.Snapshot is not null)
             {
                 _older.Remove(found);
             }
 
-            var task = ReadLimitedAsync(read);
+            var task = ReadHeldAsync(read);
             _older.AddFirst((key, task));
             while (_older.Count > OlderKept)
             {
@@ -151,17 +169,12 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
         return await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM release.bundle WHERE id = @id)", new { id });
     }
 
-    // Refused rather than queued when both places are reading, so waiting requests never pile up.
-    private async Task<Snapshot> ReadLimitedAsync(Func<Task<Snapshot>> read)
+    // Holds one of the read places until the read ends. It runs outside the lock it was started under.
+    private async Task<Snapshot> ReadHeldAsync(Func<Task<Snapshot>> read)
     {
-        if (!await _reads.WaitAsync(0))
-        {
-            throw new SnapshotUnavailableException("Older data is being read for other requests. Try again shortly.");
-        }
-
         try
         {
-            return await read();
+            return await Task.Run(read);
         }
         finally
         {

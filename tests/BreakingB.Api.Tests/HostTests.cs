@@ -1,4 +1,5 @@
 using System.Net;
+using BreakingB.Api.Hosting;
 using BreakingB.Identity;
 using BreakingB.Pricing;
 using Microsoft.AspNetCore.Hosting;
@@ -100,7 +101,13 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         using var production = new ProductionFactory(signIn: null, resource: "https://breaking-b.example.com");
         var response = await production.CreateClient().Get("/openapi/v1.json");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Breaking B API", (await response.JsonAsync()).GetProperty("info").GetProperty("title").GetString());
+        var document = await response.JsonAsync();
+        Assert.Equal("Breaking B API", document.GetProperty("info").GetProperty("title").GetString());
+
+        // A request's Host header never reaches the public document.
+        Assert.False(document.TryGetProperty("servers", out var servers) && servers.GetArrayLength() > 0);
+        var bare = await production.CreateClient(new() { AllowAutoRedirect = false }).Get("/openapi");
+        Assert.Equal("/openapi/v1.json", bare.Headers.Location?.OriginalString);
     }
 
     private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null) : WebApplicationFactory<Program>
@@ -196,11 +203,58 @@ public sealed class EmptyDatabaseTests(EmptyDatabaseTests.Factory api) : IClassF
         // Nothing to retry for: the answer is unpriced, with the loads the catalog offers as next steps.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, price.StatusCode);
         Assert.False(price.Headers.Contains("Retry-After"));
-        Assert.Equal("no_data_for_date", (await price.JsonAsync()).GetProperty("reason").GetString());
+        var unpriced = await price.JsonAsync();
+        Assert.Equal("no_data_for_date", unpriced.GetProperty("reason").GetString());
+        var step = unpriced.GetProperty("nextSteps")[0];
+        Assert.Equal("load", step.GetProperty("action").GetString());
+        Assert.Equal(api.Listed, Assert.Single(step.GetProperty("request").GetProperty("body").GetProperty("releaseIds").EnumerateArray()).GetGuid());
     }
 
     public sealed class Factory : ApiFactory
     {
         protected override bool Priced => false;
+
+        /// <summary>A code set release the catalog lists, not yet loaded.</summary>
+        public Guid Listed { get; private set; }
+
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            Listed = await Dapper.SqlMapper.ExecuteScalarAsync<Guid>(
+                connection,
+                """
+                INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('hcpcs', 'HCPCS codes', true, true);
+                INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+                VALUES ('https://www.cms.gov/a', '2026-12-01', 'test', true, true, true, true, false);
+                INSERT INTO release.release (dataset_id, name, year, month, landing_url, link)
+                VALUES ('hcpcs', 'Listed codes', 2026, 1, 'https://www.cms.gov/a', 'https://www.cms.gov/codes.zip') RETURNING id;
+                """);
+        }
+    }
+}
+
+/// <summary>On Kestrel, the server the image runs, so limits the test server does not apply are tested as deployed.</summary>
+public sealed class KestrelTests(KestrelTests.Factory api) : IClassFixture<KestrelTests.Factory>
+{
+    private readonly HttpClient _client = api.As("chunked-sender");
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task A_body_without_its_length_is_cut_off_at_the_limit()
+    {
+        // A JSON string longer than the limit, sent in chunks with no declared length.
+        var body = new MemoryStream([.. "{\"lines\":[{\"id\":\""u8, .. Enumerable.Repeat((byte)'x', (int)RequestLimits.MaxBody), .. "\"}]}"u8]);
+        using var content = new StreamContent(body);
+        content.Headers.ContentType = new("application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/price", UriKind.Relative)) { Content = content };
+        request.Headers.TransferEncodingChunked = true;
+        var response = await _client.SendAsync(request, Http.Cancel);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        public Factory() => UseKestrel(0);
     }
 }

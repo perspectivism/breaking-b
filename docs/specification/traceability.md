@@ -440,7 +440,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | TDN-01 | B12 | deploy | script, deployment (Phase P) | `docs/deployment/teardown.md` |
 | TDN-02 | B12 | deploy | script, deployment (Phase P) | `docs/deployment/teardown.md` |
 | TDN-03 | B12 | deploy | script, deployment (Phase P) | `docs/deployment/teardown.md` |
-| K8S-01 | B12 | deploy | CI check, host test | `docs/deployment/helm.md` |
+| K8S-01 | B6, B12 | Api, deploy | API, CI check, host test | `docs/deployment/helm.md` |
 | K8S-02 | B12 | deploy | host test | `docs/deployment/helm.md` |
 | K8S-03 | B12, F1 | scripts | host test | `docs/development.md` |
 | K8S-04 | B13 | deploy | CI check | `docs/deployment/helm.md` |
