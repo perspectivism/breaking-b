@@ -12,6 +12,7 @@ public sealed class EquipmentSystem : PaymentSystem
     internal const string MailOrder = "dmepos.mail-order";
     internal const string Maintenance = "dmepos.maintenance";
     internal const string Modifiers = "dmepos.modifiers";
+    internal const string NerveStimulatorRental = "dmepos.tens-rental";
     internal const string Nutrition = "dmepos.nutrition";
     internal const string OxygenFlow = "dmepos.oxygen-flow";
     internal const string PortableOxygen = "dmepos.portable-oxygen";
@@ -20,7 +21,9 @@ public sealed class EquipmentSystem : PaymentSystem
     internal const string UnlikelyEdits = "dmepos.mue";
     internal const string WheelchairPurchase = "dmepos.wheelchair-purchase";
 
+    private const int NerveStimulatorMonths = 2;
     private const int RentalMonths = 13;
+    private const string NerveStimulator = "TE";
     private const string Rental = "RR";
 
     private static readonly string[] Conditions = ["NU", Rental, "UE"];
@@ -54,16 +57,9 @@ public sealed class EquipmentSystem : PaymentSystem
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {
-        if (Conflict(line.Line) is { } conflict)
+        if (NotPriced(line) is { } why)
         {
-            draft.Unavailable(conflict);
-            return null;
-        }
-
-        // HCPCS codes that start with B.
-        if (line.Line.Code.StartsWith('B'))
-        {
-            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[Nutrition].Name)));
+            draft.Unavailable(why);
             return null;
         }
 
@@ -73,7 +69,7 @@ public sealed class EquipmentSystem : PaymentSystem
             return null;
         }
 
-        var (prices, purchase, missing) = Match(line, release.Data.Rates);
+        var (prices, derived, missing) = Match(line, release.Data.Rates);
         if (prices is null)
         {
             draft.Unavailable(missing!);
@@ -82,16 +78,21 @@ public sealed class EquipmentSystem : PaymentSystem
 
         draft.RateSource = new RateSource(RateOrigin.CmsDataset, line.Data.Equipment.Id, release.Name, true);
         var rate = Locate(line, draft, release, prices);
-        return rate is null || !purchase
-            ? rate
-            : draft.Trace.Add(WheelchairPurchase, "Purchase amount", Operation.Divide, [rate, new TraceValue("Rental share of the purchase amount", 0.15m, new StatedByRule(WheelchairPurchase), ValueFormat.Percent)], true);
+        return (rate, derived) switch
+        {
+            (null, _) or (_, null) => rate,
+            (_, WheelchairPurchase) => draft.Trace.Add(WheelchairPurchase, "Purchase amount", Operation.Divide, [rate, new TraceValue("Rental share of the purchase amount", 0.15m, new StatedByRule(WheelchairPurchase), ValueFormat.Percent)], true),
+            _ => draft.Trace.Add(derived, "Rental for a month", Operation.Multiply, [rate, new TraceValue("Rental share of the purchase amount", 0.1m, new StatedByRule(derived), ValueFormat.Percent)], true),
+        };
     }
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate)
     {
         var unmonthed = false;
-        if (IsCappedRental(line) == true)
+        var capped = IsCappedRental(line) == true;
+        if (capped || IsNerveStimulatorRental(line))
         {
+            var months = capped ? RentalMonths : NerveStimulatorMonths;
             var (month, problem) = Month(line.Line);
             if (problem is not null)
             {
@@ -99,13 +100,14 @@ public sealed class EquipmentSystem : PaymentSystem
                 return;
             }
 
-            if (month > RentalMonths)
+            if (month > months)
             {
-                draft.NotPaid(new Reason(ReasonCodes.RentalEnded, ("months", "13")));
+                draft.NotPaid(new Reason(ReasonCodes.RentalEnded, ("months", months.ToString(System.Globalization.CultureInfo.InvariantCulture))));
                 return;
             }
 
-            unmonthed = month is null;
+            // Both months of a nerve stimulator pay the same.
+            unmonthed = capped && month is null;
             if (month > 3)
             {
                 rate = draft.Trace.Add(CappedRental, "Rental from month 4", Operation.Multiply, [rate, new TraceValue("Share from month 4", IsPowerWheelchair(line.Line.Code) ? 0.4m : 0.75m, new StatedByRule(CappedRental), ValueFormat.Percent)], true, [MonthFact(line.Line)]);
@@ -170,7 +172,7 @@ public sealed class EquipmentSystem : PaymentSystem
             yield break;
         }
 
-        var sets = item.Keys.Concat(IsComplexWheelchair(line.Line.Code) ? item.Keys.Select(Bought) : []).Distinct().Order(StringComparer.Ordinal).ToList();
+        var sets = item.Keys.Concat(IsComplexWheelchair(line.Line.Code) ? item.Keys.Select(Bought) : []).Concat(item.Where(i => i.Value.Category == NerveStimulator).Select(i => Rented(i.Key))).Distinct().Order(StringComparer.Ordinal).ToList();
         if (sets.Count > 1 || sets[0].Length > 0)
         {
             yield return new InputNeed("modifiers", !item.ContainsKey(string.Empty), "CMS publishes a separate amount for each of these.", sets);
@@ -185,6 +187,10 @@ public sealed class EquipmentSystem : PaymentSystem
         if (IsCappedRental(line) == true)
         {
             yield return new InputNeed("rentalMonth", true, "Medicare pays less from the fourth month, and for at most 13 months.", []);
+        }
+        else if (IsNerveStimulatorRental(line))
+        {
+            yield return new InputNeed("rentalMonth", false, "Medicare pays for at most 2 months.", []);
         }
     }
 
@@ -205,6 +211,12 @@ public sealed class EquipmentSystem : PaymentSystem
             return new Reason(ReasonCodes.RateMismatch, ("what", "state"));
         }
 
+        // A code the contractor prices has not been through these.
+        if (NotPriced(line) is { } why)
+        {
+            return new Reason(ReasonCodes.RateRulesMissing, ("what", why.Text), ("field", why.Details.GetValueOrDefault("field", "suppliedRate")));
+        }
+
         // Rules that the category decides need the category.
         return IsCappedRental(line) is null ? new Reason(ReasonCodes.RateRulesMissing, ("what", "whether the rental is capped is unknown.")) : null;
     }
@@ -212,6 +224,20 @@ public sealed class EquipmentSystem : PaymentSystem
     private static Reason Missing(string input, string field) => new(ReasonCodes.MissingInput, ("input", input), ("field", field));
 
     private static TraceFact Entered(string name, string value) => new(name, value, new EntrySource("modifiers"));
+
+    // Why a line has no price whatever its rate.
+    private static Reason? NotPriced(LineContext line) =>
+        Conflict(line.Line) is { } conflict ? conflict
+        : line.Line.Code.StartsWith('B') ? NotImplemented(Nutrition) // HCPCS codes for nutrition start with B.
+        : line.Line.Modifiers.Contains("MS") && !PublishesMaintenance(line) ? NotImplemented(Maintenance)
+        : null;
+
+    private static Reason NotImplemented(string rule) => new(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[rule].Name));
+
+    // Without data for the day, whether CMS publishes it for any other.
+    private static bool PublishesMaintenance(LineContext line) =>
+        (line.Data.Equipment.On(line.Day) is { } release ? [release] : line.Data.Equipment.Releases)
+            .Any(r => r.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Keys.Any(k => EquipmentRates.Split(k).Contains("MS")) == true);
 
     // Modifiers that contradict each other on any item.
     private static Reason? Conflict(LineRequest line)
@@ -239,6 +265,9 @@ public sealed class EquipmentSystem : PaymentSystem
         : line.Data.Equipment.On(line.Day)?.Data.Rates.Items.TryGetValue(line.Line.Code, out var item) == true
             ? item.Any(i => i.Value.Category == "CR" && EquipmentRates.Split(i.Key).Contains(Rental))
             : null;
+
+    private static bool IsNerveStimulatorRental(LineContext line) =>
+        line.Line.Modifiers.Contains(Rental) && line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == NerveStimulator) == true;
 
     // K0010 to K0012 and K0813 to K0864 are the power wheelchairs.
     private static bool IsPowerWheelchair(string code) => Between(code, "K0010", "K0012") || Between(code, "K0813", "K0864");
@@ -271,34 +300,37 @@ public sealed class EquipmentSystem : PaymentSystem
         ? new TraceFact("Rental month", month.ToString(System.Globalization.CultureInfo.InvariantCulture), new EntrySource("rentalMonth"))
         : Entered("Rental month", line.Modifiers.First(MonthModifiers.ContainsKey));
 
-    // The amounts for exactly the modifiers on the line that any amount depends on.
-    private static (EquipmentPrices? Prices, bool Purchase, Reason? Missing) Match(LineContext line, EquipmentRates rates)
+    // The amounts for exactly the modifiers on the line that any amount depends on, and the rule that derives the line's from them.
+    private static (EquipmentPrices? Prices, string? Derived, Reason? Missing) Match(LineContext line, EquipmentRates rates)
     {
         var item = rates.Items[line.Line.Code];
         var modifiers = line.Line.Modifiers.Where(rates.Modifiers.Contains).ToList();
-        if (line.Line.Modifiers.Contains("MS") && !item.Keys.Any(k => EquipmentRates.Split(k).Contains("MS")))
-        {
-            return (null, false, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[Maintenance].Name)));
-        }
-
         if (item.TryGetValue(EquipmentRates.Key(modifiers), out var prices))
         {
-            return (prices, false, null);
+            return (prices, null, null);
         }
 
         if (modifiers.Contains("NU") && IsComplexWheelchair(line.Line.Code) && item.TryGetValue(Rented(EquipmentRates.Key(modifiers)), out prices))
         {
-            return (prices, true, null);
+            return (prices, WheelchairPurchase, null);
         }
 
-        var choices = Conditions.Where(c => item.ContainsKey(EquipmentRates.Key(modifiers.Append(c)))).ToList();
+        if (modifiers.Contains(Rental) && BoughtStimulator(modifiers) is { } bought)
+        {
+            return (bought, NerveStimulatorRental, null);
+        }
+
+        var choices = Conditions.Where(c => item.ContainsKey(EquipmentRates.Key(modifiers.Append(c))) || (c == Rental && BoughtStimulator(modifiers.Append(c)) is not null)).ToList();
         if (choices.Count > 0 && !modifiers.Any(Conditions.Contains))
         {
-            return (null, false, Missing($"modifier {string.Join(" or ", choices)}", "modifiers"));
+            return (null, null, Missing($"modifier {string.Join(" or ", choices)}", "modifiers"));
         }
 
         var shown = modifiers.Count == 0 ? "no modifier that sets the amount" : $"modifiers {string.Join(", ", modifiers)}";
-        return (null, false, new Reason(ReasonCodes.ModifiersNotPublished, ("code", line.Line.Code), ("modifiers", shown), ("field", "modifiers")));
+        return (null, null, new Reason(ReasonCodes.ModifiersNotPublished, ("code", line.Line.Code), ("modifiers", shown), ("field", "modifiers")));
+
+        EquipmentPrices? BoughtStimulator(IEnumerable<string> rented) =>
+            item.GetValueOrDefault(Bought(EquipmentRates.Key(rented))) is { Category: NerveStimulator } found ? found : null;
     }
 
     // The state, from the ZIP code where CMS lists it and else as entered.

@@ -26,7 +26,7 @@ Retrieved 2026-12-08.
 | S4 | `DMEBACK 2026.pdf` in S2: payment methodology |
 | S5 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) |
 | S6 | [Medicare Learning Network (MLN) Matters MM14697](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf): calendar year 2027 update |
-| S7 | [42 Code of Federal Regulations (CFR) 414.202](https://www.ecfr.gov/current/title-42/section-414.202), [414.210](https://www.ecfr.gov/current/title-42/section-414.210) and [414.229](https://www.ecfr.gov/current/title-42/section-414.229): definitions, general rules and capped rental, as of 2026-12-07 |
+| S7 | [42 Code of Federal Regulations (CFR) 414.202](https://www.ecfr.gov/current/title-42/section-414.202), [414.210](https://www.ecfr.gov/current/title-42/section-414.210), [414.226](https://www.ecfr.gov/current/title-42/section-414.226) and [414.229](https://www.ecfr.gov/current/title-42/section-414.229): definitions, general rules, oxygen and capped rental, as of 2026-12-07 |
 
 ## Release files
 
@@ -65,7 +65,7 @@ Breaking B looks in this order and takes the first amount it finds for the code 
 
 Of the modifiers on the line, those that any amount in the release depends on must match a published combination exactly; otherwise there is no price. One with no payment rule here changes nothing, and is reported.
 
-**Oxygen.** Modifiers for less than 1 liter a minute halve the stationary amount, and for more than 4 raise it by half (S5, 130.6). Above 4 liters, Medicare pays that increase or the portable equipment, whichever is higher, never both (42 CFR 414.226(g)(2)). So with portable equipment within 30 days, both lines need modifier QF or QB, whose published amounts allow for that; other combinations are returned (S5, 130.6), and Breaking B gives no amount for either line.
+**Oxygen.** Modifiers for less than 1 liter a minute halve the stationary amount, and for more than 4 raise it by half (S5, 130.6). Above 4 liters, Medicare pays that increase or the portable equipment, whichever is higher, never both (S7, 414.226(g)(2)). So QG and QR cannot be used with portable equipment within 30 days; QF and QB, whose published amounts allow for it, go on both lines (S5, 130.6). Breaking B gives no amount for lines that contradict this. Since the flow can change from month to month, it compares a QF or QB line with the one nearest in date.
 
 Codes not adjusted with competitive bidding information have amounts only in the non-rural columns (S3), and rural fees do not apply in non-continental areas. So a rural ZIP code uses the rural amount only where one is published.
 
@@ -89,7 +89,7 @@ Category names are from S3, payment rules from S4.
 | SC | Splints and casts | National amounts |
 | SD | Surgical dressings | Statewide amounts |
 | SU | Supplies | Purchase |
-| TE | Transcutaneous electrical nerve stimulators | Rental at 10 percent of the purchase price for each of 2 months; a later purchase is not reduced by it (S5, 30.1.2) |
+| TE | Transcutaneous electrical nerve stimulators | Rental at 10 percent of the purchase price for each of 2 months; a later purchase is not reduced by it (S5, 30.1.2). CMS publishes only the purchase price |
 | TS | Therapeutic shoes | Prosthetics and orthotics method |
 
 Modifiers mark the rental month: KH the first, KI the second or third, KJ the fourth to fifteenth (S5, 130.9). The fifteen comes from an older purchase option (S5, 30.5 to 30.5.2); for items furnished since 2006 the cap is 13 months (S7, 414.229(f)). Without a modifier, the rental month is an input. An assigned purchase claim that does not say new or used pays the used fee (S5, 130.9). Rules that depend on earlier rentals need claim history (PS-05).

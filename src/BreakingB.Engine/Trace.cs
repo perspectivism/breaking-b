@@ -91,6 +91,9 @@ public sealed class Trace
 
     public IReadOnlyList<TraceStep> Steps => _steps;
 
+    /// <summary>Forgets the steps: what they led to does not stand.</summary>
+    internal void Clear() => _steps.Clear();
+
     /// <summary>Calculates a step and returns its result, for the next ones.</summary>
     public TraceValue Add(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs, bool round = false, IReadOnlyList<TraceFact>? facts = null, DeductibleCase? when = null)
     {

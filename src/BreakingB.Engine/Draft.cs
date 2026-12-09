@@ -59,6 +59,7 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     {
         FeeGap ??= reason;
         Fee = Running = null;
+        Trace.Clear();
     }
 
     /// <summary>The fee schedule amount stands, but nothing after it can be worked out.</summary>

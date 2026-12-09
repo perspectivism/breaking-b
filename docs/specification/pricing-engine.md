@@ -100,7 +100,7 @@ Lines are linked only by a recorded scope (ENG-09):
 | Therapy | Patient, billing provider and day, across disciplines | Verified |
 | Cardiovascular, ophthalmology | Patient, physician or group, and day; each apart | Verified |
 | 2027 same-day visit and procedure | Patient, day, and practitioner or same specialty in the group | Verified |
-| High-flow and portable oxygen | Patient, within 30 days | Verified |
+| High-flow and portable oxygen | Patient, within 30 days; for modifiers QF and QB, the lines nearest in date | Verified; nearest in date is a convention |
 | MUE, adjudication indicator 1 | Nothing: each line alone | Verified |
 | MUE, indicators 2 and 3 | Code, patient, provider or supplier, and date, across claims in a file | Verified |
 | ASC multiple procedures | Session | Verified |

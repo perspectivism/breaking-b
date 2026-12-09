@@ -232,7 +232,7 @@
       "system": "dmepos",
       "name": "Oxygen above 4 liters per minute with portable equipment",
       "status": "partial",
-      "limits": "Lines priced together. Needs claims history for other claims within 30 days.",
+      "limits": "Lines priced together. Needs claims history for other claims within 30 days. No CMS source says which lines modifier QF must match when dates differ: each is compared with the one nearest in date.",
       "evidence": "unverified",
       "sources": [
         {
@@ -242,6 +242,20 @@
         {
           "document": "chapter-20",
           "section": "130.6"
+        }
+      ]
+    },
+    {
+      "id": "dmepos.tens-rental",
+      "system": "dmepos",
+      "name": "Renting a transcutaneous electrical nerve stimulator",
+      "status": "partial",
+      "limits": "Needs claims history for a rental month not entered. Rounded to the cent; no CMS source states the rounding.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-20",
+          "section": "30.1.2"
         }
       ]
     },
