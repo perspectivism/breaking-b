@@ -26,6 +26,8 @@ public sealed class QueryPlanTests : IAsyncLifetime
               SELECT r.id, 'x', 'x', repeat('0', 64), 1, 'import', t.id, now() FROM release.release r, release.terms t;
             INSERT INTO ref.rate_ambulance (release_id, service_dates, contractor, locality, code, relative_value, practice_cost_index, base_rate, not_applicable, artifact_id, source_member, source_row)
               SELECT release_id, '[2026-01-01,2027-01-01)', 'x', i::text, 'TEST-0001', 1, 1, 1, '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.drug_not_payable (release_id, service_dates, code, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'TEST-' || i, '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.rate_drug (release_id, service_dates, code, not_applicable, artifact_id, source_member, source_row)
               SELECT release_id, '[2026-01-01,2027-01-01)', 'TEST-' || i, '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.zip_locality (release_id, service_dates, zip, state, contractor, locality, area, extension, not_applicable, artifact_id, source_member, source_row)
@@ -57,6 +59,7 @@ public sealed class QueryPlanTests : IAsyncLifetime
     [Theory]
     [InlineData("SELECT * FROM ref.dmepos_area_zip WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.dmepos_rural_zip WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.drug_not_payable WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.hcpcs_code WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.hcpcs_modifier WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.hpsa_zip WHERE release_id = $release")]

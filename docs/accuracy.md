@@ -8,6 +8,23 @@ Where Breaking B's prices are compared with amounts published by the Centers for
 
 The codes are Healthcare Common Procedure Coding System (HCPCS) Level II. What cannot be compared is under [where accuracy cannot be proven](specification/testing.md#where-accuracy-cannot-be-proven).
 
+## Ambulance services
+
+[How it is priced](payment-systems/ambulance.md). Release CY 2027, for service on 2027-01-15, from [CMS](https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files), retrieved 2026-12-08.
+
+| Comparison | Expected amounts | Independent | Amounts | Matched |
+| --- | --- | --- | ---: | ---: |
+| Urban, rural and super rural amounts | CMS's workbook, against prices from the same table as comma-separated values | No | 300 | 100% |
+| Mileage and super rural amounts | The formula in the Code of Federal Regulations, title 42, section 414.610(c), on other amounts in the same file | Partly | 140 | 100% |
+| **All** | | | **440** | **100%** |
+
+**Not covered:**
+
+- A sample of ten places, for one year.
+- The other amounts follow that formula only to within a few cents, because CMS publishes rounded inputs. That is tested, but not counted.
+- CMS publishes no amounts for shared trips, dialysis trips, deaths, the charge limit or cost sharing.
+- The ZIP codes are made up, so the comparison does not cover which area a ZIP code is in.
+
 ## Medical equipment and supplies
 
 [How it is priced](payment-systems/dmepos.md). Release DME26-D, for service on 2026-11-15, from [CMS](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d), retrieved 2026-12-08.
@@ -24,6 +41,21 @@ The codes are Healthcare Common Procedure Coding System (HCPCS) Level II. What c
 - A sample of items and places, for one quarter.
 - The fee schedule amount for one unit only: CMS publishes no amounts for later rental months, oxygen flow, purchased wheelchairs, the charge limit or cost sharing.
 - The ZIP codes are made up, so the comparison does not cover which ZIP codes are rural or in a former bidding area.
+
+## Part B drugs
+
+[How it is priced](payment-systems/part-b-drugs.md). Release October 2026, for service on 2026-11-15, from [CMS](https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files), retrieved 2026-12-08.
+
+| Comparison | Expected amounts | Independent | Amounts | Matched |
+| --- | --- | --- | ---: | ---: |
+| Payment limits | CMS's file, against prices from it for a thousand units | No | 92 | 100% |
+| Coinsurance | CMS's percentages of those amounts | No | 89 | 100% |
+| **All** | | | **181** | **100%** |
+
+**Not covered:**
+
+- A sample of drugs, for one quarter.
+- No other official source of the same amounts was found that needs no license.
 
 ## Related
 

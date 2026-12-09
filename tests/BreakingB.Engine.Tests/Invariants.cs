@@ -45,6 +45,7 @@ internal static class Invariants
 
     private static void Hold(LineEstimate estimate)
     {
+        Assert.All(estimate.Amounts.Values.SelectMany(a => new[] { a.Value, a.IfMet, a.IfNotMet }).OfType<decimal>(), a => Assert.Equal(decimal.Round(a, 2), a));
         Assert.Equal(Enum.GetValues<AmountKind>(), estimate.Amounts.Keys.Order());
         foreach (var amount in estimate.Amounts.Values)
         {

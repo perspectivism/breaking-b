@@ -23,7 +23,7 @@ public sealed class PricingEngine
     }
 
     /// <summary>With every payment system this version has.</summary>
-    public static PricingEngine Standard { get; } = new([new EquipmentSystem()]);
+    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new DrugSystem(), new EquipmentSystem()]);
 
     /// <summary>The build, which a result needs to be replayed (ING-19).</summary>
     public static string Version { get; } = typeof(PricingEngine).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
@@ -77,7 +77,8 @@ public sealed class PricingEngine
                 ? [new InputNeed("deductible", false, "How much of the annual deductible is left changes what Medicare and the patient pay.", ["unknown", "met", "not_met", "partly_met"])]
                 : Array.Empty<InputNeed>(),
         ];
-        return new RequiredInputs([.. systems.SelectMany(s => s.Inputs(context)), .. common], [.. systems.Select(s => s.Id)], evaluated.Gap, available);
+        var own = systems.SelectMany(s => s.Inputs(context)).ToList();
+        return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap, available);
     }
 
     // What a publication cutoff means for the request (ING-19).
@@ -296,6 +297,11 @@ public sealed class PricingEngine
         if (line.RentalMonth is <= 0)
         {
             yield return Invalid("The rental month", "the first is 1", "rentalMonth");
+        }
+
+        if (line.Patients is <= 0)
+        {
+            yield return Invalid("The number of patients", "it must be at least 1", "patients");
         }
 
         if (line.Zip is { } zip && !(zip.Length is 5 or 9 && zip.All(char.IsAsciiDigit)))

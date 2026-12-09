@@ -1,6 +1,39 @@
 {
   "systems": [
     {
+      "id": "ambulance",
+      "title": "Ambulance services",
+      "document": "payment-systems/ambulance.md",
+      "release": "CY 2027",
+      "dateOfService": "2027-01-15",
+      "source": "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files",
+      "retrieved": "2026-12-08",
+      "comparisons": [
+        {
+          "id": "published",
+          "name": "Urban, rural and super rural amounts",
+          "expected": "CMS's workbook, against prices from the same table as comma-separated values",
+          "independent": "no",
+          "count": 300,
+          "rules": []
+        },
+        {
+          "id": "formula",
+          "name": "Mileage and super rural amounts",
+          "expected": "The formula in the Code of Federal Regulations, title 42, section 414.610(c), on other amounts in the same file",
+          "independent": "partly",
+          "count": 140,
+          "rules": ["ambulance.location", "ambulance.mileage"]
+        }
+      ],
+      "gaps": [
+        "A sample of ten places, for one year.",
+        "The other amounts follow that formula only to within a few cents, because CMS publishes rounded inputs. That is tested, but not counted.",
+        "CMS publishes no amounts for shared trips, dialysis trips, deaths, the charge limit or cost sharing.",
+        "The ZIP codes are made up, so the comparison does not cover which area a ZIP code is in."
+      ]
+    },
+    {
       "id": "dmepos",
       "title": "Medical equipment and supplies",
       "document": "payment-systems/dmepos.md",
@@ -38,6 +71,37 @@
         "A sample of items and places, for one quarter.",
         "The fee schedule amount for one unit only: CMS publishes no amounts for later rental months, oxygen flow, purchased wheelchairs, the charge limit or cost sharing.",
         "The ZIP codes are made up, so the comparison does not cover which ZIP codes are rural or in a former bidding area."
+      ]
+    },
+    {
+      "id": "part-b-drugs",
+      "title": "Part B drugs",
+      "document": "payment-systems/part-b-drugs.md",
+      "release": "October 2026",
+      "dateOfService": "2026-11-15",
+      "source": "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files",
+      "retrieved": "2026-12-08",
+      "comparisons": [
+        {
+          "id": "limit",
+          "name": "Payment limits",
+          "expected": "CMS's file, against prices from it for a thousand units",
+          "independent": "no",
+          "count": 92,
+          "rules": []
+        },
+        {
+          "id": "coinsurance",
+          "name": "Coinsurance",
+          "expected": "CMS's percentages of those amounts",
+          "independent": "no",
+          "count": 89,
+          "rules": []
+        }
+      ],
+      "gaps": [
+        "A sample of drugs, for one quarter.",
+        "No other official source of the same amounts was found that needs no license."
       ]
     }
   ]

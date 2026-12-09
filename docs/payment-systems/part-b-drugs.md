@@ -1,12 +1,13 @@
 # Part B drugs (PS-ASP)
 
-How Medicare Part B pays for drugs priced from the average sales price (ASP), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. **Status: draft (Spec 2 A1).** Nothing here is implemented yet.
+How Medicare Part B pays for drugs priced from the average sales price (ASP), and how Breaking B prices them from the Centers for Medicare & Medicaid Services (CMS) files.
 
 ## Contents
 
 - [Sources](#sources)
 - [Release files](#release-files)
 - [Payment formula](#payment-formula)
+- [Insulin for a pump](#insulin-for-a-pump)
 - [Units and discarded drugs](#units-and-discarded-drugs)
 - [What the file does not say](#what-the-file-does-not-say)
 - [Inputs, limits and validation](#inputs-limits-and-validation)
@@ -15,12 +16,14 @@ How Medicare Part B pays for drugs priced from the average sales price (ASP), an
 
 ## Sources
 
-Retrieved 2026-12-08.
+S1 and S2 retrieved 2026-12-08, the rest 2026-12-09.
 
 | Ref | Source |
 | --- | --- |
 | S1 | [Medicare Part B Drug Payment Limit Files](https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files) |
 | S2 | [Medicare Claims Processing Manual, chapter 17](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf) |
+| S3 | [42 Code of Federal Regulations (CFR) 414.904](https://www.ecfr.gov/current/title-42/section-414.904) and [410.160](https://www.ecfr.gov/current/title-42/section-410.160) |
+| S4 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) |
 
 ## Release files
 
@@ -32,15 +35,21 @@ CMS publishes a payment limit file and a crosswalk from National Drug Codes (NDC
 - **Terms:** files since 2021 have direct links. Those for 2020 go through a license page, and those for 2005 to 2019 through one whose file path ING-21 does not accept, so an Admin would import them. The terms are [recorded](../reference/dataset-inventory.md#part-b-drugs) (ING-20).
 - **Licensed codes:** the October 2026 payment limit file has 886 rows with the HCPCS Level II shape and 32 with the Level I (Current Procedural Terminology, CPT) shape. Level I rows are dropped at parse time without an accepted license (CPT-09).
 
-Columns: code, short description, dosage, payment limit, coinsurance percentage, vaccine and blood limits with their average wholesale price (AWP) percentages, clotting factor and notes. The archive also lists drugs not payable under Part B because the manufacturer has no National Drug Rebate Agreement.
+Columns: code, short description, dosage, payment limit, coinsurance percentage, vaccine and blood limits with their average wholesale price (AWP) percentages, clotting factor and notes. Where the vaccine or blood limit is filled, it equals the payment limit (October 2026), so only that is loaded. It also includes the furnishing fee for clotting factors (S2, 80.4.1).
+
+Since April 2026 the archive also lists drugs not payable under Part B because the manufacturer has no Medicaid National Drug Rebate Agreement. CMS says the list is not complete. For the drugs on it, Medicare's payment is a known $0.
 
 ## Payment formula
 
-1. **Allowed amount:** the payment limit times the billed units. Contractors carry three decimals through the line calculation, then round the line's final allowance to two (S2, 20.1).
-2. **Coinsurance:** the file's percentage of the Medicare payment amount. It is 20 percent unless inflation-adjusted coinsurance applies (S2, 10.1); the October 2026 file has values below 20.
-3. **Medicare payment:** the rest, subject to the deductible and sequestration (S2, 10.1).
+1. **Allowed amount:** the payment limit times the billed units. Contractors carry three decimals through the line calculation, then round the line's final allowance to two (S2, 20.1). Medicare pays on the lesser of that and the charge (S3, 414.904(a)).
+2. **Coinsurance:** the file's percentage of the Medicare payment amount. It is 20 percent unless inflation-adjusted coinsurance applies (S2, 10.1); the October 2026 file has values below 20. Before April 2023 the files do not have it, and it was 20 percent.
+3. **Medicare payment:** the rest, subject to the deductible and sequestration (S2, 10.1). Drugs listed at zero coinsurance are preventive: COVID-19 products, and drugs that prevent human immunodeficiency virus (HIV) infection. They have no deductible either (S3, 410.160(b)).
 
 The payment limit is generally 106 percent of ASP (S2, 20.1.2), already included in the published limit. It is national. Suppliers must accept assignment, so no balance billing applies (S2, 50).
+
+## Insulin for a pump
+
+From July 2023, insulin furnished through durable medical equipment has no deductible, and the coinsurance for a month's supply is at most $35; Medicare pays the rest. Modifier JK (a month or less) or JL (three months) is required (S4, 140.1.1). Breaking B applies this to J1811, J1813 and J1817, as $35 or three times that, and gives no allowed amount without the modifier.
 
 ## Units and discarded drugs
 
@@ -50,22 +59,19 @@ The amount discarded from a single-dose container is paid on a separate line wit
 
 ## What the file does not say
 
-A code's presence or absence does not indicate coverage (S1, S2). A drug not in the file can still be paid at a limit the contractor sets (S1); Breaking B shows it as unpriced (PS-03).
+A code's presence or absence does not indicate coverage (S1, S2). A drug not in the file can still be paid at a limit the contractor sets (S1); Breaking B shows it as unpriced (PS-03), unless you supply a rate. Drugs are recognized by the code set's pricing indicator 51.
 
 ## Inputs, limits and validation
 
-- **Inputs:** code, date of service, billed units, modifiers.
+- **Inputs:** code, date of service, billed units, modifiers, charge.
 - **Needs claim information (PS-05):** the deductible met on earlier claims.
 - **History:** quarterly files, every quarter from January 2005 (S1).
 - **Validation:** CMS's published limits, with the rounding in S2. No independent CMS calculator was found.
 
 ## Open questions
 
-1. Payment when a line has the vaccine, blood or clotting factor columns filled, and the clotting factor furnishing fee.
-2. Drugs billed to the durable medical equipment contractors, which S2 (20.1) says are still priced locally.
-3. The coinsurance cap for insulin furnished through durable medical equipment.
-4. The lesser-of rule for ASP-priced drugs.
-5. One October 2026 row has a payment limit that reads as zero: treated as unpriced until explained (ING-05).
+1. Whether the durable medical equipment contractors use other limits for drugs that are in the file: S2 (20.1) says these drugs are priced locally, and also that every contractor must accept the file. Breaking B uses the file.
+2. A row with no payment limit, such as A9606 in October 2026: treated as priced by the contractor.
 
 ## Related
 

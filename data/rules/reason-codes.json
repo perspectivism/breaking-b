@@ -127,10 +127,22 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "drug_not_payable",
+      "text": "Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement.",
+      "appliesTo": ["amount", "charge"],
+      "nextSteps": []
+    },
+    {
       "code": "first_rental_months",
       "text": "The amount for each of the first three rental months.",
       "appliesTo": ["label"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "informational_amounts",
+      "text": "CMS publishes these amounts for information. The Medicare contractor's own can differ slightly.",
+      "appliesTo": ["label"],
+      "nextSteps": []
     },
     {
       "code": "input_invalid",
@@ -264,6 +276,12 @@
       "text": "Breaking B has no data for the date or setting.",
       "appliesTo": ["check"],
       "nextSteps": ["load"]
+    },
+    {
+      "code": "no_mileage_after_death",
+      "text": "Medicare pays no mileage when the patient is pronounced dead before being loaded.",
+      "appliesTo": ["amount", "charge"],
+      "nextSteps": []
     },
     {
       "code": "no_payment_system",

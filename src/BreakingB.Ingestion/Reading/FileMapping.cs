@@ -9,6 +9,9 @@ public sealed class FileMapping
     /// <summary>Pattern for the archive member's whole name.</summary>
     public required string Member { get; init; }
 
+    /// <summary>Releases for earlier dates lack the file.</summary>
+    public DateOnly? AbsentBefore { get; init; }
+
     public required MappedFormat Format { get; init; }
 
     /// <summary>The record layout published beside a fixed-width file, which its fields must agree with.</summary>
@@ -66,6 +69,11 @@ public sealed class FileMapping
         if ((Layout is not null || Records is not null) && Format != MappedFormat.Fixed)
         {
             throw new InvalidDataException($"The mapping for {Table}: layout and records are for fixed-width files.");
+        }
+
+        if (AbsentBefore is not null && !Dates.OtherFiles)
+        {
+            throw new InvalidDataException($"The mapping for {Table}: absentBefore needs dates.otherFiles.");
         }
 
         Records?.Check(Table);

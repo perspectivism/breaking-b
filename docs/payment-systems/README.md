@@ -4,13 +4,13 @@ How Medicare Part B pays for each kind of service, from Centers for Medicare & M
 
 | System                                          | Priced by this version |
 | ----------------------------------------------- | ---------------------- |
-| [Ambulance](ambulance.md)                       | Not yet                |
+| [Ambulance](ambulance.md)                       | Yes                    |
 | [Ambulatory surgical centers](asc.md)           | Not yet                |
 | [Anesthesia](anesthesia.md)                     | Not yet                |
 | [Clinical laboratory](clinical-lab.md)          | Not yet                |
 | [Hospital outpatient](opps.md)                  | Not yet                |
 | [Medical equipment and supplies](dmepos.md)     | Yes                    |
-| [Part B drugs](part-b-drugs.md)                 | Not yet                |
+| [Part B drugs](part-b-drugs.md)                 | Yes                    |
 | [Physician services](physician-fee-schedule.md) | Not yet                |
 
 Other Part B systems, such as dialysis and opioid treatment, are [out of scope](../adr/0016-payment-scope.md). A code that only they pay is unsupported, never $0.

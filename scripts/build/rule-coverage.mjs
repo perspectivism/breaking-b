@@ -22,7 +22,9 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 
 const SYSTEMS = {
   common: "Every payment system",
+  ambulance: "Ambulance services",
   dmepos: "Durable medical equipment, prosthetics, orthotics and supplies",
+  "part-b-drugs": "Part B drugs",
 };
 const STATUS = {
   implemented: "Implemented",

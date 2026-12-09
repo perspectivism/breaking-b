@@ -1,0 +1,311 @@
+using System.Collections.Frozen;
+
+namespace BreakingB.Engine;
+
+/// <summary>Ambulance services (PS-AMB). See docs/payment-systems/ambulance.md.</summary>
+public sealed class AmbulanceSystem : PaymentSystem
+{
+    internal const string DataReporting = "ambulance.data-reporting";
+    internal const string Death = "ambulance.death";
+    internal const string Dialysis = "ambulance.dialysis";
+    internal const string LesserOf = "ambulance.lesser-of";
+    internal const string Location = "ambulance.location";
+    internal const string Mileage = "ambulance.mileage";
+    internal const string Modifiers = "ambulance.modifiers";
+    internal const string SharedTrip = "ambulance.shared-trip";
+
+    internal const string GroundMileage = "A0425";
+    internal const string Shared = "GM";
+
+    // Basic life support, not an emergency and an emergency.
+    internal const string BasicNonEmergency = "A0428";
+    private const string BasicEmergency = "A0429";
+
+    private const string PronouncedDead = "QL";
+    private const int FirstMiles = 17;
+
+    private static readonly FrozenSet<string> MileageCodes = new[] { GroundMileage, "A0435", "A0436" }.ToFrozenSet();
+    private static readonly FrozenSet<string> AirCodes = new[] { "A0430", "A0431" }.ToFrozenSet();
+
+    // Those with no effect on the amount say who provided the service.
+    private static readonly FrozenSet<string> KnownModifiers = new[] { Shared, PronouncedDead, "QM", "QN" }.ToFrozenSet();
+
+    public override string Id => "ambulance";
+
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new SharedTripRule(1), new DialysisTripRule(2), new ChargeCap(LesserOf, 3)];
+
+    /// <summary>
+    /// Whether a modifier says where an ambulance went from and to. The code set does not list these, and
+    /// with an ambulance code they mean nothing else (Claims Processing Manual, chapter 15, 30 A).
+    /// </summary>
+    internal static bool IsTrip(string code, string modifier) =>
+        IsAmbulance(code)
+        && modifier.Length == 2 && "DEGHIJNPRS".Contains(modifier[0], StringComparison.Ordinal) && "DEGHIJNPRSX".Contains(modifier[1], StringComparison.Ordinal);
+
+    // Chapter 15, 30.
+    private static bool IsAmbulance(string code) => code.Length == 5 && string.CompareOrdinal("A0425", code) <= 0 && string.CompareOrdinal(code, "A0436") <= 0;
+
+    internal static bool IsMileage(string code) => MileageCodes.Contains(code);
+
+    public override bool Applies(LineContext line) => line.Data.Ambulance.On(line.Day) is { } release
+        ? release.Data.Codes.Contains(line.Line.Code)
+        : line.Data.Ambulance.Releases.Any(r => r.Data.Codes.Contains(line.Line.Code));
+
+    public override Reason? NoData(LineContext line) => IsAmbulance(line.Line.Code) && line.Data.Ambulance.On(line.Day) is null ? line.Data.Missing(line.Data.Ambulance, line.Day) : null;
+
+    public override TraceValue? FindRate(LineContext line, Draft draft)
+    {
+        if (Died(line) && IsMileage(line.Line.Code))
+        {
+            draft.NotPaid(new Reason(ReasonCodes.NoMileageAfterDeath));
+            return null;
+        }
+
+        if (NotPriced(line) is { } why)
+        {
+            draft.Unavailable(why);
+            return null;
+        }
+
+        if (line.Data.Ambulance.On(line.Day) is not { } release)
+        {
+            draft.Unavailable(line.Data.Missing(line.Data.Ambulance, line.Day));
+            return null;
+        }
+
+        var (found, missing) = Find(line);
+        if (found is null)
+        {
+            draft.Unavailable(missing!);
+            return null;
+        }
+
+        var (place, facts) = found.Value;
+        if (release.Data.Find(place, line.Line.Code) is not { } rate)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.LocationNotPublished, ("location", $"contractor {place.Contractor}, locality {place.Locality}")));
+            return null;
+        }
+
+        var (amount, field) = Died(line) || place.Area == "urban" ? (rate.Urban, "urban")
+            : IsRuralGroundMileage(line, place) && line.Units <= FirstMiles ? (rate.FirstMiles, "rural_miles_1_to_17")
+            : place.Area == "super_rural" && rate.SuperRural is not null ? (rate.SuperRural, "super_rural")
+            : (rate.Rural, "rural");
+        if (amount is null || (IsRuralGroundMileage(line, place) && rate.FirstMiles is null))
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NoAmountPublished, ("location", $"contractor {place.Contractor}, locality {place.Locality}")));
+            return null;
+        }
+
+        draft.Geography = Geography.Local;
+        draft.Label(new Reason(ReasonCodes.InformationalAmounts));
+        draft.RateSource = new RateSource(RateOrigin.CmsDataset, line.Data.Ambulance.Id, release.Name, true);
+        var rule = Died(line) ? Death : Location;
+        return draft.Trace.Add(rule, IsMileage(line.Line.Code) ? "Amount for one mile" : "Amount for one transport", Operation.Take, [Published(line, release, rate, amount.Value, field)], facts: facts);
+    }
+
+    public override void Calculate(LineContext line, Draft draft, TraceValue rate)
+    {
+        if (Find(line).Found is not { } found || !IsRuralGroundMileage(line, found.Place) || line.Units <= FirstMiles)
+        {
+            draft.Found(draft.Trace.Add(IsMileage(line.Line.Code) ? Mileage : Location, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
+            return;
+        }
+
+        // A supplied rate is never for these miles, so there is a published one.
+        var release = line.Data.Ambulance.On(line.Day)!;
+        var published = release.Data.Find(found.Place, GroundMileage)!;
+        var near = draft.Trace.Add(Mileage, "Miles 1 to 17", Operation.Multiply, [Published(line, release, published, published.FirstMiles!.Value, "rural_miles_1_to_17"), new TraceValue("Miles", FirstMiles, new StatedByRule(Mileage), ValueFormat.Number)], true);
+        var far = draft.Trace.Add(Mileage, "Miles over 17", Operation.Multiply, [rate, new TraceValue("Miles over 17", line.Units - FirstMiles, new EntrySource("units"), ValueFormat.Number)], true);
+        draft.Found(draft.Trace.Add(Mileage, "Fee schedule amount", Operation.Add, [near, far]));
+    }
+
+    public override void Check(LineContext line, Draft draft)
+    {
+        draft.Check(DataReporting, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[DataReporting].Name)), Draft.AfterFee);
+        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !IsTrip(line.Line.Code, m)).Distinct().ToList();
+        if (unknown.Count == 0)
+        {
+            draft.Check(Modifiers, CheckStatus.Checked);
+        }
+        else
+        {
+            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
+        }
+    }
+
+    public override IEnumerable<InputNeed> Inputs(LineContext line)
+    {
+        yield return new InputNeed("zip", true, "The amount depends on where the patient is picked up.", []);
+        if (IsMileage(line.Line.Code))
+        {
+            yield return new InputNeed("units", true, "The miles with the patient on board.", []);
+        }
+
+        yield return new InputNeed("patients", line.Line.Modifiers.Contains(Shared), "Medicare pays less for each of several patients on one trip.", []);
+    }
+
+    public override Reason? Refuses(SuppliedRate rate, LineContext line)
+    {
+        if (base.Refuses(rate, line) is { } refused)
+        {
+            return refused;
+        }
+
+        if (!Applies(line))
+        {
+            return new Reason(ReasonCodes.RateMismatch, ("what", "payment system"));
+        }
+
+        if (NotPriced(line) is { } why)
+        {
+            return new Reason(ReasonCodes.RateRulesMissing, ("what", why.Text), ("field", why.Details.GetValueOrDefault("field", "suppliedRate")));
+        }
+
+        // Rural ground mileage has two rates, and a death leaves a published one.
+        return Died(line) || (line.Line.Code == GroundMileage && Find(line).Found?.Place.Area != "urban")
+            ? new Reason(ReasonCodes.RateRulesMissing, ("what", "one rate does not price this line."))
+            : null;
+    }
+
+    private static bool Died(LineContext line) => line.Line.Modifiers.Contains(PronouncedDead);
+
+    // In rural and super rural areas alike.
+    private static bool IsRuralGroundMileage(LineContext line, Place place) => line.Line.Code == GroundMileage && place.Area != "urban";
+
+    private static TraceValue Published(LineContext line, Served<AmbulanceRates> release, AmbulanceRate rate, decimal amount, string field) =>
+        new("Published amount", amount, new RowSource(line.Data.Ambulance.Id, release.Release, release.Name, rate.Row, field));
+
+    // Why a line has no price whatever its rate.
+    private static Reason? NotPriced(LineContext line)
+    {
+        // For a death before loading Medicare pays a ground ambulance for basic life support, so only that has a price.
+        if (Died(line) && line.Line.Code is not (BasicNonEmergency or BasicEmergency) && !AirCodes.Contains(line.Line.Code))
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The code"), ("problem", $"with modifier {PronouncedDead}, Medicare pays for basic life support ({BasicNonEmergency} or {BasicEmergency})"), ("field", "code"));
+        }
+
+        if (!IsMileage(line.Line.Code))
+        {
+            return null;
+        }
+
+        if (line.Line.Units is not { } miles)
+        {
+            return new Reason(ReasonCodes.MissingInput, ("input", "the miles with the patient on board"), ("field", "units"));
+        }
+
+        // Chapter 15, 30.1.2.
+        return decimal.Round(miles, miles < 100 ? 1 : 0) != miles
+            ? new Reason(ReasonCodes.InputInvalid, ("input", "The number of miles"), ("problem", "round it up to a tenth, or from 100 miles to a whole mile"), ("field", "units"))
+            : null;
+    }
+
+    // Where the patient is picked up.
+    private static ((Place Place, IReadOnlyList<TraceFact> Facts)? Found, Reason? Missing) Find(LineContext line)
+    {
+        if (line.Line.Zip?[..5] is not { } zip)
+        {
+            return (null, new Reason(ReasonCodes.MissingInput, ("input", "the ZIP code where the patient is picked up"), ("field", "zip")));
+        }
+
+        if (line.Data.Places.On(line.Day) is not { } places)
+        {
+            return (null, line.Data.Missing(line.Data.Places, line.Day));
+        }
+
+        if (places.Data.FindByFiveDigits(zip) is not { } place)
+        {
+            return (null, new Reason(ReasonCodes.ZipUnknown, ("zip", zip), ("date", Reason.Day(line.Day)), ("field", "zip")));
+        }
+
+        TraceFact Fact(string name, string value, string field) => new(name, value, new RowSource(line.Data.Places.Id, places.Release, places.Name, places.Data.RowOf(zip), field));
+        return ((place, [Fact("Contractor", place.Contractor, "contractor"), Fact("Locality", place.Locality, "locality"), Fact("Area", place.Area.Replace('_', ' '), "area")]), null);
+    }
+}
+
+/// <summary>
+/// Several patients on one trip (42 CFR 414.610(c)(6)): of the base, 75 percent for two and 60 percent
+/// for more; of the mileage, an equal share.
+/// </summary>
+internal sealed class SharedTripRule(int position) : Adjustment
+{
+    public override string Rule => AmbulanceSystem.SharedTrip;
+
+    public override int Position => position;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => line.Line.Patients > 1 ? line.Line.Id : null;
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        line.Line.Modifiers.Contains(AmbulanceSystem.Shared) && line.Line.Patients is not > 1
+            ? new Reason(ReasonCodes.MissingInput, ("input", "how many patients were on board"), ("field", "patients"))
+            : null;
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        foreach (var draft in linked)
+        {
+            var patients = draft.Line.Line.Patients!.Value;
+            var mileage = AmbulanceSystem.IsMileage(draft.Line.Line.Code);
+            if (mileage)
+            {
+                draft.Change(Rule, "Share of the mileage", Operation.Divide, new TraceValue("Patients", patients, new EntrySource("patients"), ValueFormat.Number), true);
+            }
+            else
+            {
+                draft.Change(
+                    Rule, "Amount for a shared trip", Operation.Multiply, new TraceValue("Share for each patient", patients == 2 ? 0.75m : 0.6m, new StatedByRule(Rule), ValueFormat.Percent), true,
+                    [new TraceFact("Patients", patients.ToString(System.Globalization.CultureInfo.InvariantCulture), new EntrySource("patients"))]);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Trips to and from dialysis that are basic life support and not an emergency, and their mileage, pay
+/// less (42 CFR 414.610(c)(8)). Modifiers with G or J mark them (Claims Processing Manual, chapter 15, 20.6).
+/// </summary>
+internal sealed class DialysisTripRule(int position) : Adjustment
+{
+    private static readonly DateOnly Start = new(2013, 10, 1);
+    private static readonly DateOnly Changed = new(2018, 10, 1);
+
+    public override string Rule => AmbulanceSystem.Dialysis;
+
+    public override int Position => position;
+
+    public override DateRange Dates => new(Start, DateOnly.MaxValue);
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => Trip(line) is not null && IsReduced(line, encounter) == true ? line.Line.Id : null;
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) => Trip(line) is not null && IsReduced(line, encounter) is null
+        ? new Reason(ReasonCodes.MissingInput, ("input", "the transport that the mileage is for, with the same date and modifier"), ("field", "lines"))
+        : null;
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        foreach (var draft in linked)
+        {
+            draft.Change(
+                Rule, "Amount for a dialysis trip", Operation.Multiply, new TraceValue("Share after the reduction", draft.Line.Day < Changed ? 0.9m : 0.77m, new StatedByRule(Rule), ValueFormat.Percent), true,
+                [new TraceFact("Modifier", Trip(draft.Line)!, new EntrySource("modifiers"))]);
+        }
+    }
+
+    // The modifier that says the trip was to or from dialysis.
+    private static string? Trip(LineContext line) =>
+        line.Line.Modifiers.FirstOrDefault(m => AmbulanceSystem.IsTrip(line.Line.Code, m) && m.AsSpan().ContainsAny('G', 'J'));
+
+    // Null when it depends on a transport that is not there.
+    private static bool? IsReduced(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (line.Line.Code != AmbulanceSystem.GroundMileage)
+        {
+            return line.Line.Code == AmbulanceSystem.BasicNonEmergency;
+        }
+
+        var transports = encounter.Where(o => !AmbulanceSystem.IsMileage(o.Line.Code) && o.Line.DateOfService == line.Line.DateOfService && Trip(o) == Trip(line))
+            .Select(o => o.Line.Code == AmbulanceSystem.BasicNonEmergency).Distinct().ToList();
+        return transports.Count == 1 ? transports[0] : null;
+    }
+}

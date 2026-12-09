@@ -1,5 +1,5 @@
 dataset: part-b-drugs
-version: 1
+version: 2
 title: Part B drug payment limits
 landingPages:
   - https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files
@@ -52,3 +52,13 @@ files:
       - Short Description
       - Vaccine AWP%
       - Vaccine Limit
+  - table: drug_not_payable
+    member: '.*Drugs Not Payable Under Part B.*\.csv'
+    absentBefore: 2026-04-01
+    format: csv
+    dates: { otherFiles: true }
+    fields:
+      code: { column: HCPCS Code, type: code }
+    ignore:
+      - Long Description
+      - Manufacturer

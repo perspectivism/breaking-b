@@ -29,7 +29,9 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_deductible` | Whether the deductible is met is unknown, so both are shown. | label | Enter |
 | `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. | label |  |
 | `default_units` | Assumes 1 unit. | label | Enter |
+| `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. | amount, charge |  |
 | `first_rental_months` | The amount for each of the first three rental months. | label | Enter |
+| `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. | label |  |
 | `input_invalid` | {input} is not valid: {problem}. | amount, request | Enter |
 | `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. | check |  |
 | `line_unavailable` | Line {lines}: unavailable. | total |  |
@@ -52,6 +54,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_common_date` | It depends on lines estimated as of different dates. | amount, check |  |
 | `no_data_for_date` | Breaking B has no data for {date} from this source: {source}. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. | check | Load data |
+| `no_mileage_after_death` | Medicare pays no mileage when the patient is pronounced dead before being loaded. | amount, charge |  |
 | `no_payment_system` | No fee schedule that Breaking B prices from lists {code}. | result | Supply a rate, Look up |
 | `no_reference_date` | There is no earlier date that Breaking B can price this on. | offer |  |
 | `no_separate_payment` | Medicare makes no separate payment for this service: {status}. | amount, charge |  |

@@ -135,6 +135,11 @@ internal static class CostSharing
         }
 
         var coinsurance = trace.Add(CommonRules.Coinsurance, "Coinsurance", Operation.Multiply, [after, rate], true, when: when);
+        if (share.Cap is { Source: StatedByRule limit } cap)
+        {
+            coinsurance = trace.Add(limit.Rule, "Coinsurance after its limit", Operation.LesserOf, [coinsurance, cap], when: when);
+        }
+
         var patient = applied is null
             ? trace.Add(CommonRules.Coinsurance, "Estimated patient responsibility", Operation.Take, [coinsurance], when: when)
             : trace.Add(CommonRules.Coinsurance, "Estimated patient responsibility", Operation.Add, [applied, coinsurance], when: when);

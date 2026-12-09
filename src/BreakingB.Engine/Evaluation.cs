@@ -98,7 +98,7 @@ internal sealed class Evaluation
             };
         }
 
-        foreach (var modifier in line.Modifiers)
+        foreach (var modifier in line.Modifiers.Where(m => !AmbulanceSystem.IsTrip(line.Code, m)))
         {
             var entry = codes.Modifiers.GetValueOrDefault(modifier);
             switch (codes.CheckModifier(modifier, day))

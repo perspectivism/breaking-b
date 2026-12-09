@@ -38,6 +38,9 @@ public sealed record LineRequest
     /// <summary>Which month of renting this is.</summary>
     public int? RentalMonth { get; init; }
 
+    /// <summary>How many patients were in the ambulance.</summary>
+    public int? Patients { get; init; }
+
     /// <summary>A label: lines that share one were in the same session.</summary>
     public string? Session { get; init; }
 

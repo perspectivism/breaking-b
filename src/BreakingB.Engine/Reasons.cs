@@ -71,7 +71,9 @@ public static class ReasonCodes
     public const string DefaultDeductible = "default_deductible";
     public const string DefaultDeductibleOrder = "default_deductible_order";
     public const string DefaultUnits = "default_units";
+    public const string DrugNotPayable = "drug_not_payable";
     public const string FirstRentalMonths = "first_rental_months";
+    public const string InformationalAmounts = "informational_amounts";
     public const string InputInvalid = "input_invalid";
     public const string LevelOneRowsFiltered = "level_i_rows_filtered";
     public const string LineUnavailable = "line_unavailable";
@@ -94,6 +96,7 @@ public static class ReasonCodes
     public const string NoCommonDate = "no_common_date";
     public const string NoDataForDate = "no_data_for_date";
     public const string NoDatasetForDateOrSetting = "no_dataset_for_date_or_setting";
+    public const string NoMileageAfterDeath = "no_mileage_after_death";
     public const string NoPaymentSystem = "no_payment_system";
     public const string NoReferenceDate = "no_reference_date";
     public const string NoSeparatePayment = "no_separate_payment";

@@ -40,6 +40,7 @@ erDiagram
   "ops.release_command" ||--o{ "release.command_outcome" : command_id
   "release.artifact" ||--o{ "ref.dmepos_area_zip" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_rural_zip" : artifact_id
+  "release.artifact" ||--o{ "ref.drug_not_payable" : artifact_id
   "release.artifact" ||--o{ "ref.hcpcs_code" : artifact_id
   "release.artifact" ||--o{ "ref.hcpcs_modifier" : artifact_id
   "release.artifact" ||--o{ "ref.hpsa_zip" : artifact_id
@@ -60,6 +61,7 @@ erDiagram
   "release.release" ||--o{ "ops.release_command" : release_id
   "release.release" ||--o{ "ref.dmepos_area_zip" : release_id
   "release.release" ||--o{ "ref.dmepos_rural_zip" : release_id
+  "release.release" ||--o{ "ref.drug_not_payable" : release_id
   "release.release" ||--o{ "ref.hcpcs_code" : release_id
   "release.release" ||--o{ "ref.hcpcs_modifier" : release_id
   "release.release" ||--o{ "ref.hpsa_zip" : release_id
@@ -134,7 +136,7 @@ The web application asks and ingestion acts: a request to approve or roll back i
 
 Protected health information can only ever be in `job`, whose rows will expire after 24 hours by default ([ADR 0009](../adr/0009-upload-privacy.md)). `ops` holds the identities of people who change things. Releases and audit entries are kept.
 
-`ref.rate_drug.level_one` marks rows that are Current Procedural Terminology content, so that they can be removed ([Data licensing](../data-licensing.md)).
+`level_one` in `ref.drug_not_payable` and `ref.rate_drug` marks rows that are Current Procedural Terminology content, so that they can be removed ([Data licensing](../data-licensing.md)).
 
 ## Backup and restore
 

@@ -136,6 +136,23 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length(zip) = 5))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
 
+### ref.drug_not_payable
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `level_one` | boolean | yes | `generated: (code ~ '^[0-9]'::text)` |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+
 ### ref.hcpcs_code
 
 | Column | Type | Required | Default |

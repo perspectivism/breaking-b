@@ -22,6 +22,7 @@ public sealed class LoadTarget
             new("state", ColumnKind.Text),
             new("zip", ColumnKind.Text, Key: true),
         ]),
+        new("drug_not_payable", [new("code", ColumnKind.Code, Key: true)], isShortList: true),
         new("hcpcs_code",
         [
             new("code", ColumnKind.Code, Key: true),
@@ -118,8 +119,9 @@ public sealed class LoadTarget
         ]),
     }.ToDictionary(t => t.Table);
 
-    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null)
+    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null, bool isShortList = false)
     {
+        IsShortList = isShortList;
         Table = table;
         Columns = columns;
         Reference = reference;
@@ -130,6 +132,9 @@ public sealed class LoadTarget
     public IReadOnlyList<TargetColumn> Columns { get; }
 
     public Reference? Reference { get; }
+
+    /// <summary>Whether a release may well replace every row, or have none.</summary>
+    public bool IsShortList { get; }
 
     public IEnumerable<string> Keys => Columns.Where(c => c.Key).Select(c => c.Name);
 

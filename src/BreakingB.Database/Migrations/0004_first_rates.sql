@@ -1,6 +1,19 @@
 -- The first reference data: drugs, ambulance and ZIP codes. Every row names its file and record
 -- (EXP-03). A missing amount is NULL; not_applicable lists the fields the file marks so (ING-05).
 
+-- Drugs Part B does not pay for, because their manufacturers have no rebate agreement.
+CREATE TABLE ref.drug_not_payable (
+  release_id uuid NOT NULL REFERENCES release.release,
+  service_dates daterange NOT NULL,
+  code text NOT NULL,
+  level_one boolean NOT NULL GENERATED ALWAYS AS (code ~ '^[0-9]') STORED,
+  not_applicable text[] NOT NULL,
+  artifact_id uuid NOT NULL REFERENCES release.artifact,
+  source_member text NOT NULL,
+  source_row int NOT NULL,
+  PRIMARY KEY (release_id, code)
+);
+
 CREATE TABLE ref.rate_ambulance (
   release_id uuid NOT NULL REFERENCES release.release,
   service_dates daterange NOT NULL,

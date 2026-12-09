@@ -16,7 +16,7 @@ public sealed class EquipmentAccuracyTests(LoadedEquipment equipment)
     [Trait("Rule", "dmepos.modifiers")]
     public void State_and_rural_amounts_match_the_grid()
     {
-        var compared = new Comparison();
+        var compared = new Comparison("dmepos", "state");
         foreach (var row in Report.Rows("dme26-d-grid.csv"))
         {
             string[] modifiers = [row["Mod"], row["Mod2"]];
@@ -27,7 +27,7 @@ public sealed class EquipmentAccuracyTests(LoadedEquipment equipment)
             compared.Add($"{row["HCPCS"]} {string.Join(' ', modifiers)} {row["State"]} rural", rural ?? nonRural, equipment.Price(row["HCPCS"], modifiers, $"{row["State"]} rural"), counts: rural is not null);
         }
 
-        compared.Check("state");
+        compared.Check();
     }
 
     [Fact]
@@ -45,31 +45,13 @@ public sealed class EquipmentAccuracyTests(LoadedEquipment equipment)
 
     private void Compare(string id, string file, Func<IReadOnlyDictionary<string, string>, string> place)
     {
-        var compared = new Comparison();
+        var compared = new Comparison("dmepos", id);
         foreach (var row in Report.Rows(file))
         {
             string[] modifiers = [row["Mod"], row["Mod2"], row["Mod3"]];
             compared.Add($"{row["HCPCS"]} {string.Join(' ', modifiers)} {place(row)}", Published(row["Amount"]), equipment.Price(row["HCPCS"], modifiers, place(row)));
         }
 
-        compared.Check(id);
-    }
-
-    private sealed class Comparison
-    {
-        private readonly List<string> _mismatches = [];
-        private int _compared;
-
-        /// <param name="counts">Whether CMS publishes an amount here, so that a match is evidence.</param>
-        public void Add(string what, decimal? expected, decimal? actual, bool counts = true)
-        {
-            _compared += counts && expected is not null ? 1 : 0;
-            if (expected != actual)
-            {
-                _mismatches.Add($"{what}: CMS {expected}, Breaking B {actual}");
-            }
-        }
-
-        public void Check(string id) => Report.Check("dmepos", id, _compared, _mismatches);
+        compared.Check();
     }
 }

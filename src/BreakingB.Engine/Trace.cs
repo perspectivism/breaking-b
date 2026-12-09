@@ -49,7 +49,7 @@ public sealed record TraceValue(string Name, decimal Value, ValueSource Source, 
     public override string ToString() => Format switch
     {
         ValueFormat.Dollars => Value.ToString("$0.00##", CultureInfo.InvariantCulture),
-        ValueFormat.Percent => (Value * 100).ToString("0.##", CultureInfo.InvariantCulture) + "%",
+        ValueFormat.Percent => (Value * 100).ToString("0.####", CultureInfo.InvariantCulture) + "%",
         _ => Value.ToString("0.####", CultureInfo.InvariantCulture),
     };
 }

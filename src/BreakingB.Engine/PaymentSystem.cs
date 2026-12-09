@@ -68,7 +68,8 @@ public abstract class PaymentSystem
 }
 
 /// <param name="Coinsurance">Null when the parameter is missing for the date.</param>
-public sealed record CostShare(bool Deductible, TraceValue? Coinsurance);
+/// <param name="Cap">The most the coinsurance can be, in dollars, stated by a rule.</param>
+public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, TraceValue? Cap = null);
 
 /// <param name="From">The first date of service it applies to.</param>
 /// <param name="Implemented">Whether this version can calculate the new method.</param>

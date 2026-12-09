@@ -22,6 +22,10 @@ public sealed record Snapshot
 
     public Dataset<Places> Places { get; init; } = new("zip-locality", "ZIP codes", []);
 
+    public Dataset<AmbulanceRates> Ambulance { get; init; } = new("ambulance", "Ambulance fee schedule", []);
+
+    public Dataset<DrugRelease> Drugs { get; init; } = new("part-b-drugs", "Part B drug payment limits", []);
+
     public Dataset<EquipmentRelease> Equipment { get; init; } = new("dmepos", "Equipment fee schedule", []);
 
     public Policy Policy { get; init; } = Policy.BuiltIn;
@@ -30,7 +34,7 @@ public sealed record Snapshot
     public IReadOnlyDictionary<string, DateOnly> Held { get; init; } = new Dictionary<string, DateOnly>();
 
     /// <summary>The days on which something in it changes.</summary>
-    internal IEnumerable<DateOnly> Changes => [.. Codes.Changes, .. Places.Changes, .. Equipment.Changes, .. Policy.Changes];
+    internal IEnumerable<DateOnly> Changes => [.. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Policy.Changes];
 
     /// <summary>Why a dataset does not price a day.</summary>
     internal Reason Missing<T>(Dataset<T> dataset, DateOnly day) =>

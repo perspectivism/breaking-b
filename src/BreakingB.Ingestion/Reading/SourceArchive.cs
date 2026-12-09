@@ -29,11 +29,12 @@ public sealed class SourceArchive : IDisposable
         }
     }
 
+    public bool Has(string pattern) => Matching(pattern).Count > 0;
+
     /// <summary>The one member whose name, without folders, matches the whole pattern.</summary>
     public string Find(string pattern)
     {
-        var regex = SourceDefinition.Pattern(pattern);
-        var found = _zip.Entries.Where(e => regex.Match(e.Name) is { Success: true, Index: 0 } m && m.Length == e.Name.Length).ToList();
+        var found = Matching(pattern);
         return found.Count switch
         {
             1 => found[0].FullName,
@@ -74,6 +75,12 @@ public sealed class SourceArchive : IDisposable
     }
 
     public void Dispose() => _zip.Dispose();
+
+    private List<ZipArchiveEntry> Matching(string pattern)
+    {
+        var regex = SourceDefinition.Pattern(pattern);
+        return [.. _zip.Entries.Where(e => regex.Match(e.Name) is { Success: true, Index: 0 } m && m.Length == e.Name.Length)];
+    }
 
     // The declared size can lie, so the bytes are counted as they come out.
     private sealed class LimitedStream(Stream inner, string member, long limit) : Stream

@@ -667,7 +667,7 @@ public sealed class PipelineTests : IAsyncLifetime
         bench.Cms.Links(FakeCms.AmbulancePage, (Cy2026, "/files/zip/cy-2026-file.zip"));
         bench.Cms.File("/files/zip/cy-2026-file.zip", Ambulance());
         bench.Cms.Links(FakeCms.DrugPage, ("October 2026 Medicare Part B Payment Limit Files", "/files/zip/october.zip"));
-        bench.Cms.File("/files/zip/october.zip", Files.Release(Files.DrugMember, Files.Drugs("J0001,d,1 MG,10.5,20\n")));
+        bench.Cms.File("/files/zip/october.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n")));
         await bench.LoseConnectionAsync();
         await Assert.ThrowsAsync<AggregateException>(bench.CheckAsync);
         Assert.Equal(["published", "staged"], await bench.ListAsync<string>("SELECT status FROM release.release ORDER BY status"));

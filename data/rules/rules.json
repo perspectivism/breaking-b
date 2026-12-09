@@ -1,5 +1,15 @@
 {
   "sources": {
+    "ambulance-file": {
+      "title": "Ambulance fee schedule public use files",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files",
+      "retrieved": "2026-12-08"
+    },
+    "benefit-chapter-10": {
+      "title": "Medicare Benefit Policy Manual, chapter 10",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
+      "retrieved": "2026-12-09"
+    },
     "cfr-410-152": {
       "title": "42 CFR 410.152, Amounts of payment",
       "url": "https://www.ecfr.gov/current/title-42/section-410.152",
@@ -25,9 +35,34 @@
       "url": "https://www.ecfr.gov/current/title-42/section-414.229",
       "retrieved": "2026-12-09"
     },
+    "cfr-414-610": {
+      "title": "42 CFR 414.610, Basis of payment",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.610",
+      "retrieved": "2026-12-09"
+    },
+    "cfr-414-904": {
+      "title": "42 CFR 414.904, Average sales price as the basis for payment",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.904",
+      "retrieved": "2026-12-09"
+    },
+    "chapter-15": {
+      "title": "Medicare Claims Processing Manual, chapter 15",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+      "retrieved": "2026-12-08"
+    },
+    "chapter-17": {
+      "title": "Medicare Claims Processing Manual, chapter 17",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf",
+      "retrieved": "2026-12-08"
+    },
     "chapter-20": {
       "title": "Medicare Claims Processing Manual, chapter 20",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
+      "retrieved": "2026-12-08"
+    },
+    "drug-files": {
+      "title": "Medicare Part B drug payment limit files",
+      "url": "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files",
       "retrieved": "2026-12-08"
     },
     "fee-schedule": {
@@ -112,6 +147,130 @@
       "status": "implemented",
       "evidence": "unverified",
       "sources": []
+    },
+    {
+      "id": "ambulance.location",
+      "system": "ambulance",
+      "name": "Amount by pickup point and area",
+      "status": "implemented",
+      "evidence": "verified",
+      "sources": [
+        {
+          "document": "chapter-15",
+          "section": "20.1.5, 20.1.6"
+        },
+        {
+          "document": "ambulance-file"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.mileage",
+      "system": "ambulance",
+      "name": "Mileage, and the first 17 rural miles",
+      "status": "implemented",
+      "evidence": "verified",
+      "sources": [
+        {
+          "document": "cfr-414-610",
+          "section": "(c)(3), (c)(5)"
+        },
+        {
+          "document": "chapter-15",
+          "section": "20.1.5, 30.1.2"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.death",
+      "system": "ambulance",
+      "name": "Patient pronounced dead before being loaded",
+      "status": "implemented",
+      "limits": "Of the ground codes, only those for basic life support have a price.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "benefit-chapter-10",
+          "section": "10.2.6, 10.4.9"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.shared-trip",
+      "system": "ambulance",
+      "name": "Several patients on one trip",
+      "status": "implemented",
+      "limits": "Rounded to the cent; no CMS source states the rounding, or that it comes before the charge limit.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-414-610",
+          "section": "(c)(6)"
+        },
+        {
+          "document": "benefit-chapter-10",
+          "section": "10.3.10"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.dialysis",
+      "system": "ambulance",
+      "name": "Non-emergency trips to and from dialysis",
+      "status": "implemented",
+      "limits": "Rounded to the cent; no CMS source states the rounding.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-414-610",
+          "section": "(c)(8)"
+        },
+        {
+          "document": "chapter-15",
+          "section": "20.6"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.lesser-of",
+      "system": "ambulance",
+      "name": "Lesser of the charge and the fee schedule amount",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-414-610",
+          "section": "(a), (c)(1)(iii), (c)(2)"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.modifiers",
+      "system": "ambulance",
+      "name": "Origin, destination and other modifiers",
+      "status": "partial",
+      "limits": "Others are reported, not evaluated.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-15",
+          "section": "30"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.data-reporting",
+      "system": "ambulance",
+      "name": "Reduction for ambulance organizations that did not report cost data",
+      "status": "not_implemented",
+      "limits": "Needs to know whether CMS notified the organization.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-414-610",
+          "section": "(c)(9)"
+        }
+      ]
     },
     {
       "id": "dmepos.location",
@@ -335,6 +494,108 @@
       "sources": [
         {
           "document": "fee-schedule"
+        }
+      ]
+    },
+    {
+      "id": "part-b-drugs.limit",
+      "system": "part-b-drugs",
+      "name": "Payment limit for the units",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "drug-files"
+        },
+        {
+          "document": "chapter-17",
+          "section": "20.1"
+        }
+      ]
+    },
+    {
+      "id": "part-b-drugs.not-payable",
+      "system": "part-b-drugs",
+      "name": "Drugs whose manufacturer has no rebate agreement",
+      "status": "implemented",
+      "limits": "Those on CMS's list, which began in April 2026 and says that it is not complete.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "drug-files"
+        }
+      ]
+    },
+    {
+      "id": "part-b-drugs.lesser-of",
+      "system": "part-b-drugs",
+      "name": "Lesser of the charge and the payment limit",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-414-904",
+          "section": "(a)"
+        }
+      ]
+    },
+    {
+      "id": "part-b-drugs.coinsurance",
+      "system": "part-b-drugs",
+      "name": "Coinsurance by drug",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "drug-files"
+        },
+        {
+          "document": "chapter-17",
+          "section": "10.1"
+        },
+        {
+          "document": "cfr-410-160",
+          "section": "(b)"
+        }
+      ]
+    },
+    {
+      "id": "part-b-drugs.insulin",
+      "system": "part-b-drugs",
+      "name": "Insulin for an insulin pump",
+      "status": "implemented",
+      "limits": "The limit on what the patient pays covers one line: other lines for the same month are not counted.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-20",
+          "section": "140.1.1"
+        }
+      ]
+    },
+    {
+      "id": "part-b-drugs.modifiers",
+      "system": "part-b-drugs",
+      "name": "Drug modifiers",
+      "status": "partial",
+      "limits": "Others are reported, not evaluated.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-17",
+          "section": "40"
+        }
+      ]
+    },
+    {
+      "id": "part-b-drugs.mue",
+      "system": "part-b-drugs",
+      "name": "Medically unlikely edits for drugs",
+      "status": "not_implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "mue"
         }
       ]
     }

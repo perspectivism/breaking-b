@@ -11,7 +11,9 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 ## Contents
 
 - [Every payment system](#every-payment-system)
+- [Ambulance services](#ambulance-services)
 - [Durable medical equipment, prosthetics, orthotics and supplies](#durable-medical-equipment-prosthetics-orthotics-and-supplies)
+- [Part B drugs](#part-b-drugs)
 - [Related](#related)
 
 ## Every payment system
@@ -23,6 +25,19 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 | `common.sequestration` | Sequestration | Implemented | Rounded to the cent on each line. No CMS source states the rounding. | Unverified | [CMS notice of March 8, 2013, Mandatory Payment Reductions](https://www.cms.gov/outreach-and-education/outreach/ffsprovpartprog/downloads/2013-03-08-standalone.pdf) | [CostSharingTests](../../tests/BreakingB.Engine.Tests/CostSharingTests.cs) |
 | `common.supplied-rate` | A rate the caller supplies | Implemented |  | Unverified |  | [SuppliedRateTests](../../tests/BreakingB.Engine.Tests/SuppliedRateTests.cs) |
 | `common.validity` | Codes and modifiers are valid on the date of service | Implemented |  | Unverified | [Alpha-Numeric HCPCS file, October 2026](https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update) | [DataGapTests](../../tests/BreakingB.Engine.Tests/DataGapTests.cs) |
+
+## Ambulance services
+
+| Rule | What | Status | Limits | Evidence | Source | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ambulance.data-reporting` | Reduction for ambulance organizations that did not report cost data | Not implemented | Needs to know whether CMS notified the organization. | Unverified | [42 CFR 414.610, Basis of payment](https://www.ecfr.gov/current/title-42/section-414.610), (c)(9) |  |
+| `ambulance.death` | Patient pronounced dead before being loaded | Implemented | Of the ground codes, only those for basic life support have a price. | Unverified | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf), 10.2.6, 10.4.9 | [AmbulanceTests](../../tests/BreakingB.Engine.Tests/AmbulanceTests.cs) |
+| `ambulance.dialysis` | Non-emergency trips to and from dialysis | Implemented | Rounded to the cent; no CMS source states the rounding. | Unverified | [42 CFR 414.610, Basis of payment](https://www.ecfr.gov/current/title-42/section-414.610), (c)(8); [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 20.6 | [AmbulanceTests](../../tests/BreakingB.Engine.Tests/AmbulanceTests.cs) |
+| `ambulance.lesser-of` | Lesser of the charge and the fee schedule amount | Implemented |  | Unverified | [42 CFR 414.610, Basis of payment](https://www.ecfr.gov/current/title-42/section-414.610), (a), (c)(1)(iii), (c)(2) | [AmbulanceTests](../../tests/BreakingB.Engine.Tests/AmbulanceTests.cs) |
+| `ambulance.location` | Amount by pickup point and area | Implemented |  | Verified | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 20.1.5, 20.1.6; [Ambulance fee schedule public use files](https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files) | [AmbulanceAccuracyTests](../../tests/BreakingB.Accuracy.Tests/AmbulanceAccuracyTests.cs), [AmbulanceTests](../../tests/BreakingB.Engine.Tests/AmbulanceTests.cs) |
+| `ambulance.mileage` | Mileage, and the first 17 rural miles | Implemented |  | Verified | [42 CFR 414.610, Basis of payment](https://www.ecfr.gov/current/title-42/section-414.610), (c)(3), (c)(5); [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 20.1.5, 30.1.2 | [AmbulanceAccuracyTests](../../tests/BreakingB.Accuracy.Tests/AmbulanceAccuracyTests.cs), [AmbulanceTests](../../tests/BreakingB.Engine.Tests/AmbulanceTests.cs) |
+| `ambulance.modifiers` | Origin, destination and other modifiers | Partly implemented | Others are reported, not evaluated. | Unverified | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 30 | [AmbulanceTests](../../tests/BreakingB.Engine.Tests/AmbulanceTests.cs) |
+| `ambulance.shared-trip` | Several patients on one trip | Implemented | Rounded to the cent; no CMS source states the rounding, or that it comes before the charge limit. | Unverified | [42 CFR 414.610, Basis of payment](https://www.ecfr.gov/current/title-42/section-414.610), (c)(6); [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf), 10.3.10 | [AmbulanceTests](../../tests/BreakingB.Engine.Tests/AmbulanceTests.cs) |
 
 ## Durable medical equipment, prosthetics, orthotics and supplies
 
@@ -43,6 +58,18 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 | `dmepos.tens-rental` | Renting a transcutaneous electrical nerve stimulator | Partly implemented | Needs claims history for a rental month not entered. Counts a unit as a month; no CMS source read says so. Rounded to the cent; no CMS source states the rounding. | Unverified | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), 30.1.2 | [EquipmentTests](../../tests/BreakingB.Engine.Tests/EquipmentTests.cs) |
 | `dmepos.units` | Units | Implemented | Rounded to the cent. | Unverified | [DME26-D: the read-me file and background in the fee schedule archive](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d) | [EquipmentTests](../../tests/BreakingB.Engine.Tests/EquipmentTests.cs) |
 | `dmepos.wheelchair-purchase` | Purchase of a complex rehabilitative power wheelchair | Implemented | Rounded to the cent; no CMS source states the rounding. | Unverified | [DME26-D: the read-me file and background in the fee schedule archive](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d); [42 CFR 414.229, Capped rental items](https://www.ecfr.gov/current/title-42/section-414.229), (h) | [EquipmentTests](../../tests/BreakingB.Engine.Tests/EquipmentTests.cs) |
+
+## Part B drugs
+
+| Rule | What | Status | Limits | Evidence | Source | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| `part-b-drugs.coinsurance` | Coinsurance by drug | Implemented |  | Unverified | [Medicare Part B drug payment limit files](https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files); [Medicare Claims Processing Manual, chapter 17](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf), 10.1; [42 CFR 410.160, Part B annual deductible](https://www.ecfr.gov/current/title-42/section-410.160), (b) | [DrugAccuracyTests](../../tests/BreakingB.Accuracy.Tests/DrugAccuracyTests.cs), [DrugTests](../../tests/BreakingB.Engine.Tests/DrugTests.cs) |
+| `part-b-drugs.insulin` | Insulin for an insulin pump | Implemented | The limit on what the patient pays covers one line: other lines for the same month are not counted. | Unverified | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), 140.1.1 | [DrugTests](../../tests/BreakingB.Engine.Tests/DrugTests.cs) |
+| `part-b-drugs.lesser-of` | Lesser of the charge and the payment limit | Implemented |  | Unverified | [42 CFR 414.904, Average sales price as the basis for payment](https://www.ecfr.gov/current/title-42/section-414.904), (a) | [DrugTests](../../tests/BreakingB.Engine.Tests/DrugTests.cs) |
+| `part-b-drugs.limit` | Payment limit for the units | Implemented |  | Unverified | [Medicare Part B drug payment limit files](https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files); [Medicare Claims Processing Manual, chapter 17](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf), 20.1 | [DrugAccuracyTests](../../tests/BreakingB.Accuracy.Tests/DrugAccuracyTests.cs), [DrugTests](../../tests/BreakingB.Engine.Tests/DrugTests.cs) |
+| `part-b-drugs.modifiers` | Drug modifiers | Partly implemented | Others are reported, not evaluated. | Unverified | [Medicare Claims Processing Manual, chapter 17](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf), 40 | [DrugTests](../../tests/BreakingB.Engine.Tests/DrugTests.cs) |
+| `part-b-drugs.mue` | Medically unlikely edits for drugs | Not implemented |  | Unverified | [Medically Unlikely Edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits) |  |
+| `part-b-drugs.not-payable` | Drugs whose manufacturer has no rebate agreement | Implemented | Those on CMS's list, which began in April 2026 and says that it is not complete. | Unverified | [Medicare Part B drug payment limit files](https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files) | [DrugAccuracyTests](../../tests/BreakingB.Accuracy.Tests/DrugAccuracyTests.cs), [DrugTests](../../tests/BreakingB.Engine.Tests/DrugTests.cs) |
 
 ## Related
 

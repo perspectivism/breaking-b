@@ -22,7 +22,7 @@ internal static class Validation
         var baseline = await NearestAsync(connection, dataset, dates);
         foreach (var table in tables)
         {
-            results.AddRange(baseline is { } id
+            results.AddRange(table.Target.IsShortList ? [] : baseline is { } id
                 ? await ChangesAsync(connection, table, id, bounds)
                 : [new CheckResult($"{table.Target.Table}: change", true, "The first release; nothing to compare with.")]);
             if (table.Target.Reference is { } reference)

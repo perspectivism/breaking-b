@@ -201,7 +201,7 @@ Part B drug payment limits.
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `.*(ASP Pricing|Payment Limit) File.*\.csv`, comma- or tab-separated, fills `ref.rate_drug`. Service dates: stated in the file (`Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4})`).
 
@@ -213,6 +213,14 @@ Part B drug payment limits.
 | `Co-insurance Percentage` | `coinsurance_percent` | number | blank is missing; absent before 2023-04-01 |
 
 Not used: `Blood AWP%`, `Blood limit`, `Clotting Factor`, `Notes`, `Short Description`, `Vaccine AWP%`, `Vaccine Limit`.
+
+`.*Drugs Not Payable Under Part B.*\.csv`, comma- or tab-separated, fills `ref.drug_not_payable`. Service dates: those of the release's other files.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+
+Not used: `Long Description`, `Manufacturer`.
 
 ## zip-locality
 

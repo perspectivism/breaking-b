@@ -8,6 +8,7 @@ internal static class Files
 {
     public const string AmbulanceMember = "508_Version_AFS2027_PUF_ext.csv";
     public const string DrugMember = "section 508 version of October 2026 Medicare Part B Payment Limit File 091626.csv";
+    public const string DrugListMember = "section 508 version of October 2026 Drugs Not Payable Under Part B 091426.csv";
     public const string ZipMember = "ZIP5_JAN2027.txt";
 
     public const string AmbulanceHeader =
@@ -41,6 +42,14 @@ internal static class Files
     /// <summary>An archive large enough to be plausible.</summary>
     public static byte[] Release(string name, string content, int size = 10_000) =>
         Zip((name, Encoding.UTF8.GetBytes(content)), ("padding", new byte[size]));
+
+    /// <param name="notPayable">Rows of the list of drugs Part B does not pay for; null without the list.</param>
+    public static byte[] DrugRelease(string drugs, string? notPayable = "", int size = 10_000) => Zip(
+    [
+        (DrugMember, Encoding.UTF8.GetBytes(drugs)),
+        .. notPayable is null ? [] : new[] { (DrugListMember, Encoding.UTF8.GetBytes($"Drugs Not Payable Under Part B,,\nHCPCS Code,Long Description,Manufacturer,,\n{notPayable}")) },
+        ("padding", new byte[size]),
+    ]);
 
     public static byte[] Zip(string name, string content) => Zip((name, Encoding.UTF8.GetBytes(content)));
 

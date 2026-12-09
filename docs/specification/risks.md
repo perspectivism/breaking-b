@@ -36,7 +36,6 @@ Abbreviations: Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid S
 | Deductible applies by date of service, then line order | Never: Medicare uses the order it processes claims, which cannot be known ([42 CFR 410.160(c)(2)](https://www.ecfr.gov/current/title-42/section-410.160)), so this stays a labeled convention. CFR is the Code of Federal Regulations |
 | Worksheet lines share one patient and practitioner | Stated on the worksheet |
 | CMS's public physician files use the database layout's indicator values | Files are parsed in C1 |
-| Ambulance add-ons continue as the 2027 file shows | The law is read |
 | One web search tool call is one billed search | P4 |
 | Census ZIP areas are close enough to suggest nearby ZIP codes | B7; the user always confirms |
 
@@ -53,7 +52,6 @@ In [Known limitations](../known-limitations.md).
 | Order of physician adjustments, and the 2027 same-day reduction | R2 amounts | C1, C3 |
 | Scopes of imaging, therapy and other reductions | R2 amounts | C3 |
 | Equipment modifier combinations and unexplained zeros | Some R1 equipment codes | B4 |
-| Lesser-of rules for ambulance base rates and drugs; zero charges | Labels on those lines | B4, B5 |
 | Certificate issuer for the custom domain | Public HTTPS | Before B12 |
 | Web search display terms | Web lookup | Before B10 |
 | Local Foundry sign-in | Local AI | Before B10 |

@@ -100,6 +100,8 @@ A fixed-width file can also have:
 | `layout` | The layout CMS ships beside it, which must agree with the fields and contain the words listed under `says` |
 | `records` | Which lines start a row, continue it or belong to another table, by the text at one place. Any other line is an error |
 
+A file that older releases lack has `absentBefore`: from that date on, a release without it is held.
+
 A file with column names can also have:
 
 | Field | Says |

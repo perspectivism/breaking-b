@@ -137,11 +137,16 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         var (store, definition, id) = (run.Store, run.Active.Definition, run.Release.Id);
         using var source = new SourceArchive(archive.Open(artifact.ArchivedSha256));
         var mayHoldLevelOne = definition.Terms.LevelOne != LevelOneContent.Absent;
-        var opened = definition.Files.Select(m => (Mapping: m, File: new MappedFile(source, m, licensed, mayHoldLevelOne))).ToList();
+        var opened = Mappings(definition, source).Select(m => (Mapping: m, File: new MappedFile(source, m, licensed, mayHoldLevelOne))).ToList();
         var link = new LinkDates(run.Release.Year, run.Release.Month, run.Release.StatedYear);
         if (opened.Select(o => o.File.ServiceDates(link)).OfType<DateSpan>().Distinct().ToList() is not [var dates])
         {
             throw new ContentException("The files do not agree on their dates.");
+        }
+
+        if (definition.Files.FirstOrDefault(m => m.AbsentBefore <= dates.From && opened.All(o => o.Mapping != m)) is { } absent)
+        {
+            throw new ContentException($"The archive has no file named like {absent.Member}.");
         }
 
         opened.ForEach(o => o.File.CheckYear(dates));
@@ -153,7 +158,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             {
                 var table = await StagingTable.CreateAsync(store.Connection, LoadTarget.Find(mapping.Table), id);
                 loaded.Add((table, file));
-                if (await table.CopyAsync(file, artifact.Id, dates, cancellationToken) == 0)
+                if (await table.CopyAsync(file, artifact.Id, dates, cancellationToken) == 0 && !table.Target.IsShortList)
                 {
                     throw new ContentException($"{file.Member} has no rows.");
                 }
@@ -292,7 +297,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         using (var zip = new ZipArchive(filtered, ZipArchiveMode.Create, leaveOpen: true))
         {
             // Read through first: nothing is archived of a file with a row that cannot be told apart.
-            var files = run.Active.Definition.Files.Select(m => new MappedFile(source, m, keepLevelOne: false, mayHoldLevelOne: true)).ToList();
+            var files = Mappings(run.Active.Definition, source).Select(m => new MappedFile(source, m, keepLevelOne: false, mayHoldLevelOne: true)).ToList();
             files.ForEach(f => _ = f.Read().Count());
             foreach (var same in files.GroupBy(f => f.Member))
             {
@@ -313,6 +318,10 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         await archive.SaveAsync(sha256, filtered, cancellationToken);
         await run.Store.RecordFilteredAsync(artifact.Id, sha256);
     }
+
+    // Without the files an older release may lack.
+    private static IEnumerable<FileMapping> Mappings(SourceDefinition definition, SourceArchive source) =>
+        definition.Files.Where(m => m.AbsentBefore is null || source.Has(m.Member));
 
     private static Task<Stream> EntryAsync(ZipArchive zip, string name, CancellationToken cancellationToken)
     {

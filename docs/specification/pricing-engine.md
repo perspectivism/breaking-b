@@ -69,8 +69,8 @@ Every system starts with validity on the date (CODE-04, MOD-03) and payment stat
 | [Physician](../payment-systems/physician-fee-schedule.md) | Facility or non-facility amount and component; bilateral, assistant, co-surgeon; multiple-procedure reductions; imaging cap; practitioner type; participation; lesser of charge and adjusted amount; therapy assistant reduction, after cost sharing |
 | [Anesthesia](../payment-systems/anesthesia.md) | Units times factor; personal, directed or supervised percentage; participation; lesser-of rule, if confirmed |
 | [Equipment](../payment-systems/dmepos.md) | State, rural or former bidding area amount; new, used or rental month; lesser of charge and amount |
-| [Ambulance](../payment-systems/ambulance.md) | Base rate and mileage; dialysis reduction, after add-ons; lesser-of rule, confirmed for rural mileage only |
-| [Drugs](../payment-systems/part-b-drugs.md) | Limit times units, three decimals, rounded to two; lesser-of rule, if confirmed |
+| [Ambulance](../payment-systems/ambulance.md) | Base rate or mileage; share for several patients; dialysis reduction; lesser of charge and amount |
+| [Drugs](../payment-systems/part-b-drugs.md) | Limit times units, three decimals, rounded to two; lesser of charge and amount |
 | [Laboratory](../payment-systems/clinical-lab.md) | Published rate; lesser of charge and rate |
 | [ASC](../payment-systems/asc.md) | Wage-adjusted rate; terminated-procedure percentage; lesser of charge and rate; multiple-procedure discount, applied last |
 | [OPPS](../payment-systems/opps.md) | Packaging; wage adjustment; rural and quality adjustments; discounts and discontinued procedures |
@@ -82,7 +82,7 @@ Then, for all: deductible, coinsurance or copayment (OPPS caps it), and sequestr
 | --- | --- |
 | Physician payments are the lower of the charge and the **adjusted** amount, and bilateral pairs rank as one amount | Where participation and the 2027 visit-complexity increase fall against the reductions |
 | The practitioner percentage applies to what a physician would be paid; the imaging cap comes after the reduction; the therapy assistant reduction comes right before sequestration |  |
-| The dialysis reduction and the ASC discount come last in their systems | How the 2027 same-day reduction combines with the others |
+| The dialysis reduction comes after the rural and other increases; the ASC discount comes last | How the 2027 same-day reduction combines with the others |
 | ASCs rank by the lower of charge and amount | The order of terminated-procedure and lesser-of steps (ASC), and of OPPS adjustments |
 
 Multiplying percentages is order-free until rounding, but ranking and caps are not. Where no CMS source settles a step by its milestone (C1, C3, E1, E2), the engine reports it as `not_implemented_in_release`, keeps the amounts that do not depend on it, and withholds those that do, with the reason beside them.
@@ -101,6 +101,7 @@ Lines are linked only by a recorded scope (ENG-09):
 | Cardiovascular, ophthalmology | Patient, physician or group, and day; each apart | Verified |
 | 2027 same-day visit and procedure | Patient, day, and practitioner or same specialty in the group | Verified |
 | High-flow and portable oxygen | Patient, within 30 days; for modifiers QF and QB, the lines nearest in date | Verified; nearest in date is a convention |
+| Dialysis trip and its mileage | Patient, day, and origin and destination | Verified that they go together; matching them this way is a convention |
 | MUE, adjudication indicator 1 | Nothing: each line alone | Verified |
 | MUE, indicators 2 and 3 | Code, patient, provider or supplier, and date, across claims in a file | Verified |
 | ASC multiple procedures | Session | Verified |

@@ -42,7 +42,9 @@ public static class PricingData
         var areas = reference.Equipment.Releases.ToDictionary(r => r.Release, r => r.Data);
         return new Snapshot
         {
+            Ambulance = await releases.EachAsync("ambulance", ReadAmbulanceAsync),
             Codes = reference.Codes,
+            Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),
             Places = reference.Places,
@@ -62,6 +64,31 @@ public static class PricingData
             GROUP BY r.dataset_id
             """);
         return held.ToDictionary(h => h.Dataset, h => h.Since);
+    }
+
+    private static async Task<AmbulanceRates> ReadAmbulanceAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("rate_ambulance");
+        var rows = await connection.QueryAsync<AmbulanceRow>(
+            """
+            SELECT contractor AS Contractor, locality AS Locality, code AS Code, urban AS Urban, rural AS Rural, super_rural AS SuperRural, rural_miles_1_to_17 AS FirstMiles,
+              artifact_id AS Artifact, source_member AS Member, source_row AS Number
+            FROM ref.rate_ambulance WHERE release_id = @release
+            """,
+            new { release });
+        return new AmbulanceRates(rows.Select(r => (r.Contractor, r.Locality, r.Code, new AmbulanceRate(r.Urban, r.Rural, r.SuperRural, r.FirstMiles, files.Row(r.Artifact, r.Member, r.Number)))));
+    }
+
+    private static async Task<DrugRelease> ReadDrugsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("rate_drug");
+        var limits = await connection.QueryAsync<(string Code, string? Dosage, decimal? Limit, decimal? Percent, Guid Artifact, string Member, int Number)>(
+            "SELECT code, dosage, payment_limit, coinsurance_percent, artifact_id, source_member, source_row FROM ref.rate_drug WHERE release_id = @release",
+            new { release });
+        var notPayable = await connection.QueryAsync<string>("SELECT code FROM ref.drug_not_payable WHERE release_id = @release", new { release });
+        return new DrugRelease(
+            limits.ToFrozenDictionary(l => l.Code, l => new DrugLimit(l.Dosage, l.Limit, l.Percent / 100, files.Row(l.Artifact, l.Member, l.Number))),
+            notPayable.ToFrozenSet());
     }
 
     private static async Task<EquipmentRates> ReadEquipmentAsync(NpgsqlConnection connection, Guid release)
@@ -121,6 +148,29 @@ public static class PricingData
             Areas = Areas.ToFrozenDictionary(),
             MailOrder = MailOrder,
         };
+    }
+
+    private sealed class AmbulanceRow
+    {
+        public string Contractor { get; init; } = string.Empty;
+
+        public string Locality { get; init; } = string.Empty;
+
+        public string Code { get; init; } = string.Empty;
+
+        public decimal? Urban { get; init; }
+
+        public decimal? Rural { get; init; }
+
+        public decimal? SuperRural { get; init; }
+
+        public decimal? FirstMiles { get; init; }
+
+        public Guid Artifact { get; init; }
+
+        public string Member { get; init; } = string.Empty;
+
+        public int Number { get; init; }
     }
 
     private sealed class Row

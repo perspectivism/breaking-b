@@ -45,7 +45,7 @@ These are estimates of published prices, not payments: Medicare decides those fr
   Estimated patient responsibility = deductible applied + coinsurance
 ```
 
-The percentages and each year's deductible are dated and cited in `data/rules/policy.json`. Sequestration never changes what the patient owes.
+The percentages and each year's deductible are dated and cited in `data/rules/policy.json`. Sequestration never changes what the patient owes. [Some drugs](payment-systems/part-b-drugs.md#payment-formula) have a lower coinsurance, a limit on it, or no deductible.
 
 When you do not say how much of the deductible is left, both cases are shown. What you enter counts for its calendar year only. Across lines, each year's balance is drawn down by date of service, then in the order entered. Medicare uses the order in which it processes claims, which no estimate can know, so the order is labeled as assumed.
 

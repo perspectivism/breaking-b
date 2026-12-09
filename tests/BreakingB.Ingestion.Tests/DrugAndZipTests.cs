@@ -37,7 +37,7 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.EndsWith(filtered, archived, StringComparison.Ordinal);
         Assert.NotEqual(original, filtered);
         await using var zip = await ZipFile.OpenReadAsync(archived, Cancel);
-        using var reader = new StreamReader(await Assert.Single(zip.Entries).OpenAsync(Cancel));
+        using var reader = new StreamReader(await Assert.Single(zip.Entries, e => e.Name == Files.DrugMember).OpenAsync(Cancel));
         var text = await reader.ReadToEndAsync(Cancel);
         Assert.Contains("J0001", text, StringComparison.Ordinal);
         Assert.DoesNotContain(Files.LevelOneShape, text, StringComparison.Ordinal);
@@ -49,13 +49,40 @@ public sealed class DrugAndZipTests : IAsyncLifetime
     [Trait("Req", "CPT-09")]
     public async Task Layout_diff_shows_no_level_one_sample()
     {
-        Cms.File("/files/zip/october.zip", Files.Release(Files.DrugMember, Files.Drugs(
+        Cms.File("/files/zip/october.zip", Files.DrugRelease(Files.Drugs(
             $"{Files.LevelOneShape},d,1 MG,9.5,20,,,,,,,secret\nJ0001,d,1 MG,10.5,20,,,,,,,as {Files.LevelOneShape}\n", Files.DrugHeader.Replace("Notes,,", "Notes,New", StringComparison.Ordinal))));
         Cms.Links(FakeCms.DrugPage, (October, "/files/zip/october.zip"));
         await _bench.CheckAsync();
         Assert.Equal("held layout", await _bench.StatusAsync(October));
         Assert.Equal(("New", "{}"), await _bench.QueryAsync<(string, string)>("SELECT diff->'unexpected'->>0, diff->>'samples' FROM release.layout_diff"));
         Assert.Empty(_bench.Archived);
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    [Trait("Req", "ING-05")]
+    public async Task List_of_drugs_not_paid_is_loaded_and_may_change_entirely()
+    {
+        Cms.File("/files/zip/july.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n", dates: "Effective July 1, 2026 through September 30, 2026"), $"J0002,d,x\n{Files.LevelOneShape},secret,x\nJ0003,d,x\n"));
+        Cms.File("/files/zip/october.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n"), "J0004,d,x\n"));
+        Cms.Links(FakeCms.DrugPage, ("July 2026 Medicare Part B Payment Limit Files", "/files/zip/july.zip"), (October, "/files/zip/october.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(October));
+        Assert.Equal(["J0002", "J0003", "J0004"], await _bench.ListAsync<string>("SELECT code FROM ref.drug_not_payable ORDER BY code"));
+        Assert.Equal(["J0001"], await _bench.ListAsync<string>("SELECT DISTINCT code FROM ref.rate_drug"));
+    }
+
+    [Theory]
+    [Trait("Req", "ING-06")]
+    [InlineData("Effective January 1, 2026 through March 31, 2026", "January", "published")]
+    [InlineData("Effective April 1, 2026 through June 30, 2026", "April", "held file")]
+    public async Task List_of_drugs_not_paid_may_be_absent_only_before_it_began(string dates, string month, string status)
+    {
+        var name = $"{month} 2026 Medicare Part B Payment Limit Files";
+        Cms.File("/files/zip/early.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n", dates: dates), null));
+        Cms.Links(FakeCms.DrugPage, (name, "/files/zip/early.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal(status, await _bench.StatusAsync(name));
     }
 
     [Theory]
@@ -339,7 +366,7 @@ public sealed class DrugAndZipTests : IAsyncLifetime
     }
 
     private void Drugs(string path, string rows, string dates = "Effective October 1, 2026 through December 31, 2026") =>
-        Cms.File(path, Files.Release(Files.DrugMember, Files.Drugs(rows, dates: dates)));
+        Cms.File(path, Files.DrugRelease(Files.Drugs(rows, dates: dates)));
 
     private void License(string text, string button = "Accept") =>
         Cms.Page("https://www.cms.gov" + LicenseLink, $"<h1>{text}</h1><form action=\"/files/zip/october.zip\"><button>{button}</button></form>");
