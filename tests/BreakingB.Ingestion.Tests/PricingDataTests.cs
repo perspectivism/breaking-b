@@ -95,6 +95,30 @@ public sealed class PricingDataTests : IAsyncLifetime
         Assert.Equal((0.52m, old), (Fee(result), result.Bundle));
     }
 
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    public async Task Each_pod_swaps_in_the_newest_bundle_whole_and_prices_without_the_database()
+    {
+        // Its own connections, so they can all be closed below.
+        await using var source = NpgsqlDataSource.Create(_bench.Database.ConnectionString);
+        var snapshots = new Snapshots(source);
+        Assert.Null(snapshots.Current);
+        Assert.True(await snapshots.RefreshAsync(Cancel));
+        var first = snapshots.Current!;
+        Assert.False(await snapshots.RefreshAsync(Cancel));
+        Assert.Same(first, snapshots.Current);
+
+        // A correction publishes a new bundle; the next refresh swaps it in, and the old one stays readable for replay.
+        await CorrectAsync("monday");
+        Assert.True(await snapshots.RefreshAsync(Cancel));
+        Assert.Equal(0.60m, Fee(PricingEngine.Standard.Price(Request("A4216"), snapshots.Current!)));
+        Assert.Equal(0.52m, Fee(PricingEngine.Standard.Price(Request("A4216"), await snapshots.ForAsync(first.Bundle, null))));
+
+        // Pricing the held snapshot needs no database (ADR 0008): it still works once every connection is gone.
+        await source.DisposeAsync();
+        Assert.Equal(0.60m, Fee(PricingEngine.Standard.Price(Request("A4216"), snapshots.Current!)));
+    }
+
     // CMS corrects a file on Monday. Breaking B loads it on Thursday.
     [Fact]
     [Trait("Req", "ING-19")]

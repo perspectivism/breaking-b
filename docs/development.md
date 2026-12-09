@@ -8,6 +8,7 @@ How to set up, build and test Breaking B.
 - [Local workflows](#local-workflows)
 - [Build, test and lint](#build-test-and-lint)
 - [Disposable test databases](#disposable-test-databases)
+- [Development sign-in](#development-sign-in)
 - [Kubernetes tests from the host](#kubernetes-tests-from-the-host)
 - [Guards](#guards)
 - [Commits and pushes](#commits-and-pushes)
@@ -133,6 +134,10 @@ Claude Code's Bash sandbox runs each command in its own network namespace, so a 
 ```bash
 scripts/dev/with-test-db.sh psql -c 'SELECT extversion FROM pg_extension WHERE extname = $$vector$$'
 ```
+
+## Development sign-in
+
+Without Microsoft Entra ID, for Docker Compose and the dev container, `Authentication:Mode` set to `Development` signs every request in as `Authentication:Development:Identity` with the roles in `Authentication:Development:Roles` (by default one User). A request can act as someone else with the `X-Development-Identity` and `X-Development-Roles` headers, which the API tests use. With any other mode, every request is signed out. The API refuses to start in Production with development sign-in on (IAM-07).
 
 ## Kubernetes tests from the host
 

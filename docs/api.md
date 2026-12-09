@@ -24,6 +24,7 @@ Every path under `/api` needs sign-in, and a role: User, Admin or the API client
 - JSON bodies; the search text and other inputs go in the body, never the URL.
 - Dates are `YYYY-MM-DD`. Money is a decimal string, such as `"80.00"`.
 - One request prices up to 50 lines of one patient. More lines are a batch job.
+- `POST /api/v1/required-inputs` takes the same lines and says which inputs each needs, and why, before you price.
 - `bundleId` from a result, sent back with the same body, replays it with the same data; `POST /api/v1/explanations` does the same and returns the step-by-step math.
 
 ```bash
