@@ -131,8 +131,9 @@ CREATE TABLE ops.license_acceptance (
 );
 
 -- The releases in use, and the dates of service each one prices: of two that cover a date, the one
--- whose link states the year, as for end-of-year files (GEO-01), or else the one listed later. A correction has its original's place in that order, which is the order of the first
--- revisions' IDs. With a cutoff, as the publisher had them that day (ING-19).
+-- whose link states the year, as for end-of-year files (GEO-01), or else the one listed later. A
+-- correction has its original's place in that order, which is the order of the first revisions' IDs.
+-- With a cutoff, as the publisher had them that day (ING-19).
 CREATE FUNCTION release.active_releases(cutoff date DEFAULT 'infinity')
 RETURNS TABLE (id uuid, dataset_id text, name text, listed uuid, service_dates daterange, serves datemultirange)
 LANGUAGE sql STABLE AS $$

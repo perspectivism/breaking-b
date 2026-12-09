@@ -151,6 +151,25 @@ public sealed class DocumentTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "DOC-02")]
+    public async Task Section_with_a_heading_of_another_form_in_it_counts_as_unreviewed()
+    {
+        Cms.Pdf(Manual, Pdf([.. ManualPage, "Exhibit 2", "(Rev. 10, 11-13-26)", "Changed since the review."]));
+        await CheckAsync(ManualList());
+        Assert.Equal(["10.1 unknown f"], await _bench.ListAsync<string>("SELECT concat_ws(' ', section, level_one, text IS NOT NULL) FROM search.document_chunk"));
+    }
+
+    [Fact]
+    [Trait("Req", "DOC-01")]
+    public async Task New_list_is_applied_at_the_next_run()
+    {
+        Cms.Pdf(Manual, Pdf(ManualPage));
+        await CheckAsync(ManualList(review: ""));
+        await _bench.Ingestor.CheckDocumentsAsync(Parse(2, ManualList()), Cancel);
+        Assert.Equal(["absent"], await _bench.ListAsync<string>("SELECT level_one FROM search.document_chunk"));
+    }
+
+    [Fact]
     [Trait("Req", "DOC-01")]
     public async Task Document_inside_a_release_is_read_from_the_newest()
     {

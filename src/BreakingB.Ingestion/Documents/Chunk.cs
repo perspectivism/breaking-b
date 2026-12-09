@@ -39,6 +39,12 @@ public sealed partial record Chunk(string? Section, string? Heading, string? Rev
             }
 
             open = next ?? open;
+
+            // A second note belongs to a heading of another form, and one section cannot have two revisions.
+            if (open is { } current && i >= current.Start && lines[i].Text.StartsWith("(Rev", StringComparison.Ordinal))
+            {
+                open = current with { Revision = null };
+            }
         }
 
         if (open is { } last)

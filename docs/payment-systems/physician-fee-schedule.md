@@ -38,6 +38,7 @@ Retrieved 2026-12-08.
 | S8 | [Medicare Claims Processing Manual, chapter 5](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c05.pdf): therapy |
 | S9 | [Change request 7442](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r995otn.pdf) (2011): imaging reduction |
 | S10 | [Change request 7848](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1149otn.pdf) (2012): cardiovascular and ophthalmology reductions |
+| S11 | [Change request 7050](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r826otn.pdf) (2010): therapy reduction |
 
 ## Release files
 
@@ -119,11 +120,11 @@ Which services reduce each other, and which one is paid in full:
 | --- | --- | --- |
 | 2, 3 | Physician or group, session or day (S2, 40.6) | The highest fee schedule amount |
 | 4 | Physician, session and day (S9) | The highest technical component and, separately, the highest professional one |
-| 5 | Day, across therapy disciplines; units of one code count as well (S8, 10.7) | The unit with the highest practice expense RVU; of equals, the highest total |
+| 5 | Billing provider and day, across therapy disciplines (S11); units of one code count as well (S8, 10.7) | The unit with the highest practice expense RVU; of equals, the highest total |
 | 6, 7 | Physician or group, and day, each indicator apart (S10) | The highest technical component |
 
 - The facility or non-facility rate is chosen first (S2, 40.6.A).
-- For 4, 6 and 7, a service billed with both components is priced as two, and the reduced technical component added back (S9, S10).
+- For 4, 6 and 7, a service billed with both components is priced as two, and its components, reduced as needed, added together again (S9, S10).
 - The imaging cap comes after the reduction: the lower of the cap and the reduced amount (S10).
 - S9 and S10 have worked examples that can serve as tests, with synthetic codes. S9 gives the professional reduction of its time; S3 has the current one.
 - Surgeries of equal amounts rank by billed charge (S2, 40.6.C).
@@ -158,7 +159,7 @@ From S5, for services from January 1, 2027:
 
 The percentage applies to what a physician would be paid, so after the assistant's 16 percent (S2, 110.2 and 120.1).
 
-Therapy provided wholly or partly by an assistant (modifier CQ or CO) pays 85 percent of what Medicare would otherwise pay. This comes last, right before sequestration (S8).
+Since January 1, 2022, therapy provided wholly or partly by an assistant (modifier CQ or CO) pays 85 percent of what Medicare would otherwise pay. This comes last, right before sequestration (S8, 20.1).
 
 ## Participation and the limiting charge
 

@@ -97,7 +97,7 @@ Lines are linked only by a recorded scope (ENG-09):
 | --- | --- | --- |
 | Multiple surgery, endoscopy | Patient, physician or group, and session or day | Verified |
 | Imaging | Patient, physician, session and day | Verified for 2012; C3 checks whether it now includes the group |
-| Therapy | Patient and day, across disciplines | Verified |
+| Therapy | Patient, billing provider and day, across disciplines | Verified |
 | Cardiovascular, ophthalmology | Patient, physician or group, and day; each apart | Verified |
 | 2027 same-day visit and procedure | Patient, day, and practitioner or same specialty in the group | Verified |
 | MUE, adjudication indicator 1 | Nothing: each line alone | Verified |
