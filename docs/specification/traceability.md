@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, ENG-01, ENG-02, ENG-04, ENG-07, EXP-02, EXP-06, GEO-01, GEO-02, GLOS-01, ING-01, ING-03 to ING-06, ING-09, ING-11 to ING-13, ING-18, ING-20, ING-22, MOD-01, OBJ-02, OBJ-05, PS-05, QUAL-01, TST-02 and TST-09; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, ENG-01, ENG-02, ENG-04, ENG-07, EXP-02, EXP-06, GEO-01, GEO-02, GLOS-01, ING-01, ING-03 to ING-06, ING-09, ING-11 to ING-13, ING-18, ING-20, ING-22, MOD-01, OBJ-01, OBJ-02, OBJ-05, PS-05, QUAL-01, TST-02 and TST-09; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 

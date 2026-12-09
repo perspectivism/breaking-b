@@ -44,7 +44,7 @@ public sealed class HcpcsTests : IAsyncLifetime
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private static string[] Typical { get; } =
+    internal static string[] Typical { get; } =
     [
         Line("A0428", '3', "First part of a description,", "Short text", coverage: 'D'),
         Line("A0428", '4', "and the rest of it."),
