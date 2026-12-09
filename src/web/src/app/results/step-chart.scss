@@ -1,0 +1,71 @@
+:host {
+  display: block;
+}
+
+figure {
+  margin: var(--space-3) 0;
+}
+
+figcaption {
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+}
+
+.plot {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: 10rem;
+}
+
+.step,
+.rise {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.axis {
+  stroke: var(--color-line);
+  stroke-width: 1;
+}
+
+// A gap is a shaded band with no line, named in the key and the table, so it does not depend on color (DSN-06).
+.gap {
+  fill: var(--color-highlight);
+}
+
+.x {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.key {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+}
+
+.swatch {
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 1px solid var(--color-control);
+  background: var(--color-highlight);
+}

@@ -1,0 +1,108 @@
+using BreakingB.Api.Tests;
+using BreakingB.Pricing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using Xunit;
+using static BreakingB.Api.Tests.TestWorld;
+using static Microsoft.Playwright.Assertions;
+
+namespace BreakingB.Web.Tests;
+
+/// <summary>
+/// Historical comparison (EXP-07) and its step chart (DSN-08) in the browser, with <see cref="TestWorld.Repriced"/>:
+/// synthetic data in which the cane with NU is $100.00 to June 30, 2026, $110.00 from July 1 in a release that
+/// replaces the first, and has no data from January 1, 2027. Each expected amount is arithmetic, not a CMS value.
+/// </summary>
+public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTests.App>
+{
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "EXP-07")]
+    public async Task Two_dates_show_both_amounts_the_difference_and_what_changed(int width)
+    {
+        var page = await ComparingAsync(width);
+        await page.GetByLabel("First date").FillAsync("2026-05-01");
+        await page.GetByLabel("Second date").FillAsync("2026-08-01");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+
+        var row = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount on both dates" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "Line 1" });
+        await Expect(row).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"Line 1\s*\$100\.00\s*\$110\.00\s*\$10\.00\s*10\.0 percent"));
+        await Expect(page.GetByRole(AriaRole.List, new() { Name = "What changed" })).ToContainTextAsync(
+            "Synthetic equipment July 2026 replaced Synthetic equipment January 2026: Published amount $100.00 to $110.00");
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "EXP-07")]
+    [Trait("Req", "DSN-08")]
+    [Trait("Req", "ENG-11")]
+    public async Task A_date_range_draws_a_step_chart_with_its_gap_and_the_same_numbers_in_a_table(int width)
+    {
+        var page = await ComparingAsync(width);
+        await page.GetByLabel("Date range").CheckAsync();
+        await page.GetByLabel("From", new() { Exact = true }).FillAsync("2026-01-01");
+        await page.GetByLabel("To", new() { Exact = true }).FillAsync("2027-03-31");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+
+        var chart = page.GetByRole(AriaRole.Img, new() { Name = "Allowed amount, Equipment and supplies" });
+        await Expect(chart).ToHaveAttributeAsync(
+            "aria-label",
+            "Allowed amount, Equipment and supplies. 2026-01-01 to 2026-06-30: $100.00; 2026-07-01 to 2026-12-31: $110.00; 2027-01-01 to 2027-03-31: no estimate.");
+        await Expect(page.Locator("app-step-chart line.step")).ToHaveCountAsync(2);
+        await Expect(page.Locator("app-step-chart rect.gap")).ToHaveCountAsync(1);
+        await Expect(page.GetByText("No comparable estimate")).ToBeVisibleAsync();
+
+        var table = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount over the range" });
+        await Expect(table.GetByRole(AriaRole.Row)).ToHaveCountAsync(4);
+        await Expect(table.GetByRole(AriaRole.Row).Nth(3)).ToContainTextAsync("No estimate: Breaking B has no data for 2027-01-01");
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        Assert.Empty(await page.ViolationsAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-07")]
+    public async Task A_range_with_too_many_changes_is_refused_with_the_reason()
+    {
+        var page = await ComparingAsync(1280);
+        await page.GetByLabel("Date range").CheckAsync();
+        await page.GetByLabel("From", new() { Exact = true }).FillAsync("2026-01-01");
+        await page.GetByLabel("To", new() { Exact = true }).FillAsync("2040-01-01");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "ten years" })).ToBeVisibleAsync();
+    }
+
+    /// <summary>The cane with NU priced on 2026-05-01 in state XX, with Compare dates open.</summary>
+    private async Task<IPage> ComparingAsync(int width)
+    {
+        var page = await web.OpenAsync(width, identity: $"compare-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Cane);
+        await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-05-01");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
+        await page.GetByText("Compare dates", new() { Exact = true }).ClickAsync();
+        return page;
+    }
+
+    public sealed class App : WebApp
+    {
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            Services.GetRequiredService<Snapshots>().Use(Repriced);
+        }
+    }
+}

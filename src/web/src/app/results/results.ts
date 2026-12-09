@@ -3,6 +3,7 @@ import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import type { Priced } from '../worksheet/worksheet-store';
 import { WorksheetStore } from '../worksheet/worksheet-store';
+import { CompareDates } from './compare-dates';
 import { EstimateSet } from './estimate-set';
 import { Offer } from './offer';
 import { RuleNames } from './sources';
@@ -16,7 +17,7 @@ import { checkWord, dollars, systemName } from './view';
  */
 @Component({
   selector: 'app-results',
-  imports: [EstimateSet, Offer, Status],
+  imports: [CompareDates, EstimateSet, Offer, Status],
   styleUrl: './results.scss',
   template: `
     <section aria-labelledby="estimate-heading">
@@ -167,6 +168,10 @@ import { checkWord, dollars, systemName } from './view';
                 Enter a charge on a line to compare it with the fee schedule amount.
               </p>
             }
+          </details>
+          <details class="below">
+            <summary>Compare dates</summary>
+            <app-compare-dates [worksheet]="p.worksheet" />
           </details>
           <details class="below">
             <summary>Documents</summary>

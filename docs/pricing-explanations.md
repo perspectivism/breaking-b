@@ -43,7 +43,7 @@ The result reads in the same order every time:
 3. **Each line**, with its fee schedule and allowed amounts, where the rate came from, charge review, and any CMS reference amount, labeled _Reference only, excluded from Medicare totals_.
 4. **Show the math** opens the [steps](#step-by-step-math). Selecting a number in a step shows its evidence: **Summary** names the file, row and field as published, with the file's publisher, release, retrieval date, checksum and links; **File rows** shows the fields of each source row the calculation used, with their positions. Selecting the evidence returns to the number. **Download archived copy** appears only where the file's terms permit serving it, and permission is checked again on each download; otherwise the citation says why.
 5. **Copy calculation** copies the line's amounts, labels, steps and citations as plain text. Nothing is stored.
-6. **Checks**, **Charge review** and **Documents** follow, then the note that this is an Original Medicare Part B estimate.
+6. **Checks**, **Charge review**, [**Compare dates**](#other-dates) and **Documents** follow, then the note that this is an Original Medicare Part B estimate.
 
 When nothing can be priced, the result is **Estimate unavailable**, with the reason, the available pricing dates and only the next steps that exist, such as an [estimate as of an earlier date](#estimates-as-of-an-earlier-date), which appears beside the requested-date amounts until **Show only the requested date**.
 
@@ -130,6 +130,8 @@ A comparison prices the same lines on other dates, with the data the result used
 
 - **Two dates:** both allowed amounts, the difference, the percentage change of the first, and what changed in the math, such as a new release's published amount.
 - **A date range** (at most ten years): an estimate from each day on which something it reads can change, such as a release starting or ending, a policy parameter, or a code added or ended. Days whose estimates are the same join into one span; a span with no estimate is a gap, with the reason. A range with more than 60 such days is refused.
+
+In the web app, **Compare dates** under the result compares the inputs last priced. Two dates give a table and what changed; a range adds a step chart of the allowed amount for each payment system, with gaps shaded, above a table of the same spans.
 
 ## Your own rate
 
