@@ -60,6 +60,7 @@ public sealed class DependencyTests
     }
 
     [Fact]
+    [Trait("Req", "ENG-01")]
     public void Engine_uses_only_the_base_libraries()
     {
         Assert.Empty(Modules.References("Engine", "PackageReference"));

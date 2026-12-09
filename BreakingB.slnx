@@ -14,6 +14,7 @@
     <Project Path="src/BreakingB.Worker/BreakingB.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/BreakingB.Accuracy.Tests/BreakingB.Accuracy.Tests.csproj" />
     <Project Path="tests/BreakingB.Api.Tests/BreakingB.Api.Tests.csproj" />
     <Project Path="tests/BreakingB.Architecture.Tests/BreakingB.Architecture.Tests.csproj" />
     <Project Path="tests/BreakingB.Database.Tests/BreakingB.Database.Tests.csproj" />

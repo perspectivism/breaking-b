@@ -1,9 +1,11 @@
 # Known limitations
 
-What Breaking B does not do. Each payment system document, such as [medical equipment](payment-systems/dmepos.md), lists its own limits.
+What Breaking B does not do. Each [payment system](payment-systems/README.md) lists its own limits.
 
 - Estimates only, for Original Medicare Part B; no secondary payers.
-- Rules needing claims history are reported, not guessed.
+- Rules needing claims history are reported, not guessed: for equipment, the months already rented, payments toward a purchase price, and the 36 months of oxygen.
+- Only some amounts can be compared with official ones: see [accuracy](accuracy.md), and [where it cannot be proven](specification/testing.md#where-accuracy-cannot-be-proven) with how each result says so.
+- Percentages are rounded to the cent on each line, because no source states how Medicare rounds.
 - Prices go back only as far as files the Centers for Medicare & Medicaid Services (CMS) still lists.
 - Ambulance amounts come from files CMS calls informational.
 - One contractor's schedule at first; other contractor-priced services stay unpriced.
@@ -12,5 +14,6 @@ What Breaking B does not do. Each payment system document, such as [medical equi
 
 ## Related
 
+- [Accuracy](accuracy.md)
 - [Risks, assumptions and limitations](specification/risks.md)
 - [Scope and exclusions](specification/scope.md)

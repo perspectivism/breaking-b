@@ -2,6 +2,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../data/documents/documents.yaml" LogicalName="documents.yaml" />
     <EmbeddedResource Include="../../data/sources/*.yaml" LogicalName="sources/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="BreakingB.Accuracy.Tests" />
     <InternalsVisibleTo Include="BreakingB.Ingestion.Tests" />
   </ItemGroup>
   <ItemGroup>

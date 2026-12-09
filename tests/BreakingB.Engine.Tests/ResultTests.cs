@@ -123,6 +123,7 @@ public sealed class ResultTests
 
     [Fact]
     [Trait("Req", "EXP-01")]
+    [Trait("Req", "EXP-02")]
     [Trait("Req", "EXP-03")]
     public void Trace_shows_every_step_and_source()
     {

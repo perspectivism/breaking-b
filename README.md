@@ -38,7 +38,7 @@ Breaking B is an independent open-source project. It is not affiliated with, end
 **Free and open source.** No Medicare fee schedule expertise required: search a code or description and Breaking B works out which payment systems apply.
 
 - **One place for Part B pricing.** Physician fee schedule, hospital outpatient (Outpatient Prospective Payment System, OPPS), ambulatory surgical center (ASC), anesthesia, ambulance, durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), clinical lab and Part B drugs, priced side by side instead of across separate files and tools. Results are Original Medicare Part B estimates, not adjudicated payments: Breaking B prices contractor-priced services from Medicare contractor fee schedules where it has them, flags the rest, and says which checks it could not complete. Current Procedural Terminology (CPT) content requires a license: [Code set licensing](#code-set-licensing).
-- **Every number explained.** Each result shows the formula with the real values substituted, every adjustment in the order CMS applies it, the dataset version, the source file and row each value came from, and a link to the CMS source.
+- **Every number explained.** Each result shows the formula with the real values substituted, every adjustment in the order CMS applies it, the dataset version, the source file and row each value came from, and a link to the CMS source. The [accuracy report](docs/accuracy.md) compares prices with amounts CMS publishes.
 - **Historical pricing.** Prices are calculated against the data in effect on the date of service, so past claims price correctly after CMS publishes new rates.
 - **Built for people and systems.** A web app for billing teams, a REST API and bulk CSV and EDI (837P, 837I outpatient) pricing for systems, and an MCP server for AI agents.
 - **Kept current automatically.** Breaking B checks CMS for new and corrected releases, validates them, and keeps serving the last good version if anything looks wrong. When a publisher moves a source, optional AI can help an Admin find its new location.
@@ -166,6 +166,7 @@ Details on CMS public data and CPT handling: [docs/data-licensing.md](docs/data-
 - [Architecture decision records](docs/adr/README.md)
 - [Threat model](docs/security/threat-model.md) · [Security policy](SECURITY.md)
 - [Deployment](docs/deployment/README.md) · [Runbooks](docs/runbooks/README.md)
+- [Accuracy](docs/accuracy.md) · [Payment systems](docs/payment-systems/README.md) · [Rule coverage](docs/reference/rule-coverage.md)
 - [Dataset inventory](docs/reference/dataset-inventory.md) · [Known limitations](docs/known-limitations.md)
 
 ## Development

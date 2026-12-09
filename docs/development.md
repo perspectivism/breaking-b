@@ -114,7 +114,7 @@ Run from the repository root in the dev container. CI runs the same targets, wit
 | `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests |
 | `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, and the requirement IDs in tests |
 | `make format` | Fixes what those tools can fix |
-| `make docs` | After `make build`, regenerates generated docs: the [decision record index](adr/README.md), [dataset inventory](reference/dataset-inventory.md), and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables) |
+| `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables) |
 | `make licenses` | Checks [dependency licenses](#dependency-licenses), after `make setup` and `make build` |
 | `make check` | Build, test, lint and licenses |
 

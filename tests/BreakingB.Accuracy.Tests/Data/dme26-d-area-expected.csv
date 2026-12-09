@@ -1,0 +1,157 @@
+HCPCS,Mod,Mod2,Mod3,Area,Amount
+A4557,KG,,,"Akron, OH",16.98
+A4557,KG,,,"Birmingham, AL",12.39
+A4557,KG,,,"Boise City, ID",12.13
+A4557,KG,,,"Bronx, NY",12.01
+A4557,KG,,,"Honolulu, HI",12.39
+A4557,KG,,,"Los Angeles County, CA",12.18
+A4604,NU,,,"Akron, OH",48.74
+A4604,NU,,,"Birmingham, AL",51.55
+A4604,NU,,,"Boise City, ID",51.37
+A4604,NU,,,"Bronx, NY",50.43
+A4604,NU,,,"Honolulu, HI",51.32
+A4604,NU,,,"Los Angeles County, CA",51.37
+A4640,NU,,,"Akron, OH",64.20
+A4640,NU,,,"Birmingham, AL",54.25
+A4640,NU,,,"Boise City, ID",57.91
+A4640,NU,,,"Bronx, NY",62.64
+A4640,NU,,,"Honolulu, HI",78.33
+A4640,NU,,,"Los Angeles County, CA",50.40
+A4640,RR,,,"Akron, OH",6.41
+A4640,RR,,,"Birmingham, AL",5.42
+A4640,RR,,,"Boise City, ID",5.79
+A4640,RR,,,"Bronx, NY",6.27
+A4640,RR,,,"Honolulu, HI",7.82
+A4640,RR,,,"Los Angeles County, CA",5.05
+A4640,UE,,,"Akron, OH",48.15
+A4640,UE,,,"Birmingham, AL",40.68
+A4640,UE,,,"Boise City, ID",43.44
+A4640,UE,,,"Bronx, NY",46.97
+A4640,UE,,,"Honolulu, HI",58.76
+A4640,UE,,,"Los Angeles County, CA",37.83
+A6550,,,,"Akron, OH",32.10
+A6550,,,,"Birmingham, AL",31.64
+A6550,,,,"Boise City, ID",32.06
+A6550,,,,"Bronx, NY",31.46
+A6550,,,,"Honolulu, HI",30.24
+A6550,,,,"Los Angeles County, CA",31.95
+A7000,NU,KG,,"Akron, OH",11.03
+A7000,NU,KG,,"Birmingham, AL",11.08
+A7000,NU,KG,,"Boise City, ID",11.40
+A7000,NU,KG,,"Bronx, NY",9.81
+A7000,NU,KG,,"Honolulu, HI",9.24
+A7000,NU,KG,,"Los Angeles County, CA",9.43
+B4034,,,,"Akron, OH",3.86
+B4034,,,,"Birmingham, AL",4.15
+B4034,,,,"Boise City, ID",4.09
+B4034,,,,"Bronx, NY",3.86
+B4034,,,,"Honolulu, HI",4.30
+B4034,,,,"Los Angeles County, CA",3.86
+B9002,MS,,,"Akron, OH",38.82
+B9002,MS,,,"Birmingham, AL",42.70
+B9002,MS,,,"Boise City, ID",41.28
+B9002,MS,,,"Bronx, NY",38.20
+B9002,MS,,,"Honolulu, HI",45.57
+B9002,MS,,,"Los Angeles County, CA",39.68
+B9002,NU,,,"Akron, OH",776.19
+B9002,NU,,,"Birmingham, AL",853.89
+B9002,NU,,,"Boise City, ID",825.70
+B9002,NU,,,"Bronx, NY",763.99
+B9002,NU,,,"Honolulu, HI",911.66
+B9002,NU,,,"Los Angeles County, CA",793.46
+B9002,RR,,,"Akron, OH",77.62
+B9002,RR,,,"Birmingham, AL",85.40
+B9002,RR,,,"Boise City, ID",82.57
+B9002,RR,,,"Bronx, NY",76.40
+B9002,RR,,,"Honolulu, HI",91.17
+B9002,RR,,,"Los Angeles County, CA",79.34
+B9002,UE,,,"Akron, OH",582.16
+B9002,UE,,,"Birmingham, AL",640.41
+B9002,UE,,,"Boise City, ID",619.28
+B9002,UE,,,"Bronx, NY",573.00
+B9002,UE,,,"Honolulu, HI",683.75
+B9002,UE,,,"Los Angeles County, CA",595.12
+E0140,RR,,,"Akron, OH",37.56
+E0140,RR,,,"Birmingham, AL",35.05
+E0140,RR,,,"Boise City, ID",36.27
+E0140,RR,,,"Bronx, NY",28.30
+E0140,RR,,,"Honolulu, HI",32.75
+E0140,RR,,,"Los Angeles County, CA",30.81
+E0156,NU,KG,,"Akron, OH",20.58
+E0156,NU,KG,,"Birmingham, AL",23.24
+E0156,NU,KG,,"Boise City, ID",19.20
+E0156,NU,KG,,"Bronx, NY",16.25
+E0156,NU,KG,,"Honolulu, HI",19.91
+E0156,NU,KG,,"Los Angeles County, CA",20.31
+E0156,RR,KG,,"Akron, OH",2.05
+E0156,RR,KG,,"Birmingham, AL",2.32
+E0156,RR,KG,,"Boise City, ID",1.92
+E0156,RR,KG,,"Bronx, NY",1.62
+E0156,RR,KG,,"Honolulu, HI",1.98
+E0156,RR,KG,,"Los Angeles County, CA",2.03
+E0156,UE,KG,,"Akron, OH",15.42
+E0156,UE,KG,,"Birmingham, AL",17.43
+E0156,UE,KG,,"Boise City, ID",14.39
+E0156,UE,KG,,"Bronx, NY",12.17
+E0156,UE,KG,,"Honolulu, HI",14.93
+E0156,UE,KG,,"Los Angeles County, CA",15.25
+E0424,RR,,,"Akron, OH",99.10
+E0424,RR,,,"Birmingham, AL",115.37
+E0424,RR,,,"Boise City, ID",99.10
+E0424,RR,,,"Bronx, NY",99.33
+E0424,RR,,,"Honolulu, HI",104.11
+E0424,RR,,,"Los Angeles County, CA",99.10
+E0424,RR,QB,,"Akron, OH",99.10
+E0424,RR,QB,,"Birmingham, AL",115.37
+E0424,RR,QB,,"Boise City, ID",99.10
+E0424,RR,QB,,"Bronx, NY",99.33
+E0424,RR,QB,,"Honolulu, HI",104.11
+E0424,RR,QB,,"Los Angeles County, CA",99.10
+E0424,RR,QF,,"Akron, OH",99.10
+E0424,RR,QF,,"Birmingham, AL",115.37
+E0424,RR,QF,,"Boise City, ID",99.10
+E0424,RR,QF,,"Bronx, NY",99.33
+E0424,RR,QF,,"Honolulu, HI",104.11
+E0424,RR,QF,,"Los Angeles County, CA",99.10
+E0441,,,,"Akron, OH",64.20
+E0441,,,,"Birmingham, AL",70.19
+E0441,,,,"Boise City, ID",70.39
+E0441,,,,"Bronx, NY",61.63
+E0441,,,,"Honolulu, HI",74.56
+E0441,,,,"Los Angeles County, CA",69.34
+E0720,NU,,,"Akron, OH",194.53
+E0720,NU,,,"Birmingham, AL",105.80
+E0720,NU,,,"Boise City, ID",70.06
+E0720,NU,,,"Bronx, NY",70.06
+E0720,NU,,,"Honolulu, HI",72.22
+E0720,NU,,,"Los Angeles County, CA",81.22
+E0776,NU,BA,KG,"Akron, OH",65.48
+E0776,NU,BA,KG,"Birmingham, AL",66.78
+E0776,NU,BA,KG,"Boise City, ID",57.23
+E0776,NU,BA,KG,"Bronx, NY",66.78
+E0776,NU,BA,KG,"Honolulu, HI",48.25
+E0776,NU,BA,KG,"Los Angeles County, CA",68.29
+E0776,RR,BA,KG,"Akron, OH",6.55
+E0776,RR,BA,KG,"Birmingham, AL",6.67
+E0776,RR,BA,KG,"Boise City, ID",5.74
+E0776,RR,BA,KG,"Bronx, NY",6.67
+E0776,RR,BA,KG,"Honolulu, HI",4.83
+E0776,RR,BA,KG,"Los Angeles County, CA",6.84
+E0776,UE,BA,KG,"Akron, OH",49.12
+E0776,UE,BA,KG,"Birmingham, AL",50.07
+E0776,UE,BA,KG,"Boise City, ID",42.94
+E0776,UE,BA,KG,"Bronx, NY",50.07
+E0776,UE,BA,KG,"Honolulu, HI",36.20
+E0776,UE,BA,KG,"Los Angeles County, CA",51.21
+K0195,RR,,,"Akron, OH",14.28
+K0195,RR,,,"Birmingham, AL",16.08
+K0195,RR,,,"Boise City, ID",10.86
+K0195,RR,,,"Bronx, NY",11.00
+K0195,RR,,,"Honolulu, HI",12.45
+K0195,RR,,,"Los Angeles County, CA",14.18
+L0450,,,,"Akron, OH",115.54
+L0450,,,,"Birmingham, AL",224.05
+L0450,,,,"Boise City, ID",124.91
+L0450,,,,"Bronx, NY",93.79
+L0450,,,,"Honolulu, HI",208.90
+L0450,,,,"Los Angeles County, CA",40.72

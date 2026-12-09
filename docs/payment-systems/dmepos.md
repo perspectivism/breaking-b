@@ -1,6 +1,6 @@
 # DMEPOS fee schedule (PS-DME)
 
-How Medicare Part B pays for durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. The files are loaded; pricing is in progress (Spec 2 B4).
+How Medicare Part B pays for durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), and how Breaking B prices it from the Centers for Medicare & Medicaid Services (CMS) files.
 
 ## Contents
 
@@ -56,6 +56,15 @@ The state is where the beneficiary has a permanent residence (S5, section 10), n
 1. If the rural indicator is not `R`, the updated fee schedule amount prices the claim.
 2. If it is `R`, the rural amount is in the original base year fee field. That field is otherwise not used for pricing.
 
+Breaking B looks in this order and takes the first amount it finds for the code and modifiers:
+
+1. Mail order (KL modifier): one national amount.
+2. The former competitive bidding area of the ZIP code.
+3. The rural amount of the state, if the ZIP code is rural and there is one.
+4. The state amount.
+
+Of the modifiers on the line, those that any amount in the release depends on must match a published combination exactly; otherwise there is no price. One with no payment rule here changes nothing, and is reported.
+
 Codes not adjusted with competitive bidding information have amounts only in the non-rural columns (S3), and rural fees do not apply in non-continental areas. So a rural ZIP code uses the rural amount only where one is published.
 
 A ZIP code is rural when at least half its area is estimated to be outside any metropolitan statistical area, or when it is a low-density area excluded from a competitive bidding area (S3, citing S7); the quarterly rural ZIP file lists them. The ZIP code of the address that prices the claim decides (S6). Former CBAs have their own amounts for competitively bid items (S4).
@@ -103,20 +112,25 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 - **Inputs:** code, date of service, the beneficiary's state and ZIP code, modifiers, units, charge; new, used or rental; rental month.
 - **Needs claim history (PS-05):** months already rented, earlier payments toward a purchase cap, and the 36 oxygen months.
 - **History:** S1 lists earlier releases; how far back is not checked.
-- **Validation:** CMS's published amounts. No independent CMS calculator was found.
+- **Rounding:** to the cent after each calculated step; no CMS source states it.
+- **Units:** the amount for one, times the units.
+- **Not covered:** American Samoa, Guam, the Northern Mariana Islands and the freely associated states, for which the file has no amounts; maintenance and servicing fees without a published amount; PEN items.
+- **Validation:** [CMS's published amounts](../accuracy.md). No independent CMS calculator was found.
+
+Each rule and its limits: [rule coverage](../reference/rule-coverage.md#durable-medical-equipment-prosthetics-orthotics-and-supplies).
 
 ## Open questions
 
-1. KE-modifier records with a zero non-rural amount but a rural amount (14,455 in October 2026): which amount applies outside rural areas?
-2. Records with a zero amount and no gap-fill indicator (203 in October 2026).
-3. Whether the permanent residence also decides the former CBA.
-4. The rules for combining modifiers.
+1. KE-modifier records with a zero non-rural amount but a rural amount (14,455 in October 2026): which amount applies outside rural areas? Until answered, none is given there.
+2. Records with a zero amount and no gap-fill indicator (203 in October 2026). No amount is given.
+3. Whether the permanent residence also decides the former CBA. Breaking B uses the one ZIP code entered, where the patient lives.
+4. The rules for combining modifiers that have no published amount together.
 5. Which dates a PEN file covers, when a later archive has none.
 6. The 2027 release files. S6 gives changes from January 1, 2027, including: 2.5 percent for certain amounts not adjusted with competitive bidding information; 3.4 percent in former CBAs and for mail-order diabetic testing supplies; 3.5 percent for lymphedema items and labor codes; a $91.82 oxygen maintenance fee; revised amounts for A5503 to A5507; and no codes added or deleted. Coverage of certain infusion pumps expands on April 1, 2027.
 
 ## Related
 
-- [Ambulance fee schedule](ambulance.md)
-- [Part B drugs](part-b-drugs.md)
-- [Spec 2, section 4: payment systems](../../specs/02-application/spec.md#4-payment-systems)
+- [Accuracy](../accuracy.md)
+- [Payment systems](README.md)
 - [Open items](../open-items.md)
+- [Spec 2, section 4: payment systems](../../specs/02-application/spec.md#4-payment-systems)

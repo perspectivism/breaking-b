@@ -10,6 +10,7 @@ specs/
 # Generated
 **/package-lock.json
 **/packages.lock.json
+docs/accuracy.md
 docs/adr/README.md
 docs/glossary.md
 docs/reference/

@@ -24,6 +24,7 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	dotnet format --verify-no-changes
 	npm --prefix src/web run lint
 	$(PRETTIER) --check --log-level warn .
+	node scripts/build/accuracy.mjs --check
 	node scripts/build/adr-index.mjs --check
 	node scripts/build/dataset-inventory.mjs --check
 	node scripts/build/glossary.mjs --check
@@ -38,6 +39,7 @@ format: ## Fix lint and formatting
 	$(PRETTIER) --write --log-level warn .
 
 docs: ## Regenerate the generated docs (after build)
+	node scripts/build/accuracy.mjs
 	node scripts/build/adr-index.mjs
 	node scripts/build/dataset-inventory.mjs
 	node scripts/build/glossary.mjs

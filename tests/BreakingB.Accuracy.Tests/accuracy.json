@@ -1,0 +1,44 @@
+{
+  "systems": [
+    {
+      "id": "dmepos",
+      "title": "Medical equipment and supplies",
+      "document": "payment-systems/dmepos.md",
+      "release": "DME26-D",
+      "dateOfService": "2026-11-15",
+      "source": "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d",
+      "retrieved": "2026-12-08",
+      "comparisons": [
+        {
+          "id": "state",
+          "name": "State and rural amounts",
+          "expected": "CMS's grid file, against prices from its text file",
+          "independent": "partly",
+          "count": 996,
+          "rules": ["dmepos.location", "dmepos.modifiers"]
+        },
+        {
+          "id": "area",
+          "name": "Former competitive bidding area amounts",
+          "expected": "CMS's tab-delimited file, against prices from the same table as comma-separated values",
+          "independent": "no",
+          "count": 156,
+          "rules": []
+        },
+        {
+          "id": "mail-order",
+          "name": "Mail-order amounts",
+          "expected": "CMS's tab-delimited file, against prices from the same table as comma-separated values",
+          "independent": "no",
+          "count": 8,
+          "rules": []
+        }
+      ],
+      "gaps": [
+        "A sample of items and places, for one quarter.",
+        "The fee schedule amount for one unit only: CMS publishes no amounts for later rental months, oxygen flow, purchased wheelchairs, the charge limit or cost sharing.",
+        "The ZIP codes are made up, so the comparison does not cover which ZIP codes are rural or in a former bidding area."
+      ]
+    }
+  ]
+}

@@ -186,6 +186,8 @@ Rows and amounts are compared with the release in use before it. The limits are 
 
 A release publishes by itself when its layout matches, every check passes, and automatic publication is on.
 
+Each publication starts a new _bundle_, the set of releases in use. An estimate names its bundle, and an earlier bundle still prices as it did. You can also price [as published on a date](pricing-explanations.md#as-published-on-a-date).
+
 ## When CMS changes something
 
 1. **Tolerated:** a moved or renamed file, reordered columns, and known column names. The release publishes if its checks pass, and the alias used is recorded.

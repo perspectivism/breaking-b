@@ -83,6 +83,18 @@ public sealed class PricingDataTests : IAsyncLifetime
         Assert.Equal(ReasonCodes.SourceHeld, reason.Code);
     }
 
+    [Fact]
+    [Trait("Req", "DB-07")]
+    [Trait("Req", "ING-19")]
+    public async Task Old_bundle_prices_the_same_after_a_correction()
+    {
+        var old = (await CurrentAsync()).Bundle!.Value;
+        await CorrectAsync("monday");
+        Assert.Equal(0.60m, Fee(PricingEngine.Standard.Price(Request("A4216"), await CurrentAsync())));
+        var result = PricingEngine.Standard.Price(Request("A4216"), await ReadAsync(c => PricingData.ReadAsync(c, old)));
+        Assert.Equal((0.52m, old), (Fee(result), result.Bundle));
+    }
+
     // CMS corrects a file on Monday. Breaking B loads it on Thursday.
     [Fact]
     [Trait("Req", "ING-19")]

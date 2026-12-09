@@ -101,7 +101,7 @@
       "name": "State, rural or former competitive bidding area amount",
       "status": "implemented",
       "limits": "Not in American Samoa, Guam, the Northern Mariana Islands or the freely associated states, for which the file has no amounts.",
-      "evidence": "unverified",
+      "evidence": "verified",
       "sources": [
         { "document": "fee-schedule" },
         { "document": "chapter-20", "section": "10" },
@@ -122,7 +122,7 @@
       "name": "The amount for the modifiers on the line",
       "status": "partial",
       "limits": "Combinations CMS publishes an amount for. A modifier with no payment rule here is reported.",
-      "evidence": "unverified",
+      "evidence": "verified",
       "sources": [
         { "document": "fee-schedule" },
         { "document": "chapter-20", "section": "30.9, 130.9" }

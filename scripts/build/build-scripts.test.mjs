@@ -12,6 +12,7 @@ import { render as renderInventory } from "./dataset-inventory.mjs";
 import { faults, render as renderGlossary } from "./glossary.mjs";
 import { diagram, withDiagram } from "./database-schema.mjs";
 import { render as renderReasons } from "./reason-codes.mjs";
+import { render as renderAccuracy, verifiedRules } from "./accuracy.mjs";
 import { render as renderRules } from "./rule-coverage.mjs";
 import { knownIds, testedIds } from "./trace-tests.mjs";
 
@@ -247,11 +248,36 @@ test("[TST-10] rules are listed with the tests that name them", () => {
   };
   const trait = (id) => ({ "tests/A/B.cs": `[Trait("Rule", "${id}")]` });
   assert.match(
-    renderRules({ sources, rules: [rule] }, trait("dmepos.r")),
+    renderRules({ sources, rules: [rule] }, trait("dmepos.r"), new Set()),
     /^\| `dmepos\.r` \| Rule \| Implemented \| {2}\| Unverified \| \[Source\]\(https:\/\/www\.cms\.gov\/s\), 1 \| \[B\]\(\.\.\/\.\.\/tests\/A\/B\.cs\) \|$/m,
   );
-  assert.throws(() => renderRules({ sources, rules: [rule] }, {}), /no test: dmepos\.r/);
-  assert.throws(() => renderRules({ sources, rules: [rule] }, trait("x.y")), /no such rule/);
+  assert.throws(() => renderRules({ sources, rules: [rule] }, {}, new Set()), /no test: dmepos\.r/);
+  assert.throws(
+    () => renderRules({ sources, rules: [rule] }, trait("x.y"), new Set()),
+    /no such rule/,
+  );
   const missing = { ...rule, status: "not_implemented" };
-  assert.match(renderRules({ sources, rules: [missing] }, {}), /Not implemented/);
+  assert.match(renderRules({ sources, rules: [missing] }, {}, new Set()), /Not implemented/);
+
+  // "Verified" and the accuracy report agree.
+  const verify = (evidence, ...ids) =>
+    renderRules({ sources, rules: [{ ...rule, evidence }] }, trait(rule.id), new Set(ids));
+  assert.match(verify("verified", rule.id), /\| Verified \|/);
+  assert.throws(() => verify("verified"), /accuracy report: dmepos\.r/);
+  assert.throws(() => verify("unverified", rule.id), /accuracy report: dmepos\.r/);
+});
+
+test("[TST-07] the accuracy report counts what was compared, and how far it proves anything", () => {
+  const comparison = { id: "c", name: "C", expected: "E", independent: "partly", count: 1200 };
+  const report = (...comparisons) => ({ systems: [{ title: "S", gaps: ["G"], comparisons }] });
+  const both = report(
+    { ...comparison, rules: ["s.r"] },
+    { ...comparison, id: "d", independent: "no", count: 34, rules: [] },
+  );
+  assert.match(renderAccuracy(both), /^\| C \| E \| Partly \| 1,200 \| 100% \|$/m);
+  assert.match(renderAccuracy(both), /\*\*1,234\*\*/);
+  assert.match(renderAccuracy(both), /^- G$/m);
+  assert.deepEqual([...verifiedRules(both)], ["s.r"]);
+  const copied = report({ ...comparison, independent: "no", rules: ["s.r"] });
+  assert.throws(() => renderAccuracy(copied), /not independent/);
 });
