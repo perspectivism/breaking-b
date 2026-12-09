@@ -1,0 +1,50 @@
+:host {
+  display: block;
+}
+
+p {
+  max-width: var(--width-text);
+}
+
+label {
+  margin-inline-end: var(--space-2);
+  font-weight: 600;
+}
+
+.hint,
+.notice:empty {
+  color: var(--color-text-secondary);
+}
+
+section {
+  margin-block: var(--space-5);
+}
+
+.year {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.scroll {
+  // Holds the hidden column name, so it cannot widen the page.
+  position: relative;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+}
+
+th,
+td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+tbody th {
+  font-weight: 400;
+}

@@ -1,0 +1,84 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { Api, type Schemas } from '../api/api';
+
+type LoadStatus = Schemas['LoadStatusBody'];
+
+/** How long to wait between checks when the server does not say, in seconds. */
+const defaultWait = 5;
+
+const refusals: Readonly<Partial<Record<string, string>>> = {
+  needsAdminReview: "It needs an Admin's review before it can be used.",
+  notFound: 'The publisher no longer lists it.',
+  notPermitted: 'Your account cannot load Medicare data. Ask an Admin to load it.',
+  termsUnverified:
+    "The publisher's terms for it have not been checked yet, so an Admin must load it.",
+  tooOld: 'It is older than your account may load. Ask an Admin to load it.',
+};
+
+/** Why a release was refused or failed, in plain language. */
+export function loadReason(release: Schemas['LoadedRelease']): string {
+  const reason = release.reason ?? '';
+  return refusals[reason] ?? (reason ? `The load failed: ${reason}` : 'The load failed.');
+}
+
+/** What a finished load means for the person who asked, in a sentence. */
+export function loadOutcome(status: LoadStatus): string {
+  switch (status.status) {
+    case 'complete':
+      return 'Medicare data loaded.';
+    case 'partial':
+      return 'Some of the Medicare data loaded; the rest did not.';
+    case 'loading':
+      return 'Loading Medicare data. You can keep working; this page says when it is ready.';
+    default:
+      return 'The Medicare data did not load.';
+  }
+}
+
+/** Starts loads and follows them until they end (ING-23). The job runs on the server; leaving the page stops only the checks. */
+@Injectable({ providedIn: 'root' })
+export class Loads {
+  private readonly api = inject(Api);
+
+  /**
+   * Asks for the releases, joining any load already running, then checks as often as the server asks until the
+   * load ends or `stopped` says to stop. Each status goes to `update`; the last is returned.
+   */
+  async follow(
+    releaseIds: readonly string[],
+    update: (status: LoadStatus) => void,
+    stopped: () => boolean = () => false,
+  ): Promise<LoadStatus> {
+    const first = await firstValueFrom(this.api.load(releaseIds));
+    let status = first.body as LoadStatus;
+    update(status);
+    const wait = Math.min(60, Math.max(1, Number(first.headers.get('Retry-After')) || defaultWait));
+    while (status.status === 'loading' && !stopped()) {
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+      if (stopped()) {
+        break;
+      }
+      status = await firstValueFrom(this.api.loadStatus(status.id));
+      update(status);
+    }
+    return status;
+  }
+}
+
+/** Why a load could not be asked for or followed. */
+export function loadFailure(error: unknown): string {
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 0) {
+      return 'Breaking B could not be reached. Check your connection and try again.';
+    }
+    if (error.status === 403) {
+      return 'Your account cannot load Medicare data. Ask an Admin to load it.';
+    }
+    if (error.status === 429) {
+      return 'Too many load requests. Wait a moment and try again.';
+    }
+  }
+  return 'The load could not be started. Try again.';
+}

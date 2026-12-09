@@ -16,7 +16,12 @@ import { DescriptionPreference } from '../core/descriptions';
 type Found =
   | { readonly kind: 'idle' }
   | { readonly kind: 'loading' }
-  | { readonly kind: 'done'; readonly items: readonly Schemas['SearchItem'][] }
+  | {
+      readonly kind: 'done';
+      readonly items: readonly Schemas['SearchItem'][];
+      /** The releases that would load the date's codes, when this caller may load them (SRCH-02). */
+      readonly load: readonly string[];
+    }
   | { readonly kind: 'failed' };
 
 /**
@@ -46,7 +51,7 @@ type Found =
         (input)="type(box.value)"
         (keydown)="key($event)"
         (blur)="open.set(false); focused.set(false)"
-        (focus)="open.set(items().length > 0); focused.set(true)"
+        (focus)="open.set(count() > 0); focused.set(true)"
       />
       <ul id="code-results" role="listbox" aria-label="Codes found" [hidden]="!open()">
         @for (item of items(); track item.code; let i = $index) {
@@ -66,6 +71,19 @@ type Found =
             }
           </li>
         }
+        @if (load().length > 0) {
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+          <li
+            role="option"
+            class="load"
+            [id]="'code-option-' + items().length"
+            [attr.aria-selected]="active() === items().length"
+            (mousedown)="$event.preventDefault()"
+            (click)="loadData()"
+          >
+            Load data for {{ date() }}
+          </li>
+        }
       </ul>
       @if (message(); as message) {
         <p class="message">{{ message }}</p>
@@ -83,6 +101,8 @@ export class CodeSearch {
   /** The date to search as of: codes not in effect then are left out. */
   readonly date = input.required<string>();
   readonly chosen = output<Schemas['SearchItem']>();
+  /** Load data for the date was chosen: the releases to load (SRCH-02, ING-23). */
+  readonly loadRequested = output<readonly string[]>();
 
   protected readonly query = signal('');
   protected readonly found = signal<Found>({ kind: 'idle' });
@@ -92,6 +112,12 @@ export class CodeSearch {
     const found = this.found();
     return found.kind === 'done' ? found.items : [];
   });
+  protected readonly load = computed(() => {
+    const found = this.found();
+    return found.kind === 'done' ? found.load : [];
+  });
+  /** Options in the list: the codes, then Load data for the date when it is offered. */
+  protected readonly count = computed(() => this.items().length + (this.load().length > 0 ? 1 : 0));
   /** Shown in the drop-down when there is nothing to choose. */
   protected readonly message = computed(() => {
     const found = this.found();
@@ -101,7 +127,7 @@ export class CodeSearch {
     if (found.kind === 'failed') {
       return 'Search is unavailable. Enter the code in a line instead.';
     }
-    return found.kind === 'done' && found.items.length === 0
+    return found.kind === 'done' && found.items.length === 0 && found.load.length === 0
       ? 'No codes match. Check the spelling, or enter the code in a line.'
       : null;
   });
@@ -114,6 +140,9 @@ export class CodeSearch {
       case 'failed':
         return 'Search is unavailable. Enter the code in a line instead.';
       case 'done':
+        if (found.items.length === 0 && found.load.length > 0) {
+          return `No codes are loaded for ${this.date()}. Load data for ${this.date()} is in the list.`;
+        }
         return found.items.length === 0
           ? 'No codes match. Check the spelling, or enter the code in a line.'
           : `${String(found.items.length)} ${found.items.length === 1 ? 'code' : 'codes'} found.`;
@@ -130,7 +159,7 @@ export class CodeSearch {
           q.trim() === ''
             ? of<Found>({ kind: 'idle' })
             : this.api.searchCodes(q.trim(), this.date()).pipe(
-                map((r): Found => ({ kind: 'done', items: r.items })),
+                map((r): Found => ({ kind: 'done', items: r.items, load: r.load ?? [] })),
                 catchError(() => of<Found>({ kind: 'failed' })),
               ),
         ),
@@ -139,7 +168,7 @@ export class CodeSearch {
       .subscribe((found) => {
         this.found.set(found);
         this.active.set(-1);
-        this.open.set(found.kind === 'done' && found.items.length > 0);
+        this.open.set(found.kind === 'done' && this.count() > 0);
       });
   }
 
@@ -154,7 +183,7 @@ export class CodeSearch {
   }
 
   protected key(event: KeyboardEvent): void {
-    const count = this.items().length;
+    const count = this.count();
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
@@ -169,7 +198,11 @@ export class CodeSearch {
       case 'Enter':
         if (this.open() && this.active() >= 0) {
           event.preventDefault();
-          this.choose(this.items()[this.active()]);
+          if (this.active() < this.items().length) {
+            this.choose(this.items()[this.active()]);
+          } else {
+            this.loadData();
+          }
         }
         break;
       case 'Escape':
@@ -181,6 +214,12 @@ export class CodeSearch {
         }
         break;
     }
+  }
+
+  protected loadData(): void {
+    this.loadRequested.emit(this.load());
+    this.type('');
+    this.open.set(false);
   }
 
   protected choose(item: Schemas['SearchItem']): void {

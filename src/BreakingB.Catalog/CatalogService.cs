@@ -17,9 +17,16 @@ public sealed record CatalogItem(
     [property: Description("The last date of service it prices, once known.")] DateOnly? To,
     [property: Description("readyToPrice, loading, availableToLoad, awaitingLicense or needsAdminReview.")] string Status,
     string? Stage,
-    string? Reason);
+    string? Reason,
+    [property: Description("Which revision of the release this is, from 1.")] int Revision,
+    [property: Description("The date the publisher gives for the release, when it gives one.")] DateOnly? PublishedOn,
+    [property: Description("What Load asks for: the releases it needs to price the same dates, then this one. Empty when there is nothing to load.")] IReadOnlyList<Guid> Load);
 
-public sealed record CatalogResponse(IReadOnlyList<CatalogItem> Items);
+public sealed record CatalogResponse(
+    IReadOnlyList<CatalogItem> Items,
+    [property: Description("The dates of service each dataset can price now.")] IReadOnlyList<ReadySpan> Ready);
+
+public sealed record ReadySpan(string Dataset, [property: Description("The first day.")] DateOnly From, [property: Description("The last day.")] DateOnly To);
 
 public sealed record LoadRequestBody
 {
@@ -219,9 +226,13 @@ public sealed class CatalogService(NpgsqlDataSource database)
     {
         await using var connection = await database.OpenConnectionAsync();
         var catalog = await DataCatalog.ReadAsync(connection);
-        return new CatalogResponse([.. catalog.Releases
-            .Where(r => (dataset is null || r.Dataset == dataset) && (year is null || r.Year == year))
-            .Select(r => new CatalogItem(r.Id, r.Dataset, r.Title, r.Name, r.Year, r.Month, r.From, r.Until?.AddDays(-1), Camel(r.Status.ToString()), r.Stage, r.Reason))]);
+        return new CatalogResponse(
+            [.. catalog.Releases
+                .Where(r => (dataset is null || r.Dataset == dataset) && (year is null || r.Year == year))
+                .Select(r => new CatalogItem(
+                    r.Id, r.Dataset, r.Title, r.Name, r.Year, r.Month, r.From, r.Until?.AddDays(-1), Camel(r.Status.ToString()), r.Stage, r.Reason, r.Revision, r.PublisherDate,
+                    r.Status == CatalogStatus.AvailableToLoad ? [.. catalog.ToLoad(r).Where(n => n.Status == CatalogStatus.AvailableToLoad).Select(n => n.Id)] : []))],
+            [.. catalog.Ready.Where(s => dataset is null || s.Dataset == dataset).Select(s => new ReadySpan(s.Dataset, s.From, s.Until.AddDays(-1)))]);
     }
 
     /// <summary>Asks for the releases, joining any load already asked for.</summary>

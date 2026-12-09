@@ -28,6 +28,10 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Equal(listed, item.GetProperty("releaseId").GetGuid());
         Assert.Equal("availableToLoad", item.GetProperty("status").GetString());
         Assert.Equal("Listed", item.GetProperty("name").GetString());
+        Assert.Equal(1, item.GetProperty("revision").GetInt32());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("publishedOn").ValueKind);
+        Assert.Equal([listed], item.GetProperty("load").EnumerateArray().Select(r => r.GetGuid()));
+        Assert.Equal(JsonValueKind.Array, catalog.GetProperty("ready").ValueKind);
     }
 
     [Fact]

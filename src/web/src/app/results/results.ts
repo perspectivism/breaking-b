@@ -18,7 +18,7 @@ import { CompareDates } from './compare-dates';
 import { EstimateSet } from './estimate-set';
 import { Offer } from './offer';
 import { RuleNames } from './sources';
-import { checkWord, dollars, systemName } from './view';
+import { checkWord, dataText, dollars, systemName } from './view';
 
 /**
  * The result (RES-06): amounts and the attention list first, the math one click away on each line, then the full
@@ -33,6 +33,14 @@ import { checkWord, dollars, systemName } from './view';
   template: `
     <section aria-labelledby="estimate-heading">
       <h2 id="estimate-heading">Estimate</h2>
+      <div class="loading" role="status">
+        @if (store.dataLoad(); as d) {
+          <p>{{ d.text }}</p>
+          @for (reason of d.reasons; track reason) {
+            <p><app-status kind="caution">Not loaded</app-status> {{ reason }}</p>
+          }
+        }
+      </div>
       @if (priced(); as p) {
         @if (!current()) {
           <div class="pending">
@@ -52,6 +60,19 @@ import { checkWord, dollars, systemName } from './view';
             <p>{{ u.detail }}</p>
             @if (u.availablePricingDates.length > 0) {
               <p class="hint">Available pricing dates: {{ ranges(u.availablePricingDates) }}</p>
+            }
+            @if (dataText(u.data?.outcome); as text) {
+              <p>{{ text }}</p>
+            }
+            @if (loadStep(u.nextSteps); as step) {
+              <button
+                type="button"
+                class="primary"
+                [attr.aria-disabled]="store.dataLoad()?.busy || store.inFlight()"
+                (click)="store.loadAndReprice(step)"
+              >
+                Load data and reprice
+              </button>
             }
             @if (u.offer; as offer) {
               <app-offer [offer]="offer" />
@@ -311,6 +332,12 @@ export class Results {
 
   protected hasOtherDate(steps: readonly Schemas['NextStepBody'][]): boolean {
     return steps.some((s) => s.action === 'otherDate');
+  }
+
+  protected readonly dataText = dataText;
+
+  protected loadStep(steps: readonly Schemas['NextStepBody'][]): Schemas['NextStepBody'] | null {
+    return steps.find((s) => s.action === 'load') ?? null;
   }
 
   /** The offer of a typed rate, preferring one that names its payment system (ENG-13). */

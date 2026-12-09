@@ -1268,6 +1268,26 @@
                   "string",
                   "null"
                 ]
+              },
+              "revision": {
+                "description": "Which revision of the release this is, from 1.",
+                "type": "integer"
+              },
+              "publishedOn": {
+                "description": "The date the publisher gives for the release, when it gives one.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "load": {
+                "description": "What Load asks for: the releases it needs to price the same dates, then this one. Empty when there is nothing to load.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
               }
             },
             "required": [
@@ -1281,13 +1301,44 @@
               "to",
               "status",
               "stage",
-              "reason"
+              "reason",
+              "revision",
+              "publishedOn",
+              "load"
+            ]
+          }
+        },
+        "ready": {
+          "description": "The dates of service each dataset can price now.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dataset": {
+                "type": "string"
+              },
+              "from": {
+                "description": "The first day.",
+                "type": "string",
+                "format": "date"
+              },
+              "to": {
+                "description": "The last day.",
+                "type": "string",
+                "format": "date"
+              }
+            },
+            "required": [
+              "dataset",
+              "from",
+              "to"
             ]
           }
         }
       },
       "required": [
-        "items"
+        "items",
+        "ready"
       ]
     },
     "annotations": {

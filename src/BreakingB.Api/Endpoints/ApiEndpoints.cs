@@ -27,7 +27,7 @@ public static class ApiEndpoints
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        v1.MapPost("/codes/search", (SearchBody body, SearchService search, TimeProvider clock) => SearchAsync(body, clock, search.CodesAsync))
+        v1.MapPost("/codes/search", CodesAsync)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Search codes loaded for a date").WithDescription("By code, part of one, or words from the description. The search text is in the body, never the URL.");
         v1.MapPost("/modifiers/search", (SearchBody body, SearchService search, TimeProvider clock) => SearchAsync(body, clock, search.ModifiersAsync))
@@ -112,6 +112,24 @@ public static class ApiEndpoints
             { Unpriced: { } unpriced } => (ProblemHttpResult)Problems.Unpriced(unpriced),
             _ => (ProblemHttpResult)Problems.Invalid(outcome.Errors),
         };
+    }
+
+    // Code search also says when the date's code set can be loaded, by the one load rule (ING-23, SRCH-02).
+    private static async Task<Results<Ok<SearchResponse>, ProblemHttpResult>> CodesAsync(
+        SearchBody body, SearchService search, Snapshots snapshots, TimeProvider clock, HttpContext context)
+    {
+        var found = await SearchAsync(body, clock, search.CodesAsync);
+        if (found.Result is not Ok<SearchResponse> { Value: { } response } || snapshots.Catalog is not { } catalog)
+        {
+            return found;
+        }
+
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var decision = LoadEligibility.Decide(catalog, catalog.Needed(SearchService.CodeDataset), body.Date ?? today, today, Rights(context));
+        return decision.Outcome != LoadOutcome.Load ? found : TypedResults.Ok(response with
+        {
+            Load = [.. decision.Datasets.Where(d => d.Outcome == LoadOutcome.Load).SelectMany(d => d.Releases).Select(r => r.Id).Distinct()],
+        });
     }
 
     private static async Task<Results<Ok<SearchResponse>, ProblemHttpResult>> SearchAsync(

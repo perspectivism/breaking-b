@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using BreakingB.Catalog;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
@@ -31,6 +32,17 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
     {
         var found = await (await api.As("searcher").Post("/api/v1/codes/search", new { q = "E0100", date = "2024-05-01" })).JsonAsync();
         Assert.Empty(found.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "ING-23")]
+    public async Task Code_search_offers_the_listed_code_set_for_a_date_not_loaded()
+    {
+        var unloaded = await (await api.As("searcher").Post("/api/v1/codes/search", new { q = "E0100", date = "2025-05-01" })).JsonAsync();
+        Assert.Equal([Factory.ListedCodes], unloaded.GetProperty("load").EnumerateArray().Select(r => r.GetGuid()));
+        var loaded = await (await api.As("searcher").Post("/api/v1/codes/search", new { q = "E0100", date = "2026-05-01" })).JsonAsync();
+        Assert.Equal(JsonValueKind.Null, loaded.GetProperty("load").ValueKind);
     }
 
     [Fact]
@@ -91,6 +103,9 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
 
     public sealed class Factory : ApiFactory
     {
+        /// <summary>A synthetic 2025 code set the publisher lists and nobody has loaded.</summary>
+        public static readonly Guid ListedCodes = new("00000000-0000-7000-8000-000000000041");
+
         public override async ValueTask InitializeAsync()
         {
             await base.InitializeAsync();
@@ -103,6 +118,12 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
                 VALUES ('00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', 'E0149', 'Synthetic rollator', 'Synthetic walker with seat and wheels',
                   '2000-01-01', '{}', '00000000-0000-7000-8000-000000000012', 'h.txt', 5)
                 """);
+            await Dapper.SqlMapper.ExecuteAsync(connection, """
+                UPDATE release.dataset SET loadable = true, may_retrieve = true WHERE id = 'hcpcs';
+                INSERT INTO release.release (id, dataset_id, name, year, month, landing_url, link)
+                VALUES (@ListedCodes, 'hcpcs', 'Synthetic codes January 2025', 2025, 1, 'https://www.cms.gov/c', 'https://www.cms.gov/c2025.zip');
+                """, new { ListedCodes });
+            await Services.GetRequiredService<BreakingB.Pricing.Snapshots>().RefreshAsync(CancellationToken.None);
         }
     }
 }

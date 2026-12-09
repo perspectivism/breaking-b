@@ -14,7 +14,11 @@ public sealed record SearchBody
     public DateOnly? Date { get; init; }
 }
 
-public sealed record SearchResponse(IReadOnlyList<SearchItem> Items, [property: Description("Always null in this version: the first 20 are all there is.")] string? Next);
+public sealed record SearchResponse(IReadOnlyList<SearchItem> Items, [property: Description("Always null in this version: the first 20 are all there is.")] string? Next)
+{
+    [Description("For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise.")]
+    public IReadOnlyList<Guid>? Load { get; init; }
+}
 
 public sealed record SearchItem(
     string Code,
@@ -69,6 +73,9 @@ public static partial class Descriptions
 public sealed class SearchService(NpgsqlDataSource database)
 {
     public const int LongestQuery = 100;
+
+    /// <summary>The dataset code search reads.</summary>
+    public const string CodeDataset = "hcpcs";
 
     private const int Most = 20;
 

@@ -475,6 +475,7 @@ Reads only. Repeating a call has no further effect.
 | Result field | Type | Description |
 | --- | --- | --- |
 | `items` | object[] |  |
+| `ready` | object[] | The dates of service each dataset can price now. |
 
 Example arguments:
 
@@ -501,9 +502,13 @@ Structured result:
       "to": null,
       "status": "loading",
       "stage": "discovered",
-      "reason": null
+      "reason": null,
+      "revision": 1,
+      "publishedOn": null,
+      "load": []
     }
-  ]
+  ],
+  "ready": []
 }
 ```
 

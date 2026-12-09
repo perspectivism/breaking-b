@@ -85,7 +85,8 @@ Response `200`:
       "matchedDescription": null
     }
   ],
-  "next": null
+  "next": null,
+  "load": null
 }
 ```
 
@@ -126,7 +127,8 @@ Response `200`:
       "matchedDescription": null
     }
   ],
-  "next": null
+  "next": null,
+  "load": null
 }
 ```
 
@@ -2118,9 +2120,15 @@ Response `200`:
       "to": null,
       "status": "availableToLoad",
       "stage": null,
-      "reason": null
+      "reason": null,
+      "revision": 1,
+      "publishedOn": null,
+      "load": [
+        "00000000-0000-4000-8000-000000000002"
+      ]
     }
-  ]
+  ],
+  "ready": []
 }
 ```
 
@@ -2487,12 +2495,16 @@ Response `200`:
 | `status` | string | yes | readyToPrice, loading, availableToLoad, awaitingLicense or needsAdminReview. |
 | `stage` | string | yes |  |
 | `reason` | string | yes |  |
+| `revision` | integer | yes | Which revision of the release this is, from 1. |
+| `publishedOn` | string (date) | yes | The date the publisher gives for the release, when it gives one. |
+| `load` | string (uuid)[] | yes | What Load asks for: the releases it needs to price the same dates, then this one. Empty when there is nothing to load. |
 
 ### CatalogResponse
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `items` | [CatalogItem](#catalogitem)[] | yes |  |
+| `ready` | [ReadySpan](#readyspan)[] | yes | The dates of service each dataset can price now. |
 
 ### CatalogStateBody
 
@@ -2950,6 +2962,14 @@ Response `200`:
 | `release` | string | yes |  |
 | `verified` | boolean | yes | Whether the amount was found in official data. |
 
+### ReadySpan
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dataset` | string | yes |  |
+| `from` | string (date) | yes | The first day. |
+| `to` | string (date) | yes | The last day. |
+
 ### ReasonBody
 
 | Field | Type | Required | Description |
@@ -3046,6 +3066,7 @@ Response `200`:
 | --- | --- | --- | --- |
 | `items` | [SearchItem](#searchitem)[] | yes |  |
 | `next` | string | yes | Always null in this version: the first 20 are all there is. |
+| `load` | string (uuid)[] |  | For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. |
 
 ### SettingsBody
 

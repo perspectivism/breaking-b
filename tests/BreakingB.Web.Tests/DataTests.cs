@@ -1,0 +1,164 @@
+using BreakingB.Api.Tests;
+using BreakingB.Catalog;
+using BreakingB.Pricing;
+using Dapper;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using Xunit;
+using static BreakingB.Api.Tests.TestWorld;
+using static Microsoft.Playwright.Assertions;
+
+namespace BreakingB.Web.Tests;
+
+/// <summary>
+/// The Medicare data page, Load data and reprice, and Load data for a date in search (ING-23, SRCH-02). Releases are
+/// synthetic rows the catalog lists; no file is downloaded, so a test finishes a load by recording its outcome, as
+/// the ingestion worker would. Each test loads its own release, so they never share a load.
+/// </summary>
+public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
+{
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "RESP-02")]
+    public async Task The_data_page_lists_releases_by_status_and_follows_a_load(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Medicare data", Level = 1 })).ToBeVisibleAsync();
+
+        var codes = page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes", Exact = true });
+        await Expect(codes.GetByText("Ready to price: 2026-01-01 to 2026-12-31")).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Year", new() { Exact = true })).ToHaveValueAsync("2026");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes, 2026" })).ToContainTextAsync("Ready to price");
+        await page.GetByLabel("Year", new() { Exact = true }).SelectOptionAsync("2025");
+        var held = page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes, 2025" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "Synthetic codes April 2025" });
+        await Expect(held).ToContainTextAsync("Needs Admin review");
+        await Expect(held).ToContainTextAsync(App.HeldDetail);
+        await Expect(page.GetByText("Nothing listed for 2025.")).ToHaveCountAsync(2);
+        await page.GetByLabel("Year", new() { Exact = true }).SelectOptionAsync("2026");
+
+        var name = width == 1280 ? App.AmbulanceWide : App.AmbulanceNarrow;
+        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = name });
+        await Expect(row).ToContainTextAsync("Available to load");
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+
+        await page.GetByRole(AriaRole.Button, new() { Name = $"Load {name}", Exact = true }).ClickAsync();
+        await Expect(page.GetByText($"{name}: Loading Medicare data.")).ToBeVisibleAsync();
+        await Expect(row).ToContainTextAsync("Loading");
+
+        await web.FinishLoadsAsync(name);
+        await Expect(page.GetByText($"{name}: Medicare data loaded.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+    }
+
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "ING-23")]
+    public async Task Search_offers_to_load_the_codes_for_a_date_not_loaded()
+    {
+        var page = await OpenAsync();
+        var add = page.GetByRole(AriaRole.Button, new() { Name = "add a line" });
+        await add.ClickAsync();
+        await page.GetByLabel("Line 1 date of service").FillAsync("2025-02-03");
+        var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+        await search.FillAsync(Cane);
+
+        var offer = page.GetByRole(AriaRole.Option, new() { Name = "Load data for 2025-02-03" });
+        await Expect(offer).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "No codes are loaded for 2025-02-03" })).ToBeAttachedAsync();
+        await search.PressAsync("ArrowDown");
+        await search.PressAsync("Enter");
+        await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
+        Assert.Equal(1, await web.LoadsAskedAsync(App.CodesJanuary2025));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "RES-04")]
+    public async Task Load_data_and_reprice_loads_the_missing_release_then_prices_again()
+    {
+        var page = await OpenAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Drug);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Load data and reprice" }).ClickAsync();
+        await Expect(page.GetByText("Loading Medicare data. You can keep working")).ToBeVisibleAsync();
+
+        // The worker publishes the release: the data now covers the date.
+        web.Services.GetRequiredService<Snapshots>().Use(Complete, web.Catalog);
+        await web.FinishLoadsAsync("Synthetic drugs October 2026");
+        await Expect(page.GetByText("Medicare data loaded. Repriced with it.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeHiddenAsync();
+    }
+
+    private async Task<IPage> OpenAsync(int width = 1280)
+    {
+        var page = await web.OpenAsync(width, identity: $"data-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        return page;
+    }
+
+    /// <summary>The web app with a catalog of synthetic releases: loaded, listed and held.</summary>
+    public sealed class App : WebApp
+    {
+        public const string AmbulanceWide = "Synthetic ambulance January 2026";
+        public const string AmbulanceNarrow = "Synthetic ambulance April 2026";
+        public const string HeldDetail = "The row count fell by more than half.";
+
+        public static readonly Guid CodesJanuary2025 = new("00000000-0000-7000-8000-000000000051");
+
+        public DataCatalog Catalog { get; private set; } = null!;
+
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await TestCatalog.CodesAsync(Database.Source);
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            await connection.ExecuteAsync(
+                """
+                UPDATE release.dataset SET loadable = true, may_retrieve = true WHERE id = 'hcpcs';
+                INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES
+                  ('ambulance', 'Synthetic ambulance fee schedule', true, true),
+                  ('part-b-drugs', 'The part-b-drugs data', true, true);
+                INSERT INTO release.release (id, dataset_id, name, year, month, landing_url, link) VALUES
+                  (@CodesJanuary2025, 'hcpcs', 'Synthetic codes January 2025', 2025, 1, 'https://www.cms.gov/c', 'https://www.cms.gov/c1.zip'),
+                  (gen_random_uuid(), 'ambulance', @AmbulanceWide, 2026, 1, 'https://www.cms.gov/a', 'https://www.cms.gov/a1.zip'),
+                  (gen_random_uuid(), 'ambulance', @AmbulanceNarrow, 2026, 4, 'https://www.cms.gov/a', 'https://www.cms.gov/a4.zip'),
+                  (@OctoberDrugs, 'part-b-drugs', 'Synthetic drugs October 2026', 2026, 10, 'https://www.cms.gov/d', 'https://www.cms.gov/d10.zip');
+                INSERT INTO release.release (dataset_id, name, year, month, landing_url, link, status, held_stage, held_reason, held_detail)
+                VALUES ('hcpcs', 'Synthetic codes April 2025', 2025, 4, 'https://www.cms.gov/c', 'https://www.cms.gov/c4.zip',
+                  'held', 'validated', 'validation', @HeldDetail);
+                """,
+                new { CodesJanuary2025, AmbulanceWide, AmbulanceNarrow, OctoberDrugs, HeldDetail });
+            Catalog = await DataCatalog.ReadAsync(connection);
+            Services.GetRequiredService<Snapshots>().Use(Snapshot, Catalog);
+        }
+
+        /// <summary>Records every open load of the release as done, as the ingestion worker would.</summary>
+        public async Task FinishLoadsAsync(string release)
+        {
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.command_outcome (command_id, succeeded, detail)
+                SELECT c.id, true, 'Loaded.' FROM ops.release_command c JOIN release.release r ON r.id = c.release_id
+                WHERE r.name = @release AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id)
+                """,
+                new { release });
+        }
+
+        public async Task<int> LoadsAskedAsync(Guid release)
+        {
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            return await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.release_command WHERE release_id = @release AND action = 'load'", new { release });
+        }
+    }
+}

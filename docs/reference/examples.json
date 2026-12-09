@@ -30,7 +30,8 @@
             "matchedDescription": null
           }
         ],
-        "next": null
+        "next": null,
+        "load": null
       }
     }
   },
@@ -65,7 +66,8 @@
             "matchedDescription": null
           }
         ],
-        "next": null
+        "next": null,
+        "load": null
       }
     }
   },
@@ -3522,9 +3524,15 @@
             "to": null,
             "status": "availableToLoad",
             "stage": null,
-            "reason": null
+            "reason": null,
+            "revision": 1,
+            "publishedOn": null,
+            "load": [
+              "00000000-0000-4000-8000-000000000002"
+            ]
           }
-        ]
+        ],
+        "ready": []
       }
     }
   },
@@ -5581,9 +5589,13 @@
             "to": null,
             "status": "loading",
             "stage": "discovered",
-            "reason": null
+            "reason": null,
+            "revision": 1,
+            "publishedOn": null,
+            "load": []
           }
-        ]
+        ],
+        "ready": []
       }
     }
   },

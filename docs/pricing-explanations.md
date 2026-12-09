@@ -114,6 +114,8 @@ Beside each total or subtotal: how many lines it includes, and which it leaves o
 
 The dates that can be priced are worked out from the releases loaded. A gap between releases is shown as a gap.
 
+When CMS lists a release that covers the date and your account may load it, the result offers **Load data and reprice**: the release loads with the same checks as scheduled loading, and the worksheet prices again once it is ready. Otherwise the result says whether the data is loading, needs an Admin's review, or must be loaded by an Admin. The **Medicare data** page lists every release and which dates are ready to price ([data pipeline](data-pipeline.md#loading-on-demand)).
+
 ## Estimates as of an earlier date
 
 If data is missing for the date of service, Breaking B can offer an estimate with everything as of an earlier one: the latest that supports the full result, or else the fee schedule amount. It names the date first, and you choose. Newer data is never used for an older date.

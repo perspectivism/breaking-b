@@ -4,6 +4,7 @@ import type { Subscription } from 'rxjs';
 import { Api, type Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { inputShapes } from '../core/input-shapes';
+import { Loads, loadFailure, loadOutcome, loadReason } from '../core/loads';
 import { Drafts } from './drafts';
 import { type History, record, redo, start, undo } from './history';
 import {
@@ -31,6 +32,13 @@ import {
 export type Outcome =
   | { readonly kind: 'priced'; readonly result: Schemas['PriceResponse'] }
   | { readonly kind: 'unpriced'; readonly result: Schemas['UnpricedBody'] };
+
+/** A load started from the worksheet: what to say, whether it is still running, and why releases did not load. */
+export interface DataLoad {
+  readonly text: string;
+  readonly busy: boolean;
+  readonly reasons: readonly string[];
+}
 
 export interface Priced {
   /** The inputs that produced it. */
@@ -71,6 +79,7 @@ interface Problem {
 @Injectable({ providedIn: 'root' })
 export class WorksheetStore {
   private readonly api = inject(Api);
+  private readonly loads = inject(Loads);
   private readonly account = inject(AccountService);
   private readonly drafts = inject(Drafts);
 
@@ -230,6 +239,56 @@ export class WorksheetStore {
         ? setCode(ws, empty.key, item.code)
         : { ...ws, lines: [...ws.lines, newLine({ code: item.code, dateOfService: date })] },
     );
+  }
+
+  /** A load a result's next step started, followed until it ends (ING-23). Page memory only. */
+  readonly dataLoad = signal<DataLoad | null>(null);
+
+  /**
+   * **Load data and reprice** (ING-23): asks for the releases the step names, follows the load, and prices again once
+   * any of them loaded. Only the catalog's own load request is sent.
+   */
+  async loadAndReprice(step: Schemas['NextStepBody']): Promise<void> {
+    const ids = step.request?.body.releaseIds ?? [];
+    if (
+      step.action !== 'load' ||
+      step.request?.method !== 'POST' ||
+      step.request.path !== '/api/v1/catalog/loads' ||
+      ids.length === 0
+    ) {
+      return;
+    }
+    await this.loadData(ids);
+  }
+
+  /** Loads releases, follows the load, and reprices a priced worksheet once any of them loaded (ING-23, SRCH-02). */
+  async loadData(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0 || this.dataLoad()?.busy) {
+      return;
+    }
+    this.dataLoad.set({ text: 'Asking to load the Medicare data…', busy: true, reasons: [] });
+    const show = (status: Schemas['LoadStatusBody']) => {
+      this.dataLoad.set({
+        text: loadOutcome(status),
+        busy: status.status === 'loading',
+        reasons: [
+          ...new Set(
+            status.releases
+              .filter((r) => r.status === 'refused' || r.status === 'failed')
+              .map(loadReason),
+          ),
+        ],
+      });
+    };
+    try {
+      const end = await this.loads.follow(ids, show);
+      if ((end.status === 'complete' || end.status === 'partial') && this.priced()) {
+        this.dataLoad.update((d) => d && { ...d, text: `${d.text} Repriced with it.` });
+        this.price();
+      }
+    } catch (error) {
+      this.dataLoad.set({ text: loadFailure(error), busy: false, reasons: [] });
+    }
   }
 
   /** Shows a line's rate field for the payment system a result named (ENG-13). */

@@ -6,6 +6,7 @@ One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its co
 
 - Results update as you type, ranked: the exact code first, then codes that start with what you typed, then descriptions with your words, then near spellings.
 - Search covers only the codes this instance has loaded from the Centers for Medicare & Medicaid Services (CMS), in effect on the worksheet's first date of service. A code that is not loaded is not found.
+- When no code set is loaded for that date but CMS lists one your account may load, the last row is **Load data for `<date>`**. Choosing it loads the code set with the same checks as scheduled loading, and the worksheet says when it is ready ([loading on demand](data-pipeline.md#loading-on-demand)).
 - Up and Down move through the results, Enter adds the code as a line, and Escape closes the list. <kbd>/</kbd> moves to the box from anywhere.
 - With no result, enter the code in a line instead: the worksheet checks it when you price.
 

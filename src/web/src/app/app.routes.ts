@@ -13,6 +13,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/about').then((m) => m.About),
   },
   {
+    path: 'data',
+    title: 'Medicare data · Breaking B',
+    loadComponent: () => import('./pages/medicare-data').then((m) => m.MedicareData),
+  },
+  {
     path: 'glossary',
     title: 'Glossary · Breaking B',
     loadComponent: () => import('./pages/glossary').then((m) => m.Glossary),

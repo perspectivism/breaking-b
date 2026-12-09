@@ -163,7 +163,7 @@
     "/api/v1/codes/search": {
       "post": {
         "tags": [
-          "BreakingB.Api"
+          "ApiEndpoints"
         ],
         "summary": "Search codes loaded for a date",
         "description": "By code, part of one, or words from the description. The search text is in the body, never the URL.",
@@ -1673,7 +1673,10 @@
           "to",
           "status",
           "stage",
-          "reason"
+          "reason",
+          "revision",
+          "publishedOn",
+          "load"
         ],
         "type": "object",
         "properties": {
@@ -1738,12 +1741,38 @@
               "null",
               "string"
             ]
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Which revision of the release this is, from 1.",
+            "format": "int32"
+          },
+          "publishedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The date the publisher gives for the release, when it gives one.",
+            "format": "date"
+          },
+          "load": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "What Load asks for: the releases it needs to price the same dates, then this one. Empty when there is nothing to load."
           }
         }
       },
       "CatalogResponse": {
         "required": [
-          "items"
+          "items",
+          "ready"
         ],
         "type": "object",
         "properties": {
@@ -1752,6 +1781,13 @@
             "items": {
               "$ref": "#/components/schemas/CatalogItem"
             }
+          },
+          "ready": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadySpan"
+            },
+            "description": "The dates of service each dataset can price now."
           }
         }
       },
@@ -3421,6 +3457,29 @@
           }
         }
       },
+      "ReadySpan": {
+        "required": [
+          "dataset",
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "description": "The first day.",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "description": "The last day.",
+            "format": "date"
+          }
+        }
+      },
       "ReasonBody": {
         "required": [
           "reason",
@@ -3706,6 +3765,17 @@
               "string"
             ],
             "description": "Always null in this version: the first 20 are all there is."
+          },
+          "load": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise."
           }
         }
       },

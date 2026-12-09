@@ -163,7 +163,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ENG-10 | C3 | Engine | engine, licensed tier | `docs/pricing-explanations.md` |
 | ENG-11 | B4, B6, B7, C3 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
 | ENG-12 | B4, B6, B7, B9 | Engine, Pricing | engine, API, MCP, browser | `docs/pricing-explanations.md` |
-| ENG-13 | B4, B6, B10 | Engine, Pricing | engine, API, MCP | `docs/pricing-explanations.md` |
+| ENG-13 | B4, B6, B7, B10 | Engine, Pricing, Web | engine, API, MCP, browser | `docs/pricing-explanations.md` |
 
 ## Explanations
 
@@ -186,7 +186,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | --- | --- | --- | --- | --- |
 | UI-00 | A2 | docs | gate review | `docs/specification/user-interface.md` |
 | SRCH-01 | B7 | Catalog, Web | catalog, browser | `docs/search.md` |
-| SRCH-02 | B7 | Catalog, Web | browser | `docs/search.md` |
+| SRCH-02 | B7 | Catalog, Api, Web | API, browser | `docs/search.md` |
 | SRCH-03 | B7, B10 | Catalog | catalog, integration | `docs/search.md` |
 | SRCH-04 | B7 | Catalog | catalog | `docs/search.md` |
 | SRCH-05 | B7, B10 | Catalog | catalog, AI (fakes) | `docs/search.md` |

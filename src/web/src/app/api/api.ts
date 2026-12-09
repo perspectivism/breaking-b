@@ -29,8 +29,28 @@ export class Api {
     return this.http.get<Schemas['AccountResponse']>('/api/v1/account');
   }
 
+  /** Every release the publishers list, with its status, and the dates ready to price (ING-23). */
+  catalog(): Observable<Schemas['CatalogResponse']> {
+    return this.http.get<Schemas['CatalogResponse']>('/api/v1/catalog');
+  }
+
   glossary(): Observable<Schemas['GlossaryResponse']> {
     return this.http.get<Schemas['GlossaryResponse']>('/api/v1/glossary');
+  }
+
+  /** Asks to load releases; the answer carries Retry-After (ING-23). */
+  load(releaseIds: readonly string[]): Observable<HttpResponse<Schemas['LoadStatusBody']>> {
+    return this.http.post<Schemas['LoadStatusBody']>(
+      '/api/v1/catalog/loads',
+      { releaseIds },
+      { observe: 'response' },
+    );
+  }
+
+  loadStatus(id: string): Observable<Schemas['LoadStatusBody']> {
+    return this.http.get<Schemas['LoadStatusBody']>(
+      `/api/v1/catalog/loads/${encodeURIComponent(id)}`,
+    );
   }
 
   /** Errors come back as problem details: 400 with field errors, 422 when nothing can be priced (API-03). */

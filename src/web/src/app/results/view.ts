@@ -62,6 +62,19 @@ const systemNames: Readonly<Record<string, string>> = {
   'part-b-drugs': 'Part B drugs',
 };
 
+const dataTexts: Readonly<Partial<Record<string, string>>> = {
+  askAdmin:
+    'CMS lists Medicare data for this date that is not loaded, and your account cannot load it. Ask an Admin to load it.',
+  loading: 'Medicare data for this date is loading. Reprice when it is ready.',
+  needsAdminReview: "Medicare data for this date needs an Admin's review before it can be used.",
+  notPublishedYet: 'CMS has not published Medicare data for this date yet.',
+};
+
+/** What the catalog says about the data a line needs (ING-23); empty where a next step says it. */
+export function dataText(outcome: string | null | undefined): string {
+  return (outcome && dataTexts[outcome]) || '';
+}
+
 /** The payment systems Breaking B prices, by ID. */
 export const paymentSystems: readonly string[] = Object.keys(systemNames).sort();
 

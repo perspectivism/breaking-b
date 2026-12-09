@@ -19,6 +19,7 @@ import {
   amountText,
   attention,
   bars,
+  dataText,
   dollars,
   facts,
   groups,
@@ -171,6 +172,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         @if (line.availablePricingDates.length > 0) {
           <p class="hint">Available pricing dates: {{ ranges(line.availablePricingDates) }}</p>
         }
+        @if (dataText(line.data?.outcome); as text) {
+          <p>{{ text }}</p>
+        }
         @for (item of line.attention; track item.reason + item.text) {
           @if (item.text !== line.unavailable?.text) {
             <p>{{ item.text }}</p>
@@ -226,22 +230,34 @@ export class EstimateSet {
   }
 
   /** The next steps this page can take now; the reference-date offer is shown once, above the results. */
+  protected readonly dataText = dataText;
+
   protected usable(steps: readonly Schemas['NextStepBody'][]): Schemas['NextStepBody'][] {
     return steps.filter(
-      (s) => s.action === 'enterInput' || s.action === 'otherDate' || s.action === 'suppliedRate',
+      (s) =>
+        s.action === 'load' ||
+        s.action === 'enterInput' ||
+        s.action === 'otherDate' ||
+        s.action === 'suppliedRate',
     );
   }
 
   protected stepName(step: Schemas['NextStepBody']): string {
-    return step.action === 'otherDate'
-      ? 'Choose another date'
-      : step.action === 'suppliedRate'
-        ? 'Use your own rate'
-        : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
+    return step.action === 'load'
+      ? 'Load data and reprice'
+      : step.action === 'otherDate'
+        ? 'Choose another date'
+        : step.action === 'suppliedRate'
+          ? 'Use your own rate'
+          : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
   }
 
   /** Moves focus to the worksheet field the step fills. */
   protected act(step: Schemas['NextStepBody'], lineId: string | undefined): void {
+    if (step.action === 'load') {
+      void this.store.loadAndReprice(step);
+      return;
+    }
     const key = lineId ? this.store.keyOf(lineId) : null;
     if (step.action === 'suppliedRate' && key) {
       // The field appears on the next render (ENG-13).

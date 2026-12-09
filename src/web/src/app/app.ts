@@ -42,6 +42,14 @@ export class App {
     }
   }
 
+  /** Load data for the date, chosen in search: the worksheet says how the load goes (SRCH-02). */
+  protected loadData(releaseIds: readonly string[]): void {
+    void this.worksheet.loadData(releaseIds);
+    if (this.router.url !== '/') {
+      void this.router.navigateByUrl('/');
+    }
+  }
+
   protected key(event: KeyboardEvent): void {
     if (typing(event) || event.ctrlKey || event.metaKey || event.altKey) {
       return;

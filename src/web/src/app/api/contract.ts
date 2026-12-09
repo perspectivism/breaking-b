@@ -1664,12 +1664,24 @@ export interface components {
        * @description The first date of service it prices, once known.
        */
       from: null | string;
+      /** @description What Load asks for: the releases it needs to price the same dates, then this one. Empty when there is nothing to load. */
+      load: string[];
       /** Format: int32 */
       month: null | number | string;
       name: string;
+      /**
+       * Format: date
+       * @description The date the publisher gives for the release, when it gives one.
+       */
+      publishedOn: null | string;
       reason: null | string;
       /** Format: uuid */
       releaseId: string;
+      /**
+       * Format: int32
+       * @description Which revision of the release this is, from 1.
+       */
+      revision: number | string;
       stage: null | string;
       /** @description readyToPrice, loading, availableToLoad, awaitingLicense or needsAdminReview. */
       status: string;
@@ -1684,6 +1696,8 @@ export interface components {
     };
     CatalogResponse: {
       items: components['schemas']['CatalogItem'][];
+      /** @description The dates of service each dataset can price now. */
+      ready: components['schemas']['ReadySpan'][];
     };
     CatalogStateBody: {
       /** @description load, askAdmin, loading, needsAdminReview, notListed or notPublishedYet. */
@@ -2116,6 +2130,19 @@ export interface components {
       /** @description Whether the amount was found in official data. */
       verified: boolean;
     };
+    ReadySpan: {
+      dataset: string;
+      /**
+       * Format: date
+       * @description The first day.
+       */
+      from: string;
+      /**
+       * Format: date
+       * @description The last day.
+       */
+      to: string;
+    };
     ReasonBody: {
       reason: string;
       text: string;
@@ -2192,6 +2219,8 @@ export interface components {
     };
     SearchResponse: {
       items: components['schemas']['SearchItem'][];
+      /** @description For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. */
+      load?: null | string[];
       /** @description Always null in this version: the first 20 are all there is. */
       next: null | string;
     };

@@ -2,7 +2,12 @@
 <header class="bar">
   <a class="brand" routerLink="/">Breaking B</a>
   @if (account.state().kind === "signedIn") {
-    <app-code-search class="search" [date]="worksheet.searchDate()" (chosen)="chosen($event)" />
+    <app-code-search
+      class="search"
+      [date]="worksheet.searchDate()"
+      (chosen)="chosen($event)"
+      (loadRequested)="loadData($event)"
+    />
   }
   <div class="tools">
     <app-theme-switch />
@@ -33,6 +38,7 @@
   }
 </main>
 <footer class="bar">
+  <a routerLink="/data">Medicare data</a>
   <a routerLink="/about">About</a>
   <a routerLink="/glossary">Glossary</a>
   @if (about(); as build) {

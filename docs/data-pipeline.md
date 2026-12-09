@@ -256,6 +256,8 @@ Of several, the lowest in the table is the headline. A paid web lookup is open o
 
 A request becomes a job that `ingest commands` carries out; later requests for the same release join it. Every request is audited.
 
+In the web app, the **Medicare data** page (linked in the footer) lists the releases by dataset and year, with the dates each dataset can price. **Load** asks for a release and the releases it needs to price the same dates; **Load year** asks for every release a year still needs. The page follows the load and says when it ends, or why a release was not loaded. The worksheet offers **Load data and reprice** where a result's next step is a load, and code search offers **Load data for `<date>`** when no code set is loaded for the date and the caller may load one; the REST code search returns those releases as `load`.
+
 ## Recovery
 
 | Problem | Do |
@@ -288,7 +290,7 @@ Publication, earlier years and limits can differ by dataset, and a dataset can b
 
 ## Not built yet
 
-Admin pages for approvals, definitions and settings; trying an edited definition on a held release before approving it; the import queue and webhooks; proposals from Microsoft Foundry; the catalog's web page and programming interface; loading of equipment prices; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
+Admin pages for approvals, definitions and settings; trying an edited definition on a held release before approving it; the import queue and webhooks; proposals from Microsoft Foundry; loading of equipment prices; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
 
 ## Related
 
