@@ -1,5 +1,5 @@
 dataset: dmepos
-version: 3
+version: 4
 title: Durable medical equipment, prosthetics, orthotics and supplies fee schedule
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule
@@ -18,6 +18,88 @@ terms:
   mayServeFile: true
   levelOne: absent
 files:
+  - table: rate_dme
+    member: 'DMEPOS(\d{2})?_[A-Z]{3}\.txt'
+    format: fixed
+    records: { column: Separator, start: 5, first: "~" }
+    dates: { otherFiles: true }
+    fields:
+      year: { column: Year, start: 1, length: 4, type: year }
+      code: { column: HCPCS code, start: 6, length: 5, type: code }
+      modifier:
+        {
+          column: 1st modifier,
+          start: 12,
+          length: 2,
+          type: modifier,
+          blankIsNone: true,
+        }
+      modifier_2:
+        {
+          column: 2nd modifier,
+          start: 15,
+          length: 2,
+          type: modifier,
+          blankIsNone: true,
+        }
+      category: { column: Category, start: 20, length: 2, type: text }
+      state: { column: State, start: 28, length: 7, type: text }
+      # The rural amount, when the rural fee indicator says so.
+      base_fee:
+        {
+          column: Original base year fee schedule amount,
+          start: 36,
+          length: 9,
+          type: money,
+          zeroIsMissing: true,
+        }
+      fee:
+        {
+          column: Updated fee schedule amount,
+          start: 66,
+          length: 9,
+          type: money,
+          zeroIsMissing: true,
+        }
+      gap_fill:
+        {
+          column: Gap-fill indicator,
+          start: 76,
+          length: 1,
+          type: choice,
+          values: { "0": "no", "1": "yes" },
+        }
+      rural:
+        {
+          column: Rural fee indicator,
+          start: 80,
+          length: 1,
+          type: choice,
+          values: { "": "no", R: "yes" },
+        }
+  - table: rate_dme_area
+    member: 'Former CBA Fee Schedule File[ _-]+[A-Z]+ ?\d{4}\.csv'
+    format: csv
+    dates: { otherFiles: true }
+    fields:
+      code: { column: HCPCS, type: code }
+      modifier: { column: Mod, type: modifier, blankIsNone: true }
+      modifier_2: { column: Mod2, type: modifier, blankIsNone: true }
+      modifier_3: { column: Mod3, type: modifier, blankIsNone: true }
+    spread: { name: area, value: fee, none: "." }
+    ignore: [CATG, Description]
+  - table: rate_dme_mail_order
+    member: 'Former CBA National Mail-Order DTS Fee Schedule[ _-]+[A-Z]+ ?\d{4}\.csv'
+    format: csv
+    dates: { otherFiles: true }
+    fields:
+      code: { column: HCPCS, type: code }
+      modifier: { column: Mod, type: modifier, blankIsNone: true }
+      modifier_2: { column: Mod2, type: modifier, blankIsNone: true }
+      modifier_3: { column: Mod3, type: modifier, blankIsNone: true }
+      fee: { column: National Mail-Order, type: money }
+    ignore: [CATG, Description]
+    notes: "^Note:"
   - table: dmepos_rural_zip
     member: 'DME Rural ZIP Code Quarter \d,? \d{4}\.csv'
     format: csv

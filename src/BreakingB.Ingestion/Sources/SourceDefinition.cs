@@ -112,6 +112,11 @@ public sealed class SourceDefinition
             throw new InvalidDataException("Each table is filled from one file.");
         }
 
+        if (Files.Count > 0 && Files.All(f => f.Dates.OtherFiles))
+        {
+            throw new InvalidDataException("No file states the dates.");
+        }
+
         // The filtered copy (CPT-09) is text.
         if (Terms.LevelOne != LevelOneContent.Absent && Files.Any(f => f.Format == Reading.MappedFormat.Excel))
         {

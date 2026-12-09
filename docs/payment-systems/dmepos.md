@@ -1,6 +1,6 @@
 # DMEPOS fee schedule (PS-DME)
 
-How Medicare Part B pays for durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. **Status: draft (Spec 2 A1).** Nothing here is implemented yet.
+How Medicare Part B pays for durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. The files are loaded; pricing is in progress (Spec 2 B4).
 
 ## Contents
 
@@ -26,6 +26,7 @@ Retrieved 2026-12-08.
 | S4 | `DMEBACK 2026.pdf` in S2: payment methodology |
 | S5 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) |
 | S6 | [Medicare Learning Network (MLN) Matters MM14697](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf): calendar year 2027 update |
+| S7 | [42 Code of Federal Regulations (CFR) 414.202](https://www.ecfr.gov/current/title-42/section-414.202), [414.210](https://www.ecfr.gov/current/title-42/section-414.210) and [414.229](https://www.ecfr.gov/current/title-42/section-414.229): definitions, general rules and capped rental, as of 2026-12-07 |
 
 ## Release files
 
@@ -40,9 +41,9 @@ CMS says the January release is the primary update, with later ones in July and,
 | `Former CBA Fee Schedule File`, `Former CBA ZIP Code File` | Amounts and ZIP codes for former competitive bidding areas (CBAs) |
 | `Former CBA National Mail-Order DTS Fee Schedule` | Mail-order diabetic testing supplies (KL modifier) |
 
-Every code in the October 2026 fee schedule grid has the Healthcare Common Procedure Coding System (HCPCS) Level II shape. The parenteral and enteral nutrition (PEN) file that S3 describes is not in this archive.
+Every code in the October 2026 fee schedule grid has the Healthcare Common Procedure Coding System (HCPCS) Level II shape. The parenteral and enteral nutrition (PEN) file that S3 describes is in the January 2025, July 2025 and January 2026 archives and not in this one.
 
-**Proposed for ingestion:** the text file, because it has the rural and gap-fill indicators the grid lacks.
+**Loaded:** the text file, because it has the rural and gap-fill indicators the grid lacks; the ZIP code files; and the former CBA and mail-order amounts. In the former CBA file, a cell holding only a period means the area has no amount for that item.
 
 ## Payment formula
 
@@ -57,7 +58,7 @@ The state is where the beneficiary has a permanent residence (S5, section 10), n
 
 Codes not adjusted with competitive bidding information have amounts only in the non-rural columns (S3), and rural fees do not apply in non-continental areas. So a rural ZIP code uses the rural amount only where one is published.
 
-A ZIP code is rural when at least half its area is estimated to be outside any metropolitan statistical area, or when it is a low-density area excluded from a competitive bidding area (S3, citing 42 Code of Federal Regulations (CFR) 414.202); the quarterly rural ZIP file lists them. The ZIP code of the address that prices the claim decides (S6). Former CBAs have their own amounts for competitively bid items (S4).
+A ZIP code is rural when at least half its area is estimated to be outside any metropolitan statistical area, or when it is a low-density area excluded from a competitive bidding area (S3, citing S7); the quarterly rural ZIP file lists them. The ZIP code of the address that prices the claim decides (S6). Former CBAs have their own amounts for competitively bid items (S4).
 
 ## Payment categories
 
@@ -80,7 +81,7 @@ Category names are from S3, payment rules from S4.
 | TE | Transcutaneous electrical nerve stimulators | Rental at 10 percent of the purchase price for each of 2 months; a later purchase is not reduced by it (S5, 30.1.2) |
 | TS | Therapeutic shoes | Prosthetics and orthotics method |
 
-Modifiers mark the rental month: KH the first, KI the second or third, KJ the fourth to fifteenth (S5, 130.9). The fifteen comes from an older purchase option (S5, 30.5 to 30.5.2); this document follows the 13-month cap in S4, which is dated 2026. Without a modifier, the rental month is an input. An assigned purchase claim that does not say new or used pays the used fee (S5, 130.9). Rules that depend on earlier rentals need claim history (PS-05).
+Modifiers mark the rental month: KH the first, KI the second or third, KJ the fourth to fifteenth (S5, 130.9). The fifteen comes from an older purchase option (S5, 30.5 to 30.5.2); for items furnished since 2006 the cap is 13 months (S7, 414.229(f)). Without a modifier, the rental month is an input. An assigned purchase claim that does not say new or used pays the used fee (S5, 130.9). Rules that depend on earlier rentals need claim history (PS-05).
 
 Customized items have no fee schedule amount; the contractor prices each one (S4), so they are unpriced (PS-03).
 
@@ -109,8 +110,8 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 1. KE-modifier records with a zero non-rural amount but a rural amount (14,455 in October 2026): which amount applies outside rural areas?
 2. Records with a zero amount and no gap-fill indicator (203 in October 2026).
 3. Whether the permanent residence also decides the former CBA.
-4. The rules for combining modifiers, and the regulation behind the 13-month rental cap.
-5. Where the PEN file is published.
+4. The rules for combining modifiers.
+5. Which dates a PEN file covers, when a later archive has none.
 6. The 2027 release files. S6 gives changes from January 1, 2027, including: 2.5 percent for certain amounts not adjusted with competitive bidding information; 3.4 percent in former CBAs and for mail-order diabetic testing supplies; 3.5 percent for lymphedema items and labor codes; a $91.82 oxygen maintenance fee; revised amounts for A5503 to A5507; and no codes added or deleted. Coverage of certain infusion pumps expands on April 1, 2027.
 
 ## Related

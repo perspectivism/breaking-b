@@ -99,7 +99,9 @@ Each payment system has its own rate table, because their columns differ and one
 
 | Table | Key, within a release | Main values | From |
 | --- | --- | --- | --- |
-| `rate_dme` | code, modifiers, area (a state or former competitive bidding area) | Amount, rural amount, category, ceiling, floor | R1 |
+| `rate_dme` | code, modifiers, state | Amount, rural amount, category | R1 |
+| `rate_dme_area` | code, modifiers, former competitive bidding area | Amount | R1 |
+| `rate_dme_mail_order` | code, modifiers | Amount, for diabetic testing supplies | R1 |
 | `rate_ambulance` | code, contractor, locality | Urban, rural and super-rural amounts | R1 |
 | `rate_drug` | code | Payment limit, coinsurance percentage, dosage | R1 |
 | `rate_pfs`, `pfs_locality`, `pfs_factor` | code and component; locality; participant status | Relative values, indicators; indices; factors | R2 |

@@ -21,7 +21,11 @@ public readonly record struct FieldValue(ValueKind Kind, object? Value)
 public sealed record SourceRecord(int Row, IReadOnlyDictionary<string, FieldValue> Fields);
 
 /// <summary>Where a field was found: its published name, and its column or first character, from 1.</summary>
-public sealed record FieldPosition(string Field, string PublishedName, int Position, int? Length, bool ByAlias);
+public sealed record FieldPosition(string Field, string PublishedName, int Position, int? Length, bool ByAlias)
+{
+    /// <summary>The field's name for one of the columns that a <see cref="SpreadRule"/> spreads.</summary>
+    public static string Spread(string field, string column) => $"{field}: {column}";
+}
 
 /// <summary>What differs from the mapping (ING-14). Samples are present only where they may be shown.</summary>
 public sealed record LayoutDiff(

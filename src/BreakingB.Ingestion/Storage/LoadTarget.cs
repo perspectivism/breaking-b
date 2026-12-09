@@ -61,6 +61,36 @@ public sealed class LoadTarget
             new("rural_miles_1_to_17", ColumnKind.Amount, Optional: true),
         ],
         new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
+        new("rate_dme",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("modifier", ColumnKind.Modifier, Key: true),
+            new("modifier_2", ColumnKind.Modifier, Key: true),
+            new("state", ColumnKind.Text, Key: true),
+            new("category", ColumnKind.Text),
+            new("fee", ColumnKind.Amount, Optional: true),
+            new("base_fee", ColumnKind.Amount, Optional: true),
+            new("rural", ColumnKind.Text),
+            new("gap_fill", ColumnKind.Text),
+        ]),
+        new("rate_dme_area",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("modifier", ColumnKind.Modifier, Key: true),
+            new("modifier_2", ColumnKind.Modifier, Key: true),
+            new("modifier_3", ColumnKind.Modifier, Key: true),
+            new("area", ColumnKind.Text, Key: true),
+            new("fee", ColumnKind.Amount),
+        ],
+        new Reference("dmepos", "dmepos_area_zip", ["area"])),
+        new("rate_dme_mail_order",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("modifier", ColumnKind.Modifier, Key: true),
+            new("modifier_2", ColumnKind.Modifier, Key: true),
+            new("modifier_3", ColumnKind.Modifier, Key: true),
+            new("fee", ColumnKind.Amount),
+        ]),
         new("rate_drug",
         [
             new("code", ColumnKind.Code, Key: true),
@@ -110,7 +140,7 @@ public sealed class LoadTarget
 
     internal void Check(FileMapping mapping)
     {
-        foreach (var (name, field) in mapping.Fields.Where(f => f.Value.Type != FieldType.YearQuarter))
+        foreach (var (name, field) in mapping.Fields.Where(f => f.Value.Type is not (FieldType.Year or FieldType.YearQuarter)))
         {
             var column = Columns.FirstOrDefault(c => c.Name == name)
                 ?? throw new InvalidDataException($"{Table} has no column {name}.");
@@ -134,10 +164,17 @@ public sealed class LoadTarget
             }
         }
 
-        if (Columns.FirstOrDefault(c => !mapping.Fields.ContainsKey(c.Name)) is { } unmapped)
+        if (mapping.Spread is { } spread && !(Kind(spread.Name) == ColumnKind.Text && Kind(spread.Value) == ColumnKind.Amount))
+        {
+            throw new InvalidDataException($"{Table} cannot hold spread columns in {spread.Name} and {spread.Value}.");
+        }
+
+        if (Columns.FirstOrDefault(c => !mapping.Fields.ContainsKey(c.Name) && c.Name != mapping.Spread?.Name && c.Name != mapping.Spread?.Value) is { } unmapped)
         {
             throw new InvalidDataException($"{Table}.{unmapped.Name} is not mapped.");
         }
+
+        ColumnKind? Kind(string name) => Columns.FirstOrDefault(c => c.Name == name)?.Kind;
     }
 }
 
@@ -155,5 +192,5 @@ public enum ColumnKind
 /// <param name="Optional">Whether the value may be missing.</param>
 public sealed record TargetColumn(string Name, ColumnKind Kind, bool Key = false, bool Optional = false);
 
-/// <summary>Values that must exist in another dataset's table, under the same column names.</summary>
+/// <summary>Values that must exist in another table, of the same release or another dataset, under the same column names.</summary>
 public sealed record Reference(string Dataset, string Table, IReadOnlyList<string> Columns);

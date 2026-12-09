@@ -38,6 +38,12 @@ public sealed class QueryPlanTests : IAsyncLifetime
               SELECT release_id, '[2026-01-01,2027-01-01)', 'XX', lpad(i::text, 5, 'Z'), 'x', 'x', '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.dmepos_rural_zip (release_id, service_dates, state, zip, not_applicable, artifact_id, source_member, source_row)
               SELECT release_id, '[2026-01-01,2027-01-01)', 'XX', lpad(i::text, 5, 'Z'), '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.rate_dme (release_id, service_dates, code, modifier, modifier_2, state, category, rural, gap_fill, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'E' || lpad(i::text, 4, '0'), '', '', 'XX', 'IN', 'no', 'no', '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.rate_dme_area (release_id, service_dates, code, modifier, modifier_2, modifier_3, area, fee, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'E' || lpad(i::text, 4, '0'), '', '', '', 'x', 1, '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
+            INSERT INTO ref.rate_dme_mail_order (release_id, service_dates, code, modifier, modifier_2, modifier_3, fee, not_applicable, artifact_id, source_member, source_row)
+              SELECT release_id, '[2026-01-01,2027-01-01)', 'E' || lpad(i::text, 4, '0'), '', '', '', 1, '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.hpsa_zip (release_id, service_dates, state, zip, not_applicable, artifact_id, source_member, source_row)
               SELECT release_id, '[2026-01-01,2027-01-01)', 'XX', lpad(i::text, 5, 'Z'), '{}', id, 'x', i FROM release.artifact, generate_series(1, 400) i;
             INSERT INTO ref.zip_plus_four (release_id, service_dates, state, zip, plus_four, contractor, locality, area, not_applicable, artifact_id, source_member, source_row)
@@ -55,6 +61,9 @@ public sealed class QueryPlanTests : IAsyncLifetime
     [InlineData("SELECT * FROM ref.hcpcs_modifier WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.hpsa_zip WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.rate_ambulance WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.rate_dme WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.rate_dme_area WHERE release_id = $release")]
+    [InlineData("SELECT * FROM ref.rate_dme_mail_order WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.rate_drug WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.zip_locality WHERE release_id = $release")]
     [InlineData("SELECT * FROM ref.zip_plus_four WHERE release_id = $release")]

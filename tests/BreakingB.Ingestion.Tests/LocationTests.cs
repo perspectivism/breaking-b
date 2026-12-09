@@ -172,8 +172,11 @@ public sealed class LocationTests : IAsyncLifetime
     internal static byte[] Shortage(string name, string zip) => Files.Zip(
         ("padding", new byte[10_000]), (name, Files.Workbook(["ZIP", "STATE"], ["", ""], [zip, "XX"])));
 
-    internal static byte[] Equipment() => Files.Zip(
+    internal static byte[] Equipment(params string[] rates) => Files.Zip(
         ("padding", new byte[100_000]),
+        ("DMEPOS_OCT.txt", Encoding.UTF8.GetBytes(string.Join("\r\n", rates.Length > 0 ? rates : [EquipmentRateTests.Rate("E0100", "NU", fee: "000012.34")]) + "\r\n")),
+        ("Former CBA Fee Schedule File - OCT2026.csv", Encoding.UTF8.GetBytes(EquipmentRateTests.Areas("E0100,NU,,,IN,11.22,Made up"))),
+        ("Former CBA National Mail-Order DTS Fee Schedule - OCT2026.csv", Encoding.UTF8.GetBytes(EquipmentRateTests.MailOrder)),
         ("DME Rural Zip Code Quarter 4 2026.csv", Encoding.UTF8.GetBytes("STATE,DMEPOS RURAL ZIP CODE,YEAR/QTR\r\nXX,ZIPCD,202604\r\n")),
         ("Former CBA ZIP Code File  - OCT2026.csv", Encoding.UTF8.GetBytes(
             "\"Equipment,\",,,,\r\n,,,,\r\nCBA State,CBA ZIP Code,CBA Name Short,CBA Name,Year/Qtr\r\nXX,ZIPCB,\"Near, XX\",\"Nearby, XX\",202604\r\n")));

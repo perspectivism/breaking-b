@@ -12,6 +12,8 @@ public sealed class MappedFile
     private const int DeepestHeader = 50;
     private const int Samples = 3;
 
+    private static readonly FieldMapping SpreadAmount = new() { Type = FieldType.Money };
+
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, throwOnInvalidBytes: true);
     private static readonly Encoding Fallback = CreateFallback();
 
@@ -21,6 +23,7 @@ public sealed class MappedFile
     private readonly bool _keepLevelOne;
     private readonly List<string[]> _top = [];
     private readonly Dictionary<string, int> _columns = [];
+    private readonly List<(string Name, int Column)> _spread = [];
     private readonly int _headerRow;
     private readonly bool _mayHoldLevelOne;
     private readonly IReadOnlyList<string[]>? _sheet;
@@ -87,13 +90,35 @@ public sealed class MappedFile
                 throw new ContentException($"{Member}, row {row}: a value has no column name.");
             }
 
-            yield return new SourceRecord(row, _mapping.Fields.ToDictionary(f => f.Key, f => Parse(f.Key, f.Value, Cell(cells, f.Key), row)));
+            var fields = _mapping.Fields.ToDictionary(f => f.Key, f => Parse(f.Key, f.Value, Cell(cells, f.Key), row));
+            if (_mapping.Spread is not { } spread)
+            {
+                yield return new SourceRecord(row, fields);
+                continue;
+            }
+
+            foreach (var (name, column) in _spread)
+            {
+                var text = column < cells.Length ? cells[column].Trim() : string.Empty;
+                if (text.Length > 0 && text == spread.None)
+                {
+                    continue;
+                }
+
+                var amount = Parse(spread.Value, SpreadAmount, text, row);
+                yield return new SourceRecord(row, new Dictionary<string, FieldValue>(fields) { [spread.Name] = FieldValue.Of(name), [spread.Value] = amount });
+            }
         }
     }
 
-    /// <summary>The service dates the file covers.</summary>
-    public DateSpan ServiceDates(LinkDates link)
+    /// <summary>The service dates the file covers; null when the release's other files state them.</summary>
+    public DateSpan? ServiceDates(LinkDates link)
     {
+        if (_mapping.Dates.OtherFiles)
+        {
+            return null;
+        }
+
         if (_mapping.Dates.LinkYear)
         {
             return new DateSpan(new DateOnly(link.Year, 1, 1), new DateOnly(link.Year + 1, 1, 1));
@@ -126,6 +151,16 @@ public sealed class MappedFile
 
         var until = new DateOnly(year, 1, 1).AddMonths(3 * (quarter % 10));
         return new DateSpan(_mapping.Dates.Quarter ? until.AddMonths(-3) : new DateOnly(year, 1, 1), until);
+    }
+
+    /// <summary>Checks the year in the rows, if they have one, against the release's dates.</summary>
+    public void CheckYear(DateSpan dates)
+    {
+        if (_mapping.Fields.FirstOrDefault(f => f.Value.Type == FieldType.Year).Key is { } field
+            && Read().Any(r => r.Fields[field].Value is not int year || year != dates.From.Year))
+        {
+            throw new ContentException($"{Member} is for another year.");
+        }
     }
 
     /// <summary>
@@ -271,6 +306,7 @@ public sealed class MappedFile
     private IEnumerable<(int Row, string[] Cells)> Records()
     {
         var rule = _mapping.Records;
+        var notes = _mapping.Notes is null ? null : SourceDefinition.Pattern(_mapping.Notes);
         var pending = new List<string>();
         var row = 0;
         foreach (var cells in Rows())
@@ -279,6 +315,11 @@ public sealed class MappedFile
             if (row <= _headerRow)
             {
                 continue;
+            }
+
+            if (notes?.IsMatch(Clean(cells[0])) == true)
+            {
+                break;
             }
 
             var blank = cells.All(string.IsNullOrWhiteSpace);
@@ -349,7 +390,9 @@ public sealed class MappedFile
 
     private bool IsLevelOne(string[] cells) => Codes(cells).Any(c => IsLevelOne(c.Type, c.Text));
 
-    private bool IsLevelTwo(string[] cells) => Codes(cells).All(c => IsLevelTwo(c.Type, c.Text));
+    private bool IsLevelTwo(string[] cells) =>
+        _mapping.Fields.Where(f => f.Value.Type is FieldType.Code or FieldType.Modifier)
+            .All(f => Cell(cells, f.Key) is var text && (IsLevelTwo(f.Value.Type, text) || (f.Value.BlankIsNone && text.Length == 0)));
 
     private bool IsWithheld(FieldMapping field, string text) =>
         field.Type == FieldType.Description && _mayHoldLevelOne && !_keepLevelOne && CodeShape.MayQuoteLevelOne(text);
@@ -432,6 +475,18 @@ public sealed class MappedFile
         }
 
         var unexpected = Enumerable.Range(0, header.Length).Where(i => normalized[i].Length > 0 && !used.Contains(i)).ToList();
+        if (_mapping.Spread is { } spread)
+        {
+            if (unexpected.Count == 0 || unexpected.DistinctBy(i => normalized[i]).Count() != unexpected.Count)
+            {
+                throw new ContentException($"{Member}: the columns for each {spread.Name} are missing or repeated.");
+            }
+
+            _spread.AddRange(unexpected.Select(i => (Clean(header[i]), i)));
+            positions.AddRange(_spread.Select(s => new FieldPosition(FieldPosition.Spread(spread.Value, s.Name), s.Name, s.Column + 1, null, false)));
+            unexpected.Clear();
+        }
+
         if (missing.Count == 0 && unexpected.Count == 0)
         {
             return positions;
@@ -501,7 +556,7 @@ public sealed class MappedFile
 
         if (text.Length == 0)
         {
-            return field.BlankIsMissing ? FieldValue.Missing : throw Bad("is blank");
+            return field.BlankIsMissing ? FieldValue.Missing : field.BlankIsNone ? FieldValue.Of(string.Empty) : throw Bad("is blank");
         }
 
         if (IsWithheld(field, text))
@@ -526,6 +581,8 @@ public sealed class MappedFile
                 return DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                     ? FieldValue.Of(date)
                     : throw Bad("is not a date");
+            case FieldType.Year:
+                return text.Length == 4 && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var year) ? FieldValue.Of(year) : throw Bad("is not a year");
             case FieldType.YearQuarter:
                 var digits = text.Length == 6 && text[4] == '0' ? text.Remove(4, 1) : text;
                 return digits.Length == 5 && digits[4] is >= '1' and <= '4' && int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var quarter)

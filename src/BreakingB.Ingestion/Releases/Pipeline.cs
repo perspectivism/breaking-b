@@ -138,10 +138,13 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         using var source = new SourceArchive(archive.Open(artifact.ArchivedSha256));
         var mayHoldLevelOne = definition.Terms.LevelOne != LevelOneContent.Absent;
         var opened = definition.Files.Select(m => (Mapping: m, File: new MappedFile(source, m, licensed, mayHoldLevelOne))).ToList();
-        if (opened.Select(o => o.File.ServiceDates(new LinkDates(run.Release.Year, run.Release.Month, run.Release.StatedYear))).Distinct().ToList() is not [var dates])
+        var link = new LinkDates(run.Release.Year, run.Release.Month, run.Release.StatedYear);
+        if (opened.Select(o => o.File.ServiceDates(link)).OfType<DateSpan>().Distinct().ToList() is not [var dates])
         {
             throw new ContentException("The files do not agree on their dates.");
         }
+
+        opened.ForEach(o => o.File.CheckYear(dates));
 
         var loaded = new List<(StagingTable Table, MappedFile File)>();
         try

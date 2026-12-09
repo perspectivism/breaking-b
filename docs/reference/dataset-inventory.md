@@ -55,7 +55,47 @@ Durable medical equipment, prosthetics, orthotics and supplies fee schedule.
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | hcpcs, zip-locality |
-| Definition | version 3 |
+| Definition | version 4 |
+
+`DMEPOS(\d{2})?_[A-Z]{3}\.txt`, fixed-width, fills `ref.rate_dme`. Service dates: those of the release's other files. A row starts with `~` at character 5.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Year`, characters 1 to 4 | `year` | year |  |
+| `HCPCS code`, characters 6 to 10 | `code` | code |  |
+| `1st modifier`, characters 12 to 13 | `modifier` | modifier | blank is none |
+| `2nd modifier`, characters 15 to 16 | `modifier_2` | modifier | blank is none |
+| `Category`, characters 20 to 21 | `category` | text |  |
+| `State`, characters 28 to 34 | `state` | text |  |
+| `Original base year fee schedule amount`, characters 36 to 44 | `base_fee` | money | zero is missing |
+| `Updated fee schedule amount`, characters 66 to 74 | `fee` | money | zero is missing |
+| `Gap-fill indicator`, character 76 | `gap_fill` | choice | `0` is no; `1` is yes |
+| `Rural fee indicator`, character 80 | `rural` | choice | blank is no; `R` is yes |
+
+`Former CBA Fee Schedule File[ _-]+[A-Z]+ ?\d{4}\.csv`, comma- or tab-separated, fills `ref.rate_dme_area`. Service dates: those of the release's other files.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS` | `code` | code |  |
+| `Mod` | `modifier` | modifier | blank is none |
+| `Mod2` | `modifier_2` | modifier | blank is none |
+| `Mod3` | `modifier_3` | modifier | blank is none |
+| Every other column's name | `area` | text |  |
+| Its cells, one row each | `fee` | money | `.` is no row |
+
+Not used: `CATG`, `Description`.
+
+`Former CBA National Mail-Order DTS Fee Schedule[ _-]+[A-Z]+ ?\d{4}\.csv`, comma- or tab-separated, fills `ref.rate_dme_mail_order`. Service dates: those of the release's other files.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS` | `code` | code |  |
+| `Mod` | `modifier` | modifier | blank is none |
+| `Mod2` | `modifier_2` | modifier | blank is none |
+| `Mod3` | `modifier_3` | modifier | blank is none |
+| `National Mail-Order` | `fee` | money |  |
+
+Not used: `CATG`, `Description`.
 
 `DME Rural ZIP Code Quarter \d,? \d{4}\.csv`, comma- or tab-separated, fills `ref.dmepos_rural_zip`. Service dates: the quarter its rows name.
 
@@ -87,29 +127,29 @@ HCPCS Level II codes and modifiers.
 | Current Procedural Terminology content | unknown, treated as yes |
 | Definition | version 3 |
 
-`HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt`, fixed-width, fills `ref.hcpcs_code`. Service dates: the quarter that the month its link names starts. Its fields must agree with the layout in `HCPC\d{4}_recordlayout\.txt`. A row starts with `3` at 11 and goes on with `4`.
+`HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt`, fixed-width, fills `ref.hcpcs_code`. Service dates: the quarter that the month its link names starts. Its fields must agree with the layout in `HCPC\d{4}_recordlayout\.txt`. A row starts with `3` at character 11 and goes on with `4`.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
-| `Healthcare Common Procedure Coding System Code`, 1 to 5 | `code` | code |  |
-| `HCPCS Short Description`, 92 to 119 | `short_description` | description | blank is missing |
-| `HCPCS Long Description`, 12 to 91 | `long_description` | description | continues; blank is missing |
-| `HCPCS Coverage Code`, 230 | `coverage` | choice | `C` is Carrier judgment; `D` is Special coverage instructions apply; `I` is Not payable by Medicare; `M` is Non-covered by Medicare; `S` is Non-covered by Medicare statute; blank is missing |
-| `HCPCS Pricing Indicator Code`, 120 to 121 | `pricing` | text | blank is missing |
-| `HCPCS Multiple Pricing Indicator Code`, 128 | `multiple_pricing` | text | blank is missing |
-| `HCPCS Code Added Date`, 269 to 276 | `added` | date |  |
-| `HCPCS Termination Date`, 285 to 292 | `last_day` | date | blank is missing |
+| `Healthcare Common Procedure Coding System Code`, characters 1 to 5 | `code` | code |  |
+| `HCPCS Short Description`, characters 92 to 119 | `short_description` | description | blank is missing |
+| `HCPCS Long Description`, characters 12 to 91 | `long_description` | description | continues; blank is missing |
+| `HCPCS Coverage Code`, character 230 | `coverage` | choice | `C` is Carrier judgment; `D` is Special coverage instructions apply; `I` is Not payable by Medicare; `M` is Non-covered by Medicare; `S` is Non-covered by Medicare statute; blank is missing |
+| `HCPCS Pricing Indicator Code`, characters 120 to 121 | `pricing` | text | blank is missing |
+| `HCPCS Multiple Pricing Indicator Code`, character 128 | `multiple_pricing` | text | blank is missing |
+| `HCPCS Code Added Date`, characters 269 to 276 | `added` | date |  |
+| `HCPCS Termination Date`, characters 285 to 292 | `last_day` | date | blank is missing |
 
-`HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt`, fixed-width, fills `ref.hcpcs_modifier`. Service dates: the quarter that the month its link names starts. Its fields must agree with the layout in `HCPC\d{4}_recordlayout\.txt`. A row starts with `7` at 11 and goes on with `8`.
+`HCPC\d{4}_[A-Z]{3}_ANWEB(_\w+)?\.txt`, fixed-width, fills `ref.hcpcs_modifier`. Service dates: the quarter that the month its link names starts. Its fields must agree with the layout in `HCPC\d{4}_recordlayout\.txt`. A row starts with `7` at character 11 and goes on with `8`.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
-| `HCPCS Modifier Code`, 4 to 5 | `modifier` | modifier |  |
-| `HCPCS Short Description`, 92 to 119 | `short_description` | description | blank is missing |
-| `HCPCS Long Description`, 12 to 91 | `long_description` | description | continues; blank is missing |
-| `HCPCS Coverage Code`, 230 | `coverage` | choice | `C` is Carrier judgment; `D` is Special coverage instructions apply; `I` is Not payable by Medicare; `M` is Non-covered by Medicare; `S` is Non-covered by Medicare statute; blank is missing |
-| `HCPCS Code Added Date`, 269 to 276 | `added` | date |  |
-| `HCPCS Termination Date`, 285 to 292 | `last_day` | date | blank is missing |
+| `HCPCS Modifier Code`, characters 4 to 5 | `modifier` | modifier |  |
+| `HCPCS Short Description`, characters 92 to 119 | `short_description` | description | blank is missing |
+| `HCPCS Long Description`, characters 12 to 91 | `long_description` | description | continues; blank is missing |
+| `HCPCS Coverage Code`, character 230 | `coverage` | choice | `C` is Carrier judgment; `D` is Special coverage instructions apply; `I` is Not payable by Medicare; `M` is Non-covered by Medicare; `S` is Non-covered by Medicare statute; blank is missing |
+| `HCPCS Code Added Date`, characters 269 to 276 | `added` | date |  |
+| `HCPCS Termination Date`, characters 285 to 292 | `last_day` | date | blank is missing |
 
 ## hpsa-mental-health
 
@@ -190,25 +230,25 @@ ZIP codes to Medicare contractors and localities.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
-| `State`, 1 to 2 | `state` | text |  |
-| `Zip Code`, 3 to 7 | `zip` | text |  |
-| `Carrier`, 8 to 12 | `contractor` | text |  |
-| `Pricing Locality`, 13 to 14 | `locality` | text |  |
-| `Rural Indicator`, 15 | `area` | choice | blank is urban; `B` is super_rural; `R` is rural |
-| `Plus Four Flag`, 21 | `extension` | choice | `0` is unused; `1` is used |
-| `Year/Quarter`, 76 to 80 | `year_quarter` | yearQuarter |  |
+| `State`, characters 1 to 2 | `state` | text |  |
+| `Zip Code`, characters 3 to 7 | `zip` | text |  |
+| `Carrier`, characters 8 to 12 | `contractor` | text |  |
+| `Pricing Locality`, characters 13 to 14 | `locality` | text |  |
+| `Rural Indicator`, character 15 | `area` | choice | blank is urban; `B` is super_rural; `R` is rural |
+| `Plus Four Flag`, character 21 | `extension` | choice | `0` is unused; `1` is used |
+| `Year/Quarter`, characters 76 to 80 | `year_quarter` | yearQuarter |  |
 
 `ZIP9_[A-Z0-9_]+\.txt`, fixed-width, fills `ref.zip_plus_four`. Service dates: the year its rows name, up to the quarter they name. Its fields must agree with the layout in `ZIP9lyout\.txt`.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
-| `State`, 1 to 2 | `state` | text |  |
-| `Zip Code`, 3 to 7 | `zip` | text |  |
-| `Carrier`, 8 to 12 | `contractor` | text |  |
-| `Pricing Locality`, 13 to 14 | `locality` | text |  |
-| `Rural Indicator`, 15 | `area` | choice | blank is urban; `B` is super_rural; `R` is rural |
-| `Plus Four`, 22 to 25 | `plus_four` | text |  |
-| `Year/Quarter`, 76 to 80 | `year_quarter` | yearQuarter |  |
+| `State`, characters 1 to 2 | `state` | text |  |
+| `Zip Code`, characters 3 to 7 | `zip` | text |  |
+| `Carrier`, characters 8 to 12 | `contractor` | text |  |
+| `Pricing Locality`, characters 13 to 14 | `locality` | text |  |
+| `Rural Indicator`, character 15 | `area` | choice | blank is urban; `B` is super_rural; `R` is rural |
+| `Plus Four`, characters 22 to 25 | `plus_four` | text |  |
+| `Year/Quarter`, characters 76 to 80 | `year_quarter` | yearQuarter |  |
 
 ## Documents
 

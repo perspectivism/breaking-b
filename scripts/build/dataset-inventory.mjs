@@ -29,6 +29,7 @@ const FORMATS = { csv: "comma- or tab-separated", excel: "Excel", fixed: "fixed-
 const DATES = {
   linkQuarter: "the quarter that the month its link names starts",
   linkYear: "the calendar year its link names",
+  otherFiles: "those of the release's other files",
   quarter: "the quarter its rows name",
   yearToQuarter: "the year its rows name, up to the quarter they name",
 };
@@ -95,17 +96,24 @@ function file(f) {
     const names = [field.column, ...(field.aliases ?? [])].map(code).join(" or ");
     const last = field.start + field.length - 1;
     const where = field.start
-      ? `${names}, ${last > field.start ? `${field.start} to ${last}` : last}`
+      ? `${names}, ${last > field.start ? `characters ${field.start} to ${last}` : `character ${last}`}`
       : names;
     return row(where, code(name), field.type, rules(field));
   });
+  if (f.spread) {
+    const { name, value, none } = f.spread;
+    rows.push(
+      row("Every other column's name", code(name), "text", ""),
+      row("Its cells, one row each", code(value), "money", none ? `${code(none)} is no row` : ""),
+    );
+  }
   const ignored = f.ignore?.length ? `Not used: ${f.ignore.map(code).join(", ")}.\n\n` : "";
   const layout = f.layout
     ? ` Its fields must agree with the layout in ${code(f.layout.member)}.`
     : "";
   const r = f.records;
   const records = r
-    ? ` A row starts with ${code(r.first)} at ${r.start}${r.next ? ` and goes on with ${code(r.next)}` : ""}.`
+    ? ` A row starts with ${code(r.first)} at character ${r.start}${r.next ? ` and goes on with ${code(r.next)}` : ""}.`
     : "";
   return `${code(f.member)}, ${format}, fills ${code(`ref.${f.table}`)}. Service dates: ${dates}.${layout}${records}\n\n| Published field | Loaded as | Type | Special values |\n| --- | --- | --- | --- |\n${rows.join("")}\n${ignored}`;
 }
@@ -118,6 +126,7 @@ function rules(field) {
     ...values,
     field.continues && "continues",
     field.blankIsMissing && "blank is missing",
+    field.blankIsNone && "blank is none",
     field.zeroIsMissing && "zero is missing",
     field.notApplicable && `${code(field.notApplicable)} is not applicable`,
     field.absentBefore && `absent before ${day(field.absentBefore)}`,

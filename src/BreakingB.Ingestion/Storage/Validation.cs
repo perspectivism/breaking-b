@@ -27,7 +27,8 @@ internal static class Validation
                 : [new CheckResult($"{table.Target.Table}: change", true, "The first release; nothing to compare with.")]);
             if (table.Target.Reference is { } reference)
             {
-                results.Add(await ReferencesAsync(connection, table, reference, dates));
+                var own = reference.Dataset == dataset ? tables.FirstOrDefault(t => t.Target.Table == reference.Table) : null;
+                results.Add(await ReferencesAsync(connection, table, reference, own, dates));
             }
         }
 
@@ -43,10 +44,11 @@ internal static class Validation
             """,
             new { dataset, dates.From });
 
-    private static async Task<CheckResult> ReferencesAsync(NpgsqlConnection connection, StagingTable table, Reference reference, DateSpan dates)
+    private static async Task<CheckResult> ReferencesAsync(NpgsqlConnection connection, StagingTable table, Reference reference, StagingTable? own, DateSpan dates)
     {
         var name = $"{table.Target.Table}: {string.Join(" and ", reference.Columns)}";
-        if (await NearestAsync(connection, reference.Dataset, dates) is not { } release)
+        var release = own is null ? await NearestAsync(connection, reference.Dataset, dates) : null;
+        if (own is null && release is null)
         {
             return new CheckResult(name, true, $"{reference.Dataset} is not loaded; nothing to compare with.");
         }
@@ -54,7 +56,7 @@ internal static class Validation
         var unknown = await connection.ExecuteScalarAsync<long>(
             $"""
             SELECT count(*) FROM {table.Name} n WHERE NOT EXISTS (
-              SELECT FROM ref.{reference.Table} r WHERE r.release_id = @release AND {string.Join(" AND ", reference.Columns.Select(c => $"r.{c} = n.{c}"))})
+              SELECT FROM {own?.Name ?? $"ref.{reference.Table}"} r WHERE (@release IS NULL OR r.release_id = @release) AND {string.Join(" AND ", reference.Columns.Select(c => $"r.{c} = n.{c}"))})
             """,
             new { release },
             commandTimeout: 0);

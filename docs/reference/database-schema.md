@@ -233,6 +233,78 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((super_rural >= (0)::numeric))`
 - `CHECK ((urban >= (0)::numeric))`
 
+### ref.rate_dme
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `modifier` | text | yes |  |
+| `modifier_2` | text | yes |  |
+| `state` | text | yes |  |
+| `category` | text | yes |  |
+| `fee` | numeric |  |  |
+| `base_fee` | numeric |  |  |
+| `rural` | text | yes |  |
+| `gap_fill` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code, modifier, modifier_2, state)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((base_fee > (0)::numeric))`
+- `CHECK ((fee > (0)::numeric))`
+- `CHECK ((gap_fill = ANY (ARRAY['no'::text, 'yes'::text])))`
+- `CHECK ((rural = ANY (ARRAY['no'::text, 'yes'::text])))`
+- `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+
+### ref.rate_dme_area
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `modifier` | text | yes |  |
+| `modifier_2` | text | yes |  |
+| `modifier_3` | text | yes |  |
+| `area` | text | yes |  |
+| `fee` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code, modifier, modifier_2, modifier_3, area)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((fee > (0)::numeric))`
+
+### ref.rate_dme_mail_order
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `modifier` | text | yes |  |
+| `modifier_2` | text | yes |  |
+| `modifier_3` | text | yes |  |
+| `fee` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code, modifier, modifier_2, modifier_3)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((fee > (0)::numeric))`
+
 ### ref.rate_drug
 
 | Column | Type | Required | Default |

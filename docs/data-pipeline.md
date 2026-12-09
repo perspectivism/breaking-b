@@ -100,6 +100,13 @@ A fixed-width file can also have:
 | `layout` | The layout CMS ships beside it, which must agree with the fields and contain the words listed under `says` |
 | `records` | Which lines start a row, continue it or belong to another table, by the text at one place. Any other line is an error |
 
+A file with column names can also have:
+
+| Field | Says |
+| --- | --- |
+| `notes` | How the notes below the last row begin |
+| `spread` | For a grid with a column for each place: where the column's name and its amount go. Every column neither mapped nor ignored becomes rows; `none` is what a cell without an amount holds |
+
 Each field of a file has:
 
 | Field | Says |
@@ -107,8 +114,9 @@ Each field of a file has:
 | `column`, `aliases` | Its published names, matched without regard to case or spaces, never by position |
 | `start`, `length` | Its place in a fixed-width file |
 | `continues` | Its text goes on in the lines that continue the row |
-| `type` | `choice`, `code`, `date`, `description`, `modifier`, `money`, `number`, `text` or `yearQuarter`. A `description` is text that could quote [licensed content](#licensed-content) |
+| `type` | `choice`, `code`, `date`, `description`, `modifier`, `money`, `number`, `text`, `year` or `yearQuarter`. A `description` is text that could quote [licensed content](#licensed-content) |
 | `blankIsMissing`, `zeroIsMissing`, `notApplicable` | Values that are not amounts. Otherwise a blank is an error, and zero is zero |
+| `blankIsNone` | A blank modifier means there is none |
 | `absentBefore` | Files for earlier dates lack the column |
 | `values` | For a `choice`, what to store for each published value |
 
