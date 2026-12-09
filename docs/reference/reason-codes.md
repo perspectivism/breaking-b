@@ -33,6 +33,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `input_invalid` | {input} is not valid: {problem}. | amount, request | Enter |
 | `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. | check |  |
 | `line_unavailable` | Line {lines}: unavailable. | total |  |
+| `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | amount | Enter |
 | `linked_line_unavailable` | It depends on line {lines}, which is unavailable. | amount, check |  |
 | `location_not_published` | CMS publishes no amounts for {location}. | amount, result | Supply a rate |
 | `medicare_does_not_pay` | Medicare does not pay for this service: {status}. | amount, charge, result |  |
@@ -43,7 +44,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | result | Enter |
 | `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | result | Enter |
 | `modifiers_conflict` | Modifiers {modifiers} cannot be used together. | amount, result | Enter |
-| `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | amount, result | Enter, Supply a rate |
+| `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | amount, result | Enter |
 | `national_amount` | National fee schedule amount. Add a service location for a local estimate. | label | Enter |
 | `nearest_prior_release` | The estimate uses data from before the date of service, as you asked. | check |  |
 | `no_amount_published` | CMS lists this item without an amount for {location}. | amount, result | Supply a rate |
@@ -53,7 +54,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. | check | Load data |
 | `no_payment_system` | No fee schedule that Breaking B prices from lists {code}. | result | Supply a rate, Look up |
 | `no_reference_date` | There is no earlier date that Breaking B can price this on. | offer |  |
-| `no_separate_payment` | Medicare makes no separate payment for this service: {status}. | amount |  |
+| `no_separate_payment` | Medicare makes no separate payment for this service: {status}. | amount, charge |  |
 | `not_covered_indicator` | CMS's code file says: {indicator}. This is general information, not a coverage decision. | label |  |
 | `not_implemented_in_release` | This version of Breaking B does not do this yet: {what}. | amount, check, offer, result |  |
 | `not_published_by_cms` | CMS does not publish what is needed. | check |  |
@@ -73,7 +74,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `reference_status_as_entered` | Deductible status as entered. | label |  |
 | `reference_unavailable` | CMS reference amount unavailable: {why} | reference |  |
 | `reference_year` | The estimate is as of another calendar year, so it does not reflect annual updates such as rates and the deductible. | label |  |
-| `rental_ended` | Medicare pays rent for at most {months} months. | amount |  |
+| `rental_ended` | Medicare pays rent for at most {months} months. | amount, charge |  |
 | `requires_claim_history` | It needs earlier claims that Breaking B cannot see. | check |  |
 | `source_authorization_missing` | The terms of the file it needs have not been accepted. | check |  |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | amount, result | Load data, Reference date, Other date, Supply a rate |

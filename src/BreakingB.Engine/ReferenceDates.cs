@@ -120,7 +120,7 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
     private IEnumerable<DateOnly> Days(IReadOnlyList<LineRequest> lines)
     {
         var before = lines.Min(l => l.DateOfService);
-        return Changes(lines).Append(before).Where(day => day <= before).Select(day => day.AddDays(-1)).Distinct().OrderDescending();
+        return Changes(lines).Append(before).Where(day => day <= before && day > DateOnly.MinValue).Select(day => day.AddDays(-1)).Distinct().OrderDescending();
     }
 
     private Reason WhyNot(EvaluatedLine line)

@@ -65,6 +65,8 @@ Breaking B looks in this order and takes the first amount it finds for the code 
 
 Of the modifiers on the line, those that any amount in the release depends on must match a published combination exactly; otherwise there is no price. One with no payment rule here changes nothing, and is reported.
 
+**Oxygen.** Modifiers for less than 1 liter a minute halve the stationary amount, and for more than 4 raise it by half (S5, 130.6). Above 4 liters, Medicare pays that increase or the portable equipment, whichever is higher, never both (42 CFR 414.226(g)(2)). So with portable equipment within 30 days, both lines need modifier QF or QB, whose published amounts allow for that; other combinations are returned (S5, 130.6), and Breaking B gives no amount for either line.
+
 Codes not adjusted with competitive bidding information have amounts only in the non-rural columns (S3), and rural fees do not apply in non-continental areas. So a rural ZIP code uses the rural amount only where one is published.
 
 A ZIP code is rural when at least half its area is estimated to be outside any metropolitan statistical area, or when it is a low-density area excluded from a competitive bidding area (S3, citing S7); the quarterly rural ZIP file lists them. The ZIP code of the address that prices the claim decides (S6). Former CBAs have their own amounts for competitively bid items (S4).
@@ -112,9 +114,9 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 - **Inputs:** code, date of service, the beneficiary's state and ZIP code, modifiers, units, charge; new, used or rental; rental month.
 - **Needs claim history (PS-05):** months already rented, earlier payments toward a purchase cap, and the 36 oxygen months.
 - **History:** S1 lists earlier releases; how far back is not checked.
-- **Rounding:** to the cent after each calculated step; no CMS source states it.
+- **Rounding:** to the cent after each calculated step; no CMS source states it. Charges are in dollars and cents.
 - **Units:** the amount for one, times the units.
-- **Not covered:** American Samoa, Guam, the Northern Mariana Islands and the freely associated states, for which the file has no amounts; maintenance and servicing fees without a published amount; PEN items.
+- **Not covered:** American Samoa, Guam, the Northern Mariana Islands and the freely associated states, for which the file has no amounts; maintenance and servicing fees without a published amount; PEN items, including the few amounts in the former CBA file.
 - **Validation:** [CMS's published amounts](../accuracy.md). No independent CMS calculator was found.
 
 Each rule and its limits: [rule coverage](../reference/rule-coverage.md#durable-medical-equipment-prosthetics-orthotics-and-supplies).

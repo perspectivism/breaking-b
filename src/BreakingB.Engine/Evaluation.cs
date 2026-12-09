@@ -20,7 +20,7 @@ internal sealed class EvaluatedLine(LineRequest request, DateBasis basis)
     public IEnumerable<Reason> Gaps => Gap is null ? Drafts.SelectMany(d => d.Gaps) : [Gap];
 
     /// <summary>Whether every base input is there (ENG-11). An input the caller can still enter is no gap in the data.</summary>
-    public bool HasBase => Gap is null && Drafts.Any(d => d.HasBase || d.FeeGap!.Code == ReasonCodes.MissingInput);
+    public bool HasBase => Gap is null && Drafts.Any(d => d.HasBase || d.FeeGap!.Code is ReasonCodes.LinesConflict or ReasonCodes.MissingInput);
 
     /// <summary>Whether another date's data could fill a gap.</summary>
     public bool NeedsAnotherDate => Gaps.Any(g => g.Definition.AnotherDate);
@@ -181,7 +181,8 @@ internal sealed class Evaluation
         else
         {
             adjustment.Apply([.. linked.Where(d => d.Running is not null)]);
-            linked.ForEach(d => d.Check(adjustment.Rule, CheckStatus.Checked));
+            var unseen = adjustment.Unseen;
+            linked.ForEach(d => d.Check(adjustment.Rule, unseen is null ? CheckStatus.Checked : CheckStatus.PartiallyChecked, unseen, unseen is null ? [] : Draft.AfterFee));
         }
 
         void Withhold(IEnumerable<Draft> drafts, Reason reason)

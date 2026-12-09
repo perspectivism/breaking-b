@@ -22,7 +22,7 @@
           "name": "Former competitive bidding area amounts",
           "expected": "CMS's tab-delimited file, against prices from the same table as comma-separated values",
           "independent": "no",
-          "count": 156,
+          "count": 126,
           "rules": []
         },
         {

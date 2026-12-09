@@ -104,10 +104,16 @@ internal static class CostSharing
 
     private static Balance? Start(LineContext line, Deductible entered)
     {
+        // Without the annual amount, what was entered cannot be checked against it.
+        if (line.Data.Policy.Find(Policy.Deductible, line.Day) is not { } annual)
+        {
+            return null;
+        }
+
         var value = entered.Status == DeductibleStatus.PartlyMet
             ? new TraceValue("Remaining deductible", entered.Remaining!.Value, new EntrySource("deductible"))
-            : line.Data.Policy.Find(Policy.Deductible, line.Day) is { } annual ? new TraceValue("Remaining deductible", annual.Value, new PolicySource(annual)) : null;
-        return value is null ? null : new Balance(value, value);
+            : new TraceValue("Remaining deductible", annual.Value, new PolicySource(annual));
+        return new Balance(value, value);
     }
 
     // Returns what is left of the deductible, when there is one.

@@ -58,7 +58,11 @@
       "name": "Codes and modifiers are valid on the date of service",
       "status": "implemented",
       "evidence": "unverified",
-      "sources": [{ "document": "hcpcs" }]
+      "sources": [
+        {
+          "document": "hcpcs"
+        }
+      ]
     },
     {
       "id": "common.deductible",
@@ -67,7 +71,12 @@
       "status": "implemented",
       "limits": "Lines draw on it by date of service, then in the order entered. Medicare uses the order in which it processes claims.",
       "evidence": "unverified",
-      "sources": [{ "document": "cfr-410-160", "section": "(a), (c)" }]
+      "sources": [
+        {
+          "document": "cfr-410-160",
+          "section": "(a), (c)"
+        }
+      ]
     },
     {
       "id": "common.coinsurance",
@@ -76,7 +85,12 @@
       "status": "implemented",
       "limits": "Rounded to the cent on each line. No CMS source states the rounding.",
       "evidence": "unverified",
-      "sources": [{ "document": "cfr-410-152", "section": "(b)" }]
+      "sources": [
+        {
+          "document": "cfr-410-152",
+          "section": "(b)"
+        }
+      ]
     },
     {
       "id": "common.sequestration",
@@ -85,7 +99,11 @@
       "status": "implemented",
       "limits": "Rounded to the cent on each line. No CMS source states the rounding.",
       "evidence": "unverified",
-      "sources": [{ "document": "sequestration" }]
+      "sources": [
+        {
+          "document": "sequestration"
+        }
+      ]
     },
     {
       "id": "common.supplied-rate",
@@ -98,14 +116,34 @@
     {
       "id": "dmepos.location",
       "system": "dmepos",
-      "name": "State, rural or former competitive bidding area amount",
+      "name": "State or rural amount",
       "status": "implemented",
       "limits": "Not in American Samoa, Guam, the Northern Mariana Islands or the freely associated states, for which the file has no amounts.",
       "evidence": "verified",
       "sources": [
-        { "document": "fee-schedule" },
-        { "document": "chapter-20", "section": "10" },
-        { "document": "cfr-414-210", "section": "(g)" }
+        {
+          "document": "fee-schedule"
+        },
+        {
+          "document": "chapter-20",
+          "section": "10"
+        }
+      ]
+    },
+    {
+      "id": "dmepos.former-area",
+      "system": "dmepos",
+      "name": "Former competitive bidding area amount",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "fee-schedule"
+        },
+        {
+          "document": "cfr-414-210",
+          "section": "(g)"
+        }
       ]
     },
     {
@@ -114,7 +152,11 @@
       "name": "Diabetic testing supplies by mail",
       "status": "implemented",
       "evidence": "unverified",
-      "sources": [{ "document": "fee-schedule" }]
+      "sources": [
+        {
+          "document": "fee-schedule"
+        }
+      ]
     },
     {
       "id": "dmepos.modifiers",
@@ -124,8 +166,13 @@
       "limits": "Combinations CMS publishes an amount for. A modifier with no payment rule here is reported.",
       "evidence": "verified",
       "sources": [
-        { "document": "fee-schedule" },
-        { "document": "chapter-20", "section": "30.9, 130.9" }
+        {
+          "document": "fee-schedule"
+        },
+        {
+          "document": "chapter-20",
+          "section": "30.9, 130.9"
+        }
       ]
     },
     {
@@ -136,8 +183,13 @@
       "limits": "The month is entered. Rounded to the cent; no CMS source states the rounding.",
       "evidence": "unverified",
       "sources": [
-        { "document": "cfr-414-229", "section": "(b), (f)" },
-        { "document": "fee-schedule" }
+        {
+          "document": "cfr-414-229",
+          "section": "(b), (f)"
+        },
+        {
+          "document": "fee-schedule"
+        }
       ]
     },
     {
@@ -148,8 +200,13 @@
       "limits": "Rounded to the cent; no CMS source states the rounding.",
       "evidence": "unverified",
       "sources": [
-        { "document": "fee-schedule" },
-        { "document": "cfr-414-229", "section": "(h)" }
+        {
+          "document": "fee-schedule"
+        },
+        {
+          "document": "cfr-414-229",
+          "section": "(h)"
+        }
       ]
     },
     {
@@ -157,11 +214,35 @@
       "system": "dmepos",
       "name": "Oxygen flow below 1 or above 4 liters per minute",
       "status": "implemented",
-      "limits": "Not the check that portable equipment was billed in the same 30 days. Rounded to the cent; no CMS source states the rounding.",
+      "limits": "Rounded to the cent; no CMS source states the rounding.",
       "evidence": "unverified",
       "sources": [
-        { "document": "chapter-20", "section": "30.6.1, 130.6" },
-        { "document": "cfr-414-226", "section": "(g)" }
+        {
+          "document": "chapter-20",
+          "section": "30.6.1, 130.6"
+        },
+        {
+          "document": "cfr-414-226",
+          "section": "(g)"
+        }
+      ]
+    },
+    {
+      "id": "dmepos.portable-oxygen",
+      "system": "dmepos",
+      "name": "Oxygen above 4 liters per minute with portable equipment",
+      "status": "partial",
+      "limits": "Lines priced together. Needs claims history for other claims within 30 days.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-414-226",
+          "section": "(g)(2)"
+        },
+        {
+          "document": "chapter-20",
+          "section": "130.6"
+        }
       ]
     },
     {
@@ -170,7 +251,12 @@
       "name": "Units",
       "status": "implemented",
       "evidence": "unverified",
-      "sources": [{ "document": "fee-schedule" }]
+      "sources": [
+        {
+          "document": "fee-schedule"
+        }
+      ],
+      "limits": "Rounded to the cent."
     },
     {
       "id": "dmepos.lesser-of",
@@ -178,7 +264,12 @@
       "name": "Lesser of the charge and the fee schedule amount",
       "status": "implemented",
       "evidence": "unverified",
-      "sources": [{ "document": "cfr-414-210", "section": "(a)" }]
+      "sources": [
+        {
+          "document": "cfr-414-210",
+          "section": "(a)"
+        }
+      ]
     },
     {
       "id": "dmepos.rental-history",
@@ -187,7 +278,12 @@
       "status": "not_implemented",
       "limits": "Needs claims history: rental payments toward a purchase price, and the 36 months of oxygen equipment.",
       "evidence": "unverified",
-      "sources": [{ "document": "chapter-20", "section": "30.1, 30.6" }]
+      "sources": [
+        {
+          "document": "chapter-20",
+          "section": "30.1, 30.6"
+        }
+      ]
     },
     {
       "id": "dmepos.mue",
@@ -195,7 +291,11 @@
       "name": "Medically unlikely edits for equipment suppliers",
       "status": "not_implemented",
       "evidence": "unverified",
-      "sources": [{ "document": "mue" }]
+      "sources": [
+        {
+          "document": "mue"
+        }
+      ]
     },
     {
       "id": "dmepos.maintenance",
@@ -204,16 +304,25 @@
       "status": "not_implemented",
       "limits": "A line with modifier MS is priced only where CMS publishes an amount for it.",
       "evidence": "unverified",
-      "sources": [{ "document": "chapter-20", "section": "40.2" }]
+      "sources": [
+        {
+          "document": "chapter-20",
+          "section": "40.2"
+        }
+      ]
     },
     {
       "id": "dmepos.nutrition",
       "system": "dmepos",
       "name": "Parenteral and enteral nutrition",
       "status": "not_implemented",
-      "limits": "CMS publishes these amounts in a file that only some releases have.",
+      "limits": "CMS publishes most of these amounts in a file that only some releases have. The few in other files are not used.",
       "evidence": "unverified",
-      "sources": [{ "document": "fee-schedule" }]
+      "sources": [
+        {
+          "document": "fee-schedule"
+        }
+      ]
     }
   ]
 }

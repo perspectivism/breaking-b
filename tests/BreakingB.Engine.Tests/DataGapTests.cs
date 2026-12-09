@@ -146,21 +146,26 @@ public sealed class DataGapTests
 
     [Theory]
     [Trait("Req", "RES-04")]
-    [InlineData("units")]
-    [InlineData("charge")]
+    [InlineData("units", "0")]
+    [InlineData("units", "1000000000")]
+    [InlineData("units", "0.0001")]
+    [InlineData("charge", "-1")]
+    [InlineData("charge", "9.999")]
+    [InlineData("charge", "1000000000")]
     [InlineData("zip")]
     [InlineData("rentalMonth")]
     [InlineData("suppliedRate")]
     [InlineData("code")]
     [InlineData("id")]
     [InlineData("lines")]
-    public void Request_that_makes_no_sense_is_refused(string field)
+    public void Request_that_makes_no_sense_is_refused(string field, string number = "0")
     {
+        var value = decimal.Parse(number, System.Globalization.CultureInfo.InvariantCulture);
         var line = Line("1");
         LineRequest[] lines = field switch
         {
-            "units" => [line with { Units = 0 }],
-            "charge" => [line with { Charge = -1 }],
+            "units" => [line with { Units = value }],
+            "charge" => [line with { Charge = value }],
             "zip" => [line with { Zip = "1234x" }],
             "rentalMonth" => [line with { RentalMonth = 0 }],
             "suppliedRate" => [line with { SuppliedRate = new SuppliedRate { Amount = 0, System = "synthetic" } }],
@@ -171,4 +176,14 @@ public sealed class DataGapTests
         var problem = Assert.Single(Price(Request(lines), Data(), SyntheticSystem.Of(100)).Problems);
         Assert.Equal((ReasonCodes.InputInvalid, field), (problem.Code, problem.Details["field"]));
     }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    public void Reference_date_must_name_its_lines() =>
+        Assert.Equal([ReasonCodes.InputInvalid], Price(Request(Line("1")) with { ReferenceDates = [new AcceptedDate([], On("2026-01-01"))] }, Data(), SyntheticSystem.Of(100)).Problems.Codes());
+
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    public void First_day_there_is_has_no_earlier_one() =>
+        Assert.Empty(Price(Request(Line("1", on: DateOnly.MinValue)), Data(), SyntheticSystem.Of(100)).Offer!.Sets);
 }

@@ -9,6 +9,7 @@ namespace BreakingB.Engine;
 public sealed class PricingEngine
 {
     private const decimal Most = 999_999_999;
+    private const string MostText = "999,999,999";
 
     private readonly IReadOnlyList<PaymentSystem> _systems;
 
@@ -58,6 +59,11 @@ public sealed class PricingEngine
     /// <summary>The inputs that matter for a line, and the dates it can be priced on (ENG-06, ENG-11).</summary>
     public RequiredInputs Inputs(LineRequest line, Snapshot data)
     {
+        if (Problems(line).FirstOrDefault() is { } problem)
+        {
+            return new RequiredInputs([], [], problem, []);
+        }
+
         var available = new ReferenceDates(_systems, data).Available(line);
         var basis = new DateBasis(line.DateOfService, false);
         var evaluated = Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data).Lines[0];
@@ -118,6 +124,8 @@ public sealed class PricingEngine
         return sets.Count + refused.Count == 0 ? null : new ReferenceOffer(sets, refused);
     }
 
+    private static bool IsMoney(decimal amount) => decimal.Round(amount, 2) == amount;
+
     private static Reason Invalid(string input, string problem, string field) => new(ReasonCodes.InputInvalid, ("input", input), ("problem", problem), ("field", field));
 
     private Evaluation? Provisional(PricingRequest request, Snapshot data, ReferenceDates dates)
@@ -175,9 +183,18 @@ public sealed class PricingEngine
             return refused;
         }
 
-        if (requested.Lines.Single(l => l.Request.Id == line.Id).Drafts.Any(d => d.System == system && d.HasBase))
+        var evaluated = requested.Lines.Single(l => l.Request.Id == line.Id);
+        var drafts = evaluated.Drafts.Where(d => d.System == system).ToList();
+        if (drafts.Any(d => d.HasBase))
         {
             return new Reason(ReasonCodes.RateNotNeeded);
+        }
+
+        // Only a missing rate can be supplied, not an input or a rule.
+        var why = drafts.Select(d => d.FeeGap).FirstOrDefault() ?? evaluated.Gap;
+        if (why is not null && !why.Definition.NextSteps.Contains("suppliedRate"))
+        {
+            return new Reason(ReasonCodes.RateRulesMissing, ("what", why.Text), ("field", why.Details.GetValueOrDefault("field", "suppliedRate")));
         }
 
         return system.Settings(context).Count > 1 ? new Reason(ReasonCodes.RateMismatch, ("what", "setting"))
@@ -213,6 +230,10 @@ public sealed class PricingEngine
             {
                 yield return Invalid("The remaining deductible", $"it needs an amount for {year}", "deductible");
             }
+            else if (deductible.Remaining is { } entered && !IsMoney(entered))
+            {
+                yield return Invalid("The remaining deductible", "it must be in dollars and cents", "deductible");
+            }
             else if (deductible.Remaining is { } remaining && year is >= 1 and <= 9999 && data.Policy.Find(Policy.Deductible, new DateOnly(year, 1, 1)) is { } annual && remaining > annual.Value)
             {
                 yield return new Reason(
@@ -224,6 +245,11 @@ public sealed class PricingEngine
         }
 
         var accepted = request.ReferenceDates.SelectMany(r => r.Lines.Select(l => (Line: l, r.Date))).ToList();
+        if (request.ReferenceDates.Any(r => r.Lines.Count == 0))
+        {
+            yield return Invalid("The reference date", "it names no lines", "referenceDates");
+        }
+
         foreach (var (line, date) in accepted)
         {
             if (request.Lines.FirstOrDefault(l => l.Id == line) is not { } found)
@@ -251,12 +277,20 @@ public sealed class PricingEngine
 
         if (line.Units is <= 0 or > Most)
         {
-            yield return Invalid("Units", "it must be more than zero", "units");
+            yield return Invalid("Units", $"it must be more than zero and at most {MostText}", "units");
+        }
+        else if (line.Units is { } units && decimal.Round(units, 3) != units)
+        {
+            yield return Invalid("Units", "it has more than three decimal places", "units");
         }
 
         if (line.Charge is < 0 or > Most)
         {
-            yield return Invalid("The charge", "it must not be negative", "charge");
+            yield return Invalid("The charge", $"it must be from zero to {MostText}", "charge");
+        }
+        else if (line.Charge is { } charge && !IsMoney(charge))
+        {
+            yield return Invalid("The charge", "it must be in dollars and cents", "charge");
         }
 
         if (line.RentalMonth is <= 0)
@@ -271,7 +305,7 @@ public sealed class PricingEngine
 
         if (line.SuppliedRate is { Amount: <= 0 or > Most })
         {
-            yield return Invalid("The supplied rate", "it must be more than zero", "suppliedRate");
+            yield return Invalid("The supplied rate", $"it must be more than zero and at most {MostText}", "suppliedRate");
         }
     }
 }

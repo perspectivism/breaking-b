@@ -146,7 +146,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
     {
         var charge = draft.Line.Line.Charge;
         var why = charge is null ? new Reason(ReasonCodes.NoCharge, ("field", "charge"))
-            : draft.PaysNothing?.Code == ReasonCodes.MedicareDoesNotPay ? draft.PaysNothing
+            : draft.PaysNothing is { } nothing ? nothing
             : charge == 0 ? new Reason(ReasonCodes.ChargeZero, ("field", "charge"))
             : draft.Fee is null ? draft.FeeGap?.Code == ReasonCodes.ContractorPriced ? draft.FeeGap : new Reason(ReasonCodes.AmountUnavailable)
             : draft.BeforeEdits.Count > 0 ? BeforeEdits(draft.BeforeEdits)

@@ -32,7 +32,7 @@ public sealed class EquipmentAccuracyTests(LoadedEquipment equipment)
 
     [Fact]
     [Trait("Req", "TST-07")]
-    [Trait("Rule", "dmepos.location")]
+    [Trait("Rule", "dmepos.former-area")]
     public void Former_bidding_area_amounts_match() => Compare("area", "dme26-d-area-expected.csv", r => r["Area"]);
 
     [Fact]

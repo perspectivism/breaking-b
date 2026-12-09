@@ -98,7 +98,7 @@ A publication cutoff prices with what CMS had published by that day, whenever Br
 
 ## Your own rate
 
-Where Breaking B has no rate, you can supply one. It replaces only the rate, every other rule still applies, and the result appears beside the default one, labeled. It is refused, with the reason, if the code is not valid on the date, if its type, setting or state does not match the line, if rules it needs are missing, or if a rate found on the web cannot be traced to its page.
+Where a rate is all that is missing, you can supply one. It replaces only the rate, every other rule still applies, and the result appears beside the default one, labeled. It is refused, with the reason, if the code is not valid on the date, if something else is missing too, such as a modifier or ZIP code, if its payment system, type, setting or state does not match the line, if rules it needs are missing, or if a rate found on the web cannot be traced to its page.
 
 ## Charge review
 

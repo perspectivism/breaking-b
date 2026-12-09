@@ -15,9 +15,9 @@ The codes are Healthcare Common Procedure Coding System (HCPCS) Level II. What c
 | Comparison | Expected amounts | Independent | Amounts | Matched |
 | --- | --- | --- | ---: | ---: |
 | State and rural amounts | CMS's grid file, against prices from its text file | Partly | 996 | 100% |
-| Former competitive bidding area amounts | CMS's tab-delimited file, against prices from the same table as comma-separated values | No | 156 | 100% |
+| Former competitive bidding area amounts | CMS's tab-delimited file, against prices from the same table as comma-separated values | No | 126 | 100% |
 | Mail-order amounts | CMS's tab-delimited file, against prices from the same table as comma-separated values | No | 8 | 100% |
-| **All** | | | **1,160** | **100%** |
+| **All** | | | **1,130** | **100%** |
 
 **Not covered:**
 

@@ -98,6 +98,9 @@ public abstract class Adjustment
     /// <summary>What it lacks to apply, if anything.</summary>
     public virtual Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) => null;
 
+    /// <summary>What it depends on and cannot see, if anything. It is then only partly checked.</summary>
+    public virtual Reason? Unseen => null;
+
     /// <summary>Changes the running amounts, with a step in each trace.</summary>
     public abstract void Apply(IReadOnlyList<Draft> linked);
 }

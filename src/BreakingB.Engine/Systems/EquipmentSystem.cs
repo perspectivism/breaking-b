@@ -6,12 +6,15 @@ namespace BreakingB.Engine;
 public sealed class EquipmentSystem : PaymentSystem
 {
     internal const string CappedRental = "dmepos.capped-rental";
+    internal const string FormerArea = "dmepos.former-area";
     internal const string LesserOf = "dmepos.lesser-of";
     internal const string Location = "dmepos.location";
     internal const string MailOrder = "dmepos.mail-order";
     internal const string Maintenance = "dmepos.maintenance";
     internal const string Modifiers = "dmepos.modifiers";
+    internal const string Nutrition = "dmepos.nutrition";
     internal const string OxygenFlow = "dmepos.oxygen-flow";
+    internal const string PortableOxygen = "dmepos.portable-oxygen";
     internal const string RentalHistory = "dmepos.rental-history";
     internal const string UnitsRule = "dmepos.units";
     internal const string UnlikelyEdits = "dmepos.mue";
@@ -26,17 +29,22 @@ public sealed class EquipmentSystem : PaymentSystem
     private static readonly FrozenDictionary<string, (int First, int Last)> MonthModifiers =
         new Dictionary<string, (int, int)> { ["KH"] = (1, 1), ["KI"] = (2, 3), ["KJ"] = (4, RentalMonths) }.ToFrozenDictionary();
 
-    private static readonly FrozenSet<string> StationaryOxygen = new[] { "E0424", "E0439", "E1390", "E1391" }.ToFrozenSet();
+    internal static readonly FrozenSet<string> StationaryOxygen = new[] { "E0424", "E0439", "E1390", "E1391" }.ToFrozenSet();
 
     // Below 1 liter a minute, and above 4 liters.
     private static readonly FrozenDictionary<string, decimal> Flows =
         new Dictionary<string, decimal> { ["QA"] = 0.5m, ["QE"] = 0.5m, ["QG"] = 1.5m, ["QR"] = 1.5m }.ToFrozenDictionary();
 
+    // The HCPCS pricing indicators of what this fee schedule can pay for (record layout in the October 2026 file):
+    // equipment and supplies, splints and casts, and lenses inserted in an office.
+    private static readonly FrozenSet<string> PricingIndicators =
+        new[] { "31", "32", "33", "34", "35", "36", "37", "38", "40", "45", "46", "55", "56" }.ToFrozenSet();
+
     private static readonly FrozenSet<string> FlowModifiers = new[] { "QA", "QB", "QE", "QF", "QG", "QR" }.ToFrozenSet();
 
     public override string Id => "dmepos";
 
-    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1)];
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new PortableOxygenRule(1), new ChargeCap(LesserOf, 2)];
 
     public override bool Applies(LineContext line) => line.Data.Equipment.On(line.Day) is { } release
         ? release.Data.Rates.Items.ContainsKey(line.Line.Code)
@@ -46,6 +54,19 @@ public sealed class EquipmentSystem : PaymentSystem
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {
+        if (Conflict(line.Line) is { } conflict)
+        {
+            draft.Unavailable(conflict);
+            return null;
+        }
+
+        // HCPCS codes that start with B.
+        if (line.Line.Code.StartsWith('B'))
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[Nutrition].Name)));
+            return null;
+        }
+
         if (line.Data.Equipment.On(line.Day) is not { } release)
         {
             draft.Unavailable(line.Data.Missing(line.Data.Equipment, line.Day));
@@ -94,7 +115,7 @@ public sealed class EquipmentSystem : PaymentSystem
         var flows = line.Line.Modifiers.Where(FlowModifiers.Contains).Distinct().ToList();
         if (flows.Count > 1)
         {
-            draft.Unavailable(new Reason(ReasonCodes.ModifiersConflict, ("modifiers", string.Join(" and ", flows)), ("field", "modifiers")));
+            draft.Unavailable(Together(flows));
             return;
         }
 
@@ -109,7 +130,7 @@ public sealed class EquipmentSystem : PaymentSystem
             rate = draft.Trace.Add(OxygenFlow, "Amount for the oxygen flow", Operation.Multiply, [rate, new TraceValue("Share for the oxygen flow", share, new StatedByRule(OxygenFlow), ValueFormat.Percent)], true, [Entered("Modifier", flows[0])]);
         }
 
-        draft.Found(draft.Trace.Add(UnitsRule, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue]));
+        draft.Found(draft.Trace.Add(UnitsRule, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
         if (unmonthed)
         {
             draft.Label(new Reason(ReasonCodes.FirstRentalMonths, ("field", "rentalMonth")));
@@ -125,8 +146,13 @@ public sealed class EquipmentSystem : PaymentSystem
             draft.Check(RentalHistory, CheckStatus.Skipped, new Reason(ReasonCodes.RequiresClaimHistory), Draft.AfterFee);
         }
 
-        var rates = line.Data.Equipment.On(line.Day)?.Data.Rates;
-        var unknown = line.Line.Modifiers.Where(m => rates?.Modifiers.Contains(m) != true && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m)).Distinct().ToList();
+        if (line.Data.Equipment.On(line.Day)?.Data.Rates is not { } rates)
+        {
+            draft.Check(Modifiers, CheckStatus.Skipped, new Reason(ReasonCodes.NoDatasetForDateOrSetting), Draft.AfterFee);
+            return;
+        }
+
+        var unknown = line.Line.Modifiers.Where(m => !rates.Modifiers.Contains(m) && !MonthModifiers.ContainsKey(m) && !FlowModifiers.Contains(m)).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -144,7 +170,7 @@ public sealed class EquipmentSystem : PaymentSystem
             yield break;
         }
 
-        var sets = item.Keys.Order(StringComparer.Ordinal).ToList();
+        var sets = item.Keys.Concat(IsComplexWheelchair(line.Line.Code) ? item.Keys.Select(Bought) : []).Distinct().Order(StringComparer.Ordinal).ToList();
         if (sets.Count > 1 || sets[0].Length > 0)
         {
             yield return new InputNeed("modifiers", !item.ContainsKey(string.Empty), "CMS publishes a separate amount for each of these.", sets);
@@ -169,6 +195,11 @@ public sealed class EquipmentSystem : PaymentSystem
             return refused;
         }
 
+        if (!Applies(line) && (line.Code?.Pricing is not { } pricing || !PricingIndicators.Contains(pricing)))
+        {
+            return new Reason(ReasonCodes.RateMismatch, ("what", "payment system"));
+        }
+
         if (rate.State is { } state && state != State(line).State)
         {
             return new Reason(ReasonCodes.RateMismatch, ("what", "state"));
@@ -181,6 +212,26 @@ public sealed class EquipmentSystem : PaymentSystem
     private static Reason Missing(string input, string field) => new(ReasonCodes.MissingInput, ("input", input), ("field", field));
 
     private static TraceFact Entered(string name, string value) => new(name, value, new EntrySource("modifiers"));
+
+    // Modifiers that contradict each other on any item.
+    private static Reason? Conflict(LineRequest line)
+    {
+        var conditions = line.Modifiers.Where(Conditions.Contains).Distinct().ToList();
+        var later = line.Modifiers.Where(m => m is "KI" or "KJ").Distinct().ToList();
+        return conditions.Count > 1 ? Together(conditions)
+            : conditions.Count == 1 && conditions[0] != Rental && later.Count > 0 ? Together([conditions[0], later[0]])
+            : null;
+    }
+
+    private static Reason Together(IEnumerable<string> modifiers) =>
+        new(ReasonCodes.ModifiersConflict, ("modifiers", string.Join(" and ", modifiers)), ("field", "modifiers"));
+
+    // The modifiers for buying what these are for renting, and the other way around.
+    private static string Bought(string rented) => Swap(rented, Rental, "NU");
+
+    private static string Rented(string bought) => Swap(bought, "NU", Rental);
+
+    private static string Swap(string key, string from, string to) => EquipmentRates.Key(EquipmentRates.Split(key).Select(m => m == from ? to : m));
 
     // Whether capped rental rules apply; null when the item's category is unknown.
     private static bool? IsCappedRental(LineContext line) =>
@@ -203,7 +254,7 @@ public sealed class EquipmentSystem : PaymentSystem
         var marked = line.Modifiers.Where(MonthModifiers.ContainsKey).Distinct().ToList();
         if (marked.Count > 1)
         {
-            return (null, new Reason(ReasonCodes.ModifiersConflict, ("modifiers", string.Join(" and ", marked)), ("field", "modifiers")));
+            return (null, Together(marked));
         }
 
         if (marked.Count == 0)
@@ -225,17 +276,17 @@ public sealed class EquipmentSystem : PaymentSystem
     {
         var item = rates.Items[line.Line.Code];
         var modifiers = line.Line.Modifiers.Where(rates.Modifiers.Contains).ToList();
+        if (line.Line.Modifiers.Contains("MS") && !item.Keys.Any(k => EquipmentRates.Split(k).Contains("MS")))
+        {
+            return (null, false, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[Maintenance].Name)));
+        }
+
         if (item.TryGetValue(EquipmentRates.Key(modifiers), out var prices))
         {
             return (prices, false, null);
         }
 
-        if (line.Line.Modifiers.Contains("MS"))
-        {
-            return (null, false, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[Maintenance].Name)));
-        }
-
-        if (modifiers.Contains("NU") && IsComplexWheelchair(line.Line.Code) && item.TryGetValue(EquipmentRates.Key(modifiers.Select(m => m == "NU" ? Rental : m)), out prices))
+        if (modifiers.Contains("NU") && IsComplexWheelchair(line.Line.Code) && item.TryGetValue(Rented(EquipmentRates.Key(modifiers)), out prices))
         {
             return (prices, true, null);
         }
@@ -303,18 +354,19 @@ public sealed class EquipmentSystem : PaymentSystem
         if (zip is not null && release.Data.Areas.FormerBiddingArea(zip) is { } found && prices.Areas.TryGetValue(found.Area.Name, out var inArea))
         {
             facts.Add(new TraceFact("Former competitive bidding area", found.Area.Name, Row(found.Row, "area")));
-            return Take(inArea, inArea.Fee, $"fee: {found.Area.Name}", Location, facts);
+            return Take(inArea, inArea.Fee, $"fee: {found.Area.Name}", FormerArea, facts);
         }
 
-        if (!prices.States.TryGetValue(state!, out var inState))
+        var inState = prices.States.GetValueOrDefault(state!);
+        if (zip is null && (inState?.RuralFee is not null || prices.Areas.Count > 0))
         {
-            draft.Unavailable(new Reason(ReasonCodes.LocationNotPublished, ("location", state!)));
+            draft.Unavailable(Missing("the ZIP code where the patient lives", "zip"));
             return null;
         }
 
-        if (zip is null && (inState.RuralFee is not null || prices.Areas.Count > 0))
+        if (inState is null)
         {
-            draft.Unavailable(Missing("the ZIP code where the patient lives", "zip"));
+            draft.Unavailable(new Reason(ReasonCodes.LocationNotPublished, ("location", state!)));
             return null;
         }
 

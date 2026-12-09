@@ -75,6 +75,7 @@ public static class ReasonCodes
     public const string InputInvalid = "input_invalid";
     public const string LevelOneRowsFiltered = "level_i_rows_filtered";
     public const string LineUnavailable = "line_unavailable";
+    public const string LinesConflict = "lines_conflict";
     public const string LinkedLineUnavailable = "linked_line_unavailable";
     public const string LocationNotPublished = "location_not_published";
     public const string MedicareDoesNotPay = "medicare_does_not_pay";

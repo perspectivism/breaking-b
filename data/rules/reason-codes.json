@@ -151,6 +151,12 @@
       "nextSteps": []
     },
     {
+      "code": "lines_conflict",
+      "text": "Lines {lines} cannot be billed together as entered: {why}.",
+      "appliesTo": ["amount"],
+      "nextSteps": ["enterInput"]
+    },
+    {
       "code": "linked_line_unavailable",
       "text": "It depends on line {lines}, which is unavailable.",
       "appliesTo": ["amount", "check"],
@@ -214,7 +220,7 @@
       "code": "modifiers_not_published",
       "text": "CMS publishes no amount for {code} with {modifiers}.",
       "appliesTo": ["amount", "result"],
-      "nextSteps": ["enterInput", "suppliedRate"]
+      "nextSteps": ["enterInput"]
     },
     {
       "code": "national_amount",
@@ -274,7 +280,7 @@
     {
       "code": "no_separate_payment",
       "text": "Medicare makes no separate payment for this service: {status}.",
-      "appliesTo": ["amount"],
+      "appliesTo": ["amount", "charge"],
       "nextSteps": []
     },
     {
@@ -394,7 +400,7 @@
     {
       "code": "rental_ended",
       "text": "Medicare pays rent for at most {months} months.",
-      "appliesTo": ["amount"],
+      "appliesTo": ["amount", "charge"],
       "nextSteps": []
     },
     {

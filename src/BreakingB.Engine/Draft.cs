@@ -54,8 +54,12 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     /// <summary>The fee schedule amount for the line, units included.</summary>
     public void Found(TraceValue fee) => Fee = Running = fee;
 
-    /// <summary>There is no fee schedule amount.</summary>
-    public void Unavailable(Reason reason) => FeeGap ??= reason;
+    /// <summary>There is no fee schedule amount, or it does not stand.</summary>
+    public void Unavailable(Reason reason)
+    {
+        FeeGap ??= reason;
+        Fee = Running = null;
+    }
 
     /// <summary>The fee schedule amount stands, but nothing after it can be worked out.</summary>
     public void Incomplete(Reason reason)

@@ -47,6 +47,10 @@ public sealed class CostSharingTests
         Assert.Equal(ReasonCodes.DeductibleTooLarge, problem.Code);
         Assert.Equal("The remaining deductible for 2026 cannot be more than the annual $100.00.", problem.Text);
         Assert.Empty(Price(Request(Line("1")).With(DeductibleStatus.PartlyMet, 100), Data(), SyntheticSystem.Of(200)).Problems);
+        Assert.Equal([ReasonCodes.InputInvalid], Price(Request(Line("1")).With(DeductibleStatus.PartlyMet, 9.999m), Data(), SyntheticSystem.Of(200)).Problems.Codes());
+
+        // Without the annual amount there is nothing to check it against, so it is not used.
+        Assert.Equal("no_data_for_date", Price(Request(Line("1")).With(DeductibleStatus.PartlyMet, 5000), Data(policy: Policy(null, Policy.Deductible)), SyntheticSystem.Of(200)).Requested.Estimate().Show()[3]);
         Assert.Equal([ReasonCodes.InputInvalid], Price(Request(Line("1")).With(DeductibleStatus.PartlyMet), Data(), SyntheticSystem.Of(200)).Problems.Codes());
     }
 
