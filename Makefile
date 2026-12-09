@@ -26,6 +26,8 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	$(PRETTIER) --check --log-level warn .
 	node scripts/build/accuracy.mjs --check
 	node scripts/build/adr-index.mjs --check
+	node scripts/build/api-reference.mjs --check
+	node scripts/build/check-contract.mjs
 	node scripts/build/dataset-inventory.mjs --check
 	node scripts/build/glossary.mjs --check
 	node scripts/build/reason-codes.mjs --check
@@ -41,6 +43,8 @@ format: ## Fix lint and formatting
 docs: ## Regenerate the generated docs (after build)
 	node scripts/build/accuracy.mjs
 	node scripts/build/adr-index.mjs
+	BREAKINGB_WRITE_CONTRACTS=1 scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Api.Tests -- -class "*ContractTests"
+	node scripts/build/api-reference.mjs
 	node scripts/build/dataset-inventory.mjs
 	node scripts/build/glossary.mjs
 	node scripts/build/reason-codes.mjs

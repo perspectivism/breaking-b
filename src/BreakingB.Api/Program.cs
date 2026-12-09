@@ -13,7 +13,17 @@ DevelopmentSignIn.Guard(builder.Environment, signIn);
 
 builder.Services.AddHealthChecks().AddCheck<SnapshotReady>("snapshot", tags: ["ready"]);
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
+{
+    document.Info = new()
+    {
+        Title = "Breaking B API",
+        Version = "v1",
+        Description = "Medicare Part B estimates from CMS data, each amount with its source. Clients ignore unknown fields and treat an unknown value of a known field as needing review.",
+        License = new() { Name = "AGPL-3.0-only", Identifier = "AGPL-3.0-only" },
+    };
+    return Task.CompletedTask;
+}));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
     builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("ConnectionStrings:Database is not set.")));

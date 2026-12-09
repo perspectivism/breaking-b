@@ -97,11 +97,11 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     public async Task Publisher_text_is_delimited_as_source_text()
     {
         await using var client = await ConnectAsync("mcp-searcher");
-        var found = await CallAsync(client, "search_codes", new { q = "test", date = "2026-08-01" });
-        foreach (var item in found.GetProperty("items").EnumerateArray())
-        {
-            Assert.Equal(["code", "matched", "sourceText"], item.EnumerateObject().Select(p => p.Name).Order());
-        }
+        var found = await CallAsync(client, "search_codes", new { q = "folding walker", date = "2026-05-01" });
+        var item = found.GetProperty("items")[0];
+        Assert.Equal(["code", "matched", "sourceText"], item.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal("E0135", item.GetProperty("code").GetString());
+        Assert.Equal("Synthetic walker, folding", item.GetProperty("sourceText").GetProperty("description").GetString());
 
         var refused = await client.CallToolAsync("search_codes", Arguments(new { q = new string('x', 101) }), cancellationToken: Http.Cancel);
         Assert.True(refused.IsError);
@@ -179,6 +179,12 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
 
     public sealed class Factory : ApiFactory
     {
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await TestCatalog.CodesAsync(Database.Source);
+        }
+
         protected override IReadOnlyDictionary<string, string?> Settings =>
             new Dictionary<string, string?> { ["RateLimits:PersonPerMinute"] = Limit.ToString(System.Globalization.CultureInfo.InvariantCulture) };
     }

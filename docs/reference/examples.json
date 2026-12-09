@@ -1,0 +1,4702 @@
+[
+  {
+    "name": "Search codes",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/codes/search",
+      "body": {
+        "q": "folding walker",
+        "date": "2026-05-01"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "items": [
+          {
+            "code": "E0135",
+            "description": "Synthetic walker, folding",
+            "shortDescription": "Synthetic walker",
+            "matched": "words"
+          }
+        ],
+        "next": null
+      }
+    }
+  },
+  {
+    "name": "Search modifiers",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/modifiers/search",
+      "body": {
+        "q": "new equipment",
+        "date": "2026-05-01"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "items": [
+          {
+            "code": "NU",
+            "description": "Synthetic: new equipment",
+            "shortDescription": "Synthetic new equipment",
+            "matched": "words"
+          }
+        ],
+        "next": null
+      }
+    }
+  },
+  {
+    "name": "Required inputs",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/required-inputs",
+      "body": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "E0100",
+            "modifiers": [
+              "NU"
+            ],
+            "dateOfService": "2026-05-01"
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "lines": [
+          {
+            "line": "1",
+            "paymentSystems": [
+              "dmepos"
+            ],
+            "required": [
+              {
+                "input": "modifiers",
+                "reason": "CMS publishes a separate amount for each of these.",
+                "choices": [
+                  "NU"
+                ]
+              },
+              {
+                "input": "zip",
+                "reason": "The amount depends on where the patient lives.",
+                "choices": []
+              }
+            ],
+            "optional": [
+              {
+                "input": "units",
+                "reason": "Assumed to be 1.",
+                "choices": []
+              },
+              {
+                "input": "charge",
+                "reason": "Medicare pays on the lesser of the charge and the fee schedule amount.",
+                "choices": []
+              },
+              {
+                "input": "deductible",
+                "reason": "How much of the annual deductible is left changes what Medicare and the patient pay.",
+                "choices": [
+                  "unknown",
+                  "met",
+                  "not_met",
+                  "partly_met"
+                ]
+              }
+            ],
+            "unavailable": null,
+            "availablePricingDates": [
+              {
+                "from": "2026-01-01",
+                "to": "2026-06-30"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Price a line, with charge review",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/price",
+      "body": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "E0100",
+            "modifiers": [
+              "NU"
+            ],
+            "dateOfService": "2026-05-01",
+            "location": {
+              "zip": "00010"
+            },
+            "charge": "80.00"
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "bundleId": "1",
+        "engineVersion": "0.1.0",
+        "publishedAsOf": null,
+        "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+        "notes": [],
+        "lines": [
+          {
+            "id": "1",
+            "input": {
+              "id": "1",
+              "code": "E0100",
+              "modifiers": [
+                "NU"
+              ],
+              "dateOfService": "2026-05-01",
+              "units": null,
+              "location": {
+                "zip": "00010",
+                "state": null
+              },
+              "charge": "80.00",
+              "rentalMonth": null,
+              "patients": null,
+              "session": null,
+              "setting": null,
+              "suppliedRate": null,
+              "uploadMarked": []
+            },
+            "unavailable": null,
+            "dateBasis": {
+              "kind": "requestedDate",
+              "date": "2026-05-01",
+              "reason": "requested_date",
+              "text": "Calculated for the requested date."
+            },
+            "coverage": null,
+            "codeSource": {
+              "kind": "file",
+              "sourceId": "00000000-0000-4000-8000-000000000001",
+              "dataset": "hcpcs",
+              "release": "Synthetic release",
+              "releaseId": "00000000-0000-4000-8000-000000000001",
+              "file": "hcpcs_code.txt",
+              "row": 1,
+              "field": "code",
+              "input": null,
+              "step": null,
+              "line": null,
+              "name": null,
+              "title": null,
+              "url": null,
+              "retrieved": null
+            },
+            "availablePricingDates": [],
+            "attention": [],
+            "data": null,
+            "estimates": [
+              {
+                "paymentSystem": "dmepos",
+                "setting": null,
+                "amounts": {
+                  "feeSchedule": {
+                    "status": "available",
+                    "value": "100.00",
+                    "scenarios": null,
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "allowed": {
+                    "status": "available",
+                    "value": "80.00",
+                    "scenarios": null,
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "medicarePayment": {
+                    "status": "scenarios",
+                    "value": null,
+                    "scenarios": [
+                      {
+                        "deductible": "met",
+                        "value": "62.72"
+                      },
+                      {
+                        "deductible": "notMet",
+                        "value": "0.00"
+                      }
+                    ],
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "patientResponsibility": {
+                    "status": "scenarios",
+                    "value": null,
+                    "scenarios": [
+                      {
+                        "deductible": "met",
+                        "value": "16.00"
+                      },
+                      {
+                        "deductible": "notMet",
+                        "value": "80.00"
+                      }
+                    ],
+                    "reason": null,
+                    "beforeEdits": []
+                  }
+                },
+                "facts": {
+                  "dateOfService": "2026-05-01",
+                  "dateBasis": {
+                    "kind": "requestedDate",
+                    "date": "2026-05-01",
+                    "reason": "requested_date",
+                    "text": "Calculated for the requested date."
+                  },
+                  "geographicBasis": "local",
+                  "defaults": [
+                    {
+                      "reason": "default_units",
+                      "text": "Assumes 1 unit."
+                    },
+                    {
+                      "reason": "default_assignment",
+                      "text": "Assumes the supplier or provider accepts assignment."
+                    },
+                    {
+                      "reason": "default_deductible",
+                      "text": "Whether the deductible is met is unknown, so both are shown."
+                    }
+                  ],
+                  "chargeReview": {
+                    "status": "chargeBelowFeeSchedule",
+                    "reason": {
+                      "reason": "charge_below",
+                      "text": "The charge is below the fee schedule amount. Medicare pays based on your charge."
+                    },
+                    "charge": "80.00",
+                    "feeSchedule": "100.00",
+                    "allowed": "80.00",
+                    "difference": "-20.00"
+                  },
+                  "rateSource": {
+                    "kind": "cmsDataset",
+                    "dataset": "dmepos",
+                    "release": "Synthetic release",
+                    "verified": true
+                  }
+                },
+                "attention": [
+                  {
+                    "reason": "not_implemented_in_release",
+                    "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ],
+                    "nextSteps": []
+                  }
+                ],
+                "references": [],
+                "trace": null,
+                "checks": [
+                  {
+                    "check": "common.validity",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "dmepos.mue",
+                    "status": "skipped",
+                    "reasons": [
+                      {
+                        "reason": "not_implemented_in_release",
+                        "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
+                      }
+                    ],
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ]
+                  },
+                  {
+                    "check": "dmepos.modifiers",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "dmepos.lesser-of",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "feeSchedule",
+            "value": {
+              "status": "available",
+              "value": "100.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "allowed",
+            "value": {
+              "status": "available",
+              "value": "80.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "medicarePayment",
+            "value": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "62.72"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "0.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "patientResponsibility",
+            "value": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "16.00"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "80.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          }
+        ],
+        "labels": [],
+        "provisional": null,
+        "supplied": null,
+        "refusedRates": [],
+        "offer": null,
+        "externalFindings": []
+      }
+    }
+  },
+  {
+    "name": "A line that cannot be priced",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/price",
+      "body": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "J0739",
+            "dateOfService": "2026-12-10",
+            "units": 3
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 422,
+      "headers": {},
+      "body": {
+        "type": "/problems/estimate-unavailable",
+        "title": "Estimate unavailable",
+        "status": 422,
+        "detail": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+        "reason": "no_data_for_date",
+        "line": "1",
+        "dateOfService": "2026-12-10",
+        "availablePricingDates": [
+          {
+            "from": "2026-07-01",
+            "to": "2026-09-30"
+          }
+        ],
+        "amounts": {
+          "feeSchedule": null,
+          "allowed": null,
+          "medicarePayment": null,
+          "patientResponsibility": null
+        },
+        "nextSteps": [
+          {
+            "action": "referenceDate",
+            "fills": [
+              "rate"
+            ],
+            "parameter": "referenceDates",
+            "value": "2026-09-30",
+            "request": null
+          },
+          {
+            "action": "otherDate",
+            "fills": [
+              "rate"
+            ],
+            "parameter": "dateOfService",
+            "value": null,
+            "request": null
+          },
+          {
+            "action": "suppliedRate",
+            "fills": [
+              "rate"
+            ],
+            "parameter": "suppliedRate",
+            "value": null,
+            "request": null
+          }
+        ],
+        "data": null,
+        "offer": {
+          "sets": [
+            {
+              "lines": [
+                "1"
+              ],
+              "date": "2026-09-30",
+              "split": true,
+              "reason": {
+                "reason": "no_data_for_date",
+                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+              }
+            }
+          ],
+          "refused": []
+        },
+        "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
+      }
+    }
+  },
+  {
+    "name": "Price as of the offered reference date",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/price",
+      "body": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "J0739",
+            "dateOfService": "2026-12-10",
+            "units": 3
+          }
+        ],
+        "referenceDates": [
+          {
+            "lines": [
+              "1"
+            ],
+            "date": "2026-09-30"
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "bundleId": "1",
+        "engineVersion": "0.1.0",
+        "publishedAsOf": null,
+        "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+        "notes": [],
+        "lines": [
+          {
+            "id": "1",
+            "input": {
+              "id": "1",
+              "code": "J0739",
+              "modifiers": [],
+              "dateOfService": "2026-12-10",
+              "units": 3,
+              "location": null,
+              "charge": null,
+              "rentalMonth": null,
+              "patients": null,
+              "session": null,
+              "setting": null,
+              "suppliedRate": null,
+              "uploadMarked": []
+            },
+            "unavailable": null,
+            "dateBasis": {
+              "kind": "requestedDate",
+              "date": "2026-12-10",
+              "reason": "requested_date",
+              "text": "Calculated for the requested date."
+            },
+            "coverage": null,
+            "codeSource": {
+              "kind": "file",
+              "sourceId": "00000000-0000-4000-8000-000000000001",
+              "dataset": "hcpcs",
+              "release": "Synthetic release",
+              "releaseId": "00000000-0000-4000-8000-000000000001",
+              "file": "hcpcs_code.txt",
+              "row": 1,
+              "field": "code",
+              "input": null,
+              "step": null,
+              "line": null,
+              "name": null,
+              "title": null,
+              "url": null,
+              "retrieved": null
+            },
+            "availablePricingDates": [
+              {
+                "from": "2026-07-01",
+                "to": "2026-09-30"
+              }
+            ],
+            "attention": [],
+            "data": null,
+            "estimates": [
+              {
+                "paymentSystem": "part-b-drugs",
+                "setting": null,
+                "amounts": {
+                  "feeSchedule": {
+                    "status": "unavailable",
+                    "value": null,
+                    "scenarios": null,
+                    "reason": {
+                      "reason": "no_data_for_date",
+                      "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                    },
+                    "beforeEdits": []
+                  },
+                  "allowed": {
+                    "status": "unavailable",
+                    "value": null,
+                    "scenarios": null,
+                    "reason": {
+                      "reason": "no_data_for_date",
+                      "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                    },
+                    "beforeEdits": []
+                  },
+                  "medicarePayment": {
+                    "status": "unavailable",
+                    "value": null,
+                    "scenarios": null,
+                    "reason": {
+                      "reason": "no_data_for_date",
+                      "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                    },
+                    "beforeEdits": []
+                  },
+                  "patientResponsibility": {
+                    "status": "unavailable",
+                    "value": null,
+                    "scenarios": null,
+                    "reason": {
+                      "reason": "no_data_for_date",
+                      "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                    },
+                    "beforeEdits": []
+                  }
+                },
+                "facts": {
+                  "dateOfService": "2026-12-10",
+                  "dateBasis": {
+                    "kind": "requestedDate",
+                    "date": "2026-12-10",
+                    "reason": "requested_date",
+                    "text": "Calculated for the requested date."
+                  },
+                  "geographicBasis": "local",
+                  "defaults": [],
+                  "chargeReview": {
+                    "status": "notCompared",
+                    "reason": {
+                      "reason": "no_charge",
+                      "text": "Not compared: no charge supplied."
+                    },
+                    "charge": null,
+                    "feeSchedule": null,
+                    "allowed": null,
+                    "difference": null
+                  },
+                  "rateSource": null
+                },
+                "attention": [
+                  {
+                    "reason": "no_data_for_date",
+                    "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+                    "affects": [
+                      "feeSchedule",
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ],
+                    "nextSteps": [
+                      {
+                        "action": "referenceDate",
+                        "fills": [
+                          "rate"
+                        ],
+                        "parameter": "referenceDates",
+                        "value": "2026-09-30",
+                        "request": null
+                      },
+                      {
+                        "action": "otherDate",
+                        "fills": [
+                          "rate"
+                        ],
+                        "parameter": "dateOfService",
+                        "value": null,
+                        "request": null
+                      },
+                      {
+                        "action": "suppliedRate",
+                        "fills": [
+                          "rate"
+                        ],
+                        "parameter": "suppliedRate",
+                        "value": null,
+                        "request": null
+                      }
+                    ]
+                  },
+                  {
+                    "reason": "not_implemented_in_release",
+                    "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs.",
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ],
+                    "nextSteps": []
+                  }
+                ],
+                "references": [],
+                "trace": null,
+                "checks": [
+                  {
+                    "check": "common.validity",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "part-b-drugs.mue",
+                    "status": "skipped",
+                    "reasons": [
+                      {
+                        "reason": "not_implemented_in_release",
+                        "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs."
+                      }
+                    ],
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ]
+                  },
+                  {
+                    "check": "part-b-drugs.modifiers",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "part-b-drugs",
+            "setting": null,
+            "amount": "feeSchedule",
+            "value": {
+              "status": "unavailable",
+              "value": null,
+              "scenarios": null,
+              "reason": {
+                "reason": "line_unavailable",
+                "text": "Line 1: unavailable."
+              },
+              "beforeEdits": []
+            },
+            "linesIncluded": [],
+            "linesTotal": 1,
+            "excluded": [
+              {
+                "line": "1",
+                "reason": "no_data_for_date",
+                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+              }
+            ],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "part-b-drugs",
+            "setting": null,
+            "amount": "allowed",
+            "value": {
+              "status": "unavailable",
+              "value": null,
+              "scenarios": null,
+              "reason": {
+                "reason": "line_unavailable",
+                "text": "Line 1: unavailable."
+              },
+              "beforeEdits": []
+            },
+            "linesIncluded": [],
+            "linesTotal": 1,
+            "excluded": [
+              {
+                "line": "1",
+                "reason": "no_data_for_date",
+                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+              }
+            ],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "part-b-drugs",
+            "setting": null,
+            "amount": "medicarePayment",
+            "value": {
+              "status": "unavailable",
+              "value": null,
+              "scenarios": null,
+              "reason": {
+                "reason": "line_unavailable",
+                "text": "Line 1: unavailable."
+              },
+              "beforeEdits": []
+            },
+            "linesIncluded": [],
+            "linesTotal": 1,
+            "excluded": [
+              {
+                "line": "1",
+                "reason": "no_data_for_date",
+                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+              }
+            ],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "part-b-drugs",
+            "setting": null,
+            "amount": "patientResponsibility",
+            "value": {
+              "status": "unavailable",
+              "value": null,
+              "scenarios": null,
+              "reason": {
+                "reason": "line_unavailable",
+                "text": "Line 1: unavailable."
+              },
+              "beforeEdits": []
+            },
+            "linesIncluded": [],
+            "linesTotal": 1,
+            "excluded": [
+              {
+                "line": "1",
+                "reason": "no_data_for_date",
+                "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+              }
+            ],
+            "subtotals": [],
+            "labels": []
+          }
+        ],
+        "labels": [],
+        "provisional": {
+          "lines": [
+            {
+              "id": "1",
+              "input": {
+                "id": "1",
+                "code": "J0739",
+                "modifiers": [],
+                "dateOfService": "2026-12-10",
+                "units": 3,
+                "location": null,
+                "charge": null,
+                "rentalMonth": null,
+                "patients": null,
+                "session": null,
+                "setting": null,
+                "suppliedRate": null,
+                "uploadMarked": []
+              },
+              "unavailable": null,
+              "dateBasis": {
+                "kind": "referenceDate",
+                "date": "2026-09-30",
+                "reason": "provisional",
+                "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+              },
+              "coverage": null,
+              "codeSource": {
+                "kind": "file",
+                "sourceId": "00000000-0000-4000-8000-000000000001",
+                "dataset": "hcpcs",
+                "release": "Synthetic release",
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "file": "hcpcs_code.txt",
+                "row": 1,
+                "field": "code",
+                "input": null,
+                "step": null,
+                "line": null,
+                "name": null,
+                "title": null,
+                "url": null,
+                "retrieved": null
+              },
+              "availablePricingDates": [],
+              "attention": [],
+              "data": null,
+              "estimates": [
+                {
+                  "paymentSystem": "part-b-drugs",
+                  "setting": null,
+                  "amounts": {
+                    "feeSchedule": {
+                      "status": "available",
+                      "value": "30.00",
+                      "scenarios": null,
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "allowed": {
+                      "status": "available",
+                      "value": "30.00",
+                      "scenarios": null,
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "medicarePayment": {
+                      "status": "scenarios",
+                      "value": null,
+                      "scenarios": [
+                        {
+                          "deductible": "met",
+                          "value": "23.52"
+                        },
+                        {
+                          "deductible": "notMet",
+                          "value": "0.00"
+                        }
+                      ],
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "patientResponsibility": {
+                      "status": "scenarios",
+                      "value": null,
+                      "scenarios": [
+                        {
+                          "deductible": "met",
+                          "value": "6.00"
+                        },
+                        {
+                          "deductible": "notMet",
+                          "value": "30.00"
+                        }
+                      ],
+                      "reason": null,
+                      "beforeEdits": []
+                    }
+                  },
+                  "facts": {
+                    "dateOfService": "2026-12-10",
+                    "dateBasis": {
+                      "kind": "referenceDate",
+                      "date": "2026-09-30",
+                      "reason": "provisional",
+                      "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+                    },
+                    "geographicBasis": "uniform",
+                    "defaults": [
+                      {
+                        "reason": "provisional",
+                        "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+                      },
+                      {
+                        "reason": "default_charge",
+                        "text": "Fee schedule amount; assumes the charge is at least this amount."
+                      },
+                      {
+                        "reason": "default_assignment",
+                        "text": "Assumes the supplier or provider accepts assignment."
+                      },
+                      {
+                        "reason": "default_deductible",
+                        "text": "Whether the deductible is met is unknown, so both are shown."
+                      }
+                    ],
+                    "chargeReview": {
+                      "status": "notCompared",
+                      "reason": {
+                        "reason": "no_charge",
+                        "text": "Not compared: no charge supplied."
+                      },
+                      "charge": null,
+                      "feeSchedule": "30.00",
+                      "allowed": "30.00",
+                      "difference": null
+                    },
+                    "rateSource": {
+                      "kind": "cmsDataset",
+                      "dataset": "part-b-drugs",
+                      "release": "Synthetic release",
+                      "verified": true
+                    }
+                  },
+                  "attention": [
+                    {
+                      "reason": "not_implemented_in_release",
+                      "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs.",
+                      "affects": [
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ],
+                      "nextSteps": []
+                    },
+                    {
+                      "reason": "provisional",
+                      "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10.",
+                      "affects": [
+                        "feeSchedule",
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ],
+                      "nextSteps": []
+                    }
+                  ],
+                  "references": [],
+                  "trace": null,
+                  "checks": [
+                    {
+                      "check": "common.validity",
+                      "status": "partiallyChecked",
+                      "reasons": [
+                        {
+                          "reason": "nearest_prior_release",
+                          "text": "The estimate uses data from before the date of service, as you asked."
+                        }
+                      ],
+                      "affects": []
+                    },
+                    {
+                      "check": "part-b-drugs.mue",
+                      "status": "skipped",
+                      "reasons": [
+                        {
+                          "reason": "not_implemented_in_release",
+                          "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs."
+                        }
+                      ],
+                      "affects": [
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ]
+                    },
+                    {
+                      "check": "part-b-drugs.modifiers",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "totals": [
+            {
+              "paymentSystem": "part-b-drugs",
+              "setting": null,
+              "amount": "feeSchedule",
+              "value": {
+                "status": "available",
+                "value": "30.00",
+                "scenarios": null,
+                "reason": null,
+                "beforeEdits": []
+              },
+              "linesIncluded": [
+                "1"
+              ],
+              "linesTotal": 1,
+              "excluded": [],
+              "subtotals": [],
+              "labels": []
+            },
+            {
+              "paymentSystem": "part-b-drugs",
+              "setting": null,
+              "amount": "allowed",
+              "value": {
+                "status": "available",
+                "value": "30.00",
+                "scenarios": null,
+                "reason": null,
+                "beforeEdits": []
+              },
+              "linesIncluded": [
+                "1"
+              ],
+              "linesTotal": 1,
+              "excluded": [],
+              "subtotals": [],
+              "labels": []
+            },
+            {
+              "paymentSystem": "part-b-drugs",
+              "setting": null,
+              "amount": "medicarePayment",
+              "value": {
+                "status": "scenarios",
+                "value": null,
+                "scenarios": [
+                  {
+                    "deductible": "met",
+                    "value": "23.52"
+                  },
+                  {
+                    "deductible": "notMet",
+                    "value": "0.00"
+                  }
+                ],
+                "reason": null,
+                "beforeEdits": []
+              },
+              "linesIncluded": [
+                "1"
+              ],
+              "linesTotal": 1,
+              "excluded": [],
+              "subtotals": [],
+              "labels": []
+            },
+            {
+              "paymentSystem": "part-b-drugs",
+              "setting": null,
+              "amount": "patientResponsibility",
+              "value": {
+                "status": "scenarios",
+                "value": null,
+                "scenarios": [
+                  {
+                    "deductible": "met",
+                    "value": "6.00"
+                  },
+                  {
+                    "deductible": "notMet",
+                    "value": "30.00"
+                  }
+                ],
+                "reason": null,
+                "beforeEdits": []
+              },
+              "linesIncluded": [
+                "1"
+              ],
+              "linesTotal": 1,
+              "excluded": [],
+              "subtotals": [],
+              "labels": []
+            }
+          ],
+          "labels": [
+            {
+              "reason": "provisional",
+              "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10."
+            }
+          ]
+        },
+        "supplied": null,
+        "refusedRates": [],
+        "offer": null,
+        "externalFindings": []
+      }
+    }
+  },
+  {
+    "name": "Evaluate policy",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/policy-evaluation",
+      "body": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "E0100",
+            "modifiers": [
+              "NU"
+            ],
+            "dateOfService": "2026-05-01",
+            "location": {
+              "zip": "00010"
+            },
+            "charge": "80.00"
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "bundleId": "1",
+        "lines": [
+          {
+            "line": "1",
+            "unavailable": null,
+            "estimates": [
+              {
+                "paymentSystem": "dmepos",
+                "setting": null,
+                "checks": [
+                  {
+                    "check": "common.validity",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "dmepos.mue",
+                    "status": "skipped",
+                    "reasons": [
+                      {
+                        "reason": "not_implemented_in_release",
+                        "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
+                      }
+                    ],
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ]
+                  },
+                  {
+                    "check": "dmepos.modifiers",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "dmepos.lesser-of",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Explain a price",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/explanations",
+      "body": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "E0100",
+            "modifiers": [
+              "NU"
+            ],
+            "dateOfService": "2026-05-01",
+            "location": {
+              "zip": "00010"
+            },
+            "charge": "80.00"
+          }
+        ],
+        "bundleId": "1"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "bundleId": "1",
+        "engineVersion": "0.1.0",
+        "lines": [
+          {
+            "line": "1",
+            "estimates": [
+              {
+                "paymentSystem": "dmepos",
+                "setting": null,
+                "trace": [
+                  {
+                    "step": 1,
+                    "rule": "dmepos.location",
+                    "operation": "take",
+                    "formula": "Published amount",
+                    "substituted": "$100.00",
+                    "inputs": [
+                      {
+                        "name": "Published amount",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "file",
+                          "sourceId": "00000000-0000-4000-8000-000000000001",
+                          "dataset": "dmepos",
+                          "release": "Synthetic release",
+                          "releaseId": "00000000-0000-4000-8000-000000000001",
+                          "file": "rate_dme.txt",
+                          "row": 1,
+                          "field": "fee",
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [
+                      {
+                        "name": "State",
+                        "value": "XX",
+                        "source": {
+                          "kind": "file",
+                          "sourceId": "00000000-0000-4000-8000-000000000001",
+                          "dataset": "zip-locality",
+                          "release": "Synthetic release",
+                          "releaseId": "00000000-0000-4000-8000-000000000001",
+                          "file": "zip_locality.txt",
+                          "row": 1,
+                          "field": "state",
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "result": {
+                      "name": "Amount for one unit",
+                      "value": "100.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 1,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": null
+                  },
+                  {
+                    "step": 2,
+                    "rule": "dmepos.units",
+                    "operation": "multiply",
+                    "formula": "Amount for one unit \u00D7 Units",
+                    "substituted": "$100.00 \u00D7 1",
+                    "inputs": [
+                      {
+                        "name": "Amount for one unit",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 1,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Units",
+                        "value": "1",
+                        "format": "number",
+                        "source": {
+                          "kind": "input",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": "units",
+                          "step": null,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Fee schedule amount",
+                      "value": "100.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 2,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": null
+                  },
+                  {
+                    "step": 3,
+                    "rule": "dmepos.lesser-of",
+                    "operation": "lesserOf",
+                    "formula": "lesser of Fee schedule amount and Charge",
+                    "substituted": "lesser of $100.00 and $80.00",
+                    "inputs": [
+                      {
+                        "name": "Fee schedule amount",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 2,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Charge",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "input",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": "charge",
+                          "step": null,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Lesser of the charge and the amount",
+                      "value": "80.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 3,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": null
+                  },
+                  {
+                    "step": 4,
+                    "rule": "common.coinsurance",
+                    "operation": "multiply",
+                    "formula": "Lesser of the charge and the amount \u00D7 Coinsurance",
+                    "substituted": "$80.00 \u00D7 20%",
+                    "inputs": [
+                      {
+                        "name": "Lesser of the charge and the amount",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 3,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "0.2",
+                        "format": "percent",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "coinsurance",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Coinsurance",
+                      "value": "16.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 4,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": "met"
+                  },
+                  {
+                    "step": 5,
+                    "rule": "common.coinsurance",
+                    "operation": "take",
+                    "formula": "Coinsurance",
+                    "substituted": "$16.00",
+                    "inputs": [
+                      {
+                        "name": "Coinsurance",
+                        "value": "16.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 4,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Estimated patient responsibility",
+                      "value": "16.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 5,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "met"
+                  },
+                  {
+                    "step": 6,
+                    "rule": "common.coinsurance",
+                    "operation": "subtract",
+                    "formula": "Lesser of the charge and the amount \u2212 Coinsurance",
+                    "substituted": "$80.00 \u2212 $16.00",
+                    "inputs": [
+                      {
+                        "name": "Lesser of the charge and the amount",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 3,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "16.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 4,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Medicare payment before sequestration",
+                      "value": "64.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 6,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "met"
+                  },
+                  {
+                    "step": 7,
+                    "rule": "common.sequestration",
+                    "operation": "multiply",
+                    "formula": "Medicare payment before sequestration \u00D7 Sequestration",
+                    "substituted": "$64.00 \u00D7 2%",
+                    "inputs": [
+                      {
+                        "name": "Medicare payment before sequestration",
+                        "value": "64.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 6,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Sequestration",
+                        "value": "0.02",
+                        "format": "percent",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "sequestration",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Sequestration",
+                      "value": "1.28",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 7,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": "met"
+                  },
+                  {
+                    "step": 8,
+                    "rule": "common.sequestration",
+                    "operation": "subtract",
+                    "formula": "Medicare payment before sequestration \u2212 Sequestration",
+                    "substituted": "$64.00 \u2212 $1.28",
+                    "inputs": [
+                      {
+                        "name": "Medicare payment before sequestration",
+                        "value": "64.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 6,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Sequestration",
+                        "value": "1.28",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 7,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Estimated Medicare payment",
+                      "value": "62.72",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 8,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "met"
+                  },
+                  {
+                    "step": 9,
+                    "rule": "common.deductible",
+                    "operation": "lesserOf",
+                    "formula": "lesser of Lesser of the charge and the amount and Remaining deductible",
+                    "substituted": "lesser of $80.00 and $100.00",
+                    "inputs": [
+                      {
+                        "name": "Lesser of the charge and the amount",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 3,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Remaining deductible",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "deductible",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Deductible applied",
+                      "value": "80.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 9,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 10,
+                    "rule": "common.deductible",
+                    "operation": "subtract",
+                    "formula": "Remaining deductible \u2212 Deductible applied",
+                    "substituted": "$100.00 \u2212 $80.00",
+                    "inputs": [
+                      {
+                        "name": "Remaining deductible",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "deductible",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      },
+                      {
+                        "name": "Deductible applied",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 9,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Remaining deductible",
+                      "value": "20.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 10,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 11,
+                    "rule": "common.deductible",
+                    "operation": "subtract",
+                    "formula": "Lesser of the charge and the amount \u2212 Deductible applied",
+                    "substituted": "$80.00 \u2212 $80.00",
+                    "inputs": [
+                      {
+                        "name": "Lesser of the charge and the amount",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 3,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Deductible applied",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 9,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "After the deductible",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 11,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 12,
+                    "rule": "common.coinsurance",
+                    "operation": "multiply",
+                    "formula": "After the deductible \u00D7 Coinsurance",
+                    "substituted": "$0.00 \u00D7 20%",
+                    "inputs": [
+                      {
+                        "name": "After the deductible",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 11,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "0.2",
+                        "format": "percent",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "coinsurance",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Coinsurance",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 12,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 13,
+                    "rule": "common.coinsurance",
+                    "operation": "add",
+                    "formula": "Deductible applied \u002B Coinsurance",
+                    "substituted": "$80.00 \u002B $0.00",
+                    "inputs": [
+                      {
+                        "name": "Deductible applied",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 9,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 12,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Estimated patient responsibility",
+                      "value": "80.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 13,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 14,
+                    "rule": "common.coinsurance",
+                    "operation": "subtract",
+                    "formula": "After the deductible \u2212 Coinsurance",
+                    "substituted": "$0.00 \u2212 $0.00",
+                    "inputs": [
+                      {
+                        "name": "After the deductible",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 11,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 12,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Medicare payment before sequestration",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 14,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 15,
+                    "rule": "common.sequestration",
+                    "operation": "multiply",
+                    "formula": "Medicare payment before sequestration \u00D7 Sequestration",
+                    "substituted": "$0.00 \u00D7 2%",
+                    "inputs": [
+                      {
+                        "name": "Medicare payment before sequestration",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 14,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Sequestration",
+                        "value": "0.02",
+                        "format": "percent",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "sequestration",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Sequestration",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 15,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 16,
+                    "rule": "common.sequestration",
+                    "operation": "subtract",
+                    "formula": "Medicare payment before sequestration \u2212 Sequestration",
+                    "substituted": "$0.00 \u2212 $0.00",
+                    "inputs": [
+                      {
+                        "name": "Medicare payment before sequestration",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 14,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Sequestration",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 15,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Estimated Medicare payment",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 16,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Glossary",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/glossary?term=GPCI",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "items": [
+          {
+            "term": "GPCI",
+            "fullName": "Geographic Practice Cost Index",
+            "definition": "A number that adjusts a price for what it costs to practice in an area.",
+            "explanation": "Each payment locality has three, for the physician\u0027s work, the expenses of the practice and malpractice insurance.",
+            "sources": [
+              {
+                "title": "Medicare Claims Processing Manual, chapter 12",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+                "section": "20.1",
+                "retrieved": "2026-12-08"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Datasets",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/datasets",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "bundleId": "1",
+        "items": [
+          {
+            "dataset": "ambulance",
+            "title": "Ambulance fee schedule",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
+            "dataset": "dmepos",
+            "title": "The dmepos data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2026-01-01",
+                    "to": "2026-06-30"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "dataset": "hcpcs",
+            "title": "The hcpcs data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "dataset": "part-b-drugs",
+            "title": "The part-b-drugs data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2026-01-01",
+                    "to": "2026-09-30"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "dataset": "zip-locality",
+            "title": "The zip-locality data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Catalog",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/catalog?dataset=ambulance\u0026year=2026",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "items": [
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "dataset": "ambulance",
+            "title": "Ambulance fee schedule",
+            "name": "Synthetic ambulance 2026",
+            "year": 2026,
+            "month": null,
+            "from": null,
+            "to": null,
+            "status": "availableToLoad",
+            "stage": null,
+            "reason": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Request a load",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/catalog/loads",
+      "body": {
+        "releaseIds": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    "response": {
+      "status": 202,
+      "headers": {
+        "Location": "/api/v1/catalog/loads/00000000-0000-4000-8000-000000000003",
+        "Retry-After": "5"
+      },
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "status": "loading",
+        "releases": [
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "status": "loading",
+            "reason": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Follow a load",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/catalog/loads/00000000-0000-4000-8000-000000000003",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Retry-After": "5"
+      },
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "status": "loading",
+        "releases": [
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "status": "loading",
+            "reason": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Source of a file",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/sources/00000000-0000-4000-8000-000000000004",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "sourceId": "00000000-0000-4000-8000-000000000004",
+        "publisher": "CMS",
+        "file": "h.zip",
+        "url": "https://www.cms.gov/h.zip",
+        "landingPage": "https://www.cms.gov/h",
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "filteredSha256": null,
+        "retrieved": "2026-12-01T12:00:00\u002B00:00",
+        "releaseId": "00000000-0000-4000-8000-000000000005",
+        "release": "Synthetic",
+        "dataset": "hcpcs"
+      }
+    }
+  },
+  {
+    "name": "Rule coverage",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/rule-coverage?paymentSystem=ambulance",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "rules": [
+          {
+            "id": "ambulance.data-reporting",
+            "system": "ambulance",
+            "name": "Reduction for ambulance organizations that did not report cost data",
+            "status": "notImplemented",
+            "evidence": "unverified",
+            "limits": "Needs to know whether CMS notified the organization.",
+            "sources": [
+              {
+                "title": "42 CFR 414.610, Basis of payment",
+                "url": "https://www.ecfr.gov/current/title-42/section-414.610",
+                "section": "(c)(9)",
+                "retrieved": "2026-12-09"
+              }
+            ]
+          },
+          {
+            "id": "ambulance.death",
+            "system": "ambulance",
+            "name": "Patient pronounced dead before being loaded",
+            "status": "implemented",
+            "evidence": "unverified",
+            "limits": "Of the ground codes, only those for basic life support have a price. Uses the urban amount: no CMS source read says which area applies.",
+            "sources": [
+              {
+                "title": "Medicare Benefit Policy Manual, chapter 10",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
+                "section": "10.2.6, 10.4.9",
+                "retrieved": "2026-12-09"
+              }
+            ]
+          },
+          {
+            "id": "ambulance.dialysis",
+            "system": "ambulance",
+            "name": "Non-emergency trips to and from dialysis",
+            "status": "implemented",
+            "evidence": "unverified",
+            "limits": "Rounded to the cent; no CMS source states the rounding.",
+            "sources": [
+              {
+                "title": "42 CFR 414.610, Basis of payment",
+                "url": "https://www.ecfr.gov/current/title-42/section-414.610",
+                "section": "(c)(8)",
+                "retrieved": "2026-12-09"
+              },
+              {
+                "title": "Medicare Claims Processing Manual, chapter 15",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+                "section": "20.6",
+                "retrieved": "2026-12-08"
+              }
+            ]
+          },
+          {
+            "id": "ambulance.lesser-of",
+            "system": "ambulance",
+            "name": "Lesser of the charge and the fee schedule amount",
+            "status": "implemented",
+            "evidence": "unverified",
+            "limits": null,
+            "sources": [
+              {
+                "title": "42 CFR 414.610, Basis of payment",
+                "url": "https://www.ecfr.gov/current/title-42/section-414.610",
+                "section": "(a), (c)(1)(iii), (c)(2)",
+                "retrieved": "2026-12-09"
+              }
+            ]
+          },
+          {
+            "id": "ambulance.location",
+            "system": "ambulance",
+            "name": "Amount by pickup point and area",
+            "status": "implemented",
+            "evidence": "unverified",
+            "limits": "Paramedic intercept (A0432) is priced from the file, though only some rural areas qualify for it, by a definition of their own (Medicare Benefit Policy Manual, chapter 10, 30.1.1). Critical access hospitals that CMS pays otherwise are priced like anyone else (42 CFR 414.610(a)).",
+            "sources": [
+              {
+                "title": "Medicare Claims Processing Manual, chapter 15",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+                "section": "20.1.5, 20.1.6",
+                "retrieved": "2026-12-08"
+              },
+              {
+                "title": "Ambulance fee schedule public use files",
+                "url": "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files",
+                "section": null,
+                "retrieved": "2026-12-08"
+              }
+            ]
+          },
+          {
+            "id": "ambulance.mileage",
+            "system": "ambulance",
+            "name": "Mileage, and the first 17 rural miles",
+            "status": "implemented",
+            "evidence": "verified",
+            "limits": "Mileage beside paramedic intercept is priced like any other, though chapter 15 (20.1.4) says the mileage rate applies to every ground service but that one. Each mileage line is priced on its own, so two lines for one rural trip each get the rate for the first 17 miles.",
+            "sources": [
+              {
+                "title": "42 CFR 414.610, Basis of payment",
+                "url": "https://www.ecfr.gov/current/title-42/section-414.610",
+                "section": "(c)(3), (c)(5)",
+                "retrieved": "2026-12-09"
+              },
+              {
+                "title": "Medicare Claims Processing Manual, chapter 15",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+                "section": "20.1.5, 30.1.2",
+                "retrieved": "2026-12-08"
+              }
+            ]
+          },
+          {
+            "id": "ambulance.modifiers",
+            "system": "ambulance",
+            "name": "Origin, destination and other modifiers",
+            "status": "partial",
+            "evidence": "unverified",
+            "limits": "Others are reported, not evaluated. Of several origin and destination pairs, a pair the code set also lists as a modifier is taken to be that modifier. A lone pair the code set also lists, such as GX, is read as the trip.",
+            "sources": [
+              {
+                "title": "Medicare Claims Processing Manual, chapter 15",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+                "section": "30",
+                "retrieved": "2026-12-08"
+              }
+            ]
+          },
+          {
+            "id": "ambulance.shared-trip",
+            "system": "ambulance",
+            "name": "Several patients on one trip",
+            "status": "implemented",
+            "evidence": "unverified",
+            "limits": "Rounded to the cent; no CMS source states the rounding, or that it comes before the charge limit.",
+            "sources": [
+              {
+                "title": "42 CFR 414.610, Basis of payment",
+                "url": "https://www.ecfr.gov/current/title-42/section-414.610",
+                "section": "(c)(6)",
+                "retrieved": "2026-12-09"
+              },
+              {
+                "title": "Medicare Benefit Policy Manual, chapter 10",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
+                "section": "10.3.10",
+                "retrieved": "2026-12-09"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "CPT content status",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/cpt-status",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "mode": "none",
+        "channels": []
+      }
+    }
+  },
+  {
+    "name": "About this build",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/about",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "version": "0.1.0",
+        "commit": null,
+        "dirty": true,
+        "localBuild": true,
+        "source": null,
+        "engineVersion": "0.1.0",
+        "license": "AGPL-3.0-only"
+      }
+    }
+  },
+  {
+    "name": "search_codes",
+    "channel": "mcp",
+    "request": {
+      "tool": "search_codes",
+      "arguments": {
+        "q": "folding walker",
+        "date": "2026-05-01"
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "items": [
+          {
+            "code": "E0135",
+            "sourceText": {
+              "description": "Synthetic walker, folding",
+              "shortDescription": "Synthetic walker"
+            },
+            "matched": "words"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "search_modifiers",
+    "channel": "mcp",
+    "request": {
+      "tool": "search_modifiers",
+      "arguments": {
+        "q": "new equipment",
+        "date": "2026-05-01"
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "items": [
+          {
+            "code": "NU",
+            "sourceText": {
+              "description": "Synthetic: new equipment",
+              "shortDescription": "Synthetic new equipment"
+            },
+            "matched": "words"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_required_inputs",
+    "channel": "mcp",
+    "request": {
+      "tool": "get_required_inputs",
+      "arguments": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "E0100",
+            "modifiers": [
+              "NU"
+            ],
+            "dateOfService": "2026-05-01"
+          }
+        ]
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "lines": [
+          {
+            "line": "1",
+            "paymentSystems": [
+              "dmepos"
+            ],
+            "required": [
+              {
+                "input": "modifiers",
+                "reason": "CMS publishes a separate amount for each of these.",
+                "choices": [
+                  "NU"
+                ]
+              },
+              {
+                "input": "zip",
+                "reason": "The amount depends on where the patient lives.",
+                "choices": []
+              }
+            ],
+            "optional": [
+              {
+                "input": "units",
+                "reason": "Assumed to be 1.",
+                "choices": []
+              },
+              {
+                "input": "charge",
+                "reason": "Medicare pays on the lesser of the charge and the fee schedule amount.",
+                "choices": []
+              },
+              {
+                "input": "deductible",
+                "reason": "How much of the annual deductible is left changes what Medicare and the patient pay.",
+                "choices": [
+                  "unknown",
+                  "met",
+                  "not_met",
+                  "partly_met"
+                ]
+              }
+            ],
+            "unavailable": null,
+            "availablePricingDates": [
+              {
+                "from": "2026-01-01",
+                "to": "2026-06-30"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "price",
+    "channel": "mcp",
+    "request": {
+      "tool": "price",
+      "arguments": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "J0739",
+            "dateOfService": "2026-12-10",
+            "units": 3
+          }
+        ]
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "outcome": "unpriced",
+        "estimate": null,
+        "unpriced": {
+          "reason": "no_data_for_date",
+          "detail": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data.",
+          "line": "1",
+          "dateOfService": "2026-12-10",
+          "availablePricingDates": [
+            {
+              "from": "2026-07-01",
+              "to": "2026-09-30"
+            }
+          ],
+          "amounts": {
+            "feeSchedule": null,
+            "allowed": null,
+            "medicarePayment": null,
+            "patientResponsibility": null
+          },
+          "nextSteps": [
+            {
+              "action": "referenceDate",
+              "fills": [
+                "rate"
+              ],
+              "parameter": "referenceDates",
+              "value": "2026-09-30",
+              "request": null
+            },
+            {
+              "action": "otherDate",
+              "fills": [
+                "rate"
+              ],
+              "parameter": "dateOfService",
+              "value": null,
+              "request": null
+            },
+            {
+              "action": "suppliedRate",
+              "fills": [
+                "rate"
+              ],
+              "parameter": "suppliedRate",
+              "value": null,
+              "request": null
+            }
+          ],
+          "data": null,
+          "offer": {
+            "sets": [
+              {
+                "lines": [
+                  "1"
+                ],
+                "date": "2026-09-30",
+                "split": true,
+                "reason": {
+                  "reason": "no_data_for_date",
+                  "text": "Breaking B has no data for 2026-12-10 from this source: The part-b-drugs data."
+                }
+              }
+            ],
+            "refused": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "explain_price",
+    "channel": "mcp",
+    "request": {
+      "tool": "explain_price",
+      "arguments": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "E0100",
+            "modifiers": [
+              "NU"
+            ],
+            "dateOfService": "2026-05-01",
+            "location": {
+              "zip": "00010"
+            },
+            "charge": "80.00"
+          }
+        ],
+        "bundleId": "1"
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "bundleId": "1",
+        "engineVersion": "0.1.0",
+        "lines": [
+          {
+            "line": "1",
+            "estimates": [
+              {
+                "paymentSystem": "dmepos",
+                "setting": null,
+                "trace": [
+                  {
+                    "step": 1,
+                    "rule": "dmepos.location",
+                    "operation": "take",
+                    "formula": "Published amount",
+                    "substituted": "$100.00",
+                    "inputs": [
+                      {
+                        "name": "Published amount",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "file",
+                          "sourceId": "00000000-0000-4000-8000-000000000001",
+                          "dataset": "dmepos",
+                          "release": "Synthetic release",
+                          "releaseId": "00000000-0000-4000-8000-000000000001",
+                          "file": "rate_dme.txt",
+                          "row": 1,
+                          "field": "fee",
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [
+                      {
+                        "name": "State",
+                        "value": "XX",
+                        "source": {
+                          "kind": "file",
+                          "sourceId": "00000000-0000-4000-8000-000000000001",
+                          "dataset": "zip-locality",
+                          "release": "Synthetic release",
+                          "releaseId": "00000000-0000-4000-8000-000000000001",
+                          "file": "zip_locality.txt",
+                          "row": 1,
+                          "field": "state",
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "result": {
+                      "name": "Amount for one unit",
+                      "value": "100.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 1,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": null
+                  },
+                  {
+                    "step": 2,
+                    "rule": "dmepos.units",
+                    "operation": "multiply",
+                    "formula": "Amount for one unit \u00D7 Units",
+                    "substituted": "$100.00 \u00D7 1",
+                    "inputs": [
+                      {
+                        "name": "Amount for one unit",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 1,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Units",
+                        "value": "1",
+                        "format": "number",
+                        "source": {
+                          "kind": "input",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": "units",
+                          "step": null,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Fee schedule amount",
+                      "value": "100.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 2,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": null
+                  },
+                  {
+                    "step": 3,
+                    "rule": "dmepos.lesser-of",
+                    "operation": "lesserOf",
+                    "formula": "lesser of Fee schedule amount and Charge",
+                    "substituted": "lesser of $100.00 and $80.00",
+                    "inputs": [
+                      {
+                        "name": "Fee schedule amount",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 2,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Charge",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "input",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": "charge",
+                          "step": null,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Lesser of the charge and the amount",
+                      "value": "80.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 3,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": null
+                  },
+                  {
+                    "step": 4,
+                    "rule": "common.coinsurance",
+                    "operation": "multiply",
+                    "formula": "Lesser of the charge and the amount \u00D7 Coinsurance",
+                    "substituted": "$80.00 \u00D7 20%",
+                    "inputs": [
+                      {
+                        "name": "Lesser of the charge and the amount",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 3,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "0.2",
+                        "format": "percent",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "coinsurance",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Coinsurance",
+                      "value": "16.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 4,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": "met"
+                  },
+                  {
+                    "step": 5,
+                    "rule": "common.coinsurance",
+                    "operation": "take",
+                    "formula": "Coinsurance",
+                    "substituted": "$16.00",
+                    "inputs": [
+                      {
+                        "name": "Coinsurance",
+                        "value": "16.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 4,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Estimated patient responsibility",
+                      "value": "16.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 5,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "met"
+                  },
+                  {
+                    "step": 6,
+                    "rule": "common.coinsurance",
+                    "operation": "subtract",
+                    "formula": "Lesser of the charge and the amount \u2212 Coinsurance",
+                    "substituted": "$80.00 \u2212 $16.00",
+                    "inputs": [
+                      {
+                        "name": "Lesser of the charge and the amount",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 3,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "16.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 4,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Medicare payment before sequestration",
+                      "value": "64.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 6,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "met"
+                  },
+                  {
+                    "step": 7,
+                    "rule": "common.sequestration",
+                    "operation": "multiply",
+                    "formula": "Medicare payment before sequestration \u00D7 Sequestration",
+                    "substituted": "$64.00 \u00D7 2%",
+                    "inputs": [
+                      {
+                        "name": "Medicare payment before sequestration",
+                        "value": "64.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 6,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Sequestration",
+                        "value": "0.02",
+                        "format": "percent",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "sequestration",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Sequestration",
+                      "value": "1.28",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 7,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": "met"
+                  },
+                  {
+                    "step": 8,
+                    "rule": "common.sequestration",
+                    "operation": "subtract",
+                    "formula": "Medicare payment before sequestration \u2212 Sequestration",
+                    "substituted": "$64.00 \u2212 $1.28",
+                    "inputs": [
+                      {
+                        "name": "Medicare payment before sequestration",
+                        "value": "64.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 6,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Sequestration",
+                        "value": "1.28",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 7,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Estimated Medicare payment",
+                      "value": "62.72",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 8,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "met"
+                  },
+                  {
+                    "step": 9,
+                    "rule": "common.deductible",
+                    "operation": "lesserOf",
+                    "formula": "lesser of Lesser of the charge and the amount and Remaining deductible",
+                    "substituted": "lesser of $80.00 and $100.00",
+                    "inputs": [
+                      {
+                        "name": "Lesser of the charge and the amount",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 3,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Remaining deductible",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "deductible",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Deductible applied",
+                      "value": "80.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 9,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 10,
+                    "rule": "common.deductible",
+                    "operation": "subtract",
+                    "formula": "Remaining deductible \u2212 Deductible applied",
+                    "substituted": "$100.00 \u2212 $80.00",
+                    "inputs": [
+                      {
+                        "name": "Remaining deductible",
+                        "value": "100.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "deductible",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      },
+                      {
+                        "name": "Deductible applied",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 9,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Remaining deductible",
+                      "value": "20.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 10,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 11,
+                    "rule": "common.deductible",
+                    "operation": "subtract",
+                    "formula": "Lesser of the charge and the amount \u2212 Deductible applied",
+                    "substituted": "$80.00 \u2212 $80.00",
+                    "inputs": [
+                      {
+                        "name": "Lesser of the charge and the amount",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 3,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Deductible applied",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 9,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "After the deductible",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 11,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 12,
+                    "rule": "common.coinsurance",
+                    "operation": "multiply",
+                    "formula": "After the deductible \u00D7 Coinsurance",
+                    "substituted": "$0.00 \u00D7 20%",
+                    "inputs": [
+                      {
+                        "name": "After the deductible",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 11,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "0.2",
+                        "format": "percent",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "coinsurance",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Coinsurance",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 12,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 13,
+                    "rule": "common.coinsurance",
+                    "operation": "add",
+                    "formula": "Deductible applied \u002B Coinsurance",
+                    "substituted": "$80.00 \u002B $0.00",
+                    "inputs": [
+                      {
+                        "name": "Deductible applied",
+                        "value": "80.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 9,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 12,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Estimated patient responsibility",
+                      "value": "80.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 13,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 14,
+                    "rule": "common.coinsurance",
+                    "operation": "subtract",
+                    "formula": "After the deductible \u2212 Coinsurance",
+                    "substituted": "$0.00 \u2212 $0.00",
+                    "inputs": [
+                      {
+                        "name": "After the deductible",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 11,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Coinsurance",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 12,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Medicare payment before sequestration",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 14,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 15,
+                    "rule": "common.sequestration",
+                    "operation": "multiply",
+                    "formula": "Medicare payment before sequestration \u00D7 Sequestration",
+                    "substituted": "$0.00 \u00D7 2%",
+                    "inputs": [
+                      {
+                        "name": "Medicare payment before sequestration",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 14,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Sequestration",
+                        "value": "0.02",
+                        "format": "percent",
+                        "source": {
+                          "kind": "policy",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": null,
+                          "line": null,
+                          "name": "sequestration",
+                          "title": "Synthetic",
+                          "url": "https://example.com/synthetic",
+                          "retrieved": "2026-01-01"
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Sequestration",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 15,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": true,
+                    "case": "notMet"
+                  },
+                  {
+                    "step": 16,
+                    "rule": "common.sequestration",
+                    "operation": "subtract",
+                    "formula": "Medicare payment before sequestration \u2212 Sequestration",
+                    "substituted": "$0.00 \u2212 $0.00",
+                    "inputs": [
+                      {
+                        "name": "Medicare payment before sequestration",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 14,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      },
+                      {
+                        "name": "Sequestration",
+                        "value": "0.00",
+                        "format": "dollars",
+                        "source": {
+                          "kind": "step",
+                          "sourceId": null,
+                          "dataset": null,
+                          "release": null,
+                          "releaseId": null,
+                          "file": null,
+                          "row": null,
+                          "field": null,
+                          "input": null,
+                          "step": 15,
+                          "line": null,
+                          "name": null,
+                          "title": null,
+                          "url": null,
+                          "retrieved": null
+                        }
+                      }
+                    ],
+                    "facts": [],
+                    "result": {
+                      "name": "Estimated Medicare payment",
+                      "value": "0.00",
+                      "format": "dollars",
+                      "source": {
+                        "kind": "step",
+                        "sourceId": null,
+                        "dataset": null,
+                        "release": null,
+                        "releaseId": null,
+                        "file": null,
+                        "row": null,
+                        "field": null,
+                        "input": null,
+                        "step": 16,
+                        "line": null,
+                        "name": null,
+                        "title": null,
+                        "url": null,
+                        "retrieved": null
+                      }
+                    },
+                    "roundedToCents": false,
+                    "case": "notMet"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_glossary",
+    "channel": "mcp",
+    "request": {
+      "tool": "get_glossary",
+      "arguments": {
+        "term": "GPCI"
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "items": [
+          {
+            "term": "GPCI",
+            "fullName": "Geographic Practice Cost Index",
+            "definition": "A number that adjusts a price for what it costs to practice in an area.",
+            "explanation": "Each payment locality has three, for the physician\u0027s work, the expenses of the practice and malpractice insurance.",
+            "sources": [
+              {
+                "title": "Medicare Claims Processing Manual, chapter 12",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+                "section": "20.1",
+                "retrieved": "2026-12-08"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_dataset_status",
+    "channel": "mcp",
+    "request": {
+      "tool": "get_dataset_status",
+      "arguments": {}
+    },
+    "response": {
+      "structuredContent": {
+        "bundleId": "1",
+        "items": [
+          {
+            "dataset": "ambulance",
+            "title": "Ambulance fee schedule",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
+            "dataset": "dmepos",
+            "title": "The dmepos data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2026-01-01",
+                    "to": "2026-06-30"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "dataset": "hcpcs",
+            "title": "The hcpcs data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "dataset": "part-b-drugs",
+            "title": "The part-b-drugs data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2026-01-01",
+                    "to": "2026-09-30"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "dataset": "zip-locality",
+            "title": "The zip-locality data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "list_catalog",
+    "channel": "mcp",
+    "request": {
+      "tool": "list_catalog",
+      "arguments": {
+        "dataset": "ambulance",
+        "year": 2026
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "items": [
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "dataset": "ambulance",
+            "title": "Ambulance fee schedule",
+            "name": "Synthetic ambulance 2026",
+            "year": 2026,
+            "month": null,
+            "from": null,
+            "to": null,
+            "status": "loading",
+            "stage": "discovered",
+            "reason": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "request_load",
+    "channel": "mcp",
+    "request": {
+      "tool": "request_load",
+      "arguments": {
+        "releaseIds": [
+          "00000000-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "status": "loading",
+        "releases": [
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "status": "loading",
+            "reason": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_load_status",
+    "channel": "mcp",
+    "request": {
+      "tool": "get_load_status",
+      "arguments": {
+        "id": "00000000-0000-4000-8000-000000000006"
+      }
+    },
+    "response": {
+      "structuredContent": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "status": "loading",
+        "releases": [
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "status": "loading",
+            "reason": null
+          }
+        ]
+      }
+    }
+  }
+]

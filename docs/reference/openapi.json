@@ -1,0 +1,3435 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Breaking B API",
+    "description": "Medicare Part B estimates from CMS data, each amount with its source. Clients ignore unknown fields and treat an unknown value of a known field as needing review.",
+    "license": {
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
+    },
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "http://localhost/"
+    }
+  ],
+  "paths": {
+    "/api/about": {
+      "get": {
+        "tags": [
+          "BreakingB.Api"
+        ],
+        "summary": "This build: version, commit and source link (LIC-07)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/codes/search": {
+      "post": {
+        "tags": [
+          "BreakingB.Api"
+        ],
+        "summary": "Search codes loaded for a date",
+        "description": "By code, part of one, or words from the description. The search text is in the body, never the URL.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/modifiers/search": {
+      "post": {
+        "tags": [
+          "BreakingB.Api"
+        ],
+        "summary": "Search modifiers loaded for a date",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/price": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Price one line or an encounter",
+        "description": "Prices up to 50 lines of one patient. A single line that cannot be priced at all returns 422 with the reason and next steps; in a longer request, each line carries them.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/required-inputs": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "The inputs lines need, with reasons",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequiredInputsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/policy-evaluation": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Run the checks without amounts or totals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyEvaluationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/explanations": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "The step-by-step math for a request",
+        "description": "Send the same body as to /price, with the bundleId it returned, to get the same trace. Nothing is stored between the two.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/glossary": {
+      "get": {
+        "tags": [
+          "BreakingB.Api"
+        ],
+        "summary": "Terms and their sources",
+        "parameters": [
+          {
+            "name": "term",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/datasets": {
+      "get": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "The releases being priced with, and their pricing dates",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog": {
+      "get": {
+        "tags": [
+          "BreakingB.Api"
+        ],
+        "summary": "Every release the publisher lists, and its status",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/loads": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Ask to load releases",
+        "description": "Accepts an Idempotency-Key header. An identical retry returns the same load; the key reused with other releases gets 422.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1 to 255 characters. Send the same key only to retry the same request.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadStatusBody"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadStatusBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/loads/{id}": {
+      "get": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Follow a load",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadStatusBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{id}": {
+      "get": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Where a file came from, with its checksum",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/rule-coverage": {
+      "get": {
+        "tags": [
+          "BreakingB.Api"
+        ],
+        "summary": "The rules this version applies, and how far",
+        "parameters": [
+          {
+            "name": "paymentSystem",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleCoverageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cpt-status": {
+      "get": {
+        "tags": [
+          "BreakingB.Api"
+        ],
+        "summary": "Whether licensed CPT content is enabled, and for which channels",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CptStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AboutResponse": {
+        "required": [
+          "version",
+          "commit",
+          "dirty",
+          "localBuild",
+          "source",
+          "engineVersion",
+          "license"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "commit": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The full commit SHA, only for a build of an exported snapshot of it."
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "localBuild": {
+            "type": "boolean",
+            "description": "True unless built from an exported snapshot of a commit."
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The corresponding source (AGPL section 13).",
+            "format": "uri"
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          }
+        }
+      },
+      "AcceptedDateBody": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "AmountBody": {
+        "required": [
+          "status",
+          "beforeEdits"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "available, scenarios or unavailable."
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string; null when unavailable, never 0 for unknown."
+          },
+          "scenarios": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ScenarioBody"
+            },
+            "description": "One amount if the deductible is met, another if not."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            ]
+          },
+          "beforeEdits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The coding edits that could change it and were not evaluated (\u0022Before edits\u0022)."
+          }
+        }
+      },
+      "AttentionBody": {
+        "required": [
+          "reason",
+          "text",
+          "affects",
+          "nextSteps"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "affects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NextStepBody"
+            }
+          }
+        }
+      },
+      "CatalogItem": {
+        "required": [
+          "releaseId",
+          "dataset",
+          "title",
+          "name",
+          "year",
+          "month",
+          "from",
+          "to",
+          "status",
+          "stage",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "month": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "from": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The first date of service it prices, once known.",
+            "format": "date"
+          },
+          "to": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The last date of service it prices, once known.",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "description": "readyToPrice, loading, availableToLoad, awaitingLicense or needsAdminReview."
+          },
+          "stage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            }
+          }
+        }
+      },
+      "CatalogStateBody": {
+        "required": [
+          "outcome",
+          "releaseIds"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "load, askAdmin, loading, needsAdminReview, notListed or notPublishedYet."
+          },
+          "releaseIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChargeReviewBody": {
+        "required": [
+          "status",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule or notCompared."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReasonBody"
+          },
+          "charge": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "feeSchedule": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The fee schedule amount before any cap by the charge."
+          },
+          "allowed": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "difference": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The charge less the fee schedule amount."
+          }
+        }
+      },
+      "CheckBody": {
+        "required": [
+          "check",
+          "status",
+          "reasons",
+          "affects"
+        ],
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonBody"
+            }
+          },
+          "affects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CptStatusResponse": {
+        "required": [
+          "mode",
+          "channels"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "none, cmsFiles or upload (CPT-01 to CPT-03). Only none until an Admin can enable CPT content."
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The channels that may serve Level I content."
+          }
+        }
+      },
+      "DatasetItem": {
+        "required": [
+          "dataset",
+          "title",
+          "checkedAt",
+          "heldSince",
+          "releases"
+        ],
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When Breaking B last checked the publisher for a new release.",
+            "format": "date-time"
+          },
+          "heldSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Since when the newest release is held for an Admin, if it is.",
+            "format": "date"
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatasetRelease"
+            }
+          }
+        }
+      },
+      "DatasetRelease": {
+        "required": [
+          "releaseId",
+          "name",
+          "pricingDates"
+        ],
+        "type": "object",
+        "properties": {
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pricingDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DateSpan"
+            }
+          }
+        }
+      },
+      "DatasetsResponse": {
+        "required": [
+          "bundleId",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "bundleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The bundle being priced with."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatasetItem"
+            }
+          }
+        }
+      },
+      "DateBasisBody": {
+        "required": [
+          "kind",
+          "date",
+          "reason",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "requestedDate, or referenceDate for a provisional estimate."
+          },
+          "date": {
+            "type": "string",
+            "description": "The day whose data the line is priced with.",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "description": "requested_date or provisional, from the reason-code catalog."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "DateRangeBody": {
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The first day.",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "description": "The last day.",
+            "format": "date"
+          }
+        }
+      },
+      "DateSpan": {
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The first day.",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "description": "The last day.",
+            "format": "date"
+          }
+        }
+      },
+      "DeductibleBody": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "unknown, met, notMet or partlyMet."
+          },
+          "remaining": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What is left of it, as a decimal string, when partly met."
+          }
+        }
+      },
+      "EncounterBody": {
+        "required": [
+          "lines",
+          "totals",
+          "labels"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineBodyResult"
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TotalBody"
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonBody"
+            }
+          }
+        }
+      },
+      "EstimateBody": {
+        "required": [
+          "paymentSystem",
+          "amounts",
+          "facts",
+          "attention",
+          "references",
+          "checks"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentSystem": {
+            "type": "string"
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amounts": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AmountBody"
+            },
+            "description": "feeSchedule, allowed, medicarePayment and patientResponsibility."
+          },
+          "facts": {
+            "$ref": "#/components/schemas/FactsBody"
+          },
+          "attention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionBody"
+            },
+            "description": "Only what could change an amount or leave it incomplete, with next steps."
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceBody"
+            },
+            "description": "CMS reference amounts; never in a total (PS-10)."
+          },
+          "trace": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StepBody"
+            },
+            "description": "The step-by-step math, when the request includes \u0022trace\u0022."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckBody"
+            }
+          }
+        }
+      },
+      "EstimateChecks": {
+        "required": [
+          "paymentSystem",
+          "setting",
+          "checks"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentSystem": {
+            "type": "string"
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckBody"
+            }
+          }
+        }
+      },
+      "EstimateSteps": {
+        "required": [
+          "paymentSystem",
+          "setting",
+          "trace"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentSystem": {
+            "type": "string"
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "trace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepBody"
+            }
+          }
+        }
+      },
+      "ExplanationResponse": {
+        "required": [
+          "bundleId",
+          "engineVersion",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "bundleId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineSteps"
+            }
+          }
+        }
+      },
+      "FactBody": {
+        "required": [
+          "name",
+          "value",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceBody"
+          }
+        }
+      },
+      "FactsBody": {
+        "required": [
+          "dateOfService",
+          "dateBasis",
+          "geographicBasis",
+          "defaults",
+          "chargeReview"
+        ],
+        "type": "object",
+        "properties": {
+          "dateOfService": {
+            "type": "string",
+            "format": "date"
+          },
+          "dateBasis": {
+            "$ref": "#/components/schemas/DateBasisBody"
+          },
+          "geographicBasis": {
+            "type": "string",
+            "description": "local, national (no place entered) or uniform (the same everywhere)."
+          },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonBody"
+            },
+            "description": "Labeled defaults, assumptions and warnings."
+          },
+          "chargeReview": {
+            "$ref": "#/components/schemas/ChargeReviewBody"
+          },
+          "rateSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RateSourceBody"
+              }
+            ]
+          }
+        }
+      },
+      "GlossaryResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GlossaryTerm"
+            }
+          }
+        }
+      },
+      "GlossarySource": {
+        "required": [
+          "title",
+          "url",
+          "section",
+          "retrieved"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "section": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retrieved": {
+            "type": "string"
+          }
+        }
+      },
+      "GlossaryTerm": {
+        "required": [
+          "term",
+          "fullName",
+          "definition",
+          "explanation",
+          "sources"
+        ],
+        "type": "object",
+        "properties": {
+          "term": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "definition": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GlossarySource"
+            }
+          }
+        }
+      },
+      "InputBody": {
+        "required": [
+          "input",
+          "reason",
+          "choices"
+        ],
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LineBody": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "An HCPCS code."
+          },
+          "modifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "In the order entered."
+          },
+          "dateOfService": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "units": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "1 when none is given. Miles for ambulance mileage.",
+            "format": "double"
+          },
+          "location": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LocationBody"
+              }
+            ]
+          },
+          "charge": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The submitted charge for the whole line, as a decimal string."
+          },
+          "rentalMonth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "patients": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "How many patients were in the ambulance.",
+            "format": "int32"
+          },
+          "session": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A label; lines that share one were in the same session."
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suppliedRate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "A rate to use where Breaking B has none (ENG-13).",
+                "$ref": "#/components/schemas/SuppliedRateBody"
+              }
+            ]
+          },
+          "uploadMarked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields that came from an upload (WS-05)."
+          }
+        }
+      },
+      "LineBodyResult": {
+        "required": [
+          "id",
+          "input",
+          "dateBasis",
+          "availablePricingDates",
+          "attention",
+          "estimates"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "description": "The line as entered.",
+            "$ref": "#/components/schemas/LineBody"
+          },
+          "unavailable": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Why there is no estimate at all; null when there is one.",
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            ]
+          },
+          "dateBasis": {
+            "$ref": "#/components/schemas/DateBasisBody"
+          },
+          "coverage": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "CMS\u0027s coverage label for the code, as general information; it changes no amount."
+          },
+          "codeSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SourceBody"
+              }
+            ]
+          },
+          "availablePricingDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DateRangeBody"
+            },
+            "description": "The dates of service this line can be priced on, when it cannot be on the one asked for (ENG-11)."
+          },
+          "attention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionBody"
+            },
+            "description": "What to do about a line with no estimate, with next steps."
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The state of loading the data the line needs, when it is not loaded (ING-23).",
+                "$ref": "#/components/schemas/CatalogStateBody"
+              }
+            ]
+          },
+          "estimates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstimateBody"
+            },
+            "description": "One per payment system that applies, side by side (RES-01)."
+          }
+        }
+      },
+      "LineChecks": {
+        "required": [
+          "line",
+          "unavailable",
+          "estimates"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "unavailable": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            ]
+          },
+          "estimates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstimateChecks"
+            }
+          }
+        }
+      },
+      "LineInputs": {
+        "required": [
+          "line",
+          "paymentSystems",
+          "required",
+          "optional",
+          "unavailable",
+          "availablePricingDates"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "paymentSystems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputBody"
+            }
+          },
+          "optional": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputBody"
+            }
+          },
+          "unavailable": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            ]
+          },
+          "availablePricingDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DateRangeBody"
+            }
+          }
+        }
+      },
+      "LineReason": {
+        "required": [
+          "line",
+          "reason",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "LineSteps": {
+        "required": [
+          "line",
+          "estimates"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "estimates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstimateSteps"
+            }
+          }
+        }
+      },
+      "LoadBody": {
+        "type": "object",
+        "properties": {
+          "releaseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "LoadRequestBody": {
+        "type": "object",
+        "properties": {
+          "releaseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "LoadStatusBody": {
+        "required": [
+          "id",
+          "status",
+          "releases"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "description": "loading, complete, partial or failed."
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoadedRelease"
+            }
+          }
+        }
+      },
+      "LoadedRelease": {
+        "required": [
+          "releaseId",
+          "status",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "description": "loading, loaded, failed or refused."
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it was refused or failed: notPermitted, termsUnverified, tooOld, needsAdminReview, notFound, or the job\u0027s detail."
+          }
+        }
+      },
+      "LocationBody": {
+        "type": "object",
+        "properties": {
+          "zip": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Five digits, or nine."
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The postal abbreviation, for a place without a ZIP code."
+          }
+        }
+      },
+      "NextStepBody": {
+        "required": [
+          "action",
+          "fills"
+        ],
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "load, referenceDate, otherDate, enterInput or suppliedRate."
+          },
+          "fills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What it fills: rate, code or description."
+          },
+          "parameter": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The request member to set."
+          },
+          "value": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "request": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The request to send, for load.",
+                "$ref": "#/components/schemas/RequestBody"
+              }
+            ]
+          }
+        }
+      },
+      "OfferBody": {
+        "required": [
+          "sets",
+          "refused"
+        ],
+        "type": "object",
+        "properties": {
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferedSetBody"
+            }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineReason"
+            }
+          }
+        }
+      },
+      "OfferedSetBody": {
+        "required": [
+          "lines",
+          "date",
+          "split",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "split": {
+            "type": "boolean",
+            "description": "Whether the Medicare and patient shares would be available, not only the fee schedule amount."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReasonBody"
+          }
+        }
+      },
+      "PolicyEvaluationResponse": {
+        "required": [
+          "bundleId",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "bundleId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineChecks"
+            }
+          }
+        }
+      },
+      "PriceRequestBody": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineBody"
+            },
+            "description": "One patient\u0027s lines, at most 50. Lines with the same session label were in the same session."
+          },
+          "settings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SettingsBody"
+              }
+            ]
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra groups to return. \u0022trace\u0022 adds the step-by-step math to each estimate."
+          },
+          "publishedAsOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Price with what CMS had published by this day, whenever Breaking B loaded it (ING-19).",
+            "format": "date"
+          },
+          "referenceDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcceptedDateBody"
+            },
+            "description": "Reference dates accepted from an earlier result\u0027s offer, one per set of lines (ENG-12)."
+          },
+          "bundleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Replay a result with the data it was priced with: the bundleId it returned."
+          }
+        }
+      },
+      "PriceResponse": {
+        "required": [
+          "engineVersion",
+          "note",
+          "notes",
+          "lines",
+          "totals",
+          "labels",
+          "refusedRates",
+          "externalFindings"
+        ],
+        "type": "object",
+        "properties": {
+          "bundleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Send it back as bundleId to replay this result with the same data. Null for a result priced as published on a date."
+          },
+          "engineVersion": {
+            "type": "string"
+          },
+          "publishedAsOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "description": "Every result carries it (RES-05)."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonBody"
+            },
+            "description": "About the whole result, such as releases left out by publishedAsOf."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineBodyResult"
+            },
+            "description": "The lines priced for their dates of service."
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TotalBody"
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonBody"
+            },
+            "description": "About the whole encounter, such as \u0022For priced lines only\u0022."
+          },
+          "provisional": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The lines priced as of the reference dates the request accepted (ENG-12).",
+                "$ref": "#/components/schemas/EncounterBody"
+              }
+            ]
+          },
+          "supplied": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The lines priced with the rates the request supplied (ENG-13), beside the default result.",
+                "$ref": "#/components/schemas/EncounterBody"
+              }
+            ]
+          },
+          "refusedRates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineReason"
+            },
+            "description": "Why a line\u0027s supplied rate was not used."
+          },
+          "offer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The reference dates the caller could accept, one per set of linked lines (ENG-12).",
+                "$ref": "#/components/schemas/OfferBody"
+              }
+            ]
+          },
+          "externalFindings": {
+            "type": "array",
+            "description": "Web lookup findings, apart from amounts (AI-04). Empty in this version."
+          }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RateSourceBody": {
+        "required": [
+          "kind",
+          "dataset",
+          "release",
+          "verified"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "cmsDataset, user or webLookup."
+          },
+          "dataset": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "release": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "Whether the amount was found in official data."
+          }
+        }
+      },
+      "ReasonBody": {
+        "required": [
+          "reason",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ReferenceBody": {
+        "required": [
+          "label",
+          "status",
+          "amount",
+          "calculated",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/ReasonBody"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "calculated": {
+            "type": "boolean"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SourceBody"
+              }
+            ]
+          }
+        }
+      },
+      "RequestBody": {
+        "required": [
+          "method",
+          "path",
+          "body"
+        ],
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "body": {
+            "$ref": "#/components/schemas/LoadBody"
+          }
+        }
+      },
+      "RequiredInputsResponse": {
+        "required": [
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineInputs"
+            }
+          }
+        }
+      },
+      "RuleCitation": {
+        "required": [
+          "title",
+          "url",
+          "section",
+          "retrieved"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "section": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retrieved": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "RuleCoverageItem": {
+        "required": [
+          "id",
+          "system",
+          "name",
+          "status",
+          "evidence",
+          "limits",
+          "sources"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "limits": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleCitation"
+            }
+          }
+        }
+      },
+      "RuleCoverageResponse": {
+        "required": [
+          "rules"
+        ],
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleCoverageItem"
+            }
+          }
+        }
+      },
+      "ScenarioBody": {
+        "required": [
+          "deductible",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "deductible": {
+            "type": "string",
+            "description": "met or notMet."
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchBody": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "A code, part of one, or words from its description; at most 100 characters."
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The date of service; today when omitted.",
+            "format": "date"
+          }
+        }
+      },
+      "SearchItem": {
+        "required": [
+          "code",
+          "description",
+          "shortDescription",
+          "matched"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The long description, or the short one when there is no long one."
+          },
+          "shortDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "matched": {
+            "type": "string",
+            "description": "exact, prefix, words or similar."
+          }
+        }
+      },
+      "SearchResponse": {
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            }
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Always null in this version: the first 20 are all there is."
+          }
+        }
+      },
+      "SettingsBody": {
+        "type": "object",
+        "properties": {
+          "deductible": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DeductibleBody"
+            },
+            "description": "By calendar year, such as \u00222026\u0022. A year that is not listed is unknown."
+          },
+          "uploadMarked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The settings that came from an upload (WS-05). The web app always sends it."
+          }
+        }
+      },
+      "SourceBody": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "file, input, step, policy, rule or supplied."
+          },
+          "sourceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For file: the archived file\u0027s ID, for GET /api/v1/sources/{id}.",
+            "format": "uuid"
+          },
+          "dataset": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "release": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "releaseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "file": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The file, or the member of an archive."
+          },
+          "row": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "The record\u0027s number in the file, from 1.",
+            "format": "int32"
+          },
+          "field": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The loaded field."
+          },
+          "input": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For input: the request member."
+          },
+          "step": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "For step: the step number, and the line when it is another line\u0027s.",
+            "format": "int32"
+          },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For policy and rule: the parameter or rule."
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uri"
+          },
+          "retrieved": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "SourceResponse": {
+        "required": [
+          "sourceId",
+          "publisher",
+          "file",
+          "url",
+          "landingPage",
+          "sha256",
+          "filteredSha256",
+          "retrieved",
+          "releaseId",
+          "release",
+          "dataset"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publisher": {
+            "type": "string",
+            "description": "CMS, or the host of the page it came from."
+          },
+          "file": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uri"
+          },
+          "landingPage": {
+            "type": "string",
+            "format": "uri"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "filteredSha256": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The archived copy\u0027s checksum, when Level I rows were removed before archiving (CPT-09)."
+          },
+          "retrieved": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "release": {
+            "type": "string"
+          },
+          "dataset": {
+            "type": "string"
+          }
+        }
+      },
+      "StepBody": {
+        "required": [
+          "step",
+          "rule",
+          "operation",
+          "formula",
+          "substituted",
+          "inputs",
+          "facts",
+          "result",
+          "roundedToCents"
+        ],
+        "type": "object",
+        "properties": {
+          "step": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "formula": {
+            "type": "string",
+            "description": "With names, such as \u0022Fee \u00D7 Units\u0022."
+          },
+          "substituted": {
+            "type": "string",
+            "description": "With numbers, such as \u0022$10.00 \u00D7 2\u0022."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValueBody"
+            }
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactBody"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/ValueBody"
+          },
+          "roundedToCents": {
+            "type": "boolean"
+          },
+          "case": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "met or notMet when the step belongs to one deductible case."
+          }
+        }
+      },
+      "SubtotalBody": {
+        "required": [
+          "value",
+          "dateBasis",
+          "basisDate",
+          "geographicBasis",
+          "linesIncluded",
+          "labels"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/AmountBody"
+          },
+          "dateBasis": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "requestedDate or referenceDate, when the lines share one."
+          },
+          "basisDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "geographicBasis": {
+            "type": "string"
+          },
+          "linesIncluded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonBody"
+            }
+          }
+        }
+      },
+      "SuppliedRateBody": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string. Omitted for a web finding, whose amount the server reads."
+          },
+          "represents": {
+            "type": "string",
+            "description": "What the amount is. Only fee_schedule_amount_per_unit is accepted."
+          },
+          "source": {
+            "type": "string",
+            "description": "user, or webLookup with a findingId."
+          },
+          "findingId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paymentSystem": {
+            "type": "string",
+            "description": "The payment system the rate belongs to, such as dmepos."
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The state it is for; omitted when it is for any."
+          }
+        }
+      },
+      "TotalBody": {
+        "required": [
+          "paymentSystem",
+          "amount",
+          "value",
+          "linesIncluded",
+          "linesTotal",
+          "excluded",
+          "subtotals",
+          "labels"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentSystem": {
+            "type": "string"
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "description": "feeSchedule, allowed, medicarePayment or patientResponsibility."
+          },
+          "value": {
+            "$ref": "#/components/schemas/AmountBody"
+          },
+          "linesIncluded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "linesTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineReason"
+            }
+          },
+          "subtotals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubtotalBody"
+            },
+            "description": "When the total is unavailable, of the lines that add up."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonBody"
+            }
+          }
+        }
+      },
+      "ValueBody": {
+        "required": [
+          "name",
+          "value",
+          "format",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "description": "dollars, number or percent."
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceBody"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "BreakingB.Api"
+    },
+    {
+      "name": "ApiEndpoints"
+    }
+  ]
+}

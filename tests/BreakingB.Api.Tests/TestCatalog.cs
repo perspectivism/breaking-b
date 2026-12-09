@@ -1,0 +1,33 @@
+using Dapper;
+using Npgsql;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>Synthetic published reference data for the database-backed endpoints. The descriptions are made up.</summary>
+public static class TestCatalog
+{
+    /// <summary>A published code set for 2026: E0100, E0135 and A0428, and the modifier NU, with synthetic descriptions.</summary>
+    public static async Task CodesAsync(NpgsqlDataSource database)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title) VALUES ('hcpcs', 'HCPCS codes');
+            INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+            VALUES ('00000000-0000-7000-8000-000000000010', 'https://www.cms.gov/h', '2026-12-01', 'test', true, true, true, true, false);
+            INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
+            VALUES ('00000000-0000-7000-8000-000000000011', 'hcpcs', 'Synthetic', 2026, 'https://www.cms.gov/h', 'https://www.cms.gov/h.zip',
+              'published', '[2026-01-01,2027-01-01)', now(), now());
+            INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+            VALUES ('00000000-0000-7000-8000-000000000012', '00000000-0000-7000-8000-000000000011', 'h.zip', 'https://www.cms.gov/h',
+              'https://www.cms.gov/h.zip', repeat('b', 64), 10, 'download', '00000000-0000-7000-8000-000000000010', now());
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT '00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', code, short, long, '2000-01-01', '{}', '00000000-0000-7000-8000-000000000012', 'h.txt', n
+            FROM (VALUES ('E0100', 'Synthetic cane', 'Synthetic cane, any material', 1), ('E0135', 'Synthetic walker', 'Synthetic walker, folding', 2),
+              ('A0428', 'Synthetic transport', 'Synthetic ground transport', 3)) v(code, short, long, n);
+            INSERT INTO ref.hcpcs_modifier (release_id, service_dates, modifier, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            VALUES ('00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', 'NU', 'Synthetic new equipment', 'Synthetic: new equipment', '2000-01-01', '{}',
+              '00000000-0000-7000-8000-000000000012', 'h.txt', 4);
+            """);
+    }
+}

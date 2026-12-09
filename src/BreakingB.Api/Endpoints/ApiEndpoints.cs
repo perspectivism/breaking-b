@@ -21,17 +21,26 @@ public static class ApiEndpoints
         var v1 = app.MapGroup("/api/v1")
             .RequireAuthorization(Policies.Read)
             .AddEndpointFilter(Guard)
-            .AddEndpointFilter(Limit(LimitKind.Requests));
+            .AddEndpointFilter(Limit(LimitKind.Requests))
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         v1.MapPost("/codes/search", (SearchBody body, SearchService search, TimeProvider clock) => SearchAsync(body, clock, search.CodesAsync))
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Search codes loaded for a date").WithDescription("By code, part of one, or words from the description. The search text is in the body, never the URL.");
         v1.MapPost("/modifiers/search", (SearchBody body, SearchService search, TimeProvider clock) => SearchAsync(body, clock, search.ModifiersAsync))
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Search modifiers loaded for a date");
-        v1.MapPost("/price", PriceAsync).WithSummary("Price one line or an encounter").WithDescription(
+        v1.MapPost("/price", PriceAsync).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status422UnprocessableEntity).WithSummary("Price one line or an encounter").WithDescription(
             "Prices up to 50 lines of one patient. A single line that cannot be priced at all returns 422 with the reason and next steps; in a longer request, each line carries them.");
-        v1.MapPost("/required-inputs", InputsAsync).WithSummary("The inputs lines need, with reasons");
-        v1.MapPost("/policy-evaluation", ChecksAsync).WithSummary("Run the checks without amounts or totals");
-        v1.MapPost("/explanations", ExplainAsync).WithSummary("The step-by-step math for a request")
+        v1.MapPost("/required-inputs", InputsAsync).ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("The inputs lines need, with reasons");
+        v1.MapPost("/policy-evaluation", ChecksAsync).ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("Run the checks without amounts or totals");
+        v1.MapPost("/explanations", ExplainAsync).ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("The step-by-step math for a request")
             .WithDescription("Send the same body as to /price, with the bundleId it returned, to get the same trace. Nothing is stored between the two.");
 
         v1.MapGet("/glossary", ([FromQuery] string? term) => TypedResults.Ok(CatalogService.Glossary(term))).WithSummary("Terms and their sources");
@@ -39,6 +48,7 @@ public static class ApiEndpoints
         v1.MapGet("/catalog", ([FromQuery] string? dataset, [FromQuery] int? year, CatalogService catalog) => ListAsync(catalog, dataset, year))
             .WithSummary("Every release the publisher lists, and its status");
         v1.MapPost("/catalog/loads", LoadAsync).RequireAuthorization(Policies.Load).AddEndpointFilter(Limit(LimitKind.Creations))
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithSummary("Ask to load releases").WithDescription("Accepts an Idempotency-Key header. An identical retry returns the same load; the key reused with other releases gets 422.");
         v1.MapGet("/catalog/loads/{id:guid}", LoadStatusAsync).WithSummary("Follow a load");
         v1.MapGet("/sources/{id:guid}", SourceAsync).WithSummary("Where a file came from, with its checksum");
@@ -52,6 +62,9 @@ public static class ApiEndpoints
             .RequireAuthorization()
             .AddEndpointFilter(Guard)
             .AddEndpointFilter(Limit(LimitKind.Requests))
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("This build: version, commit and source link (LIC-07)");
     }
 
@@ -103,7 +116,7 @@ public static class ApiEndpoints
 
     private static async Task<Results<Accepted<LoadStatusBody>, Ok<LoadStatusBody>, ProblemHttpResult>> LoadAsync(
         LoadRequestBody body, CatalogService catalog, IdempotencyKeys keys, TimeProvider clock, HttpContext context,
-        [FromHeader(Name = "Idempotency-Key")] string? key)
+        [FromHeader(Name = "Idempotency-Key")][System.ComponentModel.Description("1 to 255 characters. Send the same key only to retry the same request.")] string? key)
     {
         if (body.ReleaseIds.Count is 0 or > 50)
         {

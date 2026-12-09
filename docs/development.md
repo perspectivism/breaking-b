@@ -112,9 +112,9 @@ Run from the repository root in the dev container. CI runs the same targets, wit
 | `make setup` | Installs the locked NuGet and npm packages, without running npm install scripts |
 | `make build` | Builds the .NET solution, with warnings as errors, and the web app |
 | `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests |
-| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, and the requirement IDs in tests |
+| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, and that the REST and MCP contracts are backward compatible with the last release (API-05) |
 | `make format` | Fixes what those tools can fix |
-| `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables) |
+| `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), the [REST API](reference/api.md) and [MCP tools](reference/mcp-tools.md) references with their contract files and executed examples, and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables) |
 | `make licenses` | Checks [dependency licenses](#dependency-licenses), after `make setup` and `make build` |
 | `make check` | Build, test, lint and licenses |
 

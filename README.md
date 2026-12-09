@@ -132,7 +132,28 @@ The web addresses print on startup. [Details](docs/deployment/docker-compose.md)
 
 ## Using the MCP server
 
-<!-- Filled in when the MCP server ships: available tools and a copy-paste client configuration. -->
+<!-- Generated from docs/reference/mcp-tools.json by scripts/build/api-reference.mjs. -->
+
+AI agents get the same sourced estimates as the web app and REST API, through 10 tools:
+
+- `explain_price`: The step-by-step math for a price result.
+- `get_dataset_status`: The CMS releases being priced with, and the dates of service each prices.
+- `get_glossary`: Billing terms with their definitions and sources.
+- `get_load_status`: Where a load stands: each release loading, loaded, failed or refused, and why.
+- `get_required_inputs`: Which inputs each line needs to be priced, and why, before calling price.
+- `list_catalog`: Every release the publisher lists, and whether it is ready to price, loading or available to load.
+- `price`: Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data.
+- `request_load`: Ask to load releases from the catalog, such as the ones a price result's load step names.
+- `search_codes`: Find codes loaded for a date of service, by code, part of one, or words from the description.
+- `search_modifiers`: Find modifiers loaded for a date of service, by modifier or words from the description.
+
+Add it to Claude Code, replacing the address with your own:
+
+```bash
+claude mcp add --transport http breaking-b https://<your-host>/mcp
+```
+
+<!-- End of generated section. -->
 
 See [docs/mcp.md](docs/mcp.md).
 

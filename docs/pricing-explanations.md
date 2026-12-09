@@ -1,6 +1,6 @@
 # Pricing explanations
 
-How to read an estimate: its amounts, why one is missing, and where every number comes from. The engine described here is in `src/BreakingB.Engine`; its screens and programming interfaces are still to come.
+How to read an estimate: its amounts, why one is missing, and where every number comes from. The engine described here is in `src/BreakingB.Engine`; the [REST API](api.md) and [MCP server](mcp.md) serve it, and its screens are still to come.
 
 CMS is the Centers for Medicare & Medicaid Services.
 
