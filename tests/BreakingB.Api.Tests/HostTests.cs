@@ -105,6 +105,18 @@ public sealed class SignedOutTests(SignedOutTests.Factory api) : IClassFixture<S
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Fact]
+    [Trait("Req", "MCP-03")]
+    public async Task Mcp_needs_sign_in()
+    {
+        using var content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/mcp", UriKind.Relative)) { Content = content };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        var response = await api.CreateClient().SendAsync(request, Http.Cancel);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     public sealed class Factory : ApiFactory
     {
         protected override string? SignIn => null;

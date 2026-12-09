@@ -6,6 +6,9 @@ namespace BreakingB.Api.Hosting;
 /// <summary>Error responses as RFC 9457 problem details (API-03).</summary>
 public static class Problems
 {
+    /// <summary>When to try again after data was unavailable.</summary>
+    public static readonly TimeSpan RetryUnavailable = TimeSpan.FromSeconds(5);
+
     public static IResult Invalid(IReadOnlyList<FieldError> errors) => TypedResults.Problem(
         title: "The request is not valid",
         detail: "Correct the fields listed in errors.",
@@ -35,7 +38,7 @@ public static class Problems
         WithRetry(context, retryAfter, StatusCodes.Status429TooManyRequests, "/problems/rate-limited", "Too many requests", "Wait, then try again.");
 
     public static IResult Unavailable(HttpContext context, string detail) =>
-        WithRetry(context, TimeSpan.FromSeconds(5), StatusCodes.Status503ServiceUnavailable, "/problems/unavailable", "Not available yet", detail);
+        WithRetry(context, RetryUnavailable, StatusCodes.Status503ServiceUnavailable, "/problems/unavailable", "Not available yet", detail);
 
     public static IResult WithRetry(HttpContext context, TimeSpan retryAfter, int status, string type, string title, string detail)
     {

@@ -26,6 +26,7 @@ builder.Services.AddSingleton<RateLimits>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get<RateLimitOptions>() ?? new RateLimitOptions());
 builder.Services.AddSingleton<IdempotencyKeys>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
+builder.Services.AddMcp();
 if (builder.Configuration.GetValue("Pricing:Refresh", true))
 {
     builder.Services.AddHostedService<SnapshotRefresh>();
@@ -74,6 +75,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapApi();
+app.MapMcp(McpHosting.Path).RequireAuthorization(Policies.Read);
 
 // Unknown API paths are errors, never the web app.
 app.Map("/api/{**path}", () => Results.NotFound());

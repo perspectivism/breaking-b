@@ -59,7 +59,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 
 `/cpt-status` reports Current Procedural Terminology (CPT) content status.
 
-B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. The others arrive with their milestones: locations and archived files in B7, administration in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
+B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. The others arrive with their milestones: locations and archived files in B7, administration, Entra sign-in and the MCP protected-resource metadata in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
 
 Searches and lookups by value are `POST`, with the value in the body, so no code, ZIP code or date from an upload can reach a URL or a gateway log (API-03). URLs hold only opaque IDs and public names such as a dataset or state.
 
@@ -337,16 +337,16 @@ Options are query parameters: `priceAll=true` skips review, and `provisional=tru
 
 ## MCP tools
 
-At `/mcp`. Results are structured, and any CMS text sits in fields named `sourceText`, as data (MCP-02).
+At `/mcp`, over stateless Streamable HTTP (protocol revision 2026-07-28, and the initialize handshake for older clients), so any instance answers any call. Results are structured, and any CMS text sits in fields named `sourceText`, as data (MCP-02). Each tool calls the service its REST endpoint calls, with the same rate limits; a refused call is a tool error, and over a limit or while data loads, its structured content is `{"error":"rateLimited"|"unavailable","retryAfterSeconds":<n>}`.
 
 | Tool | Input | Output |
 | --- | --- | --- |
-| `search_codes`, `search_modifiers` | Text, date | As the REST search |
+| `search_codes`, `search_modifiers` | Text, date | `{"items":[{"code":"E0143","sourceText":{"description":"<long>","shortDescription":"<short>"},"matched":"words"}]}` |
 | `get_required_inputs` | Lines | Inputs with reasons |
-| `price` | As `POST /price`, up to the line cap | The same six groups, or an unpriced result as structured output |
-| `explain_price` | A pricing request and bundle ID | The trace |
-| `get_glossary` | Term | Entry |
-| `get_dataset_status` |  | Versions and pricing dates |
+| `price` | As `POST /price`, up to the line cap | `{"outcome":"priced","estimate":<the REST result>}`, or `{"outcome":"unpriced","unpriced":<the problem's members>}` |
+| `explain_price` | A pricing request and bundle ID | As `POST /explanations` |
+| `get_glossary` | Term | As `GET /glossary` |
+| `get_dataset_status` |  | As `GET /datasets` |
 | `list_catalog`, `request_load`, `get_load_status` | Filter; release IDs; load ID | As the REST catalog |
 | `web_lookup` (paid; only if enabled) | Lines and fields | A preview and approval link; then per-field outcomes |
 
@@ -370,7 +370,7 @@ At `/mcp`. Results are structured, and any CMS text sits in fields named `source
 
 A person confirms a paid lookup on a Breaking B page; the agent cannot (MCP-01). There are no admin, batch or upload tools: a request over the cap points to REST jobs.
 
-An agent's token is refused on every REST path. **Sign-in (MCP-03).** An unauthenticated call gets `401` with a `WWW-Authenticate` challenge naming the protected-resource metadata URL. Interactive sign-in needs a custom domain verified in the tenant. Details: [ADR 0011](../adr/0011-sign-in.md), an architecture decision record.
+An agent's token is refused on every REST path. **Sign-in (MCP-03).** An unauthenticated call gets `401`; with Entra sign-in (B8), its `WWW-Authenticate` challenge names the protected-resource metadata URL, served from B8 on. Interactive sign-in needs a custom domain verified in the tenant. Details: [ADR 0011](../adr/0011-sign-in.md), an architecture decision record.
 
 ## Names
 

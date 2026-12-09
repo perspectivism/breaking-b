@@ -1,0 +1,185 @@
+using System.Text.Json;
+using BreakingB.Identity;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using Xunit;
+using static BreakingB.Api.Tests.TestWorld;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>
+/// The MCP server (MCP-01 to MCP-03) through the MCP client library, against <see cref="TestWorld"/>'s synthetic
+/// data: the same services as REST, so the same amounts.
+/// </summary>
+public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Factory>
+{
+    private static readonly object DrugLate = new { id = "1", code = Drug, dateOfService = "2026-12-10", units = 3 };
+
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    [Trait("Req", "BULK-09")]
+    public async Task Tools_are_the_deterministic_capabilities_and_nothing_else()
+    {
+        await using var client = await ConnectAsync("mcp-lister");
+        var tools = await client.ListToolsAsync(cancellationToken: Http.Cancel);
+        Assert.Equal(
+            ["explain_price", "get_dataset_status", "get_glossary", "get_load_status", "get_required_inputs", "list_catalog", "price", "request_load", "search_codes", "search_modifiers"],
+            tools.Select(t => t.Name).Order());
+        Assert.All(tools, t => Assert.NotNull(t.ProtocolTool.OutputSchema));
+        Assert.All(tools.Where(t => t.Name != "request_load"), t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
+
+        // Who is asking comes from the sign-in, never from the arguments.
+        var price = tools.Single(t => t.Name == "price").ProtocolTool.InputSchema;
+        Assert.Equal(["bundleId", "include", "lines", "publishedAsOf", "referenceDates", "settings"], price.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+    }
+
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    public async Task Server_names_itself_and_its_version()
+    {
+        await using var client = await ConnectAsync("mcp-namer");
+        Assert.Equal("breaking-b", client.ServerInfo!.Name);
+        Assert.False(string.IsNullOrEmpty(client.ServerInfo.Version));
+    }
+
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    [Trait("Req", "RES-06")]
+    public async Task Price_returns_the_same_estimate_as_rest()
+    {
+        var line = new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01", location = new { zip = Zip } };
+        await using var client = await ConnectAsync("mcp-pricer");
+        var result = await CallAsync(client, "price", new { lines = new[] { line } });
+        Assert.Equal("priced", result.GetProperty("outcome").GetString());
+
+        using var rest = api.As("mcp-pricer");
+        var expected = await (await rest.Post("/api/v1/price", new { lines = new[] { line } })).JsonAsync();
+        Assert.True(JsonElement.DeepEquals(expected, result.GetProperty("estimate")));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "RES-04")]
+    [Trait("Req", "MCP-01")]
+    public async Task Agent_reprices_as_of_the_offered_reference_date()
+    {
+        await using var client = await ConnectAsync("mcp-agent");
+        var first = await CallAsync(client, "price", new { lines = new[] { DrugLate } });
+        Assert.Equal("unpriced", first.GetProperty("outcome").GetString());
+        var unpriced = first.GetProperty("unpriced");
+        Assert.Equal("no_data_for_date", unpriced.GetProperty("reason").GetString());
+        var offered = unpriced.GetProperty("nextSteps").EnumerateArray().First(s => s.GetProperty("action").GetString() == "referenceDate");
+        Assert.Equal("referenceDates", offered.GetProperty("parameter").GetString());
+
+        var second = await CallAsync(client, "price", new
+        {
+            lines = new[] { DrugLate },
+            referenceDates = new[] { new { lines = new[] { "1" }, date = offered.GetProperty("value").GetString() } },
+        });
+        var provisional = second.GetProperty("estimate").GetProperty("provisional").GetProperty("lines")[0].GetProperty("estimates")[0];
+        Assert.Equal("30.00", provisional.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+        Assert.Equal("2026-09-30", provisional.GetProperty("facts").GetProperty("dateBasis").GetProperty("date").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    public async Task More_lines_than_the_cap_point_to_batch_jobs()
+    {
+        await using var client = await ConnectAsync("mcp-bulk");
+        var lines = Enumerable.Range(1, 51).Select(i => new { id = i.ToString(System.Globalization.CultureInfo.InvariantCulture), code = Drug, dateOfService = "2026-08-01", units = 1 });
+        var result = await client.CallToolAsync("price", Arguments(new { lines }), cancellationToken: Http.Cancel);
+        Assert.True(result.IsError);
+        Assert.Contains("/api/v1/jobs", Text(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "MCP-02")]
+    public async Task Publisher_text_is_delimited_as_source_text()
+    {
+        await using var client = await ConnectAsync("mcp-searcher");
+        var found = await CallAsync(client, "search_codes", new { q = "test", date = "2026-08-01" });
+        foreach (var item in found.GetProperty("items").EnumerateArray())
+        {
+            Assert.Equal(["code", "matched", "sourceText"], item.EnumerateObject().Select(p => p.Name).Order());
+        }
+
+        var refused = await client.CallToolAsync("search_codes", Arguments(new { q = new string('x', 101) }), cancellationToken: Http.Cancel);
+        Assert.True(refused.IsError);
+    }
+
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    [Trait("Req", "GLOS-02")]
+    public async Task Reference_tools_answer_as_rest_does()
+    {
+        await using var client = await ConnectAsync("mcp-reader");
+        using var rest = api.As("mcp-reader");
+        foreach (var (tool, arguments, path) in new (string, object, string)[]
+        {
+            ("get_glossary", new { term = "GPCI" }, "/api/v1/glossary?term=GPCI"),
+            ("get_dataset_status", new { }, "/api/v1/datasets"),
+            ("list_catalog", new { year = 2026 }, "/api/v1/catalog?year=2026"),
+        })
+        {
+            var expected = await (await rest.Get(path)).JsonAsync();
+            Assert.True(JsonElement.DeepEquals(expected, await CallAsync(client, tool, arguments)), tool);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "MCP-03")]
+    public async Task Another_identity_cannot_follow_a_load()
+    {
+        await using var client = await ConnectAsync("mcp-stranger");
+        var result = await client.CallToolAsync("get_load_status", Arguments(new { id = Guid.NewGuid() }), cancellationToken: Http.Cancel);
+        Assert.True(result.IsError);
+        Assert.Contains("No load", Text(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "MCP-01")]
+    public async Task Over_the_limit_is_a_tool_error_with_a_retry_hint()
+    {
+        await using var client = await ConnectAsync("mcp-flood");
+        CallToolResult? last = null;
+        for (var i = 0; i < (2 * Limit) + 1 && last?.IsError != true; i++)
+        {
+            last = await client.CallToolAsync("get_glossary", Arguments(new { term = "GPCI" }), cancellationToken: Http.Cancel);
+        }
+
+        Assert.True(last!.IsError);
+        var error = last.StructuredContent!.Value;
+        Assert.Equal("rateLimited", error.GetProperty("error").GetString());
+        Assert.InRange(error.GetProperty("retryAfterSeconds").GetInt32(), 1, 60);
+    }
+
+    private async Task<McpClient> ConnectAsync(string identity, params string[] roles)
+    {
+        var http = api.As(identity, roles.Length == 0 ? [Roles.User] : roles);
+        var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
+        return await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+    }
+
+    private static Dictionary<string, object?> Arguments(object arguments) =>
+        JsonSerializer.SerializeToElement(arguments, ApiFactory.Json).EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value);
+
+    private static async Task<JsonElement> CallAsync(McpClient client, string tool, object arguments)
+    {
+        var result = await client.CallToolAsync(tool, Arguments(arguments), cancellationToken: Http.Cancel);
+        Assert.False(result.IsError == true, Text(result));
+        return result.StructuredContent!.Value;
+    }
+
+    private static string Text(CallToolResult result) => string.Join(" ", result.Content.OfType<TextContentBlock>().Select(c => c.Text));
+
+    /// <summary>A person's requests a minute here: low, so one test can pass it. Each test signs in as its own identity.</summary>
+    private const int Limit = 8;
+
+    public sealed class Factory : ApiFactory
+    {
+        protected override IReadOnlyDictionary<string, string?> Settings =>
+            new Dictionary<string, string?> { ["RateLimits:PersonPerMinute"] = Limit.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+    }
+}

@@ -57,14 +57,6 @@
           "ModelContextProtocol.Core": "[2.4.1]"
         }
       },
-      "ModelContextProtocol.Core": {
-        "type": "Transitive",
-        "resolved": "2.4.1",
-        "contentHash": "wo7SzY5Ro6+YEPFpONnODZVz5rQQ/mKw0NziJr0iM6fvMpmbUAvlVBdK8DlXDeQS93YS3EmYCt4UueCxPSYzBg==",
-        "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "10.11.0"
-        }
-      },
       "System.Diagnostics.DiagnosticSource": {
         "type": "Transitive",
         "resolved": "11.0.0",
@@ -135,7 +127,8 @@
           "BreakingB.Catalog": "[0.1.0, )",
           "BreakingB.Identity": "[0.1.0, )",
           "BreakingB.Ingestion": "[0.1.0, )",
-          "BreakingB.Pricing": "[0.1.0, )"
+          "BreakingB.Pricing": "[0.1.0, )",
+          "ModelContextProtocol.Core": "[2.4.1, )"
         }
       },
       "breakingb.pricing": {
@@ -179,6 +172,15 @@
         "requested": "[3.9.0, )",
         "resolved": "3.9.0",
         "contentHash": "3lEkUzG67UWPYj/xlX5Hua3MeQQktnK0B7WGzDjLpdJpBtct7szX0E4WB3Kl6C/8bNnbkyT2eO0FSPV+9CCemw=="
+      },
+      "ModelContextProtocol.Core": {
+        "type": "CentralTransitive",
+        "requested": "[2.4.1, )",
+        "resolved": "2.4.1",
+        "contentHash": "wo7SzY5Ro6+YEPFpONnODZVz5rQQ/mKw0NziJr0iM6fvMpmbUAvlVBdK8DlXDeQS93YS3EmYCt4UueCxPSYzBg==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "10.11.0"
+        }
       },
       "Npgsql": {
         "type": "CentralTransitive",

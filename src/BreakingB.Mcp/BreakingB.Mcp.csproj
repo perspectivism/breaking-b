@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../BreakingB.Ai/BreakingB.Ai.csproj" />
     <ProjectReference Include="../BreakingB.Catalog/BreakingB.Catalog.csproj" />
     <ProjectReference Include="../BreakingB.Identity/BreakingB.Identity.csproj" />
