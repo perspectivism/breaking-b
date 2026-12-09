@@ -34,7 +34,7 @@ Without a license, a row is kept only if its code has the shape of Level II. A c
 - [Part B drugs](reference/dataset-inventory.md#part-b-drugs) holds codes of both levels.
 - [HCPCS codes](reference/dataset-inventory.md#hcpcs) holds Level II codes, but its layout says descriptions can be the AMA's. A description with a word that looks like a CPT code is left out.
 
-CMS's manuals quote CPT codes too. Breaking B keeps [only the passages found free of them](data-pipeline.md#cms-documents).
+CMS's manuals quote CPT codes too. Breaking B keeps [only the passages found free of them](data-pipeline.md#cms-documents). Once CPT content is enabled, it will also read [payment modifiers](adr/0021-payment-modifiers.md) from them.
 
 CMS's list of codes for the physician self-referral law is never used as a source of CPT codes or prices: it covers only some services.
 

@@ -2,7 +2,7 @@
 
 How Medicare Part B pays under the Physician Fee Schedule (PFS), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. **Status: draft (Spec 2 A1).** Nothing here is implemented yet.
 
-Current Procedural Terminology (CPT) modifiers are described in words and never listed.
+Current Procedural Terminology (CPT) modifiers are described in words and never listed. Breaking B will read them [from CMS's manual](../adr/0021-payment-modifiers.md).
 
 ## Contents
 
