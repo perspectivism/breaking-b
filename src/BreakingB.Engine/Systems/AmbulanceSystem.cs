@@ -205,7 +205,7 @@ public sealed class AmbulanceSystem : PaymentSystem
     {
         if (Trips(line).Count > 1)
         {
-            return new Reason(ReasonCodes.InputInvalid, ("input", "The modifiers"), ("problem", "a line is for one trip, so enter one origin and destination"), ("field", "modifiers"));
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The set of modifiers"), ("problem", "a line is for one trip, so enter one origin and destination"), ("field", "modifiers"));
         }
 
         // For a death before loading Medicare pays a ground ambulance for basic life support, so only that has a price.

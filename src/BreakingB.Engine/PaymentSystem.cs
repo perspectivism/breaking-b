@@ -129,7 +129,7 @@ public sealed class ChargeCap(string rule, int position) : Adjustment
     {
         foreach (var draft in linked)
         {
-            draft.PaidOnCharge = draft.Running?.Value > draft.Line.Line.Charge;
+            draft.BeforeCap = draft.Running?.Value;
             draft.Change(rule, "Lesser of the charge and the amount", Operation.LesserOf, new TraceValue("Charge", draft.Line.Line.Charge!.Value, new EntrySource("charge")));
         }
     }

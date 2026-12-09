@@ -102,7 +102,7 @@ Where a rate is all that is missing, you can supply one. It replaces only the ra
 
 ## Charge review
 
-A submitted charge is compared with the fee schedule amount before any cap: below, equal, above, or not compared, with the reason. A line without a charge is priced as if the charge were at least that amount. A charge of zero is flagged and not used. The review never says a claim was paid wrongly.
+A submitted charge is compared with the fee schedule amount before any cap, after the reductions CMS makes to that amount, such as for an ambulance trip shared with other patients: below, equal, above, or not compared, with the reason. A line without a charge is priced as if the charge were at least that amount. A charge of zero is flagged and not used. The review never says a claim was paid wrongly.
 
 ## Checks
 

@@ -150,20 +150,23 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             : charge == 0 ? new Reason(ReasonCodes.ChargeZero, ("field", "charge"))
             : draft.Fee is null ? draft.FeeGap?.Code == ReasonCodes.ContractorPriced ? draft.FeeGap : new Reason(ReasonCodes.AmountUnavailable)
             : draft.BeforeEdits.Count > 0 ? BeforeEdits(draft.BeforeEdits)
+            : IsCapped(draft) && draft.BeforeCap is null ? new Reason(ReasonCodes.AmountUnavailable)
             : null;
         if (why is not null)
         {
             return new ChargeReview(ChargeStatus.NotCompared, why, charge, draft.Fee?.Value, draft.Running?.Value);
         }
 
-        var difference = charge!.Value - draft.Fee!.Value;
+        // The fee schedule amount before the cap, after any reduction CMS applies to the amount itself.
+        var fee = draft.BeforeCap ?? draft.Fee!.Value;
+        var difference = charge!.Value - fee;
         var (status, code) = difference switch
         {
             > 0 => (ChargeStatus.AboveFeeSchedule, ReasonCodes.ChargeAbove),
-            < 0 => (ChargeStatus.BelowFeeSchedule, draft.PaidOnCharge ? ReasonCodes.ChargeBelow : ReasonCodes.ChargeBelowUncapped),
+            < 0 => (ChargeStatus.BelowFeeSchedule, IsCapped(draft) ? ReasonCodes.ChargeBelow : ReasonCodes.ChargeBelowUncapped),
             _ => (ChargeStatus.EqualToFeeSchedule, ReasonCodes.ChargeEqual),
         };
-        return new ChargeReview(status, new Reason(code), charge, draft.Fee.Value, draft.Running?.Value, difference);
+        return new ChargeReview(status, new Reason(code), charge, fee, draft.Running?.Value, difference);
     }
 
     private static Attention Collect(Draft draft, Dictionary<AmountKind, Amount> amounts, IReadOnlyList<Reason> labels, IReadOnlyList<CheckResult> checks)

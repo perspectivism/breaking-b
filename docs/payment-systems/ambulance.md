@@ -74,13 +74,13 @@ Mileage of the same day and kind (ground or air) without QL gets no allowed amou
 
 ## Modifiers
 
-A two-letter modifier says where the trip began and ended: the first letter D, E, G, H, I, J, N, P, R or S, the second one of these or X (S2, 30). The code set does not list these pairs, and a few look like other modifiers; with A0425 to A0436 they mean only the trip. A line is for one trip: of several pairs, one the code set also lists (such as GX) is taken to be that modifier, and a line with two others is refused.
+A two-letter modifier says where the trip began and ended: the first letter D, E, G, H, I, J, N, P, R or S, the second one of these or X (S2, 30). The code set does not list these pairs, and a few look like other modifiers; with A0425 to A0436 they mean only the trip. A line is for one trip: of several pairs, one the code set also lists (such as GX) is taken to be that modifier, and a line with two others is refused. A lone pair the code set lists, such as GX, is read as the trip, since nothing says which was meant; two such pairs are refused.
 
 A transport is always one unit (S2, 30.2); other numbers are refused.
 
 ## Cost sharing
 
-Medicare pays on the lesser of the charge and the fee schedule amount, for the transport and the mileage separately, and the supplier must accept assignment (S4, (a) to (c)). The Part B deductible and coinsurance apply (S2, 20.4).
+Medicare pays on the lesser of the charge and the fee schedule amount, for the transport and the mileage separately, and the supplier must accept assignment (S4, (a) to (c)). The reductions for dialysis trips and shared trips apply to the fee schedule amount (S4, (c)(6) and (c)(8)), so charge review compares the charge with the reduced amount. The Part B deductible and coinsurance apply (S2, 20.4).
 
 ## Formula check
 

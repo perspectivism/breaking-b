@@ -338,24 +338,30 @@ public sealed class AmbulanceTests
         Assert.Equal(ReasonCodes.ChargeAbove, result.Requested.Estimate("2").Facts.ChargeReview.Reason.Code);
     }
 
-    // After the other reductions, the charge limits the amount only when it is below what they leave.
+    // The charge is compared with what the reductions leave, the amount the cap compares it with (42 CFR 414.610(c)(6) and (c)(8)).
     [Theory]
     [Trait("Req", "ADJ-09")]
     [Trait("Req", "CHG-01")]
     [Trait("Rule", "ambulance.lesser-of")]
-    [InlineData(Basic, "RJ", null, 350, "308.00", ReasonCodes.ChargeBelowUncapped)]
+    [InlineData(Basic, "RJ", null, 350, "308.00", ReasonCodes.ChargeAbove)]
     [InlineData(Basic, "RJ", null, 300, "300.00", ReasonCodes.ChargeBelow)]
-    [InlineData(Basic, "RJ", null, 308, "308.00", ReasonCodes.ChargeBelowUncapped)]
-    [InlineData(Basic, "GM", 2, 350, "300.00", ReasonCodes.ChargeBelowUncapped)]
+    [InlineData(Basic, "RJ", null, 308, "308.00", ReasonCodes.ChargeEqual)]
+    [InlineData(Basic, "GM", 2, 350, "300.00", ReasonCodes.ChargeAbove)]
     [InlineData(Basic, "GM", 2, 250, "250.00", ReasonCodes.ChargeBelow)]
-    [InlineData(Basic, "GM", null, 350, ReasonCodes.MissingInput, ReasonCodes.ChargeBelowUncapped)]
-    [InlineData(Miles, "GM", 2, 60, "45.00", ReasonCodes.ChargeBelowUncapped)]
+    [InlineData(Basic, "GM", null, 350, ReasonCodes.MissingInput, ReasonCodes.AmountUnavailable)]
+    [InlineData(Miles, "GM", 2, 60, "45.00", ReasonCodes.ChargeAbove)]
     [InlineData(Miles, "GM", 2, 40, "40.00", ReasonCodes.ChargeBelow)]
-    public void Charge_review_agrees_with_the_allowed_amount(string code, string modifier, int? patients, int charge, string allowed, string review)
+    public void Charge_review_compares_with_the_amount_before_the_cap(string code, string modifier, int? patients, int charge, string allowed, string review)
     {
         var estimate = Estimate(Trip(code, modifier) with { Units = code == Miles ? 10 : 1, Patients = patients, Charge = charge });
         Assert.Equal(allowed, estimate.Show()[1]);
-        Assert.Equal(review, estimate.Facts.ChargeReview.Reason.Code);
+        var facts = estimate.Facts.ChargeReview;
+        Assert.Equal(review, facts.Reason.Code);
+        if (facts.Status != ChargeStatus.NotCompared)
+        {
+            Assert.Equal(facts.Charge - facts.FeeSchedule, facts.Difference);
+            Assert.Equal(Math.Min(facts.Charge!.Value, facts.FeeSchedule!.Value), facts.Allowed);
+        }
     }
 
     [Fact]

@@ -34,7 +34,8 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     internal Reason? PaysNothing { get; private set; }
 
     /// <summary>Whether the charge was below what Medicare would have paid on.</summary>
-    internal bool PaidOnCharge { get; set; }
+    /// <summary>The amount a charge cap compared with the charge (CHG-01); null until one has.</summary>
+    internal decimal? BeforeCap { get; set; }
 
     internal Amount? Medicare { get; set; }
 

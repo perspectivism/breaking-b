@@ -175,7 +175,7 @@
       "system": "ambulance",
       "name": "Mileage, and the first 17 rural miles",
       "status": "implemented",
-      "limits": "Mileage beside paramedic intercept is priced like any other, though chapter 15 (20.1.4) says the mileage rate applies to every ground service but that one.",
+      "limits": "Mileage beside paramedic intercept is priced like any other, though chapter 15 (20.1.4) says the mileage rate applies to every ground service but that one. Each mileage line is priced on its own, so two lines for one rural trip each get the rate for the first 17 miles.",
       "evidence": "verified",
       "sources": [
         {
@@ -256,7 +256,7 @@
       "system": "ambulance",
       "name": "Origin, destination and other modifiers",
       "status": "partial",
-      "limits": "Others are reported, not evaluated. Of several origin and destination pairs, a pair the code set also lists as a modifier is taken to be that modifier.",
+      "limits": "Others are reported, not evaluated. Of several origin and destination pairs, a pair the code set also lists as a modifier is taken to be that modifier. A lone pair the code set also lists, such as GX, is read as the trip.",
       "evidence": "unverified",
       "sources": [
         {
