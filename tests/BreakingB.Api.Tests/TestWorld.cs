@@ -55,6 +55,17 @@ public static class TestWorld
     /// <summary>The data once drug and equipment releases cover all of 2026 and 2027.</summary>
     public static readonly Snapshot Complete = World(drugsUntil: "2028-01-01", equipmentUntil: "2028-01-01") with { Bundle = 3 };
 
+    /// <summary>
+    /// <see cref="Snapshot"/> with a second equipment release for the rest of 2026, in which the cane is $110.00 (synthetic).
+    /// </summary>
+    public static readonly Snapshot Repriced = Snapshot with
+    {
+        Bundle = 4,
+        Equipment = new("dmepos", "The dmepos data", [
+            Snapshot.Equipment.Releases[0] with { Name = "Synthetic equipment January 2026" },
+            new(new Guid("00000000-0000-7000-8000-000000000032"), "Synthetic equipment July 2026", [Span("2026-07-01", "2027-01-01")], Equipment(110))]),
+    };
+
     public static DateOnly On(string day) => DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public static DateRange Span(string from, string until) => new(On(from), On(until));
@@ -70,8 +81,12 @@ public static class TestWorld
             "part-b-drugs",
             new DrugRelease(new Dictionary<string, DrugLimit> { [Drug] = new(null, 10, 0.2m, Row("rate_drug", 1)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty),
             Span("2026-01-01", drugsUntil)),
-        Equipment = Dataset(
-            "dmepos",
+        Equipment = Dataset("dmepos", Equipment(100), Span("2026-01-01", equipmentUntil)),
+        Policy = new Policy([.. new[] { (Policy.Coinsurance, 0.2m), (Policy.Deductible, 100m), (Policy.Sequestration, 0.02m) }
+            .Select(p => new PolicyParameter(p.Item1, Always.From, Always.Until, null, p.Item2, Source))]),
+    };
+
+    private static EquipmentRelease Equipment(decimal cane) =>
             new EquipmentRelease(
                 new EquipmentRates(new Dictionary<string, FrozenDictionary<string, EquipmentPrices>>
                 {
@@ -80,16 +95,12 @@ public static class TestWorld
                         [EquipmentRates.Key(EquipmentRates.Split("NU"))] = new()
                         {
                             Category = "IN",
-                            States = new Dictionary<string, EquipmentPrice> { [State] = new(State, 100, null, false, Row("rate_dme", 1)) }.ToFrozenDictionary(),
+                            States = new Dictionary<string, EquipmentPrice> { [State] = new(State, cane, null, false, Row("rate_dme", 1)) }.ToFrozenDictionary(),
                             Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
                         },
                     }.ToFrozenDictionary(),
                 }.ToFrozenDictionary()),
-                new EquipmentAreas([], [])),
-            Span("2026-01-01", equipmentUntil)),
-        Policy = new Policy([.. new[] { (Policy.Coinsurance, 0.2m), (Policy.Deductible, 100m), (Policy.Sequestration, 0.02m) }
-            .Select(p => new PolicyParameter(p.Item1, Always.From, Always.Until, null, p.Item2, Source))]),
-    };
+                new EquipmentAreas([], []));
 
     private static Dataset<T> Dataset<T>(string id, T data, DateRange serves) => new(id, $"The {id} data", [new(Guid.Empty, "Synthetic release", [serves], data)]);
 

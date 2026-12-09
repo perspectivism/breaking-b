@@ -175,7 +175,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | EXP-04 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | EXP-05 | B6, B7 | Api, Mcp, Web | API, MCP, browser | `docs/pricing-explanations.md` |
 | EXP-06 | B4 | Engine | engine | `docs/pricing-explanations.md` |
-| EXP-07 | B7 | Engine, Web | engine, browser | `docs/pricing-explanations.md` |
+| EXP-07 | B7 | Engine, Pricing, Web | API, MCP, browser | `docs/pricing-explanations.md` |
 | EXP-08 | B4, C3 | Engine | engine, API | `docs/pricing-explanations.md` |
 | EXP-09 | B4, B6, B7, B9, B10, C4 | Engine, Web | engine, API, browser | `docs/pricing-explanations.md` |
 | EXP-10 | B7 | Web | browser, accessibility | `docs/pricing-explanations.md` |

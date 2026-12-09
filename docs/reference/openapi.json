@@ -1594,6 +1594,26 @@
           }
         }
       },
+      "ChangeBody": {
+        "required": [
+          "line",
+          "paymentSystem",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "paymentSystem": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "From the two estimates\u0027 math, never from AI."
+          }
+        }
+      },
       "ChargeReviewBody": {
         "required": [
           "status",
@@ -1661,6 +1681,73 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "ComparisonBody": {
+        "required": [
+          "kind",
+          "points",
+          "differences",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "dates, for two dates, or range."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonPoint"
+            },
+            "description": "Each date, or each span of days over which the estimate stays the same, in order."
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DifferenceBody"
+            },
+            "description": "For two dates: each allowed amount on both, the difference and the percentage change."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeBody"
+            },
+            "description": "For two dates: what changed in the inputs of each estimate, from its math."
+          }
+        }
+      },
+      "ComparisonPoint": {
+        "required": [
+          "from",
+          "to",
+          "lines",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PointLine"
+            }
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PointTotal"
             }
           }
         }
@@ -1869,6 +1956,41 @@
           "source": {
             "type": "string",
             "description": "Who published it: CMS."
+          }
+        }
+      },
+      "DifferenceBody": {
+        "required": [
+          "line",
+          "paymentSystem",
+          "from",
+          "to",
+          "difference",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "paymentSystem": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string"
+          },
+          "percent": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The change as a percentage of the first amount, to one decimal place; null when that is 0."
           }
         }
       },
@@ -2766,6 +2888,80 @@
           }
         }
       },
+      "PointLine": {
+        "required": [
+          "line",
+          "paymentSystem",
+          "status",
+          "allowed",
+          "reason",
+          "releases"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "paymentSystem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Null when the line has no estimate at all."
+          },
+          "status": {
+            "type": "string",
+            "description": "available or unavailable: the allowed amount\u0027s status."
+          },
+          "allowed": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The allowed amount; null when unavailable, never 0."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            ]
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The releases its math used."
+          }
+        }
+      },
+      "PointTotal": {
+        "required": [
+          "paymentSystem",
+          "status",
+          "allowed"
+        ],
+        "type": "object",
+        "properties": {
+          "paymentSystem": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "complete, subtotal or unavailable."
+          },
+          "allowed": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PolicyEvaluationResponse": {
         "required": [
           "bundleId",
@@ -2835,6 +3031,25 @@
               "string"
             ],
             "description": "Replay a result with the data it was priced with: the bundleId it returned."
+          },
+          "compareDates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Two dates to price every line on, as if each were its date of service, returned as comparison (EXP-07)."
+          },
+          "dateRange": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Price every line on each day in the range where its estimate can change, returned as comparison (EXP-07). At most ten years.",
+                "$ref": "#/components/schemas/DateRangeBody"
+              }
+            ]
           }
         }
       },
@@ -2936,6 +3151,17 @@
               {
                 "description": "The reference dates the caller could accept, one per set of linked lines (ENG-12).",
                 "$ref": "#/components/schemas/OfferBody"
+              }
+            ]
+          },
+          "comparison": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The lines priced on the dates or range the request asked to compare (EXP-07).",
+                "$ref": "#/components/schemas/ComparisonBody"
               }
             ]
           },

@@ -54,6 +54,16 @@ public sealed class PricingService(Snapshots snapshots)
         }
 
         var response = writer.Write(result, body);
+        if (body.CompareDates.Count > 0 || body.DateRange is not null)
+        {
+            var (comparison, error) = History.Compare(Engine, request, data!, body.CompareDates, body.DateRange);
+            if (error is not null)
+            {
+                return new PricingOutcome([error], null, null);
+            }
+
+            response = response with { Comparison = comparison };
+        }
 
         // A single request with no amount at all is unpriced (RES-04); one priced as of an accepted date, or with a supplied rate, is not.
         if (result.Requested!.Lines is [var only] && Unpriced(only) is { } requested

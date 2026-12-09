@@ -521,6 +521,8 @@ Reads only. Repeating a call has no further effect.
 | `publishedAsOf` | string (date) | no | Price with what CMS had published by this day. |
 | `referenceDates` | object[] | no | Reference dates accepted from an earlier result's offer, one per set of lines. |
 | `bundleId` | string | no | Replay a result with the data it was priced with: the bundleId it returned. |
+| `compareDates` | string (date)[] | no | Two dates to price every line on, as if each were its date of service, returned as comparison. |
+| `dateRange` | object | no | Price every line on each day in the range where its estimate can change, returned as comparison. At most ten years. |
 
 | Result field | Type | Description |
 | --- | --- | --- |

@@ -27,6 +27,12 @@ public sealed record PriceRequestBody
 
     [Description("Replay a result with the data it was priced with: the bundleId it returned.")]
     public string? BundleId { get; init; }
+
+    [Description("Two dates to price every line on, as if each were its date of service, returned as comparison (EXP-07).")]
+    public IReadOnlyList<DateOnly> CompareDates { get; init; } = [];
+
+    [Description("Price every line on each day in the range where its estimate can change, returned as comparison (EXP-07). At most ten years.")]
+    public DateRangeBody? DateRange { get; init; }
 }
 
 public sealed record SettingsBody
@@ -190,6 +196,23 @@ public static partial class RequestReader
         if (body.ReferenceDates.SelectMany(r => r.Lines).GroupBy(l => l).Any(g => g.Count() > 1))
         {
             errors.Add(new("referenceDates", "Accept one reference date a line."));
+        }
+
+        if (body.CompareDates.Count is not (0 or 2))
+        {
+            errors.Add(new("compareDates", "Give two dates to compare."));
+        }
+
+        if (body.DateRange is { } range)
+        {
+            if (body.CompareDates.Count > 0)
+            {
+                errors.Add(new("dateRange", "Compare two dates, or a range, not both."));
+            }
+            else if (range.From > range.To || range.To.DayNumber - range.From.DayNumber >= History.LongestRange)
+            {
+                errors.Add(new("dateRange", "A range starts on or before its last day and spans at most ten years."));
+            }
         }
 
         if (errors.Count > 0)

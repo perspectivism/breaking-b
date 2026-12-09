@@ -15,8 +15,11 @@ namespace BreakingB.Api.Tests;
 /// </summary>
 public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture<PricingApiTests.Factory>, IDisposable
 {
+    private static readonly string[] AcrossJuly = ["2026-05-01", "2026-08-01"];
     private static readonly string[] AmountFields = ["allowed", "medicarePayment", "patientResponsibility"];
     private static readonly string[] BasisFields = ["kind", "date", "reason"];
+    private static readonly string[] DifferenceFields = ["from", "to", "difference", "percent"];
+    private static readonly string[] OneDate = ["2026-05-01"];
     private static readonly string[] LineOne = ["1"];
     private static readonly string[] NewEquipment = ["NU"];
     private static readonly string[] ReviewFields = ["charge", "feeSchedule", "allowed", "difference"];
@@ -358,6 +361,65 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
             Estimate(priced.GetProperty("lines")).GetProperty("trace").GetRawText(),
             explained.GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("trace").GetRawText());
     }
+
+    // Synthetic: the cane is $100.00 to June 30 and $110.00 from July 1, 2026, in a release that replaces the first.
+    [Fact]
+    [Trait("Req", "EXP-07")]
+    public async Task Two_dates_give_both_amounts_the_difference_and_what_changed()
+    {
+        api.Use(Repriced);
+        var comparison = (await PriceAsync(new { lines = new[] { CaneLine }, compareDates = AcrossJuly })).GetProperty("comparison");
+        Assert.Equal("dates", comparison.GetProperty("kind").GetString());
+        Assert.Equal(["2026-05-01 2026-05-01 100.00", "2026-08-01 2026-08-01 110.00"], Points(comparison));
+        var difference = Assert.Single(comparison.GetProperty("differences").EnumerateArray());
+        Assert.Equal(["100.00", "110.00", "10.00", "10.0"], DifferenceFields.Select(f => difference.GetProperty(f).GetString()));
+        var change = Assert.Single(comparison.GetProperty("changes").EnumerateArray());
+        Assert.Equal("Synthetic equipment July 2026 replaced Synthetic equipment January 2026: Published amount $100.00 to $110.00", change.GetProperty("text").GetString());
+    }
+
+    // Synthetic: the cane is priced to June 30, the drug from its code's start on July 1 to September 30, 2026.
+    [Fact]
+    [Trait("Req", "EXP-07")]
+    [Trait("Req", "ENG-11")]
+    public async Task Range_is_priced_wherever_an_estimate_can_change_with_gaps_where_none_exists()
+    {
+        object[] lines = [CaneLine, DrugLine("2", "2026-05-01")];
+        var comparison = (await PriceAsync(new { lines, dateRange = new { from = "2026-01-01", to = "2026-12-31" } })).GetProperty("comparison");
+        Assert.Equal("range", comparison.GetProperty("kind").GetString());
+        Assert.Equal(
+            ["2026-01-01 2026-06-30 100.00 -", "2026-07-01 2026-09-30 - 30.00", "2026-10-01 2026-12-31 - -"],
+            comparison.GetProperty("points").EnumerateArray().Select(p => $"{p.GetProperty("from").GetString()} {p.GetProperty("to").GetString()} {string.Join(' ', p.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("allowed").GetString() ?? "-"))}"));
+        var gap = comparison.GetProperty("points")[2].GetProperty("lines")[0];
+        Assert.Equal("unavailable", gap.GetProperty("status").GetString());
+        Assert.Equal("no_data_for_date", gap.GetProperty("reason").GetProperty("reason").GetString());
+        Assert.Empty(comparison.GetProperty("differences").EnumerateArray());
+
+        // The drug data ends on October 1, which changes nothing for the cane alone: one gap from July.
+        var cane = (await PriceAsync(new { lines = new[] { CaneLine }, dateRange = new { from = "2026-01-01", to = "2026-12-31" } })).GetProperty("comparison");
+        Assert.Equal(["2026-01-01 2026-06-30 100.00", "2026-07-01 2026-12-31 "], Points(cane));
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-07")]
+    [Trait("Req", "API-03")]
+    public async Task Comparison_fields_are_checked()
+    {
+        Assert.Equal(["compareDates"], await ErrorsAsync(new { lines = new[] { CaneLine }, compareDates = OneDate }));
+        Assert.Equal(["dateRange"], await ErrorsAsync(new { lines = new[] { CaneLine }, compareDates = AcrossJuly, dateRange = new { from = "2026-01-01", to = "2026-02-01" } }));
+        Assert.Equal(["dateRange"], await ErrorsAsync(new { lines = new[] { CaneLine }, dateRange = new { from = "2026-02-01", to = "2026-01-01" } }));
+        Assert.Equal(["dateRange"], await ErrorsAsync(new { lines = new[] { CaneLine }, dateRange = new { from = "2016-01-01", to = "2026-01-01" } }));
+
+        // Synthetic: a sequestration rate that changes every month, so five years have more than 60 points.
+        api.Use(Snapshot with
+        {
+            Policy = new Engine.Policy([.. Enumerable.Range(0, 61).Select(m => new Engine.PolicyParameter(
+                Engine.Policy.Sequestration, On("2026-01-01").AddMonths(m), On("2026-01-01").AddMonths(m + 1), null, 0.02m, Source))]),
+        });
+        Assert.Equal(["dateRange"], await ErrorsAsync(new { lines = new[] { CaneLine }, dateRange = new { from = "2026-01-01", to = "2031-01-31" } }));
+    }
+
+    private static string[] Points(JsonElement comparison) =>
+        [.. comparison.GetProperty("points").EnumerateArray().Select(p => $"{p.GetProperty("from").GetString()} {p.GetProperty("to").GetString()} {p.GetProperty("lines")[0].GetProperty("allowed").GetString()}")];
 
     private static object DrugLine(string id, string date) => new { id, code = Drug, dateOfService = date, units = 3 };
 

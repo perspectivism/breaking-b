@@ -74,9 +74,11 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
         [Description("Extra groups to return. \"trace\" adds the step-by-step math to each estimate.")] IReadOnlyList<string>? include = null,
         [Description("Price with what CMS had published by this day.")] DateOnly? publishedAsOf = null,
         [Description("Reference dates accepted from an earlier result's offer, one per set of lines.")] IReadOnlyList<AcceptedDateBody>? referenceDates = null,
-        [Description("Replay a result with the data it was priced with: the bundleId it returned.")] string? bundleId = null)
+        [Description("Replay a result with the data it was priced with: the bundleId it returned.")] string? bundleId = null,
+        [Description("Two dates to price every line on, as if each were its date of service, returned as comparison.")] IReadOnlyList<DateOnly>? compareDates = null,
+        [Description("Price every line on each day in the range where its estimate can change, returned as comparison. At most ten years.")] DateRangeBody? dateRange = null)
     {
-        var body = Body(lines, settings, include, publishedAsOf, referenceDates, bundleId);
+        var body = Body(lines, settings, include, publishedAsOf, referenceDates, bundleId) with { CompareDates = compareDates ?? [], DateRange = dateRange };
         var outcome = await pricing.PriceAsync(body, rights(CallerOf(context)), Today);
         return outcome switch
         {

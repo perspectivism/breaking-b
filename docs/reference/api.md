@@ -385,6 +385,7 @@ Response `200`:
   "supplied": null,
   "refusedRates": [],
   "offer": null,
+  "comparison": null,
   "externalFindings": []
 }
 ```
@@ -994,6 +995,649 @@ Response `200`:
   "supplied": null,
   "refusedRates": [],
   "offer": null,
+  "comparison": null,
+  "externalFindings": []
+}
+```
+
+**Example: Compare two dates.** `POST /api/v1/price`
+
+```json
+{
+  "lines": [
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": [
+        "NU"
+      ],
+      "dateOfService": "2026-05-01",
+      "location": {
+        "zip": "00010"
+      },
+      "charge": "80.00"
+    }
+  ],
+  "compareDates": [
+    "2026-05-01",
+    "2026-08-01"
+  ]
+}
+```
+
+Response `200`:
+
+```json
+{
+  "bundleId": "1",
+  "engineVersion": "0.1.0",
+  "publishedAsOf": null,
+  "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+  "notes": [],
+  "lines": [
+    {
+      "id": "1",
+      "input": {
+        "id": "1",
+        "code": "E0100",
+        "modifiers": [
+          "NU"
+        ],
+        "dateOfService": "2026-05-01",
+        "units": null,
+        "location": {
+          "zip": "00010",
+          "state": null
+        },
+        "charge": "80.00",
+        "rentalMonth": null,
+        "patients": null,
+        "session": null,
+        "setting": null,
+        "suppliedRate": null,
+        "uploadMarked": []
+      },
+      "unavailable": null,
+      "dateBasis": {
+        "kind": "requestedDate",
+        "date": "2026-05-01",
+        "reason": "requested_date",
+        "text": "Calculated for the requested date."
+      },
+      "coverage": null,
+      "codeSource": {
+        "kind": "file",
+        "sourceId": "00000000-0000-4000-8000-000000000001",
+        "dataset": "hcpcs",
+        "release": "Synthetic release",
+        "releaseId": "00000000-0000-4000-8000-000000000001",
+        "file": "hcpcs_code.txt",
+        "row": 1,
+        "field": "code",
+        "input": null,
+        "step": null,
+        "line": null,
+        "name": null,
+        "title": null,
+        "url": null,
+        "retrieved": null
+      },
+      "availablePricingDates": [],
+      "attention": [],
+      "data": null,
+      "estimates": [
+        {
+          "paymentSystem": "dmepos",
+          "setting": null,
+          "amounts": {
+            "feeSchedule": {
+              "status": "available",
+              "value": "100.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "allowed": {
+              "status": "available",
+              "value": "80.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "medicarePayment": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "62.72"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "0.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            },
+            "patientResponsibility": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "16.00"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "80.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            }
+          },
+          "facts": {
+            "dateOfService": "2026-05-01",
+            "dateBasis": {
+              "kind": "requestedDate",
+              "date": "2026-05-01",
+              "reason": "requested_date",
+              "text": "Calculated for the requested date."
+            },
+            "geographicBasis": "local",
+            "defaults": [
+              {
+                "reason": "default_units",
+                "text": "Assumes 1 unit."
+              },
+              {
+                "reason": "default_assignment",
+                "text": "Assumes the supplier or provider accepts assignment."
+              },
+              "… 1 more"
+            ],
+            "chargeReview": {
+              "status": "chargeBelowFeeSchedule",
+              "reason": {
+                "reason": "charge_below",
+                "text": "The charge is below the fee schedule amount. Medicare pays based on your charge."
+              },
+              "charge": "80.00",
+              "feeSchedule": "100.00",
+              "allowed": "80.00",
+              "difference": "-20.00"
+            },
+            "rateSource": {
+              "kind": "cmsDataset",
+              "dataset": "dmepos",
+              "release": "Synthetic release",
+              "verified": true
+            }
+          },
+          "attention": [
+            {
+              "reason": "not_implemented_in_release",
+              "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
+              "affects": [
+                "allowed",
+                "medicarePayment",
+                "… 1 more"
+              ],
+              "nextSteps": []
+            }
+          ],
+          "references": [],
+          "trace": null,
+          "checks": [
+            {
+              "check": "common.validity",
+              "status": "checked",
+              "reasons": [],
+              "affects": []
+            },
+            {
+              "check": "dmepos.mue",
+              "status": "skipped",
+              "reasons": [
+                {
+                  "reason": "not_implemented_in_release",
+                  "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
+                }
+              ],
+              "affects": [
+                "allowed",
+                "medicarePayment",
+                "… 1 more"
+              ]
+            },
+            "… 2 more"
+          ]
+        }
+      ]
+    }
+  ],
+  "totals": [
+    {
+      "paymentSystem": "dmepos",
+      "setting": null,
+      "amount": "feeSchedule",
+      "value": {
+        "status": "available",
+        "value": "100.00",
+        "scenarios": null,
+        "reason": null,
+        "beforeEdits": []
+      },
+      "linesIncluded": [
+        "1"
+      ],
+      "linesTotal": 1,
+      "excluded": [],
+      "subtotals": [],
+      "labels": []
+    },
+    {
+      "paymentSystem": "dmepos",
+      "setting": null,
+      "amount": "allowed",
+      "value": {
+        "status": "available",
+        "value": "80.00",
+        "scenarios": null,
+        "reason": null,
+        "beforeEdits": []
+      },
+      "linesIncluded": [
+        "1"
+      ],
+      "linesTotal": 1,
+      "excluded": [],
+      "subtotals": [],
+      "labels": []
+    },
+    "… 2 more"
+  ],
+  "labels": [],
+  "provisional": null,
+  "supplied": null,
+  "refusedRates": [],
+  "offer": null,
+  "comparison": {
+    "kind": "dates",
+    "points": [
+      {
+        "from": "2026-05-01",
+        "to": "2026-05-01",
+        "lines": [
+          {
+            "line": "1",
+            "paymentSystem": "dmepos",
+            "status": "available",
+            "allowed": "80.00",
+            "reason": null,
+            "releases": [
+              "Synthetic release"
+            ]
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "dmepos",
+            "status": "complete",
+            "allowed": "80.00"
+          }
+        ]
+      },
+      {
+        "from": "2026-08-01",
+        "to": "2026-08-01",
+        "lines": [
+          {
+            "line": "1",
+            "paymentSystem": "dmepos",
+            "status": "unavailable",
+            "allowed": null,
+            "reason": {
+              "reason": "no_data_for_date",
+              "text": "Breaking B has no data for 2026-08-01 from this source: The dmepos data."
+            },
+            "releases": []
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "dmepos",
+            "status": "unavailable",
+            "allowed": null
+          }
+        ]
+      }
+    ],
+    "differences": [],
+    "changes": []
+  },
+  "externalFindings": []
+}
+```
+
+**Example: Price over a date range.** `POST /api/v1/price`
+
+```json
+{
+  "lines": [
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": [
+        "NU"
+      ],
+      "dateOfService": "2026-05-01",
+      "location": {
+        "zip": "00010"
+      },
+      "charge": "80.00"
+    }
+  ],
+  "dateRange": {
+    "from": "2026-01-01",
+    "to": "2026-12-31"
+  }
+}
+```
+
+Response `200`:
+
+```json
+{
+  "bundleId": "1",
+  "engineVersion": "0.1.0",
+  "publishedAsOf": null,
+  "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+  "notes": [],
+  "lines": [
+    {
+      "id": "1",
+      "input": {
+        "id": "1",
+        "code": "E0100",
+        "modifiers": [
+          "NU"
+        ],
+        "dateOfService": "2026-05-01",
+        "units": null,
+        "location": {
+          "zip": "00010",
+          "state": null
+        },
+        "charge": "80.00",
+        "rentalMonth": null,
+        "patients": null,
+        "session": null,
+        "setting": null,
+        "suppliedRate": null,
+        "uploadMarked": []
+      },
+      "unavailable": null,
+      "dateBasis": {
+        "kind": "requestedDate",
+        "date": "2026-05-01",
+        "reason": "requested_date",
+        "text": "Calculated for the requested date."
+      },
+      "coverage": null,
+      "codeSource": {
+        "kind": "file",
+        "sourceId": "00000000-0000-4000-8000-000000000001",
+        "dataset": "hcpcs",
+        "release": "Synthetic release",
+        "releaseId": "00000000-0000-4000-8000-000000000001",
+        "file": "hcpcs_code.txt",
+        "row": 1,
+        "field": "code",
+        "input": null,
+        "step": null,
+        "line": null,
+        "name": null,
+        "title": null,
+        "url": null,
+        "retrieved": null
+      },
+      "availablePricingDates": [],
+      "attention": [],
+      "data": null,
+      "estimates": [
+        {
+          "paymentSystem": "dmepos",
+          "setting": null,
+          "amounts": {
+            "feeSchedule": {
+              "status": "available",
+              "value": "100.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "allowed": {
+              "status": "available",
+              "value": "80.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "medicarePayment": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "62.72"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "0.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            },
+            "patientResponsibility": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "16.00"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "80.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            }
+          },
+          "facts": {
+            "dateOfService": "2026-05-01",
+            "dateBasis": {
+              "kind": "requestedDate",
+              "date": "2026-05-01",
+              "reason": "requested_date",
+              "text": "Calculated for the requested date."
+            },
+            "geographicBasis": "local",
+            "defaults": [
+              {
+                "reason": "default_units",
+                "text": "Assumes 1 unit."
+              },
+              {
+                "reason": "default_assignment",
+                "text": "Assumes the supplier or provider accepts assignment."
+              },
+              "… 1 more"
+            ],
+            "chargeReview": {
+              "status": "chargeBelowFeeSchedule",
+              "reason": {
+                "reason": "charge_below",
+                "text": "The charge is below the fee schedule amount. Medicare pays based on your charge."
+              },
+              "charge": "80.00",
+              "feeSchedule": "100.00",
+              "allowed": "80.00",
+              "difference": "-20.00"
+            },
+            "rateSource": {
+              "kind": "cmsDataset",
+              "dataset": "dmepos",
+              "release": "Synthetic release",
+              "verified": true
+            }
+          },
+          "attention": [
+            {
+              "reason": "not_implemented_in_release",
+              "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
+              "affects": [
+                "allowed",
+                "medicarePayment",
+                "… 1 more"
+              ],
+              "nextSteps": []
+            }
+          ],
+          "references": [],
+          "trace": null,
+          "checks": [
+            {
+              "check": "common.validity",
+              "status": "checked",
+              "reasons": [],
+              "affects": []
+            },
+            {
+              "check": "dmepos.mue",
+              "status": "skipped",
+              "reasons": [
+                {
+                  "reason": "not_implemented_in_release",
+                  "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
+                }
+              ],
+              "affects": [
+                "allowed",
+                "medicarePayment",
+                "… 1 more"
+              ]
+            },
+            "… 2 more"
+          ]
+        }
+      ]
+    }
+  ],
+  "totals": [
+    {
+      "paymentSystem": "dmepos",
+      "setting": null,
+      "amount": "feeSchedule",
+      "value": {
+        "status": "available",
+        "value": "100.00",
+        "scenarios": null,
+        "reason": null,
+        "beforeEdits": []
+      },
+      "linesIncluded": [
+        "1"
+      ],
+      "linesTotal": 1,
+      "excluded": [],
+      "subtotals": [],
+      "labels": []
+    },
+    {
+      "paymentSystem": "dmepos",
+      "setting": null,
+      "amount": "allowed",
+      "value": {
+        "status": "available",
+        "value": "80.00",
+        "scenarios": null,
+        "reason": null,
+        "beforeEdits": []
+      },
+      "linesIncluded": [
+        "1"
+      ],
+      "linesTotal": 1,
+      "excluded": [],
+      "subtotals": [],
+      "labels": []
+    },
+    "… 2 more"
+  ],
+  "labels": [],
+  "provisional": null,
+  "supplied": null,
+  "refusedRates": [],
+  "offer": null,
+  "comparison": {
+    "kind": "range",
+    "points": [
+      {
+        "from": "2026-01-01",
+        "to": "2026-06-30",
+        "lines": [
+          {
+            "line": "1",
+            "paymentSystem": "dmepos",
+            "status": "available",
+            "allowed": "80.00",
+            "reason": null,
+            "releases": [
+              "Synthetic release"
+            ]
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "dmepos",
+            "status": "complete",
+            "allowed": "80.00"
+          }
+        ]
+      },
+      {
+        "from": "2026-07-01",
+        "to": "2026-12-31",
+        "lines": [
+          {
+            "line": "1",
+            "paymentSystem": "dmepos",
+            "status": "unavailable",
+            "allowed": null,
+            "reason": {
+              "reason": "no_data_for_date",
+              "text": "Breaking B has no data for 2026-07-01 from this source: The dmepos data."
+            },
+            "releases": []
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "dmepos",
+            "status": "unavailable",
+            "allowed": null
+          }
+        ]
+      }
+    ],
+    "differences": [],
+    "changes": []
+  },
   "externalFindings": []
 }
 ```
@@ -1819,6 +2463,14 @@ Response `200`:
 | `outcome` | string | yes | load, askAdmin, loading, needsAdminReview, notListed or notPublishedYet. |
 | `releaseIds` | string[] | yes |  |
 
+### ChangeBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `line` | string | yes |  |
+| `paymentSystem` | string | yes |  |
+| `text` | string | yes | From the two estimates' math, never from AI. |
+
 ### ChargeReviewBody
 
 | Field | Type | Required | Description |
@@ -1838,6 +2490,24 @@ Response `200`:
 | `status` | string | yes |  |
 | `reasons` | [ReasonBody](#reasonbody)[] | yes |  |
 | `affects` | string[] | yes |  |
+
+### ComparisonBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | string | yes | dates, for two dates, or range. |
+| `points` | [ComparisonPoint](#comparisonpoint)[] | yes | Each date, or each span of days over which the estimate stays the same, in order. |
+| `differences` | [DifferenceBody](#differencebody)[] | yes | For two dates: each allowed amount on both, the difference and the percentage change. |
+| `changes` | [ChangeBody](#changebody)[] | yes | For two dates: what changed in the inputs of each estimate, from its math. |
+
+### ComparisonPoint
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `from` | string (date) | yes |  |
+| `to` | string (date) | yes |  |
+| `lines` | [PointLine](#pointline)[] | yes |  |
+| `totals` | [PointTotal](#pointtotal)[] | yes |  |
 
 ### CptStatusResponse
 
@@ -1908,6 +2578,17 @@ Response `200`:
 | `text` | string | yes |  |
 | `type` | string | yes | long or short. |
 | `source` | string | yes | Who published it: CMS. |
+
+### DifferenceBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `line` | string | yes |  |
+| `paymentSystem` | string | yes |  |
+| `from` | string | yes |  |
+| `to` | string | yes |  |
+| `difference` | string | yes |  |
+| `percent` | string | yes | The change as a percentage of the first amount, to one decimal place; null when that is 0. |
 
 ### EncounterBody
 
@@ -2154,6 +2835,25 @@ Response `200`:
 | `split` | boolean | yes | Whether the Medicare and patient shares would be available, not only the fee schedule amount. |
 | `reason` | [ReasonBody](#reasonbody) | yes |  |
 
+### PointLine
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `line` | string | yes |  |
+| `paymentSystem` | string | yes | Null when the line has no estimate at all. |
+| `status` | string | yes | available or unavailable: the allowed amount's status. |
+| `allowed` | string | yes | The allowed amount; null when unavailable, never 0. |
+| `reason` | [ReasonBody](#reasonbody) | yes |  |
+| `releases` | string[] | yes | The releases its math used. |
+
+### PointTotal
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `paymentSystem` | string | yes |  |
+| `status` | string | yes | complete, subtotal or unavailable. |
+| `allowed` | string | yes |  |
+
 ### PolicyEvaluationResponse
 
 | Field | Type | Required | Description |
@@ -2171,6 +2871,8 @@ Response `200`:
 | `publishedAsOf` | string (date) |  | Price with what CMS had published by this day, whenever Breaking B loaded it (ING-19). |
 | `referenceDates` | [AcceptedDateBody](#accepteddatebody)[] |  | Reference dates accepted from an earlier result's offer, one per set of lines (ENG-12). |
 | `bundleId` | string |  | Replay a result with the data it was priced with: the bundleId it returned. |
+| `compareDates` | string (date)[] |  | Two dates to price every line on, as if each were its date of service, returned as comparison (EXP-07). |
+| `dateRange` | [DateRangeBody](#daterangebody) |  |  |
 
 ### PriceResponse
 
@@ -2188,6 +2890,7 @@ Response `200`:
 | `supplied` | [EncounterBody](#encounterbody) |  |  |
 | `refusedRates` | [LineReason](#linereason)[] | yes | Why a line's supplied rate was not used. |
 | `offer` | [OfferBody](#offerbody) |  |  |
+| `comparison` | [ComparisonBody](#comparisonbody) |  |  |
 | `externalFindings` | value[] | yes | Web lookup findings, apart from amounts (AI-04). Empty in this version. |
 
 ### ProblemDetails

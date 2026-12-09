@@ -34,7 +34,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
 
         // Who is asking comes from the sign-in, never from the arguments.
         var price = tools.Single(t => t.Name == "price").ProtocolTool.InputSchema;
-        Assert.Equal(["bundleId", "include", "lines", "publishedAsOf", "referenceDates", "settings"], price.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["bundleId", "compareDates", "dateRange", "include", "lines", "publishedAsOf", "referenceDates", "settings"], price.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
     }
 
     [Fact]

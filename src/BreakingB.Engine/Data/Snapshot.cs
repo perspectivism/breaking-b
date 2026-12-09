@@ -36,13 +36,25 @@ public sealed record Snapshot
     /// <summary>The days on which something in it changes.</summary>
     internal IEnumerable<DateOnly> Changes => [.. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Policy.Changes];
 
-    /// <summary>Why a dataset does not price a day.</summary>
+    /// <summary>
+    /// The days from <paramref name="from"/> to <paramref name="to"/> on which an estimate of these codes and
+    /// modifiers could change (EXP-07): the first day, and each day a release starts or stops pricing, a policy
+    /// amount changes, or one of them starts or ends.
+    /// </summary>
+    public IReadOnlyList<DateOnly> ChangesFor(IEnumerable<string> codes, IEnumerable<string> modifiers, DateOnly from, DateOnly to)
+    {
+        var entries = Codes.Releases.SelectMany(r => codes.Select(c => r.Data.Codes.GetValueOrDefault(c)).Concat(modifiers.Select(m => r.Data.Modifiers.GetValueOrDefault(m))));
+        var own = entries.OfType<CodeEntry>().SelectMany(e => e.LastDay is { } last ? new[] { e.Added, last.AddDays(1) } : [e.Added]);
+        return [.. Changes.Concat(own).Where(d => d > from && d <= to).Append(from).Distinct().Order()];
+    }
+
     /// <summary>The place a five-digit ZIP code decides on a day, or why there is none (GEO-04). Nothing nearby is used instead.</summary>
     public (Place? Place, Reason? Reason) Locate(string zip, DateOnly day) =>
         Places.On(day) is not { } places ? (null, Missing(Places, day))
         : places.Data.FindByFiveDigits(zip) is { } place ? (place, null)
         : (null, new Reason(ReasonCodes.ZipUnknown, ("zip", zip), ("date", Reason.Day(day)), ("field", "zip")));
 
+    /// <summary>Why a dataset does not price a day.</summary>
     internal Reason Missing<T>(Dataset<T> dataset, DateOnly day) =>
         Held.TryGetValue(dataset.Id, out var since) && dataset.Releases.SelectMany(r => r.Serves).All(s => s.Until <= day)
             ? new Reason(ReasonCodes.SourceHeld, ("source", dataset.Title), ("since", Reason.Day(since)))

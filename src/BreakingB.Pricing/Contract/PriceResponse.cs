@@ -38,6 +38,9 @@ public sealed record PriceResponse
     [Description("The reference dates the caller could accept, one per set of linked lines (ENG-12).")]
     public OfferBody? Offer { get; init; }
 
+    [Description("The lines priced on the dates or range the request asked to compare (EXP-07).")]
+    public ComparisonBody? Comparison { get; init; }
+
     [Description("Web lookup findings, apart from amounts (AI-04). Empty in this version.")]
     public required IReadOnlyList<object> ExternalFindings { get; init; }
 }

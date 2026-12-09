@@ -1563,6 +1563,42 @@
             "null"
           ],
           "default": null
+        },
+        "compareDates": {
+          "description": "Two dates to price every line on, as if each were its date of service, returned as comparison.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "format": "date"
+          },
+          "default": null
+        },
+        "dateRange": {
+          "description": "Price every line on each day in the range where its estimate can change, returned as comparison. At most ten years.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "from": {
+              "description": "The first day.",
+              "type": "string",
+              "format": "date"
+            },
+            "to": {
+              "description": "The last day.",
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "default": null
         }
       },
       "required": [
@@ -3164,6 +3200,199 @@
               "required": [
                 "sets",
                 "refused"
+              ]
+            },
+            "comparison": {
+              "description": "The lines priced on the dates or range the request asked to compare (EXP-07).",
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "kind": {
+                  "description": "dates, for two dates, or range.",
+                  "type": "string"
+                },
+                "points": {
+                  "description": "Each date, or each span of days over which the estimate stays the same, in order.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "to": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "lines": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "line": {
+                              "type": "string"
+                            },
+                            "paymentSystem": {
+                              "description": "Null when the line has no estimate at all.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "status": {
+                              "description": "available or unavailable: the allowed amount\u0027s status.",
+                              "type": "string"
+                            },
+                            "allowed": {
+                              "description": "The allowed amount; null when unavailable, never 0.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "reason": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "reason",
+                                "text"
+                              ]
+                            },
+                            "releases": {
+                              "description": "The releases its math used.",
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "line",
+                            "paymentSystem",
+                            "status",
+                            "allowed",
+                            "reason",
+                            "releases"
+                          ]
+                        }
+                      },
+                      "totals": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "paymentSystem": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "description": "complete, subtotal or unavailable.",
+                              "type": "string"
+                            },
+                            "allowed": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "paymentSystem",
+                            "status",
+                            "allowed"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "lines",
+                      "totals"
+                    ]
+                  }
+                },
+                "differences": {
+                  "description": "For two dates: each allowed amount on both, the difference and the percentage change.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "line": {
+                        "type": "string"
+                      },
+                      "paymentSystem": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "difference": {
+                        "type": "string"
+                      },
+                      "percent": {
+                        "description": "The change as a percentage of the first amount, to one decimal place; null when that is 0.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "line",
+                      "paymentSystem",
+                      "from",
+                      "to",
+                      "difference",
+                      "percent"
+                    ]
+                  }
+                },
+                "changes": {
+                  "description": "For two dates: what changed in the inputs of each estimate, from its math.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "line": {
+                        "type": "string"
+                      },
+                      "paymentSystem": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "description": "From the two estimates\u0027 math, never from AI.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "line",
+                      "paymentSystem",
+                      "text"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "points",
+                "differences",
+                "changes"
               ]
             },
             "externalFindings": {

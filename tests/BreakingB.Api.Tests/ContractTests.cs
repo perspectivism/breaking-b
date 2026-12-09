@@ -20,6 +20,7 @@ namespace BreakingB.Api.Tests;
 /// </summary>
 public sealed partial class ContractTests(ContractTests.Factory api) : IClassFixture<ContractTests.Factory>
 {
+    private static readonly string[] AcrossJuly = ["2026-05-01", "2026-08-01"];
     private static readonly string[] LineOne = ["1"];
     private static readonly string[] NewEquipment = ["NU"];
 
@@ -99,6 +100,8 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         var unpriced = await RestAsync("A line that cannot be priced", HttpMethod.Post, "/api/v1/price", new { lines = new[] { DrugLate } });
         var offered = unpriced["nextSteps"]!.AsArray().First(s => (string?)s!["action"] == "referenceDate")!["value"]!.GetValue<string>();
         await RestAsync("Price as of the offered reference date", HttpMethod.Post, "/api/v1/price", new { lines = new[] { DrugLate }, referenceDates = new[] { new { lines = LineOne, date = offered } } });
+        await RestAsync("Compare two dates", HttpMethod.Post, "/api/v1/price", new { lines = new[] { Cane80 }, compareDates = AcrossJuly });
+        await RestAsync("Price over a date range", HttpMethod.Post, "/api/v1/price", new { lines = new[] { Cane80 }, dateRange = new { from = "2026-01-01", to = "2026-12-31" } });
         await RestAsync("Evaluate policy", HttpMethod.Post, "/api/v1/policy-evaluation", new { lines = new[] { Cane80 } });
         await RestAsync("Explain a price", HttpMethod.Post, "/api/v1/explanations", new { lines = new[] { Cane80 }, bundleId = "1" });
         await RestAsync("Glossary", HttpMethod.Get, "/api/v1/glossary?term=GPCI");

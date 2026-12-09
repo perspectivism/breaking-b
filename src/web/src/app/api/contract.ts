@@ -1486,6 +1486,12 @@ export interface components {
       outcome: string;
       releaseIds: string[];
     };
+    ChangeBody: {
+      line: string;
+      paymentSystem: string;
+      /** @description From the two estimates' math, never from AI. */
+      text: string;
+    };
     ChargeReviewBody: {
       allowed?: null | string;
       charge?: null | string;
@@ -1502,6 +1508,24 @@ export interface components {
       check: string;
       reasons: components['schemas']['ReasonBody'][];
       status: string;
+    };
+    ComparisonBody: {
+      /** @description For two dates: what changed in the inputs of each estimate, from its math. */
+      changes: components['schemas']['ChangeBody'][];
+      /** @description For two dates: each allowed amount on both, the difference and the percentage change. */
+      differences: components['schemas']['DifferenceBody'][];
+      /** @description dates, for two dates, or range. */
+      kind: string;
+      /** @description Each date, or each span of days over which the estimate stays the same, in order. */
+      points: components['schemas']['ComparisonPoint'][];
+    };
+    ComparisonPoint: {
+      /** Format: date */
+      from: string;
+      lines: components['schemas']['PointLine'][];
+      /** Format: date */
+      to: string;
+      totals: components['schemas']['PointTotal'][];
     };
     CptStatusResponse: {
       /** @description The channels that may serve Level I content. */
@@ -1583,6 +1607,15 @@ export interface components {
       text: string;
       /** @description long or short. */
       type: string;
+    };
+    DifferenceBody: {
+      difference: string;
+      from: string;
+      line: string;
+      paymentSystem: string;
+      /** @description The change as a percentage of the first amount, to one decimal place; null when that is 0. */
+      percent: null | string;
+      to: string;
     };
     EncounterBody: {
       labels: components['schemas']['ReasonBody'][];
@@ -1797,6 +1830,24 @@ export interface components {
       /** @description Whether the Medicare and patient shares would be available, not only the fee schedule amount. */
       split: boolean;
     };
+    PointLine: {
+      /** @description The allowed amount; null when unavailable, never 0. */
+      allowed: null | string;
+      line: string;
+      /** @description Null when the line has no estimate at all. */
+      paymentSystem: null | string;
+      reason: null | components['schemas']['ReasonBody'];
+      /** @description The releases its math used. */
+      releases: string[];
+      /** @description available or unavailable: the allowed amount's status. */
+      status: string;
+    };
+    PointTotal: {
+      allowed: null | string;
+      paymentSystem: string;
+      /** @description complete, subtotal or unavailable. */
+      status: string;
+    };
     PolicyEvaluationResponse: {
       bundleId: null | string;
       lines: components['schemas']['LineChecks'][];
@@ -1804,6 +1855,9 @@ export interface components {
     PriceRequestBody: {
       /** @description Replay a result with the data it was priced with: the bundleId it returned. */
       bundleId?: null | string;
+      /** @description Two dates to price every line on, as if each were its date of service, returned as comparison (EXP-07). */
+      compareDates?: string[];
+      dateRange?: null | components['schemas']['DateRangeBody'];
       /** @description Extra groups to return. "trace" adds the step-by-step math to each estimate. */
       include?: string[];
       /** @description One patient's lines, at most 50. Lines with the same session label were in the same session. */
@@ -1820,6 +1874,7 @@ export interface components {
     PriceResponse: {
       /** @description Send it back as bundleId to replay this result with the same data. Null for a result priced as published on a date. */
       bundleId?: null | string;
+      comparison?: null | components['schemas']['ComparisonBody'];
       engineVersion: string;
       /** @description Web lookup findings, apart from amounts (AI-04). Empty in this version. */
       externalFindings: unknown[];

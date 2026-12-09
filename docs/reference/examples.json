@@ -476,6 +476,7 @@
         "supplied": null,
         "refusedRates": [],
         "offer": null,
+        "comparison": null,
         "externalFindings": []
       }
     }
@@ -1230,6 +1231,791 @@
         "supplied": null,
         "refusedRates": [],
         "offer": null,
+        "comparison": null,
+        "externalFindings": []
+      }
+    }
+  },
+  {
+    "name": "Compare two dates",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/price",
+      "body": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "E0100",
+            "modifiers": [
+              "NU"
+            ],
+            "dateOfService": "2026-05-01",
+            "location": {
+              "zip": "00010"
+            },
+            "charge": "80.00"
+          }
+        ],
+        "compareDates": [
+          "2026-05-01",
+          "2026-08-01"
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "bundleId": "1",
+        "engineVersion": "0.1.0",
+        "publishedAsOf": null,
+        "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+        "notes": [],
+        "lines": [
+          {
+            "id": "1",
+            "input": {
+              "id": "1",
+              "code": "E0100",
+              "modifiers": [
+                "NU"
+              ],
+              "dateOfService": "2026-05-01",
+              "units": null,
+              "location": {
+                "zip": "00010",
+                "state": null
+              },
+              "charge": "80.00",
+              "rentalMonth": null,
+              "patients": null,
+              "session": null,
+              "setting": null,
+              "suppliedRate": null,
+              "uploadMarked": []
+            },
+            "unavailable": null,
+            "dateBasis": {
+              "kind": "requestedDate",
+              "date": "2026-05-01",
+              "reason": "requested_date",
+              "text": "Calculated for the requested date."
+            },
+            "coverage": null,
+            "codeSource": {
+              "kind": "file",
+              "sourceId": "00000000-0000-4000-8000-000000000001",
+              "dataset": "hcpcs",
+              "release": "Synthetic release",
+              "releaseId": "00000000-0000-4000-8000-000000000001",
+              "file": "hcpcs_code.txt",
+              "row": 1,
+              "field": "code",
+              "input": null,
+              "step": null,
+              "line": null,
+              "name": null,
+              "title": null,
+              "url": null,
+              "retrieved": null
+            },
+            "availablePricingDates": [],
+            "attention": [],
+            "data": null,
+            "estimates": [
+              {
+                "paymentSystem": "dmepos",
+                "setting": null,
+                "amounts": {
+                  "feeSchedule": {
+                    "status": "available",
+                    "value": "100.00",
+                    "scenarios": null,
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "allowed": {
+                    "status": "available",
+                    "value": "80.00",
+                    "scenarios": null,
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "medicarePayment": {
+                    "status": "scenarios",
+                    "value": null,
+                    "scenarios": [
+                      {
+                        "deductible": "met",
+                        "value": "62.72"
+                      },
+                      {
+                        "deductible": "notMet",
+                        "value": "0.00"
+                      }
+                    ],
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "patientResponsibility": {
+                    "status": "scenarios",
+                    "value": null,
+                    "scenarios": [
+                      {
+                        "deductible": "met",
+                        "value": "16.00"
+                      },
+                      {
+                        "deductible": "notMet",
+                        "value": "80.00"
+                      }
+                    ],
+                    "reason": null,
+                    "beforeEdits": []
+                  }
+                },
+                "facts": {
+                  "dateOfService": "2026-05-01",
+                  "dateBasis": {
+                    "kind": "requestedDate",
+                    "date": "2026-05-01",
+                    "reason": "requested_date",
+                    "text": "Calculated for the requested date."
+                  },
+                  "geographicBasis": "local",
+                  "defaults": [
+                    {
+                      "reason": "default_units",
+                      "text": "Assumes 1 unit."
+                    },
+                    {
+                      "reason": "default_assignment",
+                      "text": "Assumes the supplier or provider accepts assignment."
+                    },
+                    {
+                      "reason": "default_deductible",
+                      "text": "Whether the deductible is met is unknown, so both are shown."
+                    }
+                  ],
+                  "chargeReview": {
+                    "status": "chargeBelowFeeSchedule",
+                    "reason": {
+                      "reason": "charge_below",
+                      "text": "The charge is below the fee schedule amount. Medicare pays based on your charge."
+                    },
+                    "charge": "80.00",
+                    "feeSchedule": "100.00",
+                    "allowed": "80.00",
+                    "difference": "-20.00"
+                  },
+                  "rateSource": {
+                    "kind": "cmsDataset",
+                    "dataset": "dmepos",
+                    "release": "Synthetic release",
+                    "verified": true
+                  }
+                },
+                "attention": [
+                  {
+                    "reason": "not_implemented_in_release",
+                    "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ],
+                    "nextSteps": []
+                  }
+                ],
+                "references": [],
+                "trace": null,
+                "checks": [
+                  {
+                    "check": "common.validity",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "dmepos.mue",
+                    "status": "skipped",
+                    "reasons": [
+                      {
+                        "reason": "not_implemented_in_release",
+                        "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
+                      }
+                    ],
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ]
+                  },
+                  {
+                    "check": "dmepos.modifiers",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "dmepos.lesser-of",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "feeSchedule",
+            "value": {
+              "status": "available",
+              "value": "100.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "allowed",
+            "value": {
+              "status": "available",
+              "value": "80.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "medicarePayment",
+            "value": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "62.72"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "0.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "patientResponsibility",
+            "value": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "16.00"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "80.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          }
+        ],
+        "labels": [],
+        "provisional": null,
+        "supplied": null,
+        "refusedRates": [],
+        "offer": null,
+        "comparison": {
+          "kind": "dates",
+          "points": [
+            {
+              "from": "2026-05-01",
+              "to": "2026-05-01",
+              "lines": [
+                {
+                  "line": "1",
+                  "paymentSystem": "dmepos",
+                  "status": "available",
+                  "allowed": "80.00",
+                  "reason": null,
+                  "releases": [
+                    "Synthetic release"
+                  ]
+                }
+              ],
+              "totals": [
+                {
+                  "paymentSystem": "dmepos",
+                  "status": "complete",
+                  "allowed": "80.00"
+                }
+              ]
+            },
+            {
+              "from": "2026-08-01",
+              "to": "2026-08-01",
+              "lines": [
+                {
+                  "line": "1",
+                  "paymentSystem": "dmepos",
+                  "status": "unavailable",
+                  "allowed": null,
+                  "reason": {
+                    "reason": "no_data_for_date",
+                    "text": "Breaking B has no data for 2026-08-01 from this source: The dmepos data."
+                  },
+                  "releases": []
+                }
+              ],
+              "totals": [
+                {
+                  "paymentSystem": "dmepos",
+                  "status": "unavailable",
+                  "allowed": null
+                }
+              ]
+            }
+          ],
+          "differences": [],
+          "changes": []
+        },
+        "externalFindings": []
+      }
+    }
+  },
+  {
+    "name": "Price over a date range",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/price",
+      "body": {
+        "lines": [
+          {
+            "id": "1",
+            "code": "E0100",
+            "modifiers": [
+              "NU"
+            ],
+            "dateOfService": "2026-05-01",
+            "location": {
+              "zip": "00010"
+            },
+            "charge": "80.00"
+          }
+        ],
+        "dateRange": {
+          "from": "2026-01-01",
+          "to": "2026-12-31"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "bundleId": "1",
+        "engineVersion": "0.1.0",
+        "publishedAsOf": null,
+        "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+        "notes": [],
+        "lines": [
+          {
+            "id": "1",
+            "input": {
+              "id": "1",
+              "code": "E0100",
+              "modifiers": [
+                "NU"
+              ],
+              "dateOfService": "2026-05-01",
+              "units": null,
+              "location": {
+                "zip": "00010",
+                "state": null
+              },
+              "charge": "80.00",
+              "rentalMonth": null,
+              "patients": null,
+              "session": null,
+              "setting": null,
+              "suppliedRate": null,
+              "uploadMarked": []
+            },
+            "unavailable": null,
+            "dateBasis": {
+              "kind": "requestedDate",
+              "date": "2026-05-01",
+              "reason": "requested_date",
+              "text": "Calculated for the requested date."
+            },
+            "coverage": null,
+            "codeSource": {
+              "kind": "file",
+              "sourceId": "00000000-0000-4000-8000-000000000001",
+              "dataset": "hcpcs",
+              "release": "Synthetic release",
+              "releaseId": "00000000-0000-4000-8000-000000000001",
+              "file": "hcpcs_code.txt",
+              "row": 1,
+              "field": "code",
+              "input": null,
+              "step": null,
+              "line": null,
+              "name": null,
+              "title": null,
+              "url": null,
+              "retrieved": null
+            },
+            "availablePricingDates": [],
+            "attention": [],
+            "data": null,
+            "estimates": [
+              {
+                "paymentSystem": "dmepos",
+                "setting": null,
+                "amounts": {
+                  "feeSchedule": {
+                    "status": "available",
+                    "value": "100.00",
+                    "scenarios": null,
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "allowed": {
+                    "status": "available",
+                    "value": "80.00",
+                    "scenarios": null,
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "medicarePayment": {
+                    "status": "scenarios",
+                    "value": null,
+                    "scenarios": [
+                      {
+                        "deductible": "met",
+                        "value": "62.72"
+                      },
+                      {
+                        "deductible": "notMet",
+                        "value": "0.00"
+                      }
+                    ],
+                    "reason": null,
+                    "beforeEdits": []
+                  },
+                  "patientResponsibility": {
+                    "status": "scenarios",
+                    "value": null,
+                    "scenarios": [
+                      {
+                        "deductible": "met",
+                        "value": "16.00"
+                      },
+                      {
+                        "deductible": "notMet",
+                        "value": "80.00"
+                      }
+                    ],
+                    "reason": null,
+                    "beforeEdits": []
+                  }
+                },
+                "facts": {
+                  "dateOfService": "2026-05-01",
+                  "dateBasis": {
+                    "kind": "requestedDate",
+                    "date": "2026-05-01",
+                    "reason": "requested_date",
+                    "text": "Calculated for the requested date."
+                  },
+                  "geographicBasis": "local",
+                  "defaults": [
+                    {
+                      "reason": "default_units",
+                      "text": "Assumes 1 unit."
+                    },
+                    {
+                      "reason": "default_assignment",
+                      "text": "Assumes the supplier or provider accepts assignment."
+                    },
+                    {
+                      "reason": "default_deductible",
+                      "text": "Whether the deductible is met is unknown, so both are shown."
+                    }
+                  ],
+                  "chargeReview": {
+                    "status": "chargeBelowFeeSchedule",
+                    "reason": {
+                      "reason": "charge_below",
+                      "text": "The charge is below the fee schedule amount. Medicare pays based on your charge."
+                    },
+                    "charge": "80.00",
+                    "feeSchedule": "100.00",
+                    "allowed": "80.00",
+                    "difference": "-20.00"
+                  },
+                  "rateSource": {
+                    "kind": "cmsDataset",
+                    "dataset": "dmepos",
+                    "release": "Synthetic release",
+                    "verified": true
+                  }
+                },
+                "attention": [
+                  {
+                    "reason": "not_implemented_in_release",
+                    "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ],
+                    "nextSteps": []
+                  }
+                ],
+                "references": [],
+                "trace": null,
+                "checks": [
+                  {
+                    "check": "common.validity",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "dmepos.mue",
+                    "status": "skipped",
+                    "reasons": [
+                      {
+                        "reason": "not_implemented_in_release",
+                        "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
+                      }
+                    ],
+                    "affects": [
+                      "allowed",
+                      "medicarePayment",
+                      "patientResponsibility"
+                    ]
+                  },
+                  {
+                    "check": "dmepos.modifiers",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  },
+                  {
+                    "check": "dmepos.lesser-of",
+                    "status": "checked",
+                    "reasons": [],
+                    "affects": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "feeSchedule",
+            "value": {
+              "status": "available",
+              "value": "100.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "allowed",
+            "value": {
+              "status": "available",
+              "value": "80.00",
+              "scenarios": null,
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "medicarePayment",
+            "value": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "62.72"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "0.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          },
+          {
+            "paymentSystem": "dmepos",
+            "setting": null,
+            "amount": "patientResponsibility",
+            "value": {
+              "status": "scenarios",
+              "value": null,
+              "scenarios": [
+                {
+                  "deductible": "met",
+                  "value": "16.00"
+                },
+                {
+                  "deductible": "notMet",
+                  "value": "80.00"
+                }
+              ],
+              "reason": null,
+              "beforeEdits": []
+            },
+            "linesIncluded": [
+              "1"
+            ],
+            "linesTotal": 1,
+            "excluded": [],
+            "subtotals": [],
+            "labels": []
+          }
+        ],
+        "labels": [],
+        "provisional": null,
+        "supplied": null,
+        "refusedRates": [],
+        "offer": null,
+        "comparison": {
+          "kind": "range",
+          "points": [
+            {
+              "from": "2026-01-01",
+              "to": "2026-06-30",
+              "lines": [
+                {
+                  "line": "1",
+                  "paymentSystem": "dmepos",
+                  "status": "available",
+                  "allowed": "80.00",
+                  "reason": null,
+                  "releases": [
+                    "Synthetic release"
+                  ]
+                }
+              ],
+              "totals": [
+                {
+                  "paymentSystem": "dmepos",
+                  "status": "complete",
+                  "allowed": "80.00"
+                }
+              ]
+            },
+            {
+              "from": "2026-07-01",
+              "to": "2026-12-31",
+              "lines": [
+                {
+                  "line": "1",
+                  "paymentSystem": "dmepos",
+                  "status": "unavailable",
+                  "allowed": null,
+                  "reason": {
+                    "reason": "no_data_for_date",
+                    "text": "Breaking B has no data for 2026-07-01 from this source: The dmepos data."
+                  },
+                  "releases": []
+                }
+              ],
+              "totals": [
+                {
+                  "paymentSystem": "dmepos",
+                  "status": "unavailable",
+                  "allowed": null
+                }
+              ]
+            }
+          ],
+          "differences": [],
+          "changes": []
+        },
         "externalFindings": []
       }
     }
