@@ -266,6 +266,51 @@ public sealed class PricingDataTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ENG-08")]
+    public async Task A_read_that_fails_beside_one_that_succeeds_pushes_out_only_one()
+    {
+        // Commands give up after a second, so a read held up by a lock fails.
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { CommandTimeout = 1 }.ConnectionString);
+        using var snapshots = new Snapshots(source, _bench.Time);
+        var (monday, _) = await CorrectAsync("monday");
+        Assert.True(await snapshots.RefreshAsync(Cancel));
+        for (var i = 0; i < 3; i++)
+        {
+            await _bench.ExecuteAsync("""
+                WITH copy AS (INSERT INTO release.bundle (cause) VALUES ('test copy') RETURNING id)
+                INSERT INTO release.bundle_release (bundle_id, release_id, serves)
+                SELECT copy.id, b.release_id, b.serves FROM copy, release.bundle_release b WHERE b.bundle_id = (SELECT min(id) FROM release.bundle)
+                """);
+        }
+
+        // Four snapshots kept, the first one read now the least recently used.
+        var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
+        var kept = new List<Snapshot>();
+        foreach (var bundle in older[..4])
+        {
+            kept.Add(await snapshots.ForAsync(bundle, null));
+        }
+
+        // A bundle replay reads release.bundle_release and waits on the lock; a read by publication cutoff does not.
+        await using var holder = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        await using var transaction = await holder.BeginTransactionAsync(Cancel);
+        await holder.ExecuteAsync("LOCK TABLE release.bundle_release IN ACCESS EXCLUSIVE MODE", transaction: transaction);
+        var failing = snapshots.ForAsync(older[4], null);
+        await WaitersAsync(holder, 1);
+        await snapshots.ForAsync(null, monday.AddDays(-1)).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        await Assert.ThrowsAnyAsync<Exception>(() => failing);
+
+        // Only the least recently used is gone; the other three are served with no query.
+        await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: transaction);
+        for (var i = 1; i < 4; i++)
+        {
+            Assert.Same(kept[i], await snapshots.ForAsync(older[i], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        }
+
+        await Assert.ThrowsAnyAsync<NpgsqlException>(() => snapshots.ForAsync(older[0], null));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-08")]
     public async Task Requests_waiting_on_one_read_hold_no_connections()
     {
         // Two connections in all, and a short wait for one: a request that held its connection while waiting would fail.

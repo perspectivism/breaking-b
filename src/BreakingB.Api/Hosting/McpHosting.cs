@@ -103,11 +103,6 @@ public static class McpHosting
             ? uri.GetLeftPart(UriPartial.Authority)
             : null;
 
-    /// <summary>
-    /// Rate limits (API-03) and the errors REST answers with 503, as tool errors with a retry hint, so an agent can
-    /// wait and try again. The per-request limit is taken for every message before it reaches here, which marks a
-    /// tool call over it.
-    /// </summary>
     /// <summary>Marks a tool call over the per-request limit, for <see cref="Guard"/> to answer as a tool error.</summary>
     public static readonly object Throttled = new();
 
@@ -134,6 +129,11 @@ public static class McpHosting
         }
     }
 
+    /// <summary>
+    /// Rate limits (API-03) and the errors REST answers with 503, as tool errors with a retry hint, so an agent can
+    /// wait and try again. The per-request limit is taken for every message before it reaches here, which marks a
+    /// tool call over it.
+    /// </summary>
     private static McpRequestHandler<CallToolRequestParams, CallToolResult> Guard(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
         async (context, cancellationToken) =>
         {

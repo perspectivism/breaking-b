@@ -61,7 +61,7 @@ Every amount carries its source: the CMS file and row, the policy parameter or t
 
 ## Limits and errors
 
-Every message counts toward the REST limit per identity: 120 requests a minute for a person, 600 for an application, and 10 loads an hour. A refused tool call is a tool error. Over a limit, or while data loads, its structured content says when to try again:
+Every message counts toward the REST limit per identity, 120 requests a minute for a person and 600 for an application, and each `request_load` toward 10 loads an hour. A tool call over a limit, or made while data loads, is a tool error whose structured content says when to try again:
 
 ```json
 { "error": "rateLimited", "retryAfterSeconds": 12 }
