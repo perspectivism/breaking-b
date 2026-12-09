@@ -47,7 +47,7 @@ Responses carry `Cache-Control: no-store`.
 
 ## When nothing can be priced
 
-A single-line request with no amount at all gets `422` problem details with the reason, the dates Breaking B can price, and `nextSteps` in priority order. Follow the first step you can take:
+A single-line request with no amount at all gets `422` problem details with the reason, the dates Breaking B can price, the code's CMS coverage indicator (`coverage`), and `nextSteps` in priority order. Follow the first step you can take:
 
 | `action` | What to do |
 | --- | --- |
@@ -114,7 +114,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Part B deductible | `settings.deductible` | `settings.deductible` |
 | Price as published on a date | `publishedAsOf` | `publishedAsOf` |
 | Other descriptions | `descriptions` | `descriptions` |
-| CMS coverage indicator | `coverage` | `coverage` |
+| CMS coverage indicator, Not covered | `coverage`, `coverage.notCovered` | `coverage`, `coverage.notCovered` |
 | Allowed amount | `amounts.allowed` | `amounts.allowed` |
 | Attention | `attention` | `attention` |
 | Checks | `checks`; `POST /api/v1/policy-evaluation` | `checks` |

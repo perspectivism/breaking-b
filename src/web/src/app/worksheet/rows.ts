@@ -323,7 +323,11 @@ export function exportCsv(
         ...Array<string>(9).fill(''),
         line.dateBasis.text,
         line.unavailable?.text ?? '',
-        '',
+        // With no estimate to carry the not-covered item, the status comes from the coverage (CODE-06, DSN-06).
+        [
+          ...(line.coverage?.notCovered ? ['Not covered'] : []),
+          ...line.attention.map((a) => a.text),
+        ].join('; '),
         label,
         note,
       ]);

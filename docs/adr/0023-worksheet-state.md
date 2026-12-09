@@ -20,12 +20,12 @@ The worksheet keeps edits, undo history, the last priced inputs and a draft that
 - **Whole values.** Each edit makes a new worksheet value; undo and redo move between them. The estimate is current only when the value equals the one last priced, so **Restore last priced inputs**, and an edit back to that state, need no request. Markers compare each field with its last priced value. History lives in page memory.
 - **A code change clears the inputs tied to the code** (modifiers, units, rental month, patients, charge and a supplied rate) in the same edit, so one undo restores them. Date, location, setting and session stay.
 - **Drafts** go to the tab's session storage as `{account, savedAt, worksheet}`, holding inputs only. A draft is restored only for the same account and only if saved after the last sign-out marker; otherwise it is deleted. Sign-out deletes the draft and writes the marker, a time, to local storage; other tabs hear it through the `storage` event, and a tab shown again from the back/forward cache checks it first.
-- **One field definition.** `data/rules/input-shapes.json` holds each field's pattern, bounds and messages. The server embeds it; `make docs` generates the browser's copy, and `make lint` fails if it is stale. Procedure codes are five letters or digits, as HCPCS codes are, so a synthetic test code is refused.
+- **One field definition.** `data/rules/input-shapes.json` holds each field's pattern, bounds and messages. The server embeds it; `make docs` generates the browser's copy, and `make lint` fails if it is stale. Procedure codes are five letters or digits, as Healthcare Common Procedure Coding System (HCPCS) codes are, so a synthetic test code is refused.
 
 ### Consequences
 
 - Good: undo, restore and markers are comparisons of plain values, testable without a browser.
-- Good: the REST API, MCP and the worksheet give the same message for the same field.
+- Good: the Representational State Transfer (REST) application programming interface (API), the Model Context Protocol (MCP) server and the worksheet give the same message for the same field.
 - Bad: one request at start-up to learn the account. It is small and needed anyway for roles.
 - Bad: until B8, development sign-in has no real sign-out; **Sign out** clears the browser's state and **Sign in** asks the server again.
 

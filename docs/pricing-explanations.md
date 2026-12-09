@@ -1,6 +1,6 @@
 # Pricing explanations
 
-How to read an estimate: its amounts, why one is missing, and where every number comes from. The engine described here is in `src/BreakingB.Engine`; the [worksheet](#the-worksheet) in the web app, the [REST API](api.md) and the [MCP server](mcp.md) serve it.
+How to read an estimate: its amounts, why one is missing, and where every number comes from. The engine described here is in `src/BreakingB.Engine`; the [worksheet](#the-worksheet) in the web app, the [Representational State Transfer (REST) application programming interface (API)](api.md) and the [Model Context Protocol (MCP) server](mcp.md) serve it.
 
 CMS is the Centers for Medicare & Medicaid Services; CSV is comma-separated values.
 

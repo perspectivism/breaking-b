@@ -148,4 +148,22 @@ describe('exportCsv [WS-05] [BULK-07] [CODE-06]', () => {
     // A spreadsheet must not run a description as a formula.
     expect(cell('description')).toBe("'=cane");
   });
+
+  it('marks a not-covered line with no estimate in the attention column', () => {
+    const unpriced = {
+      ...line,
+      coverage: { ...line.coverage, notCovered: true },
+      attention: [{ text: 'Synthetic attention item' }],
+      unavailable: { text: 'No fee schedule lists the code.' },
+      estimates: [],
+    } as unknown as Schemas['LineBodyResult'];
+    const [header, row] = Papa.parse<string[]>(
+      exportCsv([unpriced], () => '', '', ''),
+      {
+        skipEmptyLines: true,
+      },
+    ).data;
+    expect(row[header.indexOf('attention')]).toBe('Not covered; Synthetic attention item');
+    expect(row[header.indexOf('unavailable')]).toBe('No fee schedule lists the code.');
+  });
 });

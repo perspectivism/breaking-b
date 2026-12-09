@@ -105,6 +105,9 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         Assert.Equal("unpriced", first.GetProperty("outcome").GetString());
         var unpriced = first.GetProperty("unpriced");
         Assert.Equal("no_data_for_date", unpriced.GetProperty("reason").GetString());
+        // The code's coverage indicator comes with it, as on a priced line (CODE-06).
+        Assert.Equal(DrugCoverage, unpriced.GetProperty("coverage").GetProperty("label").GetString());
+        Assert.False(unpriced.GetProperty("coverage").GetProperty("notCovered").GetBoolean());
         var offered = unpriced.GetProperty("nextSteps").EnumerateArray().First(s => s.GetProperty("action").GetString() == "referenceDate");
         Assert.Equal("referenceDates", offered.GetProperty("parameter").GetString());
 

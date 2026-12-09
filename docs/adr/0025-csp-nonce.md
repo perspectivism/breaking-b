@@ -6,7 +6,7 @@
 
 ## Context and problem statement
 
-This record supersedes the Content Security Policy (CSP) decision in [ADR 0013](0013-user-interface.md), which allowed one inline script, the one that sets the theme before the page draws (DSN-01), by its hash. Building the web app showed that this cannot work: Angular adds a `nonce` attribute to that script and adds inline styles of its own, so the page needs a policy that allows both without allowing other inline code (SEC-07).
+This record supersedes the Content Security Policy (CSP) decision in architecture decision record (ADR) [0013](0013-user-interface.md), which allowed one inline script, the one that sets the theme before the page draws (DSN-01), by its hash. Building the web app showed that this cannot work: Angular adds a `nonce` attribute to that script and adds inline styles of its own, so the page needs a policy that allows both without allowing other inline code (SEC-07).
 
 ## Considered options
 

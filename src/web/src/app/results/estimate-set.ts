@@ -201,12 +201,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         <h3 [id]="prefix() + 'unpriced-' + line.id">
           Line {{ line.id }} <span class="code">{{ line.input.code }}</span>
         </h3>
-        @if (line.coverage; as c) {
-          <app-coverage [coverage]="c" />
-        }
         <p>
           <app-status kind="muted">Estimate unavailable</app-status> {{ line.unavailable?.text }}
         </p>
+        @if (line.coverage; as c) {
+          <app-coverage [coverage]="c" />
+        }
         @if (line.availablePricingDates.length > 0) {
           <p class="hint">Available pricing dates: {{ ranges(line.availablePricingDates) }}</p>
         }

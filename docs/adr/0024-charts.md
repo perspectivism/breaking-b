@@ -10,14 +10,14 @@ The web app draws three kinds of chart (DSN-08): the Medicare and patient breakd
 
 ## Considered options
 
-- **No library:** HTML elements and inline Scalable Vector Graphics (SVG) written in Angular templates, sized from the data
+- **No library:** HyperText Markup Language (HTML) elements and inline Scalable Vector Graphics (SVG) written in Angular templates, sized from the data
 - **A general charting library** that renders to a canvas or SVG
 
 ## Decision outcome
 
 **No library.** The charts are simple: one stacked bar, one step line, a few bars. Each is an Angular component:
 
-- **Breakdown bar:** a row of HTML elements whose widths are set through Angular style bindings. Angular sets them through the CSS Object Model, which the CSP permits; the browser tests check that no CSP violation is reported. The segments differ by fill pattern as well as color, and the amounts are written beside the bar, which is hidden from assistive technology.
+- **Breakdown bar:** a row of HTML elements whose widths are set through Angular style bindings. Angular sets them through the Cascading Style Sheets (CSS) Object Model, which the CSP permits; the browser tests check that no CSP violation is reported. The segments differ by fill pattern as well as color, and the amounts are written beside the bar, which is hidden from assistive technology.
 - **Step chart and status counts:** inline SVG whose geometry is element attributes (`x`, `y`, `width`, `points`), not styles, with colors from the design tokens.
 
 ### Consequences

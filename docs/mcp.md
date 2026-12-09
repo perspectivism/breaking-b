@@ -50,7 +50,7 @@ There are no batch, upload or administration tools: more than 50 lines go in sev
 
 ## Pricing with an agent
 
-`price` takes the same lines as `POST /api/v1/price` and returns `{"outcome":"priced","estimate":...}`, with the same estimate as the Representational State Transfer (REST) API ([REST API](api.md#results)). When nothing can be priced, it returns `{"outcome":"unpriced","unpriced":...}` with the reason, the dates it can price and `nextSteps`. An agent follows the first step it can take:
+`price` takes the same lines as `POST /api/v1/price` and returns `{"outcome":"priced","estimate":...}`, with the same estimate as the Representational State Transfer (REST) API ([REST API](api.md#results)). When nothing can be priced, it returns `{"outcome":"unpriced","unpriced":...}` with the reason, the dates it can price, the code's CMS coverage indicator (`coverage`) and `nextSteps`. An agent follows the first step it can take:
 
 1. `load`: call `request_load` with the release identifiers (IDs), then `get_load_status` until it is complete, then price again.
 2. `referenceDate`: price again with `referenceDates: [{ "lines": ["1"], "date": "<value>" }]`. The result's `provisional` group holds an estimate as of that date, labeled as such; show the label.
@@ -99,7 +99,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Part B deductible | `settings.deductible` | `settings.deductible` |
 | Price as published on a date | `publishedAsOf` | `publishedAsOf` |
 | Other descriptions | `descriptions` | `descriptions` |
-| CMS coverage indicator | `coverage` | `coverage` |
+| CMS coverage indicator, Not covered | `coverage`, `coverage.notCovered` | `coverage`, `coverage.notCovered` |
 | Allowed amount | `amounts.allowed` | `amounts.allowed` |
 | Attention | `attention` | `attention` |
 | Checks | `checks`; `POST /api/v1/policy-evaluation` | `checks` |
