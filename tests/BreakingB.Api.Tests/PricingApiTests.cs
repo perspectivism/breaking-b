@@ -85,10 +85,19 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var source = quoted.GetProperty("source");
         Assert.Equal(["file", "hcpcs", "Synthetic hcpcs data", "coverage", "hcpcs_code.txt"], SourceFields.Select(f => source.GetProperty(f).GetString()));
         Assert.Equal(["2025-01-01", "2027-12-31"], Effective(source));
+        Assert.False(none.GetProperty("notCovered").GetBoolean());
+        Assert.False(quoted.GetProperty("notCovered").GetBoolean());
 
         // The worksheet shows the same indicator before pricing.
         var inputs = await (await _client.Post("/api/v1/required-inputs", new { lines = new[] { DrugLine("2", "2026-08-01") } })).JsonAsync();
         Assert.Equal(quoted.GetRawText(), inputs.GetProperty("lines")[0].GetProperty("coverage").GetRawText());
+
+        // A code with no amount still carries its indicator, here one that says Medicare does not cover it (synthetic assignment).
+        var response = await _client.Post("/api/v1/price", new { lines = new[] { new { id = "1", code = Unpriced, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip } } } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var unpriced = (await response.JsonAsync()).GetProperty("coverage");
+        Assert.Equal(NotCoveredLabel, unpriced.GetProperty("label").GetString());
+        Assert.True(unpriced.GetProperty("notCovered").GetBoolean());
     }
 
     [Fact]

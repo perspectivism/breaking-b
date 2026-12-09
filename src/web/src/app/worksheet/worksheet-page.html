@@ -303,6 +303,9 @@
                 }
                 @if (inputs(line.key)?.coverage; as coverage) {
                   <p class="hint coverage">
+                    @if (coverage.notCovered) {
+                      <app-status kind="critical">Not covered</app-status>
+                    }
                     {{ coverage.text }}
                     @if (coverage.source) {
                       <span class="source">{{ sourceText(coverage.source) }}</span>

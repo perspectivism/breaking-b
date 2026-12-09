@@ -20,8 +20,11 @@ public static class TestWorld
     /// <summary>One of the labels the HCPCS record layout lists for the coverage code (CODE-06).</summary>
     public const string DrugCoverage = "Special coverage instructions apply";
 
-    /// <summary>A quad cane, for which the data has no amount.</summary>
+    /// <summary>A quad cane, for which the data has no amount, labeled not covered (synthetic assignment).</summary>
     public const string Unpriced = "E0105";
+
+    /// <summary>A label the HCPCS record layout lists for a code Medicare does not cover (CODE-06).</summary>
+    public const string NotCoveredLabel = "Not payable by Medicare";
 
     public const string State = "XX";
 
@@ -77,7 +80,7 @@ public static class TestWorld
     {
         Bundle = 1,
         Codes = Dataset("hcpcs", new CodeSet(
-            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32")],
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel)],
             Modifiers.Select(m => Code(m))), Always),
         Places = Dataset("zip-locality", new Places([(Zip, new Place(State, "0", "0", string.Empty), false, Row("zip_locality", 1))], []), Always),
         Drugs = Dataset(

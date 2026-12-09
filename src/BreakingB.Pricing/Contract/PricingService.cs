@@ -28,6 +28,9 @@ public sealed record UnpricedBody
     public CatalogStateBody? Data { get; init; }
 
     public OfferBody? Offer { get; init; }
+
+    [Description("The code's CMS coverage indicator, as on a priced line (CODE-06); null when the code is not in the code file.")]
+    public CoverageBody? Coverage { get; init; }
 }
 
 /// <summary>One of: field errors, a request that cannot be priced, or a result.</summary>
@@ -75,7 +78,8 @@ public sealed class PricingService(Snapshots snapshots)
                 : (requested, response.Lines[0]);
             var steps = line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)).Where(a => a.Reason == why.Code).SelectMany(a => a.NextSteps);
             return new PricingOutcome([], Unpriced(
-                why, line.Id, line.Input.DateOfService, line.AvailablePricingDates, [.. steps.DistinctBy(s => (s.Action, s.Value))], line.Data, response.Offer), null);
+                why, line.Id, line.Input.DateOfService, line.AvailablePricingDates, [.. steps.DistinctBy(s => (s.Action, s.Value))], line.Data, response.Offer) with
+            { Coverage = line.Coverage }, null);
         }
 
         return new PricingOutcome([], null, response);

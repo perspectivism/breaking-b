@@ -81,13 +81,17 @@ interface FileRow {
                 </button>
                 <span hidden [id]="link.id + '-source'">{{ describe(value) }}</span>
               }
-              <span class="equals">=</span>
-              <strong class="result">{{ step.result.name }} {{ shown(step.result) }}</strong>
+              <!-- One flex item, so "=" never wraps away from the result. -->
+              <span class="outcome"
+                >=&nbsp;<strong class="result"
+                  >{{ step.result.name }} {{ shown(step.result) }}</strong
+                ></span
+              >
               @if (step.roundedToCents) {
                 <span class="rounded">rounded to cents</span>
               }
             </p>
-            <p class="substituted">{{ step.substituted }} = {{ shown(step.result) }}</p>
+            <p class="substituted">{{ step.substituted }} =&nbsp;{{ shown(step.result) }}</p>
             @if (step.facts.length > 0) {
               <p class="facts">
                 Based on

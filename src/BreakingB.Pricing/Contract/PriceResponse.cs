@@ -56,7 +56,8 @@ public sealed record LineReason(string Line, string Reason, string Text);
 public sealed record CoverageBody(
     [property: Description("CMS's label, quoted from the record layout; null when CMS publishes none for the code.")] string? Label,
     [property: Description("What the indicator means here, in plain language.")] string Text,
-    [property: Description("Where the label comes from; null when CMS publishes none.")] SourceBody? Source);
+    [property: Description("Where the label comes from; null when CMS publishes none.")] SourceBody? Source,
+    [property: Description("Whether the label says Medicare does not cover the code.")] bool NotCovered);
 
 public sealed record DateRangeBody([property: Description("The first day.")] DateOnly From, [property: Description("The last day.")] DateOnly To);
 
@@ -352,7 +353,7 @@ public sealed record LineInputs(
 
 public sealed record InputBody(string Input, string Reason, IReadOnlyList<string> Choices)
 {
-    [Description("The rule that asks for it, as GET /api/v1/rules lists it (WS-02).")]
+    [Description("The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02).")]
     public string? Rule { get; init; }
 
     [Description("The published value that made the rule apply to the code, with its source, when one did.")]

@@ -203,7 +203,8 @@ Response `200`:
       "coverage": {
         "label": null,
         "text": "No CMS coverage indicator is published for this code.",
-        "source": null
+        "source": null,
+        "notCovered": false
       },
       "codeSource": {
         "kind": "file",
@@ -493,6 +494,32 @@ Response `422`:
     ],
     "refused": []
   },
+  "coverage": {
+    "label": "Special coverage instructions apply",
+    "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+    "source": {
+      "kind": "file",
+      "sourceId": "00000000-0000-4000-8000-000000000001",
+      "dataset": "hcpcs",
+      "release": "Synthetic release",
+      "releaseId": "00000000-0000-4000-8000-000000000001",
+      "file": "hcpcs_code.txt",
+      "row": 1,
+      "field": "coverage",
+      "input": null,
+      "step": null,
+      "line": null,
+      "name": null,
+      "title": "Synthetic hcpcs data",
+      "effective": {
+        "from": "2025-01-01",
+        "to": "2027-12-31"
+      },
+      "url": null,
+      "retrieved": null
+    },
+    "notCovered": false
+  },
   "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
 }
 ```
@@ -577,7 +604,8 @@ Response `200`:
           },
           "url": null,
           "retrieved": null
-        }
+        },
+        "notCovered": false
       },
       "codeSource": {
         "kind": "file",
@@ -854,7 +882,8 @@ Response `200`:
             },
             "url": null,
             "retrieved": null
-          }
+          },
+          "notCovered": false
         },
         "codeSource": {
           "kind": "file",
@@ -1155,7 +1184,8 @@ Response `200`:
       "coverage": {
         "label": null,
         "text": "No CMS coverage indicator is published for this code.",
-        "source": null
+        "source": null,
+        "notCovered": false
       },
       "codeSource": {
         "kind": "file",
@@ -1489,7 +1519,8 @@ Response `200`:
       "coverage": {
         "label": null,
         "text": "No CMS coverage indicator is published for this code.",
-        "source": null
+        "source": null,
+        "notCovered": false
       },
       "codeSource": {
         "kind": "file",
@@ -1836,7 +1867,8 @@ Response `200`:
       "coverage": {
         "label": null,
         "text": "No CMS coverage indicator is published for this code.",
-        "source": null
+        "source": null,
+        "notCovered": false
       }
     }
   ]
@@ -2409,7 +2441,7 @@ Response `200`:
   "releaseId": "00000000-0000-4000-8000-000000000005",
   "release": "Synthetic",
   "dataset": "hcpcs",
-  "datasetTitle": "HCPCS codes",
+  "datasetTitle": "Synthetic hcpcs data",
   "fields": [
     {
       "member": "h.txt",
@@ -2692,6 +2724,7 @@ Response `200`:
 | `label` | string | yes | CMS's label, quoted from the record layout; null when CMS publishes none for the code. |
 | `text` | string | yes | What the indicator means here, in plain language. |
 | `source` | [SourceBody](#sourcebody) | yes |  |
+| `notCovered` | boolean | yes | Whether the label says Medicare does not cover the code. |
 
 ### CptStatusResponse
 
@@ -2870,7 +2903,7 @@ Response `200`:
 | `input` | string | yes |  |
 | `reason` | string | yes |  |
 | `choices` | string[] | yes |  |
-| `rule` | string |  | The rule that asks for it, as GET /api/v1/rules lists it (WS-02). |
+| `rule` | string |  | The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02). |
 | `indicator` | [FactBody](#factbody) |  |  |
 
 ### LineBody
@@ -3330,6 +3363,7 @@ Response `200`:
 | `nextSteps` | [NextStepBody](#nextstepbody)[] | yes |  |
 | `data` | [CatalogStateBody](#catalogstatebody) |  |  |
 | `offer` | [OfferBody](#offerbody) |  |  |
+| `coverage` | [CoverageBody](#coveragebody) |  |  |
 
 ### ValueBody
 

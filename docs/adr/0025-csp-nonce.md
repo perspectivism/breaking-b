@@ -16,13 +16,17 @@ This record supersedes the Content Security Policy (CSP) decision in [ADR 0013](
 
 ## Decision outcome
 
-**A nonce for each page load.** The page's `app-root` carries a placeholder as `ngCspNonce`; the server replaces it with 16 random bytes in Base64 on every response and sends the same value in the policy's `script-src` and `style-src`, beside `'self'`. Angular gives the nonce to the theme script and to the styles it adds. The page is never cached, so a nonce is never reused. Every other response keeps the locked-down policy (`default-src 'none'; frame-ancestors 'none'`).
+**A nonce for each page load.** The page's `app-root` carries a placeholder as `ngCspNonce`; the server replaces it with 16 random bytes in Base64 on every response and sends the same value in the policy's `script-src` and `style-src`, beside `'self'`. Angular gives the nonce to the theme script and to the styles it adds. The page is sent with `Cache-Control: no-cache`, so the browser revalidates it on every load and each load gets a new nonce; the hashed script and style bundles it loads cache normally, as the application shell does under API-03. Every other response keeps the locked-down policy (`default-src 'none'; frame-ancestors 'none'`).
 
 ### Consequences
 
 - Good: no inline script or style runs unless the server issued it for this load; injected markup cannot carry the nonce.
 - Good: builds need no hash updates.
-- Bad: the page cannot be cached and must pass through the application, not a static file host.
+- Bad: the page itself is fetched from the application on every load, not from a cache or a static file host.
+
+### Status of ADR 0013
+
+ADR 0013 records several user interface decisions and this record replaces only its CSP decision. [ARC-04](../../specs/02-application/spec.md#18-architecture) lists the statuses Proposed, Accepted and Superseded by a linked ADR; a record replaced in part is read here as Accepted with the superseded part linked, so ADR 0013 shows "Accepted; partly superseded by ADR 0025" and keeps its other decisions in force.
 
 ## Related
 

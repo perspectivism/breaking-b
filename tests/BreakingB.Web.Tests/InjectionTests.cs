@@ -55,7 +55,7 @@ public sealed class InjectionTests(InjectionTests.App web) : IClassFixture<Injec
         // A release's name and held detail, on the Medicare data page.
         await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
         await page.GetByLabel("Year", new() { Exact = true }).SelectOptionAsync("2025");
-        var row = page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes, 2025" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "Needs Admin review" });
+        var row = page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2025" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "Needs Admin review" });
         await Expect(row).ToContainTextAsync($"Synthetic {Hostile}");
         await Expect(row).ToContainTextAsync($"Detail {Hostile}");
 

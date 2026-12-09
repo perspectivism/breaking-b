@@ -116,6 +116,21 @@ export function linesOf(count: number, total: number | string): string {
   return `${String(count)} of ${String(total)} ${Number(total) === 1 ? 'line' : 'lines'}`;
 }
 
+/** The note every reference label ends with (PS-10, PS-11). */
+export const referenceNote = 'Reference only, excluded from Medicare totals';
+
+/**
+ * A reference's label split so its note shows once, as a status: "CMS reference amount · ... · Reference only,
+ * excluded from Medicare totals" gives the text before the note and the note. A label without it ("CMS reference
+ * amount unavailable") has no note.
+ */
+export function referenceLabel(text: string): { text: string; note: string | null } {
+  const suffix = ` · ${referenceNote}`;
+  return text.endsWith(suffix)
+    ? { text: text.slice(0, -suffix.length), note: referenceNote }
+    : { text, note: null };
+}
+
 /** "Line 1", "Lines 1 and 2". */
 export function lineNames(ids: readonly string[]): string {
   return `${ids.length === 1 ? 'Line' : 'Lines'} ${listing(ids)}`;

@@ -43,7 +43,7 @@ type Found =
         spellcheck="false"
         aria-autocomplete="list"
         aria-controls="code-results"
-        placeholder="Search a code or service"
+        placeholder="Search for a code or a service"
         aria-keyshortcuts="/"
         [attr.aria-expanded]="open()"
         [attr.aria-activedescendant]="active() >= 0 ? 'code-option-' + active() : null"

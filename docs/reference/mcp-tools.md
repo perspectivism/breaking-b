@@ -479,7 +479,8 @@ Structured result:
       "coverage": {
         "label": null,
         "text": "No CMS coverage indicator is published for this code.",
-        "source": null
+        "source": null,
+        "notCovered": false
       }
     }
   ]
@@ -635,6 +636,32 @@ Structured result:
         }
       ],
       "refused": []
+    },
+    "coverage": {
+      "label": "Special coverage instructions apply",
+      "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+      "source": {
+        "kind": "file",
+        "sourceId": "00000000-0000-4000-8000-000000000001",
+        "dataset": "hcpcs",
+        "release": "Synthetic release",
+        "releaseId": "00000000-0000-4000-8000-000000000001",
+        "file": "hcpcs_code.txt",
+        "row": 1,
+        "field": "coverage",
+        "input": null,
+        "step": null,
+        "line": null,
+        "name": null,
+        "title": "Synthetic hcpcs data",
+        "effective": {
+          "from": "2025-01-01",
+          "to": "2027-12-31"
+        },
+        "url": null,
+        "retrieved": null
+      },
+      "notCovered": false
     }
   }
 }

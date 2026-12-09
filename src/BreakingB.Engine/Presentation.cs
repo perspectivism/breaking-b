@@ -5,10 +5,6 @@ namespace BreakingB.Engine;
 /// <summary>Turns an evaluation into a result.</summary>
 internal sealed class Presentation(Snapshot data, ReferenceDates dates, ReferenceOffer? offer)
 {
-    // CMS's coverage labels that mean Medicare does not cover the code (CODE-06).
-    private static readonly FrozenSet<string> NotCovered =
-        new[] { "Not payable by Medicare", "Non-covered by Medicare", "Non-covered by Medicare statute" }.ToFrozenSet();
-
     // The labels that belong with what could change an amount (RES-06).
     private static readonly FrozenSet<string> ForAttention =
         new[] { ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.ReferenceYear, ReasonCodes.SuppliedRate, ReasonCodes.UnverifiedOnDate }.ToFrozenSet();
@@ -112,7 +108,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             labels.Add(new Reason(ReasonCodes.UnverifiedOnDate));
         }
 
-        if (code?.Coverage is { } coverage && NotCovered.Contains(coverage))
+        if (code?.Coverage is { } coverage && CodeCoverage.NotCoveredLabels.Contains(coverage))
         {
             labels.Add(new Reason(ReasonCodes.NotCoveredIndicator, ("indicator", coverage)));
         }

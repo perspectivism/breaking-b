@@ -15,6 +15,7 @@ import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { BreakdownBar } from './breakdown-bar';
+import { Coverage } from './coverage';
 import { LineResult } from './line-result';
 import {
   affectsText,
@@ -51,7 +52,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-estimate-set',
-  imports: [BreakdownBar, LineResult, NgTemplateOutlet, Status],
+  imports: [BreakdownBar, Coverage, LineResult, NgTemplateOutlet, Status],
   styleUrl: './estimate-set.scss',
   template: `
     <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). -->
@@ -200,6 +201,9 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
         <h3 [id]="prefix() + 'unpriced-' + line.id">
           Line {{ line.id }} <span class="code">{{ line.input.code }}</span>
         </h3>
+        @if (line.coverage; as c) {
+          <app-coverage [coverage]="c" />
+        }
         <p>
           <app-status kind="muted">Estimate unavailable</app-status> {{ line.unavailable?.text }}
         </p>

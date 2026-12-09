@@ -166,7 +166,7 @@ Each estimate lists the checks that apply to it as checked, partly checked or sk
 
 Where a payment status means Medicare does not pay, the Medicare payment is a known $0 and patient responsibility is unavailable: nothing establishes what the provider may charge. If CMS publishes an amount for reference, it appears apart, and never in a total or comparison.
 
-CMS's coverage indicator for a code, quoted from the Healthcare Common Procedure Coding System (HCPCS) file with its release, effective dates and row, is shown under the code in the worksheet, on the line in the result, in **Copy calculation** and in the exported CSV. It is general CMS reference information, not a coverage decision for any patient, and it changes no amount. When it marks a code as not covered, the attention list says so. When CMS publishes none, the line says _No CMS coverage indicator is published for this code._
+CMS's coverage indicator for a code, quoted from the Healthcare Common Procedure Coding System (HCPCS) file with its release, effective dates and row, is shown under the code in the worksheet, on the line in the result, in **Copy calculation** and in the exported CSV. It is general CMS reference information, not a coverage decision for any patient, and it changes no amount. When it marks a code as not covered, a critical **Not covered** status sits beside it, in the worksheet and just above the line's amounts, or under **Estimate unavailable** when the code has none, and the attention list says so. When CMS publishes none, the line says _No CMS coverage indicator is published for this code._
 
 ## Related
 

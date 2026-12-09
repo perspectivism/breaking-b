@@ -11,6 +11,8 @@ import {
   lineNames,
   linesOf,
   percent,
+  referenceLabel,
+  referenceNote,
   shown,
 } from './view';
 
@@ -217,6 +219,26 @@ describe('Repricing (WS-07, ENG-12)', () => {
       { date: '2026-09-30', lines: ['1'] },
     ]);
     expect(referenceDates([{ date: '2026-09-30', keys: [a.key] }], ids)).toEqual([]);
+  });
+});
+
+describe('Reference labels [PS-10, PS-11]', () => {
+  it('shows the note once, apart from the rest of the label', () => {
+    expect(
+      referenceLabel(
+        `CMS reference amount · Medicare does not pay for this service · ${referenceNote}`,
+      ),
+    ).toEqual({
+      text: 'CMS reference amount · Medicare does not pay for this service',
+      note: referenceNote,
+    });
+  });
+
+  it('leaves a label without the note whole', () => {
+    expect(referenceLabel('CMS reference amount unavailable')).toEqual({
+      text: 'CMS reference amount unavailable',
+      note: null,
+    });
   });
 });
 

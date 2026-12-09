@@ -34,7 +34,7 @@ public static class WebApp
         "form-action 'self'",
         "frame-ancestors 'none'");
 
-    /// <summary>The page with a new nonce, never cached, since the nonce must differ on every load.</summary>
+    /// <summary>The page with a new nonce, revalidated on every load (no-cache), since the nonce must differ each time (ADR 0025).</summary>
     public static IResult Serve(HttpContext context, string? page)
     {
         if (page is null)

@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace BreakingB.Engine;
 
 public sealed record PricingResult
@@ -253,6 +255,13 @@ public sealed record OfferedSet(IReadOnlyList<string> Lines, DateOnly Date, bool
 /// <param name="Source">Where the label comes from; null when there is none.</param>
 public sealed record CodeCoverage(string? Label, RowSource? Source)
 {
+    /// <summary>CMS's labels that mean Medicare does not cover the code.</summary>
+    public static readonly FrozenSet<string> NotCoveredLabels =
+        new[] { "Not payable by Medicare", "Non-covered by Medicare", "Non-covered by Medicare statute" }.ToFrozenSet();
+
+    /// <summary>Whether the label says Medicare does not cover the code.</summary>
+    public bool NotCovered => Label is not null && NotCoveredLabels.Contains(Label);
+
     /// <summary>The indicator, or null when the code set for the day does not have the code.</summary>
     public static CodeCoverage? Of(Snapshot data, string code, DateOnly day)
     {

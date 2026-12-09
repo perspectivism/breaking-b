@@ -156,7 +156,8 @@
             "coverage": {
               "label": null,
               "text": "No CMS coverage indicator is published for this code.",
-              "source": null
+              "source": null,
+              "notCovered": false
             }
           }
         ]
@@ -228,7 +229,8 @@
             "coverage": {
               "label": null,
               "text": "No CMS coverage indicator is published for this code.",
-              "source": null
+              "source": null,
+              "notCovered": false
             },
             "codeSource": {
               "kind": "file",
@@ -597,6 +599,32 @@
           ],
           "refused": []
         },
+        "coverage": {
+          "label": "Special coverage instructions apply",
+          "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+          "source": {
+            "kind": "file",
+            "sourceId": "00000000-0000-4000-8000-000000000001",
+            "dataset": "hcpcs",
+            "release": "Synthetic release",
+            "releaseId": "00000000-0000-4000-8000-000000000001",
+            "file": "hcpcs_code.txt",
+            "row": 1,
+            "field": "coverage",
+            "input": null,
+            "step": null,
+            "line": null,
+            "name": null,
+            "title": "Synthetic hcpcs data",
+            "effective": {
+              "from": "2025-01-01",
+              "to": "2027-12-31"
+            },
+            "url": null,
+            "retrieved": null
+          },
+          "notCovered": false
+        },
         "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
       }
     }
@@ -683,7 +711,8 @@
                 },
                 "url": null,
                 "retrieved": null
-              }
+              },
+              "notCovered": false
             },
             "codeSource": {
               "kind": "file",
@@ -1025,7 +1054,8 @@
                   },
                   "url": null,
                   "retrieved": null
-                }
+                },
+                "notCovered": false
               },
               "codeSource": {
                 "kind": "file",
@@ -1396,7 +1426,8 @@
             "coverage": {
               "label": null,
               "text": "No CMS coverage indicator is published for this code.",
-              "source": null
+              "source": null,
+              "notCovered": false
             },
             "codeSource": {
               "kind": "file",
@@ -1801,7 +1832,8 @@
             "coverage": {
               "label": null,
               "text": "No CMS coverage indicator is published for this code.",
-              "source": null
+              "source": null,
+              "notCovered": false
             },
             "codeSource": {
               "kind": "file",
@@ -3784,7 +3816,7 @@
         "releaseId": "00000000-0000-4000-8000-000000000005",
         "release": "Synthetic",
         "dataset": "hcpcs",
-        "datasetTitle": "HCPCS codes",
+        "datasetTitle": "Synthetic hcpcs data",
         "fields": [
           {
             "member": "h.txt",
@@ -4262,7 +4294,8 @@
             "coverage": {
               "label": null,
               "text": "No CMS coverage indicator is published for this code.",
-              "source": null
+              "source": null,
+              "notCovered": false
             }
           }
         ]
@@ -4351,6 +4384,32 @@
               }
             ],
             "refused": []
+          },
+          "coverage": {
+            "label": "Special coverage instructions apply",
+            "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+            "source": {
+              "kind": "file",
+              "sourceId": "00000000-0000-4000-8000-000000000001",
+              "dataset": "hcpcs",
+              "release": "Synthetic release",
+              "releaseId": "00000000-0000-4000-8000-000000000001",
+              "file": "hcpcs_code.txt",
+              "row": 1,
+              "field": "coverage",
+              "input": null,
+              "step": null,
+              "line": null,
+              "name": null,
+              "title": "Synthetic hcpcs data",
+              "effective": {
+                "from": "2025-01-01",
+                "to": "2027-12-31"
+              },
+              "url": null,
+              "retrieved": null
+            },
+            "notCovered": false
           }
         }
       }

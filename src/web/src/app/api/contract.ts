@@ -1748,6 +1748,8 @@ export interface components {
     CoverageBody: {
       /** @description CMS's label, quoted from the record layout; null when CMS publishes none for the code. */
       label: null | string;
+      /** @description Whether the label says Medicare does not cover the code. */
+      notCovered: boolean;
       source: null | components['schemas']['SourceBody'];
       /** @description What the indicator means here, in plain language. */
       text: string;
@@ -1916,7 +1918,7 @@ export interface components {
       indicator?: null | components['schemas']['FactBody'];
       input: string;
       reason: string;
-      /** @description The rule that asks for it, as GET /api/v1/rules lists it (WS-02). */
+      /** @description The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02). */
       rule?: null | string;
     };
     LineBody: {
@@ -2390,6 +2392,7 @@ export interface components {
         [key: string]: string;
       };
       availablePricingDates: components['schemas']['DateRangeBody'][];
+      coverage?: null | components['schemas']['CoverageBody'];
       data?: null | components['schemas']['CatalogStateBody'];
       /** Format: date */
       dateOfService?: null | string;

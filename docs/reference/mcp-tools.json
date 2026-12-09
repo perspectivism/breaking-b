@@ -1135,7 +1135,7 @@
                       }
                     },
                     "rule": {
-                      "description": "The rule that asks for it, as GET /api/v1/rules lists it (WS-02).",
+                      "description": "The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02).",
                       "type": [
                         "string",
                         "null"
@@ -1479,12 +1479,17 @@
                     "required": [
                       "kind"
                     ]
+                  },
+                  "notCovered": {
+                    "description": "Whether the label says Medicare does not cover the code.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "label",
                   "text",
-                  "source"
+                  "source",
+                  "notCovered"
                 ]
               }
             },
@@ -2387,12 +2392,17 @@
                         "required": [
                           "kind"
                         ]
+                      },
+                      "notCovered": {
+                        "description": "Whether the label says Medicare does not cover the code.",
+                        "type": "boolean"
                       }
                     },
                     "required": [
                       "label",
                       "text",
-                      "source"
+                      "source",
+                      "notCovered"
                     ]
                   },
                   "codeSource": {
@@ -4077,6 +4087,40 @@
               "required": [
                 "sets",
                 "refused"
+              ]
+            },
+            "coverage": {
+              "description": "The code\u0027s CMS coverage indicator, as on a priced line (CODE-06); null when the code is not in the code file.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "label": {
+                  "description": "CMS\u0027s label, quoted from the record layout; null when CMS publishes none for the code.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "text": {
+                  "description": "What the indicator means here, in plain language.",
+                  "type": "string"
+                },
+                "source": {
+                  "description": "Where the label comes from; null when CMS publishes none.",
+                  "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source"
+                },
+                "notCovered": {
+                  "description": "Whether the label says Medicare does not cover the code.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "label",
+                "text",
+                "source",
+                "notCovered"
               ]
             }
           },

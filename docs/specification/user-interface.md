@@ -90,7 +90,7 @@ Desktop:
 
 ```text
 +------------------------------------------------------------------------------+
-| Breaking B   [ / Search a code or service                 ]  Theme v Account |
+| Breaking B   [ / Search for a code or a service           ]  Theme v Account |
 +------------------------------------------------------------------------------+
 |              | E0143  <primary description>                            |     |
 |              |        matched: "folding walker"                        |     |

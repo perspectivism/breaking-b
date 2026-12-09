@@ -219,6 +219,31 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var result = page.Locator("app-line-result p.coverage");
         await Expect(result).ToContainTextAsync(text);
         await Expect(result).ToContainTextAsync(Source);
+        await Expect(page.Locator(".coverage app-status.critical")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-06")]
+    [Trait("Req", "DSN-06")]
+    public async Task A_not_covered_code_is_marked_critical_on_the_worksheet_line_and_in_the_result()
+    {
+        var page = await OpenAsync(1280, ColorScheme.Light, false);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "add a line" })).First.ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Unpriced);
+        await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+
+        var text = $"CMS coverage indicator: {NotCoveredLabel}.";
+        var worksheet = page.Locator("p.hint.coverage");
+        await Expect(worksheet).ToContainTextAsync(text);
+        await Expect(worksheet.Locator("app-status.critical")).ToHaveTextAsync("Not covered");
+
+        // The code has no amount, so the status sits where the amounts would be.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        var result = page.GetByRole(AriaRole.Region, new() { Name = "Estimate", Exact = true }).Locator("p.coverage");
+        await Expect(result).ToContainTextAsync(text);
+        await Expect(result.Locator("app-status.critical")).ToHaveTextAsync("Not covered");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
     }
 
     [Fact]
@@ -239,7 +264,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.Contains("The math", text, StringComparison.Ordinal);
         Assert.Contains("lesser of $100.00 and $80.00 = $80.00", text, StringComparison.Ordinal);
         Assert.Contains("Published amount: $100.00 (Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30, rate_dme.txt row 1)", text, StringComparison.Ordinal);
-        Assert.Contains($"CMS Synthetic equipment fee schedule, Synthetic release, rates.zip: https://www.cms.gov/rates.zip (retrieved", text, StringComparison.Ordinal);
+        Assert.Contains($"CMS Synthetic dmepos data, Synthetic release, rates.zip: https://www.cms.gov/rates.zip (retrieved", text, StringComparison.Ordinal);
         Assert.Contains($"SHA-256 {App.Checksum}", text, StringComparison.Ordinal);
         Assert.Contains("Original Medicare Part B estimate.", text, StringComparison.Ordinal);
     }

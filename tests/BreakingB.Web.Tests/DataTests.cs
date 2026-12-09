@@ -28,12 +28,12 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await page.GetByRole(AriaRole.Link, new() { Name = "Medicare data" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Medicare data", Level = 1 })).ToBeVisibleAsync();
 
-        var codes = page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes", Exact = true });
+        var codes = page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data", Exact = true });
         await Expect(codes.GetByText("Ready to price: 2026-01-01 to 2026-12-31")).ToBeVisibleAsync();
         await Expect(page.GetByLabel("Year", new() { Exact = true })).ToHaveValueAsync("2026");
-        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes, 2026" })).ToContainTextAsync("Ready to price");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2026" })).ToContainTextAsync("Ready to price");
         await page.GetByLabel("Year", new() { Exact = true }).SelectOptionAsync("2025");
-        var held = page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes, 2025" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "Synthetic codes April 2025" });
+        var held = page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2025" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "Synthetic codes April 2025" });
         await Expect(held).ToContainTextAsync("Needs Admin review");
         await Expect(held).ToContainTextAsync(App.HeldDetail);
         await Expect(page.GetByText("Nothing listed for 2025.")).ToHaveCountAsync(2);
@@ -64,7 +64,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         var page = await web.OpenAsync(width, scheme, identity: $"data-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync("/data");
-        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes, 2026" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Synthetic hcpcs data, 2026" })).ToBeVisibleAsync();
 
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();

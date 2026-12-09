@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { GlossaryService } from '../core/glossary';
 import { Status } from '../shared/status';
+import { Coverage } from './coverage';
 import { Term } from '../shared/term';
 import { TheMath } from './math';
 import { RuleNames, Sources } from './sources';
@@ -11,6 +12,7 @@ import {
   calculation,
   dollars,
   rateText,
+  referenceLabel,
   scenarioName,
   systemName,
 } from './view';
@@ -22,7 +24,7 @@ import { sourceText } from '../shared/source-text';
  */
 @Component({
   selector: 'app-line-result',
-  imports: [Status, TheMath, Term],
+  imports: [Coverage, Status, TheMath, Term],
   styleUrl: './line-result.scss',
   template: `
     @let l = line();
@@ -44,12 +46,8 @@ import { sourceText } from '../shared/source-text';
         <p class="badge">Code: {{ sourceText(cs) }}</p>
       }
       @if (l.coverage; as c) {
-        <p class="coverage">
-          {{ c.text }}
-          @if (c.source) {
-            <span class="badge">{{ sourceText(c.source) }}</span>
-          }
-        </p>
+        <!-- Just above the amounts, so a not-covered code is seen with them (CODE-06, DSN-06). -->
+        <app-coverage [coverage]="c" />
       }
       <dl class="amounts">
         @for (kind of kinds; track kind) {
@@ -90,12 +88,15 @@ import { sourceText } from '../shared/source-text';
         }
       </dl>
       @for (reference of e.references; track $index) {
+        @let label = referenceLabel(reference.label.text);
         <div class="reference">
+          @if (label.note) {
+            <p>
+              <app-status kind="info">{{ label.note }}</app-status>
+            </p>
+          }
           <p>
-            <app-status kind="info">Reference only, excluded from Medicare totals</app-status>
-          </p>
-          <p>
-            {{ reference.label.text }}
+            {{ label.text }}
             @if (reference.amount) {
               <span class="amount">{{ dollars(reference.amount) }}</span>
             }
@@ -142,6 +143,7 @@ export class LineResult {
   protected readonly kinds = amountKinds;
   protected readonly amountName = amountName;
   protected readonly dollars = dollars;
+  protected readonly referenceLabel = referenceLabel;
   protected readonly scenarioName = scenarioName;
   protected readonly sourceText = sourceText;
   protected readonly systemName = systemName;

@@ -15,6 +15,7 @@ import type { Priced } from '../worksheet/worksheet-store';
 import { exportCsv } from '../worksheet/rows';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { CompareDates } from './compare-dates';
+import { Coverage } from './coverage';
 import { EstimateSet } from './estimate-set';
 import { Offer } from './offer';
 import { RuleNames } from './sources';
@@ -28,7 +29,7 @@ import { checkWord, dataText, dollars, systemName } from './view';
  */
 @Component({
   selector: 'app-results',
-  imports: [CompareDates, EstimateSet, Offer, Status],
+  imports: [CompareDates, Coverage, EstimateSet, Offer, Status],
   styleUrl: './results.scss',
   template: `
     <section aria-labelledby="estimate-heading">
@@ -57,6 +58,9 @@ import { checkWord, dataText, dollars, systemName } from './view';
           @let u = p.outcome.result;
           <div class="unavailable">
             <h3><app-status kind="muted">Estimate unavailable</app-status></h3>
+            @if (u.coverage; as c) {
+              <app-coverage [coverage]="c" />
+            }
             <p>{{ u.detail }}</p>
             @if (u.availablePricingDates.length > 0) {
               <p class="hint">Available pricing dates: {{ ranges(u.availablePricingDates) }}</p>

@@ -68,8 +68,8 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
     public const string NoCoverageIndicator = "No CMS coverage indicator is published for this code.";
 
     public static CoverageBody Coverage(CodeCoverage coverage) => coverage.Label is not { } label
-        ? new(null, NoCoverageIndicator, null)
-        : new(label, $"CMS coverage indicator: {label}. General CMS reference information, not a coverage decision for any patient.", coverage.Source is { } source ? Source(source) : null);
+        ? new(null, NoCoverageIndicator, null, false)
+        : new(label, $"CMS coverage indicator: {label}. General CMS reference information, not a coverage decision for any patient.", coverage.Source is { } source ? Source(source) : null, coverage.NotCovered);
 
     public static DateBasisBody Basis(DateBasis basis, DateOnly dateOfService)
     {

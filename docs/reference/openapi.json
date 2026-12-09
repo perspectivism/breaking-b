@@ -1972,7 +1972,8 @@
         "required": [
           "label",
           "text",
-          "source"
+          "source",
+          "notCovered"
         ],
         "type": "object",
         "properties": {
@@ -1997,6 +1998,10 @@
                 "$ref": "#/components/schemas/SourceBody"
               }
             ]
+          },
+          "notCovered": {
+            "type": "boolean",
+            "description": "Whether the label says Medicare does not cover the code."
           }
         }
       },
@@ -2568,7 +2573,7 @@
               "null",
               "string"
             ],
-            "description": "The rule that asks for it, as GET /api/v1/rules lists it (WS-02)."
+            "description": "The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02)."
           },
           "indicator": {
             "oneOf": [
@@ -4420,6 +4425,17 @@
               },
               {
                 "$ref": "#/components/schemas/OfferBody"
+              }
+            ]
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The code\u0027s CMS coverage indicator, as on a priced line (CODE-06); null when the code is not in the code file.",
+                "$ref": "#/components/schemas/CoverageBody"
               }
             ]
           }
