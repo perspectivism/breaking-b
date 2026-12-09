@@ -38,6 +38,15 @@ footer.bar {
   max-width: 36rem;
 }
 
+.search.reserve input {
+  width: 100%;
+}
+
+// Takes its space, unseen and out of the accessibility tree.
+.reserve {
+  visibility: hidden;
+}
+
 .tools {
   display: flex;
   flex-wrap: wrap;

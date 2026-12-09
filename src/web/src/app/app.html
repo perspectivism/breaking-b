@@ -8,12 +8,17 @@
       (chosen)="chosen($event)"
       (loadRequested)="loadData($event)"
     />
+  } @else if (checking()) {
+    <!-- The search's space, kept while sign-in is checked so the page does not move when it appears (DSN-04). -->
+    <div class="search reserve"><input type="search" disabled /></div>
   }
   <div class="tools">
     <app-theme-switch />
     <button type="button" aria-keyshortcuts="?" (click)="openHelp()">Help</button>
     @if (account.state().kind === "signedIn") {
       <button type="button" (click)="account.signOut()">Sign out</button>
+    } @else if (checking()) {
+      <button type="button" class="reserve" disabled>Sign out</button>
     }
   </div>
 </header>

@@ -309,20 +309,18 @@
                     <app-status kind="info" class="marker">Changed</app-status>
                   }
                 </label>
-                <input
-                  [id]="id('modifiers', line.key)"
+                <app-modifier-picker
                   class="modifiers"
-                  type="text"
-                  autocomplete="off"
-                  spellcheck="false"
-                  autocapitalize="characters"
-                  [value]="line.modifiers.join(' ')"
+                  [fieldId]="id('modifiers', line.key)"
+                  [line]="n"
+                  [date]="line.dateOfService || today"
+                  [value]="line.modifiers"
+                  [recommended]="need(line.key, 'modifiers')?.choices ?? []"
                   [readOnly]="locked()"
-                  [attr.aria-label]="'Line ' + n + ' modifiers, separated by spaces'"
-                  [attr.aria-invalid]="problem('modifiers', line.key) ? true : null"
-                  [attr.aria-describedby]="describedBy('modifiers', line.key)"
-                  (input)="set(line.key, 'modifiers', $any($event.target).value)"
-                  (blur)="leave('modifiers', line.key)"
+                  [invalid]="problem('modifiers', line.key) !== null"
+                  [describedBy]="describedBy('modifiers', line.key)"
+                  (changed)="set(line.key, 'modifiers', $event)"
+                  (left)="leave('modifiers', line.key)"
                 />
                 @if (problem("modifiers", line.key); as message) {
                   <p class="error" [id]="id('modifiers', line.key) + '-error'">{{ message }}</p>
@@ -417,7 +415,7 @@
                         @for (d of others; track d.text) {
                           <li>
                             <span class="source">{{ d.source }} {{ d.type }}</span>
-                            <span class="clamp">{{ d.text }}</span>
+                            <app-clamped-text [text]="d.text" />
                           </li>
                         }
                       </ul>
@@ -625,4 +623,12 @@
   <p class="error" role="alert">{{ failure }}</p>
 }
 
-<app-results [priced]="store.priced()" [current]="store.current()" />
+<!-- The results code loads once the page is idle, off the first page load's path (DSN-04). -->
+@defer (on idle) {
+  <app-results [priced]="store.priced()" [current]="store.current()" />
+} @placeholder {
+  <section class="estimate" aria-labelledby="estimate-heading">
+    <h2 id="estimate-heading">Estimate</h2>
+    <p class="empty">Add a line and choose Price to see the estimate.</p>
+  </section>
+}

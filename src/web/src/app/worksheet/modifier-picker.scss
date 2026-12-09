@@ -1,0 +1,70 @@
+:host {
+  display: block;
+}
+
+.combo {
+  position: relative;
+}
+
+input {
+  width: 100%;
+  font-family: var(--font-mono);
+}
+
+ul,
+.message {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 0;
+  width: max-content;
+  min-width: 100%;
+  max-width: 28rem;
+  max-height: 18rem;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  list-style: none;
+}
+
+/* Where the worksheet stacks its fields, as in worksheet-page.scss, the field is full width and so is the list. */
+@media (width < 60rem) {
+  ul,
+  .message {
+    width: auto;
+    max-width: none;
+    inset-inline-end: 0;
+  }
+}
+
+li {
+  display: grid;
+  grid-template-columns: 1.25rem auto 1fr;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+li.active {
+  background: var(--color-highlight);
+}
+
+.code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.recommended {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+}
+
+.message {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-secondary);
+}

@@ -3,8 +3,10 @@ import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
 import { inputShapes } from '../core/input-shapes';
 import { Results } from '../results/results';
+import { ClampedText } from '../shared/clamped-text';
 import { paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
+import { ModifierPicker } from './modifier-picker';
 import { PasteRows } from './paste-rows';
 import {
   blankLine,
@@ -47,7 +49,7 @@ type Located =
 /** The pricing worksheet (WS-01..07): settings, lines, Price, and the estimate. Search is in the header. */
 @Component({
   selector: 'app-worksheet-page',
-  imports: [PasteRows, Results, Status],
+  imports: [ClampedText, ModifierPicker, PasteRows, Results, Status],
   templateUrl: './worksheet-page.html',
   styleUrl: './worksheet-page.scss',
   host: { '(document:keydown)': 'key($event)' },
@@ -58,6 +60,8 @@ export class WorksheetPage {
   protected readonly preference = inject(DescriptionPreference);
 
   protected readonly shapes = inputShapes;
+  /** Today, for a line whose date of service is empty. */
+  protected readonly today = today();
   protected readonly conditional = conditional;
   protected readonly labels = labels;
   protected readonly systemName = systemName;

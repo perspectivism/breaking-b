@@ -16,6 +16,7 @@ public sealed class KeyboardTests(KeyboardTests.App web) : IClassFixture<Keyboar
     [Trait("Req", "A11Y-01")]
     [Trait("Req", "DSN-03")]
     [Trait("Req", "EXP-04")]
+    [Trait("Req", "GLOS-03")]
     public async Task Search_price_and_read_the_result_with_the_keyboard_only()
     {
         var page = await web.OpenAsync(identity: $"keyboard-{Guid.NewGuid():N}");

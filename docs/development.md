@@ -113,16 +113,21 @@ Run from the repository root in the dev container. CI runs the same targets, wit
 | `make setup` | Installs the locked NuGet and npm packages, without running npm install scripts |
 | `make build` | Builds the .NET solution, with warnings as errors, and the web app |
 | `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests. The browser tests in `tests/BreakingB.Web.Tests` drive the web app's production build, served by the API with synthetic data, in the container's Chrome for Testing headless shell (`BREAKINGB_BROWSER` names another), with axe accessibility checks |
+| `make budgets` | After `make build`, measures the [performance budgets](#performance-budgets), with nothing else running |
 | `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, the [screenshot manifest](#screenshots), and that the REST and MCP contracts are backward compatible with the last release (API-05) |
 | `make format` | Fixes what those tools can fix |
 | `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), the [REST API](reference/api.md) and [MCP tools](reference/mcp-tools.md) references with their contract files and executed examples, and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables), the web app's REST types (`src/web/src/app/api/contract.ts`), and its copy of the input field shapes (`src/web/src/app/core/input-shapes.ts`) from `data/rules/input-shapes.json`, which the server embeds |
 | `make screenshots` | After `make build`, rewrites the [documentation screenshots](#screenshots); `npm --prefix src/web run screenshots` builds first |
 | `make licenses` | Checks [dependency licenses](#dependency-licenses), after `make setup` and `make build` |
-| `make check` | Build, test, lint and licenses |
+| `make check` | Build, test, budgets, lint and licenses |
 
 Styles take colors, sizes and spacing from the design tokens in `src/web/src/tokens.scss`; Stylelint rejects literal values elsewhere, and `scripts/build/contrast.test.mjs` checks the token colors for Web Content Accessibility Guidelines (WCAG) 2.2 AA contrast in both themes. Development builds (`npm --prefix src/web start`) add the style guide at `/style-guide`. Prettier leaves `specs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.devcontainer/` and generated docs alone.
 
 To add a NuGet package, put its version in `Directory.Packages.props`, reference it without a version, run `dotnet restore`, and commit the changed `packages.lock.json` files.
+
+### Performance budgets
+
+`tests/BreakingB.Web.Tests/BudgetTests.cs` checks the budgets in [Design values](specification/non-functional-requirements.md#design-values) (DSN-04) in `make budgets`, which CI runs after the other tests so that nothing else uses the CPU it measures. `scripts/build/lighthouse.mjs` runs Lighthouse three times on the worksheet, with its default phone emulation and simulated slow network and CPU, and the median run must score at least 90 for performance and 100 for accessibility, with Largest Contentful Paint at most 2.5 seconds and Cumulative Layout Shift at most 0.1. A scripted estimate, with the CPU slowed four times, must keep its slowest interaction (its Interaction to Next Paint) within 200 milliseconds and its layout shift within 0.1. These are lab measurements on the machine that runs the tests, not field data. A failure names the metrics, the largest element, what moved and the possible savings.
 
 ### Screenshots
 
@@ -181,7 +186,7 @@ The workflows in `.github/workflows/` run the same scripts as the hooks. They ru
 | Workflow | Runs on | Checks |
 | --- | --- | --- |
 | `guards.yml` | push, pull request; weekly and manual for the checks that don't need new commits | Every commit the push or pull request introduces: forbidden files, CPT content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh`, on a push or pull request only when something they test or use changed |
-| `ci.yml` | push, pull request | `make setup`, `build`, `test`, `lint` and `licenses` ([Build, test and lint](#build-test-and-lint)) |
+| `ci.yml` | push, pull request | `make setup`, `build`, `test`, `budgets`, `lint` and `licenses` ([Build, test and lint](#build-test-and-lint)) |
 | `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli, and rejects a Mermaid fence written other than ` ```mermaid `, which mermaid-cli would skip unchecked |
 | `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
 

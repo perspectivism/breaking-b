@@ -30,6 +30,8 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
     [Trait("Req", "DSN-08")]
     [Trait("Req", "EXP-09")]
     [Trait("Req", "CHG-01")]
+    [Trait("Req", "PS-02")]
+    [Trait("Req", "RES-01")]
     public async Task Amounts_facts_and_attention_come_first_then_the_lines_and_the_details(int width)
     {
         var page = await PricedAsync(width, charge: "80");
@@ -95,6 +97,9 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
     [Trait("Req", "EXP-03")]
     [Trait("Req", "EXP-01")]
     [Trait("Req", "EXP-04")]
+    [Trait("Req", "GLOS-03")]
+    [Trait("Req", "RES-02")]
+    [Trait("Req", "RESP-03")]
     public async Task Each_value_in_the_math_links_to_its_evidence_and_back(int width, bool touch)
     {
         var page = await PricedAsync(width, charge: "80", touch: touch);
@@ -131,6 +136,23 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Press(rows.GetByRole(AriaRole.Button, new() { Name = "$100.00, step 1" }), touch);
         await Expect(published).ToBeFocusedAsync();
         await Expect(published).ToHaveAttributeAsync("aria-pressed", "true");
+
+        // A glossary term in the math opens by tap or click, never by hover; so does a field's explanation.
+        var term = page.Locator("app-math").GetByRole(AriaRole.Button, new() { Name = "Coinsurance", Exact = true }).First;
+        var popover = page.GetByRole(AriaRole.Dialog, new() { Name = "Coinsurance" });
+        if (!touch)
+        {
+            await term.HoverAsync();
+            await Expect(popover).ToBeHiddenAsync();
+        }
+
+        await Press(term, touch);
+        await Expect(popover).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(popover).ToBeHiddenAsync();
+        var why = page.GetByRole(AriaRole.Button, new() { Name = "Why am I being asked this?" }).First;
+        await Press(why, touch);
+        await Expect(why).ToHaveAttributeAsync("aria-expanded", "true");
 
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();

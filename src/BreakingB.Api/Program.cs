@@ -15,6 +15,15 @@ McpHosting.RequireResource(builder.Environment, builder.Configuration);
 
 builder.Services.AddHealthChecks().AddCheck<SnapshotReady>("snapshot", tags: ["ready"]);
 builder.Services.AddProblemDetails();
+
+// The web app's scripts and styles only (DSN-04): built files with no secret and nothing from the request, so the
+// compression attacks that make HTTPS compression risky (CRIME, BREACH) have nothing to learn. Pages and API
+// responses are never compressed.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.MimeTypes = ["text/css", "text/javascript"];
+});
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
 {
     document.Info = new()
@@ -104,6 +113,7 @@ app.Use(RequestLimits.LimitBodyAsync);
 // The page is served only with its policy, never as a plain file.
 var page = WebApp.Page(app.Environment.WebRootFileProvider);
 app.MapGet("/index.html", (HttpContext context) => WebApp.Serve(context, page)).AllowAnonymous().ExcludeFromDescription();
+app.UseResponseCompression();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();

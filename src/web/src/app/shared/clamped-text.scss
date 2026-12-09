@@ -1,0 +1,19 @@
+:host {
+  display: block;
+}
+
+.body {
+  display: block;
+}
+
+// A few lines; the full text is still in the page for screen readers.
+.clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+button {
+  font-size: var(--font-size-small);
+}

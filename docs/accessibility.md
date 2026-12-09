@@ -18,6 +18,7 @@ Breaking B's web app targets the Web Content Accessibility Guidelines (WCAG) 2.2
 | --- | --- |
 | Automated axe checks on every screen, both themes, four widths | Pass in continuous integration (CI) |
 | Keyboard-only estimate, from search to the math | Tested |
+| Lighthouse accessibility score of the worksheet | 100, checked in CI |
 | Manual review against each WCAG 2.2 AA success criterion, with a screen reader | Not done yet; planned before the first release |
 
 Until the manual review is recorded here, the README lists accessibility as **Planned**.
@@ -31,7 +32,7 @@ The browser tests in `tests/BreakingB.Web.Tests` run [axe](https://github.com/de
 - Every control is built to work from the keyboard, in reading order. A test prices an estimate and opens a glossary term, the math and **Compare dates** using only keys, reaching every control with Tab.
 - **Skip to content** is the first stop on every page.
 - Shortcuts, listed in **Help** (<kbd>?</kbd>): <kbd>/</kbd> moves to search; <kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd> prices or reprices.
-- In search, Up and Down move through the results, Enter adds a code and Escape closes the list.
+- In search, Up and Down move through the results, Enter adds a code and Escape closes the list. The modifier field's list works the same way, and Enter adds or removes the modifier.
 - A glossary term opens its popover when it gets keyboard focus; Escape closes it. Nothing opens on hover.
 - Selecting a number in the math shows its evidence in the **Evidence** panel, and the panel's link moves focus back to the number.
 

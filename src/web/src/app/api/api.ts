@@ -74,6 +74,11 @@ export class Api {
     return this.http.post<Schemas['SearchResponse']>('/api/v1/codes/search', { q, date });
   }
 
+  /** Modifiers in effect on a date, by code or description (MOD-02). */
+  searchModifiers(q: string, date: string): Observable<Schemas['SearchResponse']> {
+    return this.http.post<Schemas['SearchResponse']>('/api/v1/modifiers/search', { q, date });
+  }
+
   /** Where a file came from: its links, checksums, field positions and archived copy (EXP-03). */
   source(id: string): Observable<Schemas['SourceResponse']> {
     return this.http.get<Schemas['SourceResponse']>(`/api/v1/sources/${encodeURIComponent(id)}`);

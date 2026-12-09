@@ -22,6 +22,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     [Trait("Req", "DSN-03")]
     [Trait("Req", "DESC-01")]
     [Trait("Req", "RESP-02")]
+    [Trait("Req", "OBJ-03")]
+    [Trait("Req", "SRCH-06")]
     public async Task Search_adds_a_line_that_prices_with_the_location(int width)
     {
         var page = await OpenAsync(width);

@@ -1,6 +1,6 @@
 # The commands CI runs, for local use. Run from the repository root.
 .DEFAULT_GOAL := help
-.PHONY: build check docs format help licenses lint screenshots setup test
+.PHONY: budgets build check docs format help licenses lint screenshots setup test
 
 PRETTIER := src/web/node_modules/.bin/prettier
 
@@ -19,6 +19,9 @@ test: ## Run every test
 	scripts/dev/with-test-db.sh dotnet test
 	npm --prefix src/web test
 	node --test "scripts/build/*.test.mjs"
+
+budgets: ## Check the performance budgets, alone (after build)
+	BREAKINGB_BUDGETS=1 scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Web.Tests -- -class "*BudgetTests"
 
 lint: ## Check lint, formatting, generated docs and requirement IDs; change nothing
 	dotnet format --verify-no-changes
@@ -63,4 +66,4 @@ screenshots: ## Regenerate the documentation screenshots (after build)
 licenses: ## Check dependency licenses (after setup and build)
 	node scripts/build/check-licenses.mjs
 
-check: build test lint licenses ## Everything CI checks in code
+check: build test budgets lint licenses ## Everything CI checks in code

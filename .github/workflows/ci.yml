@@ -51,6 +51,9 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Performance budgets
+        run: make budgets
+
       - name: Lint, formatting and generated docs
         run: make lint
 

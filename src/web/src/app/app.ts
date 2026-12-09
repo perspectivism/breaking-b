@@ -1,4 +1,4 @@
-import { Component, inject, viewChild } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { catchError, of } from 'rxjs';
@@ -21,6 +21,7 @@ import { WorksheetStore } from './worksheet/worksheet-store';
 export class App {
   protected readonly account = inject(AccountService);
   protected readonly worksheet = inject(WorksheetStore);
+  protected readonly checking = computed(() => this.account.state().kind === 'checking');
   private readonly router = inject(Router);
   private readonly search = viewChild(CodeSearch);
   protected readonly about = toSignal(

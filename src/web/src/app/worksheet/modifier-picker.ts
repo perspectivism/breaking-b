@@ -1,0 +1,309 @@
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
+import { Api } from '../api/api';
+
+interface Option {
+  readonly code: string;
+  readonly description: string;
+  readonly recommended: boolean;
+}
+
+/** The modifiers written in the field, in order, in uppercase. */
+function tokens(text: string): string[] {
+  return text
+    .split(/[\s,]+/)
+    .filter((m) => m !== '')
+    .map((m) => m.toUpperCase());
+}
+
+/**
+ * A line's modifiers (MOD-02): a text field, as DSN-09 asks, that is also a combobox with a multi-select list. The
+ * list shows each modifier's code and description: first those the line's payment system publishes separate amounts
+ * for, marked Recommended, then every modifier in effect that matches the word being typed. Choosing one adds it to
+ * the field, or removes it if already there; the list stays open for the next.
+ */
+@Component({
+  selector: 'app-modifier-picker',
+  styleUrl: './modifier-picker.scss',
+  template: `
+    <div class="combo">
+      <input
+        [id]="fieldId()"
+        type="text"
+        role="combobox"
+        autocomplete="off"
+        spellcheck="false"
+        autocapitalize="characters"
+        aria-autocomplete="list"
+        [attr.aria-controls]="fieldId() + '-list'"
+        [attr.aria-expanded]="open()"
+        [attr.aria-activedescendant]="active() >= 0 ? fieldId() + '-option-' + active() : null"
+        [attr.aria-label]="label()"
+        [attr.aria-invalid]="invalid() ? true : null"
+        [attr.aria-describedby]="describedBy()"
+        [value]="text()"
+        [readOnly]="readOnly()"
+        (input)="type($any($event.target).value)"
+        (keydown)="key($event)"
+        (focus)="show()"
+        (blur)="hide()"
+      />
+      <ul
+        [id]="fieldId() + '-list'"
+        role="listbox"
+        aria-multiselectable="true"
+        [attr.aria-label]="'Modifiers for line ' + line()"
+        [hidden]="!open()"
+      >
+        @for (option of options(); track option.code; let i = $index) {
+          <!-- Options take no focus: the field keeps it, and arrow keys and Enter choose (WAI-ARIA combobox pattern). -->
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+          <li
+            role="option"
+            [id]="fieldId() + '-option-' + i"
+            [class.active]="i === active()"
+            [attr.aria-selected]="chosen().includes(option.code)"
+            (mousedown)="$event.preventDefault()"
+            (click)="toggle(option.code)"
+          >
+            <span class="check" aria-hidden="true">{{
+              chosen().includes(option.code) ? '✓' : ''
+            }}</span>
+            <span class="code">{{ option.code }}</span>
+            <span class="text">
+              {{ option.description }}
+              @if (option.recommended) {
+                <span class="recommended">Recommended for this code</span>
+              }
+            </span>
+          </li>
+        }
+      </ul>
+      @if (open() && options().length === 0) {
+        <p class="message">{{ message() }}</p>
+      }
+    </div>
+    <p class="visually-hidden" role="status">{{ said() }}</p>
+  `,
+})
+export class ModifierPicker {
+  private readonly api = inject(Api);
+  private readonly words = new Subject<string>();
+
+  /** The field's ID, which its label names. */
+  readonly fieldId = input.required<string>();
+  /** The line's number, for the field's and the list's names. */
+  readonly line = input.required<number>();
+  /** The date of service: modifiers not in effect then are left out. */
+  readonly date = input.required<string>();
+  readonly value = input.required<readonly string[]>();
+  /** The modifiers the line's payment system publishes separate amounts for. */
+  readonly recommended = input<readonly string[]>([]);
+  readonly readOnly = input(false);
+  readonly invalid = input(false);
+  readonly describedBy = input<string | null>(null);
+  /** The field's text after an edit. */
+  readonly changed = output<string>();
+  readonly left = output();
+
+  protected readonly label = computed(
+    () => `Line ${String(this.line())} modifiers, separated by spaces`,
+  );
+  protected readonly open = signal(false);
+  protected readonly active = signal(-1);
+  /** What the field holds, with the word being typed. */
+  protected readonly text = signal('');
+  /** The word being typed: the text after the last space, if any. */
+  private readonly word = computed(() =>
+    /\S$/.test(this.text()) ? (tokens(this.text()).at(-1) ?? '') : '',
+  );
+  protected readonly chosen = computed(() => tokens(this.text()));
+  private readonly described = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly found = signal<readonly Option[] | 'failed'>([]);
+  protected readonly said = signal('');
+
+  /** Recommended first, then those already chosen, matching the word being typed; then the search's matches. */
+  protected readonly options = computed((): Option[] => {
+    const word = this.word();
+    const descriptions = this.described();
+    const listed = (code: string, recommended: boolean): Option => ({
+      code,
+      description: descriptions.get(code) ?? '',
+      recommended,
+    });
+    const recommended = this.recommended();
+    const shown = [
+      ...recommended.map((code) => listed(code, true)),
+      ...this.chosen()
+        .filter((code) => code !== word && !recommended.includes(code))
+        .map((code) => listed(code, false)),
+    ].filter(
+      (o) => word === '' || o.code.startsWith(word) || o.description.toUpperCase().includes(word),
+    );
+    const found = this.found();
+    const others = word === '' || found === 'failed' ? [] : found;
+    return [...shown, ...others.filter((o) => !shown.some((r) => r.code === o.code))];
+  });
+
+  protected readonly message = computed(() => {
+    if (this.found() === 'failed') {
+      return 'Modifier search is unavailable. Type the modifiers, separated by spaces.';
+    }
+    return this.word() === ''
+      ? 'Type a modifier or words from its description.'
+      : 'No modifiers match. Check the spelling.';
+  });
+
+  constructor() {
+    // An edit made elsewhere, such as Undo, replaces the text; the field's own edits leave it as typed.
+    effect(() => {
+      const value = this.value();
+      untracked(() => {
+        if (tokens(this.text()).join(' ') !== value.join(' ')) {
+          this.text.set(value.join(' '));
+        }
+      });
+    });
+
+    // The descriptions of the recommended and chosen modifiers, each looked up once.
+    effect(() => {
+      const date = this.date();
+      const word = this.word();
+      const codes = [...this.recommended(), ...this.chosen().filter((c) => c !== word)];
+      for (const code of new Set(codes)) {
+        if (untracked(this.described).has(code)) {
+          continue;
+        }
+        // Marked before the answer, so a code is asked for once.
+        untracked(() => {
+          this.described.update((m) => new Map(m).set(code, ''));
+        });
+        this.api.searchModifiers(code, date).subscribe({
+          next: (r) => {
+            const item = r.items.find((i) => i.code === code);
+            this.described.update((m) =>
+              new Map(m).set(code, item?.description ?? item?.shortDescription ?? ''),
+            );
+          },
+          error: () => undefined,
+        });
+      }
+    });
+
+    this.words
+      .pipe(
+        debounceTime(150),
+        // Nothing typed: no request, and one still on its way is dropped.
+        switchMap((word) =>
+          word === ''
+            ? EMPTY
+            : this.api.searchModifiers(word, this.date()).pipe(
+                map((r) =>
+                  r.items.map((i) => ({
+                    code: i.code,
+                    description: i.description ?? i.shortDescription ?? '',
+                    recommended: false,
+                  })),
+                ),
+                catchError(() => of('failed' as const)),
+              ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((found) => {
+        this.found.set(found);
+        this.active.set(-1);
+        if (found !== 'failed' && this.open()) {
+          const count = this.options().length;
+          this.said.set(`${String(count)} ${count === 1 ? 'modifier' : 'modifiers'} in the list.`);
+        }
+      });
+  }
+
+  protected show(): void {
+    if (!this.readOnly()) {
+      this.open.set(true);
+    }
+  }
+
+  protected hide(): void {
+    this.open.set(false);
+    this.active.set(-1);
+    this.left.emit();
+  }
+
+  protected type(typed: string): void {
+    const text = typed.toUpperCase();
+    this.text.set(text);
+    this.open.set(true);
+    this.active.set(-1);
+    this.search();
+    this.changed.emit(text);
+  }
+
+  protected key(event: KeyboardEvent): void {
+    const count = this.options().length;
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        event.preventDefault();
+        this.show();
+        if (count > 0) {
+          const step = event.key === 'ArrowDown' ? 1 : -1;
+          this.active.set((this.active() + step + count) % count);
+        }
+        break;
+      case 'Enter':
+        // Ctrl or Cmd + Enter prices the worksheet; plain Enter chooses the active option.
+        if (this.open() && this.active() >= 0 && !event.ctrlKey && !event.metaKey) {
+          event.preventDefault();
+          this.toggle(this.options()[this.active()].code);
+        }
+        break;
+      case 'Escape':
+        if (this.open()) {
+          event.preventDefault();
+          this.open.set(false);
+        }
+        break;
+    }
+  }
+
+  /** Searches for the word being typed; with none, the list holds only the recommended and chosen. */
+  private search(): void {
+    if (this.word() === '') {
+      this.found.set([]);
+    }
+    this.words.next(this.word());
+  }
+
+  /** Adds the modifier in place of the word being typed, or removes it if the field has it. */
+  protected toggle(code: string): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const word = this.word();
+    const kept = tokens(this.text());
+    if (word !== '' && kept.at(-1) === word && word !== code) {
+      kept.pop();
+    }
+    const removing = kept.includes(code);
+    const next = removing ? kept.filter((m) => m !== code) : [...kept, code];
+    const text = next.length > 0 ? `${next.join(' ')} ` : '';
+    this.text.set(text);
+    this.said.set(`${code} ${removing ? 'removed' : 'added'}.`);
+    this.active.set(-1);
+    this.search();
+    this.changed.emit(text);
+  }
+}

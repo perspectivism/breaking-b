@@ -176,10 +176,8 @@ input.code {
   text-transform: uppercase;
 }
 
-input.modifiers {
+app-modifier-picker.modifiers {
   width: 8rem;
-  font-family: var(--font-mono);
-  text-transform: uppercase;
 }
 
 input.units {
@@ -210,14 +208,6 @@ input.units {
     margin-inline-end: var(--space-2);
     color: var(--color-text-secondary);
     font-size: var(--font-size-small);
-  }
-
-  // Long text shows a few lines; the full text is still read by screen readers.
-  .clamp {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
   }
 }
 
@@ -276,7 +266,7 @@ input.units {
   }
 
   input.code,
-  input.modifiers,
+  app-modifier-picker.modifiers,
   input.units,
   input[type="date"] {
     width: 100%;
@@ -330,5 +320,17 @@ input.units {
 
   to {
     visibility: visible;
+  }
+}
+
+// Until the results code loads: the same heading and text as app-results shows empty, so nothing moves.
+.estimate {
+  h2 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--font-size-large);
+  }
+
+  p {
+    margin: 0 0 var(--space-2);
   }
 }

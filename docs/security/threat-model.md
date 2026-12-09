@@ -152,6 +152,7 @@ Type is STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation di
 | W-5 | I | The next person on a shared browser sees a worksheet draft | Drafts hold inputs only, in the tab's session storage, for the account that saved them; sign-out deletes them in every tab and leaves only a time, and a draft older than it is never restored ([ADR 0023](../adr/0023-worksheet-state.md)) | Browser: `WorksheetTests`, other account, sign-out in another tab, Back, a reopened tab |
 | W-6 | I | Pasted or imported rows carry patient details, such as a name column, to the server | Rows are read in the browser; only pricing columns are kept, every other column is dropped before anything is sent, and a cell that fails its check is never sent | Unit: `rows.spec.ts`; Browser: `ImportTests`, no request carries a dropped column |
 | W-7 | T | An exported CSV runs a formula when opened in a spreadsheet | Values that start a formula are escaped with a leading apostrophe | Unit: `rows.spec.ts`, an exported description |
+| W-8 | I | Compressed responses leak a secret through their size (CRIME, BREACH) | Only the built scripts and styles are compressed: they hold no secret and nothing from the request; pages and API answers never are | Browser: `BudgetTests`, which responses are compressed |
 
 Denial of service and repudiation: see the API.
 
