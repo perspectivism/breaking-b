@@ -46,9 +46,6 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
 
-        // The generic app shell caches normally.
-        var shell = await api.CreateClient().Get("/");
-        Assert.NotEqual(true, shell.Headers.CacheControl?.NoStore);
     }
 
     [Theory]
@@ -261,5 +258,75 @@ public sealed class KestrelTests(KestrelTests.Factory api) : IClassFixture<Kestr
     public sealed class Factory : ApiFactory
     {
         public Factory() => UseKestrel(0);
+    }
+}
+
+/// <summary>The web app's page and its Content Security Policy (SEC-07), with a stand-in page as the build.</summary>
+public sealed class PageTests(PageTests.Factory api) : IClassFixture<PageTests.Factory>
+{
+    [Theory]
+    [Trait("Req", "SEC-07")]
+    [InlineData("/")]
+    [InlineData("/index.html")]
+    [InlineData("/glossary")]
+    public async Task The_page_carries_a_new_nonce_and_its_policy_each_time(string path)
+    {
+        var first = await api.CreateClient().Get(path);
+        var second = await api.CreateClient().Get(path);
+        var nonces = new List<string>();
+        foreach (var response in new[] { first, second })
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+            Assert.True(response.Headers.CacheControl?.NoCache);
+            var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+            var nonce = System.Text.RegularExpressions.Regex.Match(policy, "script-src 'self' 'nonce-([^']+)'").Groups[1].Value;
+            Assert.Contains($"style-src 'self' 'nonce-{nonce}'", policy, StringComparison.Ordinal);
+            Assert.Contains("frame-ancestors 'none'", policy, StringComparison.Ordinal);
+            Assert.Contains("object-src 'none'", policy, StringComparison.Ordinal);
+            Assert.DoesNotContain("unsafe", policy, StringComparison.Ordinal);
+            var html = await response.Content.ReadAsStringAsync(Http.Cancel);
+            Assert.Contains($"ngCspNonce=\"{nonce}\"", html, StringComparison.Ordinal);
+            Assert.DoesNotContain(WebApp.NoncePlaceholder, html, StringComparison.Ordinal);
+            nonces.Add(nonce);
+        }
+
+        Assert.NotEqual(nonces[0], nonces[1]);
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-07")]
+    [InlineData("/api/v1/glossary")]
+    [InlineData("/openapi/v1.json")]
+    [InlineData("/app.js")]
+    public async Task Everything_else_loads_nothing_and_is_never_framed(string path)
+    {
+        var response = await api.As("someone").Get(path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(WebApp.LockedDown, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("breakingb-web-");
+
+        public Factory()
+        {
+            File.WriteAllText(Path.Combine(_root.FullName, "index.html"), $"<!doctype html><html><body><app-root ngCspNonce=\"{WebApp.NoncePlaceholder}\"></app-root></body></html>");
+            File.WriteAllText(Path.Combine(_root.FullName, "app.js"), "console.log('app');");
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await base.DisposeAsync();
+            _root.Delete(recursive: true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.UseWebRoot(_root.FullName);
+        }
     }
 }

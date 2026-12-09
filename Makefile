@@ -34,6 +34,7 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	node scripts/build/rule-coverage.mjs --check
 	scripts/dev/with-test-db.sh node scripts/build/database-schema.mjs --check
 	node scripts/build/trace-tests.mjs
+	node scripts/build/web-contract.mjs --check
 
 format: ## Fix lint and formatting
 	dotnet format
@@ -50,6 +51,7 @@ docs: ## Regenerate the generated docs (after build)
 	node scripts/build/reason-codes.mjs
 	node scripts/build/rule-coverage.mjs
 	scripts/dev/with-test-db.sh node scripts/build/database-schema.mjs
+	node scripts/build/web-contract.mjs
 
 licenses: ## Check dependency licenses (after setup and build)
 	node scripts/build/check-licenses.mjs

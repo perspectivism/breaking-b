@@ -1,6 +1,18 @@
-<header>
-  <a routerLink="/">Breaking B</a>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" routerLink="/">Breaking B</a>
+  <div class="tools">
+    <app-theme-switch />
+    <button type="button" aria-keyshortcuts="?" (click)="openHelp()">Help</button>
+  </div>
 </header>
-<main>
+<main id="main" tabindex="-1">
   <router-outlet />
 </main>
+<footer class="bar">
+  <a routerLink="/about">About</a>
+  @if (about(); as build) {
+  <span>Version {{ build.version }}</span>
+  }
+</footer>
+<app-help-panel />

@@ -1,0 +1,53 @@
+<h1>Style guide</h1>
+<p>
+  Development builds only. Tokens live in <code>src/tokens.scss</code>; switch the theme in the
+  header to see both.
+</p>
+
+<h2>Colors</h2>
+<ul class="swatches">
+  @for (color of colors; track color) {
+  <li>
+    <span class="swatch" [attr.data-color]="color"></span>
+    <code>--color-{{ color }}</code>
+  </li>
+  }
+</ul>
+
+<h2>Type</h2>
+@for (size of sizes; track size) {
+<p class="type" [attr.data-size]="size">
+  <code>--font-size-{{ size }}</code> <span class="amount">$1,234.56</span>
+</p>
+}
+
+<h2>Spacing</h2>
+<ul class="spaces">
+  @for (space of spaces; track space) {
+  <li>
+    <span class="space" [attr.data-space]="space"></span>
+    <code>--space-{{ space }}</code>
+  </li>
+  }
+</ul>
+
+<h2>Statuses</h2>
+<ul class="list">
+  @for (status of statuses; track status.kind) {
+  <li>
+    <app-status [kind]="status.kind">{{ status.label }}</app-status>
+  </li>
+  }
+</ul>
+
+<h2>Controls</h2>
+<div class="controls">
+  <button type="button" class="primary">Price</button>
+  <button type="button">Add line</button>
+  <button type="button" disabled>Undo</button>
+  <label>Code <input type="text" maxlength="5" autocomplete="off" /></label>
+  <label>ZIP code <input type="text" inputmode="numeric" autocomplete="postal-code" /></label>
+</div>
+
+<h2>Glossary term</h2>
+<p>Amounts are adjusted by the <app-term term="GPCI">GPCI</app-term> of the service's locality.</p>

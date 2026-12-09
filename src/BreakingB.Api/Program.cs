@@ -68,6 +68,7 @@ app.Use(async (context, next) =>
     // Responses from the API carry user data, so nothing may cache them (API-03, SEC-07).
     context.Response.Headers.XContentTypeOptions = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers.ContentSecurityPolicy = WebApp.LockedDown;
     if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments(McpHosting.Path))
     {
         context.Response.Headers.CacheControl = "no-store";
@@ -90,7 +91,10 @@ app.Use(async (context, next) =>
     await next();
 });
 app.Use(RequestLimits.LimitBodyAsync);
-app.UseDefaultFiles();
+
+// The page is served only with its policy, never as a plain file.
+var page = WebApp.Page(app.Environment.WebRootFileProvider);
+app.MapGet("/index.html", (HttpContext context) => WebApp.Serve(context, page)).AllowAnonymous().ExcludeFromDescription();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -109,7 +113,7 @@ app.MapMcpMetadata();
 
 // Unknown API paths are errors, never the web app.
 app.Map("/api/{**path}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
+app.MapFallback((HttpContext context) => WebApp.Serve(context, page)).AllowAnonymous().ExcludeFromDescription();
 
 app.Run();
 

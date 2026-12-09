@@ -106,20 +106,20 @@ Local Uniform Resource Locators (URLs): `docker compose up` will print the app, 
 
 ## Build, test and lint
 
-Run from the repository root in the dev container. CI runs the same targets, with the PostgreSQL version the container pins (`scripts/build/install-postgresql.sh`).
+Run from the repository root in the dev container. CI runs the same targets, with the PostgreSQL version and browser the container pins (`scripts/build/install-postgresql.sh`, `scripts/build/install-browser.sh`).
 
 | Command | Does |
 | --- | --- |
 | `make setup` | Installs the locked NuGet and npm packages, without running npm install scripts |
 | `make build` | Builds the .NET solution, with warnings as errors, and the web app |
-| `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests |
+| `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests. The browser tests in `tests/BreakingB.Web.Tests` drive the web app's production build, served by the API with synthetic data, in the container's Chrome for Testing headless shell (`BREAKINGB_BROWSER` names another), with axe accessibility checks |
 | `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, and that the REST and MCP contracts are backward compatible with the last release (API-05) |
 | `make format` | Fixes what those tools can fix |
-| `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), the [REST API](reference/api.md) and [MCP tools](reference/mcp-tools.md) references with their contract files and executed examples, and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables) |
+| `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), the [REST API](reference/api.md) and [MCP tools](reference/mcp-tools.md) references with their contract files and executed examples, and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables), and the web app's REST types (`src/web/src/app/api/contract.ts`) |
 | `make licenses` | Checks [dependency licenses](#dependency-licenses), after `make setup` and `make build` |
 | `make check` | Build, test, lint and licenses |
 
-Styles take colors, sizes and spacing from the design tokens in `src/web/src/tokens.scss`; Stylelint rejects literal values elsewhere. Prettier leaves `specs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.devcontainer/` and generated docs alone.
+Styles take colors, sizes and spacing from the design tokens in `src/web/src/tokens.scss`; Stylelint rejects literal values elsewhere, and `scripts/build/contrast.test.mjs` checks the token colors for Web Content Accessibility Guidelines (WCAG) 2.2 AA contrast in both themes. Development builds (`npm --prefix src/web start`) add the style guide at `/style-guide`. Prettier leaves `specs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.devcontainer/` and generated docs alone.
 
 To add a NuGet package, put its version in `Directory.Packages.props`, reference it without a version, run `dotnet restore`, and commit the changed `packages.lock.json` files.
 

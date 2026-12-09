@@ -20,7 +20,7 @@ The interface is Angular with one set of design tokens, two themes and three sim
 - **Styling:** component-scoped Sassy Cascading Style Sheets with tokens as custom properties, and native controls. Angular Material or its Component Dev Kit only where it saves real keyboard work, such as the date picker. Tailwind would define the tokens a second time and put styling in templates, where Stylelint cannot check it.
 - **Tables:** HyperText Markup Language tables, paged on the server. A data grid adds scrolling and editing nobody asked for, and makes screen readers harder to support.
 - **Charts:** no library. The three charts (bars, one stacked bar and a step line) are Scalable Vector Graphics in Angular templates. They take their colors from the same tokens, put labels in real text and need no inline script or canvas. Chart.js and ECharts are much larger than the need; canvas charts would also need a separate accessible version.
-- **CSP:** no inline script except the one that sets the theme before the page draws, allowed by its hash.
+- **CSP:** scripts and styles from the application's own origin, plus the one inline script that sets the theme before the page draws and the styles Angular adds, all carrying a nonce the server makes for each page load. Angular puts the nonce on the inline script itself, so a hash would never match.
 
 ### Consequences
 

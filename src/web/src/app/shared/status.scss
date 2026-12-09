@@ -1,0 +1,34 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+svg {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:host(.neutral) {
+  color: var(--color-neutral);
+}
+
+:host(.info) {
+  color: var(--color-info);
+}
+
+:host(.caution) {
+  color: var(--color-caution);
+}
+
+:host(.critical) {
+  color: var(--color-critical);
+}
+
+:host(.muted) {
+  color: var(--color-muted);
+}

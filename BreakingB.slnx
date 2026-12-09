@@ -20,5 +20,6 @@
     <Project Path="tests/BreakingB.Database.Tests/BreakingB.Database.Tests.csproj" />
     <Project Path="tests/BreakingB.Engine.Tests/BreakingB.Engine.Tests.csproj" />
     <Project Path="tests/BreakingB.Ingestion.Tests/BreakingB.Ingestion.Tests.csproj" />
+    <Project Path="tests/BreakingB.Web.Tests/BreakingB.Web.Tests.csproj" />
   </Folder>
 </Solution>

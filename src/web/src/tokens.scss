@@ -1,17 +1,29 @@
-// Design tokens (DSN-01): the only place that states colors, sizes and
-// spacing. Values: docs/specification/user-interface.md.
+// Design tokens (DSN-01): the only place that states colors, sizes, spacing
+// and motion. Values: docs/specification/user-interface.md#visual-direction.
+// scripts/build/contrast.test.mjs checks every pair used for text and
+// controls against WCAG 2.2 AA in both themes.
 :root {
   color-scheme: light dark;
 
+  // Surfaces and text.
   --color-background: light-dark(#f7f8fa, #12161c);
   --color-surface: light-dark(#ffffff, #1b212a);
   --color-text: light-dark(#1a2230, #e8ecf2);
   --color-text-secondary: light-dark(#4e5a6b, #a9b4c3);
   --color-line: light-dark(#d5dbe3, #364150);
+  --color-control: light-dark(#7b8594, #7d8899);
   --color-accent: light-dark(#0b5c7a, #6cc5e6);
+  --color-on-accent: light-dark(#ffffff, #12161c);
+  --color-highlight: light-dark(#e3f0f6, #20394a);
+
+  // Status (DSN-06): each means one thing everywhere, always with an icon and a word.
+  --color-neutral: var(--color-text);
   --color-info: light-dark(#2456a6, #8fb8f5);
   --color-caution: light-dark(#7a4d00, #f0bd5c);
   --color-critical: light-dark(#a3222c, #ff9a9f);
+  --color-muted: var(--color-text-secondary);
+
+  // Type.
   --font-sans: system-ui, sans-serif;
   --font-mono: ui-monospace, monospace;
   --font-size-small: 0.875rem;
@@ -19,6 +31,8 @@
   --font-size-large: 1.25rem;
   --font-size-heading: 1.5rem;
   --font-size-amount: 2rem;
+
+  // Space, corners and elevation (popovers and dialogs only).
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -28,4 +42,28 @@
   --space-7: 3rem;
   --radius-control: 0.25rem;
   --radius-card: 0.5rem;
+  --shadow-raised: 0 0.25rem 1rem light-dark(#1a223033, #00000080);
+  --width-text: 75rem;
+  --target-size: 1.5rem;
+
+  // Motion (DSN-07) and the progress delay (WS-07).
+  --motion-small: 120ms;
+  --motion-large: 200ms;
+  --motion-easing: ease-out;
+  --progress-delay: 300ms;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-small: 0s;
+    --motion-large: 0s;
+  }
 }

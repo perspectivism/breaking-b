@@ -24,7 +24,7 @@
         "ignoreValues": [
           "0",
           "auto",
-          "currentColor",
+          "currentcolor",
           "inherit",
           "none",
           "transparent"

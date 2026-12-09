@@ -1,0 +1,39 @@
+.term {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  cursor: help;
+}
+
+.popover {
+  position: fixed;
+  inset: auto;
+  max-width: min(22rem, calc(100vw - 1rem));
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-raised);
+}
+
+.popover p {
+  margin: 0 0 var(--space-2);
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.links {
+  display: flex;
+  gap: var(--space-4);
+  margin-bottom: 0;
+}

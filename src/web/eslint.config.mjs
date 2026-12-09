@@ -5,7 +5,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores([".angular/", "coverage/", "dist/"]),
+  globalIgnores([".angular/", "coverage/", "dist/", "src/app/api/contract.ts"]),
   {
     files: ["**/*.ts"],
     extends: [
