@@ -1,0 +1,147 @@
+:host {
+  display: block;
+}
+
+// Steps beside their evidence on wide screens; stacked on narrow ones (RESP-01).
+.math {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+
+  @media (width >= 48rem) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.steps li:focus-visible {
+  outline-offset: -2px;
+}
+
+p {
+  margin: 0 0 var(--space-1);
+}
+
+.rule {
+  font-weight: 600;
+}
+
+.number {
+  display: inline-block;
+  min-width: 1.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.case {
+  margin-inline-start: var(--space-2);
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.formula,
+.substituted,
+.hint,
+.rounded,
+.where {
+  color: var(--color-text-secondary);
+}
+
+.terms,
+.values,
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.result,
+.substituted,
+.value {
+  font-variant-numeric: tabular-nums;
+}
+
+// A linked value (EXP-10): outlined and tinted when chosen, so the highlight never relies on color alone.
+.value {
+  min-height: var(--target-size);
+  border-style: dashed;
+}
+
+.value .name {
+  color: var(--color-text-secondary);
+}
+
+.value.selected,
+tr.selected {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 1px;
+  background: var(--color-highlight);
+}
+
+.evidence {
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+
+  @media (width >= 48rem) {
+    position: sticky;
+    top: var(--space-3);
+  }
+}
+
+.evidence-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+h4 {
+  margin: 0;
+}
+
+.views {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.views [aria-pressed="true"] {
+  border-color: var(--color-accent);
+  font-weight: 600;
+}
+
+.back {
+  margin-bottom: var(--space-2);
+}
+
+table {
+  width: 100%;
+  margin-bottom: var(--space-3);
+}
+
+caption {
+  font-weight: 600;
+  text-align: start;
+}
+
+th,
+td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+  vertical-align: top;
+}

@@ -1,0 +1,169 @@
+import { Component, computed, inject, input, signal } from '@angular/core';
+import type { Schemas } from '../api/api';
+import { GlossaryService } from '../core/glossary';
+import { Status } from '../shared/status';
+import { Term } from '../shared/term';
+import { TheMath } from './math';
+import { RuleNames, Sources } from './sources';
+import {
+  amountKinds,
+  amountName,
+  calculation,
+  dollars,
+  rateText,
+  scenarioName,
+  sourceText,
+  systemName,
+} from './view';
+
+/**
+ * One line's estimate (RES-06): its amounts with their sources (EXP-09), references beside it (PS-10, PS-11), the
+ * charge review status (CHG-01), and the math one click away with **Copy calculation** (EXP-01, EXP-05).
+ */
+@Component({
+  selector: 'app-line-result',
+  imports: [Status, TheMath, Term],
+  styleUrl: './line-result.scss',
+  template: `
+    @let l = line();
+    @let e = estimate();
+    <article [attr.aria-labelledby]="key() + '-heading'">
+      <h3 [id]="key() + '-heading'">
+        Line {{ l.id }} <span class="code">{{ l.input.code }}</span>
+        @for (m of l.input.modifiers ?? []; track $index) {
+          <span class="code">{{ m }}</span>
+        }
+        @if (multiple()) {
+          <span class="system">{{ systemName(e.paymentSystem) }}</span>
+        }
+      </h3>
+      @if (description()) {
+        <p class="description">{{ description() }}</p>
+      }
+      @if (l.codeSource; as cs) {
+        <p class="badge">Code: {{ sourceText(cs) }}</p>
+      }
+      <dl class="amounts">
+        @for (kind of kinds; track kind) {
+          @if (e.amounts[kind]; as amount) {
+            <dt>
+              @if (glossary.find(amountName(kind))) {
+                <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>
+              } @else {
+                {{ amountName(kind) }}
+              }
+            </dt>
+            <dd>
+              @switch (amount.status) {
+                @case ('available') {
+                  <span class="amount">{{ dollars(amount.value ?? '') }}</span>
+                }
+                @case ('scenarios') {
+                  @for (s of amount.scenarios ?? []; track s.deductible) {
+                    <span class="scenario">
+                      {{ scenarioName(s.deductible) }}
+                      <span class="amount">{{ dollars(s.value) }}</span>
+                    </span>
+                  }
+                }
+                @default {
+                  <app-status kind="muted">Unavailable</app-status>
+                  {{ amount.reason?.text }}
+                }
+              }
+              @if (kind === 'feeSchedule' && rate()) {
+                <span class="badge">{{ rate() }}</span>
+              }
+              @for (edit of amount.beforeEdits; track edit) {
+                <app-status kind="caution">Before edits: {{ edit }}</app-status>
+              }
+            </dd>
+          }
+        }
+      </dl>
+      @for (reference of e.references; track $index) {
+        <div class="reference">
+          <p>
+            <app-status kind="info">Reference only, excluded from Medicare totals</app-status>
+          </p>
+          <p>
+            {{ reference.label.text }}
+            @if (reference.amount) {
+              <span class="amount">{{ dollars(reference.amount) }}</span>
+            }
+          </p>
+          @if (reference.source) {
+            <p class="badge">{{ sourceText(reference.source) }}</p>
+          }
+        </div>
+      }
+      @if (e.facts.chargeReview.status !== 'notCompared') {
+        <p class="charge">Charge review: {{ e.facts.chargeReview.reason.text }}</p>
+      }
+      <div class="actions">
+        @if (e.trace?.length) {
+          <button
+            type="button"
+            [attr.aria-expanded]="open()"
+            [attr.aria-controls]="key() + '-math'"
+            (click)="open.set(!open())"
+          >
+            {{ open() ? 'Hide the math' : 'Show the math' }}
+          </button>
+        }
+        <button type="button" (click)="copy()">Copy calculation</button>
+        <span class="copied" role="status">{{ copied() }}</span>
+      </div>
+      <div [id]="key() + '-math'" [hidden]="!open()">
+        @if (open() && e.trace) {
+          <app-math [trace]="e.trace" [key]="key()" [label]="'line ' + l.id" />
+        }
+      </div>
+    </article>
+  `,
+})
+export class LineResult {
+  readonly line = input.required<Schemas['LineBodyResult']>();
+  readonly estimate = input.required<Schemas['EstimateBody']>();
+  /** Unique on the page. */
+  readonly key = input.required<string>();
+  readonly note = input.required<string>();
+  readonly description = input<string | null>(null);
+
+  protected readonly glossary = inject(GlossaryService);
+  protected readonly kinds = amountKinds;
+  protected readonly amountName = amountName;
+  protected readonly dollars = dollars;
+  protected readonly scenarioName = scenarioName;
+  protected readonly sourceText = sourceText;
+  protected readonly systemName = systemName;
+  protected readonly open = signal(false);
+  protected readonly copied = signal('');
+  protected readonly multiple = computed(() => this.line().estimates.length > 1);
+  protected readonly rate = computed(() => rateText(this.estimate().facts.rateSource));
+
+  private readonly rules = inject(RuleNames);
+  private readonly sources = inject(Sources);
+
+  /** Copies the math, labels and citations as plain text; nothing is stored (EXP-05). */
+  protected async copy(): Promise<void> {
+    const ids = (this.estimate().trace ?? []).flatMap((s) =>
+      [...s.inputs, ...s.facts].flatMap((v) =>
+        v.source.kind === 'file' && v.source.sourceId ? [v.source.sourceId] : [],
+      ),
+    );
+    const text = calculation(
+      this.line(),
+      this.estimate(),
+      this.note(),
+      (id) => this.rules.name(id),
+      await this.sources.all(ids),
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copied.set('Calculation copied.');
+    } catch {
+      this.copied.set('The calculation could not be copied. Allow clipboard access and try again.');
+    }
+  }
+}

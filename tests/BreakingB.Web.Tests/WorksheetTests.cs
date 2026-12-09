@@ -64,10 +64,24 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         Assert.Equal(0, requests());
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 2" }).ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
         await Expect(page.GetByText("Line removed")).ToBeHiddenAsync();
-        await Expect(page.Locator("app-estimate-summary tbody tr")).ToHaveCountAsync(1);
+        await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
         Assert.Equal(1, requests());
+    }
+
+    [Fact]
+    [Trait("Req", "WS-06")]
+    public async Task Screen_readers_hear_conditional_fields_as_they_appear()
+    {
+        var page = await OpenAsync();
+        await AddLineAsync(page);
+        var announced = page.GetByRole(AriaRole.Region, new() { Name = "Lines" }).GetByRole(AriaRole.Status).First;
+        await Expect(announced).ToHaveTextAsync(string.Empty);
+
+        await FillLineAsync(page, 1, Cane, "NU");
+        await Expect(page.GetByLabel("Line 1 charge")).ToBeVisibleAsync();
+        await Expect(announced).ToHaveTextAsync("Added line 1 charge.");
     }
 
     [Fact]
@@ -207,7 +221,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(page.GetByLabel("ZIP code")).ToHaveValueAsync(Zip);
         Assert.StartsWith("0", Zip, StringComparison.Ordinal);
 
-        var charge = page.GetByLabel("Charge", new() { Exact = true });
+        var charge = page.GetByLabel("Line 1 charge");
         await Expect(charge).ToBeVisibleAsync();
         var why = page.GetByRole(AriaRole.Button, new() { Name = "Why am I being asked this?" }).First;
         await Expect(why).ToHaveAttributeAsync("aria-expanded", "false");
@@ -345,7 +359,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await FillLineAsync(page, n, Cane, "NU");
         }
 
-        await Expect(page.GetByLabel("Charge", new() { Exact = true }).First).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Line 1 charge")).ToBeVisibleAsync();
         return page;
     }
 
@@ -385,7 +399,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
 
     private static ILocator Code(IPage page, int n) => page.GetByLabel($"Line {n} code");
 
-    private static ILocator Allowed(IPage page) => page.Locator("app-estimate-summary tbody td.amount").First;
+    private static ILocator Allowed(IPage page) =>
+        page.Locator("app-estimate-set .total").Filter(new() { HasText = "Allowed amount" }).Locator(".amount").First;
 
     private static async Task PasteAsync(ILocator field, string text, string kind) => await field.EvaluateAsync(
         """

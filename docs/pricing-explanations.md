@@ -7,6 +7,7 @@ CMS is the Centers for Medicare & Medicaid Services.
 ## Contents
 
 - [The worksheet](#the-worksheet)
+- [Reading the result](#reading-the-result)
 - [Amounts](#amounts)
 - [What the patient and Medicare pay](#what-the-patient-and-medicare-pay)
 - [Step-by-step math](#step-by-step-math)
@@ -25,13 +26,26 @@ CMS is the Centers for Medicare & Medicaid Services.
 
 One worksheet prices one line or a whole visit. Add lines from [search](search.md), or with **Add a line** and the code.
 
-- **Fields.** Each line has its code, modifiers (separated by spaces), date of service (today by default) and units (1 when empty). Other fields, such as the charge or the rental month, appear only when the code needs them, each with **Why am I being asked this?** The hint under a line lists its available pricing dates.
+- **Fields.** Each line has its code, modifiers (separated by spaces), date of service (today by default) and units (1 when empty). Other fields, such as the charge or the rental month, appear only when the code needs them, each with **Why am I being asked this?**, and screen readers announce them as they appear The hint under a line lists its available pricing dates.
 - **Location.** One ZIP code serves every line. Where CMS's file does not list it, the worksheet says so and never uses another ZIP code; you can price by state instead. Counties and nearby ZIP codes are not offered yet.
 - **Deductible.** When a line's amounts depend on it, the Part B deductible can be set for each calendar year the lines cover: not known, met, not met, or partly met with the amount remaining.
 - **Typed values.** Codes are five letters or digits; typing stops at five, and a longer paste or drop is refused whole, keeping the field as it was. Spaces around a value are dropped, codes and modifiers are kept in uppercase, ZIP codes keep leading zeros, and amounts accept a pasted `$` and thousands separators. Each field's message is the one the REST API and MCP give.
 - **Price and Reprice.** One action prices the whole worksheet (<kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd>), because one line can change another's amounts. Only an empty worksheet or a malformed value stops it; missing information prices as a labeled or unavailable estimate. While it runs, the fields are locked and readable, and **Cancel** returns to editing at once; an answer that arrives after Cancel is ignored. A failed request keeps every edit.
-- **Edits.** After pricing, a changed field shows **Changed** and a new line **Added**; a marker clears when the value returns to what was priced. A removed line leaves **Line removed · Undo** in its place until the next price. While edits are pending, the amounts are labeled **Last priced estimate**. **Undo** and **Redo** cover every edit; **Restore last priced inputs** discards pending edits, and so does editing back to what was priced, with no new request. Changing a line's code clears the inputs tied to the old one (modifiers, units, charge, rental month, patients); one **Undo** brings them back.
+- **Edits.** After pricing, a changed field shows **Changed** and a new line **Added**; a marker clears when the value returns to what was priced. A removed line leaves **Line removed · Undo** in its place until the next price. While edits are pending, the amounts are labeled **Last priced estimate**. **Undo** and **Redo** cover every edit; **Restore last priced inputs** discards pending edits, and so does editing back to what was priced, with no new request. Changing a line's code clears the inputs tied to the old one (modifiers, units, charge, rental month, patients); one **Undo** brings them back. After a reprice, a line you did not edit whose amounts changed, for example because another line no longer uses the deductible, says **amount changed after repricing**.
 - **Drafts.** The worksheet's inputs are saved in this browser tab for refresh recovery, for the signed-in account only; after a refresh it shows **Draft restored** and waits for **Price**. **Clear worksheet** deletes the draft. **Sign out** clears the worksheet in every open tab, and a draft saved before a sign-out is never restored.
+
+## Reading the result
+
+The result reads in the same order every time:
+
+1. **Amounts first**, for each payment system: the allowed amount, the estimated Medicare payment and the estimated patient responsibility, each with how many lines it includes ([several lines](#several-lines)). Beside them are the date of service and its basis, whether the amount is local or national, and the defaults assumed. The **Attention** list holds only what could change an amount or leave it incomplete, with the amounts it affects and a next step where one exists, such as **Choose another date**.
+2. **The breakdown bar** splits the allowed amount into Medicare, the reduction to Medicare payment (sequestration) and the patient, one bar per deductible case. It is drawn only when the three add up to the allowed amount; the same amounts are always written beside it.
+3. **Each line**, with its fee schedule and allowed amounts, where the rate came from, charge review, and any CMS reference amount, labeled _Reference only, excluded from Medicare totals_.
+4. **Show the math** opens the [steps](#step-by-step-math). Selecting a number in a step shows its evidence: **Summary** names the file, row and field as published, with the file's publisher, release, retrieval date, checksum and links; **File rows** shows the fields of each source row the calculation used, with their positions. Selecting the evidence returns to the number. **Download archived copy** appears only where the file's terms permit serving it, and permission is checked again on each download; otherwise the citation says why.
+5. **Copy calculation** copies the line's amounts, labels, steps and citations as plain text. Nothing is stored.
+6. **Checks**, **Charge review** and **Documents** follow, then the note that this is an Original Medicare Part B estimate.
+
+When nothing can be priced, the result is **Estimate unavailable**, with the reason, the available pricing dates and only the next steps that exist, such as an [estimate as of an earlier date](#estimates-as-of-an-earlier-date), which appears beside the requested-date amounts until **Show only the requested date**.
 
 ## Amounts
 

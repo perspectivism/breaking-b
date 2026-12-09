@@ -1,0 +1,242 @@
+import { Component, DOCUMENT, computed, inject, input } from '@angular/core';
+import type { Schemas } from '../api/api';
+import { DescriptionPreference } from '../core/descriptions';
+import { Status } from '../shared/status';
+import { WorksheetStore } from '../worksheet/worksheet-store';
+import { BreakdownBar } from './breakdown-bar';
+import { LineResult } from './line-result';
+import {
+  affectsText,
+  amountName,
+  amountText,
+  attention,
+  bars,
+  dollars,
+  facts,
+  groups,
+  lineNames,
+  scenarioName,
+  systemName,
+  totalKinds,
+} from './view';
+
+const inputNames: Readonly<Partial<Record<string, string>>> = {
+  charge: 'the charge',
+  dateOfService: 'the date of service',
+  location: 'a ZIP code',
+  modifiers: 'the modifiers',
+  patients: 'the number of patients',
+  rentalMonth: 'the rental month',
+  session: 'the session',
+  units: 'the units',
+  zip: 'a ZIP code',
+};
+
+/**
+ * One set of estimates, in the order every result reads (RES-06): per payment system, the totals with their
+ * summaries (ENG-09), the facts beside them and the attention list; then each line.
+ */
+@Component({
+  selector: 'app-estimate-set',
+  imports: [BreakdownBar, LineResult, Status],
+  styleUrl: './estimate-set.scss',
+  template: `
+    @for (group of groups(); track group.key) {
+      @let f = facts(group);
+      @let items = attention(group);
+      <section class="group" [attr.aria-labelledby]="prefix() + group.key + '-heading'">
+        <h3 [id]="prefix() + group.key + '-heading'">
+          {{ systemName(group.system) }}
+          @if (group.setting) {
+            <span class="setting">{{ group.setting }}</span>
+          }
+        </h3>
+        <div class="first">
+          <div class="summary">
+            <dl class="totals">
+              @for (kind of totalKinds; track kind) {
+                @if (group.totals.get(kind); as total) {
+                  <div class="total">
+                    <dt>{{ amountName(kind) }}</dt>
+                    <dd>
+                      @switch (total.value.status) {
+                        @case ('available') {
+                          <span class="amount">{{ amountText(total.value) }}</span>
+                        }
+                        @case ('scenarios') {
+                          @for (s of total.value.scenarios ?? []; track s.deductible) {
+                            <span class="scenario">
+                              {{ scenarioName(s.deductible) }}
+                              <span class="amount">{{ dollars(s.value) }}</span>
+                            </span>
+                          }
+                        }
+                        @default {
+                          <app-status kind="muted">Unavailable</app-status>
+                          <span>{{ total.value.reason?.text }}</span>
+                        }
+                      }
+                      <span class="count">
+                        {{ total.linesIncluded.length }} of {{ total.linesTotal }} lines
+                      </span>
+                      @for (sub of total.subtotals; track $index) {
+                        <span class="subtotal">
+                          Subtotal, {{ lineNames(sub.linesIncluded) }}: {{ amountText(sub.value) }}
+                        </span>
+                      }
+                      @for (x of total.excluded; track x.line) {
+                        <span class="excluded">Line {{ x.line }} not included: {{ x.text }}</span>
+                      }
+                      @for (label of total.labels; track label.reason) {
+                        <app-status kind="info">{{ label.text }}</app-status>
+                      }
+                    </dd>
+                  </div>
+                }
+              }
+            </dl>
+            @for (bar of bars(group); track bar.name) {
+              <app-breakdown-bar [bar]="bar" />
+            }
+            <ul class="facts" aria-label="Facts">
+              <li>Date of service {{ f.dates.join(', ') }}. {{ f.dateBases.join(' ') }}</li>
+              <li>{{ f.geography.join(', ') }}</li>
+              @for (d of f.defaults; track d.reason) {
+                <li>{{ d.text }}</li>
+              }
+            </ul>
+          </div>
+          @if (items.length > 0) {
+            <aside class="attention" [attr.aria-labelledby]="prefix() + group.key + '-attention'">
+              <h4 [id]="prefix() + group.key + '-attention'">
+                <app-status kind="caution">Attention ({{ items.length }})</app-status>
+              </h4>
+              <ul>
+                @for (item of items; track item.reason + item.text) {
+                  <li>
+                    <p>
+                      <strong>{{ lineNames(item.lines) }}:</strong> {{ item.text }}
+                      {{ affectsText(item.affects) }}
+                    </p>
+                    @for (
+                      step of usable(item.nextSteps);
+                      track step.action + (step.parameter ?? '')
+                    ) {
+                      <button type="button" (click)="act(step, item.lines[0])">
+                        {{ stepName(step) }}
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            </aside>
+          }
+        </div>
+        <div class="lines">
+          @for (entry of group.entries; track entry.line.id + entry.estimate.paymentSystem) {
+            @if (changed(entry.line.id)) {
+              <p>
+                <app-status kind="info"
+                  >Line {{ entry.line.id }}: amount changed after repricing</app-status
+                >
+              </p>
+            }
+            <app-line-result
+              [line]="entry.line"
+              [estimate]="entry.estimate"
+              [key]="prefix() + 'line-' + entry.line.id + '-' + group.key"
+              [note]="note()"
+              [description]="description(entry.line.input.code)"
+            />
+          }
+        </div>
+      </section>
+    }
+    @for (line of unpriced(); track line.id) {
+      <section class="group" [attr.aria-labelledby]="prefix() + 'unpriced-' + line.id">
+        <h3 [id]="prefix() + 'unpriced-' + line.id">
+          Line {{ line.id }} <span class="code">{{ line.input.code }}</span>
+        </h3>
+        <p>
+          <app-status kind="muted">Estimate unavailable</app-status> {{ line.unavailable?.text }}
+        </p>
+        @if (line.availablePricingDates.length > 0) {
+          <p class="hint">Available pricing dates: {{ ranges(line.availablePricingDates) }}</p>
+        }
+        @for (item of line.attention; track item.reason + item.text) {
+          @if (item.text !== line.unavailable?.text) {
+            <p>{{ item.text }}</p>
+          }
+          @for (step of usable(item.nextSteps); track step.action + (step.parameter ?? '')) {
+            <button type="button" (click)="act(step, line.id)">{{ stepName(step) }}</button>
+          }
+        }
+      </section>
+    }
+  `,
+})
+export class EstimateSet {
+  readonly lines = input.required<readonly Schemas['LineBodyResult'][]>();
+  readonly totals = input.required<readonly Schemas['TotalBody'][]>();
+  readonly note = input.required<string>();
+  /** Prefixes IDs, so two sets can share the page. */
+  readonly prefix = input.required<string>();
+
+  protected readonly totalKinds = totalKinds;
+  protected readonly amountName = amountName;
+  protected readonly amountText = amountText;
+  protected readonly affectsText = affectsText;
+  protected readonly attention = attention;
+  protected readonly bars = bars;
+  protected readonly facts = facts;
+  protected readonly lineNames = lineNames;
+  protected readonly dollars = dollars;
+  protected readonly scenarioName = scenarioName;
+  protected readonly systemName = systemName;
+  protected readonly groups = computed(() => groups(this.lines(), this.totals()));
+  protected readonly unpriced = computed(() =>
+    this.lines().filter((l) => l.estimates.length === 0),
+  );
+
+  private readonly store = inject(WorksheetStore);
+  private readonly preference = inject(DescriptionPreference);
+  private readonly document = inject(DOCUMENT);
+
+  protected changed(id: string): boolean {
+    const key = this.store.keyOf(id);
+    return !!key && this.store.changedAmounts().has(key);
+  }
+
+  protected description(code: string | undefined): string | null {
+    const item = code ? this.store.found().get(code) : undefined;
+    return item ? this.preference.primary(item) : null;
+  }
+
+  protected ranges(ranges: readonly Schemas['DateRangeBody'][]): string {
+    return ranges.map((r) => (r.from === r.to ? r.from : `${r.from} to ${r.to}`)).join(', ');
+  }
+
+  /** The next steps this page can take now; the reference-date offer is shown once, above the results. */
+  protected usable(steps: readonly Schemas['NextStepBody'][]): Schemas['NextStepBody'][] {
+    return steps.filter((s) => s.action === 'enterInput' || s.action === 'otherDate');
+  }
+
+  protected stepName(step: Schemas['NextStepBody']): string {
+    return step.action === 'otherDate'
+      ? 'Choose another date'
+      : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
+  }
+
+  /** Moves focus to the worksheet field the step fills. */
+  protected act(step: Schemas['NextStepBody'], lineId: string | undefined): void {
+    const key = lineId ? this.store.keyOf(lineId) : null;
+    const field = step.action === 'otherDate' ? 'dateOfService' : (step.parameter ?? '');
+    const id =
+      field === 'location' || field === 'zip' || !key ? 'worksheet-zip' : `${field}-${key}`;
+    const target =
+      this.document.getElementById(id) ??
+      (key ? this.document.getElementById(`code-${key}`) : null);
+    target?.focus();
+    target?.scrollIntoView({ block: 'center' });
+  }
+}

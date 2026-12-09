@@ -1,0 +1,274 @@
+import { Component, DOCUMENT, computed, inject, input } from '@angular/core';
+import type { Schemas } from '../api/api';
+import { Status } from '../shared/status';
+import type { Priced } from '../worksheet/worksheet-store';
+import { WorksheetStore } from '../worksheet/worksheet-store';
+import { EstimateSet } from './estimate-set';
+import { Offer } from './offer';
+import { RuleNames } from './sources';
+import { checkWord, dollars, systemName } from './view';
+
+/**
+ * The result (RES-06): amounts and the attention list first, the math one click away on each line, then the full
+ * check list, charge review and documents, and the note (RES-05). Estimate unavailable states and the
+ * reference-date offer (RES-04, ENG-12) sit where the amounts would be. While edits are pending it is labeled
+ * Last priced estimate (WS-07).
+ */
+@Component({
+  selector: 'app-results',
+  imports: [EstimateSet, Offer, Status],
+  styleUrl: './results.scss',
+  template: `
+    <section aria-labelledby="estimate-heading">
+      <h2 id="estimate-heading">Estimate</h2>
+      @if (priced(); as p) {
+        @if (!current()) {
+          <div class="pending">
+            <p>
+              <app-status kind="info">Last priced estimate</app-status>
+              Changes pending: the amounts below are for the inputs before your changes.
+            </p>
+            <button type="button" [attr.aria-disabled]="store.inFlight()" (click)="store.price()">
+              Reprice
+            </button>
+          </div>
+        }
+        @if (p.outcome.kind === 'unpriced') {
+          @let u = p.outcome.result;
+          <div class="unavailable">
+            <h3><app-status kind="muted">Estimate unavailable</app-status></h3>
+            <p>{{ u.detail }}</p>
+            @if (u.availablePricingDates.length > 0) {
+              <p class="hint">Available pricing dates: {{ ranges(u.availablePricingDates) }}</p>
+            }
+            @if (u.offer; as offer) {
+              <app-offer [offer]="offer" />
+            }
+            @if (hasOtherDate(u.nextSteps)) {
+              <button type="button" (click)="chooseDate(u.line)">Choose another date</button>
+            }
+          </div>
+        } @else {
+          @let r = p.outcome.result;
+          @for (label of r.labels; track label.reason) {
+            <p>
+              <app-status kind="caution">{{ label.text }}</app-status>
+            </p>
+          }
+          @if (r.offer; as offer) {
+            <app-offer [offer]="offer" />
+          }
+          <app-estimate-set [lines]="r.lines" [totals]="r.totals" [note]="r.note" prefix="" />
+          @if (r.provisional; as prov) {
+            <section class="other" aria-labelledby="provisional-heading">
+              <h3 id="provisional-heading">Provisional estimate</h3>
+              @for (label of prov.labels; track label.reason) {
+                <p>
+                  <app-status kind="caution">{{ label.text }}</app-status>
+                </p>
+              }
+              <app-estimate-set
+                [lines]="prov.lines"
+                [totals]="prov.totals"
+                [note]="r.note"
+                prefix="provisional-"
+              />
+              <button
+                type="button"
+                [attr.aria-disabled]="store.inFlight()"
+                (click)="store.dropOffer()"
+              >
+                Show only the requested date
+              </button>
+            </section>
+          }
+          @if (r.supplied; as sup) {
+            <section class="other" aria-labelledby="supplied-heading">
+              <h3 id="supplied-heading">Estimate using your supplied rate</h3>
+              @for (label of sup.labels; track label.reason) {
+                <p>
+                  <app-status kind="info">{{ label.text }}</app-status>
+                </p>
+              }
+              <app-estimate-set
+                [lines]="sup.lines"
+                [totals]="sup.totals"
+                [note]="r.note"
+                prefix="supplied-"
+              />
+            </section>
+          }
+          <details class="below">
+            <summary>Checks</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="Checks by line">
+              <table>
+                <caption class="visually-hidden">
+                  Checks by line
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Line</th>
+                    <th scope="col">Check</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of checks(); track $index) {
+                    <tr>
+                      <td>{{ row.line }}</td>
+                      <th scope="row">{{ rules.name(row.check.check) }}</th>
+                      <td>{{ checkWord(row.check.status) }}</td>
+                      <td>
+                        @for (reason of row.check.reasons; track reason.reason) {
+                          <p>{{ reason.text }}</p>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <details class="below">
+            <summary>Charge review</summary>
+            @if (charges().length > 0) {
+              <div class="scroll" tabindex="0" role="region" aria-label="Charge review by line">
+                <table>
+                  <caption class="visually-hidden">
+                    Charge review by line
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Line</th>
+                      <th scope="col">Result</th>
+                      <th scope="col" class="amount">Charge</th>
+                      <th scope="col" class="amount">Fee schedule amount</th>
+                      <th scope="col" class="amount">Allowed amount</th>
+                      <th scope="col" class="amount">Difference</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of charges(); track $index) {
+                      <tr>
+                        <td>{{ row.line }}</td>
+                        <td>{{ row.review.reason.text }}</td>
+                        <td class="amount">{{ money(row.review.charge) }}</td>
+                        <td class="amount">{{ money(row.review.feeSchedule) }}</td>
+                        <td class="amount">{{ money(row.review.allowed) }}</td>
+                        <td class="amount">{{ money(row.review.difference) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="hint">
+                Enter a charge on a line to compare it with the fee schedule amount.
+              </p>
+            }
+          </details>
+          <details class="below">
+            <summary>Documents</summary>
+            <ul>
+              @for (d of documents(); track d.key) {
+                <li>
+                  @if (d.url) {
+                    <a [href]="d.url" rel="noopener noreferrer" target="_blank">{{ d.text }}</a>
+                  } @else {
+                    {{ d.text }}
+                  }
+                </li>
+              }
+            </ul>
+          </details>
+          @for (n of r.notes; track n.reason) {
+            <p class="note">{{ n.text }}</p>
+          }
+          <p class="note">{{ r.note }}</p>
+        }
+      } @else {
+        <p class="empty">Add a line and choose Price to see the estimate.</p>
+      }
+    </section>
+  `,
+})
+export class Results {
+  readonly priced = input.required<Priced | null>();
+  readonly current = input.required<boolean>();
+
+  protected readonly store = inject(WorksheetStore);
+  protected readonly rules = inject(RuleNames);
+  protected readonly checkWord = checkWord;
+  private readonly document = inject(DOCUMENT);
+
+  private readonly result = computed(() => {
+    const outcome = this.priced()?.outcome;
+    return outcome?.kind === 'priced' ? outcome.result : null;
+  });
+
+  private readonly estimates = computed(() =>
+    (this.result()?.lines ?? []).flatMap((line) =>
+      line.estimates.map((estimate) => ({ line, estimate })),
+    ),
+  );
+
+  protected readonly checks = computed(() =>
+    this.estimates().flatMap(({ line, estimate }) =>
+      estimate.checks.map((check) => ({
+        line:
+          this.estimates().filter((e) => e.line.id === line.id).length > 1
+            ? `${line.id}, ${systemName(estimate.paymentSystem)}`
+            : line.id,
+        check,
+      })),
+    ),
+  );
+
+  protected readonly charges = computed(() =>
+    this.estimates()
+      .filter(({ estimate }) => estimate.facts.chargeReview.status !== 'notCompared')
+      .map(({ line, estimate }) => ({ line: line.id, review: estimate.facts.chargeReview })),
+  );
+
+  /** The documents and data files the result cites, each once (EXP-03). */
+  protected readonly documents = computed(() => {
+    const found = new Map<string, { key: string; text: string; url: string | null }>();
+    for (const { estimate } of this.estimates()) {
+      for (const step of estimate.trace ?? []) {
+        for (const value of [...step.inputs, ...step.facts]) {
+          const s = value.source;
+          if (s.kind === 'policy' && s.url) {
+            found.set(s.url, { key: s.url, text: s.title ?? s.name ?? s.url, url: s.url });
+          } else if (s.kind === 'file' && s.sourceId) {
+            const key = `${s.sourceId}|${s.file ?? ''}`;
+            const text = [`CMS ${s.dataset ?? 'data'}`, s.release, s.file]
+              .filter(Boolean)
+              .join(', ');
+            found.set(key, { key, text, url: null });
+          }
+        }
+      }
+    }
+    return [...found.values()].sort((a, b) => a.text.localeCompare(b.text));
+  });
+
+  protected money(value: string | null | undefined): string {
+    return value ? dollars(value) : '';
+  }
+
+  protected ranges(ranges: readonly Schemas['DateRangeBody'][]): string {
+    return ranges.map((r) => (r.from === r.to ? r.from : `${r.from} to ${r.to}`)).join(', ');
+  }
+
+  protected hasOtherDate(steps: readonly Schemas['NextStepBody'][]): boolean {
+    return steps.some((s) => s.action === 'otherDate');
+  }
+
+  protected chooseDate(line: string | null | undefined): void {
+    const key = line ? this.store.keyOf(line) : null;
+    const field = this.document.getElementById(key ? `dateOfService-${key}` : 'worksheet-zip');
+    field?.focus();
+    field?.scrollIntoView({ block: 'center' });
+  }
+}

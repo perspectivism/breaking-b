@@ -1,0 +1,464 @@
+import type { Schemas } from '../api/api';
+
+type Line = Schemas['LineBodyResult'];
+type Estimate = Schemas['EstimateBody'];
+type Total = Schemas['TotalBody'];
+type Source = Schemas['SourceBody'];
+
+/** Dollars from a decimal string, without rounding: "1234.5" becomes "$1,234.50", "-20.00" becomes "−$20.00". */
+export function dollars(value: string): string {
+  const negative = value.startsWith('-');
+  const [whole, cents = ''] = (negative ? value.slice(1) : value).split('.');
+  const text = `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${cents.padEnd(2, '0')}`;
+  return negative ? `−${text}` : text;
+}
+
+/** Exact cents from a decimal string with at most two decimal places, or null. */
+export function cents(value: string | null | undefined): bigint | null {
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(value ?? '');
+  if (!match) {
+    return null;
+  }
+  const amount =
+    BigInt(match[2]) * 100n + BigInt(((match[3] as string | undefined) ?? '').padEnd(2, '0'));
+  return match[1] ? -amount : amount;
+}
+
+/** The four amounts, in the order every result shows them (RES-06). */
+export const amountKinds = [
+  'feeSchedule',
+  'allowed',
+  'medicarePayment',
+  'patientResponsibility',
+] as const;
+export type AmountKind = (typeof amountKinds)[number];
+
+/** The totals the result shows first; the fee schedule amount is shown per line. */
+export const totalKinds = ['allowed', 'medicarePayment', 'patientResponsibility'] as const;
+
+const amountNames: Readonly<Record<string, string>> = {
+  allowed: 'Allowed amount',
+  feeSchedule: 'Fee schedule amount',
+  medicarePayment: 'Estimated Medicare payment',
+  patientResponsibility: 'Estimated patient responsibility',
+};
+
+export function amountName(kind: string): string {
+  return amountNames[kind] ?? kind;
+}
+
+const scenarioNames: Readonly<Record<string, string>> = {
+  met: 'Deductible met',
+  notMet: 'Deductible not met',
+};
+
+export function scenarioName(deductible: string | null): string {
+  return deductible === null ? 'As entered' : (scenarioNames[deductible] ?? deductible);
+}
+
+const systemNames: Readonly<Record<string, string>> = {
+  ambulance: 'Ambulance',
+  dmepos: 'Equipment and supplies',
+  'part-b-drugs': 'Part B drugs',
+};
+
+/** A payment system's plain-language name. */
+export function systemName(system: string): string {
+  return systemNames[system] ?? system;
+}
+
+const geographyNames: Readonly<Record<string, string>> = {
+  local: 'Local amount',
+  national: 'National amount',
+  uniform: 'Same amount everywhere',
+};
+
+export function geographyName(basis: string): string {
+  return geographyNames[basis] ?? basis;
+}
+
+const checkWords: Readonly<Record<string, string>> = {
+  checked: 'Checked',
+  partiallyChecked: 'Partially checked',
+  skipped: 'Skipped',
+};
+
+export function checkWord(status: string): string {
+  return checkWords[status] ?? status;
+}
+
+/** "a", "a and b", "a, b and c". */
+export function listing(items: readonly string[]): string {
+  return items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
+}
+
+/** "Line 1", "Lines 1 and 2". */
+export function lineNames(ids: readonly string[]): string {
+  return `${ids.length === 1 ? 'Line' : 'Lines'} ${listing(ids)}`;
+}
+
+/** One payment system, and setting where it has one: its totals and the line estimates under it (RES-06). */
+export interface Group {
+  readonly key: string;
+  readonly system: string;
+  readonly setting: string | null;
+  readonly totals: ReadonlyMap<string, Total>;
+  readonly entries: readonly { readonly line: Line; readonly estimate: Estimate }[];
+}
+
+/** Estimates grouped by payment system and setting, in the order the totals come. */
+export function groups(lines: readonly Line[], totals: readonly Total[]): Group[] {
+  const key = (system: string, setting: string | null | undefined) => `${system}|${setting ?? ''}`;
+  const found = new Map<
+    string,
+    {
+      system: string;
+      setting: string | null;
+      totals: Map<string, Total>;
+      entries: Group['entries'][number][];
+    }
+  >();
+  const group = (system: string, setting: string | null | undefined) => {
+    const k = key(system, setting);
+    let g = found.get(k);
+    if (!g) {
+      g = { system, setting: setting ?? null, totals: new Map(), entries: [] };
+      found.set(k, g);
+    }
+    return g;
+  };
+  for (const total of totals) {
+    group(total.paymentSystem, total.setting).totals.set(total.amount, total);
+  }
+  for (const line of lines) {
+    for (const estimate of line.estimates) {
+      group(estimate.paymentSystem, estimate.setting).entries.push({ line, estimate });
+    }
+  }
+  return [...found].map(([k, g]) => ({ key: k, ...g }));
+}
+
+/** The facts beside a group's amounts: date of service and date basis, geographic basis, defaults (RES-06). */
+export interface Facts {
+  readonly dates: readonly string[];
+  readonly dateBases: readonly string[];
+  readonly geography: readonly string[];
+  readonly defaults: readonly Schemas['ReasonBody'][];
+}
+
+export function facts(group: Group): Facts {
+  const unique = <T>(items: T[]) => [...new Set(items)];
+  const defaults = new Map<string, Schemas['ReasonBody']>();
+  for (const { estimate } of group.entries) {
+    for (const d of estimate.facts.defaults) {
+      defaults.set(d.reason, d);
+    }
+  }
+  return {
+    dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
+    dateBases: unique(group.entries.map((e) => e.estimate.facts.dateBasis.text)),
+    geography: unique(group.entries.map((e) => geographyName(e.estimate.facts.geographicBasis))),
+    defaults: [...defaults.values()],
+  };
+}
+
+/** An attention item, with the lines it applies to (RES-06). */
+export interface Attention {
+  readonly reason: string;
+  readonly text: string;
+  readonly affects: readonly string[];
+  readonly lines: readonly string[];
+  readonly nextSteps: readonly Schemas['NextStepBody'][];
+}
+
+/** The group's attention items, each listed once with every line it applies to. */
+export function attention(group: Group): Attention[] {
+  const items = new Map<string, Attention>();
+  const add = (line: string, item: Schemas['AttentionBody']) => {
+    const k = `${item.reason}|${item.text}`;
+    const had = items.get(k);
+    items.set(k, {
+      reason: item.reason,
+      text: item.text,
+      affects: [...new Set([...(had?.affects ?? []), ...item.affects])],
+      lines: had?.lines.includes(line) ? had.lines : [...(had?.lines ?? []), line],
+      nextSteps: had?.nextSteps ?? item.nextSteps,
+    });
+  };
+  for (const { line, estimate } of group.entries) {
+    for (const item of [...line.attention, ...estimate.attention]) {
+      add(line.id, item);
+    }
+  }
+  return [...items.values()];
+}
+
+/** "Affects the allowed amount and estimated Medicare payment." */
+export function affectsText(affects: readonly string[]): string {
+  const names = amountKinds
+    .filter((k) => affects.includes(k))
+    .map((k) => amountName(k).charAt(0).toLowerCase() + amountName(k).slice(1));
+  return names.length === 0 ? '' : `Affects the ${listing(names)}.`;
+}
+
+/** The value an amount shows in one deductible scenario, or its single value. */
+export function scenarioValue(
+  amount: Schemas['AmountBody'] | undefined,
+  deductible: string | null,
+): string | null {
+  if (!amount) {
+    return null;
+  }
+  if (amount.status === 'scenarios') {
+    return amount.scenarios?.find((s) => s.deductible === deductible)?.value ?? null;
+  }
+  return amount.status === 'available' ? (amount.value ?? null) : null;
+}
+
+/** One segment of the breakdown bar (DSN-08). */
+export interface Segment {
+  readonly kind: 'medicare' | 'reduction' | 'patient';
+  readonly name: string;
+  readonly value: string;
+  readonly share: number;
+}
+
+export interface Bar {
+  readonly scenario: string | null;
+  readonly name: string;
+  readonly segments: readonly Segment[];
+}
+
+const sequestration = 'common.sequestration';
+
+/**
+ * The Medicare and patient breakdown, one bar per deductible scenario, only where the Medicare payment, its
+ * reduction (sequestration, from the trace) and the patient responsibility add up to the displayed allowed amount
+ * for the same lines (DSN-08). Otherwise no bar: the labeled amounts and the math stay.
+ */
+export function bars(group: Group): Bar[] {
+  const allowed = group.totals.get('allowed');
+  const medicare = group.totals.get('medicarePayment');
+  const patient = group.totals.get('patientResponsibility');
+  const whole = (t: Total | undefined): t is Total =>
+    !!t && t.linesIncluded.length === Number(t.linesTotal) && t.value.status !== 'unavailable';
+  if (!whole(allowed) || !whole(medicare) || !whole(patient)) {
+    return [];
+  }
+  const allowedCents = cents(allowed.value.value);
+  if (allowedCents === null || allowedCents <= 0n) {
+    return [];
+  }
+  const scenarios: (string | null)[] =
+    medicare.value.status === 'scenarios'
+      ? (medicare.value.scenarios ?? []).map((s) => s.deductible)
+      : [null];
+  const result: Bar[] = [];
+  for (const scenario of scenarios) {
+    const paid = cents(scenarioValue(medicare.value, scenario));
+    const owed = cents(scenarioValue(patient.value, scenario));
+    const reduced = reduction(group, scenario);
+    if (
+      paid === null ||
+      owed === null ||
+      reduced === null ||
+      paid + reduced + owed !== allowedCents
+    ) {
+      return [];
+    }
+    const segment = (kind: Segment['kind'], name: string, amount: bigint): Segment => ({
+      kind,
+      name,
+      value: format(amount),
+      share: Number((amount * 10000n) / allowedCents) / 100,
+    });
+    result.push({
+      scenario,
+      name: scenarioName(scenario),
+      segments: [
+        segment('medicare', 'Medicare', paid),
+        segment('reduction', 'Reduction to Medicare payment', reduced),
+        segment('patient', 'Patient', owed),
+      ],
+    });
+  }
+  return result;
+}
+
+// The sequestration reduction across the group's lines in one scenario; null without the trace.
+function reduction(group: Group, scenario: string | null): bigint | null {
+  let sum = 0n;
+  for (const { estimate } of group.entries) {
+    if (!estimate.trace) {
+      return null;
+    }
+    for (const step of estimate.trace) {
+      if (
+        step.rule === sequestration &&
+        step.operation === 'multiply' &&
+        (step.case ?? null) === scenario
+      ) {
+        const value = cents(step.result.value);
+        if (value === null) {
+          return null;
+        }
+        sum += value;
+      }
+    }
+  }
+  return sum;
+}
+
+function format(amount: bigint): string {
+  const negative = amount < 0n;
+  const abs = negative ? -amount : amount;
+  return `${negative ? '-' : ''}${String(abs / 100n)}.${String(abs % 100n).padStart(2, '0')}`;
+}
+
+/** A value's text in the math: dollars, a percent or a number, as the trace formats it. */
+export function shown(value: Schemas['ValueBody'] | Schemas['FactBody']): string {
+  const format = 'format' in value ? value.format : 'text';
+  if (format === 'dollars') {
+    return dollars(value.value);
+  }
+  return format === 'percent' ? `${value.value}%` : value.value;
+}
+
+/** Where a value came from, in a few words, for its badge and its screen-reader description (EXP-09, EXP-10). */
+export function sourceText(
+  source: Source | null | undefined,
+  step?: (n: number) => string,
+): string {
+  if (!source) {
+    return 'No source recorded';
+  }
+  switch (source.kind) {
+    case 'file':
+      return [
+        `CMS ${source.dataset ?? 'data'}`,
+        source.release,
+        source.file && `${source.file} row ${String(source.row ?? '')}`,
+      ]
+        .filter(Boolean)
+        .join(', ');
+    case 'input':
+      return `Your entry: ${source.input ?? ''}`;
+    case 'step':
+      return step ? step(Number(source.step)) : `Step ${String(source.step ?? '')}`;
+    case 'policy':
+      return source.title ?? source.name ?? 'Policy';
+    case 'rule':
+      return `Stated by the rule ${source.name ?? ''}`;
+    case 'supplied':
+      return 'Your supplied rate';
+    default:
+      return source.kind;
+  }
+}
+
+/** The rate's source, as its badge says it (EXP-09). */
+export function rateText(rate: Schemas['RateSourceBody'] | null | undefined): string | null {
+  if (!rate) {
+    return null;
+  }
+  switch (rate.kind) {
+    case 'cmsDataset':
+      return [`CMS ${rate.dataset ?? 'data'}`, rate.release].filter(Boolean).join(', ');
+    case 'user':
+      return 'Your supplied rate';
+    default:
+      return rate.verified ? 'Web lookup, verified' : 'Web lookup, unverified';
+  }
+}
+
+/** A plain-text copy of one estimate: amounts, labels, the math and its citations (EXP-05). */
+export function calculation(
+  line: Line,
+  estimate: Estimate,
+  note: string,
+  ruleName: (id: string) => string,
+  citations: ReadonlyMap<string, Schemas['SourceResponse']>,
+): string {
+  const out: string[] = [];
+  const input = line.input;
+  const modifiers = (input.modifiers ?? []).join(' ');
+  out.push(
+    `Line ${line.id}: ${input.code ?? ''}${modifiers ? ` ${modifiers}` : ''}, date of service ${estimate.facts.dateOfService}`,
+  );
+  out.push(systemName(estimate.paymentSystem) + (estimate.setting ? `, ${estimate.setting}` : ''));
+  for (const kind of amountKinds) {
+    const amount = estimate.amounts[kind] as Schemas['AmountBody'] | undefined;
+    if (!amount) {
+      continue;
+    }
+    out.push(`${amountName(kind)}: ${amountText(amount)}`);
+  }
+  out.push(estimate.facts.dateBasis.text);
+  out.push(geographyName(estimate.facts.geographicBasis));
+  for (const d of estimate.facts.defaults) {
+    out.push(d.text);
+  }
+  for (const a of [...line.attention, ...estimate.attention]) {
+    out.push(`Attention: ${a.text}`);
+  }
+  if (estimate.trace?.length) {
+    out.push('', 'The math');
+    for (const step of estimate.trace) {
+      const scenario = step.case ? ` (${scenarioName(step.case)})` : '';
+      out.push(`${String(step.step)}. ${ruleName(step.rule)}${scenario}`);
+      out.push(`   ${step.formula}`);
+      out.push(
+        `   ${step.substituted} = ${shown(step.result)}${step.roundedToCents ? ', rounded to cents' : ''}`,
+      );
+      for (const value of [...step.inputs, ...step.facts]) {
+        if (value.source.kind !== 'step') {
+          out.push(`   ${value.name}: ${shown(value)} (${sourceText(value.source)})`);
+        }
+      }
+    }
+  }
+  const files = new Set<string>();
+  const policies = new Map<string, Source>();
+  for (const step of estimate.trace ?? []) {
+    for (const value of [...step.inputs, ...step.facts]) {
+      if (value.source.kind === 'file' && value.source.sourceId) {
+        files.add(value.source.sourceId);
+      } else if (value.source.kind === 'policy' && value.source.url) {
+        policies.set(value.source.url, value.source);
+      }
+    }
+  }
+  if (files.size + policies.size > 0) {
+    out.push('', 'Sources');
+    for (const id of files) {
+      const c = citations.get(id);
+      out.push(
+        c
+          ? `${c.publisher} ${c.dataset}, ${c.release}, ${c.file}: ${c.url ?? c.landingPage} (retrieved ${c.retrieved.slice(0, 10)}, SHA-256 ${c.sha256})`
+          : `File ${id}: its citation could not be read.`,
+      );
+    }
+    for (const [url, p] of policies) {
+      out.push(
+        `${p.title ?? p.name ?? ''}: ${url}${p.retrieved ? ` (retrieved ${p.retrieved})` : ''}`,
+      );
+    }
+  }
+  out.push('', note);
+  return out.join('\n');
+}
+
+/** An amount as text: its value, each scenario, or why it is unavailable. */
+export function amountText(amount: Schemas['AmountBody']): string {
+  if (amount.status === 'scenarios') {
+    return (amount.scenarios ?? [])
+      .map((s) => `${scenarioName(s.deductible)} ${dollars(s.value)}`)
+      .join('; ');
+  }
+  if (amount.status === 'available' && amount.value) {
+    return dollars(amount.value);
+  }
+  return `Unavailable${amount.reason ? `: ${amount.reason.text}` : ''}`;
+}

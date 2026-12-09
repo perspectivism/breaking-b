@@ -7,6 +7,7 @@ import { inputShapes } from '../core/input-shapes';
 import { Drafts } from './drafts';
 import { type History, record, redo, start, undo } from './history';
 import {
+  type Accepted,
   type FieldProblem,
   type LineDraft,
   type Worksheet,
@@ -17,6 +18,8 @@ import {
   newLine,
   normalize,
   problems,
+  referenceDates,
+  repriced,
   request,
   setCode,
   today,
@@ -71,6 +74,8 @@ export class WorksheetStore {
 
   private readonly history = signal<History<Worksheet>>(start(emptyWorksheet));
   private readonly removedLines = signal<readonly Removed[]>([]);
+  /** Reference dates accepted from an offer (ENG-12), sent with each price until the user stops them. */
+  private readonly accepted = signal<readonly Accepted[]>([]);
   private request: { id: number; subscription: Subscription } | null = null;
   private requests = 0;
   private restoredFor: string | null = null;
@@ -85,6 +90,10 @@ export class WorksheetStore {
   /** Errors the server named, by line key (or null) and field. */
   readonly serverProblems = signal<readonly FieldProblem[]>([]);
   readonly restored = signal(false);
+  /** Unedited lines whose amounts changed at the last reprice, by key (WS-07). */
+  readonly changedAmounts = signal<ReadonlySet<string>>(new Set());
+  /** Whether provisional estimates as of reference dates are requested (ENG-12). */
+  readonly provisional = computed(() => this.accepted().length > 0);
   readonly needs = signal<ReadonlyMap<string, LineNeeds>>(new Map());
   /** Each code's descriptions, from search, while the page is open (DESC-01). */
   readonly found = signal<ReadonlyMap<string, Schemas['SearchItem']>>(new Map());
@@ -237,7 +246,9 @@ export class WorksheetStore {
     if (this.inFlight() || worksheet.lines.length === 0 || this.problems().length > 0) {
       return;
     }
-    const { body, ids } = request(worksheet);
+    const { body: entered, ids } = request(worksheet);
+    const dates = referenceDates(this.accepted(), ids);
+    const body = dates.length > 0 ? { ...entered, referenceDates: dates } : entered;
     const id = ++this.requests;
     this.inFlight.set(true);
     this.failure.set(null);
@@ -249,6 +260,19 @@ export class WorksheetStore {
       this.request = null;
       this.inFlight.set(false);
       if (outcome) {
+        const before = this.priced();
+        this.changedAmounts.set(
+          before?.outcome.kind === 'priced' && outcome.kind === 'priced'
+            ? repriced(
+                {
+                  worksheet: before.worksheet,
+                  lines: before.outcome.result.lines,
+                  ids: before.ids,
+                },
+                { worksheet, lines: outcome.result.lines, ids },
+              )
+            : new Set(),
+        );
         this.priced.set({ worksheet, outcome, ids });
         this.removedLines.set([]);
         this.restored.set(false);
@@ -274,6 +298,37 @@ export class WorksheetStore {
     this.request = { id, subscription };
   }
 
+  /** Accepts a whole reference-date offer and prices again with it (ENG-12). */
+  acceptOffer(offer: Schemas['OfferBody']): void {
+    const priced = this.priced();
+    if (!priced || this.inFlight()) {
+      return;
+    }
+    const keys = new Map([...priced.ids].map(([key, id]) => [id, key]));
+    this.accepted.set(
+      offer.sets.map((s) => ({ date: s.date, keys: s.lines.flatMap((id) => keys.get(id) ?? []) })),
+    );
+    this.price();
+  }
+
+  /** Stops requesting provisional estimates and prices again. */
+  dropOffer(): void {
+    if (!this.inFlight()) {
+      this.accepted.set([]);
+      this.price();
+    }
+  }
+
+  /** The line key for a line ID in the last result. */
+  keyOf(id: string): string | null {
+    for (const [key, value] of this.priced()?.ids ?? []) {
+      if (value === id) {
+        return key;
+      }
+    }
+    return null;
+  }
+
   /** Returns to editing at once; a late response is discarded. */
   cancel(): void {
     this.request?.subscription.unsubscribe();
@@ -284,6 +339,8 @@ export class WorksheetStore {
   private reset(worksheet: Worksheet): void {
     this.history.set(start(worksheet));
     this.priced.set(null);
+    this.accepted.set([]);
+    this.changedAmounts.set(new Set());
     this.removedLines.set([]);
     this.failure.set(null);
     this.serverProblems.set([]);

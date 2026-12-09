@@ -2,8 +2,8 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
 import { inputShapes } from '../core/input-shapes';
+import { Results } from '../results/results';
 import { Status } from '../shared/status';
-import { EstimateSummary } from './estimate-summary';
 import {
   type Deductible,
   type DeductibleStatus,
@@ -44,7 +44,7 @@ type Located =
 /** The pricing worksheet (WS-01..07): settings, lines, Price, and the estimate. Search is in the header. */
 @Component({
   selector: 'app-worksheet-page',
-  imports: [EstimateSummary, Status],
+  imports: [Results, Status],
   templateUrl: './worksheet-page.html',
   styleUrl: './worksheet-page.scss',
   host: { '(document:keydown)': 'key($event)' },
@@ -66,6 +66,9 @@ export class WorksheetPage {
   protected readonly refused = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly located = signal<Located>({ kind: 'none' });
+  /** Conditional fields that just appeared, for screen readers (WS-06). */
+  protected readonly appeared = signal('');
+  private shownFields: ReadonlySet<string> | null = null;
 
   protected readonly years = computed(() => years(this.worksheet()));
   protected readonly rows = computed<Row[]>(() => {
@@ -102,6 +105,25 @@ export class WorksheetPage {
   });
 
   constructor() {
+    // Announce conditional fields as they appear, not those already there when the page opens (WS-06).
+    effect(() => {
+      const shown = new Map<string, string>();
+      this.worksheet().lines.forEach((line, i) => {
+        for (const field of this.fields(line)) {
+          shown.set(`${line.key}|${field}`, `line ${String(i + 1)} ${labels[field].toLowerCase()}`);
+        }
+      });
+      untracked(() => {
+        const before = this.shownFields;
+        this.shownFields = new Set(shown.keys());
+        const added = [...shown]
+          .filter(([key]) => before && !before.has(key))
+          .map(([, name]) => name);
+        if (added.length > 0) {
+          this.appeared.set(`Added ${added.join(', ')}.`);
+        }
+      });
+    });
     // Where the worksheet's ZIP code is, as pricing reads it (GEO-04).
     effect((cleanup) => {
       const zip = this.worksheet().zip.trim();

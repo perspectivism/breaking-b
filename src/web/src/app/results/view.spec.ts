@@ -1,0 +1,198 @@
+import type { Schemas } from '../api/api';
+import { newLine, referenceDates, repriced } from '../worksheet/model';
+import { emptyWorksheet } from '../worksheet/model';
+import { affectsText, attention, bars, cents, dollars, groups, lineNames } from './view';
+
+// Amounts are synthetic and arithmetic (labeled synthetic): no CMS value is asserted here.
+type Amount = Schemas['AmountBody'];
+type Step = Schemas['StepBody'];
+
+const available = (value: string): Amount => ({ status: 'available', value, beforeEdits: [] });
+const scenarios = (met: string, notMet: string): Amount => ({
+  status: 'scenarios',
+  scenarios: [
+    { deductible: 'met', value: met },
+    { deductible: 'notMet', value: notMet },
+  ],
+  beforeEdits: [],
+});
+
+function total(amount: string, value: Amount, lines = ['1']): Schemas['TotalBody'] {
+  return {
+    amount,
+    value,
+    paymentSystem: 'dmepos',
+    linesIncluded: lines,
+    linesTotal: lines.length,
+    excluded: [],
+    subtotals: [],
+    labels: [],
+  };
+}
+
+function reduction(value: string, scenario: string | null): Step {
+  const v = { name: 'Sequestration', value, format: 'dollars', source: { kind: 'step' } };
+  return {
+    step: 1,
+    rule: 'common.sequestration',
+    operation: 'multiply',
+    formula: '',
+    substituted: '',
+    inputs: [],
+    facts: [],
+    result: v,
+    roundedToCents: true,
+    case: scenario,
+  };
+}
+
+function line(
+  id: string,
+  trace: Step[],
+  attention: Schemas['AttentionBody'][] = [],
+): Schemas['LineBodyResult'] {
+  return {
+    id,
+    input: { id, code: 'E0100' },
+    attention: [],
+    availablePricingDates: [],
+    dateBasis: { kind: 'requestedDate', date: '2026-05-01', reason: 'requested_date', text: '' },
+    estimates: [
+      {
+        paymentSystem: 'dmepos',
+        amounts: {},
+        attention,
+        checks: [],
+        references: [],
+        trace,
+        facts: {
+          dateOfService: '2026-05-01',
+          dateBasis: {
+            kind: 'requestedDate',
+            date: '2026-05-01',
+            reason: 'requested_date',
+            text: '',
+          },
+          geographicBasis: 'local',
+          defaults: [],
+          chargeReview: { status: 'notCompared', reason: { reason: 'r', text: '' } },
+        },
+      },
+    ],
+  };
+}
+
+describe('Amounts as text', () => {
+  it('formats dollars without rounding, with thousands and a minus sign', () => {
+    expect(dollars('1234.5')).toBe('$1,234.50');
+    expect(dollars('-20.00')).toBe('−$20.00');
+  });
+
+  it('reads exact cents, and nothing else', () => {
+    expect(cents('62.72')).toBe(6272n);
+    expect(cents('-1.5')).toBe(-150n);
+    expect(cents('1.234')).toBeNull();
+    expect(cents(null)).toBeNull();
+  });
+
+  it('names lines and the amounts an item affects', () => {
+    expect(lineNames(['1'])).toBe('Line 1');
+    expect(lineNames(['1', '2', '3'])).toBe('Lines 1, 2 and 3');
+    expect(affectsText(['patientResponsibility', 'allowed'])).toBe(
+      'Affects the allowed amount and estimated patient responsibility.',
+    );
+  });
+});
+
+describe('The breakdown bar (DSN-08)', () => {
+  const totals = [
+    total('allowed', available('80.00')),
+    total('medicarePayment', scenarios('62.72', '0.00')),
+    total('patientResponsibility', scenarios('16.00', '80.00')),
+  ];
+
+  it('draws one bar per scenario when Medicare, its reduction and the patient add up to the allowed amount', () => {
+    const [group] = groups(
+      [line('1', [reduction('1.28', 'met'), reduction('0.00', 'notMet')])],
+      totals,
+    );
+    const drawn = bars(group);
+    expect(drawn.map((b) => b.name)).toEqual(['Deductible met', 'Deductible not met']);
+    expect(drawn[0].segments.map((s) => [s.kind, s.value, s.share])).toEqual([
+      ['medicare', '62.72', 78.4],
+      ['reduction', '1.28', 1.6],
+      ['patient', '16.00', 20],
+    ]);
+  });
+
+  it('draws nothing when the segments do not add up, or without the trace', () => {
+    expect(
+      bars(groups([line('1', [reduction('1.00', 'met'), reduction('0.00', 'notMet')])], totals)[0]),
+    ).toEqual([]);
+    const untraced = line('1', []);
+    untraced.estimates[0].trace = null;
+    expect(bars(groups([untraced], totals)[0])).toEqual([]);
+  });
+
+  it('draws nothing for a total that leaves a line out', () => {
+    const partial = [
+      total('allowed', available('80.00'), ['1']),
+      { ...total('medicarePayment', scenarios('62.72', '0.00')), linesTotal: 2 },
+      total('patientResponsibility', scenarios('16.00', '80.00')),
+    ];
+    expect(
+      bars(
+        groups([line('1', [reduction('1.28', 'met'), reduction('0.00', 'notMet')])], partial)[0],
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('The attention list (RES-06)', () => {
+  it('lists an item once with every line it applies to', () => {
+    const item = {
+      reason: 'not_implemented_in_release',
+      text: 'Not yet.',
+      affects: ['allowed'],
+      nextSteps: [],
+    };
+    const [group] = groups([line('1', [], [item]), line('2', [], [item])], []);
+    expect(attention(group)).toEqual([{ ...item, lines: ['1', '2'] }]);
+  });
+});
+
+describe('Repricing (WS-07, ENG-12)', () => {
+  const a = newLine({ code: 'E0100', dateOfService: '2026-05-01' });
+  const b = newLine({ code: 'E0100', dateOfService: '2026-05-01' });
+  const priced = (lines: Schemas['LineBodyResult'][]) => lines;
+
+  it('marks an unedited line whose amounts changed, and not one that is the same', () => {
+    const before = {
+      worksheet: { ...emptyWorksheet, lines: [a, b] },
+      ids: new Map([
+        [a.key, '1'],
+        [b.key, '2'],
+      ]),
+      lines: priced([line('1', []), line('2', [])]),
+    };
+    before.lines[1].estimates[0].amounts = { patientResponsibility: available('20.00') };
+    const after = {
+      worksheet: { ...emptyWorksheet, lines: [b] },
+      ids: new Map([[b.key, '1']]),
+      lines: priced([line('1', [])]),
+    };
+    after.lines[0].estimates[0].amounts = { patientResponsibility: available('100.00') };
+    expect([...repriced(before, after)]).toEqual([b.key]);
+
+    after.lines[0].estimates[0].amounts = { patientResponsibility: available('20.00') };
+    expect([...repriced(before, after)]).toEqual([]);
+  });
+
+  it('sends accepted reference dates for the lines still on the worksheet', () => {
+    const ids = new Map([[b.key, '1']]);
+    expect(referenceDates([{ date: '2026-09-30', keys: [a.key, b.key] }], ids)).toEqual([
+      { date: '2026-09-30', lines: ['1'] },
+    ]);
+    expect(referenceDates([{ date: '2026-09-30', keys: [a.key] }], ids)).toEqual([]);
+  });
+});

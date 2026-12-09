@@ -1,0 +1,67 @@
+:host {
+  display: block;
+}
+
+figure {
+  margin: var(--space-2) 0;
+}
+
+figcaption {
+  font-weight: 600;
+}
+
+// Segments differ by fill pattern as well as color (DSN-06): solid, hatched and outlined.
+.bar {
+  display: flex;
+  height: var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-control);
+}
+
+.medicare {
+  background: var(--color-accent);
+}
+
+.reduction {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--color-text-secondary) 0 2px,
+    var(--color-surface) 2px 6px
+  );
+}
+
+.patient {
+  background: var(--color-highlight);
+}
+
+.bar span + span {
+  border-inline-start: 2px solid var(--color-surface);
+}
+
+ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.key {
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 1px solid var(--color-control);
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

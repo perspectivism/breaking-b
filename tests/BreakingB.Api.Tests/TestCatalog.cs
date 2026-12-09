@@ -30,4 +30,28 @@ public static class TestCatalog
               '00000000-0000-7000-8000-000000000012', 'h.txt', 4);
             """);
     }
+
+    /// <summary>
+    /// A citation for the files <see cref="TestWorld"/>'s rows cite (artifact <see cref="Guid.Empty"/>), with the
+    /// fields' published names and positions and an archived copy with the checksum given that may be served. Synthetic.
+    /// </summary>
+    public static async Task SyntheticFilesAsync(NpgsqlDataSource database, string sha256)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title) VALUES ('dmepos', 'Synthetic equipment fee schedule') ON CONFLICT DO NOTHING;
+            INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+            VALUES ('00000000-0000-7000-8000-000000000020', 'https://www.cms.gov/rates', '2026-12-01', 'test', true, true, true, true, false);
+            INSERT INTO release.release (id, dataset_id, name, year, landing_url, link)
+            VALUES ('00000000-0000-7000-8000-000000000021', 'dmepos', 'Synthetic release', 2026, 'https://www.cms.gov/rates', 'https://www.cms.gov/rates.zip');
+            INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+            VALUES ('00000000-0000-0000-0000-000000000000', '00000000-0000-7000-8000-000000000021', 'rates.zip', 'https://www.cms.gov/rates',
+              'https://www.cms.gov/rates.zip', @sha256, 10, 'download', '00000000-0000-7000-8000-000000000020', '2026-12-01T12:00:00Z');
+            INSERT INTO release.source_field (artifact_id, table_name, member, field, published_name, position, length) VALUES
+              ('00000000-0000-0000-0000-000000000000', 'ref.rate_dme', 'rate_dme.txt', 'fee', 'Fee Amount', 3, NULL),
+              ('00000000-0000-0000-0000-000000000000', 'ref.zip_locality', 'zip_locality.txt', 'state', 'STATE', 6, 2);
+            """,
+            new { sha256 });
+    }
 }

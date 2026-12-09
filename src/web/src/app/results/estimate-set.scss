@@ -1,0 +1,111 @@
+:host {
+  display: block;
+}
+
+.group {
+  margin-bottom: var(--space-5);
+}
+
+h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-large);
+}
+
+h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-body);
+}
+
+.setting,
+.count,
+.subtotal,
+.excluded,
+.facts,
+.hint {
+  color: var(--color-text-secondary);
+}
+
+.code {
+  font-family: var(--font-mono);
+}
+
+// Amounts first, attention beside them on wide screens (RES-06); stacked on narrow ones.
+.first {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+
+  @media (width >= 60rem) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.total dt {
+  font-weight: 600;
+}
+
+.total dd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.amount {
+  font-size: var(--font-size-amount);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.scenario {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.scenario .amount {
+  font-size: var(--font-size-body);
+}
+
+.facts {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-4);
+}
+
+.attention {
+  padding: var(--space-3);
+  border: 1px solid var(--color-caution);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.attention ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attention li + li {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+p {
+  margin: 0 0 var(--space-2);
+}
+
+.lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}

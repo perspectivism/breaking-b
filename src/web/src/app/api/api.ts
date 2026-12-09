@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, type HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { components } from './contract';
@@ -36,7 +36,24 @@ export class Api {
     return this.http.post<Schemas['LocationResponse']>('/api/v1/locations/resolve', { zip, date });
   }
 
+  ruleCoverage(): Observable<Schemas['RuleCoverageResponse']> {
+    return this.http.get<Schemas['RuleCoverageResponse']>('/api/v1/rule-coverage');
+  }
+
   searchCodes(q: string, date: string): Observable<Schemas['SearchResponse']> {
     return this.http.post<Schemas['SearchResponse']>('/api/v1/codes/search', { q, date });
+  }
+
+  /** Where a file came from: its links, checksums, field positions and archived copy (EXP-03). */
+  source(id: string): Observable<Schemas['SourceResponse']> {
+    return this.http.get<Schemas['SourceResponse']>(`/api/v1/sources/${encodeURIComponent(id)}`);
+  }
+
+  /** The archived copy of a file, where its terms permit (EXP-03); access is checked on each download. */
+  sourceFile(id: string): Observable<HttpResponse<Blob>> {
+    return this.http.get(`/api/v1/sources/${encodeURIComponent(id)}/file`, {
+      observe: 'response',
+      responseType: 'blob',
+    });
   }
 }

@@ -29,6 +29,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0021: CPT payment modifiers from CMS's manual, confirmed by an Admin](0021-payment-modifiers.md) | Accepted | MOD-01, MOD-03, CPT-01, CPT-06, CPT-07, CPT-10, ING-07, ING-20, ADM-10, EXP-09; B8, C1, C3, E1, E2 |
 | [0022: Stateless MCP transport](0022-stateless-mcp.md) | Accepted | MCP-01, MCP-03, SCL-01, AI-04; B6, B10 |
 | [0023: Worksheet state, drafts and accounts in the browser](0023-worksheet-state.md) | Accepted | WS-04, WS-05, WS-07, DSN-09; B7, B8 |
+| [0024: Charts drawn by the web app's own templates](0024-charts.md) | Accepted | DSN-08, EXP-07, SEC-07, RESP-01; B7, B9 |
 
 ## Related
 

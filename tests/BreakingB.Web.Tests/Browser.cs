@@ -57,9 +57,10 @@ public class WebApp : ApiFactory
 
     /// <summary>
     /// A new page, as a person at a width, in a color scheme, recording any Content Security Policy violation. With
-    /// an identity, development sign-in signs it in as that account.
+    /// an identity, development sign-in signs it in as that account; with touch, it taps as a phone does.
     /// </summary>
-    public async Task<IPage> OpenAsync(int width = 1280, ColorScheme scheme = ColorScheme.Light, ReducedMotion motion = ReducedMotion.NoPreference, string? identity = null)
+    public async Task<IPage> OpenAsync(
+        int width = 1280, ColorScheme scheme = ColorScheme.Light, ReducedMotion motion = ReducedMotion.NoPreference, string? identity = null, bool touch = false)
     {
         var context = await _browser!.NewContextAsync(new()
         {
@@ -67,6 +68,7 @@ public class WebApp : ApiFactory
             ViewportSize = new() { Width = width, Height = 800 },
             ColorScheme = scheme,
             ReducedMotion = motion,
+            HasTouch = touch,
             ExtraHTTPHeaders = identity is null ? null : new Dictionary<string, string> { [Identity.DevelopmentSignIn.IdentityHeader] = identity },
         });
         await context.AddInitScriptAsync("""

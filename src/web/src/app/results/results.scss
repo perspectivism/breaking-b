@@ -1,0 +1,81 @@
+:host {
+  display: block;
+}
+
+h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-large);
+}
+
+h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-large);
+}
+
+p {
+  margin: 0 0 var(--space-2);
+}
+
+.pending,
+.unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-info);
+  border-radius: var(--radius-card);
+}
+
+.unavailable {
+  display: block;
+  border-color: var(--color-muted);
+}
+
+.other {
+  margin-bottom: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 2px solid var(--color-line);
+}
+
+.below {
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+summary {
+  min-height: var(--target-size);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+// Wide tables scroll inside their section on narrow screens, by keyboard too (RESP-01).
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+}
+
+th,
+td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.note,
+.hint,
+.empty {
+  color: var(--color-text-secondary);
+}

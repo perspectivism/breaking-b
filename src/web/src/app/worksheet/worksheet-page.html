@@ -196,6 +196,7 @@
 
 <section class="lines" aria-labelledby="lines-heading">
   <h2 id="lines-heading">Lines</h2>
+  <p class="visually-hidden" role="status">{{ appeared() }}</p>
   @if (rows().length === 0) {
     <p class="empty">
       Search for a code or a service to begin, or
@@ -437,6 +438,7 @@
                         </label>
                         <input
                           [id]="id(field, line.key)"
+                          [attr.aria-label]="'Line ' + n + ' ' + labels[field].toLowerCase()"
                           type="text"
                           [attr.inputmode]="field === 'charge' ? 'decimal' : 'numeric'"
                           [value]="line[field]"
@@ -530,4 +532,4 @@
   <p class="error" role="alert">{{ failure }}</p>
 }
 
-<app-estimate-summary [priced]="store.priced()" [current]="store.current()" />
+<app-results [priced]="store.priced()" [current]="store.current()" />

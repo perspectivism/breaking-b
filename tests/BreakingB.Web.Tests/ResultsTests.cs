@@ -1,0 +1,354 @@
+using System.Security.Cryptography;
+using System.Text;
+using BreakingB.Api.Tests;
+using BreakingB.Ingestion.Releases;
+using Dapper;
+using Microsoft.Playwright;
+using Xunit;
+using static BreakingB.Api.Tests.TestWorld;
+using static Microsoft.Playwright.Assertions;
+
+namespace BreakingB.Web.Tests;
+
+/// <summary>
+/// The result (RES-04..06, EXP-01..10, ENG-12, DSN-08) in the browser. Codes are HCPCS Level II; rates, policy
+/// values and files are <see cref="TestWorld"/>'s synthetic ones, so each expected amount is arithmetic, never a CMS
+/// value: the cane with NU is $100.00 in state XX, coinsurance is 20 percent, sequestration 2 percent and the
+/// deductible $100.00. With a $80.00 charge: allowed $80.00; deductible met, the patient pays $16.00 and Medicare
+/// $64.00 less $1.28; not met, the patient pays $80.00 and Medicare nothing.
+/// </summary>
+public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTests.App>
+{
+    private const string Day = "2026-05-01";
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "RES-06")]
+    [Trait("Req", "RES-05")]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "DSN-08")]
+    [Trait("Req", "EXP-09")]
+    [Trait("Req", "CHG-01")]
+    public async Task Amounts_facts_and_attention_come_first_then_the_lines_and_the_details(int width)
+    {
+        var page = await PricedAsync(width, charge: "80");
+
+        await Expect(Total(page, "Allowed amount")).ToContainTextAsync("$80.00");
+        await Expect(Total(page, "Allowed amount")).ToContainTextAsync("1 of 1 lines");
+        await Expect(Total(page, "Estimated Medicare payment")).ToContainTextAsync("Deductible met $62.72");
+        await Expect(Total(page, "Estimated Medicare payment")).ToContainTextAsync("Deductible not met $0.00");
+        await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible met $16.00");
+        await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible not met $80.00");
+
+        // Facts beside the amounts: date and date basis, geographic basis and the labeled defaults.
+        var facts = page.GetByRole(AriaRole.List, new() { Name = "Facts" });
+        await Expect(facts).ToContainTextAsync("Date of service 2026-05-01. Calculated for the requested date.");
+        await Expect(facts).ToContainTextAsync("Local amount");
+        await Expect(facts).ToContainTextAsync("Assumes 1 unit.");
+
+        // The attention list names the amounts a skipped check affects, with the catalog's text.
+        var attention = page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" });
+        await Expect(attention).ToContainTextAsync("Medically unlikely edits for equipment suppliers");
+        await Expect(attention).ToContainTextAsync("Affects the allowed amount, estimated Medicare payment and estimated patient responsibility.");
+
+        // One bar per deductible scenario, its segments adding up to the allowed amount, and the same amounts as text.
+        var met = page.GetByRole(AriaRole.Figure).Filter(new() { HasText = "Deductible met" });
+        await Expect(met).ToContainTextAsync("Medicare $62.72");
+        await Expect(met).ToContainTextAsync("Reduction to Medicare payment $1.28");
+        await Expect(met).ToContainTextAsync("Patient $16.00");
+        await Expect(page.GetByRole(AriaRole.Figure)).ToHaveCountAsync(2);
+
+        // The line: fee schedule and allowed amounts, the rate's source badge, and charge review.
+        var line = page.Locator("app-line-result");
+        await Expect(line).ToContainTextAsync("Fee schedule amount");
+        await Expect(line).ToContainTextAsync("$100.00");
+        await Expect(line).ToContainTextAsync("CMS dmepos, Synthetic release");
+        await Expect(line).ToContainTextAsync("Charge review: The charge is below the fee schedule amount.");
+
+        await page.GetByText("Checks", new() { Exact = true }).ClickAsync();
+        var checks = page.GetByRole(AriaRole.Table, new() { Name = "Checks by line" });
+        await Expect(checks.GetByRole(AriaRole.Row).Filter(new() { HasText = "Medically unlikely edits for equipment suppliers" })).ToContainTextAsync("Skipped");
+        await Expect(page.GetByText("Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.")).ToBeVisibleAsync();
+
+        // The order every result reads in (RES-06).
+        Assert.True(await page.EvaluateAsync<bool>(
+            """
+            () => {
+              const order = ['.totals', 'aside.attention', 'app-line-result', 'details.below', 'p.note'].map(s => document.querySelector(s));
+              return order.every((el, i) => el && (i === 0 || order[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+            }
+            """));
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+
+        // The bar's segment widths are set from script, which the Content Security Policy allows (SEC-07).
+        Assert.Empty(await page.ViolationsAsync());
+    }
+
+    [Theory]
+    [InlineData(1280, false)]
+    [InlineData(375, true)]
+    [Trait("Req", "EXP-10")]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "EXP-01")]
+    [Trait("Req", "EXP-04")]
+    public async Task Each_value_in_the_math_links_to_its_evidence_and_back(int width, bool touch)
+    {
+        var page = await PricedAsync(width, charge: "80", touch: touch);
+        await Press(page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }), touch);
+
+        var published = page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true });
+        await Expect(published).ToHaveAccessibleDescriptionAsync("CMS dmepos, Synthetic release, rate_dme.txt row 1");
+        await Expect(page.GetByText("$80.00 × 20% = $16.00").First).ToBeVisibleAsync();
+        await Expect(page.Locator("app-math").GetByRole(AriaRole.Button, new() { Name = "Coinsurance", Exact = true }).First).ToBeVisibleAsync();
+
+        await Press(published, touch);
+        await Expect(published).ToHaveAttributeAsync("aria-pressed", "true");
+        var evidence = page.GetByRole(AriaRole.Region, new() { Name = "Evidence" });
+        await Expect(evidence).ToContainTextAsync("rate_dme.txt, row 1, field \"Fee Amount\" (column C)");
+        await Expect(evidence).ToContainTextAsync("SHA-256");
+        await Expect(evidence.GetByRole(AriaRole.Button, new() { Name = "Download archived copy" })).ToBeVisibleAsync();
+
+        // The other end of the link moves focus back to the value.
+        await Press(evidence.GetByRole(AriaRole.Button).Filter(new() { HasText = "in step 1" }), touch);
+        await Expect(published).ToBeFocusedAsync();
+
+        // By keyboard: a value the charge came from, then its File rows view.
+        var charge = page.GetByRole(AriaRole.Button, new() { Name = "Charge $80.00", Exact = true });
+        await charge.FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(charge).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(evidence).ToContainTextAsync("Your entry in the worksheet: charge.");
+
+        await Press(evidence.GetByRole(AriaRole.Button, new() { Name = "File rows" }), touch);
+        var rows = evidence.GetByRole(AriaRole.Table, new() { Name = "rate_dme.txt, row 1" });
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "Fee Amount" })).ToContainTextAsync("column C");
+        await Press(rows.GetByRole(AriaRole.Button, new() { Name = "$100.00, step 1" }), touch);
+        await Expect(published).ToBeFocusedAsync();
+        await Expect(published).ToHaveAttributeAsync("aria-pressed", "true");
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-05")]
+    public async Task Copy_calculation_copies_the_math_labels_and_citations()
+    {
+        var page = await PricedAsync(charge: "80");
+        await page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Copy calculation" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Calculation copied." })).ToBeVisibleAsync();
+        var text = await page.EvaluateAsync<string>("() => navigator.clipboard.readText()");
+
+        Assert.Contains($"Line 1: {Cane} NU, date of service {Day}", text, StringComparison.Ordinal);
+        Assert.Contains("Allowed amount: $80.00", text, StringComparison.Ordinal);
+        Assert.Contains("Assumes 1 unit.", text, StringComparison.Ordinal);
+        Assert.Contains("The math", text, StringComparison.Ordinal);
+        Assert.Contains("lesser of $100.00 and $80.00 = $80.00", text, StringComparison.Ordinal);
+        Assert.Contains("Published amount: $100.00 (CMS dmepos, Synthetic release, rate_dme.txt row 1)", text, StringComparison.Ordinal);
+        Assert.Contains($"CMS dmepos, Synthetic release, rates.zip: https://www.cms.gov/rates.zip (retrieved", text, StringComparison.Ordinal);
+        Assert.Contains($"SHA-256 {App.Checksum}", text, StringComparison.Ordinal);
+        Assert.Contains("Original Medicare Part B estimate.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "API-04")]
+    [Trait("Req", "CPT-06")]
+    public async Task The_archived_copy_downloads_and_access_is_checked_at_download_time()
+    {
+        var page = await PricedAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true }).ClickAsync();
+        var download = page.GetByRole(AriaRole.Button, new() { Name = "Download archived copy" });
+
+        var file = await page.RunAndWaitForDownloadAsync(() => download.ClickAsync());
+        Assert.Equal("rates.zip", file.SuggestedFilename);
+        await using (var stream = await file.CreateReadStreamAsync())
+        using (var copy = new MemoryStream())
+        {
+            await stream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            Assert.Equal(App.Content, copy.ToArray());
+        }
+
+        await web.WithdrawAsync();
+        try
+        {
+            await download.ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Download refused");
+        }
+        finally
+        {
+            await web.WithdrawAsync(serve: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "RES-04")]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "ENG-11")]
+    public async Task Estimate_unavailable_offers_the_reference_date_and_another_date(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Drug);
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-12-10");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
+        await Expect(page.GetByText("Available pricing dates: 2026-07-01 to 2026-09-30").First).ToBeVisibleAsync();
+        await Expect(page.GetByText("Includes the Medicare and patient split.")).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Choose another date" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 date of service")).ToBeFocusedAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show provisional estimate as of 2026-09-30" }).ClickAsync();
+        var provisional = page.GetByRole(AriaRole.Region, new() { Name = "Provisional estimate" });
+        await Expect(provisional).ToContainTextAsync("$10.00");
+        await Expect(provisional).ToContainTextAsync("Provisional estimate as of 2026-09-30");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show only the requested date" }).ClickAsync();
+        await Expect(provisional).ToBeHiddenAsync();
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "ADJ-07")]
+    public async Task Removing_a_line_marks_the_unedited_line_whose_amount_changed()
+    {
+        // Deductible not met: the first cane uses all $100.00 of it, so the second's patient share is 20 percent.
+        var page = await PricedAsync(lines: 2);
+        await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible not met $120.00");
+        await Expect(page.GetByText("amount changed after repricing")).ToBeHiddenAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+
+        await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible not met $100.00");
+        await Expect(page.GetByText("Line 1: amount changed after repricing")).ToBeVisibleAsync();
+    }
+
+    [Theory]
+    [MemberData(nameof(Screens))]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "RESP-01")]
+    [Trait("Req", "DSN-06")]
+    public async Task A_result_with_its_math_open_passes_automated_accessibility_checks(int width, ColorScheme scheme)
+    {
+        var page = await PricedAsync(width, charge: "80", scheme: scheme);
+        await page.GetByText("Checks", new() { Exact = true }).ClickAsync();
+        await page.GetByText("Charge review", new() { Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true }).ClickAsync();
+        await Expect(page.GetByText("SHA-256")).ToBeVisibleAsync();
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
+    public static TheoryData<int, ColorScheme> Screens()
+    {
+        var data = new TheoryData<int, ColorScheme>();
+        foreach (var width in Pages.Widths)
+        {
+            data.Add(width, ColorScheme.Light);
+            data.Add(width, ColorScheme.Dark);
+        }
+
+        return data;
+    }
+
+    private static ILocator Total(IPage page, string amount) => page.Locator("app-estimate-set .total").Filter(new() { HasText = amount }).First;
+
+    private static async Task Press(ILocator target, bool touch)
+    {
+        if (touch)
+        {
+            await target.TapAsync();
+        }
+        else
+        {
+            await target.ClickAsync();
+        }
+    }
+
+    private async Task<IPage> OpenAsync(int width = 1280, ColorScheme scheme = ColorScheme.Light, bool touch = false)
+    {
+        var page = await web.OpenAsync(width, scheme, identity: $"results-{Guid.NewGuid():N}", touch: touch);
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        return page;
+    }
+
+    /// <summary>Lines of the cane with NU on <see cref="Day"/> in state XX, each with the charge, priced.</summary>
+    private async Task<IPage> PricedAsync(int width = 1280, string? charge = null, int lines = 1, ColorScheme scheme = ColorScheme.Light, bool touch = false)
+    {
+        var page = await OpenAsync(width, scheme, touch);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        for (var n = 1; n <= lines; n++)
+        {
+            var add = page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "add a line" }));
+            await add.First.ClickAsync();
+            await page.GetByLabel($"Line {n} code").FillAsync(Cane);
+            await page.GetByLabel($"Line {n} modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByLabel($"Line {n} date of service").FillAsync(Day);
+            if (charge is not null)
+            {
+                await page.GetByLabel($"Line {n} charge").FillAsync(charge);
+            }
+        }
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
+        return page;
+    }
+
+    /// <summary>The web app with a citation for the synthetic files, and an archived copy it may serve.</summary>
+    public sealed class App : WebApp
+    {
+        public static readonly byte[] Content = Encoding.UTF8.GetBytes("synthetic,file\n1,2\n");
+
+        public static string Checksum { get; } = Convert.ToHexStringLower(SHA256.HashData(Content));
+
+        private readonly DirectoryInfo _archive = Directory.CreateTempSubdirectory("breakingb-archive-");
+
+        protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?> { ["Archive:Directory"] = _archive.FullName };
+
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await TestCatalog.CodesAsync(Database.Source);
+            using (var stream = new MemoryStream(Content))
+            {
+                await new FileArchive(_archive.FullName).SaveAsync(Checksum, stream, TestContext.Current.CancellationToken);
+            }
+
+            await TestCatalog.SyntheticFilesAsync(Database.Source, Checksum);
+        }
+
+        /// <summary>Withdraws permission to serve the archived copy, or gives it back.</summary>
+        public async Task WithdrawAsync(bool serve = false)
+        {
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            await connection.ExecuteAsync(
+                "UPDATE release.terms SET may_serve_file = @serve WHERE id = (SELECT terms_id FROM release.artifact WHERE id = @Id)",
+                new { serve, Id = Guid.Empty });
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await base.DisposeAsync();
+            _archive.Delete(recursive: true);
+            GC.SuppressFinalize(this);
+        }
+    }
+}

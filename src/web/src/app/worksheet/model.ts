@@ -356,6 +356,59 @@ export function request(ws: Worksheet): Priceable {
       lines,
       settings: { deductible, uploadMarked: [...ws.uploadMarked] },
       publishedAsOf: optional(ws.publishedAsOf),
+      // The math is shown one click away (RES-06), so every result carries its trace.
+      include: ['trace'],
     },
   };
+}
+
+/** A reference date the user accepted from an offer, for the lines it covers (ENG-12). */
+export interface Accepted {
+  readonly date: string;
+  /** Line keys. */
+  readonly keys: readonly string[];
+}
+
+/** Accepted reference dates as the request sends them, for the lines still on the worksheet. */
+export function referenceDates(
+  accepted: readonly Accepted[],
+  ids: ReadonlyMap<string, string>,
+): Schemas['AcceptedDateBody'][] {
+  return accepted
+    .map((a) => ({ date: a.date, lines: a.keys.flatMap((k) => ids.get(k) ?? []) }))
+    .filter((a) => a.lines.length > 0);
+}
+
+/**
+ * Lines whose inputs did not change between two results but whose amounts did, such as after another line was
+ * removed from an encounter (WS-07): by line key.
+ */
+export function repriced(
+  before: {
+    readonly worksheet: Worksheet;
+    readonly lines: readonly Schemas['LineBodyResult'][];
+    readonly ids: ReadonlyMap<string, string>;
+  },
+  after: {
+    readonly worksheet: Worksheet;
+    readonly lines: readonly Schemas['LineBodyResult'][];
+    readonly ids: ReadonlyMap<string, string>;
+  },
+): Set<string> {
+  const amounts = (lines: readonly Schemas['LineBodyResult'][], id: string | undefined) =>
+    JSON.stringify(lines.find((l) => l.id === id)?.estimates.map((e) => e.amounts) ?? null);
+  const old = new Map(before.worksheet.lines.map((l) => [l.key, l]));
+  const found = new Set<string>();
+  for (const line of after.worksheet.lines) {
+    const was = old.get(line.key);
+    if (
+      was &&
+      sameLine(was, line) &&
+      amounts(before.lines, before.ids.get(line.key)) !==
+        amounts(after.lines, after.ids.get(line.key))
+    ) {
+      found.add(line.key);
+    }
+  }
+  return found;
 }
