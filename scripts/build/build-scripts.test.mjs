@@ -151,9 +151,9 @@ files:
     "use: yes; serve the file: no",
     "| unknown, treated as yes |",
     "`a|b`, fixed-width",
-    "the calendar year its link names. A row starts with `3` at 1 and goes on with `4`.",
-    "| `F`, 3 to 4 | `f` | choice | blank is urban |",
-    "| `G`, 5 | `g` | text | continues |",
+    "the calendar year its link names. A row starts with `3` at character 1 and goes on with `4`.",
+    "| `F`, characters 3 to 4 | `f` | choice | blank is urban |",
+    "| `G`, character 5 | `g` | text | continues |",
     "| [A](https://www.cms.gov/a.pdf) | In sections revised after 2026-12-08, and 2.1 |",
     "| B: `b\\|c` in d | Not reviewed, so treated as yes |",
   ])
