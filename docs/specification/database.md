@@ -114,7 +114,7 @@ Each payment system has its own rate table, because their columns differ and one
 | `rate_opps`, `apc`, `hospital`, `wage_index` | code; group; certification number; area | Status, rate, copayment, index | R3 |
 | `zip_designation` | ZIP code, kind (rural, former bidding area, shortage area) | Area, dates | R1, R2 |
 
-The deductible, coinsurance and sequestration are not here: they come from law and notices, not files, so each is a dated, cited entry in `data/rules/policy.json`, built into the engine.
+The deductible, coinsurance, sequestration and the limit on insulin's coinsurance are not here: they come from law and notices, not files, so each is a dated, cited entry in `data/rules/policy.json`, built into the engine.
 
 **Effective dating (DB-02).** Service dates are a `daterange`. An exclusion constraint over release, key and dates refuses two rates for one date:
 

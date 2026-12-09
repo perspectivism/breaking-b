@@ -44,10 +44,10 @@ internal static class Files
         Zip((name, Encoding.UTF8.GetBytes(content)), ("padding", new byte[size]));
 
     /// <param name="notPayable">Rows of the list of drugs Part B does not pay for; null without the list.</param>
-    public static byte[] DrugRelease(string drugs, string? notPayable = "", int size = 10_000) => Zip(
+    public static byte[] DrugRelease(string drugs, string? notPayable = "", int size = 10_000, string listMember = DrugListMember) => Zip(
     [
         (DrugMember, Encoding.UTF8.GetBytes(drugs)),
-        .. notPayable is null ? [] : new[] { (DrugListMember, Encoding.UTF8.GetBytes($"Drugs Not Payable Under Part B,,\nHCPCS Code,Long Description,Manufacturer,,\n{notPayable}")) },
+        .. notPayable is null ? [] : new[] { (listMember, Encoding.UTF8.GetBytes($"Drugs Not Payable Under Part B,,\nHCPCS Code,Long Description,Manufacturer,,\n{notPayable}")) },
         ("padding", new byte[size]),
     ]);
 

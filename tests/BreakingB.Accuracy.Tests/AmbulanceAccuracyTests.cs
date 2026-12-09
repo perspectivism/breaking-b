@@ -71,7 +71,7 @@ public sealed class AmbulanceAccuracyTests(LoadedAmbulance ambulance)
         compared.Check();
     }
 
-    // (c)(1), (c)(2), (c)(4) and (c)(5). CMS publishes the base rate and the index rounded, so the amount is between what their rounding allows.
+    // (c)(1), (c)(2), (c)(4) and (c)(5). CMS publishes the base rate rounded to the cent, so the amount is between what that rounding allows, and a cent either way for its own.
     [Fact]
     [Trait("Req", "TST-02")]
     [Trait("Rule", "ambulance.location")]
@@ -99,7 +99,7 @@ public sealed class AmbulanceAccuracyTests(LoadedAmbulance ambulance)
     {
         decimal Formula(int direction)
         {
-            var (@base, index) = (Amount(row, "Base")!.Value + (direction * 0.005m), Amount(row, "GPCI")!.Value + (direction * 0.0005m));
+            var (@base, index) = (Amount(row, "Base")!.Value + (direction * 0.005m), Amount(row, "GPCI")!.Value);
             var adjusted = AirTransports.Contains(row["HCPCS"]) ? @base * ((0.5m * index) + 0.5m) : @base * Amount(row, "RVU")!.Value * ((0.7m * index) + 0.3m);
             return (adjusted * factor) + (direction * 0.01m);
         }

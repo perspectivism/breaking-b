@@ -67,9 +67,16 @@ public abstract class PaymentSystem
         : null;
 }
 
+/// <param name="Deductible">Whether the deductible applies, or may when <paramref name="Unknown"/>.</param>
 /// <param name="Coinsurance">Null when the parameter is missing for the date.</param>
-/// <param name="Cap">The most the coinsurance can be, in dollars, stated by a rule.</param>
-public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, TraceValue? Cap = null);
+/// <param name="Cap">The most the coinsurance can be.</param>
+/// <param name="Unknown">Why the patient's share is unknown, if it is.</param>
+public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, CoinsuranceCap? Cap = null, Reason? Unknown = null);
+
+/// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
+/// <param name="Monthly">For one month, in dollars.</param>
+/// <param name="Months">How many the line is for.</param>
+public sealed record CoinsuranceCap(string Rule, TraceValue Monthly, int Months);
 
 /// <param name="From">The first date of service it applies to.</param>
 /// <param name="Implemented">Whether this version can calculate the new method.</param>
@@ -99,6 +106,9 @@ public abstract class Adjustment
     /// <summary>What it lacks to apply, if anything.</summary>
     public virtual Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) => null;
 
+    /// <summary>What is not entered and could make it apply, if anything. It is taken not to, and reported as not checked.</summary>
+    public virtual Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) => null;
+
     /// <summary>What it depends on and cannot see, if anything. It is then only partly checked.</summary>
     public virtual Reason? Unseen => null;
 
@@ -119,6 +129,7 @@ public sealed class ChargeCap(string rule, int position) : Adjustment
     {
         foreach (var draft in linked)
         {
+            draft.PaidOnCharge = draft.Running?.Value > draft.Line.Line.Charge;
             draft.Change(rule, "Lesser of the charge and the amount", Operation.LesserOf, new TraceValue("Charge", draft.Line.Line.Charge!.Value, new EntrySource("charge")));
         }
     }

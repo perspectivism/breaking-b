@@ -23,7 +23,7 @@
           "expected": "The formula in the Code of Federal Regulations, title 42, section 414.610(c), on other amounts in the same file",
           "independent": "partly",
           "count": 140,
-          "rules": ["ambulance.location", "ambulance.mileage"]
+          "rules": ["ambulance.mileage"]
         }
       ],
       "gaps": [

@@ -26,6 +26,11 @@
       "url": "https://www.federalregister.gov/d/2026-23601",
       "retrieved": "2026-12-09"
     },
+    "insulin": {
+      "title": "Medicare Claims Processing Manual, chapter 20, 140.1.1",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
+      "retrieved": "2026-12-09"
+    },
     "sequestration": {
       "title": "2 U.S.C. 901a(6)",
       "url": "https://www.govinfo.gov/link/uscode/2/901a",
@@ -77,6 +82,12 @@
       "published": "2026-11-19",
       "value": 292,
       "source": "deductible-2027"
+    },
+    {
+      "name": "insulin-coinsurance",
+      "from": "2023-07-01",
+      "value": 35,
+      "source": "insulin"
     },
     {
       "name": "sequestration",

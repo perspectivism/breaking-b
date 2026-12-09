@@ -21,10 +21,11 @@ public sealed class AmbulanceSystem : PaymentSystem
     internal const string BasicNonEmergency = "A0428";
     private const string BasicEmergency = "A0429";
 
-    private const string PronouncedDead = "QL";
+    internal const string PronouncedDead = "QL";
     private const int FirstMiles = 17;
 
-    private static readonly FrozenSet<string> MileageCodes = new[] { GroundMileage, "A0435", "A0436" }.ToFrozenSet();
+    private static readonly FrozenSet<string> AirMileageCodes = new[] { "A0435", "A0436" }.ToFrozenSet();
+    private static readonly FrozenSet<string> MileageCodes = AirMileageCodes.Append(GroundMileage).ToFrozenSet();
     private static readonly FrozenSet<string> AirCodes = new[] { "A0430", "A0431" }.ToFrozenSet();
 
     // Those with no effect on the amount say who provided the service.
@@ -32,7 +33,7 @@ public sealed class AmbulanceSystem : PaymentSystem
 
     public override string Id => "ambulance";
 
-    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new SharedTripRule(1), new DialysisTripRule(2), new ChargeCap(LesserOf, 3)];
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new DeathRule(1), new SharedTripRule(2), new DialysisTripRule(3), new ChargeCap(LesserOf, 4)];
 
     /// <summary>
     /// Whether a modifier says where an ambulance went from and to. The code set does not list these, and
@@ -47,6 +48,16 @@ public sealed class AmbulanceSystem : PaymentSystem
 
     internal static bool IsMileage(string code) => MileageCodes.Contains(code);
 
+    internal static bool Died(LineContext line) => line.Line.Modifiers.Contains(PronouncedDead);
+
+    /// <summary>Where the ambulance went from and to; null when the line does not say.</summary>
+    internal static string? TripOf(LineContext line) => Trips(line) is [var trip] ? trip : null;
+
+    /// <summary>Whether two lines are for one trip, as far as they say.</summary>
+    internal static bool MayShareTrip(LineContext line, LineContext other) =>
+        line.Line.DateOfService == other.Line.DateOfService && IsAir(line) == IsAir(other)
+        && (TripOf(line) is not { } trip || TripOf(other) is not { } otherTrip || trip == otherTrip);
+
     public override bool Applies(LineContext line) => line.Data.Ambulance.On(line.Day) is { } release
         ? release.Data.Codes.Contains(line.Line.Code)
         : line.Data.Ambulance.Releases.Any(r => r.Data.Codes.Contains(line.Line.Code));
@@ -55,6 +66,12 @@ public sealed class AmbulanceSystem : PaymentSystem
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {
+        if (line.Data.Ambulance.On(line.Day) is not { } release)
+        {
+            draft.Unavailable(line.Data.Missing(line.Data.Ambulance, line.Day));
+            return null;
+        }
+
         if (Died(line) && IsMileage(line.Line.Code))
         {
             draft.NotPaid(new Reason(ReasonCodes.NoMileageAfterDeath));
@@ -64,12 +81,6 @@ public sealed class AmbulanceSystem : PaymentSystem
         if (NotPriced(line) is { } why)
         {
             draft.Unavailable(why);
-            return null;
-        }
-
-        if (line.Data.Ambulance.On(line.Day) is not { } release)
-        {
-            draft.Unavailable(line.Data.Missing(line.Data.Ambulance, line.Day));
             return null;
         }
 
@@ -123,7 +134,7 @@ public sealed class AmbulanceSystem : PaymentSystem
     public override void Check(LineContext line, Draft draft)
     {
         draft.Check(DataReporting, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[DataReporting].Name)), Draft.AfterFee);
-        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !IsTrip(line.Line.Code, m)).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Except(KnownModifiers).Except(Trips(line)).ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -140,6 +151,11 @@ public sealed class AmbulanceSystem : PaymentSystem
         if (IsMileage(line.Line.Code))
         {
             yield return new InputNeed("units", true, "The miles with the patient on board.", []);
+        }
+
+        if (line.Line.Code is GroundMileage or BasicNonEmergency && Trips(line).Count == 0)
+        {
+            yield return new InputNeed("modifiers", false, "Where the trip began and ended. Medicare pays less for trips to and from dialysis.", []);
         }
 
         yield return new InputNeed("patients", line.Line.Modifiers.Contains(Shared), "Medicare pays less for each of several patients on one trip.", []);
@@ -168,7 +184,15 @@ public sealed class AmbulanceSystem : PaymentSystem
             : null;
     }
 
-    private static bool Died(LineContext line) => line.Line.Modifiers.Contains(PronouncedDead);
+    // Of several pairs, those the code set lists say something else if another can only be the trip.
+    private static List<string> Trips(LineContext line)
+    {
+        var pairs = line.Line.Modifiers.Where(m => IsTrip(line.Line.Code, m)).Distinct().ToList();
+        var unlisted = pairs.Where(p => line.Data.Codes.On(line.Day)?.Data.Modifiers.ContainsKey(p) != true).ToList();
+        return unlisted.Count > 0 ? unlisted : pairs;
+    }
+
+    private static bool IsAir(LineContext line) => AirCodes.Contains(line.Line.Code) || AirMileageCodes.Contains(line.Line.Code);
 
     // In rural and super rural areas alike.
     private static bool IsRuralGroundMileage(LineContext line, Place place) => line.Line.Code == GroundMileage && place.Area != "urban";
@@ -179,6 +203,11 @@ public sealed class AmbulanceSystem : PaymentSystem
     // Why a line has no price whatever its rate.
     private static Reason? NotPriced(LineContext line)
     {
+        if (Trips(line).Count > 1)
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The modifiers"), ("problem", "a line is for one trip, so enter one origin and destination"), ("field", "modifiers"));
+        }
+
         // For a death before loading Medicare pays a ground ambulance for basic life support, so only that has a price.
         if (Died(line) && line.Line.Code is not (BasicNonEmergency or BasicEmergency) && !AirCodes.Contains(line.Line.Code))
         {
@@ -187,7 +216,8 @@ public sealed class AmbulanceSystem : PaymentSystem
 
         if (!IsMileage(line.Line.Code))
         {
-            return null;
+            // Chapter 15, 30.2.
+            return line.Units == 1 ? null : new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "a transport is 1 unit, so enter each on a line of its own"), ("field", "units"));
         }
 
         if (line.Line.Units is not { } miles)
@@ -225,6 +255,28 @@ public sealed class AmbulanceSystem : PaymentSystem
 }
 
 /// <summary>
+/// No mileage when the patient dies before being loaded (Medicare Benefit Policy Manual, chapter 10, 10.2.6
+/// and 10.4.9). A line that says so has no amount to change; this finds mileage that does not say so.
+/// </summary>
+internal sealed class DeathRule(int position) : Adjustment
+{
+    public override string Rule => AmbulanceSystem.Death;
+
+    public override int Position => position;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => null;
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        AmbulanceSystem.IsMileage(line.Line.Code) && encounter.Any(o => AmbulanceSystem.Died(o) && !AmbulanceSystem.IsMileage(o.Line.Code) && AmbulanceSystem.MayShareTrip(line, o))
+            ? new Reason(ReasonCodes.MissingInput, ("input", $"modifier {AmbulanceSystem.PronouncedDead} if the mileage is for the trip before which the patient died, or else where each trip began and ended"), ("field", "modifiers"))
+            : null;
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+    }
+}
+
+/// <summary>
 /// Several patients on one trip (42 CFR 414.610(c)(6)): of the base, 75 percent for two and 60 percent
 /// for more; of the mileage, an equal share.
 /// </summary>
@@ -234,12 +286,20 @@ internal sealed class SharedTripRule(int position) : Adjustment
 
     public override int Position => position;
 
-    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => line.Line.Patients > 1 ? line.Line.Id : null;
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => line.Line.Patients > 1 && !AmbulanceSystem.Died(line) ? line.Line.Id : null;
 
-    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        line.Line.Modifiers.Contains(AmbulanceSystem.Shared) && line.Line.Patients is not > 1
-            ? new Reason(ReasonCodes.MissingInput, ("input", "how many patients were on board"), ("field", "patients"))
-            : null;
+    // The other lines of a shared trip are shared too. One patient says that a line is not for that trip.
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) => line.Line.Patients switch
+    {
+        > 1 => null,
+        _ when AmbulanceSystem.Died(line) => null,
+        null when encounter.Any(o => IsShared(o) && AmbulanceSystem.MayShareTrip(line, o)) => HowMany,
+        _ => IsShared(line) ? HowMany : null,
+    };
+
+    private static Reason HowMany => new(ReasonCodes.MissingInput, ("input", "how many patients were on board"), ("field", "patients"));
+
+    private static bool IsShared(LineContext line) => !AmbulanceSystem.Died(line) && (line.Line.Patients > 1 || line.Line.Modifiers.Contains(AmbulanceSystem.Shared));
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {
@@ -276,11 +336,17 @@ internal sealed class DialysisTripRule(int position) : Adjustment
 
     public override DateRange Dates => new(Start, DateOnly.MaxValue);
 
-    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => Trip(line) is not null && IsReduced(line, encounter) == true ? line.Line.Id : null;
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        Trip(line) is not null && !AmbulanceSystem.Died(line) && IsReduced(line, encounter) == true ? line.Line.Id : null;
 
-    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) => Trip(line) is not null && IsReduced(line, encounter) is null
-        ? new Reason(ReasonCodes.MissingInput, ("input", "the transport that the mileage is for, with the same date and modifier"), ("field", "lines"))
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        AmbulanceSystem.Died(line) ? null
+        : Trip(line) is not null && IsReduced(line, encounter) is null ? new Reason(ReasonCodes.MissingInput, ("input", "the transport that the mileage is for, with the same date and modifier"), ("field", "lines"))
+        : Unstated(line) && encounter.Any(o => MayBeReduced(o) && Trip(o) is not null && AmbulanceSystem.MayShareTrip(line, o)) ? FromAndTo
         : null;
+
+    public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        Unstated(line) && !AmbulanceSystem.Died(line) && IsReduced(line, encounter) != false ? FromAndTo : null;
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {
@@ -292,9 +358,14 @@ internal sealed class DialysisTripRule(int position) : Adjustment
         }
     }
 
+    private static Reason FromAndTo => new(ReasonCodes.MissingInput, ("input", "where the trip began and ended, as a modifier"), ("field", "modifiers"));
+
+    private static bool MayBeReduced(LineContext line) => line.Line.Code is AmbulanceSystem.GroundMileage or AmbulanceSystem.BasicNonEmergency;
+
+    private static bool Unstated(LineContext line) => MayBeReduced(line) && AmbulanceSystem.TripOf(line) is null;
+
     // The modifier that says the trip was to or from dialysis.
-    private static string? Trip(LineContext line) =>
-        line.Line.Modifiers.FirstOrDefault(m => AmbulanceSystem.IsTrip(line.Line.Code, m) && m.AsSpan().ContainsAny('G', 'J'));
+    private static string? Trip(LineContext line) => AmbulanceSystem.TripOf(line) is { } trip && trip.AsSpan().ContainsAny('G', 'J') ? trip : null;
 
     // Null when it depends on a transport that is not there.
     private static bool? IsReduced(LineContext line, IReadOnlyList<LineContext> encounter)

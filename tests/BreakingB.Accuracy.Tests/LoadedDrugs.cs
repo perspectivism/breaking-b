@@ -21,7 +21,7 @@ public sealed class LoadedDrugs : IAsyncLifetime
             (Files.DrugMember, Report.Read("drugs-2026-10.csv")),
             (Files.DrugListMember, Report.Read("drugs-2026-10-not-payable.csv")));
         var release = data.Drugs.Releases.Single().Data;
-        _data = data with { Codes = Sample.Codes([.. release.Limits.Keys, .. release.NotPayable], ["JK"]) };
+        _data = data with { Codes = Sample.Codes([.. release.Limits.Keys, .. release.NotPayable.Keys], ["JK"]) };
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

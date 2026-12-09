@@ -86,7 +86,7 @@
     },
     {
       "code": "deductible_not_the_same",
-      "text": "Other settings on this encounter leave different shares of the deductible to this line.",
+      "text": "How much of the deductible other lines leave to this one is not certain.",
       "appliesTo": ["amount"],
       "nextSteps": []
     },

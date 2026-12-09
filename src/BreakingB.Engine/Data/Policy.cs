@@ -13,6 +13,7 @@ public sealed record Policy(IReadOnlyList<PolicyParameter> Parameters)
 {
     public const string Coinsurance = "coinsurance";
     public const string Deductible = "deductible";
+    public const string InsulinCoinsurance = "insulin-coinsurance";
     public const string Sequestration = "sequestration";
 
     public static Policy BuiltIn { get; } = Load();

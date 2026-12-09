@@ -33,6 +33,9 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     /// <summary>Why Medicare's payment is known to be zero.</summary>
     internal Reason? PaysNothing { get; private set; }
 
+    /// <summary>Whether the charge was below what Medicare would have paid on.</summary>
+    internal bool PaidOnCharge { get; set; }
+
     internal Amount? Medicare { get; set; }
 
     internal Amount? Patient { get; set; }

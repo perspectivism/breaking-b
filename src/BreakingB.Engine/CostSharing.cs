@@ -67,19 +67,34 @@ internal static class CostSharing
 
         var share = draft.System.CostShare(draft.Line);
         var entered = Entered(draft.Line, request);
+        if (share.Unknown is { } unknown)
+        {
+            draft.Medicare = draft.Patient = Amount.None(unknown);
+        }
+
         if (!share.Deductible || entered.Status == DeductibleStatus.Met)
         {
-            Calculate(draft, allowed, share, null, null);
+            if (share.Unknown is null)
+            {
+                Calculate(draft, allowed, share, null, null);
+            }
+
             return [];
         }
 
         if (Start(draft.Line, entered) is not { } start)
         {
-            draft.Medicare = draft.Patient = Amount.None(NoParameter("Part B deductible", draft.Line.Day));
+            draft.Medicare = draft.Patient = Amount.None(share.Unknown ?? NoParameter("Part B deductible", draft.Line.Day));
             return [];
         }
 
         var available = keys.Select(k => balances.GetValueOrDefault(k, start)).ToList();
+        if (share.Unknown is not null)
+        {
+            // It may draw all it can, or nothing.
+            return [.. keys.Zip(available, (k, b) => (k, b with { Least = Less(b.Least) }))];
+        }
+
         var (least, most) = (available.Select(b => b.Least).MinBy(v => v.Value)!, available.Select(b => b.Most).MaxBy(v => v.Value)!);
         if (Math.Min(allowed.Value, least.Value) != Math.Min(allowed.Value, most.Value))
         {
@@ -135,9 +150,10 @@ internal static class CostSharing
         }
 
         var coinsurance = trace.Add(CommonRules.Coinsurance, "Coinsurance", Operation.Multiply, [after, rate], true, when: when);
-        if (share.Cap is { Source: StatedByRule limit } cap)
+        if (share.Cap is { } cap)
         {
-            coinsurance = trace.Add(limit.Rule, "Coinsurance after its limit", Operation.LesserOf, [coinsurance, cap], when: when);
+            var most = cap.Months == 1 ? cap.Monthly : trace.Add(cap.Rule, "Most for the line", Operation.Multiply, [cap.Monthly, new TraceValue("Months", cap.Months, new EntrySource("modifiers"), ValueFormat.Number)], when: when);
+            coinsurance = trace.Add(cap.Rule, "Coinsurance after its limit", Operation.LesserOf, [coinsurance, most], when: when);
         }
 
         var patient = applied is null

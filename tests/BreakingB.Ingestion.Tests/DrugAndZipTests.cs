@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using BreakingB.Admin;
 using BreakingB.Ingestion.Download;
+using BreakingB.Ingestion.Storage;
+using Dapper;
 using Xunit;
 
 namespace BreakingB.Ingestion.Tests;
@@ -83,6 +85,32 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Cms.Links(FakeCms.DrugPage, (name, "/files/zip/early.zip"));
         await _bench.CheckAsync();
         Assert.Equal(status, await _bench.StatusAsync(name));
+    }
+
+    // The filtered copy has only the files the definition named, so a missing one is not archived.
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    [Trait("Req", "ING-17")]
+    public async Task Renamed_list_publishes_once_the_mapping_names_it()
+    {
+        Cms.File("/files/zip/october.zip", Files.DrugRelease(Files.Drugs($"J0001,d,1 MG,10.5,20\n{Files.LevelOneShape},secret,1 MG,9.5,20\n"), "J0004,d,x\n", listMember: "Drugs Without a Rebate Agreement.csv"));
+        Cms.Links(FakeCms.DrugPage, (October, "/files/zip/october.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("held file", await _bench.QueryAsync<string>("SELECT status || ' ' || held_reason FROM release.release"));
+        Assert.Empty(_bench.Archived);
+
+        var yaml = Repository.Source("part-b-drugs").Replace("version: 2", "version: 3", StringComparison.Ordinal)
+            .Replace("Drugs Not Payable Under Part B.*", "(Drugs Not Payable Under Part B|Drugs Without a Rebate Agreement).*", StringComparison.Ordinal);
+        await using (var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel))
+        {
+            await connection.ExecuteAsync("SET ROLE ops_writer");
+            await DefinitionStore.ApproveAsync(connection, await DefinitionStore.SaveEditAsync(connection, yaml, "ann"), "bob");
+            await connection.ExecuteAsync("RESET ROLE");
+        }
+
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(October));
+        Assert.Equal(["J0004"], await _bench.ListAsync<string>("SELECT code FROM ref.drug_not_payable"));
     }
 
     [Theory]

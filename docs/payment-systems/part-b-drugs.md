@@ -24,6 +24,7 @@ S1 and S2 retrieved 2026-12-08, the rest 2026-12-09.
 | S2 | [Medicare Claims Processing Manual, chapter 17](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf) |
 | S3 | [42 Code of Federal Regulations (CFR) 414.904](https://www.ecfr.gov/current/title-42/section-414.904) and [410.160](https://www.ecfr.gov/current/title-42/section-410.160) |
 | S4 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) |
+| S5 | [COVID-19 monoclonal antibodies](https://www.cms.gov/monoclonal) |
 
 ## Release files
 
@@ -37,23 +38,23 @@ CMS publishes a payment limit file and a crosswalk from National Drug Codes (NDC
 
 Columns: code, short description, dosage, payment limit, coinsurance percentage, vaccine and blood limits with their average wholesale price (AWP) percentages, clotting factor and notes. Where the vaccine or blood limit is filled, it equals the payment limit (October 2026), so only that is loaded. It also includes the furnishing fee for clotting factors (S2, 80.4.1).
 
-Since April 2026 the archive also lists drugs not payable under Part B because the manufacturer has no Medicaid National Drug Rebate Agreement. CMS says the list is not complete. For the drugs on it, Medicare's payment is a known $0.
+Since April 2026 the archive also lists drugs not payable under Part B because the manufacturer has no Medicaid National Drug Rebate Agreement. CMS says the list is not complete. For the drugs on it, Medicare's payment is a known $0, and the trace cites the list's row.
 
 ## Payment formula
 
 1. **Allowed amount:** the payment limit times the billed units. Contractors carry three decimals through the line calculation, then round the line's final allowance to two (S2, 20.1). Medicare pays on the lesser of that and the charge (S3, 414.904(a)).
-2. **Coinsurance:** the file's percentage of the Medicare payment amount. It is 20 percent unless inflation-adjusted coinsurance applies (S2, 10.1); the October 2026 file has values below 20. Before April 2023 the files do not have it, and it was 20 percent.
-3. **Medicare payment:** the rest, subject to the deductible and sequestration (S2, 10.1). Drugs listed at zero coinsurance are preventive: COVID-19 products, and drugs that prevent human immunodeficiency virus (HIV) infection. They have no deductible either (S3, 410.160(b)).
+2. **Coinsurance:** the file's percentage of the Medicare payment amount. It is 20 percent unless inflation-adjusted coinsurance applies (S2, 10.1); the October 2026 file has values below 20. Before April 2023 the files do not have it, and it was 20 percent. From then, without the file for the date of service, a supplied rate gives the allowed amount only: neither the coinsurance nor whether the deductible applies is known, so later lines show the deductible they draw only where that makes no difference.
+3. **Medicare payment:** the rest, subject to the deductible and sequestration (S2, 10.1). Drugs listed at zero coinsurance are preventive: COVID-19 vaccines and monoclonal antibody products, and drugs that prevent human immunodeficiency virus (HIV) infection. They have no deductible either (S3, 410.160(b); S5).
 
 The payment limit is generally 106 percent of ASP (S2, 20.1.2), already included in the published limit. It is national. Suppliers must accept assignment, so no balance billing applies (S2, 50).
 
 ## Insulin for a pump
 
-From July 2023, insulin furnished through durable medical equipment has no deductible, and the coinsurance for a month's supply is at most $35; Medicare pays the rest. Modifier JK (a month or less) or JL (three months) is required (S4, 140.1.1). Breaking B applies this to J1811, J1813 and J1817, as $35 or three times that, and gives no allowed amount without the modifier.
+From July 2023, insulin furnished through durable medical equipment has no deductible, and the coinsurance for a month's supply is at most $35; Medicare pays the rest. Modifier JK (a month or less) or JL (three months) is required (S4, 140.1.1). Breaking B applies this to J1811, J1813 and J1817, as $35 or three times that, and gives no allowed amount without the modifier. The $35 and its start date are in `data/rules/policy.json`.
 
 ## Units and discarded drugs
 
-One unit is the dosage in the code's descriptor. S2 (10) states rounding up to the next unit for hospital outpatient billing.
+One unit is the dosage in the code's descriptor. Units are whole multiples of it, rounded up (S2, 10 and 70), so Breaking B refuses a fraction of a unit.
 
 The amount discarded from a single-dose container is paid on a separate line with modifier JW. Modifier JZ attests that nothing was discarded. JW is not permitted when one billing unit already covers the dose and the discarded amount (S2, 40).
 

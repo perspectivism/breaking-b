@@ -22,7 +22,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `contractor_dependent` | It depends on the Medicare contractor. | check |  |
 | `contractor_priced` | No national price; set by the Medicare contractor. | amount, charge, offer, result | Supply a rate |
 | `cpt_content_disabled` | CPT content is not enabled on this instance. | check |  |
-| `deductible_not_the_same` | Other settings on this encounter leave different shares of the deductible to this line. | amount |  |
+| `deductible_not_the_same` | How much of the deductible other lines leave to this one is not certain. | amount |  |
 | `deductible_too_large` | The remaining deductible for {year} cannot be more than the annual {maximum}. | request | Enter |
 | `default_assignment` | Assumes the supplier or provider accepts assignment. | label | Enter |
 | `default_charge` | Fee schedule amount; assumes the charge is at least this amount. | label | Enter |

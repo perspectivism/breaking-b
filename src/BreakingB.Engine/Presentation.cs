@@ -122,7 +122,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             labels.Add(new Reason(ReasonCodes.NationalAmount, ("field", "zip")));
         }
 
-        if (line.Request.Units is null)
+        if (line.Request.Units is null && !draft.System.Inputs(draft.Line).Any(i => i is { Input: "units", Required: true }))
         {
             labels.Add(new Reason(ReasonCodes.DefaultUnits, ("field", "units")));
         }
@@ -160,7 +160,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
         var (status, code) = difference switch
         {
             > 0 => (ChargeStatus.AboveFeeSchedule, ReasonCodes.ChargeAbove),
-            < 0 => (ChargeStatus.BelowFeeSchedule, IsCapped(draft) ? ReasonCodes.ChargeBelow : ReasonCodes.ChargeBelowUncapped),
+            < 0 => (ChargeStatus.BelowFeeSchedule, draft.PaidOnCharge ? ReasonCodes.ChargeBelow : ReasonCodes.ChargeBelowUncapped),
             _ => (ChargeStatus.EqualToFeeSchedule, ReasonCodes.ChargeEqual),
         };
         return new ChargeReview(status, new Reason(code), charge, draft.Fee.Value, draft.Running?.Value, difference);

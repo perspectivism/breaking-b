@@ -31,13 +31,13 @@ public sealed class DrugTests
             [Preventive] = Limit(100, 0),
             [Pump] = Limit(4, 0.2m),
         }.ToFrozenDictionary(),
-        new[] { NotPayable }.ToFrozenSet());
+        new[] { NotPayable }.ToFrozenDictionary(c => c, _ => Row("drug_not_payable", 7)));
 
     private static readonly Snapshot World = new()
     {
         Codes = Dataset("hcpcs", Release(new CodeSet([.. Drugs.Limits.Keys.Append(NotPayable).Append(Unlisted).Select(c => Code(c, pricing: "51")), Code("E0100", pricing: "32")], new[] { "JK", "JL", "JW", "JZ", "KX" }.Select(m => Code(m))), Years)),
         Drugs = Dataset("part-b-drugs", Release(Drugs, Years)),
-        Policy = Policy(Years),
+        Policy = new Policy([.. Policy(Years).Parameters, new PolicyParameter(Engine.Policy.InsulinCoinsurance, On("2023-07-01"), null, null, 35, Source)]),
     };
 
     // Claims Processing Manual, chapter 17, 20.1: three decimals for the line, then two.
@@ -49,6 +49,19 @@ public sealed class DrugTests
     [InlineData(3, "30.38")]
     [InlineData(40, "405.00")]
     public void Limit_is_rounded_only_for_the_line(int units, string expected) => Assert.Equal([expected, expected], Estimate(Dose(Drug) with { Units = units }).Show()[..2]);
+
+    // Chapter 17, 10 and 70: multiples of the dosage, rounded up.
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "part-b-drugs.limit")]
+    public void Units_are_whole()
+    {
+        Assert.Equal(ReasonCodes.InputInvalid, Estimate(Dose(Drug) with { Units = 1.5m }).Show()[0]);
+        Assert.Equal("20.25", Estimate(Dose(Drug) with { Units = 2.0m }).Show()[0]);
+
+        var unlisted = Dose(Unlisted) with { Units = 1.5m, SuppliedRate = new SuppliedRate { Amount = 5, System = "part-b-drugs" } };
+        Assert.Equal(ReasonCodes.RateRulesMissing, PricingEngine.Standard.Price(Request(unlisted), World).RefusedRates["1"].Code);
+    }
 
     [Fact]
     [Trait("Req", "EXP-03")]
@@ -97,8 +110,13 @@ public sealed class DrugTests
         Assert.Equal([ReasonCodes.DrugNotPayable, "0.00", ReasonCodes.PatientResponsibilityUnknown], [estimate.Show()[0], .. estimate.Show()[2..]]);
         Assert.Equal(ChargeStatus.NotCompared, estimate.Facts.ChargeReview.Status);
 
+        var step = Assert.Single(estimate.Trace);
+        var source = Assert.IsType<RowSource>(Assert.Single(step.Inputs).Source);
+        Assert.Equal(("part-b-drugs.not-payable", 0m), (step.Rule, step.Result.Value));
+        Assert.Equal(("part-b-drugs", "drug_not_payable", 7, "code"), (source.Dataset, source.Row.File.Table, source.Row.Number, source.Field));
+
         // Whatever its pricing indicator, and even if it has a limit.
-        var data = World with { Codes = Dataset("hcpcs", Release(new CodeSet([Code(NotPayable, pricing: "57"), Code(Drug)], []))), Drugs = Dataset("part-b-drugs", Release(Drugs with { NotPayable = new[] { NotPayable, Drug }.ToFrozenSet() })) };
+        var data = World with { Codes = Dataset("hcpcs", Release(new CodeSet([Code(NotPayable, pricing: "57"), Code(Drug)], []))), Drugs = Dataset("part-b-drugs", Release(Drugs with { NotPayable = new[] { NotPayable, Drug }.ToFrozenDictionary(c => c, _ => Row("drug_not_payable", 7)) })) };
         Assert.Equal("0.00", Estimate(Dose(NotPayable), data).Show()[2]);
         Assert.Equal("0.00", Estimate(Dose(Drug), data).Show()[2]);
     }
@@ -152,6 +170,25 @@ public sealed class DrugTests
     public void Missing_coinsurance_is_the_standard_only_before_cms_published_it(string day, string patient) =>
         Assert.Equal(patient, Estimate(Dose(NoShare) with { DateOfService = On(day) }, deductible: DeductibleStatus.Met).Show()[3]);
 
+    // Without the file for the date, neither the drug's coinsurance is known nor whether the deductible applies.
+    [Theory]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "ENG-13")]
+    [Trait("Rule", "part-b-drugs.coinsurance")]
+    [InlineData(DeductibleStatus.Met, null, "4.05")]
+    [InlineData(DeductibleStatus.NotMet, null, "20.25")]
+    [InlineData(DeductibleStatus.PartlyMet, 10, ReasonCodes.DeductibleNotTheSame)]
+    [InlineData(DeductibleStatus.PartlyMet, 50, "20.25")]
+    public void Supplied_rate_without_the_drug_file_has_no_cost_sharing(DeductibleStatus status, int? remaining, string later)
+    {
+        var data = World with { Drugs = Dataset("part-b-drugs", Release(Drugs, Span("2026-08-11", "2027-01-01"))) };
+        var supplied = Dose(Drug) with { SuppliedRate = new SuppliedRate { Amount = 20, System = "part-b-drugs" } };
+        var result = PricingEngine.Standard.Price(Request(supplied, Dose(Drug) with { Id = "2", DateOfService = Day.AddDays(1), Units = 2 }).With(status, remaining), data);
+        Invariants.Hold(result);
+        Assert.Equal(["20.00", "20.00", ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate], result.Supplied.Estimate("1").Show());
+        Assert.Equal(later, result.Supplied.Estimate("2").Show()[3]);
+    }
+
     // Claims Processing Manual, chapter 20, 140.1.1.
     [Theory]
     [Trait("Req", "ADJ-06")]
@@ -174,6 +211,10 @@ public sealed class DrugTests
         Assert.Equal(["400.00", "400.00", "357.70", "35.00"], estimate.Show());
         Assert.Equal("lesser of $80.00 and $35.00", Assert.Single(estimate.Trace, s => s.Rule == "part-b-drugs.insulin").Substituted);
         Assert.DoesNotContain("deductible", PricingEngine.Standard.Inputs(Dose(Pump, "JK"), World).Inputs.Select(i => i.Input));
+
+        var months = Estimate(Dose(Pump, "JL") with { Units = 200 }, deductible: DeductibleStatus.NotMet);
+        var most = Assert.Single(months.Trace, s => s.Result.Name == "Most for the line");
+        Assert.Equal(("$35.00 × 3", Engine.Policy.InsulinCoinsurance), (most.Substituted, Assert.IsType<PolicySource>(most.Inputs[0].Source).Parameter.Name));
     }
 
     [Fact]

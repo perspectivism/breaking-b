@@ -20,7 +20,6 @@ public sealed class DrugSystem : PaymentSystem
     private const string ThreeMonths = "JL";
 
     private static readonly DateOnly CoinsurancePublished = new(2023, 4, 1);
-    private static readonly DateOnly InsulinCapped = new(2023, 7, 1);
 
     // Insulin for an insulin pump.
     private static readonly FrozenSet<string> InsulinCodes = new[] { "J1811", "J1813", "J1817" }.ToFrozenSet();
@@ -38,7 +37,7 @@ public sealed class DrugSystem : PaymentSystem
         var code = line.Line.Code;
         return line.Code?.Pricing == PricedAsDrug || (line.Data.Drugs.On(line.Day) is { } release ? Lists(release) : line.Data.Drugs.Releases.Any(Lists));
 
-        bool Lists(Served<DrugRelease> r) => r.Data.Limits.ContainsKey(code) || r.Data.NotPayable.Contains(code);
+        bool Lists(Served<DrugRelease> r) => r.Data.Limits.ContainsKey(code) || r.Data.NotPayable.ContainsKey(code);
     }
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
@@ -49,9 +48,16 @@ public sealed class DrugSystem : PaymentSystem
             return null;
         }
 
-        if (release.Data.NotPayable.Contains(line.Line.Code))
+        if (release.Data.NotPayable.TryGetValue(line.Line.Code, out var listed))
         {
+            draft.Trace.Add(NotPayable, "Estimated Medicare payment", Operation.Take, [new TraceValue("On CMS's list of drugs not payable", 0, Source(line, release, listed, "code"))]);
             draft.NotPaid(new Reason(ReasonCodes.DrugNotPayable));
+            return null;
+        }
+
+        if (NotPriced(line) is { } why)
+        {
+            draft.Unavailable(why);
             return null;
         }
 
@@ -63,8 +69,8 @@ public sealed class DrugSystem : PaymentSystem
 
         draft.Geography = Geography.Uniform;
         draft.RateSource = new RateSource(RateOrigin.CmsDataset, line.Data.Drugs.Id, release.Name, true);
-        IReadOnlyList<TraceFact> facts = drug.Dosage is null ? [] : [new TraceFact("One unit", drug.Dosage, Source(line, release, drug, "dosage"))];
-        return draft.Trace.Add(Limit, "Amount for one unit", Operation.Take, [new TraceValue("Payment limit", limit, Source(line, release, drug, "payment_limit"))], facts: facts);
+        IReadOnlyList<TraceFact> facts = drug.Dosage is null ? [] : [new TraceFact("One unit", drug.Dosage, Source(line, release, drug.Row, "dosage"))];
+        return draft.Trace.Add(Limit, "Amount for one unit", Operation.Take, [new TraceValue("Payment limit", limit, Source(line, release, drug.Row, "payment_limit"))], facts: facts);
     }
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate)
@@ -92,18 +98,20 @@ public sealed class DrugSystem : PaymentSystem
 
     public override CostShare CostShare(LineContext line)
     {
-        var usual = base.CostShare(line);
-        if (line.Data.Drugs.On(line.Day) is { } release && release.Data.Limits.GetValueOrDefault(line.Line.Code) is { } drug)
+        var share = base.CostShare(line);
+        var release = line.Data.Drugs.On(line.Day);
+        var drug = release?.Data.Limits.GetValueOrDefault(line.Line.Code);
+        if (drug?.Coinsurance is { } published)
         {
             // Nothing else has no coinsurance than preventive drugs, which have no deductible either.
-            usual = drug.Coinsurance is { } share
-                ? new CostShare(share > 0, new TraceValue("Coinsurance", share, Source(line, release, drug, "coinsurance_percent"), ValueFormat.Percent))
-                : line.Day < CoinsurancePublished ? usual : new CostShare(true, null);
+            share = new CostShare(published > 0, new TraceValue("Coinsurance", published, Source(line, release!, drug.Row, "coinsurance_percent"), ValueFormat.Percent));
+        }
+        else if (line.Day >= CoinsurancePublished && (release is null || drug is not null))
+        {
+            share = share with { Unknown = release is null ? line.Data.Missing(line.Data.Drugs, line.Day) : new Reason(ReasonCodes.NoDataForDate, ("source", "Coinsurance"), ("date", Reason.Day(line.Day))) };
         }
 
-        return Supply(line) is { } supply
-            ? usual with { Deductible = false, Cap = new TraceValue(supply.Months == 1 ? "Most for a month of insulin" : "Most for three months of insulin", 35 * supply.Months, new StatedByRule(Insulin)) }
-            : usual;
+        return Supply(line) is { } supply ? share with { Deductible = false, Cap = new CoinsuranceCap(Insulin, new TraceValue("Most for a month of insulin", supply.Monthly.Value, new PolicySource(supply.Monthly)), supply.Months) } : share;
     }
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)
@@ -122,22 +130,26 @@ public sealed class DrugSystem : PaymentSystem
     public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
         base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
 
-    private static RowSource Source(LineContext line, Served<DrugRelease> release, DrugLimit drug, string field) =>
-        new(line.Data.Drugs.Id, release.Release, release.Name, drug.Row, field);
+    private static RowSource Source(LineContext line, Served<DrugRelease> release, FileRow row, string field) => new(line.Data.Drugs.Id, release.Release, release.Name, row, field);
 
-    // How many months of insulin a line is for, or what is missing to say; null when it is not insulin.
-    private static (int Months, Reason? Missing)? Supply(LineContext line)
+    // Why a line has no price whatever its rate. Units are multiples of the dosage, rounded up (Claims Processing Manual, chapter 17, 10 and 70).
+    private static Reason? NotPriced(LineContext line) => decimal.IsInteger(line.Units)
+        ? null
+        : new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "round it up to a whole unit"), ("field", "units"));
+
+    // How many months of insulin a line is for, or what is missing to say; null when its coinsurance has no limit.
+    private static (int Months, PolicyParameter Monthly, Reason? Missing)? Supply(LineContext line)
     {
-        if (line.Day < InsulinCapped || !InsulinCodes.Contains(line.Line.Code))
+        if (!InsulinCodes.Contains(line.Line.Code) || line.Data.Policy.Find(Policy.InsulinCoinsurance, line.Day) is not { } monthly)
         {
             return null;
         }
 
         return (line.Line.Modifiers.Contains(OneMonth), line.Line.Modifiers.Contains(ThreeMonths)) switch
         {
-            (true, false) => (1, null),
-            (false, true) => (3, null),
-            _ => (1, new Reason(ReasonCodes.MissingInput, ("input", $"modifier {OneMonth} for a month of insulin or less, or {ThreeMonths} for three months"), ("field", "modifiers"))),
+            (true, false) => (1, monthly, null),
+            (false, true) => (3, monthly, null),
+            _ => (1, monthly, new Reason(ReasonCodes.MissingInput, ("input", $"modifier {OneMonth} for a month of insulin or less, or {ThreeMonths} for three months"), ("field", "modifiers"))),
         };
     }
 }

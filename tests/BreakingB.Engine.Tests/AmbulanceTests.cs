@@ -118,6 +118,25 @@ public sealed class AmbulanceTests
         Assert.Equal(expected, line.Unavailable?.Code ?? line.Estimates[0].Show()[0]);
     }
 
+    // Chapter 15, 30 A: the pair the code set does not list is the trip; GJ is listed.
+    [Theory]
+    [Trait("Req", "MOD-03")]
+    [Trait("Rule", "ambulance.modifiers")]
+    [InlineData("400.00", "RH", "GJ")]
+    [InlineData("308.00", "GJ", "GJ")]
+    [InlineData("308.00", "GJ")]
+    [InlineData(ReasonCodes.InputInvalid, "RH", "HR")]
+    public void Line_is_for_one_trip(string allowed, params string[] modifiers) => Assert.Equal(allowed, Estimate(Trip(Basic, modifiers)).Show()[allowed == ReasonCodes.InputInvalid ? 0 : 1]);
+
+    // Chapter 15, 30.2: a transport is always one unit.
+    [Theory]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "ambulance.location")]
+    [InlineData(1, "400.00")]
+    [InlineData(null, "400.00")]
+    [InlineData(2, ReasonCodes.InputInvalid)]
+    public void Transport_is_one_unit(int? units, string expected) => Assert.Equal(expected, Fee(Trip(Basic) with { Units = units }));
+
     [Theory]
     [Trait("Req", "EXP-08")]
     [Trait("Rule", "ambulance.modifiers")]
@@ -143,6 +162,29 @@ public sealed class AmbulanceTests
     [Trait("Rule", "ambulance.death")]
     public void Mileage_after_death_is_a_known_zero() => Assert.Equal("0.00", Estimate(Trip(Miles, "QL")).Show()[2]);
 
+    // The trip on which the patient died has no mileage, whether or not that line says so.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "ambulance.death")]
+    [InlineData(Miles, new string[0], ReasonCodes.MissingInput)]
+    [InlineData(Miles, new[] { "RH" }, ReasonCodes.MissingInput)]
+    [InlineData(Miles, new[] { "HR" }, "90.00")]
+    [InlineData(AirMiles, new string[0], "300.50")]
+    public void Mileage_beside_a_death_says_which_trip_it_is_for(string code, string[] modifiers, string allowed)
+    {
+        var result = PricingEngine.Standard.Price(Request(Trip(Basic, "QL", "RH") with { Id = "2" }, Trip(code, modifiers) with { Units = 10 }), World);
+        Invariants.Hold(result);
+        Assert.Equal(allowed, result.Requested.Estimate("1").Show()[1]);
+        Assert.Equal(["400.00", "400.00"], result.Requested.Estimate("2").Show()[..2]);
+    }
+
+    // Nothing is shared or reduced: the patient was not transported.
+    [Theory]
+    [Trait("Rule", "ambulance.death")]
+    [InlineData("GM")]
+    [InlineData("RJ")]
+    public void Death_pays_the_whole_base(string modifier) => Assert.Equal("400.00", Estimate(Trip(Basic, "QL", modifier) with { Patients = 2 }).Show()[1]);
+
     // 42 CFR 414.610(c)(6).
     [Theory]
     [Trait("Rule", "ambulance.shared-trip")]
@@ -156,6 +198,22 @@ public sealed class AmbulanceTests
     [InlineData(Basic, null, "400.00", ReasonCodes.MissingInput)]
     public void Patients_share_a_trip(string code, int? patients, string fee, string allowed) =>
         Assert.Equal([fee, allowed], Estimate(Trip(code, "GM") with { Patients = patients, Units = code == Miles ? 10 : 1 }).Show()[..2]);
+
+    // The base and the mileage of one trip are shared alike.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "ambulance.shared-trip")]
+    [InlineData(null, null, ReasonCodes.MissingInput)]
+    [InlineData(1, null, "90.00")]
+    [InlineData(2, null, "45.00")]
+    [InlineData(null, "HR", "90.00")]
+    [InlineData(null, "RH", ReasonCodes.MissingInput)]
+    public void Mileage_beside_a_shared_trip_says_how_many_were_on_board(int? patients, string? trip, string allowed)
+    {
+        var result = PricingEngine.Standard.Price(Request(Trip(Basic, "GM", "RH") with { Id = "2", Patients = 2 }, Trip(Miles, trip is null ? [] : [trip]) with { Units = 10, Patients = patients }), World);
+        Invariants.Hold(result);
+        Assert.Equal(allowed, result.Requested.Estimate("1").Show()[1]);
+    }
 
     [Fact]
     [Trait("Rule", "ambulance.shared-trip")]
@@ -193,6 +251,44 @@ public sealed class AmbulanceTests
         var result = PricingEngine.Standard.Price(Request(Trip(code, modifier) with { Id = "2", DateOfService = Day.AddDays(days) }, Trip(Miles, "RJ") with { Units = 10 }), World);
         Invariants.Hold(result);
         Assert.Equal(allowed, result.Requested.Estimate("1").Show()[1]);
+    }
+
+    // Without where it went, a trip is taken not to be for dialysis, and the check says so.
+    [Theory]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "ambulance.dialysis")]
+    [InlineData(Basic, 1, "400.00", CheckStatus.Skipped)]
+    [InlineData(Miles, 10, "90.00", CheckStatus.Skipped)]
+    [InlineData(BasicEmergency, 1, "600.00", null)]
+    public void Trip_without_origin_and_destination_is_reported(string code, int units, string allowed, CheckStatus? status)
+    {
+        var estimate = Estimate(Trip(code) with { Units = units });
+        Assert.Equal(allowed, estimate.Show()[1]);
+        Assert.Equal(status, estimate.Checks.SingleOrDefault(c => c.Rule == "ambulance.dialysis")?.Status);
+        Assert.Equal(status is null ? null : ReasonCodes.MissingInput, estimate.Checks.SingleOrDefault(c => c.Rule == "ambulance.dialysis")?.Reasons[0].Code);
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "ambulance.dialysis")]
+    public void Mileage_of_an_emergency_is_not_for_dialysis()
+    {
+        var result = PricingEngine.Standard.Price(Request(Trip(BasicEmergency) with { Id = "2" }, Trip(Miles) with { Units = 10 }), World);
+        Assert.DoesNotContain(result.Requested.Estimate("1").Checks, c => c.Rule == "ambulance.dialysis");
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "ambulance.dialysis")]
+    [InlineData(new string[0], ReasonCodes.MissingInput)]
+    [InlineData(new[] { "RH" }, "90.00")]
+    [InlineData(new[] { "RJ" }, "69.30")]
+    public void Mileage_beside_a_dialysis_trip_says_where_it_went(string[] modifiers, string allowed)
+    {
+        var result = PricingEngine.Standard.Price(Request(Trip(Basic, "RJ") with { Id = "2" }, Trip(Miles, modifiers) with { Units = 10 }), World);
+        Invariants.Hold(result);
+        Assert.Equal(allowed, result.Requested.Estimate("1").Show()[1]);
+        Assert.Equal("308.00", result.Requested.Estimate("2").Show()[1]);
     }
 
     [Fact]
@@ -240,18 +336,36 @@ public sealed class AmbulanceTests
         Assert.Equal(["90.00", "90.00", "70.56", "18.00"], result.Requested.Estimate("2").Show());
         Assert.Equal(ReasonCodes.ChargeBelow, result.Requested.Estimate("1").Facts.ChargeReview.Reason.Code);
         Assert.Equal(ReasonCodes.ChargeAbove, result.Requested.Estimate("2").Facts.ChargeReview.Reason.Code);
+    }
 
-        // After the other reductions.
-        Assert.Equal("308.00", Estimate(Trip(Basic, "RJ") with { Charge = 350 }).Show()[1]);
-        Assert.Equal("300.00", Estimate(Trip(Basic, "RJ") with { Charge = 300 }).Show()[1]);
+    // After the other reductions, the charge limits the amount only when it is below what they leave.
+    [Theory]
+    [Trait("Req", "ADJ-09")]
+    [Trait("Req", "CHG-01")]
+    [Trait("Rule", "ambulance.lesser-of")]
+    [InlineData(Basic, "RJ", null, 350, "308.00", ReasonCodes.ChargeBelowUncapped)]
+    [InlineData(Basic, "RJ", null, 300, "300.00", ReasonCodes.ChargeBelow)]
+    [InlineData(Basic, "RJ", null, 308, "308.00", ReasonCodes.ChargeBelowUncapped)]
+    [InlineData(Basic, "GM", 2, 350, "300.00", ReasonCodes.ChargeBelowUncapped)]
+    [InlineData(Basic, "GM", 2, 250, "250.00", ReasonCodes.ChargeBelow)]
+    [InlineData(Basic, "GM", null, 350, ReasonCodes.MissingInput, ReasonCodes.ChargeBelowUncapped)]
+    [InlineData(Miles, "GM", 2, 60, "45.00", ReasonCodes.ChargeBelowUncapped)]
+    [InlineData(Miles, "GM", 2, 40, "40.00", ReasonCodes.ChargeBelow)]
+    public void Charge_review_agrees_with_the_allowed_amount(string code, string modifier, int? patients, int charge, string allowed, string review)
+    {
+        var estimate = Estimate(Trip(code, modifier) with { Units = code == Miles ? 10 : 1, Patients = patients, Charge = charge });
+        Assert.Equal(allowed, estimate.Show()[1]);
+        Assert.Equal(review, estimate.Facts.ChargeReview.Reason.Code);
     }
 
     [Fact]
     [Trait("Req", "ENG-06")]
     public void Inputs_are_those_that_matter()
     {
-        Assert.Equal(["zip", "patients", "units", "charge", "deductible"], Inputs(Trip(Basic)));
-        Assert.Equal(["zip", "units", "patients", "charge", "deductible"], Inputs(Trip(Miles)));
+        Assert.Equal(["zip", "modifiers", "patients", "units", "charge", "deductible"], Inputs(Trip(Basic)));
+        Assert.Equal(["zip", "patients", "units", "charge", "deductible"], Inputs(Trip(Basic, "RH")));
+        Assert.Equal(["zip", "patients", "units", "charge", "deductible"], Inputs(Trip(BasicEmergency)));
+        Assert.Equal(["zip", "units", "modifiers", "patients", "charge", "deductible"], Inputs(Trip(Miles)));
         Assert.True(PricingEngine.Standard.Inputs(Trip(Miles), World).Inputs.Single(i => i.Input == "units").Required);
         Assert.True(PricingEngine.Standard.Inputs(Trip(Basic, "GM"), World).Inputs.Single(i => i.Input == "patients").Required);
 
@@ -267,6 +381,20 @@ public sealed class AmbulanceTests
         Invariants.Hold(result);
         Assert.Equal(ReasonCodes.NoDataForDate, result.Requested.Estimate().Show()[0]);
         Assert.Equal(On("2026-07-31"), Assert.Single(result.Offer!.Sets).Date);
+
+        // Before the miles are entered too, and whether or not the patient died.
+        foreach (var line in new[] { Trip(Miles) with { Units = null }, Trip(Miles, "QL") })
+        {
+            Assert.Equal(ReasonCodes.NoDataForDate, PricingEngine.Standard.Price(Request(line), data).Requested.Estimate().Show()[0]);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    public void Miles_are_never_assumed()
+    {
+        Assert.DoesNotContain(ReasonCodes.DefaultUnits, Estimate(Trip(Miles) with { Units = null }).Facts.Labels.Codes());
+        Assert.Contains(ReasonCodes.DefaultUnits, Estimate(Trip(Basic) with { Units = null }).Facts.Labels.Codes());
     }
 
     [Fact]

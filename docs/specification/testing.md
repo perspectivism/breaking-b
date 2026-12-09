@@ -54,7 +54,7 @@ WCAG is the Web Content Accessibility Guidelines.
 | System | Expected amounts from | Public CI | Independent? |
 | --- | --- | --- | --- |
 | Equipment | CMS's grid file, checked against prices loaded from its text file | Yes | Partly: two CMS files of one release |
-| Ambulance | Published amounts, and CMS's documented formulas | Yes | Mileage, air and super rural: yes. Ground base rates: within $0.02, so selection only |
+| Ambulance | Published amounts, and CMS's documented formulas | Yes | Partly: mileage and super rural by formula. Base rates follow it only within rounding, so they are not counted |
 | Drugs | Published limits with CMS's documented rounding | Yes | Limits no; arithmetic by formula |
 | Physician | National payment amount file | Level II rows, if terms permit; otherwise local | Yes, for national amounts |
 | Anesthesia | Published factors reproduced by formula | Yes, without codes | Factors only |

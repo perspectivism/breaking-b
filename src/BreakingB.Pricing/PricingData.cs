@@ -85,10 +85,12 @@ public static class PricingData
         var limits = await connection.QueryAsync<(string Code, string? Dosage, decimal? Limit, decimal? Percent, Guid Artifact, string Member, int Number)>(
             "SELECT code, dosage, payment_limit, coinsurance_percent, artifact_id, source_member, source_row FROM ref.rate_drug WHERE release_id = @release",
             new { release });
-        var notPayable = await connection.QueryAsync<string>("SELECT code FROM ref.drug_not_payable WHERE release_id = @release", new { release });
+        var listFiles = new SourceFiles("drug_not_payable");
+        var notPayable = await connection.QueryAsync<(string Code, Guid Artifact, string Member, int Number)>(
+            "SELECT code, artifact_id, source_member, source_row FROM ref.drug_not_payable WHERE release_id = @release", new { release });
         return new DrugRelease(
             limits.ToFrozenDictionary(l => l.Code, l => new DrugLimit(l.Dosage, l.Limit, l.Percent / 100, files.Row(l.Artifact, l.Member, l.Number))),
-            notPayable.ToFrozenSet());
+            notPayable.ToFrozenDictionary(d => d.Code, d => listFiles.Row(d.Artifact, d.Member, d.Number)));
     }
 
     private static async Task<EquipmentRates> ReadEquipmentAsync(NpgsqlConnection connection, Guid release)

@@ -157,6 +157,10 @@ internal sealed class Evaluation
                 {
                     links.Add((draft, key));
                 }
+                else if (adjustment.Assumes(draft.Line, all) is { } assumes)
+                {
+                    draft.Check(adjustment.Rule, CheckStatus.Skipped, assumes, Draft.AfterFee);
+                }
             }
 
             foreach (var linked in links.GroupBy(l => l.Key, l => l.Draft))

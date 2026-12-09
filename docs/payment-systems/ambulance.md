@@ -58,19 +58,25 @@ Only loaded miles count (S2, 20.2). Up to 100 miles, suppliers round up to a ten
 
 ## Several patients
 
-When two patients share a trip, the amount for each is 75 percent of the base rate; for three or more, 60 percent. The mileage is divided by the number of patients. All count, whether or not Medicare covers them (S4, (c)(6); S5, 10.3.10). Modifier GM marks such a trip, and the number of patients is asked for.
+When two patients share a trip, the amount for each is 75 percent of the base rate; for three or more, 60 percent. The mileage is divided by the number of patients. All count, whether or not Medicare covers them (S4, (c)(6); S5, 10.3.10). Modifier GM marks such a trip, and the number of patients is asked for. Lines of the same day that may be for the same trip, by their origin and destination modifiers or for lack of them, need it too: 1 says that a line is for another trip.
 
 ## Dialysis reduction
 
 Non-emergency basic life support transports (A0428) of patients with end-stage renal disease to or from dialysis, and their mileage (A0425), are reduced by 23 percent for transports from October 1, 2018. The origin or destination code `G` or `J` in the modifier identifies them. The reduction comes after any add-ons (S2, 20.6; S4, (c)(8)). Mileage is reduced when the transport on the same day with the same modifier is A0428, so without that line Breaking B gives no allowed amount for it.
 
+A0428 or A0425 without an origin and destination modifier is taken not to be for dialysis, and the check says so. Beside a dialysis trip on the same day, such a line gets no allowed amount until it has one.
+
 ## A patient who dies
 
-When the patient is pronounced dead after the ambulance is called and before being loaded (modifier QL), Medicare pays the basic life support base rate for a ground ambulance, or the air base rate, with no mileage and no rural increase (S5, 10.2.6 and 10.4.9). Breaking B uses the urban amount, and prices only A0428, A0429, A0430 and A0431 with QL.
+When the patient is pronounced dead after the ambulance is called and before being loaded (modifier QL), Medicare pays the basic life support base rate for a ground ambulance, or the air base rate, with no mileage and no rural increase (S5, 10.2.6 and 10.4.9). Breaking B uses the urban amount, and prices only A0428, A0429, A0430 and A0431 with QL. No reduction for several patients or for dialysis applies, since no one was transported.
+
+Mileage of the same day and kind (ground or air) without QL gets no allowed amount when it may be for that trip, until it has QL or an origin and destination that differ from the transport's.
 
 ## Modifiers
 
-A two-letter modifier says where the trip began and ended: the first letter D, E, G, H, I, J, N, P, R or S, the second one of these or X (S2, 30). The code set does not list these pairs, and a few look like other modifiers; with A0425 to A0436 they mean only the trip.
+A two-letter modifier says where the trip began and ended: the first letter D, E, G, H, I, J, N, P, R or S, the second one of these or X (S2, 30). The code set does not list these pairs, and a few look like other modifiers; with A0425 to A0436 they mean only the trip. A line is for one trip: of several pairs, one the code set also lists (such as GX) is taken to be that modifier, and a line with two others is refused.
+
+A transport is always one unit (S2, 30.2); other numbers are refused.
 
 ## Cost sharing
 
@@ -94,6 +100,7 @@ So the 2027 file already includes the increases. Breaking B uses the published a
 
 - **Inputs:** code, date of service, pickup ZIP code, loaded miles, patients on board, origin and destination modifiers, charge.
 - **Needs claim information (PS-05):** whether a dialysis patient has end-stage renal disease. Breaking B takes the modifier to mean so.
+- **Priced as any other:** paramedic intercept (A0432), though it qualifies only in rural areas by its own definition (S5, 30.1.1) and S2 (20.1.4) excludes it from the mileage rate; and critical access hospitals that CMS pays outside the fee schedule (S4, (a)).
 - **Not implemented:** the 10 percent reduction for organizations CMS told that they did not report cost data (S4, (c)(9)).
 - **History:** yearly files from 2018 (S1).
 - **Validation:** CMS's published amounts and the formula check above.
@@ -101,6 +108,7 @@ So the 2027 file already includes the increases. Breaking B uses the published a
 ## Open questions
 
 1. Rounding after the reductions for dialysis and for several patients, and whether they come before the comparison with the charge. Breaking B rounds to the cent and compares last.
+2. Which area's amount applies when the patient dies before being loaded. S5 rules out a rural adjustment; Breaking B uses the urban amount.
 
 ## Related
 

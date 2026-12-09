@@ -137,18 +137,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         var (store, definition, id) = (run.Store, run.Active.Definition, run.Release.Id);
         using var source = new SourceArchive(archive.Open(artifact.ArchivedSha256));
         var mayHoldLevelOne = definition.Terms.LevelOne != LevelOneContent.Absent;
-        var opened = Mappings(definition, source).Select(m => (Mapping: m, File: new MappedFile(source, m, licensed, mayHoldLevelOne))).ToList();
-        var link = new LinkDates(run.Release.Year, run.Release.Month, run.Release.StatedYear);
-        if (opened.Select(o => o.File.ServiceDates(link)).OfType<DateSpan>().Distinct().ToList() is not [var dates])
-        {
-            throw new ContentException("The files do not agree on their dates.");
-        }
-
-        if (definition.Files.FirstOrDefault(m => m.AbsentBefore <= dates.From && opened.All(o => o.Mapping != m)) is { } absent)
-        {
-            throw new ContentException($"The archive has no file named like {absent.Member}.");
-        }
-
+        var (opened, dates) = Open(run, source, licensed, mayHoldLevelOne);
         opened.ForEach(o => o.File.CheckYear(dates));
 
         var loaded = new List<(StagingTable Table, MappedFile File)>();
@@ -296,8 +285,8 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         using (var source = new SourceArchive(fetched.Content))
         using (var zip = new ZipArchive(filtered, ZipArchiveMode.Create, leaveOpen: true))
         {
-            // Read through first: nothing is archived of a file with a row that cannot be told apart.
-            var files = Mappings(run.Active.Definition, source).Select(m => new MappedFile(source, m, keepLevelOne: false, mayHoldLevelOne: true)).ToList();
+            // Read through first: nothing is archived of a file with a row that cannot be told apart, or without a file it should have.
+            var files = Open(run, source, keepLevelOne: false, mayHoldLevelOne: true).Files.Select(f => f.File).ToList();
             files.ForEach(f => _ = f.Read().Count());
             foreach (var same in files.GroupBy(f => f.Member))
             {
@@ -319,9 +308,21 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         await run.Store.RecordFilteredAsync(artifact.Id, sha256);
     }
 
-    // Without the files an older release may lack.
-    private static IEnumerable<FileMapping> Mappings(SourceDefinition definition, SourceArchive source) =>
-        definition.Files.Where(m => m.AbsentBefore is null || source.Has(m.Member));
+    /// <summary>Opens the files, without those an older release may lack, and finds the dates they are for.</summary>
+    private static (List<(FileMapping Mapping, MappedFile File)> Files, DateSpan Dates) Open(Run run, SourceArchive source, bool keepLevelOne, bool mayHoldLevelOne)
+    {
+        var mappings = run.Active.Definition.Files;
+        var files = mappings.Where(m => m.AbsentBefore is null || source.Has(m.Member)).Select(m => (Mapping: m, File: new MappedFile(source, m, keepLevelOne, mayHoldLevelOne))).ToList();
+        var link = new LinkDates(run.Release.Year, run.Release.Month, run.Release.StatedYear);
+        if (files.Select(f => f.File.ServiceDates(link)).OfType<DateSpan>().Distinct().ToList() is not [var dates])
+        {
+            throw new ContentException("The files do not agree on their dates.");
+        }
+
+        return mappings.FirstOrDefault(m => m.AbsentBefore <= dates.From && files.All(f => f.Mapping != m)) is { } absent
+            ? throw new ContentException($"The archive has no file named like {absent.Member}.")
+            : (files, dates);
+    }
 
     private static Task<Stream> EntryAsync(ZipArchive zip, string name, CancellationToken cancellationToken)
     {

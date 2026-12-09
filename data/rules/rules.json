@@ -60,6 +60,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
       "retrieved": "2026-12-08"
     },
+    "covid-monoclonal": {
+      "title": "COVID-19 monoclonal antibodies",
+      "url": "https://www.cms.gov/monoclonal",
+      "retrieved": "2026-12-09"
+    },
     "drug-files": {
       "title": "Medicare Part B drug payment limit files",
       "url": "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files",
@@ -153,7 +158,8 @@
       "system": "ambulance",
       "name": "Amount by pickup point and area",
       "status": "implemented",
-      "evidence": "verified",
+      "limits": "Paramedic intercept (A0432) is priced from the file, though only some rural areas qualify for it, by a definition of their own (Medicare Benefit Policy Manual, chapter 10, 30.1.1). Critical access hospitals that CMS pays otherwise are priced like anyone else (42 CFR 414.610(a)).",
+      "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-15",
@@ -169,6 +175,7 @@
       "system": "ambulance",
       "name": "Mileage, and the first 17 rural miles",
       "status": "implemented",
+      "limits": "Mileage beside paramedic intercept is priced like any other, though chapter 15 (20.1.4) says the mileage rate applies to every ground service but that one.",
       "evidence": "verified",
       "sources": [
         {
@@ -186,7 +193,7 @@
       "system": "ambulance",
       "name": "Patient pronounced dead before being loaded",
       "status": "implemented",
-      "limits": "Of the ground codes, only those for basic life support have a price.",
+      "limits": "Of the ground codes, only those for basic life support have a price. Uses the urban amount: no CMS source read says which area applies.",
       "evidence": "unverified",
       "sources": [
         {
@@ -249,7 +256,7 @@
       "system": "ambulance",
       "name": "Origin, destination and other modifiers",
       "status": "partial",
-      "limits": "Others are reported, not evaluated.",
+      "limits": "Others are reported, not evaluated. Of several origin and destination pairs, a pair the code set also lists as a modifier is taken to be that modifier.",
       "evidence": "unverified",
       "sources": [
         {
@@ -277,7 +284,7 @@
       "system": "dmepos",
       "name": "State or rural amount",
       "status": "implemented",
-      "limits": "Not in American Samoa, Guam, the Northern Mariana Islands or the freely associated states, for which the file has no amounts.",
+      "limits": "Not in American Samoa, Guam, the Northern Mariana Islands or the freely associated states, for which the file has no amounts. The accuracy comparison uses made-up ZIP codes, so it does not check which ZIP codes are rural.",
       "evidence": "verified",
       "sources": [
         {
@@ -544,6 +551,7 @@
       "system": "part-b-drugs",
       "name": "Coinsurance by drug",
       "status": "implemented",
+      "limits": "Without the file for the date of service, from April 2023, neither the coinsurance nor whether the deductible applies is known.",
       "evidence": "unverified",
       "sources": [
         {
@@ -556,6 +564,9 @@
         {
           "document": "cfr-410-160",
           "section": "(b)"
+        },
+        {
+          "document": "covid-monoclonal"
         }
       ]
     },
