@@ -12,6 +12,7 @@ CMS is the Centers for Medicare & Medicaid Services.
 - [Several lines](#several-lines)
 - [When something is missing](#when-something-is-missing)
 - [Estimates as of an earlier date](#estimates-as-of-an-earlier-date)
+- [As published on a date](#as-published-on-a-date)
 - [Your own rate](#your-own-rate)
 - [Charge review](#charge-review)
 - [Checks](#checks)
@@ -90,6 +91,10 @@ If data is missing for the date of service, Breaking B can offer an estimate wit
 Several lines share one date if any supports them all; otherwise each linked set has its own, and there is no total. A date you accepted is kept while its data is loaded, and never silently replaced.
 
 It is not offered for prices the contractor sets, for a code or modifier known to be invalid on the date of service, or across a change of method this version cannot calculate. Across a calendar year, the deductible you entered no longer applies.
+
+## As published on a date
+
+A publication cutoff prices with what CMS had published by that day, whenever Breaking B loaded it, so a later correction is left out. The date of service still decides which release applies. A release without a publication date counts from the day Breaking B first saw it; if that is after the cutoff, the result says it was left out. A cutoff before the first release is refused. It shows what CMS had published, not what a contractor used on a claim.
 
 ## Your own rate
 

@@ -15,8 +15,8 @@
     {
       "code": "before_first_release",
       "text": "Breaking B has no release published by {cutoff}. It can price as published from {first} on.",
-      "appliesTo": ["result"],
-      "nextSteps": ["otherDate"]
+      "appliesTo": ["request"],
+      "nextSteps": ["enterInput"]
     },
     {
       "code": "charge_above",
@@ -321,7 +321,7 @@
     },
     {
       "code": "published_as_of",
-      "text": "Priced with what CMS had published by {cutoff}. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim.",
+      "text": "Priced with what CMS had published by {cutoff}, as far as Breaking B has seen it: a version replaced before Breaking B first saw it is not included. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

@@ -10,7 +10,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | --- | --- | --- | --- |
 | `amount_unavailable` | Not compared: the fee schedule amount is unavailable. | charge |  |
 | `before_edits` | Before edits: {edits} could change this amount and could not be evaluated. | amount, charge |  |
-| `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | result | Other date |
+| `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | request | Enter |
 | `charge_above` | The charge is above the fee schedule amount. | charge |  |
 | `charge_below` | The charge is below the fee schedule amount. Medicare pays based on your charge. | charge |  |
 | `charge_below_uncapped` | The charge is below the fee schedule amount. | charge |  |
@@ -61,7 +61,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `patient_responsibility_unknown` | The facts given do not establish what the patient owes. | amount |  |
 | `priced_lines_only` | For priced lines only. Not included: line {lines}. | label |  |
 | `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | label |  |
-| `published_as_of` | Priced with what CMS had published by {cutoff}. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim. | label |  |
+| `published_as_of` | Priced with what CMS had published by {cutoff}, as far as Breaking B has seen it: a version replaced before Breaking B first saw it is not included. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim. | label |  |
 | `rate_code_unknown` | The supplied rate was not used: the code is not valid on the date of service. | rate | Enter |
 | `rate_mismatch` | The supplied rate was not used: its {what} does not match the line. | rate | Enter |
 | `rate_not_needed` | The supplied rate was not used: Breaking B has a rate for this line. | rate |  |

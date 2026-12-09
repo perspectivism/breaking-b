@@ -32,7 +32,7 @@ public sealed class PricingEngine
     public PricingResult Price(PricingRequest request, Snapshot data)
     {
         var problems = Problems(request, data).ToList();
-        var result = new PricingResult { Request = request, Bundle = data.Bundle, Cutoff = data.Cutoff, Notes = data.CutoffNotes };
+        var result = new PricingResult { Request = request, Bundle = data.Bundle, Cutoff = data.Cutoff, Notes = [.. Notes(request, data)] };
         if (problems.Count > 0)
         {
             return result with { Problems = problems };
@@ -72,6 +72,21 @@ public sealed class PricingEngine
                 : Array.Empty<InputNeed>(),
         ];
         return new RequiredInputs([.. systems.SelectMany(s => s.Inputs(context)), .. common], [.. systems.Select(s => s.Id)], evaluated.Gap, available);
+    }
+
+    // What a publication cutoff means for the request (ING-19).
+    private static IEnumerable<Reason> Notes(PricingRequest request, Snapshot data)
+    {
+        if (data.Cutoff is not { } cutoff)
+        {
+            yield break;
+        }
+
+        yield return new Reason(ReasonCodes.PublishedAsOf, ("cutoff", Reason.Day(cutoff)));
+        foreach (var release in data.LeftOut.Where(r => request.Lines.Any(l => r.Dates.Contains(l.DateOfService))))
+        {
+            yield return new Reason(ReasonCodes.ObservedAfterCutoff, ("release", release.Name), ("day", Reason.Day(release.FirstObserved)), ("cutoff", Reason.Day(cutoff)));
+        }
     }
 
     // Two rules that could both apply at one position, with no declared relation, would depend on the order they are listed in.
@@ -172,6 +187,11 @@ public sealed class PricingEngine
 
     private static IEnumerable<Reason> Problems(PricingRequest request, Snapshot data)
     {
+        if (data is { Cutoff: { } cutoff, FirstPublished: { } first })
+        {
+            yield return new Reason(ReasonCodes.BeforeFirstRelease, ("cutoff", Reason.Day(cutoff)), ("first", Reason.Day(first)), ("field", "cutoff"));
+        }
+
         if (request.Lines.Count == 0)
         {
             yield return Invalid("The request", "it has no lines", "lines");

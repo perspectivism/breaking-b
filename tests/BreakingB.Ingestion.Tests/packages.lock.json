@@ -194,6 +194,14 @@
           "YamlDotNet": "[18.1.1, )"
         }
       },
+      "breakingb.pricing": {
+        "type": "Project",
+        "dependencies": {
+          "BreakingB.Catalog": "[0.1.0, )",
+          "BreakingB.Database": "[0.1.0, )",
+          "BreakingB.Engine": "[0.1.0, )"
+        }
+      },
       "AngleSharp": {
         "type": "CentralTransitive",
         "requested": "[1.11.1, )",

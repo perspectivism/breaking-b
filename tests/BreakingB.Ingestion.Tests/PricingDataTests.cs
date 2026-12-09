@@ -1,0 +1,173 @@
+using BreakingB.Engine;
+using BreakingB.Pricing;
+using Npgsql;
+using Xunit;
+using static BreakingB.Ingestion.Tests.EquipmentRateTests;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>Loaded files, priced. Every amount and place is made up.</summary>
+public sealed class PricingDataTests : IAsyncLifetime
+{
+    private const string Codes = "October 2026 Alpha-Numeric HCPCS File (ZIP)";
+
+    private static readonly DateOnly Day = new(2026, 11, 15);
+
+    private Bench _bench = null!;
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        _bench = await Bench.CreateAsync("dmepos", "hcpcs");
+        await _bench.SetAsync(new() { Bounds = new() { RowChangePercent = 1000 } });
+        _bench.Cms.File("/files/zip/codes.zip", HcpcsTests.Release(
+            HcpcsTests.Line("A4216", '3', "Made up"), HcpcsTests.Line("A4253", '3', "Made up"), HcpcsTests.Line("E0100", '3', "Made up"),
+            HcpcsTests.Line("   KL", '7', "Made up"), HcpcsTests.Line("   NU", '7', "Made up"), HcpcsTests.Line("   RR", '7', "Made up")));
+        _bench.Cms.Links(HcpcsTests.Page, (Codes, "/files/zip/codes.zip"));
+        await PublishAsync(Rate("A4216", fee: "000000.52"), Rate("A4216", fee: "000000.53", state: "YY"), Rate("E0100", "NU", fee: "000012.34", baseFee: "000013.00", rural: "R", category: "IN"), Rate("E0100", "RR", fee: "000001.00", gapFill: "1", category: "CR"));
+    }
+
+    public ValueTask DisposeAsync() => _bench.DisposeAsync();
+
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "EXP-09")]
+    public async Task Loaded_amount_is_priced_and_found_in_its_file()
+    {
+        var snapshot = await CurrentAsync();
+        var result = PricingEngine.Standard.Price(Request("A4216", units: 10), snapshot);
+        var estimate = Assert.Single(Assert.Single(result.Requested!.Lines).Estimates);
+        Assert.Equal(5.20m, estimate.Amounts[AmountKind.FeeSchedule].Value);
+        Assert.Equal(snapshot.Bundle, result.Bundle);
+
+        // The trace leads to the file, the row, and the field as published.
+        var source = Assert.IsType<RowSource>(estimate.Trace[0].Inputs[0].Source);
+        Assert.Equal(("dmepos", "DME26-D", "DMEPOS_OCT.txt", 1), (source.Dataset, source.ReleaseName, source.Row.File.Member, source.Row.Number));
+        Assert.Equal("d.zip|Updated fee schedule amount|66", await _bench.QueryAsync<string>(
+            "SELECT concat_ws('|', a.file_name, f.published_name, f.position) FROM release.source_field f JOIN release.artifact a ON a.id = f.artifact_id WHERE (f.artifact_id, f.table_name, f.field) = (@Artifact, @Table, @Field)",
+            new { source.Row.File.Artifact, source.Row.File.Table, source.Field }));
+        Assert.Equal(("hcpcs", Codes), (result.Requested.Lines[0].CodeSource!.Dataset, result.Requested.Lines[0].CodeSource!.ReleaseName));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    public async Task Every_kind_of_amount_is_read()
+    {
+        var items = (await CurrentAsync()).Equipment.On(Day)!.Data.Rates.Items;
+        Assert.Equal(["A4216 ", "A4253 KL NU", "E0100 NU", "E0100 RR"], items.SelectMany(i => i.Value.Keys.Select(k => $"{i.Key} {k}")).Order(StringComparer.Ordinal));
+        var cane = items["E0100"]["NU"];
+        Assert.Equal(("IN", 12.34m, 13.00m, false), (cane.Category, cane.States["XX"].Fee, cane.States["XX"].RuralFee, cane.States["XX"].GapFill));
+        Assert.Equal((11.22m, "rate_dme_area"), (cane.Areas["Near, XX"].Fee, cane.Areas["Near, XX"].Row.File.Table));
+        Assert.Equal(("CR", true), (items["E0100"]["RR"].Category, items["E0100"]["RR"].States["XX"].GapFill));
+        Assert.Null(items["A4216"][string.Empty].States["XX"].RuralFee);
+        Assert.Equal(1.50m, items["A4253"]["KL NU"].MailOrder!.Fee);
+        Assert.NotNull((await CurrentAsync()).Equipment.On(Day)!.Data.Areas.Rural("ZIPCD"));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    public async Task Held_update_is_known()
+    {
+        Assert.Empty((await CurrentAsync()).Held);
+        _bench.Cms.File("/files/zip/e.zip", [1, 2, 3]);
+        _bench.Cms.Links(LocationTests.EquipmentPage, ("DME27", "/files/zip/e.zip"), ("DME26-D", "/files/zip/d.zip"));
+        await _bench.CheckAsync();
+        Assert.StartsWith("held", await _bench.StatusAsync("DME27"), StringComparison.Ordinal);
+        var snapshot = await CurrentAsync();
+        Assert.Equal(["dmepos"], snapshot.Held.Keys);
+        var line = new LineRequest { Id = "1", Code = "A4216", DateOfService = new DateOnly(2027, 1, 5), State = "XX" };
+        var codes = snapshot.Codes with { Releases = [snapshot.Codes.Releases[0] with { Serves = [new(Day, new DateOnly(2028, 1, 1))] }] };
+        var reason = PricingEngine.Standard.Price(new PricingRequest { Lines = [line] }, snapshot with { Codes = codes }).Requested!.Lines[0].Estimates[0].Amounts[AmountKind.FeeSchedule].Reason!;
+        Assert.Equal(ReasonCodes.SourceHeld, reason.Code);
+    }
+
+    // CMS corrects a file on Monday. Breaking B loads it on Thursday.
+    [Fact]
+    [Trait("Req", "ING-19")]
+    public async Task Correction_counts_from_the_day_it_was_published()
+    {
+        var (monday, tuesday) = await CorrectAsync("monday");
+        Assert.Equal(0.60m, await PriceAsync(tuesday));
+        Assert.Equal(0.60m, await PriceAsync(monday));
+        Assert.Equal(0.52m, await PriceAsync(monday.AddDays(-1)));
+        Assert.Equal(ReasonCodes.PublishedAsOf, Assert.Single((await PublishedByAsync(tuesday)).Notes).Code);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-19")]
+    public async Task Correction_without_a_date_counts_from_the_day_it_was_seen()
+    {
+        var (_, tuesday) = await CorrectAsync(null);
+        var result = await PublishedByAsync(tuesday);
+        Assert.Equal(0.52m, Fee(result));
+        Assert.Equal([ReasonCodes.PublishedAsOf, ReasonCodes.ObservedAfterCutoff], result.Notes.Select(n => n.Code));
+        Assert.Contains("It cannot tell whether CMS had published it by", result.Notes[1].Text, StringComparison.Ordinal);
+        Assert.Equal(0.60m, await PriceAsync(tuesday.AddDays(2)));
+        Assert.Single((await PublishedByAsync(tuesday.AddDays(2))).Notes);
+
+        // It matters only on the dates it is for.
+        Assert.Single(PricingEngine.Standard.Price(Request("A4216", on: new DateOnly(2026, 9, 1)), await SnapshotAsync(tuesday)).Notes);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-19")]
+    public async Task Cutoff_before_anything_was_published_is_refused()
+    {
+        var first = await _bench.QueryAsync<DateOnly>("SELECT min(coalesce(publisher_date, first_observed_at::date)) FROM release.release");
+        var refused = await PublishedByAsync(first.AddDays(-1));
+        Assert.Null(refused.Requested);
+        Assert.Equal((ReasonCodes.BeforeFirstRelease, $"{first:yyyy-MM-dd}"), (Assert.Single(refused.Problems).Code, refused.Problems[0].Details["first"]));
+        Assert.Empty((await PublishedByAsync(first)).Problems);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-19")]
+    public async Task Cutoff_and_date_of_service_are_both_shown()
+    {
+        var day = DateOnly.FromDateTime(_bench.Time.GetUtcNow().UtcDateTime);
+        var result = await PublishedByAsync(day);
+        Assert.Equal((day, Day, null), (result.Cutoff, result.Requested!.Lines[0].Line.DateOfService, result.Bundle));
+        Assert.Equal("DME26-D", result.Requested.Lines[0].Estimates[0].Facts.RateSource!.Release);
+    }
+
+    private static PricingRequest Request(string code, decimal units = 1, DateOnly? on = null) =>
+        new() { Lines = [new LineRequest { Id = "1", Code = code, DateOfService = on ?? Day, Units = units, State = "XX" }] };
+
+    private static decimal? Fee(PricingResult result) => result.Requested!.Lines[0].Estimates[0].Amounts[AmountKind.FeeSchedule].Value;
+
+    private async Task PublishAsync(params string[] rates)
+    {
+        _bench.Cms.File("/files/zip/d.zip", LocationTests.Equipment(rates));
+        _bench.Cms.Links(LocationTests.EquipmentPage, ("DME26-D", "/files/zip/d.zip"));
+        await _bench.CheckAsync();
+    }
+
+    private async Task<(DateOnly Monday, DateOnly Tuesday)> CorrectAsync(string? published)
+    {
+        // Whatever the day, call it Thursday; the originals are from long before.
+        await _bench.ExecuteAsync("UPDATE release.release SET publisher_date = first_observed_at::date - 30");
+        _bench.Time.Advance(TimeSpan.FromDays(10));
+        await PublishAsync(Rate("A4216", fee: "000000.60"), Rate("A4216", fee: "000000.53", state: "YY"), Rate("E0100", "NU", fee: "000012.34", baseFee: "000013.00", rural: "R", category: "IN"), Rate("E0100", "RR", fee: "000001.00", gapFill: "1", category: "CR"));
+        Assert.Equal("published", await _bench.StatusAsync("DME26-D", 2));
+        var thursday = await _bench.QueryAsync<DateOnly>("SELECT first_observed_at::date FROM release.release WHERE revision = 2");
+        await _bench.ExecuteAsync(published is null ? "UPDATE release.release SET publisher_date = NULL WHERE revision = 2" : "UPDATE release.release SET publisher_date = first_observed_at::date - 3 WHERE revision = 2");
+        return (thursday.AddDays(-3), thursday.AddDays(-2));
+    }
+
+    private async Task<decimal?> PriceAsync(DateOnly cutoff) => Fee(await PublishedByAsync(cutoff));
+
+    private async Task<PricingResult> PublishedByAsync(DateOnly cutoff) => PricingEngine.Standard.Price(Request("A4216"), await SnapshotAsync(cutoff));
+
+    private Task<Snapshot> CurrentAsync() => ReadAsync(async c => await PricingData.ReadAsync(c, (await Catalog.ReferenceData.NewestAsync(c))!.Value));
+
+    private Task<Snapshot> SnapshotAsync(DateOnly cutoff) => ReadAsync(c => PricingData.PublishedByAsync(c, cutoff));
+
+    private async Task<Snapshot> ReadAsync(Func<NpgsqlConnection, Task<Snapshot>> read)
+    {
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { Options = "-c role=app_reader" });
+        await using var connection = await source.OpenConnectionAsync(Cancel);
+        return await read(connection);
+    }
+}

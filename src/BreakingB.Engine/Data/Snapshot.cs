@@ -1,5 +1,8 @@
 namespace BreakingB.Engine;
 
+/// <param name="Dates">The dates of service it is for.</param>
+public sealed record LeftOutRelease(string Name, DateOnly FirstObserved, DateRange Dates);
+
 /// <summary>Everything the engine prices with. It never changes.</summary>
 public sealed record Snapshot
 {
@@ -9,8 +12,11 @@ public sealed record Snapshot
     /// <summary>The day by which its releases were published, when the caller set one (ING-19).</summary>
     public DateOnly? Cutoff { get; init; }
 
-    /// <summary>What <see cref="Cutoff"/> left out or cannot establish.</summary>
-    public IReadOnlyList<Reason> CutoffNotes { get; init; } = [];
+    /// <summary>The releases that may have been published by <see cref="Cutoff"/>, though nothing shows it.</summary>
+    public IReadOnlyList<LeftOutRelease> LeftOut { get; init; } = [];
+
+    /// <summary>The first day anything in it was published, when <see cref="Cutoff"/> is before that.</summary>
+    public DateOnly? FirstPublished { get; init; }
 
     public Dataset<CodeSet> Codes { get; init; } = new("hcpcs", "HCPCS codes", []);
 
