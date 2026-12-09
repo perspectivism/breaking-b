@@ -74,7 +74,7 @@ public sealed class PricingEngine
             new("units", false, "Assumed to be 1.", []),
             .. systems.Any(s => s.Adjustments.OfType<ChargeCap>().Any()) ? [new InputNeed("charge", false, "Medicare pays on the lesser of the charge and the fee schedule amount.", [])] : Array.Empty<InputNeed>(),
             .. systems.Any(s => s.CostShare(context).Deductible)
-                ? [new InputNeed("deductible", false, "How much of the annual deductible is left changes what Medicare and the patient pay.", ["unknown", "met", "not_met", "partly_met"])]
+                ? [new InputNeed("deductible", false, "How much of the annual deductible is left changes what Medicare and the patient pay.", ["unknown", "met", "notMet", "partlyMet"])]
                 : Array.Empty<InputNeed>(),
         ];
         var own = systems.SelectMany(s => s.Inputs(context)).ToList();

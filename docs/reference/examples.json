@@ -129,8 +129,8 @@
                 "choices": [
                   "unknown",
                   "met",
-                  "not_met",
-                  "partly_met"
+                  "notMet",
+                  "partlyMet"
                 ]
               }
             ],
@@ -4041,8 +4041,8 @@
                 "choices": [
                   "unknown",
                   "met",
-                  "not_met",
-                  "partly_met"
+                  "notMet",
+                  "partlyMet"
                 ]
               }
             ],

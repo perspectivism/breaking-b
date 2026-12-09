@@ -339,6 +339,14 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var line = (await response.JsonAsync()).GetProperty("lines")[0];
         Assert.Equal(["dmepos"], line.GetProperty("paymentSystems").EnumerateArray().Select(s => s.GetString()));
         Assert.All(line.GetProperty("optional").EnumerateArray().Concat(line.GetProperty("required").EnumerateArray()), i => Assert.False(string.IsNullOrEmpty(i.GetProperty("reason").GetString())));
+
+        // Every deductible choice it offers is one pricing accepts.
+        var deductible = line.GetProperty("optional").EnumerateArray().Single(i => i.GetProperty("input").GetString() == "deductible");
+        foreach (var choice in deductible.GetProperty("choices").EnumerateArray().Select(c => c.GetString()!))
+        {
+            var settings = new { deductible = new Dictionary<string, object> { ["2026"] = new { status = choice, remaining = choice == "partlyMet" ? "50.00" : null } } };
+            await PriceAsync(new { lines = new[] { CaneLine }, settings });
+        }
     }
 
     [Fact]
