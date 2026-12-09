@@ -16,6 +16,13 @@ Price a service, an encounter or a whole claim file uploaded as comma-separated 
 
 > **Status:** in development. Features below are marked **Available** only when they ship with passing tests; the Quick start commands work from the first release.
 
+<p>
+  <img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the allowed amount of $80.00, the estimated Medicare payment and patient responsibility with and without the deductible met, the breakdown bars, an Attention note, and the first three steps of the math beside the evidence panel." width="72%">
+  <img src="docs/screenshots/results-phone.png" alt="The same estimate at phone width, with the amounts, the breakdown bars, the line and the first steps of the math in one column." width="22%">
+</p>
+
+_Screenshots use synthetic test data, not CMS amounts._
+
 Breaking B is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by the Centers for Medicare & Medicaid Services (CMS).
 
 ## Contents
@@ -97,7 +104,7 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 | Entra ID sign-in with Admin and User roles | Planned | [docs/security/access-control.md](docs/security/access-control.md) |
 | Accessibility: built to Web Content Accessibility Guidelines (WCAG) 2.2 AA | Planned | [docs/accessibility.md](docs/accessibility.md) |
 
-<!-- Screenshots are added as features ship. They show Level II codes only. -->
+<!-- Features gain their screenshots when they move to Available (docs/screenshots/manifest.yaml). Level II codes only. -->
 
 ## Quick start
 

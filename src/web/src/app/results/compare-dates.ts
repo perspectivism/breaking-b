@@ -128,8 +128,8 @@ type State =
             <tbody>
               @for (p of c.points; track p.from; let i = $index) {
                 <tr>
-                  <td>{{ p.from }}</td>
-                  <td>{{ p.to }}</td>
+                  <td class="date">{{ p.from }}</td>
+                  <td class="date">{{ p.to }}</td>
                   @for (row of rows(); track row.key) {
                     <td class="amount">{{ row.cells[i] }}</td>
                   }

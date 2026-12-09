@@ -80,6 +80,9 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             }
             """));
         Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        Assert.False(
+            await page.EvaluateAsync<bool>("[...document.querySelectorAll('.amounts dt')].some(d => d.scrollWidth > d.clientWidth)"),
+            $"An amount's name spills into its value at {width} px.");
 
         // The bar's segment widths are set from script, which the Content Security Policy allows (SEC-07).
         Assert.Empty(await page.ViolationsAsync());
@@ -100,6 +103,8 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var published = page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true });
         await Expect(published).ToHaveAccessibleDescriptionAsync("CMS dmepos, Synthetic release, rate_dme.txt row 1");
         await Expect(page.GetByText("$80.00 × 20% = $16.00").First).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Coinsurance 20%", Exact = true }).First).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sequestration 2%", Exact = true }).First).ToBeVisibleAsync();
         await Expect(page.Locator("app-math").GetByRole(AriaRole.Button, new() { Name = "Coinsurance", Exact = true }).First).ToBeVisibleAsync();
 
         await Press(published, touch);

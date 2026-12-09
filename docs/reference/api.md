@@ -3196,7 +3196,7 @@ Response `200`:
 | --- | --- | --- | --- |
 | `name` | string | yes |  |
 | `value` | string | yes |  |
-| `format` | string | yes | dollars, number or percent. |
+| `format` | string | yes | dollars, number or percent. A percent's value is a fraction: 0.2 is 20 percent. |
 | `source` | [SourceBody](#sourcebody) | yes |  |
 
 ## Related

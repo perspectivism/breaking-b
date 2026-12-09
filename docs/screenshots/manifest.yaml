@@ -1,0 +1,55 @@
+# The documentation screenshots (DOCS-06). `npm run screenshots` in src/web writes them from
+# tests/BreakingB.Web.Tests/ScreenshotTests.cs, on synthetic data with Healthcare Common Procedure Coding System (HCPCS)
+# Level II codes only; never capture one by hand. scripts/build/screenshots.mjs checks this file against the images and
+# the docs: each doc in usedIn shows the image with this alt text, and every image a doc shows is listed here.
+screenshots:
+  - file: compare-range.png
+    page: Worksheet results, Compare dates
+    state: The cane with NU priced on 2026-05-01, compared over 2026-01-01 to 2027-03-31; a release raises its amount on 2026-07-01 and no data covers 2027.
+    viewport: 1280
+    theme: light
+    alt: Compare dates over 2026-01-01 to 2027-03-31, with a step chart of the allowed amount rising from $100.00 to $110.00 and a shaded gap with no estimate, above a table of the same spans and their releases.
+    usedIn:
+      - docs/pricing-explanations.md
+  - file: glossary-popover.png
+    page: Worksheet results
+    state: The cane with NU priced with an $80.00 charge, with the Allowed amount term's popover open.
+    viewport: 1280
+    theme: light
+    alt: The Allowed amount popover open over a priced line, with its definition and links to the CMS source and the full glossary entry.
+    usedIn:
+      - docs/glossary.md
+  - file: results-phone.png
+    page: Worksheet results
+    state: The same as results.png, at phone width.
+    viewport: 375
+    theme: light
+    alt: The same estimate at phone width, with the amounts, the breakdown bars, the line and the first steps of the math in one column.
+    usedIn:
+      - README.md
+      - docs/pricing-explanations.md
+  - file: results.png
+    page: Worksheet results
+    state: The cane with NU in state XX on 2026-05-01 with an $80.00 charge, priced, with the math open on its first three steps.
+    viewport: 1280
+    theme: light
+    alt: An estimate for a synthetic cane with the allowed amount of $80.00, the estimated Medicare payment and patient responsibility with and without the deductible met, the breakdown bars, an Attention note, and the first three steps of the math beside the evidence panel.
+    usedIn:
+      - README.md
+      - docs/pricing-explanations.md
+  - file: search.png
+    page: Header search
+    state: '"synthetic" typed in the search box, with its ranked codes open.'
+    viewport: 1280
+    theme: light
+    alt: The search box with "synthetic" typed and three ranked codes below it, each with its description.
+    usedIn:
+      - docs/search.md
+  - file: worksheet-fields.png
+    page: Worksheet, Lines
+    state: A line for the cane with NU on 2026-05-01, with the charge field the code needs and the reason for it open.
+    viewport: 1280
+    theme: light
+    alt: A worksheet line for a synthetic cane with its description, available pricing dates and modifier choices, and the charge field the code needs, with the reason for asking shown below it.
+    usedIn:
+      - docs/pricing-explanations.md

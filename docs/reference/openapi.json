@@ -4342,7 +4342,7 @@
           },
           "format": {
             "type": "string",
-            "description": "dollars, number or percent."
+            "description": "dollars, number or percent. A percent\u0027s value is a fraction: 0.2 is 20 percent."
           },
           "source": {
             "$ref": "#/components/schemas/SourceBody"

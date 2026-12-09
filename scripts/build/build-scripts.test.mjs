@@ -14,6 +14,7 @@ import { diagram, withDiagram } from "./database-schema.mjs";
 import { render as renderReasons } from "./reason-codes.mjs";
 import { render as renderAccuracy, verifiedRules } from "./accuracy.mjs";
 import { render as renderRules } from "./rule-coverage.mjs";
+import { faults as screenshotFaults, images } from "./screenshots.mjs";
 import { knownIds, testedIds } from "./trace-tests.mjs";
 
 const cases = [
@@ -280,4 +281,67 @@ test("[TST-07] the accuracy report counts what was compared, and how far it prov
   assert.deepEqual([...verifiedRules(both)], ["s.r"]);
   const copied = report({ ...comparison, independent: "no", rules: ["s.r"] });
   assert.throws(() => renderAccuracy(copied), /not independent/);
+});
+
+// A manifest with one screenshot, shown in one doc (DOCS-06).
+const shot = {
+  file: "a.png",
+  page: "Worksheet",
+  state: "Priced",
+  viewport: 1280,
+  theme: "light",
+  alt: "An estimate",
+  usedIn: ["docs/x.md"],
+};
+const manifest = (...shots) => ({ screenshots: shots });
+
+test("[DOCS-06] images are read from Markdown and HTML, relative to the doc", () => {
+  assert.deepEqual(
+    images(
+      "docs/x.md",
+      '![An estimate](screenshots/a.png) <img src="../b.png" alt="B"> ![](https://example.com/c.png)',
+    ),
+    [
+      { path: "docs/screenshots/a.png", alt: "An estimate" },
+      { path: "b.png", alt: "B" },
+    ],
+  );
+});
+
+test("[DOCS-06] a manifest whose screenshots exist and are shown with their alt text passes", () => {
+  assert.deepEqual(
+    screenshotFaults(manifest(shot), ["a.png"], {
+      "docs/x.md": "![An estimate](screenshots/a.png)",
+    }),
+    [],
+  );
+});
+
+test("[DOCS-06] the manifest is checked both ways", () => {
+  const docs = {
+    "docs/x.md": "![An estimate](screenshots/a.png)",
+    "docs/y.md": "![Other](screenshots/b.png) ![An estimate](screenshots/a.png)",
+  };
+  assert.deepEqual(screenshotFaults(manifest(shot), ["a.png", "c.png"], docs), [
+    "c.png: not in the manifest",
+    "docs/y.md shows docs/screenshots/b.png, which is not in the manifest",
+    "docs/y.md shows docs/screenshots/a.png but is not in its usedIn",
+  ]);
+});
+
+test("[DOCS-06] a listed screenshot needs its file, its fields and the same alt text where it is used", () => {
+  const { page: _page, ...noPage } = { ...shot, file: "b.png", theme: "blue", viewport: "wide" };
+  assert.deepEqual(
+    screenshotFaults(manifest(shot, noPage), ["a.png"], {
+      "docs/x.md": "![Different](screenshots/a.png)",
+    }),
+    [
+      "a.png: the alt text in docs/x.md differs from the manifest",
+      "b.png: no page",
+      "b.png: viewport is not a width in pixels",
+      "b.png: theme is not light or dark",
+      "b.png: not in docs/screenshots/",
+      "b.png: docs/x.md does not show it",
+    ],
+  );
 });

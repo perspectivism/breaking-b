@@ -42,6 +42,8 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         await Expect(preview).Not.ToContainTextAsync(Patient);
         await Expect(dialog.GetByText("Dropped, never sent: Patient.")).ToBeVisibleAsync();
         Assert.Empty(await page.ViolationsAsync());
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
 
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 2 lines" }).ClickAsync();
         await Expect(dialog).ToBeHiddenAsync();

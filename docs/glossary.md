@@ -4,6 +4,8 @@
 
 The terms Breaking B uses for Medicare Part B prices, each with its source from the Centers for Medicare & Medicaid Services (CMS). These are summaries in plain language, not official definitions. In the web app, the **Glossary** page, linked from every page's footer, searches them, and a term in a result opens its entry in a popover. To change one, edit `data/glossary/glossary.yaml` and run `make docs`.
 
+![The Allowed amount popover open over a priced line, with its definition and links to the CMS source and the full glossary entry.](screenshots/glossary-popover.png)
+
 ## Contents
 
 - [Allowed amount](#allowed-amount)

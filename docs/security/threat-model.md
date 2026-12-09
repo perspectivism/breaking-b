@@ -1,6 +1,6 @@
 # Threat model
 
-What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 2 (milestone B2):** ingestion and the database are built (EP-09, EP-10 and EP-15); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
+What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 3 (milestone B7):** ingestion, the database, the REST API, the MCP server and the web app are built (EP-01, EP-02, EP-07 to EP-10, EP-15 and EP-17); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
 
 Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
 
@@ -135,7 +135,7 @@ flowchart LR
 | EP-14 Database access | Operator | Entra, read-only, no `job` | O-4 |
 | EP-15 Mapping packs | Untrusted data | Checksum, schema, validation, approval | I-6 |
 | EP-16 Local AI setup | Operator | Confirmation, one narrow role | O-5 |
-| EP-17 Catalog | Signed-in user | As EP-09 | I-5 |
+| EP-17 Catalog | Signed-in user | As EP-09 | I-5, W-1 |
 
 ## Threats by component
 
@@ -145,7 +145,7 @@ Type is STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation di
 
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
-| W-1 | T, E | Script injected through a description, file value or model answer | Angular escaping, no raw HTML, a Content Security Policy that allows only this origin and a nonce made for each page load | Browser: hostile text in each source shows as text; `ShellTests`: nothing refused under the policy; API: `PageTests`, the policy on the page and on every other response |
+| W-1 | T, E | Script injected through a description, file value or model answer | Angular escaping, no raw HTML, a Content Security Policy that allows only this origin and a nonce made for each page load | Browser: `InjectionTests`, markup in a code description, a release name and detail, and a pasted cell shows as text and nothing runs or loads; `ShellTests`: nothing refused under the policy; API: `HostTests`, the policy on the page and on every other response |
 | W-2 | I | Drafts or results left in browser storage or a cache | Upload-marked worksheets never saved; `no-store` | Browser: `ImportTests`, no worksheet data in storage after a paste; API: cache headers |
 | W-3 | S, T | Another site acts through a signed-in browser, or frames the app | Bearer tokens, not cookies, for the API; framing refused | API: no endpoint accepts a cookie; header test |
 | W-4 | I | A token is stolen from the page | CSP; tokens kept in session storage by Microsoft's library and short-lived | API: header test |

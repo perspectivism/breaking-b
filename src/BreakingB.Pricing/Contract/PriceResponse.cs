@@ -235,7 +235,7 @@ public sealed record StepBody
     public string? Case { get; init; }
 }
 
-public sealed record ValueBody(string Name, string Value, [property: Description("dollars, number or percent.")] string Format, SourceBody Source);
+public sealed record ValueBody(string Name, string Value, [property: Description("dollars, number or percent. A percent's value is a fraction: 0.2 is 20 percent.")] string Format, SourceBody Source);
 
 public sealed record FactBody(string Name, string Value, SourceBody Source);
 

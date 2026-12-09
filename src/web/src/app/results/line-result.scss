@@ -39,7 +39,7 @@ p {
 
 .amounts {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content);
   gap: var(--space-1) var(--space-3);
   margin: var(--space-2) 0;
 }

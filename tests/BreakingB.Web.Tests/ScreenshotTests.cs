@@ -1,0 +1,235 @@
+using BreakingB.Api.Tests;
+using BreakingB.Pricing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using Xunit;
+using static BreakingB.Api.Tests.TestWorld;
+using static Microsoft.Playwright.Assertions;
+
+namespace BreakingB.Web.Tests;
+
+/// <summary>
+/// The documentation screenshots (DOCS-06), each in a defined state on <see cref="TestWorld"/>'s synthetic data
+/// (HCPCS Level II only), at a fixed viewport, in the light theme, with the Liberation fonts the dev container and the
+/// CI runner both install. Each is compared with the committed copy in docs/screenshots and fails past a small
+/// tolerance; with BREAKINGB_WRITE_SCREENSHOTS=1, as <c>npm run screenshots</c> sets it, the test writes them instead.
+/// docs/screenshots/manifest.yaml describes each one; scripts/build/screenshots.mjs checks it against the docs.
+/// </summary>
+public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<ScreenshotTests.App>
+{
+    /// <summary>The share of pixels that may differ from the committed copy, for small differences in font rendering.</summary>
+    private const double Tolerance = 0.001;
+
+    private const string Day = "2026-05-01";
+
+    private static readonly bool Write = Environment.GetEnvironmentVariable("BREAKINGB_WRITE_SCREENSHOTS") == "1";
+
+    private static readonly string Folder = Path.Combine(WebApp.Root, "docs", "screenshots");
+
+    private static readonly Dictionary<string, Func<ScreenshotTests, Task<byte[]>>> Captures = new()
+    {
+        ["compare-range.png"] = t => t.CompareRangeAsync(),
+        ["glossary-popover.png"] = t => t.GlossaryPopoverAsync(),
+        ["results.png"] = t => t.ResultsAsync(1280),
+        ["results-phone.png"] = t => t.ResultsAsync(375),
+        ["search.png"] = t => t.SearchAsync(),
+        ["worksheet-fields.png"] = t => t.WorksheetFieldsAsync(),
+    };
+
+    public static TheoryData<string> Names => [.. Captures.Keys.Order(StringComparer.Ordinal)];
+
+    [Fact]
+    [Trait("Req", "DOCS-06")]
+    public void Every_committed_screenshot_has_a_capture()
+    {
+        Assert.SkipWhen(Write, "Writing the screenshots.");
+        string[] committed = Directory.Exists(Folder) ? [.. Directory.GetFiles(Folder, "*.png").Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal)] : [];
+        Assert.Equal(Captures.Keys.Order(StringComparer.Ordinal), committed);
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    [Trait("Req", "DOCS-06")]
+    [Trait("Req", "RESP-05")]
+    [Trait("Req", "DSN-08")]
+    public async Task Screenshot_matches_the_committed_copy(string name)
+    {
+        var image = await Captures[name](this);
+        var path = Path.Combine(Folder, name);
+        if (Write)
+        {
+            Directory.CreateDirectory(Folder);
+            await File.WriteAllBytesAsync(path, image, TestContext.Current.CancellationToken);
+            return;
+        }
+
+        Assert.True(File.Exists(path), $"{name} is not committed: run npm run screenshots.");
+        var differs = await DifferenceAsync(image, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+        Assert.True(differs <= Tolerance, $"{name} differs from the committed copy in {differs:P2} of its pixels: if the change is intended, run npm run screenshots.");
+    }
+
+    /// <summary>
+    /// The primary image (RESP-05): the cane with NU in state XX with an $80.00 charge, priced, with the amounts, the
+    /// breakdown and the math open on its first three steps.
+    /// </summary>
+    private async Task<byte[]> ResultsAsync(int width)
+    {
+        var page = await PricedAsync(width, "80.00");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
+        await Expect(page.Locator("app-math ol > li").Nth(2)).ToBeVisibleAsync();
+        var area = await page.EvaluateAsync<double[]>(
+            """
+            () => {
+              const top = document.querySelector('app-results').getBoundingClientRect();
+              const step = document.querySelectorAll('app-math ol > li')[2].getBoundingClientRect();
+              return [top.left + scrollX, top.top + scrollY, top.width, step.bottom - top.top];
+            }
+            """);
+        return await page.ScreenshotAsync(new()
+        {
+            FullPage = true,
+            Clip = new() { X = (float)area[0], Y = (float)area[1], Width = (float)area[2], Height = (float)area[3] },
+            Animations = ScreenshotAnimations.Disabled,
+        });
+    }
+
+    /// <summary>Search for "synthetic" with its ranked results open.</summary>
+    private async Task<byte[]> SearchAsync()
+    {
+        var page = await OpenAsync(1280);
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" }).FillAsync("synthetic");
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "codes found." })).ToBeAttachedAsync();
+        var list = (await page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).BoundingBoxAsync())!;
+        return await page.ScreenshotAsync(new() { Clip = new() { X = 0, Y = 0, Width = 1280, Height = list.Y + list.Height + 24 }, Animations = ScreenshotAnimations.Disabled });
+    }
+
+    /// <summary>A line for the cane, which needs a charge, with the reason for the charge open.</summary>
+    private async Task<byte[]> WorksheetFieldsAsync()
+    {
+        var page = await ReadyAsync(1280);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Why am I being asked this?" }).First.ClickAsync();
+        return await page.GetByRole(AriaRole.Region, new() { Name = "Lines" }).ScreenshotAsync(Shot());
+    }
+
+    /// <summary>The glossary popover for the allowed amount, opened from a priced line.</summary>
+    private async Task<byte[]> GlossaryPopoverAsync()
+    {
+        var page = await PricedAsync(1280, "80.00");
+        var line = page.Locator("app-line-result").First;
+        await line.GetByRole(AriaRole.Button, new() { Name = "Allowed amount" }).ClickAsync();
+        var popover = page.Locator("app-term [popover]:popover-open").First;
+        await Expect(popover).ToBeVisibleAsync();
+        var a = (await line.BoundingBoxAsync())!;
+        var b = (await popover.BoundingBoxAsync())!;
+        var (left, top) = (Math.Min(a.X, b.X), Math.Min(a.Y, b.Y));
+        var (right, bottom) = (Math.Max(a.X + a.Width, b.X + b.Width), Math.Max(a.Y + a.Height, b.Y + b.Height));
+        return await page.ScreenshotAsync(new() { Clip = new() { X = left, Y = top, Width = right - left, Height = bottom - top }, Animations = ScreenshotAnimations.Disabled });
+    }
+
+    /// <summary>The cane over 2026 and early 2027: two prices, then a gap with no estimate.</summary>
+    private async Task<byte[]> CompareRangeAsync()
+    {
+        var page = await PricedAsync(1280);
+        await page.GetByText("Compare dates", new() { Exact = true }).ClickAsync();
+        await page.GetByLabel("Date range").CheckAsync();
+        await page.GetByLabel("From", new() { Exact = true }).FillAsync("2026-01-01");
+        await page.GetByLabel("To", new() { Exact = true }).FillAsync("2027-03-31");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+        await Expect(page.Locator("app-step-chart rect.gap")).ToHaveCountAsync(1);
+        return await page.Locator("app-compare-dates").ScreenshotAsync(Shot());
+    }
+
+    private static LocatorScreenshotOptions Shot() => new() { Animations = ScreenshotAnimations.Disabled };
+
+    private async Task<IPage> OpenAsync(int width)
+    {
+        var page = await web.OpenAsync(width, ColorScheme.Light, ReducedMotion.Reduce, identity: $"screenshots-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+
+        // Pinned fonts: the same on every machine that has the Liberation fonts. Set through the style object, which
+        // the Content Security Policy allows.
+        await page.EvaluateAsync("""
+            async () => {
+              document.documentElement.style.setProperty('--font-sans', '"Liberation Sans", sans-serif');
+              document.documentElement.style.setProperty('--font-mono', '"Liberation Mono", monospace');
+              await document.fonts.ready;
+            }
+            """);
+        return page;
+    }
+
+    /// <summary>A worksheet with the cane with NU on <see cref="Day"/> in state XX.</summary>
+    private async Task<IPage> ReadyAsync(int width, string? charge = null)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Cane);
+        await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+        await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+        await Expect(page.GetByLabel("Line 1 charge")).ToBeVisibleAsync();
+        if (charge is not null)
+        {
+            await page.GetByLabel("Line 1 charge").FillAsync(charge);
+        }
+
+        await page.GetByLabel("Line 1 charge").BlurAsync();
+        return page;
+    }
+
+    private async Task<IPage> PricedAsync(int width, string? charge = null)
+    {
+        var page = await ReadyAsync(width, charge);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
+        return page;
+    }
+
+    // The share of pixels whose color differs noticeably, compared in a blank page's canvas; 1 when the sizes differ.
+    private async Task<double> DifferenceAsync(byte[] actual, byte[] expected)
+    {
+        var page = await web.OpenAsync();
+        return await page.EvaluateAsync<double>(
+            """
+            async ([a, b]) => {
+              const read = async (base64) => {
+                const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+                const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+                const canvas = new OffscreenCanvas(image.width, image.height);
+                const context = canvas.getContext('2d');
+                context.drawImage(image, 0, 0);
+                return context.getImageData(0, 0, image.width, image.height);
+              };
+              const [x, y] = [await read(a), await read(b)];
+              if (x.width !== y.width || x.height !== y.height) {
+                return 1;
+              }
+              let differing = 0;
+              for (let i = 0; i < x.data.length; i += 4) {
+                const most = Math.max(
+                  Math.abs(x.data[i] - y.data[i]),
+                  Math.abs(x.data[i + 1] - y.data[i + 1]),
+                  Math.abs(x.data[i + 2] - y.data[i + 2]));
+                if (most > 48) {
+                  differing++;
+                }
+              }
+              return differing / (x.width * x.height);
+            }
+            """,
+            new[] { Convert.ToBase64String(actual), Convert.ToBase64String(expected) });
+    }
+
+    /// <summary>The web app with the code catalog for search and the second equipment release for the date range.</summary>
+    public sealed class App : WebApp
+    {
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await TestCatalog.CodesAsync(Database.Source);
+            Services.GetRequiredService<Snapshots>().Use(Repriced);
+        }
+    }
+}

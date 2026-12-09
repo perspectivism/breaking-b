@@ -24,9 +24,11 @@ CMS is the Centers for Medicare & Medicaid Services; CSV is comma-separated valu
 
 ## The worksheet
 
-One worksheet prices one line or a whole visit. Add lines from [search](search.md), or with **Add a line** and the code.
+One worksheet prices one line or a whole visit. Add lines from [search](search.md), or with **Add a line** and the code. Screenshots on this page use synthetic test data, not CMS amounts.
 
-- **Fields.** Each line has its code, modifiers (separated by spaces), date of service (today by default) and units (1 when empty). Other fields, such as the charge or the rental month, appear only when the code needs them, each with **Why am I being asked this?**, and screen readers announce them as they appear The hint under a line lists its available pricing dates.
+![A worksheet line for a synthetic cane with its description, available pricing dates and modifier choices, and the charge field the code needs, with the reason for asking shown below it.](screenshots/worksheet-fields.png)
+
+- **Fields.** Each line has its code, modifiers (separated by spaces), date of service (today by default) and units (1 when empty). Other fields, such as the charge or the rental month, appear only when the code needs them, each with **Why am I being asked this?**, and screen readers announce them as they appear. The hint under a line lists its available pricing dates.
 - **Location.** One ZIP code serves every line. Where CMS's file does not list it, the worksheet says so and never uses another ZIP code; you can price by state instead. Counties and nearby ZIP codes are not offered yet.
 - **Deductible.** When a line's amounts depend on it, the Part B deductible can be set for each calendar year the lines cover: not known, met, not met, or partly met with the amount remaining.
 - **Typed values.** Codes are five letters or digits; typing stops at five, and a longer paste or drop is refused whole, keeping the field as it was. Spaces around a value are dropped, codes and modifiers are kept in uppercase, ZIP codes keep leading zeros, and amounts accept a pasted `$` and thousands separators. Each field's message is the one the REST API and MCP give.
@@ -40,12 +42,18 @@ One worksheet prices one line or a whole visit. Add lines from [search](search.m
 
 The result reads in the same order every time:
 
+![An estimate for a synthetic cane with the allowed amount of $80.00, the estimated Medicare payment and patient responsibility with and without the deductible met, the breakdown bars, an Attention note, and the first three steps of the math beside the evidence panel.](screenshots/results.png)
+
 1. **Amounts first**, for each payment system: the allowed amount, the estimated Medicare payment and the estimated patient responsibility, each with how many lines it includes ([several lines](#several-lines)). Beside them are the date of service and its basis, whether the amount is local or national, and the defaults assumed. The **Attention** list holds only what could change an amount or leave it incomplete, with the amounts it affects and a next step where one exists, such as **Choose another date**.
 2. **The breakdown bar** splits the allowed amount into Medicare, the reduction to Medicare payment (sequestration) and the patient, one bar per deductible case. It is drawn only when the three add up to the allowed amount; the same amounts are always written beside it.
 3. **Each line**, with its fee schedule and allowed amounts, where the rate came from, charge review, and any CMS reference amount, labeled _Reference only, excluded from Medicare totals_.
 4. **Show the math** opens the [steps](#step-by-step-math). Selecting a number in a step shows its evidence: **Summary** names the file, row and field as published, with the file's publisher, release, retrieval date, checksum and links; **File rows** shows the fields of each source row the calculation used, with their positions. Selecting the evidence returns to the number. **Download archived copy** appears only where the file's terms permit serving it, and permission is checked again on each download; otherwise the citation says why.
 5. **Copy calculation** copies the line's amounts, labels, steps and citations as plain text. Nothing is stored.
 6. **Checks**, **Charge review**, [**Compare dates**](#other-dates) and **Documents** follow, then the note that this is an Original Medicare Part B estimate.
+
+On a phone, the same result reads in one column:
+
+<img src="screenshots/results-phone.png" alt="The same estimate at phone width, with the amounts, the breakdown bars, the line and the first steps of the math in one column." width="300">
 
 When nothing can be priced, the result is **Estimate unavailable**, with the reason, the available pricing dates and only the next steps that exist, such as an [estimate as of an earlier date](#estimates-as-of-an-earlier-date), which appears beside the requested-date amounts until **Show only the requested date**.
 
@@ -136,6 +144,8 @@ A comparison prices the same lines on other dates, with the data the result used
 - **A date range** (at most ten years): an estimate from each day on which something it reads can change, such as a release starting or ending, a policy parameter, or a code added or ended. Days whose estimates are the same join into one span; a span with no estimate is a gap, with the reason. A range with more than 60 such days is refused.
 
 In the web app, **Compare dates** under the result compares the inputs last priced. Two dates give a table and what changed; a range adds a step chart of the allowed amount for each payment system, with gaps shaded, above a table of the same spans.
+
+![Compare dates over 2026-01-01 to 2027-03-31, with a step chart of the allowed amount rising from $100.00 to $110.00 and a shaded gap with no estimate, above a table of the same spans and their releases.](screenshots/compare-range.png)
 
 ## Your own rate
 

@@ -54,6 +54,35 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await Expect(page.GetByText($"{name}: Medicare data loaded.")).ToBeVisibleAsync(new() { Timeout = 15_000 });
     }
 
+    [Theory]
+    [MemberData(nameof(Screens))]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "RESP-01")]
+    [Trait("Req", "RESP-04")]
+    public async Task The_data_page_passes_automated_accessibility_checks_at_every_width(int width, ColorScheme scheme)
+    {
+        var page = await web.OpenAsync(width, scheme, identity: $"data-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/data");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "HCPCS codes, 2026" })).ToBeVisibleAsync();
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
+    public static TheoryData<int, ColorScheme> Screens()
+    {
+        var data = new TheoryData<int, ColorScheme>();
+        foreach (var width in Pages.Widths)
+        {
+            data.Add(width, ColorScheme.Light);
+            data.Add(width, ColorScheme.Dark);
+        }
+
+        return data;
+    }
+
     [Fact]
     [Trait("Req", "SRCH-02")]
     [Trait("Req", "ING-23")]

@@ -18,7 +18,7 @@ let next = 0;
       type="button"
       class="term"
       [attr.popovertarget]="id"
-      [attr.aria-describedby]="entry() ? id + '-name' : null"
+      [attr.aria-describedby]="fullName() ? id + '-name' : null"
       (focus)="focused($event)"
     >
       <ng-content />
@@ -36,7 +36,9 @@ let next = 0;
       @if (entry(); as e) {
         <p class="name">
           <strong>{{ e.term }}</strong>
-          <span [id]="id + '-name'">{{ e.fullName ?? e.term }}</span>
+          @if (fullName(); as name) {
+            <span [id]="id + '-name'">{{ name }}</span>
+          }
         </p>
         <p>{{ e.definition }}</p>
         <p class="links">
@@ -56,6 +58,11 @@ export class Term {
   protected readonly id = `term-${String(next++)}`;
   protected readonly entry = computed(() => this.glossary.find(this.term()));
   protected readonly slug = computed(() => anchor(this.term()));
+  /** The full name, when it differs from the term, as for an acronym. */
+  protected readonly fullName = computed(() => {
+    const entry = this.entry();
+    return entry?.fullName && entry.fullName !== entry.term ? entry.fullName : null;
+  });
   private readonly glossary = inject(GlossaryService);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');

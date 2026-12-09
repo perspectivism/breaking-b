@@ -2383,7 +2383,7 @@ export interface components {
       reason: string;
     };
     ValueBody: {
-      /** @description dollars, number or percent. */
+      /** @description dollars, number or percent. A percent's value is a fraction: 0.2 is 20 percent. */
       format: string;
       name: string;
       source: components['schemas']['SourceBody'];

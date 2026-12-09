@@ -59,6 +59,10 @@ td {
   vertical-align: top;
 }
 
+.date {
+  white-space: nowrap;
+}
+
 .amount {
   font-variant-numeric: tabular-nums;
   text-align: end;

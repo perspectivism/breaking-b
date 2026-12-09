@@ -319,7 +319,7 @@
                                   "type": "string"
                                 },
                                 "format": {
-                                  "description": "dollars, number or percent.",
+                                  "description": "dollars, number or percent. A percent\u0027s value is a fraction: 0.2 is 20 percent.",
                                   "type": "string"
                                 },
                                 "source": {
@@ -574,7 +574,7 @@
                                 "type": "string"
                               },
                               "format": {
-                                "description": "dollars, number or percent.",
+                                "description": "dollars, number or percent. A percent\u0027s value is a fraction: 0.2 is 20 percent.",
                                 "type": "string"
                               },
                               "source": {
@@ -2593,7 +2593,7 @@
                                       "type": "string"
                                     },
                                     "format": {
-                                      "description": "dollars, number or percent.",
+                                      "description": "dollars, number or percent. A percent\u0027s value is a fraction: 0.2 is 20 percent.",
                                       "type": "string"
                                     },
                                     "source": {
@@ -2848,7 +2848,7 @@
                                     "type": "string"
                                   },
                                   "format": {
-                                    "description": "dollars, number or percent.",
+                                    "description": "dollars, number or percent. A percent\u0027s value is a fraction: 0.2 is 20 percent.",
                                     "type": "string"
                                   },
                                   "source": {

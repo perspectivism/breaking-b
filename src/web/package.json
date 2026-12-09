@@ -9,6 +9,7 @@
     "build": "ng build",
     "lint": "ng lint --max-warnings 0 && stylelint --max-warnings 0 \"src/**/*.scss\"",
     "lint:fix": "ng lint --fix && stylelint --fix \"src/**/*.scss\"",
+    "screenshots": "ng build && dotnet build ../../tests/BreakingB.Web.Tests && make -C ../.. screenshots",
     "start": "ng serve",
     "test": "ng test"
   },

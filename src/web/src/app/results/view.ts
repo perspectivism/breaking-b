@@ -339,7 +339,18 @@ export function shown(value: Schemas['ValueBody'] | Schemas['FactBody']): string
   if (format === 'dollars') {
     return dollars(value.value);
   }
-  return format === 'percent' ? `${value.value}%` : value.value;
+  return format === 'percent' ? `${percent(value.value)}%` : value.value;
+}
+
+/** A fraction as a percent, exactly, by moving the decimal point: "0.2" is "20", "0.0125" is "1.25". */
+export function percent(fraction: string): string {
+  const negative = fraction.startsWith('-');
+  const [whole = '', part = ''] = fraction.replace(/^[-+]/, '').split('.');
+  const digits = whole + part.padEnd(2, '0');
+  const point = whole.length + 2;
+  const integer = digits.slice(0, point).replace(/^0+(?=\d)/, '');
+  const decimals = digits.slice(point).replace(/0+$/, '');
+  return `${negative ? '-' : ''}${integer}${decimals ? `.${decimals}` : ''}`;
 }
 
 /** Where a value came from, in a few words, for its badge and its screen-reader description (EXP-09, EXP-10). */

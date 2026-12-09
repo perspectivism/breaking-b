@@ -1,7 +1,7 @@
 import type { Schemas } from '../api/api';
 import { newLine, referenceDates, repriced } from '../worksheet/model';
 import { emptyWorksheet } from '../worksheet/model';
-import { affectsText, attention, bars, cents, dollars, groups, lineNames } from './view';
+import { affectsText, attention, bars, cents, dollars, groups, lineNames, percent } from './view';
 
 // Amounts are synthetic and arithmetic (labeled synthetic): no CMS value is asserted here.
 type Amount = Schemas['AmountBody'];
@@ -194,5 +194,17 @@ describe('Repricing (WS-07, ENG-12)', () => {
       { date: '2026-09-30', lines: ['1'] },
     ]);
     expect(referenceDates([{ date: '2026-09-30', keys: [a.key] }], ids)).toEqual([]);
+  });
+});
+
+describe('percent [EXP-01]', () => {
+  it('moves the decimal point of the fraction the trace sends, without rounding', () => {
+    expect(percent('0.2')).toBe('20');
+    expect(percent('0.02')).toBe('2');
+    expect(percent('0.0125')).toBe('1.25');
+    expect(percent('1')).toBe('100');
+    expect(percent('0.15')).toBe('15');
+    expect(percent('0.000001')).toBe('0.0001');
+    expect(percent('-0.05')).toBe('-5');
   });
 });

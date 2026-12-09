@@ -113,15 +113,20 @@ Run from the repository root in the dev container. CI runs the same targets, wit
 | `make setup` | Installs the locked NuGet and npm packages, without running npm install scripts |
 | `make build` | Builds the .NET solution, with warnings as errors, and the web app |
 | `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests. The browser tests in `tests/BreakingB.Web.Tests` drive the web app's production build, served by the API with synthetic data, in the container's Chrome for Testing headless shell (`BREAKINGB_BROWSER` names another), with axe accessibility checks |
-| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, and that the REST and MCP contracts are backward compatible with the last release (API-05) |
+| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, the [screenshot manifest](#screenshots), and that the REST and MCP contracts are backward compatible with the last release (API-05) |
 | `make format` | Fixes what those tools can fix |
 | `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), the [REST API](reference/api.md) and [MCP tools](reference/mcp-tools.md) references with their contract files and executed examples, and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables), the web app's REST types (`src/web/src/app/api/contract.ts`), and its copy of the input field shapes (`src/web/src/app/core/input-shapes.ts`) from `data/rules/input-shapes.json`, which the server embeds |
+| `make screenshots` | After `make build`, rewrites the [documentation screenshots](#screenshots); `npm --prefix src/web run screenshots` builds first |
 | `make licenses` | Checks [dependency licenses](#dependency-licenses), after `make setup` and `make build` |
 | `make check` | Build, test, lint and licenses |
 
 Styles take colors, sizes and spacing from the design tokens in `src/web/src/tokens.scss`; Stylelint rejects literal values elsewhere, and `scripts/build/contrast.test.mjs` checks the token colors for Web Content Accessibility Guidelines (WCAG) 2.2 AA contrast in both themes. Development builds (`npm --prefix src/web start`) add the style guide at `/style-guide`. Prettier leaves `specs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.devcontainer/` and generated docs alone.
 
 To add a NuGet package, put its version in `Directory.Packages.props`, reference it without a version, run `dotnet restore`, and commit the changed `packages.lock.json` files.
+
+### Screenshots
+
+The images in `docs/screenshots` are generated, never captured by hand. `tests/BreakingB.Web.Tests/ScreenshotTests.cs` takes each one in a set state on synthetic data with Healthcare Common Procedure Coding System (HCPCS) Level II codes only, at a fixed viewport, in the light theme, with the Liberation fonts the container and CI install, on 2026-05-01 by the browser clock. In `make test` it compares each with the committed copy and fails when more than 0.1 percent of the pixels differ; after a deliberate UI change, run `npm --prefix src/web run screenshots`, look at every changed image, and commit them with the change. `docs/screenshots/manifest.yaml` lists each image's page, state, viewport, theme, alt text and the docs that show it; `make lint` checks it both ways: every listed image exists and appears with its alt text in each doc named, and every image in the folder or shown by a doc is listed. Add a screenshot only where a doc needs one.
 
 ### Dependency licenses
 
