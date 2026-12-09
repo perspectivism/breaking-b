@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, API-02, API-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, ENG-01, ENG-02, ENG-04, ENG-06 to ENG-08, EXP-02, EXP-06, GEO-01, GEO-02, GLOS-01, IAM-07, ING-01, ING-03 to ING-06, ING-09, ING-11 to ING-13, ING-18, ING-20, ING-22, MCP-02, MOD-01, OBJ-01, OBJ-02, OBJ-05, PS-05, QUAL-01, TST-02, TST-09 and TST-10; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, API-02, API-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, EXP-02, EXP-06, GEO-01, GEO-02, GLOS-01, IAM-07, ING-01, ING-03 to ING-06, ING-09, ING-11 to ING-13, ING-18, ING-20, ING-22, MOD-01, OBJ-01, OBJ-02, OBJ-05, PS-05, QUAL-01, TST-02, TST-09 and TST-10; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -158,7 +158,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ENG-05 | B4, C1 | Engine | engine | `docs/pricing-explanations.md` |
 | ENG-06 | B4, B6 | Engine | engine, API, MCP | `docs/api.md` |
 | ENG-07 | B4 | Engine | engine | `docs/pricing-explanations.md` |
-| ENG-08 | B4, B6 | Pricing | integration, load | `docs/architecture/overview.md` |
+| ENG-08 | B4, B6, B12 | Pricing | integration, load | `docs/architecture/overview.md` |
 | ENG-09 | B4, C3, E2 | Engine | engine, API, browser | `docs/pricing-explanations.md` |
 | ENG-10 | C3 | Engine | engine, licensed tier | `docs/pricing-explanations.md` |
 | ENG-11 | B4, B6, B7, C3 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
@@ -270,8 +270,8 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | API-03 | B6, B9 | Api | API, integration | `docs/api.md` |
 | API-04 | B9 | Api, Bulk | API | `docs/api.md` |
 | API-05 | B6 | Api, Mcp | CI check | `docs/api.md` |
-| MCP-01 | B6, B10 | Mcp | MCP | `docs/mcp.md` |
-| MCP-02 | B6 | Mcp | MCP, AI (fakes) | `docs/mcp.md` |
+| MCP-01 | B6, B9, B10 | Mcp | MCP | `docs/mcp.md` |
+| MCP-02 | B6, B10 | Mcp | MCP, AI (fakes) | `docs/mcp.md` |
 | MCP-03 | B6, B8 | Mcp, Identity | MCP, deployment (Phase P) | `docs/mcp.md` |
 | MCP-04 | B6, F1 | docs | CI check | `docs/mcp.md` |
 | MCP-05 | B6, B8 | docs | CI check, gate review | `docs/mcp.md` |

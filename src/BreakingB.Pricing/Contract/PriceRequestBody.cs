@@ -123,7 +123,16 @@ public sealed record AcceptedDateBody
 }
 
 /// <summary>A field that is wrong, named as the caller sent it.</summary>
-public sealed record FieldError(string Field, string Message);
+public sealed record FieldError(string Field, string Message)
+{
+    /// <summary>The most errors one response lists (A-5).</summary>
+    public const int MaxListed = 20;
+
+    /// <summary>The first errors, and how many more there are, so a large body never makes a large answer.</summary>
+    public static IReadOnlyList<FieldError> Listed(IReadOnlyList<FieldError> errors) => errors.Count <= MaxListed
+        ? errors
+        : [.. errors.Take(MaxListed - 1), new FieldError("request", $"{errors.Count - MaxListed + 1} more errors are not listed. Correct these, then send again.")];
+}
 
 /// <summary>Turns a body into an engine request, or says what is wrong with it.</summary>
 public static partial class RequestReader
@@ -359,7 +368,7 @@ public static partial class RequestReader
             errors.Add(new($"{at}.state", "Enter the state's two-letter postal abbreviation."));
         }
 
-        var amount = Money(rate.Amount, $"{at}.amount", errors);
+        var amount = Money(rate.Amount, $"{at}.amount", errors, positive: true);
         if (amount is null && rate.Amount is null)
         {
             errors.Add(new($"{at}.amount", "Enter the amount."));
@@ -375,23 +384,28 @@ public static partial class RequestReader
         };
     }
 
-    private static decimal? Money(string? text, string field, List<FieldError> errors)
+    // The engine's bounds, checked here so each error names its own field.
+    private static decimal? Money(string? text, string field, List<FieldError> errors, bool positive = false)
     {
         if (text is null)
         {
             return null;
         }
 
-        if (MoneyShape().IsMatch(text) && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
+        if (!MoneyShape().IsMatch(text) || !decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
         {
-            return value;
+            errors.Add(new(field, "Enter dollars and cents as a string, such as \"125.50\"."));
+            return null;
         }
 
-        errors.Add(new(field, "Enter dollars and cents as a string, such as \"125.50\"."));
-        return null;
-    }
+        if (value > 999_999_999m || (positive && value == 0))
+        {
+            errors.Add(new(field, positive ? "Enter more than 0.00, and at most 999,999,999.00." : "Enter at most 999,999,999.00."));
+            return null;
+        }
 
-    // An echoed value is cut short, so an error message never carries much of what was sent.
+        return value;
+    }
 
     [GeneratedRegex("^[A-Za-z0-9]{1,10}$")]
     private static partial Regex CodeShape();

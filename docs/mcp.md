@@ -51,7 +51,7 @@ There are no batch, upload or administration tools: more than 50 lines go in sev
 
 `price` takes the same lines as `POST /api/v1/price` and returns `{"outcome":"priced","estimate":...}`, with the same estimate as the Representational State Transfer (REST) API ([REST API](api.md#results)). When nothing can be priced, it returns `{"outcome":"unpriced","unpriced":...}` with the reason, the dates it can price and `nextSteps`. An agent follows the first step it can take:
 
-1. `load`: call `request_load` with the release IDs, then `get_load_status` until it is complete, then price again.
+1. `load`: call `request_load` with the release identifiers (IDs), then `get_load_status` until it is complete, then price again.
 2. `referenceDate`: price again with `referenceDates: [{ "lines": ["1"], "date": "<value>" }]`. The result's `provisional` group holds an estimate as of that date, labeled as such; show the label.
 3. `otherDate` or `suppliedRate`: ask the person for a date in `availablePricingDates`, or for their own rate.
 

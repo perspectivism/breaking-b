@@ -36,7 +36,7 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
     [Trait("Req", "API-05")]
     public async Task OpenApi_document_is_the_committed_one()
     {
-        var document = await (await api.As("contract-reader").Get("/api/openapi/v1.json")).JsonAsync();
+        var document = await (await api.As("contract-reader").Get("/openapi/v1.json")).JsonAsync();
         Compare("docs/reference/openapi.json", JsonNode.Parse(document.GetRawText())!);
     }
 

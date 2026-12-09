@@ -99,7 +99,7 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal("held file", await _bench.QueryAsync<string>("SELECT status || ' ' || held_reason FROM release.release"));
         Assert.Empty(_bench.Archived);
 
-        var yaml = Repository.Source("part-b-drugs").Replace("version: 2", "version: 3", StringComparison.Ordinal)
+        var yaml = Repository.Source("part-b-drugs").Replace("version: 3", "version: 4", StringComparison.Ordinal)
             .Replace("Drugs Not Payable Under Part B.*", "(Drugs Not Payable Under Part B|Drugs Without a Rebate Agreement).*", StringComparison.Ordinal);
         await using (var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel))
         {

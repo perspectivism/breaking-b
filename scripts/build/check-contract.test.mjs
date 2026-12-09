@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareOpenApi, compareTools } from "./check-contract.mjs";
+import { compareOpenApi, compareTools, lastRelease } from "./check-contract.mjs";
 import { readmeSection, replaceSection, shorten, typeOf } from "./api-reference.mjs";
 
 /** A one-endpoint OpenAPI document; `request` and `response` are the body schemas. */
@@ -192,6 +192,32 @@ test("[API-05] MCP: a field removed behind a local reference breaks", () => {
     "tool price arguments.lines[].code: removed",
   ]);
 });
+
+function fakeGit(answers) {
+  return (...args) => {
+    const answer = answers[args[0]];
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+}
+
+test("[API-05] a shallow clone fails the check", () =>
+  assert.match(lastRelease(fakeGit({ "rev-parse": "true" })).error, /shallow/));
+
+test("[API-05] before the first release there is nothing to compare", () =>
+  assert.deepEqual(lastRelease(fakeGit({ "rev-parse": "false", tag: "" })), { tag: null }));
+
+test("[API-05] the newest reachable release tag is compared", () =>
+  assert.deepEqual(
+    lastRelease(fakeGit({ "rev-parse": "false", tag: "v1.1.0\nv1.0.0", describe: "v1.1.0" })),
+    { tag: "v1.1.0" },
+  ));
+
+test("[API-05] a git failure fails the check", () =>
+  assert.throws(
+    () => lastRelease(fakeGit({ "rev-parse": new Error("not a git repository") })),
+    /not a git repository/,
+  ));
 
 test("[API-02] examples keep the first items of long lists", () => {
   assert.deepEqual(shorten({ a: [1, 2, 3, 4], b: [[1, 2, 3]] }), {

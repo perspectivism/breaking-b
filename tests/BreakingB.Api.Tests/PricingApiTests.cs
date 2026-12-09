@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using BreakingB.Api.Hosting;
 using BreakingB.Pricing;
+using BreakingB.Pricing.Contract;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
@@ -249,6 +251,30 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal(["include[0]"], await ErrorsAsync(new { lines = new[] { CaneLine }, include = UnknownGroup }));
         Assert.Equal(["lines"], await ErrorsAsync(new { lines = Array.Empty<object>() }));
         Assert.Equal(["bundleId"], await ErrorsAsync(new { lines = new[] { CaneLine }, bundleId = "999" }));
+        Assert.Equal(["publishedAsOf"], await ErrorsAsync(new { lines = new[] { CaneLine }, publishedAsOf = "2999-01-01" }));
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Many_errors_are_listed_up_to_a_limit()
+    {
+        var include = Enumerable.Repeat("everything", 1000).ToArray();
+        var errors = await ErrorsAsync(new { lines = new[] { CaneLine }, include });
+        Assert.Equal(FieldError.MaxListed, errors.Length);
+        Assert.Contains("request", errors);
+    }
+
+    [Theory]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "MCP-01")]
+    [InlineData("/api/v1/price")]
+    [InlineData("/mcp")]
+    public async Task A_body_over_the_limit_is_refused_unread(string path)
+    {
+        using var content = new ByteArrayContent(new byte[RequestLimits.MaxBody + 1]);
+        content.Headers.ContentType = new("application/json");
+        var response = await _client.PostAsync(new Uri(path, UriKind.Relative), content, Http.Cancel);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
     }
 
     [Fact]
@@ -259,8 +285,12 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     {
         // The synthetic deductible is $100, so $150 left cannot be; in a request of several lines too.
         var tooLarge = new { deductible = new Dictionary<string, object> { ["2026"] = new { status = "partlyMet", remaining = "150.00" } } };
-        Assert.Equal(["settings.deductible"], await ErrorsAsync(new { lines = new[] { CaneLine }, settings = tooLarge }));
-        Assert.Equal(["settings.deductible"], await ErrorsAsync(new { lines = new[] { CaneLine, Line(CaneLine, id: "2") }, settings = tooLarge }));
+        Assert.Equal(["settings.deductible.2026.remaining"], await ErrorsAsync(new { lines = new[] { CaneLine }, settings = tooLarge }));
+        Assert.Equal(["settings.deductible.2026.remaining"], await ErrorsAsync(new { lines = new[] { CaneLine, Line(CaneLine, id: "2") }, settings = tooLarge }));
+
+        // The engine's bounds on amounts are checked as the request is read, so each names its field.
+        Assert.Equal(["lines[0].charge"], await ErrorsAsync(new { lines = new[] { Line(CaneLine, charge: "999999999.50") } }));
+        Assert.Equal(["lines[0].suppliedRate.amount"], await ErrorsAsync(new { lines = new[] { new { id = "1", code = Cane, dateOfService = "2026-05-01", suppliedRate = new { amount = "0.00", paymentSystem = "dmepos" } } } }));
 
         Assert.Equal(["lines[0].units"], await ErrorsAsync(new { lines = new[] { new { id = "1", code = Drug, dateOfService = "2026-08-01", units = 1.2345m } } }));
         Assert.Equal(["referenceDates[0].date"], await ErrorsAsync(new { lines = new[] { DrugLine("1", "2026-12-10") }, referenceDates = new[] { new { lines = LineOne, date = "2026-12-10" } } }));

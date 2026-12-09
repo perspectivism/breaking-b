@@ -111,8 +111,13 @@ public sealed class DiscoveryTests
     [Trait("Req", "MCP-02")]
     public void Two_files_under_one_name_keep_a_plain_label()
     {
-        var names = Read("ambulance", "<a href='/files/zip/a.zip'>CY 2027 File (ZIP)</a><a href='/files/zip/b%20%22c%22.zip?x=<y>'>CY 2027 File (ZIP)</a>").Select(r => r.Name);
-        Assert.Equal(["CY 2027 File (ZIP) [/files/zip/a.zip]", "CY 2027 File (ZIP) [2]"], names);
+        const string Plain = "<a href='/files/zip/a.zip'>CY 2027 File (ZIP)</a>", Odd = "<a href='/files/zip/b%20%22c%22.zip?x=<y>'>CY 2027 File (ZIP)</a>";
+        var names = Read("ambulance", Plain + Odd).Select(r => r.Name).ToList();
+        Assert.Equal("CY 2027 File (ZIP) [/files/zip/a.zip]", names[0]);
+        Assert.Matches(@"^CY 2027 File \(ZIP\) \[[0-9a-f]{12}\]$", names[1]);
+
+        // The page lists them the other way round, with a third: each keeps its name.
+        Assert.Equal([.. names.Append("CY 2027 File (ZIP) [/files/zip/d.zip]").Order(StringComparer.Ordinal)], Read("ambulance", Odd + Plain + "<a href='/files/zip/d.zip'>CY 2027 File (ZIP)</a>").Select(r => r.Name).Order(StringComparer.Ordinal));
     }
 
     [Theory]

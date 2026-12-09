@@ -38,6 +38,7 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get
 builder.Services.AddSingleton<IdempotencyKeys>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
 builder.Services.AddMcp();
+builder.Services.AddRequestLimits();
 if (builder.Configuration.GetValue("Pricing:Refresh", true))
 {
     builder.Services.AddHostedService<SnapshotRefresh>();
@@ -86,19 +87,19 @@ app.Use(async (context, next) =>
 
     await next();
 });
+app.Use(RequestLimits.LimitBodyAsync);
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(ApiEndpoints.LimitRequestsAsync);
+app.UseRequestTimeouts();
 
 // Liveness is the process alone; readiness arrives with the first snapshot.
 app.MapHealthChecks("/health/live", new() { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("ready") });
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi("/api/openapi/{documentName}.json");
-}
+// The contract is public, as the source is: every deployment serves it without sign-in (K8S-01, DEP-06).
+app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
 
 app.MapApi();
 app.MapMcp(McpHosting.Path).RequireAuthorization(Policies.Read);

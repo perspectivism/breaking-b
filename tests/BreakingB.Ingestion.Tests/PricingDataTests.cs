@@ -101,7 +101,7 @@ public sealed class PricingDataTests : IAsyncLifetime
     {
         // Its own connections, so they can all be closed below.
         await using var source = NpgsqlDataSource.Create(_bench.Database.ConnectionString);
-        var snapshots = new Snapshots(source);
+        var snapshots = new Snapshots(source, TimeProvider.System);
         Assert.Null(snapshots.Current);
         Assert.True(await snapshots.RefreshAsync(Cancel));
         var first = snapshots.Current!;
@@ -117,6 +117,32 @@ public sealed class PricingDataTests : IAsyncLifetime
         // Pricing the held snapshot needs no database (ADR 0008): it still works once every connection is gone.
         await source.DisposeAsync();
         Assert.Equal(0.60m, Fee(PricingEngine.Standard.Price(Request("A4216"), snapshots.Current!)));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    [Trait("Req", "ING-19")]
+    public async Task Days_that_resolve_to_the_same_releases_share_one_read()
+    {
+        await using var source = NpgsqlDataSource.Create(_bench.Database.ConnectionString);
+        using var snapshots = new Snapshots(source, _bench.Time);
+        var (monday, _) = await CorrectAsync("monday");
+        Assert.True(await snapshots.RefreshAsync(Cancel));
+        var today = DateOnly.FromDateTime(_bench.Time.GetUtcNow().UtcDateTime);
+
+        // What was published by today is what is published now: the newest bundle's data, labeled with the day.
+        var now = await snapshots.ForAsync(null, today);
+        Assert.Same(snapshots.Current!.Equipment, now.Equipment);
+        Assert.Equal((null, today), (now.Bundle, now.Cutoff));
+
+        // Two days before the correction resolve to the original release: one read serves both.
+        var before = await snapshots.ForAsync(null, monday.AddDays(-1));
+        var earlier = await snapshots.ForAsync(null, monday.AddDays(-2));
+        Assert.Same(before.Equipment, earlier.Equipment);
+        Assert.NotSame(now.Equipment, before.Equipment);
+        Assert.Equal(0.52m, Fee(PricingEngine.Standard.Price(Request("A4216"), earlier)));
+
+        await Assert.ThrowsAsync<FutureCutoffException>(() => snapshots.ForAsync(null, today.AddDays(1)));
     }
 
     // CMS corrects a file on Monday. Breaking B loads it on Thursday.

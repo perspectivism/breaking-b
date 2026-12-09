@@ -201,7 +201,7 @@ Optional request members:
 | Member | Effect |
 | --- | --- |
 | `compareDates`, `dateRange` | Historical comparison (EXP-07) |
-| `publishedAsOf` | Price as published on a date (ING-19) |
+| `publishedAsOf` | Price as published on a day no later than today (ING-19) |
 | `referenceDates` | Accept an offered provisional date for each set (ENG-12) |
 | `suppliedRate` on a line | Amount, what it represents, and source `user`, or `web_lookup` with a finding ID and no amount (ENG-13) |
 | `session` on a line | A label; lines sharing one were in the same session. Required where a [session rule](pricing-engine.md#scope-of-cross-line-rules) applies |
@@ -286,17 +286,18 @@ Admin endpoints follow the screens in [User interface](user-interface.md#adminis
 
 | Status | When |
 | --- | --- |
-| `400` | Malformed input, with `errors[]` naming each field |
+| `400` | Malformed input, with `errors[]` naming each field, up to 20 |
 | `401`, `403` | Not signed in; wrong role |
 | `404` | Unknown, or another identity's job |
 | `409` with `Retry-After` | The first upload with this idempotency key is still arriving |
+| `413` | A body over the [request limit](non-functional-requirements.md#design-values) |
 | `422` | Estimate unavailable; an idempotency key reused with other inputs |
 | `429` with `Retry-After` | Over the [rate limit](non-functional-requirements.md#design-values) |
-| `503` with `Retry-After` | Data is still loading at startup; the database is unavailable |
+| `503` | Data is still loading at startup, or the database is unavailable, with `Retry-After`; a request over the time limit |
 
 AI being unavailable never fails pricing; `/questions` and `/lookups` return `503` with a reason.
 
-The [Idempotency-Key](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) header follows the Internet Engineering Task Force draft (draft -09, 2026-11-21, active when B6 checked it). The OpenAPI document is committed under `docs/reference/` and served only by a Development instance. Breaking changes need a new version, announced by the `Deprecation` and `Sunset` headers.
+The [Idempotency-Key](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) header follows the Internet Engineering Task Force draft (draft -09, 2026-11-21, active when B6 checked it). The OpenAPI document is committed under `docs/reference/` and served by every instance, without sign-in, at `/openapi/v1.json`. Breaking changes need a new version, announced by the `Deprecation` and `Sunset` headers.
 
 ## Batch jobs
 
@@ -368,7 +369,7 @@ At `/mcp`, over stateless Streamable HTTP (protocol revision 2026-07-28, and the
 }
 ```
 
-A person confirms a paid lookup on a Breaking B page; the agent cannot (MCP-01). There are no admin, batch or upload tools: a request over the cap points to REST jobs.
+A person confirms a paid lookup on a Breaking B page; the agent cannot (MCP-01). There are no admin, batch or upload tools: a request over the cap is refused, and from B9 the refusal points to REST batch jobs.
 
 An agent's token is refused on every REST path. **Sign-in (MCP-03).** An unauthenticated call gets `401` with a `WWW-Authenticate` challenge naming the protected-resource metadata URL. The metadata takes its resource from `Mcp:Resource`, without which Production refuses to start, and its authorization server from the Entra tenant in `Mcp:TenantId`, which deployments set from B8. Interactive sign-in needs a custom domain verified in the tenant. Details: [ADR 0011](../adr/0011-sign-in.md), an architecture decision record.
 

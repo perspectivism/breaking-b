@@ -50,11 +50,11 @@ A single-line request with no amount at all gets `422` problem details with the 
 | `otherDate` | Price a date in `availablePricingDates` |
 | `suppliedRate` | Send your own rate as `suppliedRate`, for a separately labeled estimate |
 
-In a request of several lines the same members sit on each line, and the response is `200`.
+In a request of several lines the same members sit on each line, and the response is `200`. Before any data is published, every line is `no_data_for_date`, with the loads the catalog offers.
 
 ## Loading data
 
-`POST /api/v1/catalog/loads` with release IDs from `GET /api/v1/catalog` answers `202 Accepted`, a `Location` to follow and `Retry-After`. Follow the `Location` until `status` is `complete`, `partial` or `failed`; each release says `loading`, `loaded`, `failed` or `refused`, and why. A load of a release already loading joins it. Who may load is an Admin setting.
+`POST /api/v1/catalog/loads` with release identifiers (IDs) from `GET /api/v1/catalog` answers `202 Accepted`, a `Location` to follow and `Retry-After`. Follow the `Location` until `status` is `complete`, `partial` or `failed`; each release says `loading`, `loaded`, `failed` or `refused`, and why. A load of a release already loading joins it. Who may load is an Admin setting.
 
 Send an `Idempotency-Key` header (1 to 255 characters) to retry safely, as the [Internet Engineering Task Force draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) describes:
 
@@ -70,17 +70,18 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 
 | Status | When |
 | --- | --- |
-| `400` | Invalid input; `errors[]` names each field |
+| `400` | Invalid input; `errors[]` names each field, up to 20 |
 | `401`, `403` | Not signed in; a role without access |
 | `404` | Unknown, or another identity's load |
 | `409` | The first request with this idempotency key is still running |
+| `413` | A body over 1 mebibyte (MiB) |
 | `422` | Nothing can be priced; an idempotency key reused with a different request |
 | `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads an hour. Wait for `Retry-After` |
-| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After` |
+| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also a request that ran over 30 seconds |
 
 ## Compatibility
 
-Version 1 is at `/api/v1`. Within a version, changes only add response fields and optional request fields. A removed or renamed field, a new required field or a changed meaning needs a new version; continuous integration (CI) compares the contract with the last release and fails on such a change. The contract is the OpenAPI document [reference/openapi.json](reference/openapi.json); a Development instance also serves it at `/api/openapi/v1.json`, and a deployment does not.
+Version 1 is at `/api/v1`. Within a version, changes only add response fields and optional request fields. A removed or renamed field, a new required field or a changed meaning needs a new version; continuous integration (CI) compares the contract with the last release and fails on such a change. The contract is the OpenAPI document [reference/openapi.json](reference/openapi.json); every instance also serves it, without sign-in, at `/openapi/v1.json`.
 
 Clients must:
 

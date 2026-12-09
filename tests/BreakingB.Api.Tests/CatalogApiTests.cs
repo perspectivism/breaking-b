@@ -33,7 +33,6 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
     [Fact]
     [Trait("Req", "ING-23")]
     [Trait("Req", "API-03")]
-    [Trait("Req", "API-04")]
     public async Task Load_is_accepted_and_followed()
     {
         var client = api.As("loader");

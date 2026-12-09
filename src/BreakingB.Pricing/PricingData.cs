@@ -14,7 +14,11 @@ public static class PricingData
         await ReadAsync(connection, await BundledReleases.ReadAsync(connection, bundle)) with { Bundle = bundle };
 
     /// <summary>What CMS had published by a day, whenever Breaking B loaded it (ING-19).</summary>
-    public static async Task<Snapshot> PublishedByAsync(NpgsqlConnection connection, DateOnly cutoff)
+    public static Task<Snapshot> PublishedByAsync(NpgsqlConnection connection, DateOnly cutoff) =>
+        PublishedByAsync(connection, cutoff, releases => ReadAsync(connection, releases));
+
+    /// <summary>What CMS had published by a day, with <paramref name="read"/> giving the data of those releases, so days can share it.</summary>
+    public static async Task<Snapshot> PublishedByAsync(NpgsqlConnection connection, DateOnly cutoff, Func<BundledReleases, Task<Snapshot>> read)
     {
         var first = await connection.ExecuteScalarAsync<DateOnly?>(
             "SELECT min(coalesce(publisher_date, (first_observed_at AT TIME ZONE 'UTC')::date)) FROM release.release WHERE status = 'published'");
@@ -26,9 +30,10 @@ public static class PricingData
             ORDER BY d.title, r.id
             """,
             new { cutoff });
-        var snapshot = await ReadAsync(connection, await BundledReleases.PublishedByAsync(connection, cutoff));
+        var snapshot = await read(await BundledReleases.PublishedByAsync(connection, cutoff));
         return snapshot with
         {
+            Bundle = null,
             Cutoff = cutoff,
             FirstPublished = first > cutoff ? first : null,
             LeftOut = [.. leftOut.Select(l => new LeftOutRelease($"{l.Title}, {l.Name}", l.FirstObserved, new DateRange(l.From, l.Until)))],
@@ -36,7 +41,8 @@ public static class PricingData
         };
     }
 
-    private static async Task<Snapshot> ReadAsync(NpgsqlConnection connection, BundledReleases releases)
+    /// <summary>The data of a set of releases.</summary>
+    public static async Task<Snapshot> ReadAsync(NpgsqlConnection connection, BundledReleases releases)
     {
         var reference = await ReferenceData.ReadAsync(releases);
         var areas = reference.Equipment.Releases.ToDictionary(r => r.Release, r => r.Data);

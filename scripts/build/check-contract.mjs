@@ -188,6 +188,23 @@ export function compareTools(before, after) {
   return problems;
 }
 
+/**
+ * The release to compare with, found through `run` (git): its tag, null before the first release, or why it
+ * cannot be known. Any git failure throws, so the check fails rather than passes.
+ */
+export function lastRelease(run) {
+  if (run("rev-parse", "--is-shallow-repository") === "true") {
+    return {
+      error:
+        "This clone is shallow, so the last release cannot be found: fetch full history and tags (API-05).",
+    };
+  }
+  if (run("tag", "--list", "v*", "--sort=-v:refname") === "") {
+    return { tag: null };
+  }
+  return { tag: run("describe", "--tags", "--abbrev=0", "--match", "v*") };
+}
+
 function git(...args) {
   return execFileSync("git", args, {
     cwd: root,
@@ -197,19 +214,15 @@ function git(...args) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  // Any git failure, or history too short to see the tags, fails the check rather than passing it.
-  if (git("rev-parse", "--is-shallow-repository") === "true") {
-    console.error(
-      "This clone is shallow, so the last release cannot be found: fetch full history and tags (API-05).",
-    );
+  const { tag, error } = lastRelease(git);
+  if (error) {
+    console.error(error);
     process.exit(1);
   }
-  const tags = git("tag", "--list", "v*", "--sort=-v:refname");
-  if (tags === "") {
+  if (tag === null) {
     console.log("No release tag yet, so no contract to compare with (API-05).");
     process.exit(0);
   }
-  const tag = git("describe", "--tags", "--abbrev=0", "--match", "v*");
   const problems = [];
   for (const [file, compare] of [
     ["docs/reference/openapi.json", compareOpenApi],

@@ -1,5 +1,5 @@
 dataset: zip-locality
-version: 2
+version: 3
 title: ZIP codes to Medicare contractors and localities
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules

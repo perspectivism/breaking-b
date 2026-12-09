@@ -164,8 +164,11 @@ public sealed class PricingService(Snapshots snapshots)
             p.Details.GetValueOrDefault("field") switch
             {
                 "cutoff" => "publishedAsOf",
+                "deductible" when p.Details.GetValueOrDefault("year") is { } year => $"settings.deductible.{year}.remaining",
                 "deductible" => "settings.deductible",
                 "referenceDates" => "referenceDates",
+
+                // RequestReader checks every line field the engine does, so this names a rule added to one and not the other.
                 _ => "lines",
             },
             p.Text))];
@@ -181,6 +184,10 @@ public sealed class PricingService(Snapshots snapshots)
         try
         {
             return (request, [], await snapshots.ForAsync(RequestReader.Bundle(body), body.PublishedAsOf));
+        }
+        catch (FutureCutoffException e)
+        {
+            return (null, [new FieldError("publishedAsOf", e.Message)], null);
         }
         catch (UnknownBundleException)
         {

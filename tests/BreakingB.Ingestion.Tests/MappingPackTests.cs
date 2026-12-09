@@ -18,7 +18,7 @@ public sealed class MappingPackTests
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private static string Newer { get; } = Repository.Source("ambulance").Replace("version: 1", "version: 2", StringComparison.Ordinal);
+    private static string Newer { get; } = Repository.Source("ambulance").Replace("version: 2", "version: 3", StringComparison.Ordinal);
 
     [Fact]
     public void Altered_pack_is_refused() => Refused("checksum", Pack(Manifest, Newer), new string('0', 64));
@@ -57,11 +57,11 @@ public sealed class MappingPackTests
         var pack = Read(Pack(Manifest, Newer));
         Assert.Equal(1, await DefinitionStore.SavePackAsync(connection, pack, apply: false));
         Assert.Equal(0, await DefinitionStore.SavePackAsync(connection, pack, apply: false));
-        Assert.Equal(1, await VersionInUseAsync(connection));
+        Assert.Equal(2, await VersionInUseAsync(connection));
         Assert.Equal(["Mapping pack 3 is ready to approve."], await connection.QueryAsync<string>("SELECT message FROM release.notice"));
 
         await DefinitionStore.ApproveAsync(connection, await connection.QuerySingleAsync<Guid>("SELECT id FROM ops.definition_version"), "admin");
-        Assert.Equal(2, await VersionInUseAsync(connection));
+        Assert.Equal(3, await VersionInUseAsync(connection));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class MappingPackTests
         // The pack may have been waiting already.
         await DefinitionStore.SavePackAsync(connection, Read(Pack(Manifest, Newer)), apply: false);
         await DefinitionStore.SavePackAsync(connection, Read(Pack(Manifest, Newer)), apply: true);
-        Assert.Equal(2, await VersionInUseAsync(connection));
+        Assert.Equal(3, await VersionInUseAsync(connection));
     }
 
     [Fact]

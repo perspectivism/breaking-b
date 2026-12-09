@@ -164,5 +164,5 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
 
     /// <summary>Field errors, as a tool error the agent can correct. Messages repeat no free text from the request.</summary>
     private static McpException Invalid(IReadOnlyList<FieldError> errors) =>
-        new("Invalid request. " + string.Join(" ", errors.Select(e => $"{e.Field}: {e.Message}")));
+        new("Invalid request. " + string.Join(" ", FieldError.Listed(errors).Select(e => $"{e.Field}: {e.Message}")));
 }

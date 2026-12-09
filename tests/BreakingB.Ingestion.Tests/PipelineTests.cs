@@ -214,7 +214,7 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Equal("held terms", await _bench.StatusAsync(Cy2026));
         Assert.Single(await _bench.NoticesAsync());
 
-        await _bench.EditAsync("ambulance", "mayUse: true", "mayUse: true", version: 3);
+        await _bench.EditAsync("ambulance", "mayUse: true", "mayUse: true", version: 4);
         await _bench.CheckAsync();
         Assert.Equal("held approval", await _bench.StatusAsync(Cy2026));
     }
@@ -326,7 +326,7 @@ public sealed class PipelineTests : IAsyncLifetime
         await _bench.CheckAsync();
         Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM release.layout_diff"));
 
-        var yaml = Repository.Source("ambulance").Replace("version: 1", "version: 2", StringComparison.Ordinal)
+        var yaml = Repository.Source("ambulance").Replace("version: 2", "version: 3", StringComparison.Ordinal)
             .Replace("{ column: URBAN BASE RATE / URBAN MILEAGE, type: money }", "{ column: URBAN BASE RATE / URBAN MILEAGE, aliases: [City Rate], type: money }", StringComparison.Ordinal);
         await using (var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel))
         {
@@ -344,8 +344,8 @@ public sealed class PipelineTests : IAsyncLifetime
 
     [Theory]
     [Trait("Req", "ING-17")]
-    [InlineData("version: 1", "version: 1", "version must be above 1")]
-    [InlineData("version: 1\n", "version: 2\nsurprise: 1\n", "not valid")]
+    [InlineData("version: 2", "version: 2", "version must be above 2")]
+    [InlineData("version: 2\n", "version: 3\nsurprise: 1\n", "not valid")]
     public async Task Bad_edit_is_refused(string from, string to, string message)
     {
         await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
@@ -358,7 +358,7 @@ public sealed class PipelineTests : IAsyncLifetime
     public async Task Edit_to_an_unofficial_page_is_refused()
     {
         await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
-        var yaml = Repository.Source("ambulance").Replace("version: 1", "version: 2", StringComparison.Ordinal).Replace("- https://www.cms.gov", "- https://example.com", StringComparison.Ordinal);
+        var yaml = Repository.Source("ambulance").Replace("version: 2", "version: 3", StringComparison.Ordinal).Replace("- https://www.cms.gov", "- https://example.com", StringComparison.Ordinal);
         Assert.Contains("official", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
     }
 

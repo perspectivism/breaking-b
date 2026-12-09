@@ -92,12 +92,24 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Contains("Set Mcp:Resource", error.Message, StringComparison.Ordinal);
     }
 
-    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name) : WebApplicationFactory<Program>
+    [Fact]
+    [Trait("Req", "API-05")]
+    [Trait("Req", "K8S-01")]
+    public async Task Production_serves_the_contract_without_sign_in()
+    {
+        using var production = new ProductionFactory(signIn: null, resource: "https://breaking-b.example.com");
+        var response = await production.CreateClient().Get("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Breaking B API", (await response.JsonAsync()).GetProperty("info").GetProperty("title").GetString());
+    }
+
+    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Production");
             builder.UseSetting("Authentication:Mode", signIn);
+            builder.UseSetting("Mcp:Resource", resource);
             builder.UseSetting("ConnectionStrings:Database", "Host=localhost");
         }
     }
@@ -181,8 +193,10 @@ public sealed class EmptyDatabaseTests(EmptyDatabaseTests.Factory api) : IClassF
         Assert.Equal(HttpStatusCode.OK, (await client.Get("/api/v1/catalog")).StatusCode);
 
         var price = await client.Post("/api/v1/price", new { lines = new[] { new { id = "1", code = TestWorld.Cane, dateOfService = "2026-05-01" } } });
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, price.StatusCode);
-        Assert.Equal("No data has been published yet.", (await price.JsonAsync()).GetProperty("detail").GetString());
+        // Nothing to retry for: the answer is unpriced, with the loads the catalog offers as next steps.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, price.StatusCode);
+        Assert.False(price.Headers.Contains("Retry-After"));
+        Assert.Equal("no_data_for_date", (await price.JsonAsync()).GetProperty("reason").GetString());
     }
 
     public sealed class Factory : ApiFactory

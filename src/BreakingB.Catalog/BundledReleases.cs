@@ -33,6 +33,9 @@ public sealed class BundledReleases
         """,
         new { cutoff });
 
+    /// <summary>Names the releases and the dates each serves: two sets with one key price alike.</summary>
+    public string Key => string.Join(';', _entries.Select(e => $"{e.Dataset}/{e.Id:N}/{e.From:yyyy-MM-dd}/{e.Until:yyyy-MM-dd}").Order(StringComparer.Ordinal));
+
     /// <summary>Every release of a dataset, with what <paramref name="read"/> makes of it.</summary>
     public async Task<Dataset<T>> EachAsync<T>(string dataset, Func<NpgsqlConnection, Guid, Task<T>> read)
     {

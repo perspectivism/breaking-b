@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
@@ -60,11 +62,12 @@ public static class Discovery
                 !isReleasePage && LooksLikeLicensePage(link)));
         }
 
-        // Two files under one name are told apart by their paths, or by their order where a path is not plain.
+        // Two files under one name are told apart by their paths, or where a path is not plain, by a short hash of
+        // it: either way the same file keeps the same name from one run to the next.
         return [.. releases.DistinctBy(x => x.Link).GroupBy(x => x.Name)
-            .SelectMany(g => g.Count() == 1 ? g.AsEnumerable() : g.Select((x, i) => x with
+            .SelectMany(g => g.Count() == 1 ? g.AsEnumerable() : g.Select(x => x with
             {
-                Name = $"{x.Name} [{(Path.IsMatch(x.Link.PathAndQuery) ? x.Link.PathAndQuery : (i + 1).ToString(CultureInfo.InvariantCulture))}]",
+                Name = $"{x.Name} [{(Path.IsMatch(x.Link.PathAndQuery) ? x.Link.PathAndQuery : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(x.Link.AbsoluteUri)))[..12])}]",
             }))];
     }
 

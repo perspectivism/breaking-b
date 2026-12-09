@@ -27,7 +27,7 @@ Ambulance fee schedule.
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | hcpcs, zip-locality |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `.*AFS\d{4}_+PUF(_ext|_rev)?\.(csv|txt)`, comma- or tab-separated, fills `ref.rate_ambulance`. Service dates: the calendar year its link names.
 
@@ -201,7 +201,7 @@ Part B drug payment limits.
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `.*(ASP Pricing|Payment Limit) File.*\.csv`, comma- or tab-separated, fills `ref.rate_drug`. Service dates: stated in the file (`Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4})`).
 
@@ -232,7 +232,7 @@ ZIP codes to Medicare contractors and localities.
 | Link text | `(Zip Code to Carrier Locality File - Updated \d{1,2}/\d{1,2}/(?<year>\d{4})\|(?<stated>(?<year>\d{4})) End of Year Zip Code File( - Revised \d{1,2}/\d{1,2}/\d{4})?)( \(ZIP\))?` |
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `ZIP5_[A-Z0-9_]+\.txt`, fixed-width, fills `ref.zip_locality`. Service dates: the year its rows name, up to the quarter they name. Its fields must agree with the layout in `ZIP5lyout\.txt`.
 

@@ -14,7 +14,7 @@ public static class Problems
         detail: "Correct the fields listed in errors.",
         statusCode: StatusCodes.Status400BadRequest,
         type: "/problems/invalid-request",
-        extensions: new Dictionary<string, object?> { ["errors"] = errors });
+        extensions: new Dictionary<string, object?> { ["errors"] = FieldError.Listed(errors) });
 
     /// <summary>A request that cannot be priced, with the unpriced-result fields as extension members (RES-04).</summary>
     public static IResult Unpriced(UnpricedBody unpriced) => TypedResults.Problem(
