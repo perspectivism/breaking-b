@@ -97,22 +97,26 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
             throw new FutureCutoffException();
         }
 
-        // Every cutoff request resolves its releases with a few small queries. Only a set of releases not yet held is
-        // read in full, on its own connection, so the requests sharing that read never depend on the one that started it.
+        // Every cutoff request resolves its releases with a few small queries, and returns its connection before it
+        // waits on anything. Only a set of releases not yet held is read in full, on the read's own connection, so the
+        // requests sharing that read neither hold connections nor depend on the one that started it.
         var day = cutoff!.Value;
-        await using var resolving = await database.OpenConnectionAsync();
-        return await PricingData.PublishedByAsync(resolving, day, releases =>
+        PublishedBy published;
+        await using (var resolving = await database.OpenConnectionAsync())
         {
-            var key = $"releases {releases.Key}";
-            return releases.Key == state.Releases ? Task.FromResult(current) : Cached(key) ?? Add(key, async () =>
-            {
-                await using var own = await database.OpenConnectionAsync();
-                var same = await BundledReleases.PublishedByAsync(own, day);
-                return same.Key == releases.Key
-                    ? await PricingData.ReadAsync(own, same)
-                    : throw new SnapshotUnavailableException("Data was published while it was read. Try again.");
-            });
-        });
+            published = await PricingData.ResolveAsync(resolving, day);
+        }
+
+        var held = $"releases {published.Releases}";
+        var data = published.Releases == state.Releases ? current : await (Cached(held) ?? Add(held, async () =>
+        {
+            await using var own = await database.OpenConnectionAsync();
+            var same = await BundledReleases.PublishedByAsync(own, day);
+            return same.Key == published.Releases
+                ? await PricingData.ReadAsync(own, same)
+                : throw new SnapshotUnavailableException("Data was published while it was read. Try again.");
+        }));
+        return published.Label(data);
     }
 
     private Task<Snapshot>? Cached(string key)

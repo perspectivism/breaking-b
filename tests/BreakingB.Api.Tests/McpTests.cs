@@ -15,6 +15,7 @@ namespace BreakingB.Api.Tests;
 public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Factory>
 {
     private static readonly string[] LineOne = ["1"];
+    private static readonly string[] WithTrace = ["trace"];
 
     private static readonly object DrugLate = new { id = "1", code = Drug, dateOfService = "2026-12-10", units = 3 };
 
@@ -73,6 +74,22 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         using var rest = api.As("mcp-pricer");
         var expected = await (await rest.Post("/api/v1/price", new { lines = new[] { line } })).JsonAsync();
         Assert.True(JsonElement.DeepEquals(expected, result.GetProperty("estimate")));
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-05")]
+    [Trait("Req", "MCP-01")]
+    public async Task Explain_price_gives_the_trace_rest_gives()
+    {
+        var line = new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01", location = new { zip = Zip } };
+        using var rest = api.As("mcp-explainer");
+        var priced = await (await rest.Post("/api/v1/price", new { lines = new[] { line }, include = WithTrace })).JsonAsync();
+        var expected = priced.GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("trace");
+
+        await using var client = await ConnectAsync("mcp-explainer");
+        var explained = await CallAsync(client, "explain_price", new { lines = new[] { line }, bundleId = priced.GetProperty("bundleId").GetString() });
+        Assert.True(JsonElement.DeepEquals(expected, explained.GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("trace")));
+        Assert.NotEqual(0, expected.GetArrayLength());
     }
 
     [Fact]

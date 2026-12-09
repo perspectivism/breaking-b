@@ -195,7 +195,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | DESC-02 | B7 | Catalog | catalog | `docs/search.md` |
 | DESC-03 | B7 | Web | browser | `docs/search.md` |
 | DESC-04 | B7 | Web | browser | `docs/search.md` |
-| DESC-05 | B6, B7 | Api, Mcp, Web | API, MCP, accessibility | `docs/api.md` |
+| DESC-05 | B7 | Api, Mcp, Web | API, MCP, accessibility | `docs/api.md` |
 | WS-01 | B4, B6, B7 | Engine, Web | engine, browser | `docs/pricing-explanations.md` |
 | WS-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | WS-03 | B7, C1 | Web, Engine | browser, engine | `docs/pricing-explanations.md` |

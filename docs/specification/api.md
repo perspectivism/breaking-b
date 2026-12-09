@@ -59,7 +59,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 
 `/cpt-status` reports Current Procedural Terminology (CPT) content status.
 
-B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. The others arrive with their milestones: locations, archived files and historical comparison (`compareDates`, `dateRange`) in B7, administration and Entra sign-in in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
+B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. The others arrive with their milestones: locations, archived files, historical comparison (`compareDates`, `dateRange`) and every description of a code with its source (DESC-05) in B7, administration and Entra sign-in in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
 
 Searches and lookups by value are `POST`, with the value in the body, so no code, ZIP code or date from an upload can reach a URL or a gateway log (API-03). URLs hold only opaque IDs and public names such as a dataset or state.
 

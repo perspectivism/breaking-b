@@ -14,11 +14,17 @@ public static class PricingData
         await ReadAsync(connection, await BundledReleases.ReadAsync(connection, bundle)) with { Bundle = bundle };
 
     /// <summary>What CMS had published by a day, whenever Breaking B loaded it (ING-19).</summary>
-    public static Task<Snapshot> PublishedByAsync(NpgsqlConnection connection, DateOnly cutoff) =>
-        PublishedByAsync(connection, cutoff, releases => ReadAsync(connection, releases));
+    public static async Task<Snapshot> PublishedByAsync(NpgsqlConnection connection, DateOnly cutoff)
+    {
+        var releases = await BundledReleases.PublishedByAsync(connection, cutoff);
+        return (await ResolveAsync(connection, cutoff, releases)).Label(await ReadAsync(connection, releases));
+    }
 
-    /// <summary>What CMS had published by a day, with <paramref name="read"/> giving the data of those releases, so days can share it.</summary>
-    public static async Task<Snapshot> PublishedByAsync(NpgsqlConnection connection, DateOnly cutoff, Func<BundledReleases, Task<Snapshot>> read)
+    /// <summary>Which releases a day resolves to, and how it labels their data, without reading the data.</summary>
+    public static async Task<PublishedBy> ResolveAsync(NpgsqlConnection connection, DateOnly cutoff) =>
+        await ResolveAsync(connection, cutoff, await BundledReleases.PublishedByAsync(connection, cutoff));
+
+    private static async Task<PublishedBy> ResolveAsync(NpgsqlConnection connection, DateOnly cutoff, BundledReleases releases)
     {
         var first = await connection.ExecuteScalarAsync<DateOnly?>(
             "SELECT min(coalesce(publisher_date, (first_observed_at AT TIME ZONE 'UTC')::date)) FROM release.release WHERE status = 'published'");
@@ -30,15 +36,11 @@ public static class PricingData
             ORDER BY d.title, r.id
             """,
             new { cutoff });
-        var snapshot = await read(await BundledReleases.PublishedByAsync(connection, cutoff));
-        return snapshot with
-        {
-            Bundle = null,
-            Cutoff = cutoff,
-            FirstPublished = first > cutoff ? first : null,
-            LeftOut = [.. leftOut.Select(l => new LeftOutRelease($"{l.Title}, {l.Name}", l.FirstObserved, new DateRange(l.From, l.Until)))],
-            Policy = Policy.BuiltIn.PublishedBy(cutoff),
-        };
+        return new PublishedBy(
+            cutoff,
+            releases.Key,
+            first > cutoff ? first : null,
+            [.. leftOut.Select(l => new LeftOutRelease($"{l.Title}, {l.Name}", l.FirstObserved, new DateRange(l.From, l.Until)))]);
     }
 
     /// <summary>The data of a set of releases.</summary>
@@ -207,4 +209,18 @@ public static class PricingData
 
         public int Number { get; init; }
     }
+}
+
+/// <summary>What a cutoff day resolves to (ING-19): its releases, named by their key, and the labels its estimates carry.</summary>
+public sealed record PublishedBy(DateOnly Cutoff, string Releases, DateOnly? FirstPublished, IReadOnlyList<LeftOutRelease> LeftOut)
+{
+    /// <summary>The data of those releases, labeled as published by the day.</summary>
+    public Snapshot Label(Snapshot data) => data with
+    {
+        Bundle = null,
+        Cutoff = Cutoff,
+        FirstPublished = FirstPublished,
+        LeftOut = LeftOut,
+        Policy = Policy.BuiltIn.PublishedBy(Cutoff),
+    };
 }

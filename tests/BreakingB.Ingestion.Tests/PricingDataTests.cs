@@ -190,6 +190,32 @@ public sealed class PricingDataTests : IAsyncLifetime
         Assert.Equal([older[1], older[2]], (await Task.WhenAll(first, second)).Select(s => s.Bundle!.Value));
     }
 
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    public async Task Requests_waiting_on_one_read_hold_no_connections()
+    {
+        // Two connections in all, and a short wait for one: a request that held its connection while waiting would fail.
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { MaxPoolSize = 2, Timeout = 1 }.ConnectionString);
+        using var snapshots = new Snapshots(source, _bench.Time);
+        var (monday, _) = await CorrectAsync("monday");
+        Assert.True(await snapshots.RefreshAsync(Cancel));
+
+        // The read of the code set waits on the lock, so the first request's read stays in progress.
+        await using var holder = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        await using var transaction = await holder.BeginTransactionAsync(Cancel);
+        await holder.ExecuteAsync("LOCK TABLE ref.hcpcs_code IN ACCESS EXCLUSIVE MODE", transaction: transaction);
+        var day = monday.AddDays(-1);
+        var first = snapshots.ForAsync(null, day);
+        await WaitersAsync(holder, 1);
+        var others = Enumerable.Range(0, 5).Select(_ => snapshots.ForAsync(null, day)).ToList();
+        await Task.Delay(TimeSpan.FromSeconds(2), Cancel);
+        Assert.All(others, o => Assert.False(o.IsCompleted, o.Exception?.Message));
+
+        await transaction.RollbackAsync(Cancel);
+        var all = await Task.WhenAll([first, .. others]);
+        Assert.All(all, s => Assert.Same(all[0].Equipment, s.Equipment));
+    }
+
     // pg_locks, not pg_stat_activity, which a transaction sees as it was when first read.
     private static async Task WaitersAsync(NpgsqlConnection connection, int count)
     {

@@ -239,15 +239,20 @@ public sealed class KestrelTests(KestrelTests.Factory api) : IClassFixture<Kestr
 {
     private readonly HttpClient _client = api.As("chunked-sender");
 
-    [Fact]
+    [Theory]
     [Trait("Req", "API-03")]
-    public async Task A_body_without_its_length_is_cut_off_at_the_limit()
+    [Trait("Req", "MCP-01")]
+    [InlineData("/api/v1/price", """{"lines":[{"id":" """)]
+    [InlineData("/mcp", """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"price","arguments":{"lines":[{"id":" """)]
+    public async Task A_body_without_its_length_is_cut_off_at_the_limit(string path, string start)
     {
         // A JSON string longer than the limit, sent in chunks with no declared length.
-        var body = new MemoryStream([.. "{\"lines\":[{\"id\":\""u8, .. Enumerable.Repeat((byte)'x', (int)RequestLimits.MaxBody), .. "\"}]}"u8]);
+        var body = new MemoryStream([.. System.Text.Encoding.UTF8.GetBytes(start.TrimEnd()), .. Enumerable.Repeat((byte)'x', (int)RequestLimits.MaxBody), .. "\"}]}}}"u8]);
         using var content = new StreamContent(body);
         content.Headers.ContentType = new("application/json");
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/price", UriKind.Relative)) { Content = content };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = content };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
         request.Headers.TransferEncodingChunked = true;
         var response = await _client.SendAsync(request, Http.Cancel);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);

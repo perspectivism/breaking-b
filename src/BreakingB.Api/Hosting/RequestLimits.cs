@@ -15,11 +15,7 @@ public static class RequestLimits
         {
             if (context.Request.ContentLength > MaxBody)
             {
-                await TypedResults.Problem(
-                    title: "The request is too large",
-                    detail: "Send at most 1 MiB; more lines go in several requests.",
-                    statusCode: StatusCodes.Status413PayloadTooLarge,
-                    type: "/problems/too-large").ExecuteAsync(context);
+                await TooLarge().ExecuteAsync(context);
                 return;
             }
 
@@ -27,8 +23,27 @@ public static class RequestLimits
             {
                 size.MaxRequestBodySize = MaxBody;
             }
+
+            // The server stops a body without a declared length at the limit. Minimal APIs answer that with 413
+            // themselves; the MCP transport does not, so it is answered here.
+            try
+            {
+                await next(context);
+            }
+            catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge && !context.Response.HasStarted)
+            {
+                await TooLarge().ExecuteAsync(context);
+            }
+
+            return;
         }
 
         await next(context);
     }
+
+    private static Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult TooLarge() => TypedResults.Problem(
+        title: "The request is too large",
+        detail: "Send at most 1 MiB; more lines go in several requests.",
+        statusCode: StatusCodes.Status413PayloadTooLarge,
+        type: "/problems/too-large");
 }
