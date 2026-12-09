@@ -11,6 +11,7 @@ What Breaking B does not do. Each [payment system](payment-systems/README.md) li
 - Ambulance amounts come from files CMS calls informational.
 - One contractor's schedule at first; other contractor-priced services stay unpriced.
 - Uploaded files are read for pricing, not checked for conformance.
+- A ZIP code CMS does not list is reported and never replaced by another one; counties and nearby ZIP codes are not offered yet.
 - Batch jobs are not built yet: a request of more than 50 lines, over REST or the Model Context Protocol (MCP), is refused and must be split.
 - Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act.
 

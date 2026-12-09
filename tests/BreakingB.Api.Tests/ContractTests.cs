@@ -29,6 +29,8 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
 
     private static readonly object Cane80 = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, charge = "80.00" };
 
+    private static readonly string Unlisted = 20.ToString("D5", CultureInfo.InvariantCulture);
+
     private static readonly object DrugLate = new { id = "1", code = Drug, dateOfService = "2026-12-10", units = 3 };
 
     [Fact]
@@ -105,6 +107,9 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         var load = await RestAsync("Request a load", HttpMethod.Post, "/api/v1/catalog/loads", new { releaseIds = new[] { Factory.Listed } });
         await RestAsync("Follow a load", HttpMethod.Get, $"/api/v1/catalog/loads/{load["id"]}");
         await RestAsync("Source of a file", HttpMethod.Get, $"/api/v1/sources/{Factory.Artifact}");
+        await RestAsync("Archived copy of a file this instance has not archived", HttpMethod.Get, $"/api/v1/sources/{Factory.Artifact}/file");
+        await RestAsync("Resolve a ZIP code", HttpMethod.Post, "/api/v1/locations/resolve", new { zip = Zip, date = "2026-05-01" });
+        await RestAsync("A ZIP code CMS does not list", HttpMethod.Post, "/api/v1/locations/resolve", new { zip = Unlisted, date = "2026-05-01" });
         await RestAsync("Rule coverage", HttpMethod.Get, "/api/v1/rule-coverage?paymentSystem=ambulance");
         await RestAsync("CPT content status", HttpMethod.Get, "/api/v1/cpt-status");
         await RestAsync("About this build", HttpMethod.Get, "/api/about");
@@ -277,6 +282,8 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
                 INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
                 VALUES (@Artifact, '00000000-0000-7000-8000-000000000011', 'h.zip', 'https://www.cms.gov/h', 'https://www.cms.gov/h.zip', repeat('c', 64), 10,
                   'download', '00000000-0000-7000-8000-000000000010', '2026-12-01T12:00:00Z');
+                INSERT INTO release.source_field (artifact_id, table_name, member, field, published_name, position, length)
+                VALUES (@Artifact, 'ref.hcpcs_code', 'h.txt', 'code', 'HCPCS', 1, 5), (@Artifact, 'ref.hcpcs_code', 'h.txt', 'long_description', 'LONG DESCRIPTION', 12, 80);
                 """,
                 new { Listed, Artifact });
         }

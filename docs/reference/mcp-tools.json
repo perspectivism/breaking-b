@@ -3405,13 +3405,45 @@
                 "type": "object",
                 "properties": {
                   "description": {
-                    "description": "The long description, or the short one when there is no long one.",
+                    "description": "The primary description: the long one, or the short one when there is no long one (DESC-01).",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "shortDescription": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "descriptions": {
+                    "description": "Every distinct description, the primary first, each once (DESC-05).",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "description": "long or short.",
+                          "type": "string"
+                        },
+                        "source": {
+                          "description": "Who published it: CMS.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "type",
+                        "source"
+                      ]
+                    }
+                  },
+                  "matchedDescription": {
+                    "description": "The description that matched, when it is not the primary one (DESC-03).",
                     "type": [
                       "string",
                       "null"
@@ -3488,13 +3520,45 @@
                 "type": "object",
                 "properties": {
                   "description": {
-                    "description": "The long description, or the short one when there is no long one.",
+                    "description": "The primary description: the long one, or the short one when there is no long one (DESC-01).",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "shortDescription": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "descriptions": {
+                    "description": "Every distinct description, the primary first, each once (DESC-05).",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "description": "long or short.",
+                          "type": "string"
+                        },
+                        "source": {
+                          "description": "Who published it: CMS.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "type",
+                        "source"
+                      ]
+                    }
+                  },
+                  "matchedDescription": {
+                    "description": "The description that matched, when it is not the primary one (DESC-03).",
                     "type": [
                       "string",
                       "null"

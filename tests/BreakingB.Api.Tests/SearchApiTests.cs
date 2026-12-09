@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using BreakingB.Catalog;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
@@ -7,6 +9,7 @@ namespace BreakingB.Api.Tests;
 public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<SearchApiTests.Factory>
 {
     private static readonly string[] ItemFields = ["code", "matched"];
+    private static readonly string[] DescriptionFields = ["text", "type", "source"];
 
     [Theory]
     [Trait("Req", "SRCH-01")]
@@ -48,12 +51,58 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
         Assert.Equal(HttpStatusCode.BadRequest, (await api.As("searcher").Post("/api/v1/codes/search", new { q = new string('a', 101) })).StatusCode);
     }
 
+    [Fact]
+    [Trait("Req", "DESC-01")]
+    [Trait("Req", "DESC-02")]
+    [Trait("Req", "DESC-05")]
+    public async Task Each_description_appears_once_with_its_source_the_primary_first()
+    {
+        // The short description only cuts the long one short, so it is not repeated.
+        var cane = (await (await api.As("searcher").Post("/api/v1/codes/search", new { q = "E0100", date = "2026-05-01" })).JsonAsync()).GetProperty("items")[0];
+        Assert.Equal("Synthetic cane, any material", cane.GetProperty("description").GetString());
+        var only = Assert.Single(cane.GetProperty("descriptions").EnumerateArray());
+        Assert.Equal(["Synthetic cane, any material", "long", "CMS"], DescriptionFields.Select(f => only.GetProperty(f).GetString()));
+
+        // Different words are two descriptions, the long one first.
+        var transport = (await (await api.As("searcher").Post("/api/v1/codes/search", new { q = "A0428", date = "2026-05-01" })).JsonAsync()).GetProperty("items")[0];
+        Assert.Equal(
+            ["Synthetic ground transport", "Synthetic transport"],
+            transport.GetProperty("descriptions").EnumerateArray().Select(d => d.GetProperty("text").GetString()));
+        Assert.Equal(JsonValueKind.Null, transport.GetProperty("matchedDescription").ValueKind);
+    }
+
+    [Fact]
+    [Trait("Req", "DESC-03")]
+    public async Task A_match_on_another_description_names_it()
+    {
+        var found = (await (await api.As("searcher").Post("/api/v1/codes/search", new { q = "rollator", date = "2026-05-01" })).JsonAsync()).GetProperty("items")[0];
+        Assert.Equal(["E0149", "words"], ItemFields.Select(p => found.GetProperty(p).GetString()));
+        Assert.Equal("Synthetic rollator", found.GetProperty("matchedDescription").GetString());
+    }
+
+    [Theory]
+    [Trait("Req", "DESC-02")]
+    [InlineData("Walker, folding", "walker folding", 1)]
+    [InlineData("Walker, folding, with wheels", "Walker, fold", 1)]
+    [InlineData("Walker, folding", "Rollator", 2)]
+    [InlineData("Walker", "Walker, folding", 2)]
+    public void Duplicates_and_cut_short_descriptions_are_shown_once(string first, string second, int count) =>
+        Assert.Equal(count, Descriptions.Distinct([new(first, "long", "CMS"), new(second, "short", "CMS")]).Count);
+
     public sealed class Factory : ApiFactory
     {
         public override async ValueTask InitializeAsync()
         {
             await base.InitializeAsync();
             await TestCatalog.CodesAsync(Database.Source);
+
+            // A code whose short description has a word its long one lacks (synthetic).
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            await Dapper.SqlMapper.ExecuteAsync(connection, """
+                INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+                VALUES ('00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', 'E0149', 'Synthetic rollator', 'Synthetic walker with seat and wheels',
+                  '2000-01-01', '{}', '00000000-0000-7000-8000-000000000012', 'h.txt', 5)
+                """);
         }
     }
 }

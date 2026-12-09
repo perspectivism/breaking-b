@@ -70,7 +70,38 @@ public sealed record SourceResponse(
     DateTimeOffset Retrieved,
     Guid ReleaseId,
     string Release,
-    string Dataset);
+    string Dataset,
+    [property: Description("Each loaded field's published name and position in the file (EXP-03).")] IReadOnlyList<SourceField> Fields,
+    [property: Description("Whether GET /api/v1/sources/{id}/file serves the archived copy, and if not, why.")] ArchivedCopy ArchivedCopy);
+
+/// <summary>Where a loaded field sits in the file as published.</summary>
+public sealed record SourceField(
+    [property: Description("The file, or the member of an archive.")] string Member,
+    [property: Description("The loaded field, as trace sources name it.")] string Field,
+    [property: Description("The field's name in the file.")] string PublishedName,
+    [property: Description("The spreadsheet column letter, for a file with columns.")] string? Column,
+    [property: Description("The first character, from 1, for a fixed-width file.")] int? Start,
+    [property: Description("The number of characters, for a fixed-width file.")] int? Length);
+
+public sealed record ArchivedCopy(
+    bool Available,
+    [property: Description("terms_do_not_permit, level_i_content or not_archived; null when available.")] string? Reason,
+    [property: Description("Why, in plain language; null when available.")] string? Text)
+{
+    public static readonly ArchivedCopy Served = new(true, null, null);
+
+    public static readonly ArchivedCopy TermsDoNotPermit = new(
+        false, "terms_do_not_permit", "The publisher's terms recorded for this file do not permit serving it. Use the publisher's link, and match the file by its checksum.");
+
+    public static readonly ArchivedCopy LevelIContent = new(
+        false, "level_i_content", "This copy holds CPT content, which this instance does not serve as files. Use the publisher's link, and match the file by its checksum.");
+
+    public static readonly ArchivedCopy NotArchived = new(
+        false, "not_archived", "This instance has no archived copy of this file. Use the publisher's link, and match the file by its checksum.");
+}
+
+/// <summary>An archived file this instance may serve: its key in the archive, and the name to download it as.</summary>
+public sealed record ServedFile(string Key, string FileName);
 
 /// <summary>The catalog, loads, glossary and rule coverage, for every channel (MCP-01, ING-23, TST-10).</summary>
 public sealed class CatalogService(NpgsqlDataSource database)
@@ -113,26 +144,76 @@ public sealed class CatalogService(NpgsqlDataSource database)
     }
 
     /// <summary>Where a value's file came from (EXP-03); null when no file has the ID.</summary>
-    public async Task<SourceResponse?> SourceAsync(Guid id)
+    /// <param name="archived">Whether the archive holds a copy under a key.</param>
+    public async Task<SourceResponse?> SourceAsync(Guid id, Func<string, bool> archived)
     {
         await using var connection = await database.OpenConnectionAsync();
-        var row = await connection.QuerySingleOrDefaultAsync<SourceRow>(
-            """
-            SELECT a.id AS Id, a.file_name AS File, a.download_url AS Url, a.landing_url AS LandingPage, a.sha256 AS Sha256,
-              a.filtered_sha256 AS FilteredSha256, a.retrieved_at AS Retrieved, r.id AS ReleaseId, r.name AS Release, r.dataset_id AS Dataset
-            FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE a.id = @id
-            """,
-            new { id });
+        var row = await ReadSourceAsync(connection, id);
         if (row is null)
         {
             return null;
         }
 
+        var fields = await connection.QueryAsync<(string Member, string Field, string PublishedName, int Position, int? Length)>(
+            "SELECT member, field, published_name, position, length FROM release.source_field WHERE artifact_id = @id ORDER BY member, position, field",
+            new { id });
         var landing = new Uri(row.LandingPage);
         var publisher = landing.Host == "cms.gov" || landing.Host.EndsWith(".cms.gov", StringComparison.Ordinal) ? "CMS" : landing.Host;
         return new SourceResponse(
-            row.Id, publisher, row.File, row.Url is null ? null : new Uri(row.Url), landing, row.Sha256, row.FilteredSha256, row.Retrieved, row.ReleaseId, row.Release, row.Dataset);
+            row.Id, publisher, row.File, row.Url is null ? null : new Uri(row.Url), landing, row.Sha256, row.FilteredSha256, row.Retrieved, row.ReleaseId, row.Release, row.Dataset,
+            [.. fields.Select(f => f.Length is null
+                ? new SourceField(f.Member, f.Field, f.PublishedName, ColumnLetter(f.Position), null, null)
+                : new SourceField(f.Member, f.Field, f.PublishedName, null, f.Position, f.Length))],
+            Copy(row, archived));
     }
+
+    /// <summary>
+    /// The archived copy, if this instance may serve it now: checked on every download, so a later change to the
+    /// terms applies to an older link (EXP-03, ING-20).
+    /// </summary>
+    public async Task<(ServedFile? File, ArchivedCopy Copy)?> FileAsync(Guid id, Func<string, bool> archived)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var row = await ReadSourceAsync(connection, id);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var copy = Copy(row, archived);
+        return (copy.Available ? new ServedFile(row.FilteredSha256 ?? row.Sha256, row.File) : null, copy);
+    }
+
+    /// <summary>The spreadsheet column letter for a column number from 1: A to Z, then AA.</summary>
+    public static string ColumnLetter(int position)
+    {
+        var letters = string.Empty;
+        for (var n = position; n > 0; n = (n - 1) / 26)
+        {
+            letters = (char)('A' + ((n - 1) % 26)) + letters;
+        }
+
+        return letters;
+    }
+
+    // Level I rows are removed before archiving unless a license covered the file (CPT-09), so only an unfiltered
+    // copy of a file that needed a license can hold them; serving those waits for the CPT file channel (CPT-10).
+    private static ArchivedCopy Copy(SourceRow row, Func<string, bool> archived) =>
+        !row.MayServeFile ? ArchivedCopy.TermsDoNotPermit
+        : row.FilteredSha256 is null && row.NeedsLicense ? ArchivedCopy.LevelIContent
+        : !archived(row.FilteredSha256 ?? row.Sha256) ? ArchivedCopy.NotArchived
+        : ArchivedCopy.Served;
+
+    private static Task<SourceRow?> ReadSourceAsync(NpgsqlConnection connection, Guid id) =>
+        connection.QuerySingleOrDefaultAsync<SourceRow>(
+            """
+            SELECT a.id AS Id, a.file_name AS File, a.download_url AS Url, a.landing_url AS LandingPage, a.sha256 AS Sha256,
+              a.filtered_sha256 AS FilteredSha256, a.retrieved_at AS Retrieved, r.id AS ReleaseId, r.name AS Release, r.dataset_id AS Dataset,
+              t.may_serve_file AS MayServeFile, r.needs_license AS NeedsLicense
+            FROM release.artifact a JOIN release.release r ON r.id = a.release_id JOIN release.terms t ON t.id = a.terms_id
+            WHERE a.id = @id
+            """,
+            new { id });
 
     public async Task<CatalogResponse> ListAsync(string? dataset, int? year)
     {
@@ -212,5 +293,9 @@ public sealed class CatalogService(NpgsqlDataSource database)
         public required string Release { get; init; }
 
         public required string Dataset { get; init; }
+
+        public bool MayServeFile { get; init; }
+
+        public bool NeedsLicense { get; init; }
     }
 }

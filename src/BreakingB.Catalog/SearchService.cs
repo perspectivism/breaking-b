@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 using Dapper;
 using Npgsql;
 
@@ -17,9 +18,49 @@ public sealed record SearchResponse(IReadOnlyList<SearchItem> Items, [property: 
 
 public sealed record SearchItem(
     string Code,
-    [property: Description("The long description, or the short one when there is no long one.")] string? Description,
+    [property: Description("The primary description: the long one, or the short one when there is no long one (DESC-01).")] string? Description,
     string? ShortDescription,
-    [property: Description("exact, prefix, words or similar.")] string Matched);
+    [property: Description("exact, prefix, words or similar.")] string Matched)
+{
+    [Description("Every distinct description, the primary first, each once (DESC-02, DESC-05).")]
+    public IReadOnlyList<DescriptionItem> Descriptions { get; init; } = [];
+
+    [Description("The description that matched, when it is not the primary one (DESC-03).")]
+    public string? MatchedDescription { get; init; }
+}
+
+public sealed record DescriptionItem(
+    string Text,
+    [property: Description("long or short.")] string Type,
+    [property: Description("Who published it: CMS.")] string Source);
+
+/// <summary>Descriptions shown once each (DESC-02).</summary>
+public static partial class Descriptions
+{
+    /// <summary>
+    /// The distinct descriptions, longest kind first: two that differ only in case, spacing or punctuation are one,
+    /// and a shorter one that only cuts a longer one short is left out.
+    /// </summary>
+    public static IReadOnlyList<DescriptionItem> Distinct(IEnumerable<DescriptionItem> descriptions)
+    {
+        var kept = new List<(DescriptionItem Item, string Key)>();
+        foreach (var item in descriptions.Where(d => !string.IsNullOrWhiteSpace(d.Text)))
+        {
+            var key = Key(item.Text);
+            if (!kept.Any(k => k.Key.StartsWith(key, StringComparison.Ordinal)))
+            {
+                kept.Add((item, key));
+            }
+        }
+
+        return [.. kept.Select(k => k.Item)];
+    }
+
+    private static string Key(string text) => Separators().Replace(text.ToLowerInvariant(), " ").Trim();
+
+    [GeneratedRegex(@"[^\p{L}\p{N}]+")]
+    private static partial Regex Separators();
+}
 
 /// <summary>
 /// Search of the codes and modifiers loaded for a date (SRCH-01, SRCH-03): exact and prefix matches of the
@@ -41,26 +82,42 @@ public sealed class SearchService(NpgsqlDataSource database)
         await using var connection = await database.OpenConnectionAsync();
 
         // Parameterized throughout (SEC-03); only the table and column, from this class, are written in.
-        var rows = await connection.QueryAsync<SearchItem>(
+        var rows = await connection.QueryAsync<Found>(
             $"""
             WITH release AS (
               SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
             found AS (
-              SELECT c.{key} AS code, coalesce(c.long_description, c.short_description) AS description, c.short_description,
+              SELECT c.{key} AS code, c.long_description, c.short_description,
                 CASE WHEN c.{key} = upper(@q) THEN 'exact'
                   WHEN c.{key} LIKE upper(@prefix) || '%' THEN 'prefix'
                   WHEN to_tsvector('english', coalesce(c.long_description, '') || ' ' || coalesce(c.short_description, '')) @@ websearch_to_tsquery('english', @q) THEN 'words'
                   WHEN coalesce(c.long_description, c.short_description, '') %> @q THEN 'similar' END AS matched,
                 ts_rank(to_tsvector('english', coalesce(c.long_description, '') || ' ' || coalesce(c.short_description, '')), websearch_to_tsquery('english', @q))
-                  + word_similarity(@q, coalesce(c.long_description, c.short_description, '')) AS score
+                  + word_similarity(@q, coalesce(c.long_description, c.short_description, '')) AS score,
+                to_tsvector('english', coalesce(c.long_description, '')) @@ websearch_to_tsquery('english', @q)
+                  OR coalesce(c.long_description, '') %> @q AS long_matched
               FROM {table} c JOIN release r ON r.id = c.release_id
               WHERE c.service_dates @> @date::date)
-            SELECT code AS Code, description AS Description, short_description AS ShortDescription, matched AS Matched FROM found
+            SELECT code AS Code, long_description AS Long, short_description AS Short, matched AS Matched, long_matched AS LongMatched FROM found
             WHERE matched IS NOT NULL
             ORDER BY array_position(ARRAY['exact', 'prefix', 'words', 'similar'], matched), score DESC, code
             LIMIT {Most}
             """,
             new { q, prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal), date });
-        return new SearchResponse([.. rows], null);
+        return new SearchResponse([.. rows.Select(Item)], null);
     }
+
+    // CMS publishes a long and a short description; the long one leads (DESC-01).
+    private static SearchItem Item(Found row)
+    {
+        var descriptions = Descriptions.Distinct([new(row.Long ?? string.Empty, "long", "CMS"), new(row.Short ?? string.Empty, "short", "CMS")]);
+        var matchedOther = row.Matched is "words" or "similar" && row.Long is not null && !row.LongMatched && descriptions.Count > 1;
+        return new SearchItem(row.Code, row.Long ?? row.Short, row.Short, row.Matched)
+        {
+            Descriptions = descriptions,
+            MatchedDescription = matchedOther ? row.Short : null,
+        };
+    }
+
+    private sealed record Found(string Code, string? Long, string? Short, string Matched, bool LongMatched);
 }

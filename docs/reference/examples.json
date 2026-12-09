@@ -19,7 +19,15 @@
             "code": "E0135",
             "description": "Synthetic walker, folding",
             "shortDescription": "Synthetic walker",
-            "matched": "words"
+            "matched": "words",
+            "descriptions": [
+              {
+                "text": "Synthetic walker, folding",
+                "type": "long",
+                "source": "CMS"
+              }
+            ],
+            "matchedDescription": null
           }
         ],
         "next": null
@@ -46,7 +54,15 @@
             "code": "NU",
             "description": "Synthetic: new equipment",
             "shortDescription": "Synthetic new equipment",
-            "matched": "words"
+            "matched": "words",
+            "descriptions": [
+              {
+                "text": "Synthetic: new equipment",
+                "type": "long",
+                "source": "CMS"
+              }
+            ],
+            "matchedDescription": null
           }
         ],
         "next": null
@@ -2805,7 +2821,106 @@
         "retrieved": "2026-12-01T12:00:00\u002B00:00",
         "releaseId": "00000000-0000-4000-8000-000000000005",
         "release": "Synthetic",
-        "dataset": "hcpcs"
+        "dataset": "hcpcs",
+        "fields": [
+          {
+            "member": "h.txt",
+            "field": "code",
+            "publishedName": "HCPCS",
+            "column": null,
+            "start": 1,
+            "length": 5
+          },
+          {
+            "member": "h.txt",
+            "field": "long_description",
+            "publishedName": "LONG DESCRIPTION",
+            "column": null,
+            "start": 12,
+            "length": 80
+          }
+        ],
+        "archivedCopy": {
+          "available": false,
+          "reason": "not_archived",
+          "text": "This instance has no archived copy of this file. Use the publisher\u0027s link, and match the file by its checksum."
+        }
+      }
+    }
+  },
+  {
+    "name": "Archived copy of a file this instance has not archived",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/sources/00000000-0000-4000-8000-000000000004/file",
+      "body": null
+    },
+    "response": {
+      "status": 404,
+      "headers": {},
+      "body": {
+        "type": "/problems/file-not-served",
+        "title": "The archived copy is not served",
+        "status": 404,
+        "detail": "This instance has no archived copy of this file. Use the publisher\u0027s link, and match the file by its checksum.",
+        "reason": "not_archived",
+        "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
+      }
+    }
+  },
+  {
+    "name": "Resolve a ZIP code",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/locations/resolve",
+      "body": {
+        "zip": "00010",
+        "date": "2026-05-01"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "status": "found",
+        "zip": "00010",
+        "state": "XX",
+        "contractor": "0",
+        "locality": "0",
+        "area": "",
+        "reason": null,
+        "nearby": []
+      }
+    }
+  },
+  {
+    "name": "A ZIP code CMS does not list",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/locations/resolve",
+      "body": {
+        "zip": "00020",
+        "date": "2026-05-01"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "status": "notFound",
+        "zip": "00020",
+        "state": null,
+        "contractor": null,
+        "locality": null,
+        "area": null,
+        "reason": {
+          "reason": "zip_unknown",
+          "text": "CMS\u0027s ZIP code file for 2026-05-01 does not list 00020. New ZIP codes can be missing from it."
+        },
+        "nearby": []
       }
     }
   },
@@ -3034,7 +3149,15 @@
             "code": "E0135",
             "sourceText": {
               "description": "Synthetic walker, folding",
-              "shortDescription": "Synthetic walker"
+              "shortDescription": "Synthetic walker",
+              "descriptions": [
+                {
+                  "text": "Synthetic walker, folding",
+                  "type": "long",
+                  "source": "CMS"
+                }
+              ],
+              "matchedDescription": null
             },
             "matched": "words"
           }
@@ -3059,7 +3182,15 @@
             "code": "NU",
             "sourceText": {
               "description": "Synthetic: new equipment",
-              "shortDescription": "Synthetic new equipment"
+              "shortDescription": "Synthetic new equipment",
+              "descriptions": [
+                {
+                  "text": "Synthetic: new equipment",
+                  "type": "long",
+                  "source": "CMS"
+                }
+              ],
+              "matchedDescription": null
             },
             "matched": "words"
           }

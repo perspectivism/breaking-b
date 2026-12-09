@@ -466,7 +466,7 @@
     },
     {
       "code": "zip_unknown",
-      "text": "CMS's ZIP code file for {date} does not list {zip}.",
+      "text": "CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["enterInput"]
     }

@@ -3,6 +3,7 @@ using BreakingB.Api.Hosting;
 using BreakingB.Catalog;
 using BreakingB.Engine;
 using BreakingB.Identity;
+using BreakingB.Ingestion.Releases;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -50,7 +51,14 @@ public static class ApiEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithSummary("Ask to load releases").WithDescription("Accepts an Idempotency-Key header. An identical retry returns the same load; the key reused with other releases gets 422.");
         v1.MapGet("/catalog/loads/{id:guid}", LoadStatusAsync).WithSummary("Follow a load");
-        v1.MapGet("/sources/{id:guid}", SourceAsync).WithSummary("Where a file came from, with its checksum");
+        v1.MapPost("/locations/resolve", ResolveLocation).ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("Where a ZIP code is on a date, or why it is not found (GEO-04)");
+        v1.MapGet("/sources/{id:guid}", SourceAsync).WithSummary("Where a file came from, with its checksum, field positions and whether its archived copy is served");
+        v1.MapGet("/sources/{id:guid}/file", SourceFileAsync)
+            .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("The archived copy, streamed behind sign-in, where the file's terms permit (EXP-03)");
         v1.MapGet("/rule-coverage", ([FromQuery] string? paymentSystem) => TypedResults.Ok(CatalogService.Rules(paymentSystem)))
             .WithSummary("The rules this version applies, and how far");
         v1.MapGet("/cpt-status", () => TypedResults.Ok(new CptStatusResponse("none", [])))
@@ -186,8 +194,30 @@ public static class ApiEndpoints
         return TypedResults.Ok(status);
     }
 
-    private static async Task<Results<Ok<SourceResponse>, NotFound>> SourceAsync(Guid id, CatalogService catalog) =>
-        await catalog.SourceAsync(id) is { } source ? TypedResults.Ok(source) : TypedResults.NotFound();
+    private static async Task<Results<Ok<SourceResponse>, NotFound>> SourceAsync(Guid id, CatalogService catalog, IServiceProvider services) =>
+        await catalog.SourceAsync(id, Archived(services)) is { } source ? TypedResults.Ok(source) : TypedResults.NotFound();
+
+    private static Results<Ok<LocationResponse>, ProblemHttpResult> ResolveLocation(ResolveLocationBody body, LocationService locations, TimeProvider clock)
+    {
+        var (location, errors) = locations.Resolve(body, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        return location is not null ? TypedResults.Ok(location) : (ProblemHttpResult)Problems.Invalid(errors);
+    }
+
+    // Streamed from the archive through the application, never as a pre-signed link, and never over MCP (API-04).
+    private static async Task<IResult> SourceFileAsync(Guid id, CatalogService catalog, IServiceProvider services)
+    {
+        var found = await catalog.FileAsync(id, Archived(services));
+        return found switch
+        {
+            null => TypedResults.NotFound(),
+            ({ } file, _) => TypedResults.Stream(services.GetRequiredService<FileArchive>().Open(file.Key), "application/octet-stream", file.FileName),
+            (null, var copy) => Problems.NotServed(copy),
+        };
+    }
+
+    // The archive is a directory the workers fill; without one, no copy is served.
+    private static Func<string, bool> Archived(IServiceProvider services) =>
+        services.GetService<FileArchive>() is { } archive ? archive.Has : _ => false;
 
     // Data still loading, or the database unavailable, is 503 with a time to retry, never a wrong answer.
     private static async ValueTask<object?> Guard(EndpointFilterInvocationContext context, EndpointFilterDelegate next)

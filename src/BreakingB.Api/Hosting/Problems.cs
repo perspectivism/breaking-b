@@ -1,4 +1,5 @@
 using System.Globalization;
+using BreakingB.Catalog;
 using BreakingB.Pricing.Contract;
 
 namespace BreakingB.Api.Hosting;
@@ -33,6 +34,14 @@ public static class Problems
             ["data"] = unpriced.Data,
             ["offer"] = unpriced.Offer,
         });
+
+    /// <summary>An archived file this instance does not serve, saying why (EXP-03).</summary>
+    public static IResult NotServed(ArchivedCopy copy) => TypedResults.Problem(
+        title: "The archived copy is not served",
+        detail: copy.Text,
+        statusCode: copy.Reason == ArchivedCopy.NotArchived.Reason ? StatusCodes.Status404NotFound : StatusCodes.Status403Forbidden,
+        type: "/problems/file-not-served",
+        extensions: new Dictionary<string, object?> { ["reason"] = copy.Reason });
 
     public static IResult Throttled(HttpContext context, TimeSpan retryAfter) =>
         WithRetry(context, retryAfter, StatusCodes.Status429TooManyRequests, "/problems/rate-limited", "Too many requests", "Wait, then try again.");

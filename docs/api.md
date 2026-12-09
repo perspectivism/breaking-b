@@ -25,6 +25,8 @@ Every path under `/api` needs sign-in, and every path but `/api/about` a role: U
 - Dates are `YYYY-MM-DD`. Money is a decimal string, such as `"80.00"`.
 - One request prices up to 50 lines of one patient. Send more lines in several requests; batch jobs are not built yet.
 - `POST /api/v1/required-inputs` takes the same lines and says which inputs each needs, and why, before you price.
+- `POST /api/v1/locations/resolve` with `{"zip": "<zip>", "date": "<date>"}` says where a ZIP code is as pricing reads it: `found`, with its state, contractor and locality; `notFound` when the Centers for Medicare & Medicaid Services (CMS) file does not list it, which Breaking B never replaces with another ZIP code; or `noData` for a date without ZIP code data.
+- Search results carry `descriptions`, every distinct description of the code with its type and source, the primary one first, and `matchedDescription` when the search matched another one.
 - `bundleId` from a result, sent back with the same body, replays it with the same data; `POST /api/v1/explanations` does the same and returns the step-by-step math.
 
 ```bash
@@ -35,7 +37,7 @@ curl -s https://<your-host>/api/v1/price -H 'Content-Type: application/json' -d 
 
 ## Results
 
-Each line has one estimate per payment system, each with the same six groups: `amounts`, `facts`, `checks`, `attention`, `references` and `trace`. What they mean and how they are worked out: [Pricing explanations](pricing-explanations.md). Every amount names its source: the CMS file and row, the policy parameter or the rule. `facts.dateBasis` says whether an estimate is for the requested date or a reference date.
+Each line has one estimate per payment system, each with the same six groups: `amounts`, `facts`, `checks`, `attention`, `references` and `trace`. What they mean and how they are worked out: [Pricing explanations](pricing-explanations.md). Every amount names its source: the CMS file and row, the policy parameter or the rule. `GET /api/v1/sources/{sourceId}` describes a cited file: its publisher, link, checksum, retrieval date, where each loaded field sits in it (`fields`: the published name, and the spreadsheet column or the fixed-width position), and `archivedCopy`, whether `GET /api/v1/sources/{sourceId}/file` serves this instance's archived copy and, if not, why. The copy streams through the application behind sign-in, and only where the publisher's recorded terms permit; the check runs on every download. `facts.dateBasis` says whether an estimate is for the requested date or a reference date.
 
 Responses carry `Cache-Control: no-store`.
 
@@ -72,7 +74,8 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | --- | --- |
 | `400` | Invalid input; `errors[]` names each field, up to 20 |
 | `401`, `403` | Not signed in; a role without access |
-| `404` | Unknown, or another identity's load |
+| `403` | Also: an archived copy whose terms do not permit serving it, with `reason` |
+| `404` | Unknown, or another identity's load; an archived copy this instance does not hold |
 | `409` | The first request with this idempotency key is still running |
 | `413` | A body over 1 mebibyte (MiB) |
 | `422` | Nothing can be priced; an idempotency key reused with a different request |

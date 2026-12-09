@@ -37,6 +37,12 @@ public sealed record Snapshot
     internal IEnumerable<DateOnly> Changes => [.. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Policy.Changes];
 
     /// <summary>Why a dataset does not price a day.</summary>
+    /// <summary>The place a five-digit ZIP code decides on a day, or why there is none (GEO-04). Nothing nearby is used instead.</summary>
+    public (Place? Place, Reason? Reason) Locate(string zip, DateOnly day) =>
+        Places.On(day) is not { } places ? (null, Missing(Places, day))
+        : places.Data.FindByFiveDigits(zip) is { } place ? (place, null)
+        : (null, new Reason(ReasonCodes.ZipUnknown, ("zip", zip), ("date", Reason.Day(day)), ("field", "zip")));
+
     internal Reason Missing<T>(Dataset<T> dataset, DateOnly day) =>
         Held.TryGetValue(dataset.Id, out var since) && dataset.Releases.SelectMany(r => r.Serves).All(s => s.Until <= day)
             ? new Reason(ReasonCodes.SourceHeld, ("source", dataset.Title), ("since", Reason.Day(since)))

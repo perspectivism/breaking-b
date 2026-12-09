@@ -59,7 +59,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 
 `/cpt-status` reports Current Procedural Terminology (CPT) content status.
 
-B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. The others arrive with their milestones: locations, archived files, historical comparison (`compareDates`, `dateRange`) and every description of a code with its source (DESC-05) in B7, administration and Entra sign-in in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
+B6 serves search, required inputs, pricing, policy evaluation, explanations, the glossary, datasets, the catalog and loads, sources, rule coverage, CPT status and `/api/about`. B7 adds `POST /locations/resolve`, field positions and the archived copy on sources, historical comparison (`compareDates`, `dateRange`) and every description of a code with its source (DESC-05). `GET /locations/counties` and nearby ZIP codes wait for C1, where physician fee schedule localities first need a county, and for a confirmed ZIP area source ([Phase A questions](phase-a-questions.md)); until then `nearby` is empty. The others arrive with their milestones: administration and Entra sign-in in B8, jobs in B9, lookups, questions and explanations in plain language in B10, hospitals in E2.
 
 Searches and lookups by value are `POST`, with the value in the body, so no code, ZIP code or date from an upload can reach a URL or a gateway log (API-03). URLs hold only opaque IDs and public names such as a dataset or state.
 
@@ -267,7 +267,7 @@ Next steps are in priority order, official data first; a step appears only if th
 | `GET /catalog?dataset=dmepos&year=2026` | `{"items":[{"releaseId":"<id>","dataset":"dmepos","name":"DME26-D","year":2026,"status":"readyToPrice"}]}` |
 | `POST /catalog/loads` `{"releaseIds":["<id>"]}` | `202`, `Location`, `Retry-After`; `{"id":"<id>","status":"loading","releases":[{"releaseId":"<id>","status":"loading","reason":null}]}` |
 | `GET /catalog/loads/{id}` | `{"id":"<id>","status":"partial","releases":[{"releaseId":"<id>","status":"refused","reason":"needsAdminReview"}]}` |
-| `POST /locations/resolve` `{"zip":"<zip>","date":"2026-11-03"}` | `{"status":"notFound","nearby":[{"zip":"<zip>","locality":"<name>"}]}` |
+| `POST /locations/resolve` `{"zip":"<zip>","date":"2026-11-03"}` | `{"status":"notFound","zip":"<zip>","state":null,"reason":{"reason":"zip_unknown","text":"<from the catalog>"},"nearby":[]}`; `nearby` lists ZIP codes with their localities once a ZIP area source is loaded |
 | `POST /hospitals/search` `{"q":"<name>","date":"<date>"}` | `{"items":[{"ccn":"<number>","name":"<name>"}],"next":null}` (the CMS Certification Number) |
 | `POST /codes/explain` `{"code":"E0143"}` | `{"label":"AI explanation","text":"<sentence>","original":"<description>"}` |
 | `POST /questions` `{"questionId":"how-fee-schedules-work"}` | `{"answer":[{"text":"<sentence>","kind":"fact","citations":["<id>"]}]}` |
@@ -275,7 +275,8 @@ Next steps are in priority order, official data first; a step appears only if th
 | `PATCH /jobs/{id}` `{"edits":[{"line":17,"field":"modifiers","value":["NU"]}]}` | `{"state":"review","flagged":1}` |
 | `GET /jobs/{id}/results?view=summary` | `{"lines":{"read":100,"priced":98,"unavailable":2},"claims":{"flagged":1},"totals":[],"reasons":{"<code>":2},"chargeReview":{}}` |
 | `GET /jobs/{id}/results?cursor=` | `{"items":[{"claim":"<id>","line":17,"estimates":[]}],"next":"<cursor>"}` |
-| `GET /sources/{id}` | `{"sourceId":"<id>","publisher":"CMS","file":"<name>","url":"<link>","landingPage":"<link>","sha256":"<checksum>","retrieved":"<time>","release":"<name>","dataset":"<id>"}`; B7 adds the archived copy's download |
+| `GET /sources/{id}` | `{"sourceId":"<id>","publisher":"CMS","file":"<name>","url":"<link>","landingPage":"<link>","sha256":"<checksum>","retrieved":"<time>","release":"<name>","dataset":"<id>","fields":[{"member":"<file>","field":"<loaded field>","publishedName":"<name>","column":"C","start":null,"length":null}],"archivedCopy":{"available":false,"reason":"terms_do_not_permit","text":"<why>"}}` |
+| `GET /sources/{id}/file` | The archived copy, streamed; `403` or `404` problem details with `reason` when it is not served |
 | `GET /rule-coverage` | `{"rules":[{"id":"<rule>","system":"dmepos","name":"<name>","status":"implemented","evidence":"verified","limits":null,"sources":[]}]}` |
 | `GET /cpt-status` | `{"mode":"none","channels":[]}` |
 | `GET /api/about` | `{"version":"<version>","commit":"<sha>","dirty":false,"localBuild":false,"source":"<link>","engineVersion":"<version>","license":"AGPL-3.0-only"}` |

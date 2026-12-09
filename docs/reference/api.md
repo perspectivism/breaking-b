@@ -62,7 +62,15 @@ Response `200`:
       "code": "E0135",
       "description": "Synthetic walker, folding",
       "shortDescription": "Synthetic walker",
-      "matched": "words"
+      "matched": "words",
+      "descriptions": [
+        {
+          "text": "Synthetic walker, folding",
+          "type": "long",
+          "source": "CMS"
+        }
+      ],
+      "matchedDescription": null
     }
   ],
   "next": null
@@ -95,7 +103,15 @@ Response `200`:
       "code": "NU",
       "description": "Synthetic: new equipment",
       "shortDescription": "Synthetic new equipment",
-      "matched": "words"
+      "matched": "words",
+      "descriptions": [
+        {
+          "text": "Synthetic: new equipment",
+          "type": "long",
+          "source": "CMS"
+        }
+      ],
+      "matchedDescription": null
     }
   ],
   "next": null
@@ -1518,9 +1534,68 @@ Response `200`, `Retry-After: 5`:
 }
 ```
 
+### POST `/api/v1/locations/resolve`
+
+Where a ZIP code is on a date, or why it is not found (GEO-04)
+
+**Body:** [ResolveLocationBody](#resolvelocationbody)
+
+**Responses:** 200 [LocationResponse](#locationresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Resolve a ZIP code.** `POST /api/v1/locations/resolve`
+
+```json
+{
+  "zip": "00010",
+  "date": "2026-05-01"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "status": "found",
+  "zip": "00010",
+  "state": "XX",
+  "contractor": "0",
+  "locality": "0",
+  "area": "",
+  "reason": null,
+  "nearby": []
+}
+```
+
+**Example: A ZIP code CMS does not list.** `POST /api/v1/locations/resolve`
+
+```json
+{
+  "zip": "00020",
+  "date": "2026-05-01"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "status": "notFound",
+  "zip": "00020",
+  "state": null,
+  "contractor": null,
+  "locality": null,
+  "area": null,
+  "reason": {
+    "reason": "zip_unknown",
+    "text": "CMS's ZIP code file for 2026-05-01 does not list 00020. New ZIP codes can be missing from it."
+  },
+  "nearby": []
+}
+```
+
 ### GET `/api/v1/sources/{id}`
 
-Where a file came from, with its checksum.
+Where a file came from, with its checksum, field positions and whether its archived copy is served.
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
@@ -1544,7 +1619,55 @@ Response `200`:
   "retrieved": "2026-12-01T12:00:00+00:00",
   "releaseId": "00000000-0000-4000-8000-000000000005",
   "release": "Synthetic",
-  "dataset": "hcpcs"
+  "dataset": "hcpcs",
+  "fields": [
+    {
+      "member": "h.txt",
+      "field": "code",
+      "publishedName": "HCPCS",
+      "column": null,
+      "start": 1,
+      "length": 5
+    },
+    {
+      "member": "h.txt",
+      "field": "long_description",
+      "publishedName": "LONG DESCRIPTION",
+      "column": null,
+      "start": 12,
+      "length": 80
+    }
+  ],
+  "archivedCopy": {
+    "available": false,
+    "reason": "not_archived",
+    "text": "This instance has no archived copy of this file. Use the publisher's link, and match the file by its checksum."
+  }
+}
+```
+
+### GET `/api/v1/sources/{id}/file`
+
+The archived copy, streamed behind sign-in, where the file's terms permit (EXP-03)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Archived copy of a file this instance has not archived.** `GET /api/v1/sources/00000000-0000-4000-8000-000000000004/file`
+
+Response `404`:
+
+```json
+{
+  "type": "/problems/file-not-served",
+  "title": "The archived copy is not served",
+  "status": 404,
+  "detail": "This instance has no archived copy of this file. Use the publisher's link, and match the file by its checksum.",
+  "reason": "not_archived",
+  "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
 }
 ```
 
@@ -1649,6 +1772,14 @@ Response `200`:
 | `scenarios` | [ScenarioBody](#scenariobody)[] |  | One amount if the deductible is met, another if not. |
 | `reason` | [ReasonBody](#reasonbody) |  |  |
 | `beforeEdits` | string[] | yes | The coding edits that could change it and were not evaluated ("Before edits"). |
+
+### ArchivedCopy
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `available` | boolean | yes |  |
+| `reason` | string | yes | terms_do_not_permit, level_i_content or not_archived; null when available. |
+| `text` | string | yes | Why, in plain language; null when available. |
 
 ### AttentionBody
 
@@ -1769,6 +1900,14 @@ Response `200`:
 | --- | --- | --- | --- |
 | `status` | string |  | unknown, met, notMet or partlyMet. |
 | `remaining` | string |  | What is left of it, as a decimal string, when partly met. |
+
+### DescriptionItem
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `text` | string | yes |  |
+| `type` | string | yes | long or short. |
+| `source` | string | yes | Who published it: CMS. |
 
 ### EncounterBody
 
@@ -1969,6 +2108,26 @@ Response `200`:
 | `zip` | string |  | Five digits, or nine. |
 | `state` | string |  | The postal abbreviation, for a place without a ZIP code. |
 
+### LocationResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `status` | string | yes | found, notFound or noData. |
+| `zip` | string | yes | The five digits looked up. |
+| `state` | string | yes | The postal abbreviation of the state. |
+| `contractor` | string | yes | The Medicare contractor's number. |
+| `locality` | string | yes | The Medicare locality's number. |
+| `area` | string | yes | For ambulances: urban, rural or super_rural. |
+| `reason` | [ReasonBody](#reasonbody) | yes |  |
+| `nearby` | [NearbyZip](#nearbyzip)[] | yes | Nearby ZIP codes with their localities; always empty in this version, since no ZIP area source is loaded. |
+
+### NearbyZip
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `zip` | string | yes |  |
+| `locality` | string | yes |  |
+
 ### NextStepBody
 
 | Field | Type | Required | Description |
@@ -2081,6 +2240,13 @@ Response `200`:
 | --- | --- | --- | --- |
 | `lines` | [LineInputs](#lineinputs)[] | yes |  |
 
+### ResolveLocationBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `zip` | string |  | Five digits, or nine. |
+| `date` | string (date) |  | The date of service; today when omitted. |
+
 ### RuleCitation
 
 | Field | Type | Required | Description |
@@ -2127,9 +2293,11 @@ Response `200`:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `code` | string | yes |  |
-| `description` | string | yes | The long description, or the short one when there is no long one. |
+| `description` | string | yes | The primary description: the long one, or the short one when there is no long one (DESC-01). |
 | `shortDescription` | string | yes |  |
 | `matched` | string | yes | exact, prefix, words or similar. |
+| `descriptions` | [DescriptionItem](#descriptionitem)[] |  | Every distinct description, the primary first, each once (DESC-02, DESC-05). |
+| `matchedDescription` | string |  | The description that matched, when it is not the primary one (DESC-03). |
 
 ### SearchResponse
 
@@ -2165,6 +2333,17 @@ Response `200`:
 | `url` | string (uri) |  |  |
 | `retrieved` | string (date) |  |  |
 
+### SourceField
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `member` | string | yes | The file, or the member of an archive. |
+| `field` | string | yes | The loaded field, as trace sources name it. |
+| `publishedName` | string | yes | The field's name in the file. |
+| `column` | string | yes | The spreadsheet column letter, for a file with columns. |
+| `start` | integer | yes | The first character, from 1, for a fixed-width file. |
+| `length` | integer | yes | The number of characters, for a fixed-width file. |
+
 ### SourceResponse
 
 | Field | Type | Required | Description |
@@ -2180,6 +2359,8 @@ Response `200`:
 | `releaseId` | string (uuid) | yes |  |
 | `release` | string | yes |  |
 | `dataset` | string | yes |  |
+| `fields` | [SourceField](#sourcefield)[] | yes | Each loaded field's published name and position in the file (EXP-03). |
+| `archivedCopy` | [ArchivedCopy](#archivedcopy) | yes | Whether GET /api/v1/sources/{id}/file serves the archived copy, and if not, why. |
 
 ### StepBody
 

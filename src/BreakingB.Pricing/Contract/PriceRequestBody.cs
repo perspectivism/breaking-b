@@ -414,7 +414,7 @@ public static partial class RequestReader
     private static partial Regex ModifierShape();
 
     [GeneratedRegex(@"^\d{5}(-?\d{4})?$")]
-    private static partial Regex ZipShape();
+    internal static partial Regex ZipShape();
 
     [GeneratedRegex("^[A-Za-z]{2}$")]
     private static partial Regex StateShape();

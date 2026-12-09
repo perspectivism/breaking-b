@@ -112,7 +112,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | GEO-01 | B3 | Ingestion, Catalog | ingestion | `docs/data-pipeline.md` |
 | GEO-02 | B3 | Ingestion, Catalog | ingestion | `docs/data-pipeline.md` |
 | GEO-03 | E1, E2 | Ingestion, Catalog | ingestion | `docs/payment-systems/opps.md` |
-| GEO-04 | B7 | Catalog, Web | catalog, browser | `docs/pricing-explanations.md` |
+| GEO-04 | B7, C1 | Catalog, Web | catalog, browser | `docs/pricing-explanations.md` |
 | GLOS-01 | B3 | Catalog | catalog, CI check | `docs/glossary.md` |
 | GLOS-02 | B6, B7 | Catalog | API, MCP, browser | `docs/glossary.md` |
 | GLOS-03 | B7 | Web | browser, accessibility | `docs/glossary.md` |

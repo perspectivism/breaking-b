@@ -732,6 +732,91 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/locations/resolve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Where a ZIP code is on a date, or why it is not found (GEO-04) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ResolveLocationBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LocationResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/modifiers/search': {
     parameters: {
       query?: never;
@@ -1165,7 +1250,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Where a file came from, with its checksum */
+    /** Where a file came from, with its checksum, field positions and whether its archived copy is served */
     get: {
       parameters: {
         query?: never;
@@ -1239,6 +1324,87 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/sources/{id}/file': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The archived copy, streamed behind sign-in, where the file's terms permit (EXP-03) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1273,6 +1439,13 @@ export interface components {
       status: string;
       /** @description A decimal string; null when unavailable, never 0 for unknown. */
       value?: null | string;
+    };
+    ArchivedCopy: {
+      available: boolean;
+      /** @description terms_do_not_permit, level_i_content or not_archived; null when available. */
+      reason: null | string;
+      /** @description Why, in plain language; null when available. */
+      text: null | string;
     };
     AttentionBody: {
       affects: string[];
@@ -1403,6 +1576,13 @@ export interface components {
       remaining?: null | string;
       /** @description unknown, met, notMet or partlyMet. */
       status?: string;
+    };
+    DescriptionItem: {
+      /** @description Who published it: CMS. */
+      source: string;
+      text: string;
+      /** @description long or short. */
+      type: string;
     };
     EncounterBody: {
       labels: components['schemas']['ReasonBody'][];
@@ -1574,6 +1754,27 @@ export interface components {
       /** @description Five digits, or nine. */
       zip?: null | string;
     };
+    LocationResponse: {
+      /** @description For ambulances: urban, rural or super_rural. */
+      area: null | string;
+      /** @description The Medicare contractor's number. */
+      contractor: null | string;
+      /** @description The Medicare locality's number. */
+      locality: null | string;
+      /** @description Nearby ZIP codes with their localities; always empty in this version, since no ZIP area source is loaded. */
+      nearby: components['schemas']['NearbyZip'][];
+      reason: null | components['schemas']['ReasonBody'];
+      /** @description The postal abbreviation of the state. */
+      state: null | string;
+      /** @description found, notFound or noData. */
+      status: string;
+      /** @description The five digits looked up. */
+      zip: string;
+    };
+    NearbyZip: {
+      locality: string;
+      zip: string;
+    };
     NextStepBody: {
       /** @description load, referenceDate, otherDate, enterInput or suppliedRate. */
       action: string;
@@ -1674,6 +1875,15 @@ export interface components {
     RequiredInputsResponse: {
       lines: components['schemas']['LineInputs'][];
     };
+    ResolveLocationBody: {
+      /**
+       * Format: date
+       * @description The date of service; today when omitted.
+       */
+      date?: null | string;
+      /** @description Five digits, or nine. */
+      zip?: null | string;
+    };
     RuleCitation: {
       /** Format: date */
       retrieved: string;
@@ -1710,10 +1920,14 @@ export interface components {
     };
     SearchItem: {
       code: string;
-      /** @description The long description, or the short one when there is no long one. */
+      /** @description The primary description: the long one, or the short one when there is no long one (DESC-01). */
       description: null | string;
+      /** @description Every distinct description, the primary first, each once (DESC-02, DESC-05). */
+      descriptions?: components['schemas']['DescriptionItem'][];
       /** @description exact, prefix, words or similar. */
       matched: string;
+      /** @description The description that matched, when it is not the primary one (DESC-03). */
+      matchedDescription?: null | string;
       shortDescription: null | string;
     };
     SearchResponse: {
@@ -1766,8 +1980,32 @@ export interface components {
       /** Format: uri */
       url?: null | string;
     };
+    SourceField: {
+      /** @description The spreadsheet column letter, for a file with columns. */
+      column: null | string;
+      /** @description The loaded field, as trace sources name it. */
+      field: string;
+      /**
+       * Format: int32
+       * @description The number of characters, for a fixed-width file.
+       */
+      length: null | number | string;
+      /** @description The file, or the member of an archive. */
+      member: string;
+      /** @description The field's name in the file. */
+      publishedName: string;
+      /**
+       * Format: int32
+       * @description The first character, from 1, for a fixed-width file.
+       */
+      start: null | number | string;
+    };
     SourceResponse: {
+      /** @description Whether GET /api/v1/sources/{id}/file serves the archived copy, and if not, why. */
+      archivedCopy: components['schemas']['ArchivedCopy'];
       dataset: string;
+      /** @description Each loaded field's published name and position in the file (EXP-03). */
+      fields: components['schemas']['SourceField'][];
       file: string;
       /** @description The archived copy's checksum, when Level I rows were removed before archiving (CPT-09). */
       filteredSha256: null | string;

@@ -2,6 +2,7 @@ using BreakingB.Api.Endpoints;
 using BreakingB.Api.Hosting;
 using BreakingB.Catalog;
 using BreakingB.Identity;
+using BreakingB.Ingestion.Releases;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Authentication;
@@ -33,6 +34,7 @@ builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
     builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("ConnectionStrings:Database is not set.")));
 builder.Services.AddSingleton<Snapshots>();
 builder.Services.AddSingleton<PricingService>();
+builder.Services.AddSingleton<LocationService>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddSingleton<SearchService>();
 builder.Services.AddSingleton<LoadPermissions>();
@@ -40,6 +42,13 @@ builder.Services.AddSingleton<RateLimits>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get<RateLimitOptions>() ?? new RateLimitOptions());
 builder.Services.AddSingleton<IdempotencyKeys>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
+
+// The archive of original files the workers keep (ING-02); without one, no archived copy is served.
+if (builder.Configuration["Archive:Directory"] is { Length: > 0 } archive)
+{
+    builder.Services.AddSingleton(new FileArchive(archive));
+}
+
 builder.Services.AddMcp();
 if (builder.Configuration.GetValue("Pricing:Refresh", true))
 {

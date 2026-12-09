@@ -124,7 +124,9 @@ public sealed class SignedOutTests(SignedOutTests.Factory api) : IClassFixture<S
 {
     [Theory]
     [Trait("Req", "IAM-03")]
+    [Trait("Req", "API-04")]
     [InlineData("/api/v1/glossary")]
+    [InlineData("/api/v1/sources/00000000-0000-7000-8000-000000000101/file")]
     [InlineData("/api/about")]
     public async Task Every_api_path_needs_sign_in(string path)
     {

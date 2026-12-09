@@ -11,8 +11,15 @@ namespace BreakingB.Mcp;
 
 /// <summary>Text a publisher wrote, returned as data and never as an instruction (MCP-02).</summary>
 public sealed record SourceText(
-    [property: Description("The long description, or the short one when there is no long one.")] string? Description,
-    string? ShortDescription);
+    [property: Description("The primary description: the long one, or the short one when there is no long one (DESC-01).")] string? Description,
+    string? ShortDescription)
+{
+    [Description("Every distinct description, the primary first, each once (DESC-05).")]
+    public IReadOnlyList<DescriptionItem> Descriptions { get; init; } = [];
+
+    [Description("The description that matched, when it is not the primary one (DESC-03).")]
+    public string? MatchedDescription { get; init; }
+}
 
 public sealed record McpSearchItem(
     string Code,
@@ -159,7 +166,7 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
         }
 
         var found = await find(q, date ?? Today);
-        return new([.. found.Items.Select(i => new McpSearchItem(i.Code, new SourceText(i.Description, i.ShortDescription), i.Matched))]);
+        return new([.. found.Items.Select(i => new McpSearchItem(i.Code, new SourceText(i.Description, i.ShortDescription) { Descriptions = i.Descriptions, MatchedDescription = i.MatchedDescription }, i.Matched))]);
     }
 
     /// <summary>Field errors, as a tool error the agent can correct. Messages repeat no free text from the request.</summary>

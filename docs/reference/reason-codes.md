@@ -85,7 +85,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `supplied_rate` | Estimate using your supplied rate. | label |  |
 | `supplied_rate_total` | Includes supplied rates. | label |  |
 | `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. | label |  |
-| `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. | amount, result | Enter |
+| `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it. | amount, result | Enter |
 
 A next step is offered only where it is available:
 

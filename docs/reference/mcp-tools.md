@@ -683,7 +683,15 @@ Structured result:
       "code": "E0135",
       "sourceText": {
         "description": "Synthetic walker, folding",
-        "shortDescription": "Synthetic walker"
+        "shortDescription": "Synthetic walker",
+        "descriptions": [
+          {
+            "text": "Synthetic walker, folding",
+            "type": "long",
+            "source": "CMS"
+          }
+        ],
+        "matchedDescription": null
       },
       "matched": "words"
     }
@@ -724,7 +732,15 @@ Structured result:
       "code": "NU",
       "sourceText": {
         "description": "Synthetic: new equipment",
-        "shortDescription": "Synthetic new equipment"
+        "shortDescription": "Synthetic new equipment",
+        "descriptions": [
+          {
+            "text": "Synthetic: new equipment",
+            "type": "long",
+            "source": "CMS"
+          }
+        ],
+        "matchedDescription": null
       },
       "matched": "words"
     }
