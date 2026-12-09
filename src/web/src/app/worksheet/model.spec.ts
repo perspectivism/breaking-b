@@ -1,0 +1,155 @@
+import { record, redo, start, undo } from './history';
+import {
+  type Worksheet,
+  addLine,
+  duplicateLine,
+  emptyWorksheet,
+  markers,
+  money,
+  newLine,
+  problems,
+  removeLine,
+  request,
+  setCode,
+  setLine,
+  today,
+} from './model';
+
+// Codes here are HCPCS Level II; nothing is priced, so no amounts are expected.
+const cane = newLine({ code: 'E0100', modifiers: ['NU'], dateOfService: '2026-05-01', units: '2' });
+
+function sheet(...lines: Worksheet['lines']): Worksheet {
+  return { ...emptyWorksheet, lines };
+}
+
+describe('Worksheet edits (WS-04)', () => {
+  it('clears the inputs tied to the old code in the same edit, so one undo restores them', () => {
+    const first = sheet({ ...cane, charge: '80.00' });
+    let history = start(first);
+    history = record(history, setCode(history.present, cane.key, 'E0105'));
+    const changed = history.present.lines[0];
+    expect([changed.code, changed.modifiers, changed.units, changed.charge]).toEqual([
+      'E0105',
+      [],
+      '',
+      '',
+    ]);
+    expect(changed.dateOfService).toBe('2026-05-01');
+    expect(undo(history).present).toBe(first);
+  });
+
+  it('keeps the inputs when the code is unchanged', () => {
+    const ws = sheet(cane);
+    expect(setCode(ws, cane.key, 'E0100')).toBe(ws);
+  });
+
+  it('duplicates a line below the original with its upload marks and a new key', () => {
+    const marked = { ...cane, uploadMarked: ['code' as const] };
+    const ws = duplicateLine(sheet(marked, newLine()), marked.key);
+    expect(ws.lines.map((l) => l.code)).toEqual(['E0100', 'E0100', '']);
+    expect(ws.lines[1].key).not.toBe(marked.key);
+    expect(ws.lines[1].uploadMarked).toEqual(['code']);
+  });
+
+  it('defaults the date of service to today', () => {
+    expect(newLine().dateOfService).toBe(today());
+  });
+});
+
+describe('Undo and redo (WS-07)', () => {
+  it('returns a removed line to its position, and redoes the removal', () => {
+    const other = newLine({ code: 'E0105' });
+    let history = start(sheet(cane, other));
+    history = record(history, removeLine(history.present, cane.key));
+    history = undo(history);
+    expect(history.present.lines.map((l) => l.key)).toEqual([cane.key, other.key]);
+    expect(redo(history).present.lines.map((l) => l.key)).toEqual([other.key]);
+  });
+
+  it('drops redo after a new edit', () => {
+    let history = start(sheet());
+    history = record(history, addLine(history.present, cane));
+    history = record(undo(history), addLine(sheet(), newLine()));
+    expect(history.future).toEqual([]);
+  });
+});
+
+describe('Markers (WS-07)', () => {
+  it('marks a changed field and clears it when the value returns to its priced value', () => {
+    const priced = sheet(cane);
+    const edited = setLine(priced, cane.key, { units: '3' });
+    const marks = markers(edited, priced);
+    expect([...(marks.changed.get(cane.key) ?? [])]).toEqual(['units']);
+    expect(marks.pending).toBe(true);
+    const back = markers(setLine(edited, cane.key, { units: '2' }), priced);
+    expect(back.changed.size).toBe(0);
+    expect(back.pending).toBe(false);
+  });
+
+  it('marks an added line, and none before the first price', () => {
+    const line = newLine();
+    expect([...markers(addLine(sheet(cane), line), sheet(cane)).added]).toEqual([line.key]);
+    expect(markers(sheet(cane), null).pending).toBe(false);
+  });
+
+  it('keeps an imported line replaced by an identical typed line pending', () => {
+    const imported = { ...cane, uploadMarked: ['code' as const] };
+    const typed = { ...imported, uploadMarked: [] };
+    expect(markers(sheet(typed), sheet(imported)).pending).toBe(true);
+  });
+});
+
+describe('Validation (DSN-09)', () => {
+  it('blocks malformed input but not missing input', () => {
+    expect(problems(sheet(newLine({ code: 'E0100', units: '' })))).toEqual([]);
+    const bad = newLine({ code: 'E01', units: '0', zip: '1234' });
+    expect(problems(sheet(bad)).map((p) => p.field)).toEqual(['code', 'units', 'zip']);
+  });
+
+  it('accepts a code with surrounding spaces in lowercase, stored in uppercase', () => {
+    const typed = sheet(newLine({ code: ' e0100 ', modifiers: ['nu'] }));
+    expect(problems(typed)).toEqual([]);
+    const line = request(typed).body.lines?.[0];
+    expect([line?.code, line?.modifiers]).toEqual(['E0100', ['NU']]);
+  });
+
+  it('refuses a synthetic test code, built here so no file holds it', () => {
+    const synthetic = ['TEST', '0001'].join('-');
+    expect(problems(sheet(newLine({ code: synthetic }))).map((p) => p.field)).toEqual(['code']);
+  });
+
+  it('reads an ordinary currency paste', () => {
+    expect(money(' $1,234.50 ')).toBe('1234.50');
+    expect(problems(sheet(newLine({ code: 'E0100', charge: '$1,234.50' })))).toEqual([]);
+  });
+
+  it('keeps a ZIP code with a leading zero', () => {
+    const ws = { ...sheet(newLine({ code: 'E0100' })), zip: '00501' };
+    expect(request(ws).body.lines?.[0].location).toEqual({ zip: '00501', state: undefined });
+  });
+});
+
+describe('The request', () => {
+  it('numbers lines by position and maps them back to their keys', () => {
+    const other = newLine({ code: 'E0105', dateOfService: '2027-01-04' });
+    const { body, ids } = request({
+      ...sheet(cane, other),
+      deductible: {
+        '2026': { status: 'partlyMet', remaining: '$50.00' },
+        '2027': { status: 'unknown', remaining: '' },
+      },
+    });
+    expect(body.lines?.map((l) => l.id)).toEqual(['1', '2']);
+    expect(ids.get(other.key)).toBe('2');
+    expect(body.settings?.deductible).toEqual({
+      '2026': { status: 'partlyMet', remaining: '50.00' },
+    });
+  });
+
+  it('prices by the state chosen for a ZIP code CMS does not list, never by that ZIP code (GEO-04)', () => {
+    const ws = { ...sheet(cane), zip: '99999', state: 'xx' };
+    expect(request(ws).body.lines?.[0].location).toEqual({ zip: undefined, state: 'XX' });
+    const own = { ...ws, lines: [{ ...cane, zip: '00501' }] };
+    expect(request(own).body.lines?.[0].location).toEqual({ zip: '00501', state: undefined });
+  });
+});

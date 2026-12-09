@@ -1127,7 +1127,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/problem+json': components['schemas']['ProblemDetails'];
+            'application/problem+json': components['schemas']['UnpricedBody'];
           };
         };
         /** @description Too Many Requests */
@@ -2210,6 +2210,21 @@ export interface components {
       /** @description When the total is unavailable, of the lines that add up. */
       subtotals: components['schemas']['SubtotalBody'][];
       value: components['schemas']['AmountBody'];
+    };
+    UnpricedBody: {
+      /** @description Every amount, null: none is known. */
+      amounts: {
+        [key: string]: string;
+      };
+      availablePricingDates: components['schemas']['DateRangeBody'][];
+      data?: null | components['schemas']['CatalogStateBody'];
+      /** Format: date */
+      dateOfService?: null | string;
+      detail: string;
+      line?: null | string;
+      nextSteps: components['schemas']['NextStepBody'][];
+      offer?: null | components['schemas']['OfferBody'];
+      reason: string;
     };
     ValueBody: {
       /** @description dollars, number or percent. */

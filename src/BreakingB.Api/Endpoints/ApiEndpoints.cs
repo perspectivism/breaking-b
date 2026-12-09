@@ -33,7 +33,7 @@ public static class ApiEndpoints
         v1.MapPost("/modifiers/search", (SearchBody body, SearchService search, TimeProvider clock) => SearchAsync(body, clock, search.ModifiersAsync))
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Search modifiers loaded for a date");
-        v1.MapPost("/price", PriceAsync).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status422UnprocessableEntity).WithSummary("Price one line or an encounter").WithDescription(
+        v1.MapPost("/price", PriceAsync).ProducesProblem(StatusCodes.Status400BadRequest).Produces<UnpricedBody>(StatusCodes.Status422UnprocessableEntity, "application/problem+json").WithSummary("Price one line or an encounter").WithDescription(
             "Prices up to 50 lines of one patient. A single line that cannot be priced at all returns 422 with the reason and next steps; in a longer request, each line carries them.");
         v1.MapPost("/required-inputs", InputsAsync).ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("The inputs lines need, with reasons");

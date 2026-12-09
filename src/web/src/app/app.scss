@@ -32,6 +32,12 @@ footer.bar {
   text-decoration: none;
 }
 
+.search {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 36rem;
+}
+
 .tools {
   display: flex;
   flex-wrap: wrap;

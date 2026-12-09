@@ -1,18 +1,41 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
   <a class="brand" routerLink="/">Breaking B</a>
+  @if (account.state().kind === "signedIn") {
+    <app-code-search class="search" [date]="worksheet.searchDate()" (chosen)="chosen($event)" />
+  }
   <div class="tools">
     <app-theme-switch />
     <button type="button" aria-keyshortcuts="?" (click)="openHelp()">Help</button>
+    @if (account.state().kind === "signedIn") {
+      <button type="button" (click)="account.signOut()">Sign out</button>
+    }
   </div>
 </header>
 <main id="main" tabindex="-1">
-  <router-outlet />
+  @switch (account.state().kind) {
+    @case ("signedIn") {
+      <router-outlet />
+    }
+    @case ("signedOut") {
+      <h1>Signed out</h1>
+      <p>Your worksheet was cleared from this browser.</p>
+      <button type="button" class="primary" (click)="account.signIn()">Sign in</button>
+    }
+    @case ("failed") {
+      <h1>Breaking B could not check who is signed in</h1>
+      <p>Check your connection, then try again.</p>
+      <button type="button" class="primary" (click)="account.check()">Try again</button>
+    }
+    @default {
+      <p class="checking" role="status">Checking sign-in…</p>
+    }
+  }
 </main>
 <footer class="bar">
   <a routerLink="/about">About</a>
   @if (about(); as build) {
-  <span>Version {{ build.version }}</span>
+    <span>Version {{ build.version }}</span>
   }
 </footer>
 <app-help-panel />

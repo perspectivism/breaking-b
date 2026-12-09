@@ -2,15 +2,28 @@
   "overrides": [
     {
       "files": "*.md",
-      "options": { "proseWrap": "never" }
+      "options": {
+        "proseWrap": "never"
+      }
     },
     {
       "files": "*.ts",
-      "options": { "printWidth": 100, "singleQuote": true }
+      "options": {
+        "printWidth": 100,
+        "singleQuote": true
+      }
     },
     {
       "files": "*.{html,mjs,scss}",
-      "options": { "printWidth": 100 }
+      "options": {
+        "printWidth": 100
+      }
+    },
+    {
+      "files": "src/web/src/app/**/*.html",
+      "options": {
+        "parser": "angular"
+      }
     }
   ]
 }

@@ -13,6 +13,7 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 - [Loading data](#loading-data)
 - [Errors and limits](#errors-and-limits)
 - [Compatibility](#compatibility)
+- [Names](#names)
 - [Related](#related)
 
 ## Sign-in
@@ -95,6 +96,23 @@ Clients must:
 - treat an unknown value of a known field, such as a new reason code, as needing review, never as success.
 
 A version being retired is announced with the `Deprecation` header ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)) and, once a date is set, the `Sunset` header ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)), at least 6 months ahead.
+
+## Names
+
+Each web app label maps to one field or endpoint here and one tool in the Model Context Protocol (MCP) server, which keep their names if the label changes.
+
+| Web app | REST | MCP |
+| --- | --- | --- |
+| **Price**, **Reprice** | `POST /api/v1/price` | `price` |
+| Why am I being asked this? | `POST /api/v1/required-inputs`, `reason` | `get_required_inputs`, `reason` |
+| Available pricing dates | `availablePricingDates` | `availablePricingDates` |
+| Estimate unavailable | `422`, `reason` | `unpriced`, `reason` |
+| ZIP code | `location.zip` | `location.zip` |
+| Price by state instead | `location.state` | `location.state` |
+| Part B deductible | `settings.deductible` | `settings.deductible` |
+| Price as published on a date | `publishedAsOf` | `publishedAsOf` |
+| Other descriptions | `descriptions` | `descriptions` |
+| Allowed amount | `amounts.allowed` | `amounts.allowed` |
 
 ## Related
 

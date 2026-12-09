@@ -124,7 +124,7 @@ Price one line or an encounter. Prices up to 50 lines of one patient. A single l
 
 **Body:** [PriceRequestBody](#pricerequestbody)
 
-**Responses:** 200 [PriceResponse](#priceresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 422 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+**Responses:** 200 [PriceResponse](#priceresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 422 [UnpricedBody](#unpricedbody) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
 **Example: Price a line, with charge review.** `POST /api/v1/price`
 
@@ -3142,6 +3142,20 @@ Response `200`:
 | `excluded` | [LineReason](#linereason)[] | yes |  |
 | `subtotals` | [SubtotalBody](#subtotalbody)[] | yes | When the total is unavailable, of the lines that add up. |
 | `labels` | [ReasonBody](#reasonbody)[] | yes |  |
+
+### UnpricedBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `reason` | string | yes |  |
+| `detail` | string | yes |  |
+| `line` | string |  |  |
+| `dateOfService` | string (date) |  |  |
+| `availablePricingDates` | [DateRangeBody](#daterangebody)[] | yes |  |
+| `amounts` | map of string | yes | Every amount, null: none is known. |
+| `nextSteps` | [NextStepBody](#nextstepbody)[] | yes |  |
+| `data` | [CatalogStateBody](#catalogstatebody) |  |  |
+| `offer` | [OfferBody](#offerbody) |  |  |
 
 ### ValueBody
 

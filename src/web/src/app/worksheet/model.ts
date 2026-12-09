@@ -1,0 +1,361 @@
+import type { Schemas } from '../api/api';
+import { inputShapes, type Shape } from '../core/input-shapes';
+
+/** A line's typed fields. Values stay as typed text, so an entry is never lost to parsing (DSN-09). */
+export type LineField =
+  | 'code'
+  | 'modifiers'
+  | 'dateOfService'
+  | 'units'
+  | 'zip'
+  | 'charge'
+  | 'rentalMonth'
+  | 'patients'
+  | 'session';
+
+/** The worksheet's own fields, which apply to every line. */
+export type WorksheetField = 'zip' | 'state' | 'deductible' | 'publishedAsOf';
+
+export type DeductibleStatus = 'unknown' | 'met' | 'notMet' | 'partlyMet';
+
+export interface Deductible {
+  readonly status: DeductibleStatus;
+  readonly remaining: string;
+}
+
+export interface LineDraft {
+  /** Stable while the page is open; never sent. */
+  readonly key: string;
+  readonly code: string;
+  readonly modifiers: readonly string[];
+  readonly dateOfService: string;
+  readonly units: string;
+  /** The line's own ZIP code; empty for the worksheet's. */
+  readonly zip: string;
+  readonly charge: string;
+  readonly rentalMonth: string;
+  readonly patients: string;
+  readonly session: string;
+  /** Fields that came from an upload (WS-05). Edits keep the mark; duplicates inherit it. */
+  readonly uploadMarked: readonly LineField[];
+}
+
+export interface Worksheet {
+  readonly lines: readonly LineDraft[];
+  readonly zip: string;
+  /** A state chosen when the ZIP code is not in the CMS file (GEO-04); used instead of the ZIP code. */
+  readonly state: string;
+  /** By calendar year. */
+  readonly deductible: Readonly<Record<string, Deductible>>;
+  readonly publishedAsOf: string;
+  readonly uploadMarked: readonly WorksheetField[];
+}
+
+export const emptyWorksheet: Worksheet = {
+  lines: [],
+  zip: '',
+  state: '',
+  deductible: {},
+  publishedAsOf: '',
+  uploadMarked: [],
+};
+
+/** The fields tied to a code: a new code clears them in the same edit, so one undo restores them (WS-04). */
+export const codeFields: readonly LineField[] = [
+  'modifiers',
+  'units',
+  'rentalMonth',
+  'patients',
+  'charge',
+];
+
+let keys = 0;
+
+/** A new line's key, unique in this page. */
+export function newKey(): string {
+  keys += 1;
+  return `l${Date.now().toString(36)}${keys.toString(36)}`;
+}
+
+export function newLine(fields: Partial<LineDraft> = {}): LineDraft {
+  return {
+    key: newKey(),
+    code: '',
+    modifiers: [],
+    dateOfService: today(),
+    units: '',
+    zip: '',
+    charge: '',
+    rentalMonth: '',
+    patients: '',
+    session: '',
+    uploadMarked: [],
+    ...fields,
+  };
+}
+
+/** Today in the browser's time zone, as YYYY-MM-DD: the default date of service (WS-01). */
+export function today(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+// Edits. Each returns a new worksheet; the caller records it in the history.
+
+export function setLine(ws: Worksheet, key: string, change: Partial<LineDraft>): Worksheet {
+  return { ...ws, lines: ws.lines.map((l) => (l.key === key ? { ...l, ...change, key } : l)) };
+}
+
+/** A new code clears the inputs tied to the old one, unless the code is unchanged. */
+export function setCode(ws: Worksheet, key: string, code: string): Worksheet {
+  const line = ws.lines.find((l) => l.key === key);
+  if (!line || line.code === code) {
+    return ws;
+  }
+  const cleared: Partial<LineDraft> = {
+    code,
+    modifiers: [],
+    units: '',
+    rentalMonth: '',
+    patients: '',
+    charge: '',
+  };
+  return setLine(ws, key, cleared);
+}
+
+export function addLine(ws: Worksheet, line: LineDraft): Worksheet {
+  return { ...ws, lines: [...ws.lines, line] };
+}
+
+export function insertLine(ws: Worksheet, line: LineDraft, index: number): Worksheet {
+  const lines = [...ws.lines];
+  lines.splice(Math.min(index, lines.length), 0, line);
+  return { ...ws, lines };
+}
+
+export function removeLine(ws: Worksheet, key: string): Worksheet {
+  return { ...ws, lines: ws.lines.filter((l) => l.key !== key) };
+}
+
+/** A copy below the original, with its upload marks. */
+export function duplicateLine(ws: Worksheet, key: string): Worksheet {
+  const index = ws.lines.findIndex((l) => l.key === key);
+  if (index < 0) {
+    return ws;
+  }
+  return insertLine(ws, { ...ws.lines[index], key: newKey() }, index + 1);
+}
+
+// Comparison: the estimate is current only when every input matches (WS-07).
+
+export function same(a: Worksheet, b: Worksheet): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function sameLine(a: LineDraft, b: LineDraft): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function hasUploadMarks(ws: Worksheet): boolean {
+  return ws.uploadMarked.length > 0 || ws.lines.some((l) => l.uploadMarked.length > 0);
+}
+
+/** What changed since the worksheet was last priced: markers that clear when a value returns (WS-07). */
+export interface Markers {
+  /** Lines added since pricing. */
+  readonly added: ReadonlySet<string>;
+  /** Changed fields, by line key. */
+  readonly changed: ReadonlyMap<string, ReadonlySet<LineField>>;
+  readonly worksheet: ReadonlySet<WorksheetField>;
+  /** Whether anything differs from the last priced inputs. */
+  readonly pending: boolean;
+}
+
+const lineFields: readonly LineField[] = [
+  'code',
+  'modifiers',
+  'dateOfService',
+  'units',
+  'zip',
+  'charge',
+  'rentalMonth',
+  'patients',
+  'session',
+];
+
+export function markers(current: Worksheet, priced: Worksheet | null): Markers {
+  if (!priced) {
+    return { added: new Set(), changed: new Map(), worksheet: new Set(), pending: false };
+  }
+  const before = new Map(priced.lines.map((l) => [l.key, l]));
+  const added = new Set<string>();
+  const changed = new Map<string, Set<LineField>>();
+  for (const line of current.lines) {
+    const old = before.get(line.key);
+    if (!old) {
+      added.add(line.key);
+      continue;
+    }
+    const fields = lineFields.filter((f) => JSON.stringify(line[f]) !== JSON.stringify(old[f]));
+    if (fields.length > 0) {
+      changed.set(line.key, new Set(fields));
+    }
+  }
+  const worksheet = new Set<WorksheetField>(
+    (['zip', 'state', 'deductible', 'publishedAsOf'] as const).filter(
+      (f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f]),
+    ),
+  );
+  return { added, changed, worksheet, pending: !same(current, priced) };
+}
+
+// Validation: only malformed input blocks pricing; missing input prices as a labeled estimate (WS-07, ENG-07).
+
+export interface FieldProblem {
+  /** The line's key, or null for a worksheet field. */
+  readonly line: string | null;
+  readonly field: LineField | WorksheetField | 'remaining';
+  readonly message: string;
+}
+
+/** The value as stored: trimmed, and in uppercase where the field is. */
+export function normalize(shape: Shape, text: string): string {
+  const trimmed = text.trim();
+  return shape.upper ? trimmed.toUpperCase() : trimmed;
+}
+
+export function matches(shape: Shape, text: string): boolean {
+  return new RegExp(shape.pattern ?? '').test(normalize(shape, text));
+}
+
+/** Whether typed text is a number within the field's bounds and precision. */
+export function holds(shape: Shape, text: string): boolean {
+  const trimmed = text.trim();
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+    return false;
+  }
+  const value = Number(trimmed);
+  const places = trimmed.includes('.') ? trimmed.split('.')[1].length : 0;
+  return (
+    (shape.min === undefined || (shape.minExclusive ? value > shape.min : value >= shape.min)) &&
+    (shape.max === undefined || value <= shape.max) &&
+    (shape.decimals === undefined || places <= shape.decimals)
+  );
+}
+
+/** An amount as typed, from an ordinary currency paste: "$1,234.50" becomes "1234.50" (DSN-09). */
+export function money(text: string): string {
+  return text
+    .trim()
+    .replace(/^\$\s*/, '')
+    .replace(/,(?=\d{3}(\D|$))/g, '');
+}
+
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+export function problems(ws: Worksheet): FieldProblem[] {
+  const found: FieldProblem[] = [];
+  const add = (line: string | null, field: FieldProblem['field'], message: string) =>
+    found.push({ line, field, message });
+  for (const line of ws.lines) {
+    if (!matches(inputShapes.code, line.code)) {
+      add(line.key, 'code', inputShapes.code.message);
+    }
+    if (
+      line.modifiers.length > inputShapes.modifier.most ||
+      line.modifiers.some((m) => !matches(inputShapes.modifier, m))
+    ) {
+      add(line.key, 'modifiers', inputShapes.modifier.message);
+    }
+    if (!datePattern.test(line.dateOfService) || Number.isNaN(Date.parse(line.dateOfService))) {
+      add(line.key, 'dateOfService', 'Enter the date of service.');
+    }
+    for (const [field, shape] of [
+      ['units', inputShapes.units],
+      ['rentalMonth', inputShapes.rentalMonth],
+      ['patients', inputShapes.patients],
+    ] as const) {
+      if (line[field].trim() !== '' && !holds(shape, line[field])) {
+        add(line.key, field, shape.message);
+      }
+    }
+    if (line.zip.trim() !== '' && !matches(inputShapes.zip, line.zip)) {
+      add(line.key, 'zip', inputShapes.zip.message);
+    }
+    if (line.charge.trim() !== '' && !matches(inputShapes.money, money(line.charge))) {
+      add(line.key, 'charge', inputShapes.money.message);
+    }
+  }
+  if (ws.zip.trim() !== '' && !matches(inputShapes.zip, ws.zip)) {
+    add(null, 'zip', inputShapes.zip.message);
+  }
+  if (ws.state.trim() !== '' && !matches(inputShapes.state, ws.state)) {
+    add(null, 'state', inputShapes.state.message);
+  }
+  for (const deductible of Object.values(ws.deductible)) {
+    if (
+      deductible.status === 'partlyMet' &&
+      !matches(inputShapes.money, money(deductible.remaining))
+    ) {
+      add(null, 'remaining', inputShapes.money.message);
+    }
+  }
+  return found;
+}
+
+// The request: lines are numbered by position when priced, and mapped back to their keys.
+
+export interface Priceable {
+  readonly body: Schemas['PriceRequestBody'];
+  /** Line ID in the request, by line key. */
+  readonly ids: ReadonlyMap<string, string>;
+}
+
+/** The calendar years the lines' dates of service fall in, for the deductible settings (ADJ-07). */
+export function years(ws: Worksheet): string[] {
+  return [
+    ...new Set(ws.lines.map((l) => l.dateOfService.slice(0, 4)).filter((y) => /^\d{4}$/.test(y))),
+  ].sort();
+}
+
+export function request(ws: Worksheet): Priceable {
+  const ids = new Map(ws.lines.map((l, i) => [l.key, String(i + 1)]));
+  // Numbers go as typed text, which the API reads exactly.
+  const optional = (text: string) => (text.trim() === '' ? undefined : text.trim());
+  const lines = ws.lines.map((l, i): Schemas['LineBody'] => {
+    // The line's own ZIP code first; then a state chosen for a ZIP code CMS does not list (GEO-04); then the worksheet's.
+    const state = optional(l.zip) ? undefined : optional(normalize(inputShapes.state, ws.state));
+    const zip = optional(l.zip) ?? (state ? undefined : optional(ws.zip));
+    return {
+      id: String(i + 1),
+      code: normalize(inputShapes.code, l.code),
+      modifiers: l.modifiers.map((m) => normalize(inputShapes.modifier, m)),
+      dateOfService: l.dateOfService,
+      units: optional(l.units),
+      location: zip || state ? { zip, state } : undefined,
+      charge: optional(money(l.charge)),
+      rentalMonth: optional(l.rentalMonth),
+      patients: optional(l.patients),
+      session: optional(l.session),
+      uploadMarked: l.uploadMarked.map((f) => (f === 'zip' ? 'location.zip' : f)),
+    };
+  });
+  const deductible: Record<string, Schemas['DeductibleBody']> = {};
+  for (const year of years(ws)) {
+    const d = ws.deductible[year] as Deductible | undefined;
+    if (d && d.status !== 'unknown') {
+      deductible[year] = {
+        status: d.status,
+        remaining: d.status === 'partlyMet' ? money(d.remaining) : undefined,
+      };
+    }
+  }
+  return {
+    ids,
+    body: {
+      lines,
+      settings: { deductible, uploadMarked: [...ws.uploadMarked] },
+      publishedAsOf: optional(ws.publishedAsOf),
+    },
+  };
+}

@@ -1,0 +1,334 @@
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Api, type Schemas } from '../api/api';
+import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
+import { inputShapes } from '../core/input-shapes';
+import { Status } from '../shared/status';
+import { EstimateSummary } from './estimate-summary';
+import {
+  type Deductible,
+  type DeductibleStatus,
+  type FieldProblem,
+  type LineDraft,
+  type LineField,
+  type WorksheetField,
+  duplicateLine,
+  matches,
+  newLine,
+  removeLine,
+  setCode,
+  setLine,
+  today,
+  years,
+} from './model';
+import { type Removed, WorksheetStore } from './worksheet-store';
+
+type Row =
+  { readonly kind: 'line'; readonly line: LineDraft } | ({ readonly kind: 'removed' } & Removed);
+
+/** Fields a line shows only when its code needs them (WS-02). */
+const conditional = ['charge', 'rentalMonth', 'patients'] as const;
+type Conditional = (typeof conditional)[number];
+
+const labels: Record<Conditional, string> = {
+  charge: 'Charge',
+  rentalMonth: 'Rental month',
+  patients: 'Patients on the trip',
+};
+
+type Located =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'checking' }
+  | { readonly kind: 'done'; readonly location: Schemas['LocationResponse'] }
+  | { readonly kind: 'failed' };
+
+/** The pricing worksheet (WS-01..07): settings, lines, Price, and the estimate. Search is in the header. */
+@Component({
+  selector: 'app-worksheet-page',
+  imports: [EstimateSummary, Status],
+  templateUrl: './worksheet-page.html',
+  styleUrl: './worksheet-page.scss',
+  host: { '(document:keydown)': 'key($event)' },
+})
+export class WorksheetPage {
+  private readonly api = inject(Api);
+  protected readonly store = inject(WorksheetStore);
+  protected readonly preference = inject(DescriptionPreference);
+
+  protected readonly shapes = inputShapes;
+  protected readonly conditional = conditional;
+  protected readonly labels = labels;
+  protected readonly worksheet = this.store.worksheet;
+  protected readonly locked = this.store.inFlight;
+  /** Fields whose check is shown: after leaving the field, or after Price. */
+  private readonly touched = signal<ReadonlySet<string>>(new Set());
+  private readonly attempted = signal(false);
+  /** A paste or drop refused for length, by field ID (DSN-09). */
+  protected readonly refused = signal<ReadonlyMap<string, string>>(new Map());
+  protected readonly open = signal<ReadonlySet<string>>(new Set());
+  protected readonly located = signal<Located>({ kind: 'none' });
+
+  protected readonly years = computed(() => years(this.worksheet()));
+  protected readonly rows = computed<Row[]>(() => {
+    const rows: Row[] = this.worksheet().lines.map((line) => ({ kind: 'line', line }));
+    for (const removed of [...this.store.removed()].sort((a, b) => a.index - b.index)) {
+      rows.splice(Math.min(removed.index, rows.length), 0, { kind: 'removed', ...removed });
+    }
+    return rows;
+  });
+  /** Whether any line's code needs the deductible, or one is already set. */
+  protected readonly asksDeductible = computed(
+    () =>
+      Object.keys(this.worksheet().deductible).length > 0 ||
+      [...this.store.needs().values()].some(
+        (n) =>
+          typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === 'deductible'),
+      ),
+  );
+  protected readonly needsZip = computed(() =>
+    [...this.store.needs().values()].find(
+      (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'zip'),
+    ),
+  );
+  private readonly shown = computed(() => {
+    const all = [...this.store.problems(), ...this.store.serverProblems()];
+    const attempted = this.attempted();
+    const touched = this.touched();
+    return all.filter(
+      (p) =>
+        attempted ||
+        touched.has(this.id(p.field, p.line)) ||
+        this.store.serverProblems().includes(p),
+    );
+  });
+
+  constructor() {
+    // Where the worksheet's ZIP code is, as pricing reads it (GEO-04).
+    effect((cleanup) => {
+      const zip = this.worksheet().zip.trim();
+      const date = this.store.searchDate();
+      if (!matches(inputShapes.zip, zip)) {
+        this.located.set({ kind: 'none' });
+        return;
+      }
+      untracked(() => {
+        this.located.set({ kind: 'checking' });
+      });
+      const subscription = this.api.resolveLocation(zip, date).subscribe({
+        next: (location) => {
+          this.located.set({ kind: 'done', location });
+        },
+        error: () => {
+          this.located.set({ kind: 'failed' });
+        },
+      });
+      cleanup(() => {
+        subscription.unsubscribe();
+      });
+    });
+  }
+
+  // Adding and changing lines.
+
+  protected addBlank(): void {
+    const date = this.worksheet().lines.at(-1)?.dateOfService ?? today();
+    const line = newLine({ dateOfService: date });
+    this.store.edit((ws) => ({ ...ws, lines: [...ws.lines, line] }));
+    setTimeout(() => document.getElementById(this.id('code', line.key))?.focus());
+  }
+
+  protected setCode(key: string, value: string): void {
+    this.store.edit((ws) => setCode(ws, key, value.trim().toUpperCase()), `code:${key}`);
+  }
+
+  protected set(key: string, field: LineField, value: string): void {
+    const change: Partial<LineDraft> =
+      field === 'modifiers'
+        ? {
+            modifiers: value
+              .split(/[\s,]+/)
+              .filter((m) => m !== '')
+              .map((m) => m.toUpperCase()),
+          }
+        : { [field]: value };
+    this.store.edit((ws) => setLine(ws, key, change), `${field}:${key}`);
+  }
+
+  protected setWorksheet(field: 'zip' | 'state' | 'publishedAsOf', value: string): void {
+    this.store.edit(
+      (ws) =>
+        field === 'zip'
+          ? { ...ws, zip: value, state: '' }
+          : { ...ws, [field]: field === 'state' ? value.toUpperCase() : value },
+      `ws:${field}`,
+    );
+  }
+
+  protected setDeductible(year: string, change: Partial<Deductible>): void {
+    this.store.edit(
+      (ws) => {
+        const before = ws.deductible[year] ?? { status: 'unknown', remaining: '' };
+        return { ...ws, deductible: { ...ws.deductible, [year]: { ...before, ...change } } };
+      },
+      change.remaining !== undefined ? `remaining:${year}` : null,
+    );
+  }
+
+  protected deductible(year: string): Deductible {
+    return this.worksheet().deductible[year] ?? { status: 'unknown', remaining: '' };
+  }
+
+  protected deductibleStatus(value: string): DeductibleStatus {
+    return value as DeductibleStatus;
+  }
+
+  protected remove(key: string): void {
+    this.store.edit((ws) => removeLine(ws, key));
+  }
+
+  protected duplicate(key: string): void {
+    this.store.edit((ws) => duplicateLine(ws, key));
+  }
+
+  /** A paste or drop into the code field is checked whole: too long, and the field keeps its value (DSN-09). */
+  protected insert(event: ClipboardEvent | DragEvent, key: string): void {
+    const text =
+      'clipboardData' in event
+        ? event.clipboardData?.getData('text')
+        : event.dataTransfer?.getData('text');
+    if (text === undefined || this.locked()) {
+      return;
+    }
+    event.preventDefault();
+    const input = event.target as HTMLInputElement;
+    const pasted = 'clipboardData' in event;
+    const start = pasted ? (input.selectionStart ?? input.value.length) : input.value.length;
+    const end = pasted ? (input.selectionEnd ?? start) : start;
+    const next = (input.value.slice(0, start) + text.trim() + input.value.slice(end)).trim();
+    const id = this.id('code', key);
+    if (next.length > inputShapes.code.maxLength) {
+      this.refused.update((r) => new Map(r).set(id, inputShapes.code.tooLong));
+      return;
+    }
+    this.refused.update((r) => {
+      const map = new Map(r);
+      map.delete(id);
+      return map;
+    });
+    this.store.settle();
+    this.setCode(key, next);
+  }
+
+  // Display.
+
+  protected id(field: string, line: string | null): string {
+    return line ? `${field}-${line}` : `worksheet-${field}`;
+  }
+
+  protected leave(field: string, line: string | null): void {
+    this.store.settle();
+    this.touched.update((t) => new Set(t).add(this.id(field, line)));
+  }
+
+  protected problem(field: FieldProblem['field'], line: string | null): string | null {
+    const refused = this.refused().get(this.id(field, line));
+    return (
+      refused ?? this.shown().find((p) => p.field === field && p.line === line)?.message ?? null
+    );
+  }
+
+  protected describedBy(
+    field: FieldProblem['field'],
+    line: string | null,
+    ...more: string[]
+  ): string | null {
+    const ids = [...more];
+    if (this.problem(field, line)) {
+      ids.push(`${this.id(field, line)}-error`);
+    }
+    return ids.length > 0 ? ids.join(' ') : null;
+  }
+
+  protected changed(key: string, field: LineField): boolean {
+    return this.store.markers().changed.get(key)?.has(field) ?? false;
+  }
+
+  protected changedWorksheet(field: WorksheetField): boolean {
+    return this.store.markers().worksheet.has(field);
+  }
+
+  protected added(key: string): boolean {
+    return this.store.markers().added.has(key);
+  }
+
+  protected position(key: string): number {
+    return this.worksheet().lines.findIndex((l) => l.key === key) + 1;
+  }
+
+  protected inputs(key: string): Schemas['LineInputs'] | null {
+    const needs = this.store.needs().get(key)?.inputs;
+    return typeof needs === 'object' ? needs : null;
+  }
+
+  protected need(key: string, input: string): Schemas['InputBody'] | null {
+    const inputs = this.inputs(key);
+    return inputs
+      ? ([...inputs.required, ...inputs.optional].find((i) => i.input === input) ?? null)
+      : null;
+  }
+
+  /** The conditional fields a line shows: those its code needs, and any that already hold a value. */
+  protected fields(line: LineDraft): Conditional[] {
+    return conditional.filter((f) => this.need(line.key, f) || line[f].trim() !== '');
+  }
+
+  protected item(code: string): Schemas['SearchItem'] | null {
+    const item = this.store.found().get(code.trim().toUpperCase());
+    return item && (item.descriptions?.length || item.description) ? item : null;
+  }
+
+  protected toggle(id: string): void {
+    this.open.update((o) => {
+      const next = new Set(o);
+      if (!next.delete(id)) {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  protected isOpen(id: string): boolean {
+    return this.open().has(id);
+  }
+
+  protected choose(type: string): void {
+    this.preference.choose(type as DescriptionType);
+  }
+
+  protected ranges(ranges: readonly Schemas['DateRangeBody'][]): string {
+    return ranges.map((r) => (r.from === r.to ? r.from : `${r.from} to ${r.to}`)).join(', ');
+  }
+
+  // Pricing.
+
+  protected price(): void {
+    if (this.locked()) {
+      return;
+    }
+    this.attempted.set(true);
+    if (this.store.problems().length > 0) {
+      // The errors show at once; focus goes to the first, after they render.
+      setTimeout(() =>
+        document.querySelector<HTMLElement>('app-worksheet-page [aria-invalid="true"]')?.focus(),
+      );
+      return;
+    }
+    this.store.price();
+  }
+
+  protected key(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      this.price();
+    }
+  }
+}

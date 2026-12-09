@@ -1,21 +1,28 @@
 import { Component, inject, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { catchError, of } from 'rxjs';
-import { Api } from './api/api';
+import { Api, type Schemas } from './api/api';
+import { AccountService } from './core/account';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
 import { ThemeSwitch } from './shell/theme-switch';
+import { CodeSearch } from './worksheet/code-search';
+import { WorksheetStore } from './worksheet/worksheet-store';
 
 /** Every screen's header (name, theme, help) and footer (About, version). */
 @Component({
-  imports: [HelpPanel, RouterLink, RouterOutlet, ThemeSwitch],
+  imports: [CodeSearch, HelpPanel, RouterLink, RouterOutlet, ThemeSwitch],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
   host: { '(document:keydown)': 'key($event)' },
 })
 export class App {
+  protected readonly account = inject(AccountService);
+  protected readonly worksheet = inject(WorksheetStore);
+  private readonly router = inject(Router);
+  private readonly search = viewChild(CodeSearch);
   protected readonly about = toSignal(
     inject(Api)
       .about()
@@ -27,10 +34,24 @@ export class App {
     this.help().open();
   }
 
+  /** A code chosen in search goes into the worksheet, from any screen (SRCH-01). */
+  protected chosen(item: Schemas['SearchItem']): void {
+    this.worksheet.addFromSearch(item);
+    if (this.router.url !== '/') {
+      void this.router.navigateByUrl('/');
+    }
+  }
+
   protected key(event: KeyboardEvent): void {
-    if (event.key === '?' && !typing(event) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (typing(event) || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (event.key === '?') {
       event.preventDefault();
       this.openHelp();
+    } else if (event.key === '/' && this.search()) {
+      event.preventDefault();
+      this.search()?.focus();
     }
   }
 }

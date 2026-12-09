@@ -1,0 +1,424 @@
+using BreakingB.Api.Tests;
+using Microsoft.Playwright;
+using Xunit;
+using static BreakingB.Api.Tests.TestWorld;
+using static Microsoft.Playwright.Assertions;
+
+namespace BreakingB.Web.Tests;
+
+/// <summary>
+/// The worksheet (WS-01..07, DSN-09, GEO-04) in the browser. Codes are HCPCS Level II; rates, ZIP codes and
+/// descriptions are <see cref="TestWorld"/>'s and <see cref="TestCatalog"/>'s synthetic ones, so each expected
+/// amount is arithmetic: the cane with NU is $100.00 in state XX, and Medicare pays the lesser of that and the charge.
+/// </summary>
+public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<WorksheetTests.App>
+{
+    private const string Day = "2026-05-01";
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "WS-01")]
+    [Trait("Req", "DSN-03")]
+    [Trait("Req", "DESC-01")]
+    [Trait("Req", "RESP-02")]
+    public async Task Search_adds_a_line_that_prices_with_the_location(int width)
+    {
+        var page = await OpenAsync(width);
+        var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+        await search.FillAsync("cane");
+        var option = page.GetByRole(AriaRole.Option).Filter(new() { HasText = "Synthetic cane, any material" });
+        await Expect(option).ToBeVisibleAsync();
+        await search.PressAsync("ArrowDown");
+        await search.PressAsync("Enter");
+
+        await Expect(Code(page, 1)).ToHaveValueAsync(Cane);
+        await Expect(page.GetByText("Synthetic cane, any material")).ToBeVisibleAsync();
+        await FillLineAsync(page, 1, modifiers: "NU");
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await Expect(page.GetByText("State XX")).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(Allowed(page)).ToHaveTextAsync("$100.00");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" })).ToBeVisibleAsync();
+        Assert.False(await page.OverflowsAsync());
+        Assert.Empty(await page.ViolationsAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task A_removed_line_undone_makes_the_estimate_current_with_no_request()
+    {
+        var page = await PricedAsync(lines: 2);
+        var requests = Count(page, "/api/v1/price");
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 2" }).ClickAsync();
+        await Expect(page.GetByText("Line removed")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Last priced estimate")).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Changes pending" })).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Undo", Exact = true }).First.ClickAsync();
+        await Expect(page.GetByText("Last priced estimate")).ToBeHiddenAsync();
+        await Expect(page.GetByText("Changes pending")).ToBeHiddenAsync();
+        await Expect(page.GetByText("Line removed")).ToBeHiddenAsync();
+        Assert.Equal(0, requests());
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 2" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).ClickAsync();
+        await Expect(page.GetByText("Line removed")).ToBeHiddenAsync();
+        await Expect(page.Locator("app-estimate-summary tbody tr")).ToHaveCountAsync(1);
+        Assert.Equal(1, requests());
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task A_marker_clears_when_the_value_returns_to_its_priced_value()
+    {
+        var page = await PricedAsync();
+        var units = page.GetByLabel("Line 1 units");
+        await units.FillAsync("2");
+        var changed = page.Locator("tbody.line").First.GetByText("Changed");
+        await Expect(changed).ToBeVisibleAsync();
+        await units.FillAsync(string.Empty);
+        await Expect(changed).ToBeHiddenAsync();
+        await Expect(page.GetByText("Changes pending")).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "WS-04")]
+    [Trait("Req", "WS-07")]
+    public async Task Inputs_a_code_change_cleared_come_back_with_undo()
+    {
+        var page = await OpenAsync();
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Cane, "NU", units: "2");
+        await page.GetByLabel("Line 1 code").BlurAsync();
+
+        await Code(page, 1).FillAsync("E0135");
+        await Expect(page.GetByLabel("Line 1 modifiers, separated by spaces")).ToHaveValueAsync(string.Empty);
+        await Expect(page.GetByLabel("Line 1 units")).ToHaveValueAsync(string.Empty);
+
+        await page.GetByLabel("Line 1 code").BlurAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Undo", Exact = true }).ClickAsync();
+        await Expect(Code(page, 1)).ToHaveValueAsync(Cane);
+        await Expect(page.GetByLabel("Line 1 modifiers, separated by spaces")).ToHaveValueAsync("NU");
+        await Expect(page.GetByLabel("Line 1 units")).ToHaveValueAsync("2");
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task Cancel_returns_to_editing_and_a_late_response_is_discarded()
+    {
+        var page = await ReadyAsync();
+        var release = new TaskCompletionSource();
+        await page.RouteAsync("**/api/v1/price", async route =>
+        {
+            await release.Task;
+            try
+            {
+                await route.ContinueAsync();
+            }
+            catch (PlaywrightException)
+            {
+                // The page already gave up on the request.
+            }
+        });
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 units")).ToHaveAttributeAsync("readonly", string.Empty);
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true })).ToHaveAttributeAsync("aria-disabled", "true");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 units")).Not.ToHaveAttributeAsync("readonly", string.Empty);
+
+        release.SetResult();
+        await page.WaitForTimeoutAsync(500);
+        await Expect(page.GetByText("Add a line and choose Price to see the estimate.")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task A_failed_request_keeps_the_draft_and_its_history()
+    {
+        var page = await ReadyAsync();
+        await page.RouteAsync("**/api/v1/price", route => route.AbortAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Alert)).ToHaveTextAsync("Breaking B could not be reached. Check your connection and try again.");
+        await Expect(Code(page, 1)).ToHaveValueAsync(Cane);
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Undo", Exact = true })).Not.ToHaveAttributeAsync("aria-disabled", "true");
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task Price_is_blocked_by_malformed_input_but_not_by_missing_input()
+    {
+        var page = await OpenAsync();
+        var requests = Count(page, "/api/v1/price");
+        await AddLineAsync(page);
+        await Code(page, 1).FillAsync("E01");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByText("Enter the five-character procedure code.")).ToBeVisibleAsync();
+        await Expect(Code(page, 1)).ToBeFocusedAsync();
+        await Expect(Code(page, 1)).ToHaveValueAsync("E01");
+        Assert.Equal(0, requests());
+
+        // No modifier and no location: it still prices, as a labeled or unavailable estimate.
+        await Code(page, 1).FillAsync(Cane);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" })).ToBeVisibleAsync();
+        Assert.Equal(1, requests());
+    }
+
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    public async Task Typed_codes_follow_one_rule_for_paste_drop_case_and_spaces()
+    {
+        var page = await OpenAsync();
+        await AddLineAsync(page);
+        var code = Code(page, 1);
+
+        await code.FillAsync("e01");
+        await Expect(code).ToHaveValueAsync("E01");
+
+        // A paste or drop that would make the code too long is refused whole; the field keeps its value.
+        await PasteAsync(code, "E0100 E0135", "paste");
+        await Expect(code).ToHaveValueAsync("E01");
+        await Expect(page.GetByText("Enter just the five-character procedure code.")).ToBeVisibleAsync();
+        await PasteAsync(code, "00 extra", "drop");
+        await Expect(code).ToHaveValueAsync("E01");
+
+        await code.FillAsync(string.Empty);
+        await PasteAsync(code, "  e0100  ", "paste");
+        await Expect(code).ToHaveValueAsync(Cane);
+        await Expect(page.GetByText("Enter just the five-character procedure code.")).ToBeHiddenAsync();
+
+        // A synthetic test code, built here so no file holds it, is refused as built.
+        await code.FillAsync(string.Concat("TEST", "-", "0001"));
+        await code.BlurAsync();
+        await Expect(page.GetByText("Enter the five-character procedure code.")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "WS-02")]
+    public async Task A_currency_paste_and_a_leading_zero_are_kept_and_conditional_fields_say_why()
+    {
+        var page = await ReadyAsync();
+        await Expect(page.GetByLabel("ZIP code")).ToHaveValueAsync(Zip);
+        Assert.StartsWith("0", Zip, StringComparison.Ordinal);
+
+        var charge = page.GetByLabel("Charge", new() { Exact = true });
+        await Expect(charge).ToBeVisibleAsync();
+        var why = page.GetByRole(AriaRole.Button, new() { Name = "Why am I being asked this?" }).First;
+        await Expect(why).ToHaveAttributeAsync("aria-expanded", "false");
+        await why.ClickAsync();
+        await Expect(why).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(page.GetByText("Medicare pays on the lesser of the charge and the fee schedule amount.")).ToBeVisibleAsync();
+
+        await charge.FillAsync("$1,080.00");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(Allowed(page)).ToHaveTextAsync("$100.00");
+    }
+
+    [Fact]
+    [Trait("Req", "GEO-04")]
+    public async Task A_ZIP_code_CMS_does_not_list_is_never_replaced_and_a_state_can_be_chosen()
+    {
+        var page = await OpenAsync();
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Cane, "NU");
+        await page.GetByLabel("ZIP code").FillAsync(Unlisted);
+        await Expect(page.GetByText("New ZIP codes can be missing from it.", new() { Exact = false })).ToBeVisibleAsync();
+
+        await page.GetByLabel("Price by state instead").FillAsync("xx");
+        await Expect(page.GetByLabel("Price by state instead")).ToHaveValueAsync(State);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(Allowed(page)).ToHaveTextAsync("$100.00");
+        await Expect(page.GetByLabel("ZIP code")).ToHaveValueAsync(Unlisted);
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task A_draft_is_restored_for_the_same_account_and_deleted_for_another()
+    {
+        var page = await ReadyAsync(identity: "draft-owner");
+        await page.ReloadAsync();
+        await Expect(page.GetByText("Draft restored")).ToBeVisibleAsync();
+        await Expect(Code(page, 1)).ToHaveValueAsync(Cane);
+
+        await page.SetExtraHTTPHeadersAsync(new Dictionary<string, string> { [Identity.DevelopmentSignIn.IdentityHeader] = "someone-else" });
+        await page.ReloadAsync();
+        await Expect(page.GetByText("Add a line", new() { Exact = false }).First).ToBeVisibleAsync();
+        await Expect(page.GetByText("Draft restored")).ToBeHiddenAsync();
+        Assert.Null(await page.EvaluateAsync<string?>("sessionStorage.getItem('breakingb.draft')"));
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task Signing_out_in_one_tab_clears_another_and_Back_shows_nothing()
+    {
+        var page = await ReadyAsync();
+        var other = await page.Context.NewPageAsync();
+        await other.GotoAsync("/");
+        await AddLineAsync(other);
+        await Expect(Code(other, 1)).ToBeVisibleAsync();
+
+        await page.GotoAsync("/no-such-page");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign out" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Signed out" })).ToBeVisibleAsync();
+        await Expect(other.GetByRole(AriaRole.Heading, new() { Name = "Signed out" })).ToBeVisibleAsync();
+        await Expect(other.Locator("tbody.line")).ToHaveCountAsync(0);
+
+        await page.GoBackAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Signed out" })).ToBeVisibleAsync();
+        await Expect(page.Locator("tbody.line")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    [Trait("Req", "WS-07")]
+    public async Task A_tab_reopened_after_sign_out_and_a_new_sign_in_restores_no_draft()
+    {
+        var page = await ReadyAsync();
+        var draft = await page.EvaluateAsync<string>("sessionStorage.getItem('breakingb.draft')");
+        Assert.NotNull(draft);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign out" }).ClickAsync();
+
+        // A reopened tab gets its session storage back, holding the draft saved before the sign-out.
+        var reopened = await page.Context.NewPageAsync();
+        await reopened.AddInitScriptAsync($"sessionStorage.setItem('breakingb.draft', {System.Text.Json.JsonSerializer.Serialize(draft)});");
+        await reopened.GotoAsync("/");
+        await Expect(reopened.GetByRole(AriaRole.Heading, new() { Name = "Signed out" })).ToBeVisibleAsync();
+        await reopened.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
+        await Expect(reopened.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        await Expect(reopened.Locator("tbody.line")).ToHaveCountAsync(0);
+        await Expect(reopened.GetByText("Draft restored")).ToBeHiddenAsync();
+    }
+
+    [Theory]
+    [MemberData(nameof(Screens))]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "RESP-01")]
+    [Trait("Req", "RESP-04")]
+    public async Task A_priced_worksheet_passes_automated_accessibility_checks_without_sideways_scrolling(int width, ColorScheme scheme)
+    {
+        var page = await PricedAsync(width: width, scheme: scheme);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Why am I being asked this?" }).First.ClickAsync();
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
+    public static TheoryData<int, ColorScheme> Screens()
+    {
+        var data = new TheoryData<int, ColorScheme>();
+        foreach (var width in Pages.Widths)
+        {
+            data.Add(width, ColorScheme.Light);
+            data.Add(width, ColorScheme.Dark);
+        }
+
+        return data;
+    }
+
+    /// <summary>A ZIP code in no CMS file here (synthetic).</summary>
+    private static string Unlisted => 99.ToString("D5", System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task<IPage> OpenAsync(int width = 1280, ColorScheme scheme = ColorScheme.Light, string? identity = null)
+    {
+        var page = await web.OpenAsync(width, scheme, identity: identity ?? $"worksheet-{Guid.NewGuid():N}");
+
+        // The synthetic data covers 2026, so the browser's today, the default date of service, is in it.
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        return page;
+    }
+
+    /// <summary>A worksheet with lines of the cane with NU on <see cref="Day"/> in state XX, ready to price.</summary>
+    private async Task<IPage> ReadyAsync(int lines = 1, int width = 1280, ColorScheme scheme = ColorScheme.Light, string? identity = null)
+    {
+        var page = await OpenAsync(width, scheme, identity);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        for (var n = 1; n <= lines; n++)
+        {
+            await AddLineAsync(page);
+            await FillLineAsync(page, n, Cane, "NU");
+        }
+
+        await Expect(page.GetByLabel("Charge", new() { Exact = true }).First).ToBeVisibleAsync();
+        return page;
+    }
+
+    private async Task<IPage> PricedAsync(int lines = 1, int width = 1280, ColorScheme scheme = ColorScheme.Light)
+    {
+        var page = await ReadyAsync(lines, width, scheme);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" })).ToBeVisibleAsync();
+        return page;
+    }
+
+    private static async Task AddLineAsync(IPage page)
+    {
+        var add = page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).Or(page.GetByRole(AriaRole.Button, new() { Name = "add a line" }));
+        await add.First.ClickAsync();
+    }
+
+    private static async Task FillLineAsync(IPage page, int n, string? code = null, string? modifiers = null, string? units = null)
+    {
+        if (code is not null)
+        {
+            await Code(page, n).FillAsync(code);
+        }
+
+        if (modifiers is not null)
+        {
+            await page.GetByLabel($"Line {n} modifiers, separated by spaces").FillAsync(modifiers);
+        }
+
+        if (units is not null)
+        {
+            await page.GetByLabel($"Line {n} units").FillAsync(units);
+        }
+
+        await page.GetByLabel($"Line {n} date of service").FillAsync(Day);
+    }
+
+    private static ILocator Code(IPage page, int n) => page.GetByLabel($"Line {n} code");
+
+    private static ILocator Allowed(IPage page) => page.Locator("app-estimate-summary tbody td.amount").First;
+
+    private static async Task PasteAsync(ILocator field, string text, string kind) => await field.EvaluateAsync(
+        """
+        (el, [text, kind]) => {
+          const data = new DataTransfer();
+          data.setData('text', text);
+          el.focus();
+          el.dispatchEvent(kind === 'paste'
+            ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+            : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+        }
+        """,
+        new[] { text, kind });
+
+    private static Func<int> Count(IPage page, string path)
+    {
+        var count = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Url.Contains(path, StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref count);
+            }
+        };
+        return () => Volatile.Read(ref count);
+    }
+
+    public sealed class App : WebApp
+    {
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await TestCatalog.CodesAsync(Database.Source);
+        }
+    }
+}

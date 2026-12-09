@@ -1,0 +1,191 @@
+import {
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
+import { Api, type Schemas } from '../api/api';
+import { DescriptionPreference } from '../core/descriptions';
+
+type Found =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'done'; readonly items: readonly Schemas['SearchItem'][] }
+  | { readonly kind: 'failed' };
+
+/**
+ * Search by code or words as the user types (DSN-03, SRCH-02), as a combobox with a list of results: each
+ * shows its primary description and, when another one matched, that one (DESC-01, DESC-03).
+ */
+@Component({
+  selector: 'app-code-search',
+  styleUrl: './code-search.scss',
+  template: `
+    <label for="code-search" class="visually-hidden">Search for a code or a service</label>
+    <div class="combo">
+      <input
+        #box
+        id="code-search"
+        type="search"
+        role="combobox"
+        autocomplete="off"
+        spellcheck="false"
+        aria-autocomplete="list"
+        aria-controls="code-results"
+        placeholder="Search a code or service"
+        aria-keyshortcuts="/"
+        [attr.aria-expanded]="open()"
+        [attr.aria-activedescendant]="active() >= 0 ? 'code-option-' + active() : null"
+        [value]="query()"
+        (input)="type(box.value)"
+        (keydown)="key($event)"
+        (blur)="open.set(false); focused.set(false)"
+        (focus)="open.set(items().length > 0); focused.set(true)"
+      />
+      <ul id="code-results" role="listbox" aria-label="Codes found" [hidden]="!open()">
+        @for (item of items(); track item.code; let i = $index) {
+          <!-- Options take no focus: the box keeps it, and arrow keys and Enter choose (WAI-ARIA combobox pattern). -->
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+          <li
+            role="option"
+            [id]="'code-option-' + i"
+            [attr.aria-selected]="i === active()"
+            (mousedown)="$event.preventDefault()"
+            (click)="choose(item)"
+          >
+            <span class="code">{{ item.code }}</span>
+            <span class="text">{{ descriptions.primary(item) }}</span>
+            @if (item.matchedDescription; as matched) {
+              <span class="matched">matched: “{{ matched }}”</span>
+            }
+          </li>
+        }
+      </ul>
+      @if (message(); as message) {
+        <p class="message">{{ message }}</p>
+      }
+    </div>
+    <p class="visually-hidden" role="status">{{ status() }}</p>
+  `,
+})
+export class CodeSearch {
+  private readonly api = inject(Api);
+  protected readonly descriptions = inject(DescriptionPreference);
+  private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
+  private readonly queries = new Subject<string>();
+
+  /** The date to search as of: codes not in effect then are left out. */
+  readonly date = input.required<string>();
+  readonly chosen = output<Schemas['SearchItem']>();
+
+  protected readonly query = signal('');
+  protected readonly found = signal<Found>({ kind: 'idle' });
+  protected readonly open = signal(false);
+  protected readonly active = signal(-1);
+  protected readonly items = computed(() => {
+    const found = this.found();
+    return found.kind === 'done' ? found.items : [];
+  });
+  /** Shown in the drop-down when there is nothing to choose. */
+  protected readonly message = computed(() => {
+    const found = this.found();
+    if (!this.focused()) {
+      return null;
+    }
+    if (found.kind === 'failed') {
+      return 'Search is unavailable. Enter the code in a line instead.';
+    }
+    return found.kind === 'done' && found.items.length === 0
+      ? 'No codes match. Check the spelling, or enter the code in a line.'
+      : null;
+  });
+  protected readonly focused = signal(false);
+  protected readonly status = computed(() => {
+    const found = this.found();
+    switch (found.kind) {
+      case 'loading':
+        return 'Searching…';
+      case 'failed':
+        return 'Search is unavailable. Enter the code in a line instead.';
+      case 'done':
+        return found.items.length === 0
+          ? 'No codes match. Check the spelling, or enter the code in a line.'
+          : `${String(found.items.length)} ${found.items.length === 1 ? 'code' : 'codes'} found.`;
+      default:
+        return '';
+    }
+  });
+
+  constructor() {
+    this.queries
+      .pipe(
+        debounceTime(150),
+        switchMap((q) =>
+          q.trim() === ''
+            ? of<Found>({ kind: 'idle' })
+            : this.api.searchCodes(q.trim(), this.date()).pipe(
+                map((r): Found => ({ kind: 'done', items: r.items })),
+                catchError(() => of<Found>({ kind: 'failed' })),
+              ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((found) => {
+        this.found.set(found);
+        this.active.set(-1);
+        this.open.set(found.kind === 'done' && found.items.length > 0);
+      });
+  }
+
+  focus(): void {
+    this.box().nativeElement.focus();
+  }
+
+  protected type(text: string): void {
+    this.query.set(text);
+    this.found.set(text.trim() === '' ? { kind: 'idle' } : { kind: 'loading' });
+    this.queries.next(text);
+  }
+
+  protected key(event: KeyboardEvent): void {
+    const count = this.items().length;
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault();
+        this.open.set(count > 0);
+        this.active.set(count === 0 ? -1 : (this.active() + 1) % count);
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        this.open.set(count > 0);
+        this.active.set(count === 0 ? -1 : (this.active() - 1 + count) % count);
+        break;
+      case 'Enter':
+        if (this.open() && this.active() >= 0) {
+          event.preventDefault();
+          this.choose(this.items()[this.active()]);
+        }
+        break;
+      case 'Escape':
+        if (this.open()) {
+          event.preventDefault();
+          this.open.set(false);
+        } else {
+          this.type('');
+        }
+        break;
+    }
+  }
+
+  protected choose(item: Schemas['SearchItem']): void {
+    this.chosen.emit(item);
+    this.type('');
+    this.open.set(false);
+  }
+}

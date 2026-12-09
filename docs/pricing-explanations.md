@@ -1,11 +1,12 @@
 # Pricing explanations
 
-How to read an estimate: its amounts, why one is missing, and where every number comes from. The engine described here is in `src/BreakingB.Engine`; the [REST API](api.md) and [MCP server](mcp.md) serve it, and its screens are still to come.
+How to read an estimate: its amounts, why one is missing, and where every number comes from. The engine described here is in `src/BreakingB.Engine`; the [worksheet](#the-worksheet) in the web app, the [REST API](api.md) and the [MCP server](mcp.md) serve it.
 
 CMS is the Centers for Medicare & Medicaid Services.
 
 ## Contents
 
+- [The worksheet](#the-worksheet)
 - [Amounts](#amounts)
 - [What the patient and Medicare pay](#what-the-patient-and-medicare-pay)
 - [Step-by-step math](#step-by-step-math)
@@ -19,6 +20,18 @@ CMS is the Centers for Medicare & Medicaid Services.
 - [Checks](#checks)
 - [What Medicare does not pay](#what-medicare-does-not-pay)
 - [Related](#related)
+
+## The worksheet
+
+One worksheet prices one line or a whole visit. Add lines from [search](search.md), or with **Add a line** and the code.
+
+- **Fields.** Each line has its code, modifiers (separated by spaces), date of service (today by default) and units (1 when empty). Other fields, such as the charge or the rental month, appear only when the code needs them, each with **Why am I being asked this?** The hint under a line lists its available pricing dates.
+- **Location.** One ZIP code serves every line. Where CMS's file does not list it, the worksheet says so and never uses another ZIP code; you can price by state instead. Counties and nearby ZIP codes are not offered yet.
+- **Deductible.** When a line's amounts depend on it, the Part B deductible can be set for each calendar year the lines cover: not known, met, not met, or partly met with the amount remaining.
+- **Typed values.** Codes are five letters or digits; typing stops at five, and a longer paste or drop is refused whole, keeping the field as it was. Spaces around a value are dropped, codes and modifiers are kept in uppercase, ZIP codes keep leading zeros, and amounts accept a pasted `$` and thousands separators. Each field's message is the one the REST API and MCP give.
+- **Price and Reprice.** One action prices the whole worksheet (<kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd>), because one line can change another's amounts. Only an empty worksheet or a malformed value stops it; missing information prices as a labeled or unavailable estimate. While it runs, the fields are locked and readable, and **Cancel** returns to editing at once; an answer that arrives after Cancel is ignored. A failed request keeps every edit.
+- **Edits.** After pricing, a changed field shows **Changed** and a new line **Added**; a marker clears when the value returns to what was priced. A removed line leaves **Line removed · Undo** in its place until the next price. While edits are pending, the amounts are labeled **Last priced estimate**. **Undo** and **Redo** cover every edit; **Restore last priced inputs** discards pending edits, and so does editing back to what was priced, with no new request. Changing a line's code clears the inputs tied to the old one (modifiers, units, charge, rental month, patients); one **Undo** brings them back.
+- **Drafts.** The worksheet's inputs are saved in this browser tab for refresh recovery, for the signed-in account only; after a refresh it shows **Draft restored** and waits for **Price**. **Clear worksheet** deletes the draft. **Sign out** clears the worksheet in every open tab, and a draft saved before a sign-out is never restored.
 
 ## Amounts
 

@@ -5,7 +5,7 @@ export const routes: Routes = [
   {
     path: '',
     title: 'Breaking B',
-    loadComponent: () => import('./pages/worksheet-page').then((m) => m.WorksheetPage),
+    loadComponent: () => import('./worksheet/worksheet-page').then((m) => m.WorksheetPage),
   },
   {
     path: 'style-guide',

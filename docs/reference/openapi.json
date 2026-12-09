@@ -304,7 +304,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/UnpricedBody"
                 }
               }
             }
@@ -4081,6 +4081,76 @@
             "items": {
               "$ref": "#/components/schemas/ReasonBody"
             }
+          }
+        }
+      },
+      "UnpricedBody": {
+        "required": [
+          "reason",
+          "detail",
+          "availablePricingDates",
+          "amounts",
+          "nextSteps"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dateOfService": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "availablePricingDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DateRangeBody"
+            }
+          },
+          "amounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Every amount, null: none is known."
+          },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NextStepBody"
+            }
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogStateBody"
+              }
+            ]
+          },
+          "offer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OfferBody"
+              }
+            ]
           }
         }
       },

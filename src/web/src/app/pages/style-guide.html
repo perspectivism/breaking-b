@@ -7,36 +7,36 @@
 <h2>Colors</h2>
 <ul class="swatches">
   @for (color of colors; track color) {
-  <li>
-    <span class="swatch" [attr.data-color]="color"></span>
-    <code>--color-{{ color }}</code>
-  </li>
+    <li>
+      <span class="swatch" [attr.data-color]="color"></span>
+      <code>--color-{{ color }}</code>
+    </li>
   }
 </ul>
 
 <h2>Type</h2>
 @for (size of sizes; track size) {
-<p class="type" [attr.data-size]="size">
-  <code>--font-size-{{ size }}</code> <span class="amount">$1,234.56</span>
-</p>
+  <p class="type" [attr.data-size]="size">
+    <code>--font-size-{{ size }}</code> <span class="amount">$1,234.56</span>
+  </p>
 }
 
 <h2>Spacing</h2>
 <ul class="spaces">
   @for (space of spaces; track space) {
-  <li>
-    <span class="space" [attr.data-space]="space"></span>
-    <code>--space-{{ space }}</code>
-  </li>
+    <li>
+      <span class="space" [attr.data-space]="space"></span>
+      <code>--space-{{ space }}</code>
+    </li>
   }
 </ul>
 
 <h2>Statuses</h2>
 <ul class="list">
   @for (status of statuses; track status.kind) {
-  <li>
-    <app-status [kind]="status.kind">{{ status.label }}</app-status>
-  </li>
+    <li>
+      <app-status [kind]="status.kind">{{ status.label }}</app-status>
+    </li>
   }
 </ul>
 

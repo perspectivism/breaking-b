@@ -149,6 +149,7 @@ Type is STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation di
 | W-2 | I | Drafts or results left in browser storage or a cache | Upload-marked worksheets never saved; `no-store` | Browser: no worksheet data in storage after an import; API: cache headers |
 | W-3 | S, T | Another site acts through a signed-in browser, or frames the app | Bearer tokens, not cookies, for the API; framing refused | API: no endpoint accepts a cookie; header test |
 | W-4 | I | A token is stolen from the page | CSP; tokens kept in session storage by Microsoft's library and short-lived | API: header test |
+| W-5 | I | The next person on a shared browser sees a worksheet draft | Drafts hold inputs only, in the tab's session storage, for the account that saved them; sign-out deletes them in every tab and leaves only a time, and a draft older than it is never restored ([ADR 0023](../adr/0023-worksheet-state.md)) | Browser: `WorksheetTests`, other account, sign-out in another tab, Back, a reopened tab |
 
 Denial of service and repudiation: see the API.
 

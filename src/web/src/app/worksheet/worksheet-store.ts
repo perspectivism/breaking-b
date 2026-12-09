@@ -1,0 +1,400 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { DOCUMENT, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import type { Subscription } from 'rxjs';
+import { Api, type Schemas } from '../api/api';
+import { AccountService } from '../core/account';
+import { inputShapes } from '../core/input-shapes';
+import { Drafts } from './drafts';
+import { type History, record, redo, start, undo } from './history';
+import {
+  type FieldProblem,
+  type LineDraft,
+  type Worksheet,
+  emptyWorksheet,
+  hasUploadMarks,
+  markers,
+  matches,
+  newLine,
+  normalize,
+  problems,
+  request,
+  setCode,
+  today,
+} from './model';
+
+/** What the last successful request returned: an estimate, or Estimate unavailable (RES-04). */
+export type Outcome =
+  | { readonly kind: 'priced'; readonly result: Schemas['PriceResponse'] }
+  | { readonly kind: 'unpriced'; readonly result: Schemas['UnpricedBody'] };
+
+export interface Priced {
+  /** The inputs that produced it. */
+  readonly worksheet: Worksheet;
+  readonly outcome: Outcome;
+  /** Line ID in the request, by line key. */
+  readonly ids: ReadonlyMap<string, string>;
+}
+
+/** The inputs a line needs, and why (WS-02), for the code, modifiers and date they were asked for. */
+export interface LineNeeds {
+  readonly asked: string;
+  readonly inputs: Schemas['LineInputs'] | 'loading' | 'failed';
+}
+
+/** A line removed since the last price, shown in its place until pricing succeeds (WS-07). */
+export interface Removed {
+  readonly line: LineDraft;
+  readonly index: number;
+}
+
+interface FieldError {
+  readonly field: string;
+  readonly message: string;
+}
+
+/** A problem-details body (API-03), read as untrusted. */
+interface Problem {
+  readonly reason?: unknown;
+  readonly detail?: unknown;
+  readonly errors?: readonly FieldError[];
+}
+
+/**
+ * The worksheet (WS-01..07): edits as whole values with undo, the last priced inputs and their estimate,
+ * one request at a time, and the tab's draft. Lives as long as the page.
+ */
+@Injectable({ providedIn: 'root' })
+export class WorksheetStore {
+  private readonly api = inject(Api);
+  private readonly account = inject(AccountService);
+  private readonly drafts = inject(Drafts);
+
+  private readonly history = signal<History<Worksheet>>(start(emptyWorksheet));
+  private readonly removedLines = signal<readonly Removed[]>([]);
+  private request: { id: number; subscription: Subscription } | null = null;
+  private requests = 0;
+  private restoredFor: string | null = null;
+  /** The field being typed in: keystrokes in one field make one undo step. */
+  private typing: string | null = null;
+
+  readonly worksheet = computed(() => this.history().present);
+  readonly priced = signal<Priced | null>(null);
+  readonly inFlight = signal(false);
+  /** Why the last request failed; the draft and history are kept. */
+  readonly failure = signal<string | null>(null);
+  /** Errors the server named, by line key (or null) and field. */
+  readonly serverProblems = signal<readonly FieldProblem[]>([]);
+  readonly restored = signal(false);
+  readonly needs = signal<ReadonlyMap<string, LineNeeds>>(new Map());
+  /** Each code's descriptions, from search, while the page is open (DESC-01). */
+  readonly found = signal<ReadonlyMap<string, Schemas['SearchItem']>>(new Map());
+  /** The date search looks codes up for: the first line's date of service, or today. */
+  readonly searchDate = computed(() => this.worksheet().lines[0]?.dateOfService || today());
+
+  readonly markers = computed(() => markers(this.worksheet(), this.priced()?.worksheet ?? null));
+  readonly problems = computed(() => problems(this.worksheet()));
+  readonly canUndo = computed(() => this.history().past.length > 0);
+  readonly canRedo = computed(() => this.history().future.length > 0);
+  /** Price before the first result, Reprice after (WS-07). */
+  readonly action = computed(() => (this.priced() ? 'Reprice' : 'Price'));
+  readonly current = computed(() => !!this.priced() && !this.markers().pending);
+  readonly removed = computed(() => {
+    const present = new Set(this.worksheet().lines.map((l) => l.key));
+    return this.removedLines().filter((r) => !present.has(r.line.key));
+  });
+  /** Whether leaving the page loses edits nothing else keeps: upload-marked or unsaved input (WS-07). */
+  readonly leaveWarning = computed(
+    () =>
+      this.worksheet().lines.length > 0 &&
+      (hasUploadMarks(this.worksheet()) || !this.drafts.available),
+  );
+
+  constructor() {
+    // The draft follows the account: restored once it is known, saved on every edit, cleared on sign-out.
+    effect(() => {
+      const state = this.account.state();
+      untracked(() => {
+        if (state.kind === 'signedIn' && this.restoredFor !== state.id) {
+          this.restoredFor = state.id;
+          const draft = this.drafts.restore(state.id);
+          this.reset(draft ?? emptyWorksheet);
+          this.restored.set(!!draft);
+        } else if (state.kind === 'signedOut') {
+          this.restoredFor = null;
+          this.reset(emptyWorksheet);
+        }
+      });
+    });
+    effect(() => {
+      const worksheet = this.worksheet();
+      const state = untracked(() => this.account.state());
+      if (state.kind === 'signedIn' && this.restoredFor === state.id) {
+        this.drafts.save(state.id, worksheet);
+      }
+    });
+    effect(() => {
+      this.ask(this.worksheet().lines);
+    });
+    effect(() => {
+      this.describe(this.worksheet().lines);
+    });
+    inject(DOCUMENT).defaultView?.addEventListener('beforeunload', (event) => {
+      if (this.leaveWarning()) {
+        event.preventDefault();
+      }
+    });
+  }
+
+  /**
+   * Records an edit. Ignored while a request is in flight: inputs are locked. Edits with the same typing key
+   * in a row, such as keystrokes in one field, make one undo step.
+   */
+  edit(change: (worksheet: Worksheet) => Worksheet, typing: string | null = null): void {
+    if (this.inFlight()) {
+      return;
+    }
+    const merge = typing !== null && typing === this.typing && this.history().past.length > 0;
+    this.typing = typing;
+    const before = this.worksheet();
+    const after = change(before);
+    for (const line of before.lines) {
+      if (!after.lines.some((l) => l.key === line.key)) {
+        const index = before.lines.indexOf(line);
+        this.removedLines.update((r) => [
+          ...r.filter((x) => x.line.key !== line.key),
+          { line, index },
+        ]);
+      }
+    }
+    this.history.update((h) =>
+      merge ? (after === h.present ? h : { ...h, present: after, future: [] }) : record(h, after),
+    );
+    this.restored.set(false);
+    this.serverProblems.set([]);
+  }
+
+  undo(): void {
+    if (!this.inFlight()) {
+      this.typing = null;
+      this.history.update(undo);
+    }
+  }
+
+  redo(): void {
+    if (!this.inFlight()) {
+      this.typing = null;
+      this.history.update(redo);
+    }
+  }
+
+  /** Ends a typing step, so the next keystroke starts a new one. */
+  settle(): void {
+    this.typing = null;
+  }
+
+  /** Adds a code chosen in search: into an empty line if there is one, else as a new line. */
+  addFromSearch(item: Schemas['SearchItem']): void {
+    this.found.update((f) => new Map(f).set(item.code, item));
+    const empty = this.worksheet().lines.find((l) => l.code.trim() === '');
+    const date = this.worksheet().lines.at(-1)?.dateOfService ?? today();
+    this.edit((ws) =>
+      empty
+        ? setCode(ws, empty.key, item.code)
+        : { ...ws, lines: [...ws.lines, newLine({ code: item.code, dateOfService: date })] },
+    );
+  }
+
+  /** Puts a removed line back where it was. */
+  bringBack(key: string): void {
+    const removed = this.removedLines().find((r) => r.line.key === key);
+    if (removed) {
+      this.edit((ws) => {
+        const lines = [...ws.lines];
+        lines.splice(Math.min(removed.index, lines.length), 0, removed.line);
+        return { ...ws, lines };
+      });
+    }
+  }
+
+  /** Discards pending edits: the displayed estimate is current again, with no request (WS-07). */
+  restore(): void {
+    const priced = this.priced();
+    if (priced) {
+      this.edit(() => priced.worksheet);
+    }
+  }
+
+  /** Empties the worksheet and deletes the draft. */
+  clear(): void {
+    this.cancel();
+    this.reset(emptyWorksheet);
+    this.drafts.clear();
+  }
+
+  /** Prices the whole worksheet; blocked only when it is empty or has malformed input (WS-07). */
+  price(): void {
+    const worksheet = this.worksheet();
+    if (this.inFlight() || worksheet.lines.length === 0 || this.problems().length > 0) {
+      return;
+    }
+    const { body, ids } = request(worksheet);
+    const id = ++this.requests;
+    this.inFlight.set(true);
+    this.failure.set(null);
+    this.serverProblems.set([]);
+    const done = (outcome: Outcome | null, failure: string | null, named: FieldProblem[] = []) => {
+      if (this.request?.id !== id) {
+        return; // Canceled or superseded: never replaces the screen.
+      }
+      this.request = null;
+      this.inFlight.set(false);
+      if (outcome) {
+        this.priced.set({ worksheet, outcome, ids });
+        this.removedLines.set([]);
+        this.restored.set(false);
+      }
+      this.failure.set(failure);
+      this.serverProblems.set(named);
+    };
+    const subscription = this.api.price(body).subscribe({
+      next: (result) => {
+        done({ kind: 'priced', result }, null);
+      },
+      error: (error: unknown) => {
+        const problem = error instanceof HttpErrorResponse ? (error.error as Problem | null) : null;
+        if (error instanceof HttpErrorResponse && error.status === 422 && problem?.reason) {
+          done({ kind: 'unpriced', result: problem as Schemas['UnpricedBody'] }, null);
+        } else if (error instanceof HttpErrorResponse && error.status === 400 && problem?.errors) {
+          done(null, 'Correct the fields marked below.', named(problem.errors, ids));
+        } else {
+          done(null, failureText(error));
+        }
+      },
+    });
+    this.request = { id, subscription };
+  }
+
+  /** Returns to editing at once; a late response is discarded. */
+  cancel(): void {
+    this.request?.subscription.unsubscribe();
+    this.request = null;
+    this.inFlight.set(false);
+  }
+
+  private reset(worksheet: Worksheet): void {
+    this.history.set(start(worksheet));
+    this.priced.set(null);
+    this.removedLines.set([]);
+    this.failure.set(null);
+    this.serverProblems.set([]);
+    this.restored.set(false);
+  }
+
+  // Asks which inputs each line needs whenever its code, modifiers or date change (WS-02).
+  private ask(lines: readonly LineDraft[]): void {
+    const known = untracked(() => this.needs());
+    const next = new Map<string, LineNeeds>();
+    for (const line of lines) {
+      const asked = [line.code, line.modifiers.join(' '), line.dateOfService].join('|');
+      const had = known.get(line.key);
+      if (had?.asked === asked) {
+        next.set(line.key, had);
+        continue;
+      }
+      if (
+        !matches(inputShapes.code, line.code) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(line.dateOfService)
+      ) {
+        continue;
+      }
+      next.set(line.key, { asked, inputs: 'loading' });
+      const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
+      this.api
+        .requiredInputs({
+          lines: [
+            {
+              id: '1',
+              code: normalize(inputShapes.code, line.code),
+              modifiers: modifiers.map((m) => normalize(inputShapes.modifier, m)),
+              dateOfService: line.dateOfService,
+            },
+          ],
+        })
+        .subscribe({
+          next: (response) => {
+            this.answer(line.key, asked, response.lines[0] ?? 'failed');
+          },
+          error: () => {
+            this.answer(line.key, asked, 'failed');
+          },
+        });
+    }
+    this.needs.set(next);
+  }
+
+  // Descriptions for codes typed into a line rather than chosen from search (DESC-01).
+  private describe(lines: readonly LineDraft[]): void {
+    const known = untracked(() => this.found());
+    for (const line of lines) {
+      const code = normalize(inputShapes.code, line.code);
+      if (!matches(inputShapes.code, code) || known.has(code)) {
+        continue;
+      }
+      const pending = { code, description: null, shortDescription: null, matched: '' };
+      untracked(() => {
+        this.found.update((f) => new Map(f).set(code, pending));
+      });
+      this.api.searchCodes(code, line.dateOfService || today()).subscribe({
+        next: (r) => {
+          const item = r.items.find((i) => i.code === code);
+          if (item) {
+            this.found.update((f) => new Map(f).set(code, item));
+          }
+        },
+      });
+    }
+  }
+
+  private answer(key: string, asked: string, inputs: LineNeeds['inputs']): void {
+    this.needs.update((needs) => {
+      if (needs.get(key)?.asked !== asked) {
+        return needs; // Superseded by a later edit.
+      }
+      return new Map(needs).set(key, { asked, inputs });
+    });
+  }
+}
+
+/** Server field errors, mapped from request line IDs back to line keys. */
+function named(errors: readonly FieldError[], ids: ReadonlyMap<string, string>): FieldProblem[] {
+  const keys = new Map([...ids].map(([key, id]) => [id, key]));
+  return errors.map((e) => {
+    const match = /^lines\[(\d+)\]\.(.+)$/.exec(e.field);
+    if (match) {
+      const field = match[2] === 'location.zip' ? 'zip' : match[2];
+      return {
+        line: keys.get(String(Number(match[1]) + 1)) ?? null,
+        field,
+        message: e.message,
+      } as FieldProblem;
+    }
+    const field = e.field.startsWith('settings.deductible') ? 'remaining' : e.field;
+    return { line: null, field, message: e.message } as FieldProblem;
+  });
+}
+
+function failureText(error: unknown): string {
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 0) {
+      return 'Breaking B could not be reached. Check your connection and try again.';
+    }
+    if (error.status === 429) {
+      return 'Too many requests. Wait a moment and try again.';
+    }
+    const detail = (error.error as Problem | null)?.detail;
+    if (typeof detail === 'string') {
+      return detail;
+    }
+  }
+  return 'The estimate could not be calculated. Try again.';
+}
