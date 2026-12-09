@@ -183,13 +183,16 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
             var snapshot = await read();
             lock (_gate)
             {
-                // Kept: the most recently used, beside at most two still being read.
-                for (var last = _older.Last; _older.Count > OlderKept && last is not null;)
+                // Kept: the four most recently used that have been read, this one included. A read still running is
+                // not counted, so one that later fails has pushed nothing out.
+                var finished = _older.Count(o => o.Snapshot.IsCompleted) + 1;
+                for (var last = _older.Last; finished > OlderKept && last is not null;)
                 {
                     var before = last.Previous;
                     if (last.Value.Snapshot.IsCompleted)
                     {
                         _older.Remove(last);
+                        finished--;
                     }
 
                     last = before;
@@ -214,7 +217,14 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
         }
         finally
         {
-            _reads.Release();
+            // At shutdown the places may be gone before a read ends; its own outcome still stands.
+            try
+            {
+                _reads.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
     }
 

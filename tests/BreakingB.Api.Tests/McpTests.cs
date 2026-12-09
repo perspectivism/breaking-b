@@ -177,7 +177,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     [Trait("Req", "MCP-01")]
     public async Task Every_message_counts_and_over_the_limit_is_429_with_a_retry_hint()
     {
-        // Listing tools is cheap to ask and large to answer, so it counts like any call.
+        // Listing tools is cheap to ask and large to answer, so it counts like any call; only a tool call gets a tool error.
         using var http = api.As("mcp-flood");
         HttpResponseMessage? last = null;
         for (var i = 0; i < (2 * Limit) + 1 && last?.StatusCode != HttpStatusCode.TooManyRequests; i++)
@@ -191,6 +191,24 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
 
         Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
         Assert.InRange(int.Parse(last.Headers.GetValues("Retry-After").Single(), System.Globalization.CultureInfo.InvariantCulture), 1, 60);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "MCP-01")]
+    public async Task A_tool_call_over_the_limit_is_a_tool_error_with_a_retry_hint()
+    {
+        await using var client = await ConnectAsync("mcp-caller-flood");
+        CallToolResult? last = null;
+        for (var i = 0; i < (2 * Limit) + 1 && last?.IsError != true; i++)
+        {
+            last = await client.CallToolAsync("get_glossary", Arguments(new { term = "GPCI" }), cancellationToken: Http.Cancel);
+        }
+
+        Assert.True(last!.IsError);
+        var error = last.StructuredContent!.Value;
+        Assert.Equal("rateLimited", error.GetProperty("error").GetString());
+        Assert.InRange(error.GetProperty("retryAfterSeconds").GetInt32(), 1, 60);
     }
 
     [Fact]
@@ -282,5 +300,29 @@ public sealed class DatabaseDownTests(DatabaseDownTests.Factory api) : IClassFix
         // Nothing listens on the discard port, so every connection fails at once.
         protected override IReadOnlyDictionary<string, string?> Settings =>
             new Dictionary<string, string?> { ["ConnectionStrings:Database"] = "Host=127.0.0.1;Port=9;Timeout=1;Pooling=false" };
+    }
+}
+
+/// <summary>Before the first snapshot loads, a tool says when to try again (API-03, ADR 0008).</summary>
+public sealed class LoadingTests(LoadingTests.Factory api) : IClassFixture<LoadingTests.Factory>
+{
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "MCP-01")]
+    public async Task While_data_loads_a_tool_error_says_when_to_retry()
+    {
+        var http = api.As("early-agent");
+        var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
+        await using var client = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        var line = new Dictionary<string, object?> { ["id"] = "1", ["code"] = Cane, ["dateOfService"] = "2026-05-01" };
+        var result = await client.CallToolAsync("price", new Dictionary<string, object?> { ["lines"] = new[] { line } }, cancellationToken: Http.Cancel);
+        Assert.True(result.IsError);
+        Assert.Equal("unavailable", result.StructuredContent!.Value.GetProperty("error").GetString());
+        Assert.Equal(5, result.StructuredContent!.Value.GetProperty("retryAfterSeconds").GetInt32());
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        protected override bool Priced => false;
     }
 }

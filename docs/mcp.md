@@ -61,15 +61,15 @@ Every amount carries its source: the CMS file and row, the policy parameter or t
 
 ## Limits and errors
 
-Every message counts toward the REST limit per identity: 120 requests a minute for a person, 600 for an application. Over it, `/mcp` answers HTTP `429` with `Retry-After`. Other HTTP answers: `503` with `Retry-After` while the database is unavailable, `413` for a body over 1 mebibyte (MiB), and `401` without sign-in.
-
-Other refusals are tool errors. Over the limit of 10 loads an hour, or while data loads, the structured content says when to try again:
+Every message counts toward the REST limit per identity: 120 requests a minute for a person, 600 for an application, and 10 loads an hour. A refused tool call is a tool error. Over a limit, or while data loads, its structured content says when to try again:
 
 ```json
 { "error": "rateLimited", "retryAfterSeconds": 12 }
 ```
 
 `error` is `rateLimited` or `unavailable`. Invalid arguments are a tool error naming each field; messages repeat no free text from the request.
+
+Other answers are HTTP: `429` with `Retry-After` for any other message over the limit, `503` with `Retry-After` while the database is unavailable, `413` for a body over 1 mebibyte (MiB), `401` without sign-in and `403` without the role.
 
 ## Security
 

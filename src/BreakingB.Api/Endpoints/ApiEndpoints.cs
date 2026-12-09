@@ -208,8 +208,8 @@ public static class ApiEndpoints
 
     /// <summary>
     /// The per-request limit for every signed-in request to /api and /mcp (API-03), before the body is read, so a
-    /// malformed request, and every MCP message, counts too. Over it, /mcp answers 429 like /api: the body is not
-    /// read, so which tool a message would call is not known. The database being down answers 503 (ADR 0008).
+    /// malformed request, and every MCP message, counts too. Over it, an MCP tool call goes on to be answered with
+    /// a tool error that says when to retry; anything else gets 429. The database being down answers 503 (ADR 0008).
     /// </summary>
     public static async Task LimitRequestsAsync(HttpContext context, RequestDelegate next)
     {
@@ -220,6 +220,12 @@ public static class ApiEndpoints
             try
             {
                 var throttle = await context.RequestServices.GetRequiredService<RateLimits>().TakeAsync(Caller.From(context.User), LimitKind.Requests, context.RequestAborted);
+                if (throttle is not null && context.Request.Path.StartsWithSegments(McpHosting.Path) && await McpHosting.IsToolCallAsync(context.Request))
+                {
+                    context.Items[McpHosting.Throttled] = throttle;
+                    throttle = null;
+                }
+
                 refused = throttle is null ? null : Problems.Throttled(context, throttle.RetryAfter);
             }
             catch (Npgsql.NpgsqlException)

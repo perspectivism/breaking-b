@@ -30,6 +30,7 @@ public static class McpHosting
     public static IServiceCollection AddMcp(this IServiceCollection services)
     {
         services.AddSingleton<Func<Caller, LoadRights>>(provider => provider.GetRequiredService<LoadPermissions>().For);
+        services.AddHttpContextAccessor();
         services.AddMcpServer()
             .WithHttpTransport(o => o.Stateless = true)
             .WithTools<Tools>(Json)
@@ -103,9 +104,36 @@ public static class McpHosting
             : null;
 
     /// <summary>
-    /// The load limit (API-03) and the errors REST answers with 503, as tool errors with a retry hint, so an agent
-    /// can wait and try again. The per-request limit is taken for every message before it reaches here.
+    /// Rate limits (API-03) and the errors REST answers with 503, as tool errors with a retry hint, so an agent can
+    /// wait and try again. The per-request limit is taken for every message before it reaches here, which marks a
+    /// tool call over it.
     /// </summary>
+    /// <summary>Marks a tool call over the per-request limit, for <see cref="Guard"/> to answer as a tool error.</summary>
+    public static readonly object Throttled = new();
+
+    /// <summary>
+    /// Whether a body, already within the size limit, is one JSON-RPC tool call. Read only for a request over the
+    /// limit, then rewound for the MCP transport.
+    /// </summary>
+    public static async Task<bool> IsToolCallAsync(HttpRequest request)
+    {
+        request.EnableBuffering();
+        try
+        {
+            using var message = await JsonDocument.ParseAsync(request.Body, cancellationToken: request.HttpContext.RequestAborted);
+            return message.RootElement is { ValueKind: JsonValueKind.Object } root
+                && root.TryGetProperty("method", out var method) && method.ValueEquals("tools/call");
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        finally
+        {
+            request.Body.Position = 0;
+        }
+    }
+
     private static McpRequestHandler<CallToolRequestParams, CallToolResult> Guard(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
         async (context, cancellationToken) =>
         {
@@ -114,7 +142,8 @@ public static class McpHosting
             var limits = services.GetRequiredService<RateLimits>();
             try
             {
-                var throttle = context.Params?.Name == "request_load" ? await limits.TakeAsync(caller, LimitKind.Creations, cancellationToken) : null;
+                var throttle = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Items[Throttled] as Throttle
+                    ?? (context.Params?.Name == "request_load" ? await limits.TakeAsync(caller, LimitKind.Creations, cancellationToken) : null);
 
                 return throttle is null ? await next(context, cancellationToken) : Error("rateLimited", "Too many requests.", throttle.RetryAfter);
             }
