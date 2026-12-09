@@ -53,6 +53,7 @@ public sealed class EquipmentTests
         Item(Lens, string.Empty, "IL", 105, same: true),
         Item(Stimulator, "NU", "TE", 100, 300, area: 80.55m),
         Item("E0110", "NU", "IN", null, gapFill: true),
+        Item("E0601", "MS", "CR", 30),
         Item("E0112", "NU", "IN", null),
         Item("A4216", string.Empty, "OS", 0.5m),
     ]);
@@ -159,6 +160,7 @@ public sealed class EquipmentTests
     [InlineData(Cane, "NU KU", ReasonCodes.ModifiersNotPublished)]
     [InlineData(Bed, "NU", ReasonCodes.ModifiersNotPublished)]
     [InlineData(Cane, "MS", ReasonCodes.NotImplementedInRelease)]
+    [InlineData("E0601", "MS", "30.00")]
     [InlineData("A4216", "", "0.50")]
     [InlineData(Cane, "KX NU", "10.00")]
     public void Modifiers_must_match_a_published_amount(string code, string modifiers, string expected) =>
@@ -354,6 +356,19 @@ public sealed class EquipmentTests
         Assert.Equal(paid ? [] : ["1", "4"], Conflicts(result));
     }
 
+    [Fact]
+    [Trait("Rule", "dmepos.portable-oxygen")]
+    public void Oxygen_lines_go_with_the_nearest_that_agrees()
+    {
+        // Line 3 is nearer to line 2, though line 1 has no other.
+        Assert.Empty(Conflicts(PricingEngine.Standard.Price(Request(Rental("1", Concentrator, "", Day), Rental("2", Portable, "QF", Day.AddDays(30)), Rental("3", Concentrator, "QF", Day.AddDays(30))), World)));
+        Assert.Empty(Conflicts(PricingEngine.Standard.Price(Request(Rental("1", Portable, "", Day), Rental("2", Concentrator, "QF", Day.AddDays(30)), Rental("3", Portable, "QF", Day.AddDays(30))), World)));
+
+        // Lines 2 and 3 are as near to each other as to the lines they agree with.
+        Assert.Empty(Conflicts(PricingEngine.Standard.Price(
+            Request(Rental("1", Concentrator, "QF", Day), Rental("2", Portable, "QF", Day.AddDays(15)), Rental("3", Concentrator, "", Day.AddDays(30)), Rental("4", Portable, "", Day.AddDays(45))), World)));
+    }
+
     // Billed for the same month on different days.
     [Theory]
     [Trait("Rule", "dmepos.portable-oxygen")]
@@ -389,6 +404,10 @@ public sealed class EquipmentTests
         Assert.Equal(["1", "2"], Conflicts(result));
         Assert.Equal(ReasonCodes.LinkedLineUnavailable, result.Requested.Estimate("3").Show()[1]);
 
+        // On the same day, each portable unit goes with the stationary one.
+        result = PricingEngine.Standard.Price(Request(Rental("1", Concentrator, "QF", Day), Rental("2", Portable, "QF", Day), Rental("3", Portable, "", Day)), World);
+        Assert.Equal(["1", "3"], Conflicts(result));
+
         // Through another line: 1 and 3 are 40 days apart, and 2 is between them.
         result = PricingEngine.Standard.Price(Request(Rental("1", Concentrator, "QG", Day), Rental("2", Portable, "", Day.AddDays(20)), Rental("3", Concentrator, "QG", Day.AddDays(40))), World);
         Assert.StartsWith("Lines 1, 2, 3 cannot", result.Requested.Estimate("3").Amounts[AmountKind.FeeSchedule].Reason!.Text, StringComparison.Ordinal);
@@ -420,6 +439,7 @@ public sealed class EquipmentTests
         var check = Check(Estimate(Item(Concentrator, "RR", "QG")), "dmepos.portable-oxygen");
         Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.RequiresClaimHistory), (check.Status, check.Reasons[0].Code));
         Assert.Equal(CheckStatus.PartiallyChecked, Check(Estimate(Item(Portable, "RR")), "dmepos.portable-oxygen").Status);
+        Assert.Equal(CheckStatus.PartiallyChecked, Check(Estimate(Item(Concentrator, "RR", "QF")), "dmepos.portable-oxygen").Status);
         Assert.DoesNotContain(Estimate(Item(Concentrator, "RR")).Checks, c => c.Rule == "dmepos.portable-oxygen");
     }
 
@@ -429,7 +449,10 @@ public sealed class EquipmentTests
     [InlineData("RR", null, 1, "10.00")]
     [InlineData("RR", 1, 1, "10.00")]
     [InlineData("RR", 2, 1, "10.00")]
-    [InlineData("RR KI", null, 1, "10.00")]
+    [InlineData("RR KH", null, 1, "10.00")]
+    [InlineData("RR KI", 2, 1, "10.00")]
+    [InlineData("RR KI", null, 1, ReasonCodes.MissingInput)]
+    [InlineData("NU", 3, 1, "100.00")]
     [InlineData("RR KH KI", null, 1, ReasonCodes.ModifiersConflict)]
     [InlineData("RR", null, 2, "30.00")]
     [InlineData("RR", null, 3, "8.06")]
@@ -446,12 +469,19 @@ public sealed class EquipmentTests
         var third = Estimate(Item(Stimulator, "RR") with { RentalMonth = 3 });
         Assert.Equal("0.00", third.Amounts[AmountKind.MedicarePayment].Show());
         Assert.Contains(third.Attention, a => a.Reason.Text == "Medicare pays rent for at most 2 months.");
+        Assert.Equal("16.12", Fee(Item(Stimulator, "RR") with { Zip = AreaZip, Units = 2 }));
+        Assert.Equal(ReasonCodes.InputInvalid, Fee(Item(Stimulator, "RR") with { Units = 3 }));
+        Assert.Equal(ReasonCodes.InputInvalid, Fee(Item(Stimulator, "RR") with { Units = 2, RentalMonth = 2 }));
+        Assert.Equal("300.00", Fee(Item(Stimulator, "NU") with { Units = 3 }));
         Assert.Equal("$100.00 × 10%", Estimate(Item(Stimulator, "RR")).Trace.Single(s => s.Rule == "dmepos.tens-rental").Substituted);
         Assert.NotEqual(AmountStatus.Unavailable, Estimate(Item(Stimulator, "RR")).Amounts[AmountKind.Allowed].Status);
 
         var inputs = PricingEngine.Standard.Inputs(Item(Stimulator, "RR"), World).Inputs;
         Assert.Equal(["NU", "RR"], inputs[0].Choices);
         Assert.False(inputs.Single(i => i.Input == "rentalMonth").Required);
+        // Nothing else rents for a share of its price.
+        Assert.Equal(ReasonCodes.ModifiersNotPublished, Fee(Item("E0112", "RR")));
+        Assert.Equal(["NU"], PricingEngine.Standard.Inputs(Item("E0112", "NU"), World).Inputs[0].Choices);
         Assert.Equal("Enter modifier NU or RR.", Estimate(Item(Stimulator)).Amounts[AmountKind.FeeSchedule].Reason!.Text);
     }
 

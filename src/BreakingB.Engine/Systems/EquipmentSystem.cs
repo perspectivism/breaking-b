@@ -106,6 +106,19 @@ public sealed class EquipmentSystem : PaymentSystem
                 return;
             }
 
+            // KI marks the second month or the third, which is not paid. A unit is a month.
+            if (!capped && month == 2 && line.Line.RentalMonth is null)
+            {
+                draft.Unavailable(Missing("the rental month", "rentalMonth"));
+                return;
+            }
+
+            if (!capped && (month ?? 1) + line.Units - 1 > months)
+            {
+                draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "Medicare pays rent for at most 2 months"), ("field", "units")));
+                return;
+            }
+
             // Both months of a nerve stimulator pay the same.
             unmonthed = capped && month is null;
             if (month > 3)

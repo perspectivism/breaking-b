@@ -250,7 +250,7 @@
       "system": "dmepos",
       "name": "Renting a transcutaneous electrical nerve stimulator",
       "status": "partial",
-      "limits": "Needs claims history for a rental month not entered. Rounded to the cent; no CMS source states the rounding.",
+      "limits": "Needs claims history for a rental month not entered. Counts a unit as a month; no CMS source read says so. Rounded to the cent; no CMS source states the rounding.",
       "evidence": "unverified",
       "sources": [
         {
