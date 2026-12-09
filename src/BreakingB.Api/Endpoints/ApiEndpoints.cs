@@ -207,12 +207,14 @@ public static class ApiEndpoints
     }
 
     /// <summary>
-    /// The per-request limit for every signed-in call to /api (API-03), before the body is read, so a
-    /// malformed request counts too. The database being down answers 503, as everywhere (ADR 0008).
+    /// The per-request limit for every signed-in request to /api and /mcp (API-03), before the body is read, so a
+    /// malformed request, and every MCP message, counts too. Over it, /mcp answers 429 like /api: the body is not
+    /// read, so which tool a message would call is not known. The database being down answers 503 (ADR 0008).
     /// </summary>
     public static async Task LimitRequestsAsync(HttpContext context, RequestDelegate next)
     {
-        if (context.User.Identity?.IsAuthenticated == true && context.Request.Path.StartsWithSegments("/api"))
+        if (context.User.Identity?.IsAuthenticated == true
+            && (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments(McpHosting.Path)))
         {
             IResult? refused;
             try

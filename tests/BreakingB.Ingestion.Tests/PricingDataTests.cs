@@ -192,6 +192,46 @@ public sealed class PricingDataTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ENG-08")]
+    public async Task A_failed_read_leaves_the_cache_and_pushes_nothing_out()
+    {
+        // Commands give up after a second, so a read held up by a lock fails.
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { CommandTimeout = 1 }.ConnectionString);
+        using var snapshots = new Snapshots(source, _bench.Time);
+        var (monday, _) = await CorrectAsync("monday");
+        Assert.True(await snapshots.RefreshAsync(Cancel));
+        for (var i = 0; i < 2; i++)
+        {
+            await _bench.ExecuteAsync("""
+                WITH copy AS (INSERT INTO release.bundle (cause) VALUES ('test copy') RETURNING id)
+                INSERT INTO release.bundle_release (bundle_id, release_id, serves)
+                SELECT copy.id, b.release_id, b.serves FROM copy, release.bundle_release b WHERE b.bundle_id = (SELECT min(id) FROM release.bundle)
+                """);
+        }
+
+        // Four snapshots kept, the first one read now the oldest.
+        var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
+        var cached = await snapshots.ForAsync(older[0], null);
+        foreach (var bundle in older[1..4])
+        {
+            await snapshots.ForAsync(bundle, null);
+        }
+
+        await using var holder = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        await using (var transaction = await holder.BeginTransactionAsync(Cancel))
+        {
+            await holder.ExecuteAsync("LOCK TABLE ref.hcpcs_code IN ACCESS EXCLUSIVE MODE", transaction: transaction);
+            await Assert.ThrowsAnyAsync<Exception>(() => snapshots.ForAsync(null, monday.AddDays(-1)));
+            await transaction.RollbackAsync(Cancel);
+        }
+
+        // The oldest is still kept: served while its table is locked, so with no query.
+        await using var again = await holder.BeginTransactionAsync(Cancel);
+        await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: again);
+        Assert.Same(cached, await snapshots.ForAsync(older[0], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-08")]
     public async Task Requests_waiting_on_one_read_hold_no_connections()
     {
         // Two connections in all, and a short wait for one: a request that held its connection while waiting would fail.

@@ -124,7 +124,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
         lock (_gate)
         {
             var found = _older.FirstOrDefault(o => o.Key == key);
-            if (found.Snapshot is null || found.Snapshot.IsFaulted)
+            if (found.Snapshot is null || Failed(found.Snapshot))
             {
                 return null;
             }
@@ -140,9 +140,9 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
         lock (_gate)
         {
             var found = _older.FirstOrDefault(o => o.Key == key);
-            if (found.Snapshot is { IsFaulted: false })
+            if (found.Snapshot is { } held && !Failed(held))
             {
-                return found.Snapshot;
+                return held;
             }
 
             // Refused before it takes a place, so a refusal never pushes out a snapshot that works; never queued.
@@ -156,13 +156,9 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 _older.Remove(found);
             }
 
-            var task = ReadHeldAsync(read);
+            // Nothing is pushed out until the read succeeds, so a read that fails costs no snapshot that works.
+            var task = ReadHeldAsync(key, read);
             _older.AddFirst((key, task));
-            while (_older.Count > OlderKept)
-            {
-                _older.RemoveLast();
-            }
-
             return task;
         }
     }
@@ -173,12 +169,48 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
         return await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM release.bundle WHERE id = @id)", new { id });
     }
 
-    // Holds one of the read places until the read ends. It runs outside the lock it was started under.
-    private async Task<Snapshot> ReadHeldAsync(Func<Task<Snapshot>> read)
+    // Faulted or canceled: never served, and never kept.
+    private static bool Failed(Task<Snapshot> task) => task.IsCompleted && !task.IsCompletedSuccessfully;
+
+    // Holds one of the read places until the read ends. A read that fails leaves the cache at once, so it never takes
+    // the place of a snapshot that works.
+    private async Task<Snapshot> ReadHeldAsync(string key, Func<Task<Snapshot>> read)
     {
         try
         {
-            return await Task.Run(read);
+            // Off the caller's stack, so the read never runs, or fails, inside the lock it was started under.
+            await Task.Yield();
+            var snapshot = await read();
+            lock (_gate)
+            {
+                // Kept: the most recently used, beside at most two still being read.
+                for (var last = _older.Last; _older.Count > OlderKept && last is not null;)
+                {
+                    var before = last.Previous;
+                    if (last.Value.Snapshot.IsCompleted)
+                    {
+                        _older.Remove(last);
+                    }
+
+                    last = before;
+                }
+            }
+
+            return snapshot;
+        }
+        catch
+        {
+            lock (_gate)
+            {
+                // While this read runs, it is the only entry for its key: Add replaces only a failed one.
+                var found = _older.FirstOrDefault(o => o.Key == key);
+                if (found.Snapshot is not null)
+                {
+                    _older.Remove(found);
+                }
+            }
+
+            throw;
         }
         finally
         {

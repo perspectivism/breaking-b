@@ -338,7 +338,7 @@ Options are query parameters: `priceAll=true` skips review, and `provisional=tru
 
 ## MCP tools
 
-At `/mcp`, over stateless Streamable HTTP (protocol revision 2026-07-28, and the initialize handshake for older clients), so any instance answers any call. Results are structured, and CMS prose, such as descriptions, sits in fields named `sourceText`, as data (MCP-02). Release names come from CMS link text, but discovery takes only text that matches the source definition's pattern, in at most 80 plain characters. Each tool calls the service its REST endpoint calls, with the same rate limits; a refused call is a tool error, and over a limit or while data loads, its structured content is `{"error":"rateLimited"|"unavailable","retryAfterSeconds":<n>}`.
+At `/mcp`, over stateless Streamable HTTP (protocol revision 2026-07-28, and the initialize handshake for older clients), so any instance answers any call. Results are structured, and CMS prose, such as descriptions, sits in fields named `sourceText`, as data (MCP-02). Release names come from CMS link text, but discovery takes only text that matches the source definition's pattern, in at most 80 plain characters. Each tool calls the service its REST endpoint calls. Every MCP message counts toward the per-request rate limit, and over it `/mcp` answers HTTP `429` with `Retry-After`, as `/api` does. Other refusals are tool errors: over the load limit or while data loads, the structured content is `{"error":"rateLimited"|"unavailable","retryAfterSeconds":<n>}`.
 
 | Tool | Input | Output |
 | --- | --- | --- |

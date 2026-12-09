@@ -175,19 +175,40 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     [Fact]
     [Trait("Req", "API-03")]
     [Trait("Req", "MCP-01")]
-    public async Task Over_the_limit_is_a_tool_error_with_a_retry_hint()
+    public async Task Every_message_counts_and_over_the_limit_is_429_with_a_retry_hint()
     {
-        await using var client = await ConnectAsync("mcp-flood");
-        CallToolResult? last = null;
-        for (var i = 0; i < (2 * Limit) + 1 && last?.IsError != true; i++)
+        // Listing tools is cheap to ask and large to answer, so it counts like any call.
+        using var http = api.As("mcp-flood");
+        HttpResponseMessage? last = null;
+        for (var i = 0; i < (2 * Limit) + 1 && last?.StatusCode != HttpStatusCode.TooManyRequests; i++)
         {
-            last = await client.CallToolAsync("get_glossary", Arguments(new { term = "GPCI" }), cancellationToken: Http.Cancel);
+            using var content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json");
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/mcp", UriKind.Relative)) { Content = content };
+            request.Headers.Accept.ParseAdd("application/json");
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            last = await http.SendAsync(request, Http.Cancel);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
+        Assert.InRange(int.Parse(last.Headers.GetValues("Retry-After").Single(), System.Globalization.CultureInfo.InvariantCulture), 1, 60);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "MCP-01")]
+    public async Task Over_the_load_limit_is_a_tool_error_with_a_retry_hint()
+    {
+        await using var client = await ConnectAsync("mcp-loader");
+        CallToolResult? last = null;
+        for (var i = 0; i <= LoadLimit && last?.StructuredContent?.TryGetProperty("error", out _) != true; i++)
+        {
+            last = await client.CallToolAsync("request_load", Arguments(new { releaseIds = new[] { Guid.NewGuid() } }), cancellationToken: Http.Cancel);
         }
 
         Assert.True(last!.IsError);
         var error = last.StructuredContent!.Value;
         Assert.Equal("rateLimited", error.GetProperty("error").GetString());
-        Assert.InRange(error.GetProperty("retryAfterSeconds").GetInt32(), 1, 60);
+        Assert.InRange(error.GetProperty("retryAfterSeconds").GetInt32(), 1, 3600);
     }
 
     private async Task<McpClient> ConnectAsync(string identity, params string[] roles)
@@ -212,6 +233,9 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     /// <summary>A person's requests a minute here: low, so one test can pass it. Each test signs in as its own identity.</summary>
     private const int Limit = 8;
 
+    /// <summary>Loads an hour here: below the requests a minute, so the load limit is reached first.</summary>
+    private const int LoadLimit = 2;
+
     public sealed class Factory : ApiFactory
     {
         public override async ValueTask InitializeAsync()
@@ -221,7 +245,11 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         }
 
         protected override IReadOnlyDictionary<string, string?> Settings =>
-            new Dictionary<string, string?> { ["RateLimits:PersonPerMinute"] = Limit.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            new Dictionary<string, string?>
+            {
+                ["RateLimits:CreationsPerHour"] = LoadLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["RateLimits:PersonPerMinute"] = Limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            };
     }
 }
 
@@ -231,20 +259,22 @@ public sealed class DatabaseDownTests(DatabaseDownTests.Factory api) : IClassFix
     [Fact]
     [Trait("Req", "API-03")]
     [Trait("Req", "MCP-01")]
-    public async Task Rest_answers_503_and_mcp_a_retry_hint()
+    public async Task Rest_and_mcp_answer_503_with_a_retry_hint()
     {
         using var rest = api.As("outage");
         var response = await rest.Get("/api/v1/glossary?term=GPCI");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("5", Assert.Single(response.Headers.GetValues("Retry-After")));
 
-        var http = api.As("outage-agent");
-        var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
-        await using var client = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
-        var result = await client.CallToolAsync("get_glossary", new Dictionary<string, object?> { ["term"] = "GPCI" }, cancellationToken: Http.Cancel);
-        Assert.True(result.IsError);
-        Assert.Equal("unavailable", result.StructuredContent!.Value.GetProperty("error").GetString());
-        Assert.Equal(5, result.StructuredContent!.Value.GetProperty("retryAfterSeconds").GetInt32());
+        // The rate limit is counted in the database before any MCP message is read.
+        using var agent = api.As("outage-agent");
+        using var content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/mcp", UriKind.Relative)) { Content = content };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        var mcp = await agent.SendAsync(request, Http.Cancel);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, mcp.StatusCode);
+        Assert.Equal("5", Assert.Single(mcp.Headers.GetValues("Retry-After")));
     }
 
     public sealed class Factory : ApiFactory

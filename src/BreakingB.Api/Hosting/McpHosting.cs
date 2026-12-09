@@ -103,8 +103,8 @@ public static class McpHosting
             : null;
 
     /// <summary>
-    /// Rate limits (API-03) and the errors REST answers with 429 and 503, as tool errors with a retry hint,
-    /// so an agent can wait and try again.
+    /// The load limit (API-03) and the errors REST answers with 503, as tool errors with a retry hint, so an agent
+    /// can wait and try again. The per-request limit is taken for every message before it reaches here.
     /// </summary>
     private static McpRequestHandler<CallToolRequestParams, CallToolResult> Guard(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
         async (context, cancellationToken) =>
@@ -114,11 +114,7 @@ public static class McpHosting
             var limits = services.GetRequiredService<RateLimits>();
             try
             {
-                var throttle = await limits.TakeAsync(caller, LimitKind.Requests, cancellationToken);
-                if (throttle is null && context.Params?.Name == "request_load")
-                {
-                    throttle = await limits.TakeAsync(caller, LimitKind.Creations, cancellationToken);
-                }
+                var throttle = context.Params?.Name == "request_load" ? await limits.TakeAsync(caller, LimitKind.Creations, cancellationToken) : null;
 
                 return throttle is null ? await next(context, cancellationToken) : Error("rateLimited", "Too many requests.", throttle.RetryAfter);
             }
