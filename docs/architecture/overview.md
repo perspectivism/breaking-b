@@ -18,7 +18,21 @@ To change a boundary, change the rules in the specification and in that test pro
 
 `BreakingB.Api` serves the web app and the application programming interface (API). `BreakingB.Worker migrate` applies database migrations; `BreakingB.Worker ingest` loads data ([commands](../data-pipeline.md#commands)). Both programs are in the one image.
 
-Today ingestion loads ambulance, drug and ZIP code files; the API answers a liveness check (`/health/live`), and the web app is an empty shell.
+Today ingestion loads the code set, equipment, ambulance, drug, shortage area and ZIP code files, and the web app is an empty shell. The API serves pricing, search and the data catalog over Representational State Transfer (REST) at `/api/v1` and over the Model Context Protocol (MCP) at `/mcp`; both call the same services ([REST API](../api.md), [MCP server](../mcp.md)).
+
+```mermaid
+flowchart LR
+  client([REST client, EP-07]) --> rest["/api/v1"]
+  agent([Agent, EP-08]) --> mcp["/mcp"]
+  rest --> services[Pricing, catalog and search services]
+  mcp --> services
+  services --> snapshot[(Snapshot in memory)]
+  services --> pg[(PostgreSQL)]
+  refresh[Snapshot refresh] --> pg
+  refresh --> snapshot
+```
+
+Pricing reads a snapshot of the current data held in memory; every 30 seconds a background task checks for a new bundle, which publishing or rolling back a release adds, and swaps it in whole, so a request never sees half a change. Search, the catalog, loads, rate limits and idempotency keys read the database, which every instance shares. Readiness (`/health/ready`) waits for the first snapshot; liveness (`/health/live`) is the process alone.
 
 ## Keeping it simple
 

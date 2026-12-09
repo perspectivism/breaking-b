@@ -34,12 +34,27 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     }
 
     [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Results_are_never_cached()
+    {
+        using var content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", System.Text.Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/mcp", UriKind.Relative)) { Content = content };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        var response = await api.As("mcp-cache").SendAsync(request, Http.Cancel);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+    }
+
+    [Fact]
     [Trait("Req", "MCP-01")]
+    [Trait("Req", "LIC-07")]
     public async Task Server_names_itself_and_its_version()
     {
         await using var client = await ConnectAsync("mcp-namer");
         Assert.Equal("breaking-b", client.ServerInfo!.Name);
-        Assert.False(string.IsNullOrEmpty(client.ServerInfo.Version));
+
+        // A build without an exported commit says so, as /api/about does (LIC-07).
+        Assert.EndsWith("(local build)", client.ServerInfo.Version, StringComparison.Ordinal);
     }
 
     [Fact]

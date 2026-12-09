@@ -17,7 +17,7 @@ CMS is the Centers for Medicare & Medicaid Services.
 
 ## Connecting
 
-The server is at `/mcp` on the same address as the web app, over Streamable HTTP. It keeps no session between calls, so any instance answers any call. It is built with the MCP C# SDK 2.4.1.
+The server is at `/mcp` on the same address as the web app, over Streamable HTTP. It keeps no session between calls, so any instance answers any call. It is built with the MCP C# SDK 2.4.1. [Why stateless](adr/0022-stateless-mcp.md)
 
 Claude Code ([its MCP documentation](https://code.claude.com/docs/en/mcp), retrieved 2026-12-09):
 
@@ -29,7 +29,9 @@ Other clients connect to the same URL as a Streamable HTTP server. No client has
 
 ## Sign-in
 
-Every call needs sign-in and the User, Admin or API client role. Microsoft Entra ID sign-in, for a person in an interactive client and for an automation identity, is not built yet; until it is, this section describes a local instance, where development sign-in signs every call in as one user. [Sign-in design](adr/0011-sign-in.md)
+Every call needs sign-in and the User, Admin or API client role. Microsoft Entra ID sign-in, for a person in an interactive client and for an automation identity, is not built yet; until it is, a local instance uses development sign-in, which signs every call in as one user. [Sign-in design](adr/0011-sign-in.md)
+
+A client discovers where to sign in from the challenge on a `401`, which names the protected-resource metadata at `/.well-known/oauth-protected-resource` (also at `/.well-known/oauth-protected-resource/mcp`). A deployment sets the metadata's public address in `Mcp:Resource` and its Entra tenant in `Mcp:TenantId`.
 
 ## Tools
 

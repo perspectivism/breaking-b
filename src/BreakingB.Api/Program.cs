@@ -64,9 +64,23 @@ app.Use(async (context, next) =>
     // Responses from the API carry user data, so nothing may cache them (API-03, SEC-07).
     context.Response.Headers.XContentTypeOptions = "nosniff";
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
-    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/mcp"))
+    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments(McpHosting.Path))
     {
         context.Response.Headers.CacheControl = "no-store";
+    }
+
+    // An MCP client learns where to sign in from the challenge (MCP-03).
+    if (context.Request.Path.StartsWithSegments(McpHosting.Path))
+    {
+        context.Response.OnStarting(() =>
+        {
+            if (context.Response.StatusCode == StatusCodes.Status401Unauthorized)
+            {
+                context.Response.Headers.WWWAuthenticate = McpHosting.Challenge(context, context.RequestServices.GetRequiredService<IConfiguration>());
+            }
+
+            return Task.CompletedTask;
+        });
     }
 
     await next();
@@ -86,6 +100,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapApi();
 app.MapMcp(McpHosting.Path).RequireAuthorization(Policies.Read);
+app.MapMcpMetadata();
 
 // Unknown API paths are errors, never the web app.
 app.Map("/api/{**path}", () => Results.NotFound());

@@ -115,10 +115,40 @@ public sealed class SignedOutTests(SignedOutTests.Factory api) : IClassFixture<S
         request.Headers.Accept.ParseAdd("text/event-stream");
         var response = await api.CreateClient().SendAsync(request, Http.Cancel);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(
+            $"Bearer resource_metadata=\"{Host}/.well-known/oauth-protected-resource\"",
+            Assert.Single(response.Headers.WwwAuthenticate).ToString());
     }
+
+    [Theory]
+    [Trait("Req", "MCP-03")]
+    [Trait("Req", "K8S-01")]
+    [InlineData("/.well-known/oauth-protected-resource")]
+    [InlineData("/.well-known/oauth-protected-resource/mcp")]
+    public async Task Mcp_metadata_names_the_resource_its_tenant_and_scope(string path)
+    {
+        var response = await api.CreateClient().Get(path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var metadata = await response.JsonAsync();
+        Assert.Equal($"{Host}/mcp", metadata.GetProperty("resource").GetString());
+        Assert.Equal([$"https://login.microsoftonline.com/{Tenant}/v2.0"], metadata.GetProperty("authorization_servers").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal([$"{Host}/mcp/mcp.access"], metadata.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["header"], metadata.GetProperty("bearer_methods_supported").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    /// <summary>A placeholder tenant and a documentation host, as a deployment would set them.</summary>
+    private const string Tenant = "00000000-0000-0000-0000-000000000000";
+
+    private const string Host = "https://breaking-b.example.com";
 
     public sealed class Factory : ApiFactory
     {
         protected override string? SignIn => null;
+
+        protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>
+        {
+            ["Mcp:Resource"] = Host,
+            ["Mcp:TenantId"] = Tenant,
+        };
     }
 }

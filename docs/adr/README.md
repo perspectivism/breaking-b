@@ -27,6 +27,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0019: Zone redundancy](0019-zone-redundancy.md) | Proposed | SCL-14; B12 |
 | [0020: No table partitioning yet](0020-partitioning.md) | Accepted | SCL-14, DB-03; B2, B9, B12 |
 | [0021: CPT payment modifiers from CMS's manual, confirmed by an Admin](0021-payment-modifiers.md) | Accepted | MOD-01, MOD-03, CPT-01, CPT-06, CPT-07, CPT-10, ING-07, ING-20, ADM-10, EXP-09; B8, C1, C3, E1, E2 |
+| [0022: Stateless MCP transport](0022-stateless-mcp.md) | Accepted | MCP-01, MCP-03, SCL-01, AI-04; B6, B10 |
 
 ## Related
 
