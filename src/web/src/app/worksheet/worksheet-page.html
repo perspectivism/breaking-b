@@ -1,11 +1,35 @@
 <div class="head">
   <h1>Worksheet</h1>
-  @if (worksheet().lines.length > 0 || store.priced()) {
-    <button type="button" [attr.aria-disabled]="locked()" (click)="store.clear()">
-      Clear worksheet
+  <div class="tools">
+    <input
+      #file
+      id="import-file"
+      type="file"
+      accept=".csv,text/csv"
+      class="visually-hidden"
+      tabindex="-1"
+      aria-hidden="true"
+      (change)="importFile($event)"
+    />
+    <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && file.click()">
+      Import CSV
     </button>
-  }
+    <button type="button" [attr.aria-disabled]="locked()" (click)="!locked() && paste.paste()">
+      Paste rows
+    </button>
+    @if (worksheet().lines.length > 0 || store.priced()) {
+      <button type="button" [attr.aria-disabled]="locked()" (click)="store.clear()">
+        Clear worksheet
+      </button>
+    }
+  </div>
 </div>
+<app-paste-rows
+  #paste
+  [date]="store.searchDate()"
+  [existing]="filledLines()"
+  (added)="store.addRows($event)"
+/>
 
 @if (store.restored()) {
   <p class="note" role="status">
@@ -244,6 +268,9 @@
                 Line {{ n }}
                 @if (added(line.key)) {
                   <app-status kind="info" class="marker">Added</app-status>
+                }
+                @if (line.uploadMarked.length > 0) {
+                  <app-status kind="info" class="marker">Imported</app-status>
                 }
               </th>
               <td>

@@ -1,23 +1,25 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
 import { inputShapes } from '../core/input-shapes';
 import { Results } from '../results/results';
 import { Status } from '../shared/status';
+import { PasteRows } from './paste-rows';
 import {
+  blankLine,
   type Deductible,
   type DeductibleStatus,
+  duplicateLine,
   type FieldProblem,
   type LineDraft,
   type LineField,
-  type WorksheetField,
-  duplicateLine,
   matches,
   newLine,
   removeLine,
   setCode,
   setLine,
   today,
+  type WorksheetField,
   years,
 } from './model';
 import { type Removed, WorksheetStore } from './worksheet-store';
@@ -44,7 +46,7 @@ type Located =
 /** The pricing worksheet (WS-01..07): settings, lines, Price, and the estimate. Search is in the header. */
 @Component({
   selector: 'app-worksheet-page',
-  imports: [Results, Status],
+  imports: [PasteRows, Results, Status],
   templateUrl: './worksheet-page.html',
   styleUrl: './worksheet-page.scss',
   host: { '(document:keydown)': 'key($event)' },
@@ -58,6 +60,10 @@ export class WorksheetPage {
   protected readonly conditional = conditional;
   protected readonly labels = labels;
   protected readonly worksheet = this.store.worksheet;
+  /** Lines that are not blank: a paste replaces the blank ones. */
+  protected readonly filledLines = computed(
+    () => this.worksheet().lines.filter((l) => !blankLine(l)).length,
+  );
   protected readonly locked = this.store.inFlight;
   /** Fields whose check is shown: after leaving the field, or after Price. */
   private readonly touched = signal<ReadonlySet<string>>(new Set());
@@ -66,6 +72,7 @@ export class WorksheetPage {
   protected readonly refused = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly open = signal<ReadonlySet<string>>(new Set());
   protected readonly located = signal<Located>({ kind: 'none' });
+  private readonly paste = viewChild.required(PasteRows);
   /** Conditional fields that just appeared, for screen readers (WS-06). */
   protected readonly appeared = signal('');
   private shownFields: ReadonlySet<string> | null = null;
@@ -241,6 +248,16 @@ export class WorksheetPage {
   }
 
   // Display.
+
+  /** Reads a chosen CSV file in the browser and shows its preview; the file is never uploaded (WS-05). */
+  protected importFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) {
+      void this.paste().import(file);
+    }
+  }
 
   protected id(field: string, line: string | null): string {
     return line ? `${field}-${line}` : `worksheet-${field}`;

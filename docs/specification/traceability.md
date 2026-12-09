@@ -200,7 +200,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | WS-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | WS-03 | B7, C1 | Web, Engine | browser, engine | `docs/pricing-explanations.md` |
 | WS-04 | B7 | Web | browser | `docs/pricing-explanations.md` |
-| WS-05 | B7, B9 | Web | browser | `docs/bulk-and-edi.md` |
+| WS-05 | B7, B9 | Web | browser | `docs/bulk-and-edi.md`, `docs/pricing-explanations.md` |
 | WS-06 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
 | WS-07 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | RES-01 | B7 | Web | browser | `docs/pricing-explanations.md` |

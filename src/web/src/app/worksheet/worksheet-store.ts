@@ -8,11 +8,11 @@ import { Drafts } from './drafts';
 import { type History, record, redo, start, undo } from './history';
 import {
   type Accepted,
-  type FieldProblem,
-  type LineDraft,
-  type Worksheet,
+  blankLine,
   emptyWorksheet,
+  type FieldProblem,
   hasUploadMarks,
+  type LineDraft,
   markers,
   matches,
   newLine,
@@ -23,6 +23,7 @@ import {
   request,
   setCode,
   today,
+  type Worksheet,
 } from './model';
 
 /** What the last successful request returned: an estimate, or Estimate unavailable (RES-04). */
@@ -211,6 +212,14 @@ export class WorksheetStore {
         ? setCode(ws, empty.key, item.code)
         : { ...ws, lines: [...ws.lines, newLine({ code: item.code, dateOfService: date })] },
     );
+  }
+
+  /** Adds pasted or imported lines, with their upload marks, in place of empty lines (WS-05). */
+  addRows(lines: readonly LineDraft[]): void {
+    this.edit((ws) => ({
+      ...ws,
+      lines: [...ws.lines.filter((l) => !blankLine(l)), ...lines],
+    }));
   }
 
   /** Puts a removed line back where it was. */

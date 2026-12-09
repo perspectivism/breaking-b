@@ -146,10 +146,12 @@ Type is STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation di
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
 | W-1 | T, E | Script injected through a description, file value or model answer | Angular escaping, no raw HTML, a Content Security Policy that allows only this origin and a nonce made for each page load | Browser: hostile text in each source shows as text; `ShellTests`: nothing refused under the policy; API: `PageTests`, the policy on the page and on every other response |
-| W-2 | I | Drafts or results left in browser storage or a cache | Upload-marked worksheets never saved; `no-store` | Browser: no worksheet data in storage after an import; API: cache headers |
+| W-2 | I | Drafts or results left in browser storage or a cache | Upload-marked worksheets never saved; `no-store` | Browser: `ImportTests`, no worksheet data in storage after a paste; API: cache headers |
 | W-3 | S, T | Another site acts through a signed-in browser, or frames the app | Bearer tokens, not cookies, for the API; framing refused | API: no endpoint accepts a cookie; header test |
 | W-4 | I | A token is stolen from the page | CSP; tokens kept in session storage by Microsoft's library and short-lived | API: header test |
 | W-5 | I | The next person on a shared browser sees a worksheet draft | Drafts hold inputs only, in the tab's session storage, for the account that saved them; sign-out deletes them in every tab and leaves only a time, and a draft older than it is never restored ([ADR 0023](../adr/0023-worksheet-state.md)) | Browser: `WorksheetTests`, other account, sign-out in another tab, Back, a reopened tab |
+| W-6 | I | Pasted or imported rows carry patient details, such as a name column, to the server | Rows are read in the browser; only pricing columns are kept, every other column is dropped before anything is sent, and a cell that fails its check is never sent | Unit: `rows.spec.ts`; Browser: `ImportTests`, no request carries a dropped column |
+| W-7 | T | An exported CSV runs a formula when opened in a spreadsheet | Values that start a formula are escaped with a leading apostrophe | Unit: `rows.spec.ts`, an exported description |
 
 Denial of service and repudiation: see the API.
 

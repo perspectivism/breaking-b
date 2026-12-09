@@ -1,0 +1,158 @@
+using System.Globalization;
+using BreakingB.Api.Tests;
+using Microsoft.Playwright;
+using Xunit;
+using static BreakingB.Api.Tests.TestWorld;
+using static Microsoft.Playwright.Assertions;
+
+namespace BreakingB.Web.Tests;
+
+/// <summary>
+/// Paste rows, CSV import and export (WS-05) in the browser. Codes are HCPCS Level II; the rates, ZIP code and
+/// description are <see cref="TestWorld"/>'s and <see cref="TestCatalog"/>'s synthetic ones, so the cane with NU is
+/// $100.00 in state XX. The patient name is made up.
+/// </summary>
+public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests.App>
+{
+    private const string Day = "2026-05-01";
+    private const string Patient = "Pat Example";
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "WS-07")]
+    [Trait("Req", "SEC-01")]
+    public async Task Pasted_rows_show_a_preview_and_only_valid_pricing_columns_are_added_and_sent(int width)
+    {
+        var page = await OpenAsync(width);
+        var sent = Bodies(page);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Cane);
+        await page.WaitForFunctionAsync("sessionStorage.getItem('breakingb.draft') !== null");
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
+        await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync(
+            $"Patient\tHCPCS\tMod\tDOS\tZIP\n{Patient}\t{Cane}\tNU\t{Day}\t{Zip}\n{Patient}\tE01\tNU\t{Day}\t{Zip}\n");
+
+        var preview = dialog.GetByRole(AriaRole.Region, new() { Name = "Preview" });
+        await Expect(preview.GetByRole(AriaRole.Columnheader, new() { Name = "B HCPCS" })).ToBeVisibleAsync();
+        await Expect(preview.GetByRole(AriaRole.Row).Filter(new() { HasText = "3" }).Last).ToContainTextAsync("Enter the five-character procedure code.");
+        await Expect(preview).Not.ToContainTextAsync(Patient);
+        await Expect(dialog.GetByText("Dropped, never sent: Patient.")).ToBeVisibleAsync();
+        Assert.Empty(await page.ViolationsAsync());
+
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 2 lines" }).ClickAsync();
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync(Cane);
+        await Expect(page.GetByText("Imported", new() { Exact = true })).ToHaveCountAsync(1);
+        Assert.Null(await Draft(page));
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.Locator("app-line-result")).ToHaveCountAsync(2);
+        Assert.All(sent(), body => Assert.DoesNotContain(Patient, body, StringComparison.Ordinal));
+        Assert.NotEmpty(sent());
+        Assert.Null(await Draft(page));
+        Assert.False(await page.OverflowsAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "RES-04")]
+    [Trait("Req", "BULK-07")]
+    public async Task An_imported_CSV_file_prices_and_exports_with_leading_zeros_and_the_last_priced_label()
+    {
+        var page = await OpenAsync();
+        var chooser = await page.RunAndWaitForFileChooserAsync(() =>
+            page.GetByRole(AriaRole.Button, new() { Name = "Import CSV" }).ClickAsync());
+        await chooser.SetFilesAsync(new FilePayload
+        {
+            Name = "lines.csv",
+            MimeType = "text/csv",
+            Buffer = System.Text.Encoding.UTF8.GetBytes(
+                $"﻿code,modifier 1,date of service,zip code,charge,notes\r\n{Cane},NU,5/1/2026,{Zip},$120.00,\"=1+1\"\r\n"),
+        });
+
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Import CSV" });
+        await Expect(dialog.GetByText("lines.csv")).ToBeVisibleAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 lines" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Cane);
+        await Expect(page.GetByLabel("Line 1 charge")).ToHaveValueAsync("120.00");
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
+
+        var current = await ExportAsync(page);
+        Assert.Equal(Cane, current["code"]);
+        Assert.Equal(Zip, current["zip"]);
+        Assert.Equal("120.00", current["charge"]);
+        Assert.Equal("100.00", current["allowed_amount"]);
+        Assert.Equal(string.Empty, current["label"]);
+        Assert.DoesNotContain(current.Keys, k => k == "notes");
+
+        await page.GetByLabel("Line 1 charge").FillAsync("130.00");
+        await Expect(page.GetByText("Last priced estimate")).ToBeVisibleAsync();
+        var stale = await ExportAsync(page);
+        Assert.Equal("120.00", stale["charge"]);
+        Assert.Equal("Last priced estimate", stale["label"]);
+        await Expect(page.GetByText("Exported 1 line.")).ToBeVisibleAsync();
+    }
+
+    /// <summary>Exports the estimate and reads the first row by column name.</summary>
+    private static async Task<Dictionary<string, string>> ExportAsync(IPage page)
+    {
+        var download = await page.RunAndWaitForDownloadAsync(() =>
+            page.GetByRole(AriaRole.Button, new() { Name = "Export CSV" }).ClickAsync());
+        Assert.Equal("breaking-b-estimate.csv", download.SuggestedFilename);
+        var text = await File.ReadAllTextAsync(await download.PathAsync());
+        Assert.EndsWith("\r\n", text, StringComparison.Ordinal);
+        using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser(new StringReader(text))
+        {
+            TextFieldType = Microsoft.VisualBasic.FileIO.FieldType.Delimited,
+            HasFieldsEnclosedInQuotes = true,
+        };
+        parser.SetDelimiters(",");
+        var header = parser.ReadFields()!;
+        var row = parser.ReadFields()!;
+        return header.Zip(row).ToDictionary(p => p.First, p => p.Second);
+    }
+
+    private async Task<IPage> OpenAsync(int width = 1280)
+    {
+        var page = await web.OpenAsync(width, identity: $"import-{Guid.NewGuid():N}");
+
+        // The synthetic data covers 2026, so the browser's today, the default date of service, is in it.
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        return page;
+    }
+
+    private static Task<string?> Draft(IPage page) =>
+        page.EvaluateAsync<string?>("sessionStorage.getItem('breakingb.draft')");
+
+    /// <summary>Every request body the page sends to the API.</summary>
+    private static Func<IReadOnlyList<string>> Bodies(IPage page)
+    {
+        var bodies = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        page.Request += (_, request) =>
+        {
+            if (request.Url.Contains("/api/", StringComparison.Ordinal))
+            {
+                bodies.Enqueue(request.Url + " " + (request.PostData ?? string.Empty));
+            }
+        };
+        return () => [.. bodies];
+    }
+
+    public sealed class App : WebApp
+    {
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await TestCatalog.CodesAsync(Database.Source);
+        }
+    }
+}

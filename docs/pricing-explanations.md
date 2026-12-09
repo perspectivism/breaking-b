@@ -2,7 +2,7 @@
 
 How to read an estimate: its amounts, why one is missing, and where every number comes from. The engine described here is in `src/BreakingB.Engine`; the [worksheet](#the-worksheet) in the web app, the [REST API](api.md) and the [MCP server](mcp.md) serve it.
 
-CMS is the Centers for Medicare & Medicaid Services.
+CMS is the Centers for Medicare & Medicaid Services; CSV is comma-separated values.
 
 ## Contents
 
@@ -32,6 +32,8 @@ One worksheet prices one line or a whole visit. Add lines from [search](search.m
 - **Typed values.** Codes are five letters or digits; typing stops at five, and a longer paste or drop is refused whole, keeping the field as it was. Spaces around a value are dropped, codes and modifiers are kept in uppercase, ZIP codes keep leading zeros, and amounts accept a pasted `$` and thousands separators. Each field's message is the one the REST API and MCP give.
 - **Price and Reprice.** One action prices the whole worksheet (<kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd>), because one line can change another's amounts. Only an empty worksheet or a malformed value stops it; missing information prices as a labeled or unavailable estimate. While it runs, the fields are locked and readable, and **Cancel** returns to editing at once; an answer that arrives after Cancel is ignored. A failed request keeps every edit.
 - **Edits.** After pricing, a changed field shows **Changed** and a new line **Added**; a marker clears when the value returns to what was priced. A removed line leaves **Line removed · Undo** in its place until the next price. While edits are pending, the amounts are labeled **Last priced estimate**. **Undo** and **Redo** cover every edit; **Restore last priced inputs** discards pending edits, and so does editing back to what was priced, with no new request. Changing a line's code clears the inputs tied to the old one (modifiers, units, charge, rental month, patients); one **Undo** brings them back. After a reprice, a line you did not edit whose amounts changed, for example because another line no longer uses the deductible, says **amount changed after repricing**.
+- **Paste rows and Import CSV.** Rows copied from a spreadsheet, or a CSV file, add lines; the first row must name the columns. Only code, modifiers, units, date of service, ZIP code and charge are kept; every other column is dropped in the browser and never sent. A preview shows each row with its number, column letters and any cell that fails its check, and only rows that pass are added, up to 50 lines. Added lines say **Imported**, and while any remain the worksheet is not saved as a draft.
+- **Export CSV** downloads the estimate on screen, one row per line and payment system, with the inputs, amounts, date basis, reasons and note; an unavailable amount is blank. While edits are pending, each row says **Last priced estimate**.
 - **Drafts.** The worksheet's inputs are saved in this browser tab for refresh recovery, for the signed-in account only; after a refresh it shows **Draft restored** and waits for **Price**. **Clear worksheet** deletes the draft. **Sign out** clears the worksheet in every open tab, and a draft saved before a sign-out is never restored.
 
 ## Reading the result

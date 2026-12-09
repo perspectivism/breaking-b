@@ -156,6 +156,11 @@ export function sameLine(a: LineDraft, b: LineDraft): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** A line with nothing typed in it yet, whatever its date. */
+export function blankLine(line: LineDraft): boolean {
+  return sameLine(line, newLine({ key: line.key, dateOfService: line.dateOfService }));
+}
+
 export function hasUploadMarks(ws: Worksheet): boolean {
   return ws.uploadMarked.length > 0 || ws.lines.some((l) => l.uploadMarked.length > 0);
 }

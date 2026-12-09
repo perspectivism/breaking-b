@@ -1,7 +1,9 @@
-import { Component, DOCUMENT, computed, inject, input } from '@angular/core';
+import { Component, DOCUMENT, computed, inject, input, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
 import type { Priced } from '../worksheet/worksheet-store';
+import { exportCsv } from '../worksheet/rows';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { CompareDates } from './compare-dates';
 import { EstimateSet } from './estimate-set';
@@ -60,6 +62,10 @@ import { checkWord, dollars, systemName } from './view';
             <app-offer [offer]="offer" />
           }
           <app-estimate-set [lines]="r.lines" [totals]="r.totals" [note]="r.note" prefix="" />
+          <div class="export">
+            <button type="button" (click)="exportLines(r)">Export CSV</button>
+            <span role="status">{{ exported() }}</span>
+          </div>
           @if (r.provisional; as prov) {
             <section class="other" aria-labelledby="provisional-heading">
               <h3 id="provisional-heading">Provisional estimate</h3>
@@ -206,6 +212,8 @@ export class Results {
   protected readonly rules = inject(RuleNames);
   protected readonly checkWord = checkWord;
   private readonly document = inject(DOCUMENT);
+  private readonly preference = inject(DescriptionPreference);
+  protected readonly exported = signal('');
 
   private readonly result = computed(() => {
     const outcome = this.priced()?.outcome;
@@ -257,6 +265,26 @@ export class Results {
     }
     return [...found.values()].sort((a, b) => a.text.localeCompare(b.text));
   });
+
+  /** Downloads the estimate on screen; while edits are pending each row says Last priced estimate (WS-07). */
+  protected exportLines(result: Schemas['PriceResponse']): void {
+    const describe = (code: string): string => {
+      const item = this.store.found().get(code);
+      return item ? this.preference.primary(item) : '';
+    };
+    const label = this.current() ? '' : 'Last priced estimate';
+    const text = exportCsv(result.lines, describe, result.note, label);
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const link = this.document.createElement('a');
+    link.href = url;
+    link.download = 'breaking-b-estimate.csv';
+    link.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    });
+    const count = result.lines.length;
+    this.exported.set(`Exported ${String(count)} ${count === 1 ? 'line' : 'lines'}.`);
+  }
 
   protected money(value: string | null | undefined): string {
     return value ? dollars(value) : '';
