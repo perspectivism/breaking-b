@@ -245,6 +245,27 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.ReloadAsync();
             await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Web lookup results" })).ToContainTextAsync("Synthetic crutches, forearm, pair");
             await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" })).ToHaveCountAsync(0);
+
+            // Not now leaves the lookup waiting; one that expires while its page is open says so and sends nothing.
+            var late = (await lookup.RequestApprovalAsync(plan, person, cancel)).Id;
+            await page.GotoAsync($"/approve/{late}");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Not now" }).ClickAsync();
+            await Expect(page).ToHaveURLAsync(new Uri(web.Address, "/").ToString());
+            Assert.Equal("pending", (await lookup.ApprovalAsync(late, person, cancel))!.Status);
+            await page.GotoAsync($"/approve/{late}");
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" })).ToBeEnabledAsync();
+            await using (var connection = await web.Database.Source.OpenConnectionAsync(cancel))
+            {
+                await connection.ExecuteAsync(
+                    "UPDATE ops.lookup_approval SET created_at = now() - interval '20 minutes', expires_at = now() - interval '10 minutes' WHERE id = @late",
+                    new { late });
+            }
+
+            var sentLate = web.Foundry.Requests.Count;
+            await page.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" }).ClickAsync();
+            await Expect(page.GetByText("This lookup expired before it was approved.")).ToBeVisibleAsync();
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" })).ToHaveCountAsync(0);
+            Assert.Equal(sentLate, web.Foundry.Requests.Count);
         }
         finally
         {
@@ -349,7 +370,9 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         const string Phrase = "synthetic underarm crutches";
         // A real HCPCS Level II code the test catalog does not have; the page and the description are synthetic.
         const string Found = "E0114";
-        web.Web.Page(CmsPage, $"Synthetic code list for 2026. {Found} Synthetic crutches, underarm, pair.");
+        // The synthetic walker the test catalog has, which the words first typed do not match.
+        const string Walker = "E0135";
+        web.Web.Page(CmsPage, $"Synthetic code list for 2026. {Found} Synthetic crutches, underarm, pair. {Walker} Synthetic web words for a walker.");
         await web.AiAsync(true, webLookup: true);
         try
         {
@@ -357,7 +380,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             var page = await WorksheetAsync(TestWorld.Cane, 320);
             var search = page.GetByLabel("Search for a code or a service");
             // Words that match a loaded description, so local matches are listed too.
-            await search.FillAsync("synthetic cane");
+            await search.FillAsync("cane any material");
             var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
             await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
             await options.Last.ClickAsync();
@@ -365,7 +388,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             // The phrase, editable; nothing is sent until the preview is approved.
             var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
             var words = dialog.GetByLabel("The service, in words");
-            await Expect(words).ToHaveValueAsync("synthetic cane");
+            await Expect(words).ToHaveValueAsync("cane any material");
             await words.FillAsync(Phrase);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Preview what is sent" }).ClickAsync();
             var preview = dialog.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
@@ -386,12 +409,23 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
                         unit = (string?)null, effectiveFrom = (string?)null, effectiveTo = (string?)null, state = (string?)null, locality = (string?)null,
                         setting = (string?)null, modifiers = Array.Empty<string>(), quote = $"{Found} Synthetic crutches, underarm, pair",
                     },
+                    new
+                    {
+                        passage = "P1", code = Walker, description = "Synthetic web words for a walker", amount = (string?)null, amountType = (string?)null,
+                        unit = (string?)null, effectiveFrom = (string?)null, effectiveTo = (string?)null, state = (string?)null, locality = (string?)null,
+                        setting = (string?)null, modifiers = Array.Empty<string>(), quote = $"{Walker} Synthetic web words for a walker",
+                    },
                 },
             });
             await preview.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" }).ClickAsync();
 
             var candidates = dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" });
             await Expect(candidates).ToContainTextAsync("Synthetic crutches, underarm, pair");
+
+            // A candidate Breaking B has, though not among the local matches, keeps its Medicare description.
+            await Expect(dialog.GetByRole(AriaRole.List, new() { Name = "From Medicare data" })).Not.ToContainTextAsync(Walker);
+            await Expect(candidates).ToContainTextAsync("Synthetic walker, folding");
+            await Expect(candidates).Not.ToContainTextAsync("Synthetic web words for a walker");
 
             // The local matches stay listed above the codes found on the web, each with its own Add.
             var local = dialog.GetByRole(AriaRole.List, new() { Name = "From Medicare data" });

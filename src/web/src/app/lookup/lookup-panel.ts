@@ -281,7 +281,7 @@ export class LookupPanel implements OnInit {
   /** An agent's lookup: pending, confirmed or expired. */
   protected readonly status = signal<string | null>(null);
   protected readonly problem = signal('');
-  /** For an agent's lookup, the candidates Breaking B has in its Medicare data, by code (AI-04). */
+  /** The candidates Breaking B has in its Medicare data, by code, found after the lookup (AI-04). */
   private readonly local = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly knownCodes = computed(
     () => new Map([...this.known().entries(), ...this.local().entries()]),
@@ -403,6 +403,11 @@ export class LookupPanel implements OnInit {
         this.busy.set(false);
         if (approved) {
           this.outcome.set(response);
+          this.learn(
+            response,
+            items.find((i) => i.dateOfService)?.dateOfService ??
+              new Date().toISOString().slice(0, 10),
+          );
         } else {
           this.preview.set(response);
         }
@@ -423,7 +428,7 @@ export class LookupPanel implements OnInit {
           this.busy.set(false);
           this.status.set('confirmed');
           this.outcome.set(outcome);
-          this.learn(outcome);
+          this.learn(outcome, new Date().toISOString().slice(0, 10));
         },
         error: (error: unknown) => {
           this.busy.set(false);
@@ -444,7 +449,7 @@ export class LookupPanel implements OnInit {
         this.preview.set(approval.preview);
         this.outcome.set(approval.outcome);
         if (approval.outcome) {
-          this.learn(approval.outcome);
+          this.learn(approval.outcome, new Date().toISOString().slice(0, 10));
         }
       },
       error: (error: unknown) => {
@@ -459,20 +464,23 @@ export class LookupPanel implements OnInit {
   }
 
   /**
-   * An agent's lookup has no search behind it, so the panel finds which candidate codes Breaking B already has, for
-   * today, the date a phrase lookup uses when none is given; those show their Medicare description, not the web's.
+   * Finds which candidate codes Breaking B already has on the date looked up, beyond the local matches passed in as
+   * known; those show their Medicare description, not the web's (AI-04). An agent's lookup does not show its date, so
+   * it uses today, the date a phrase lookup uses when none is given.
    */
-  private learn(outcome: Response): void {
+  private learn(outcome: Response, date: string): void {
+    const known = this.known();
     const codes = [
       ...new Set(outcome.externalFindings.filter((x) => x.kind === 'code').map((x) => x.code)),
-    ].slice(0, 5);
+    ]
+      .slice(0, 5)
+      .filter((code) => !known.has(code));
     if (codes.length === 0) {
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
     forkJoin(
       codes.map((code) =>
-        this.api.searchCodes(code, today).pipe(catchError(() => of({ items: [] }))),
+        this.api.searchCodes(code, date).pipe(catchError(() => of({ items: [] }))),
       ),
     ).subscribe((results) => {
       const found = new Map<string, string>();
