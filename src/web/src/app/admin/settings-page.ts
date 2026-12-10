@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
+import { AiSettingsForm } from './ai-settings';
 import { durationOf, hoursOf } from './duration';
 
 type Ingestion = Schemas['IngestionSettings'];
@@ -22,7 +23,7 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [RouterLink, Status],
+  imports: [AiSettingsForm, RouterLink, Status],
   styleUrl: './admin.scss',
   template: `
     <h1>Settings</h1>
@@ -137,23 +138,9 @@ const boundFields: readonly { readonly key: keyof Bounds; readonly text: string 
 
       <section aria-labelledby="settings-ai">
         <h2 id="settings-ai">AI features</h2>
-        <div class="check">
-          <input
-            id="ai-enabled"
-            type="checkbox"
-            [checked]="ai().enabled === true"
-            (change)="ai.set({ ...ai(), enabled: $any($event.target).checked })"
-          />
-          <label for="ai-enabled">AI features on (needs a connected Foundry resource)</label>
-        </div>
-        <div class="check">
-          <input id="ai-web" type="checkbox" disabled [checked]="false" />
-          <label for="ai-web">Web lookup of missing codes and published rates</label>
-        </div>
-        <p class="hint">
-          Not available in this version. It will come with the terms its search service sets for
-          your data and its cost, shown here before you turn it on.
-        </p>
+        @if (terms(); as t) {
+          <app-ai-settings [(value)]="ai" [terms]="t" [connected]="connected()" />
+        }
         <button type="button" class="primary" (click)="save('ai', ai())">Save AI features</button>
       </section>
 
@@ -197,6 +184,8 @@ export class SettingsPage {
   protected readonly datasets = signal('{}');
   protected readonly retention = signal(24);
   protected readonly ai = signal<Schemas['AiSettings']>({});
+  protected readonly terms = signal<Schemas['WebLookupTermsBody'] | null>(null);
+  protected readonly connected = signal(false);
   protected readonly failed = signal(false);
   protected readonly notice = signal('');
   protected readonly hoursOf = hoursOf;
@@ -313,5 +302,7 @@ export class SettingsPage {
     this.datasets.set(JSON.stringify(ingestion.datasets ?? {}, null, 2));
     this.retention.set((sections['retention'] as { bulkJobHours?: number }).bulkJobHours ?? 24);
     this.ai.set(sections['ai'] as Schemas['AiSettings']);
+    this.terms.set(response.webLookupTerms);
+    this.connected.set(response.foundryConnected);
   }
 }

@@ -60,7 +60,7 @@ public sealed record NextCheck(string Dataset, DateTimeOffset? At, bool Paused);
 
 /// <summary>Something an Admin should act on, with where to do it.</summary>
 public sealed record Warning(
-    [property: Description("held, license, notice, no_admin, cpt_withdrawn or setup.")] string Kind,
+    [property: Description("held, license, notice, no_admin, cpt_withdrawn, setup or ai_sign_in.")] string Kind,
     string Text,
     [property: Description("The admin screen to open, such as releases.")] string? Screen);
 
@@ -77,7 +77,7 @@ public sealed record AdminStatus(
 {
     public static async Task<AdminStatus> ReadAsync(
         NpgsqlConnection connection, DatasetsResponse datasets, IReadOnlyList<SystemPricingDates> dates, RoleList roles, Addresses addresses, bool foundry,
-        IReadOnlyList<BreakingB.Ai.ModelLine> models, TimeProvider clock)
+        IReadOnlyList<BreakingB.Ai.ModelLine> models, BreakingB.Ai.SignedIn signedIn, TimeProvider clock)
     {
         var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
         var ai = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
@@ -113,9 +113,18 @@ public sealed record AdminStatus(
             warnings.Add(new("cpt_withdrawn", withdrawn, "cpt"));
         }
 
+        if (ai.Enabled && signedIn.State == BreakingB.Ai.SignedIn.SignedOut)
+        {
+            warnings.Add(new("ai_sign_in", "AI is on but no one is signed in to Foundry: sign in again.", null));
+        }
+        else if (ai.Enabled && signedIn.Problem is { } identity)
+        {
+            warnings.Add(new("ai_sign_in", identity, null));
+        }
+
         warnings.AddRange(notices.Select(n => new Warning("notice", n, "releases")));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
-        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models), roles.HasAdmin, warnings);
+        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings);
     }
 
     private static string Releases(int count) => count == 1 ? "1 release is" : $"{count} releases are";
@@ -133,4 +142,5 @@ public sealed record AiState(
     bool Enabled,
     [property: Description("Whether web lookup is on, under the current search terms.")] bool WebLookup,
     [property: Description("Whether a Foundry resource is connected.")] bool Connected,
-    [property: Description("Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance.")] IReadOnlyList<BreakingB.Ai.ModelLine> Models);
+    [property: Description("Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance.")] IReadOnlyList<BreakingB.Ai.ModelLine> Models,
+    [property: Description("Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token.")] BreakingB.Ai.SignedIn SignedIn);

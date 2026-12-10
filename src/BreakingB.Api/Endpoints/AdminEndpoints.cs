@@ -197,13 +197,14 @@ public static class AdminEndpoints
         var dates = snapshot is null ? [] : SystemPricingDates.Of(BreakingB.Engine.PricingEngine.Standard.PricingDates(snapshot));
         return TypedResults.Ok(await AdminStatus.ReadAsync(
             connection, datasets, dates, await roles.ListAsync(context.RequestAborted), Addresses.Of(context, configuration), FoundryConnected(configuration),
-            await BreakingB.Ai.Evaluations.ModelsAsync(connection, foundry.Models), clock));
+            await BreakingB.Ai.Evaluations.ModelsAsync(connection, foundry.Models), await foundry.SignedInAsync(context.RequestAborted), clock));
     }
 
-    private static async Task<Ok<SettingsResponse>> SettingsAsync(NpgsqlDataSource database)
+    private static async Task<Ok<SettingsResponse>> SettingsAsync(NpgsqlDataSource database, IConfiguration configuration)
     {
         await using var connection = await database.OpenConnectionAsync();
-        return TypedResults.Ok(new SettingsResponse(SettingsSections.Names, await SettingsSections.ReadAllAsync(connection), WebLookupTermsBody.Current));
+        return TypedResults.Ok(new SettingsResponse(
+            SettingsSections.Names, await SettingsSections.ReadAllAsync(connection), WebLookupTermsBody.Current, FoundryConnected(configuration)));
     }
 
     private static async Task<Results<Ok<SettingsResponse>, ProblemHttpResult>> SaveSettingsAsync(
@@ -228,7 +229,7 @@ public static class AdminEndpoints
         await using var connection = await database.OpenConnectionAsync();
         await Settings.SaveAsync(connection, section, value, Caller.From(context.User).Id);
         await Refresh(context);
-        return await SettingsAsync(database);
+        return await SettingsAsync(database, configuration);
     }
 
     private static async Task<FileContentHttpResult> ExportAsync(NpgsqlDataSource database, TimeProvider clock)
@@ -710,7 +711,11 @@ public sealed record SettingsFile(string Format, int Version, DateTimeOffset Exp
     public const int CurrentVersion = 1;
 }
 
-public sealed record SettingsResponse(IReadOnlyList<string> Order, IReadOnlyDictionary<string, object> Sections, WebLookupTermsBody WebLookupTerms);
+public sealed record SettingsResponse(
+    IReadOnlyList<string> Order,
+    IReadOnlyDictionary<string, object> Sections,
+    WebLookupTermsBody WebLookupTerms,
+    [property: Description("Whether a Foundry resource is connected, which AI features need.")] bool FoundryConnected);
 
 /// <summary>The terms shown before web lookup is turned on (AI-04): confirm them by saving their id as ai.webLookupTerms.</summary>
 public sealed record WebLookupTermsBody(string Id, string Backend, string Text, IReadOnlyList<Uri> Links)

@@ -6169,6 +6169,7 @@ export interface components {
       lines?: string[];
     };
     AccountResponse: {
+      ai?: null | components['schemas']['AiOffer'];
       /**
        * Format: int32
        * @description For an Admin, how many releases are held (ING-14); 0 for anyone else.
@@ -6245,6 +6246,12 @@ export interface components {
       destination: string;
       statement: string;
     };
+    AiOffer: {
+      /** @description AI is on and a Foundry resource is connected: asking about a price and plain-language explanations (AI-01, AI-14). */
+      enabled: boolean;
+      /** @description Web lookup and price references are on under the current terms (AI-04, PS-11). */
+      webLookup: boolean;
+    };
     /** @description Whether artificial intelligence (AI) features and web lookup are on (ADM-10). */
     AiSettings: {
       /**
@@ -6288,6 +6295,8 @@ export interface components {
       enabled: boolean;
       /** @description Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance. */
       models: components['schemas']['ModelLine'][];
+      /** @description Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token. */
+      signedIn: components['schemas']['SignedIn'];
       /** @description Whether web lookup is on, under the current search terms. */
       webLookup: boolean;
     };
@@ -7663,6 +7672,8 @@ export interface components {
       uploadMarked?: string[];
     };
     SettingsResponse: {
+      /** @description Whether a Foundry resource is connected, which AI features need. */
+      foundryConnected: boolean;
       order: string[];
       sections: Record<string, never>;
       webLookupTerms: components['schemas']['WebLookupTermsBody'];
@@ -7689,6 +7700,15 @@ export interface components {
       foundryConnected: boolean;
       ingestion: components['schemas']['IngestionSettings'];
       webLookupTerms: components['schemas']['WebLookupTermsBody'];
+    };
+    SignedIn: {
+      /** @description The object ID the instance signs in as. */
+      objectId: null | string;
+      problem?: null | string;
+      /** @description The runtime identity's object ID, as configured. */
+      runtimeObjectId: null | string;
+      /** @description notConnected, signedOut, matches, differs, unknown (the object ID could not be read) or noRuntimeIdentity (none is configured, as in Azure). */
+      state: string;
     };
     SkippedRow: {
       /** Format: int32 */
@@ -7917,7 +7937,7 @@ export interface components {
       yaml: string;
     };
     Warning: {
-      /** @description held, license, notice, no_admin, cpt_withdrawn or setup. */
+      /** @description held, license, notice, no_admin, cpt_withdrawn, setup or ai_sign_in. */
       kind: string;
       /** @description The admin screen to open, such as releases. */
       screen: null | string;

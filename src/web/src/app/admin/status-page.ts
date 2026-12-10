@@ -129,15 +129,73 @@ import { gaps, spansText } from './spans';
         </table>
       </div>
 
+      <h2>AI</h2>
+      @let ai = s.ai;
+      <p>
+        AI features {{ ai.enabled ? 'on' : 'off' }}; web lookup {{ ai.webLookup ? 'on' : 'off' }};
+        {{ ai.connected ? 'a Foundry resource is connected' : 'no Foundry resource is connected' }}.
+      </p>
+      @if (ai.connected) {
+        @switch (ai.signedIn.state) {
+          @case ('signedOut') {
+            <p>
+              <app-status kind="caution">Sign in to Foundry again.</app-status>
+            </p>
+          }
+          @case ('differs') {
+            <p>
+              <app-status kind="critical"
+                >Signed in as object ID {{ ai.signedIn.objectId }}, not the runtime identity
+                {{ ai.signedIn.runtimeObjectId }}. Sign in again as the runtime
+                identity.</app-status
+              >
+            </p>
+          }
+          @case ('matches') {
+            <p>Signed in as the runtime identity, object ID {{ ai.signedIn.objectId }}.</p>
+          }
+          @case ('unknown') {
+            <p class="hint">The signed-in account's object ID could not be read.</p>
+          }
+        }
+        <div class="scroll">
+          <table>
+            <caption>
+              Model roles
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Role</th>
+                <th scope="col">Deployment</th>
+                <th scope="col">Model</th>
+                <th scope="col">Status</th>
+                <th scope="col">Last evaluation here</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of ai.models; track m.role) {
+                <tr>
+                  <th scope="row">{{ roleNames[m.role] ?? m.role }}</th>
+                  <td>{{ m.deployment }}</td>
+                  <td>{{ m.model }}{{ m.modelVersion ? ' (' + m.modelVersion + ')' : '' }}</td>
+                  <td>{{ statusNames[m.status] ?? m.status }}</td>
+                  <td>
+                    @if (m.evaluatedAt) {
+                      {{ when(m.evaluatedAt) }}:
+                      {{ m.evaluationMet ? 'met every measure' : 'a measure was not met' }}
+                    } @else {
+                      <span class="hint">Never</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
       <h2>Features</h2>
       <ul>
-        <li>
-          AI features: {{ s.ai.enabled ? 'on' : 'off' }}; web lookup:
-          {{ s.ai.webLookup ? 'on' : 'off' }};
-          {{
-            s.ai.connected ? 'a Foundry resource is connected' : 'no Foundry resource is connected'
-          }}.
-        </li>
         <li>
           Bulk jobs:
           {{ s.jobs.queued }} queued, {{ s.jobs.running }} running.
@@ -166,6 +224,16 @@ export class StatusPage {
   protected readonly systemName = systemName;
   protected readonly spansText = spansText;
   protected readonly gaps = gaps;
+  protected readonly roleNames: Readonly<Partial<Record<string, string>>> = {
+    embeddings: 'Embeddings (search by meaning)',
+    explanations: 'Explanations and answers',
+    proposals: 'Data change proposals',
+  };
+  protected readonly statusNames: Readonly<Partial<Record<string, string>>> = {
+    compatible: 'Compatible, not evaluated',
+    evaluated: 'Evaluated',
+    provisional: 'Provisional',
+  };
   protected readonly screens: Readonly<Partial<Record<string, string>>> = {
     cpt: 'CPT content',
     releases: 'Releases',

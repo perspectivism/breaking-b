@@ -2873,7 +2873,11 @@ Response `200`:
   "noAdmin": false,
   "setupComplete": true,
   "heldReleases": 0,
-  "openNotices": 0
+  "openNotices": 0,
+  "ai": {
+    "enabled": false,
+    "webLookup": false
+  }
 }
 ```
 
@@ -3142,7 +3146,13 @@ Response `200`:
         "modelVersion": null
       },
       "… 1 more"
-    ]
+    ],
+    "signedIn": {
+      "state": "unknown",
+      "objectId": null,
+      "runtimeObjectId": null,
+      "problem": null
+    }
   },
   "hasAdmin": null,
   "warnings": [
@@ -3226,7 +3236,8 @@ Response `200`:
       "https://learn.microsoft.com/en-us/web-iq/resources/pricing",
       "… 2 more"
     ]
-  }
+  },
+  "foundryConnected": false
 }
 ```
 
@@ -3313,7 +3324,8 @@ Response `200`:
       "https://learn.microsoft.com/en-us/web-iq/resources/pricing",
       "… 2 more"
     ]
-  }
+  },
+  "foundryConnected": false
 }
 ```
 
@@ -6011,6 +6023,7 @@ Response `200`:
 | `setupComplete` | boolean | yes | Whether an Admin has finished first-run setup (ADM-10). |
 | `heldReleases` | integer |  | For an Admin, how many releases are held (ING-14); 0 for anyone else. |
 | `openNotices` | integer |  | For an Admin, how many notices are open (ING-07); 0 for anyone else. |
+| `ai` | [AiOffer](#aioffer) |  |  |
 
 ### Addresses
 
@@ -6065,6 +6078,13 @@ Response `200`:
 | `acceptedBy` | string | yes |  |
 | `acceptedAt` | string (date-time) | yes |  |
 
+### AiOffer
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean | yes | AI is on and a Foundry resource is connected: asking about a price and plain-language explanations (AI-01, AI-14). |
+| `webLookup` | boolean | yes | Web lookup and price references are on under the current terms (AI-04, PS-11). |
+
 ### AiSettings
 
 Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
@@ -6090,6 +6110,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `webLookup` | boolean | yes | Whether web lookup is on, under the current search terms. |
 | `connected` | boolean | yes | Whether a Foundry resource is connected. |
 | `models` | [ModelLine](#modelline)[] | yes | Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance. |
+| `signedIn` | [SignedIn](#signedin) | yes | Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token. |
 
 ### AiUseBody
 
@@ -7415,6 +7436,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `order` | string[] | yes |  |
 | `sections` | object | yes |  |
 | `webLookupTerms` | [WebLookupTermsBody](#weblookuptermsbody) | yes |  |
+| `foundryConnected` | boolean | yes | Whether a Foundry resource is connected, which AI features need. |
 
 ### SetupBody
 
@@ -7440,6 +7462,15 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `ai` | [AiSettings](#aisettings) | yes |  |
 | `foundryConnected` | boolean | yes | Whether a Foundry resource is connected, which AI features need. |
 | `webLookupTerms` | [WebLookupTermsBody](#weblookuptermsbody) | yes |  |
+
+### SignedIn
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `state` | string | yes | notConnected, signedOut, matches, differs, unknown (the object ID could not be read) or noRuntimeIdentity (none is configured, as in Azure). |
+| `objectId` | string | yes | The object ID the instance signs in as. |
+| `runtimeObjectId` | string | yes | The runtime identity's object ID, as configured. |
+| `problem` | string |  |  |
 
 ### SkippedRow
 
@@ -7647,7 +7678,7 @@ string (binary)
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `kind` | string | yes | held, license, notice, no_admin, cpt_withdrawn or setup. |
+| `kind` | string | yes | held, license, notice, no_admin, cpt_withdrawn, setup or ai_sign_in. |
 | `text` | string | yes |  |
 | `screen` | string | yes | The admin screen to open, such as releases. |
 

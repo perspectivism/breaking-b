@@ -212,9 +212,9 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
 
             if (heading == "AI features")
             {
-                // No Foundry resource is connected here, and web lookup is not built yet.
+                // No Foundry resource is connected here, and web lookup needs AI on.
                 await Expect(admin.GetByLabel("AI features on", new() { Exact = false })).ToBeDisabledAsync();
-                await Expect(admin.GetByLabel("Web lookup", new() { Exact = false })).ToBeDisabledAsync();
+                await Expect(admin.GetByLabel("Web lookup of missing codes", new() { Exact = false })).ToBeDisabledAsync();
             }
         }
 

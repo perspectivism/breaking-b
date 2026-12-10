@@ -2,6 +2,7 @@ import { Component, computed, inject, output, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
+import { AiSettingsForm } from './ai-settings';
 import { ChannelsForm, LicenseForm, destinationNames, modeNames } from './cpt-parts';
 import { durationOf, hoursOf } from './duration';
 
@@ -22,7 +23,7 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
  */
 @Component({
   selector: 'app-setup-wizard',
-  imports: [ChannelsForm, LicenseForm, Status],
+  imports: [AiSettingsForm, ChannelsForm, LicenseForm, Status],
   styleUrl: './admin.scss',
   styles: `
     ol.steps {
@@ -188,31 +189,12 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
         }
         @case ('ai') {
           <h2>AI features</h2>
-          @if (!s.foundryConnected) {
-            <p>
-              <app-status kind="info"
-                >No Foundry resource is connected, so AI features stay off.</app-status
-              >
-            </p>
-          }
-          <div class="check">
-            <input
-              id="setup-ai"
-              type="checkbox"
-              [disabled]="!s.foundryConnected"
-              [checked]="ai().enabled === true"
-              (change)="ai.set({ ...ai(), enabled: $any($event.target).checked })"
-            />
-            <label for="setup-ai">AI features on: explanations and help with data changes</label>
-          </div>
-          <div class="check">
-            <input id="setup-web" type="checkbox" disabled [checked]="false" />
-            <label for="setup-web">Web lookup of missing codes and published rates</label>
-          </div>
-          <p class="hint">
-            Not available in this version. It will come with the terms its search service sets for
-            your data and its cost, shown here before you turn it on.
-          </p>
+          <app-ai-settings
+            [(value)]="ai"
+            [terms]="s.webLookupTerms"
+            [connected]="s.foundryConnected"
+            prefix="setup-ai"
+          />
         }
         @case ('review') {
           <h2>Finish</h2>
@@ -225,7 +207,10 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
               }}
             </li>
             <li>Webhook: {{ webhookHost() }}</li>
-            <li>AI features: {{ ai().enabled ? 'on' : 'off' }}</li>
+            <li>
+              AI features: {{ ai().enabled ? 'on' : 'off' }}; web lookup:
+              {{ ai().webLookup ? 'on' : 'off' }}
+            </li>
           </ul>
         }
       }
@@ -355,7 +340,7 @@ export class SetupWizard {
                 )
                 .map((d) => ({ destination: d, confirmed: cpt?.aiStatements[d] ?? '' })),
         ingestion: this.ingestion(),
-        ai: { ...this.ai(), webLookup: false },
+        ai: this.ai(),
         webhook: this.webhook().trim() === '' ? null : this.webhook().trim(),
       })
       .subscribe({

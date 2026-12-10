@@ -33,14 +33,14 @@ Sign in to the web app as an Admin; setup opens by itself. Nothing is saved unti
 
 2. **Data updates.** How often each dataset is checked, whether a release that passes every check publishes by itself, how many earlier years to load, and whether users may load data.
 3. **Notifications.** Optionally, a public `https://` webhook address that receives each notice for Admins. Notices also appear on the Status page.
-4. **AI features.** On or off; it stays off when no Foundry resource is connected. Web lookup is a separate choice: the screen states the search backend's data-handling and cost terms, and turning it on confirms them.
+4. **AI features.** On or off; it stays off when no Foundry resource is connected. Web lookup is a separate choice, needing AI on: the screen states the search backend's data-handling and cost terms, and turning it on confirms them. The same section sets the usage limits, which an Admin can change later in **Settings**, and the application identities that may run paid lookups ([AI features](../ai-features.md)).
 5. **Finish.** Review and finish. The worksheet opens, and everyone else can sign in.
 
 ## What you get
 
-The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06).
+The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06). Its AI section shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity.
 
-![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, and the data in use with when each dataset was last checked and is checked next.](../screenshots/admin-status.png)
+![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and whether AI features are on.](../screenshots/admin-status.png)
 
 ## Changing a choice later
 

@@ -8,7 +8,7 @@ screenshots:
     state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-05-01T06:00:00Z and one held release.
     viewport: 1280
     theme: light
-    alt: "The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, and the data in use with when each dataset was last checked and is checked next."
+    alt: "The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and whether AI features are on."
     usedIn:
       - docs/deployment/first-run.md
   - file: compare-range.png

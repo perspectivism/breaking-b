@@ -124,20 +124,24 @@ public static class ApiEndpoints
 
     // The web app shows the no-Admin banner (IAM-06), an Admin's banner for held releases and notices (ING-07, ING-14),
     // and, until setup is finished, the wizard or a wait page (ADM-10).
-    private static async Task<Ok<AccountResponse>> AccountAsync(HttpContext context, RoleDirectory directory, InstanceGates gates, NpgsqlDataSource database)
+    private static async Task<Ok<AccountResponse>> AccountAsync(
+        HttpContext context, RoleDirectory directory, InstanceGates gates, NpgsqlDataSource database, BreakingB.Ai.Foundry foundry)
     {
         var caller = Caller.From(context.User);
         var roles = await directory.ListAsync(context.RequestAborted);
         var state = await gates.CurrentAsync(context.RequestAborted);
         var (held, notices) = (0, 0);
+        await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
         if (caller.IsAdmin)
         {
-            await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
             (held, notices) = await BreakingB.Admin.StatusQueries.AttentionAsync(connection);
         }
 
+        // What the web app offers (AI-01, AI-04, AI-14); a request can still find AI unavailable and says why.
+        var ai = await BreakingB.Admin.Settings.ReadAsync<BreakingB.Admin.AiSettings>(connection, BreakingB.Admin.AiSettings.Key);
         return TypedResults.Ok(new AccountResponse(
-            caller.Id, [.. caller.Roles.Order(StringComparer.Ordinal)], roles.HasAdmin == false, state?.SetupComplete == true, held, notices));
+            caller.Id, [.. caller.Roles.Order(StringComparer.Ordinal)], roles.HasAdmin == false, state?.SetupComplete == true, held, notices,
+            new AiOffer(ai.Enabled && foundry.Connected, ai.LookupOn && foundry.Connected)));
     }
 
     private static async Task<Ok<CptStatusResponse>> CptStatusAsync(HttpContext context, InstanceGates gates)
@@ -551,7 +555,13 @@ public sealed record AccountResponse(
     [property: System.ComponentModel.Description("True when Entra shows no one holding the Admin role (IAM-06); false when someone does or it cannot be read.")] bool NoAdmin,
     [property: System.ComponentModel.Description("Whether an Admin has finished first-run setup (ADM-10).")] bool SetupComplete,
     [property: System.ComponentModel.Description("For an Admin, how many releases are held (ING-14); 0 for anyone else.")] int HeldReleases = 0,
-    [property: System.ComponentModel.Description("For an Admin, how many notices are open (ING-07); 0 for anyone else.")] int OpenNotices = 0);
+    [property: System.ComponentModel.Description("For an Admin, how many notices are open (ING-07); 0 for anyone else.")] int OpenNotices = 0,
+    [property: System.ComponentModel.Description("Which AI features the web app offers.")] AiOffer? Ai = null);
+
+/// <summary>Which AI features the web app offers; a request can still find AI unavailable and says why.</summary>
+public sealed record AiOffer(
+    [property: System.ComponentModel.Description("AI is on and a Foundry resource is connected: asking about a price and plain-language explanations (AI-01, AI-14).")] bool Enabled,
+    [property: System.ComponentModel.Description("Web lookup and price references are on under the current terms (AI-04, PS-11).")] bool WebLookup);
 
 public sealed record CptStatusResponse(
     [property: System.ComponentModel.Description("none, download or upload (CPT-01 to CPT-03): none unless an Admin accepted the license for the mode chosen, and it still holds.")] string Mode,

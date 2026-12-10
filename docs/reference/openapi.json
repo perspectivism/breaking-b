@@ -6186,6 +6186,17 @@
             "description": "For an Admin, how many notices are open (ING-07); 0 for anyone else.",
             "format": "int32",
             "default": 0
+          },
+          "ai": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Which AI features the web app offers.",
+                "$ref": "#/components/schemas/AiOffer"
+              }
+            ]
           }
         }
       },
@@ -6421,6 +6432,23 @@
           }
         }
       },
+      "AiOffer": {
+        "required": [
+          "enabled",
+          "webLookup"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "AI is on and a Foundry resource is connected: asking about a price and plain-language explanations (AI-01, AI-14)."
+          },
+          "webLookup": {
+            "type": "boolean",
+            "description": "Web lookup and price references are on under the current terms (AI-04, PS-11)."
+          }
+        }
+      },
       "AiSettings": {
         "type": "object",
         "properties": {
@@ -6502,7 +6530,8 @@
           "enabled",
           "webLookup",
           "connected",
-          "models"
+          "models",
+          "signedIn"
         ],
         "type": "object",
         "properties": {
@@ -6523,6 +6552,10 @@
               "$ref": "#/components/schemas/ModelLine"
             },
             "description": "Each model role\u0027s deployment, model and status (AI-12), with its latest evaluation on this instance."
+          },
+          "signedIn": {
+            "description": "Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Never the token.",
+            "$ref": "#/components/schemas/SignedIn"
           }
         }
       },
@@ -11441,7 +11474,8 @@
         "required": [
           "order",
           "sections",
-          "webLookupTerms"
+          "webLookupTerms",
+          "foundryConnected"
         ],
         "type": "object",
         "properties": {
@@ -11456,6 +11490,10 @@
           },
           "webLookupTerms": {
             "$ref": "#/components/schemas/WebLookupTermsBody"
+          },
+          "foundryConnected": {
+            "type": "boolean",
+            "description": "Whether a Foundry resource is connected, which AI features need."
           }
         }
       },
@@ -11576,6 +11614,40 @@
           },
           "webLookupTerms": {
             "$ref": "#/components/schemas/WebLookupTermsBody"
+          }
+        }
+      },
+      "SignedIn": {
+        "required": [
+          "state",
+          "objectId",
+          "runtimeObjectId"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "notConnected, signedOut, matches, differs, unknown (the object ID could not be read) or noRuntimeIdentity (none is configured, as in Azure)."
+          },
+          "objectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The object ID the instance signs in as."
+          },
+          "runtimeObjectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The runtime identity\u0027s object ID, as configured."
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12425,7 +12497,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "held, license, notice, no_admin, cpt_withdrawn or setup."
+            "description": "held, license, notice, no_admin, cpt_withdrawn, setup or ai_sign_in."
           },
           "text": {
             "type": "string"

@@ -4141,7 +4141,11 @@
         "noAdmin": false,
         "setupComplete": true,
         "heldReleases": 0,
-        "openNotices": 0
+        "openNotices": 0,
+        "ai": {
+          "enabled": false,
+          "webLookup": false
+        }
       }
     }
   },
@@ -5683,7 +5687,13 @@
               "evaluationMet": null,
               "modelVersion": null
             }
-          ]
+          ],
+          "signedIn": {
+            "state": "unknown",
+            "objectId": null,
+            "runtimeObjectId": null,
+            "problem": null
+          }
         },
         "hasAdmin": null,
         "warnings": [
@@ -5808,7 +5818,8 @@
             "https://www.microsoft.com/en-us/privacy/privacystatement",
             "https://www.microsoft.com/en-us/webiq/webiq-legal"
           ]
-        }
+        },
+        "foundryConnected": false
       }
     }
   },
@@ -5887,7 +5898,8 @@
             "https://www.microsoft.com/en-us/privacy/privacystatement",
             "https://www.microsoft.com/en-us/webiq/webiq-legal"
           ]
-        }
+        },
+        "foundryConnected": false
       }
     }
   },

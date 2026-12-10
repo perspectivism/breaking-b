@@ -13,8 +13,12 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../BreakingB.Api.Tests/ApiFactory.cs" Link="ApiFactory.cs" />
+    <Compile Include="../BreakingB.Api.Tests/RecordedFoundry.cs" Link="RecordedFoundry.cs" />
     <Compile Include="../BreakingB.Api.Tests/TestCatalog.cs" Link="TestCatalog.cs" />
     <Compile Include="../BreakingB.Api.Tests/TestWorld.cs" Link="TestWorld.cs" />
     <Compile Include="../BreakingB.Database.Tests/TestDatabase.cs" Link="TestDatabase.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../BreakingB.Api.Tests/Recorded/*.json" Link="Recorded/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

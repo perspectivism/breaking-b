@@ -2,6 +2,28 @@ using System.Text.Json;
 
 namespace BreakingB.Ai;
 
+/// <summary>Who the instance signs in to Foundry as, and whether that is the configured runtime identity (DS-18).</summary>
+public sealed record SignedIn(
+    [property: System.ComponentModel.Description("notConnected, signedOut, matches, differs, unknown (the object ID could not be read) or noRuntimeIdentity (none is configured, as in Azure).")]
+    string State,
+    [property: System.ComponentModel.Description("The object ID the instance signs in as.")] string? ObjectId,
+    [property: System.ComponentModel.Description("The runtime identity's object ID, as configured.")] string? RuntimeObjectId)
+{
+    public const string NotConnected = "notConnected";
+    public const string SignedOut = "signedOut";
+    public const string Matches = "matches";
+    public const string Differs = "differs";
+    public const string Unknown = "unknown";
+    public const string NoRuntimeIdentity = "noRuntimeIdentity";
+
+    /// <summary>What is wrong with the identity, or null: only a configured runtime identity can be wrong.</summary>
+    public string? Problem =>
+        RuntimeObjectId is null ? null
+        : State == Unknown ? $"The signed-in account's object ID could not be read, so it was not compared with the runtime identity {RuntimeObjectId}."
+        : State == Differs ? $"Signed in as object ID {ObjectId}, not the runtime identity {RuntimeObjectId} that holds the Foundry User role. Sign in again as the runtime identity."
+        : null;
+}
+
 /// <summary>One role's check: its deployment, the model version Foundry reported, and what failed, if anything.</summary>
 public sealed record RoleCheck(string Role, string Deployment, string? ModelVersion, string? Problem);
 
@@ -43,21 +65,11 @@ public sealed class ConnectionCheck(Gate gate, Foundry foundry)
             return new ConnectionReport(problem, null, null, []);
         }
 
-        string? objectId;
-        try
-        {
-            objectId = await foundry.ObjectIdAsync(cancellationToken);
-        }
-        catch (Azure.Identity.AuthenticationFailedException)
+        var signedIn = await foundry.SignedInAsync(cancellationToken);
+        if (signedIn.State == SignedIn.SignedOut)
         {
             return new ConnectionReport(Unavailable.SignedOut, null, null, []);
         }
-
-        var identityProblem =
-            foundry.RuntimeObjectId is not { Length: > 0 } wanted ? null
-            : objectId is null ? $"The signed-in account's object ID could not be read, so it was not compared with the runtime identity {wanted}."
-            : string.Equals(objectId, wanted, StringComparison.OrdinalIgnoreCase) ? null
-            : $"Signed in as object ID {objectId}, not the runtime identity {wanted} that holds the Foundry User role. Sign in again as the runtime identity.";
 
         var checks = new List<RoleCheck>();
         foreach (var role in foundry.Models.Roles)
@@ -65,7 +77,7 @@ public sealed class ConnectionCheck(Gate gate, Foundry foundry)
             checks.Add(role.Role == ModelRoles.Embeddings ? await EmbedAsync(role, cancellationToken) : await AskAsync(role, cancellationToken));
         }
 
-        return new ConnectionReport(null, objectId, identityProblem, checks);
+        return new ConnectionReport(null, signedIn.ObjectId, signedIn.Problem, checks);
     }
 
     private async Task<RoleCheck> EmbedAsync(RoleModel role, CancellationToken cancellationToken)

@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Text;
 using BreakingB.Admin;
 using BreakingB.Ai;
+using BreakingB.Identity;
 using Dapper;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
@@ -33,6 +34,7 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
         await new ConnectionCheck(new Gate(_api.Database.Source, foundry, TimeProvider.System), foundry).RunAsync(Http.Cancel);
 
     [Fact]
+    [Trait("Req", "AI-10")]
     public async Task Each_role_is_checked_as_the_runtime_identity_while_AI_is_still_off_with_one_fixed_sentence()
     {
         Foundry.Embedded(ConnectionCheck.Text).Answer(new { ok = true }).Answer(new { ok = true });
@@ -50,6 +52,7 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-10")]
     public async Task Features_stay_off_while_AI_is_off_even_though_the_check_runs()
     {
         var foundry = Foundry.Connect();
@@ -61,6 +64,7 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-11")]
     public async Task A_deployment_that_cannot_perform_its_role_is_named_with_the_reason()
     {
         Foundry.Embedded(ConnectionCheck.Text).Answer(new { ok = true }).Answer("Yes, it works.");
@@ -74,6 +78,7 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-10")]
     public async Task An_account_other_than_the_runtime_identity_is_reported_and_the_check_fails()
     {
         Foundry.Embedded(ConnectionCheck.Text).Answer(new { ok = true }).Answer(new { ok = true });
@@ -86,6 +91,7 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-10")]
     public async Task Signed_out_stops_the_check_before_anything_is_sent()
     {
         var report = await CheckAsync(Foundry.Connect(signedIn: false));
@@ -96,6 +102,7 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
     }
 
     [Theory]
+    [Trait("Req", "AI-10")]
     [InlineData("synthetic-token")]
     [InlineData("a.not-base64!.c")]
     [InlineData("a.WzFd.c")]
@@ -103,6 +110,7 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
         Assert.Null(BreakingB.Ai.Foundry.Claim(token, "oid"));
 
     [Fact]
+    [Trait("Req", "ADM-11")]
     public async Task First_install_limits_are_saved_once_and_an_Admins_settings_are_kept()
     {
         var (limits, problem) = AiSettings.Limits("""{"dailyRequests": 50, "maxOutputTokens": 800}""");
@@ -120,10 +128,58 @@ public sealed class ConnectionCheckTests : IAsyncLifetime
     }
 
     [Theory]
+    [Trait("Req", "ADM-11")]
     [InlineData("""{"enabled": true}""", "Only usage limits")]
     [InlineData("""{"lookupApplications": ["00000000-0000-0000-0000-000000000001"]}""", "Only usage limits")]
     [InlineData("""{"dailyRequest": 50}""", "not a JSON object of known limits")]
     [InlineData("""{"batchRequests": 600}""", "from 1 to 500")]
     public void Limits_never_turn_AI_on_and_are_checked_like_the_Settings_screen(string json, string problem) =>
         Assert.Contains(problem, AiSettings.Limits(json).Problem, StringComparison.Ordinal);
+
+    [Theory]
+    [Trait("Req", "AI-10")]
+    [InlineData(true, Runtime, Runtime, SignedIn.Matches)]
+    [InlineData(true, Provisioner, Runtime, SignedIn.Differs)]
+    [InlineData(true, null, Runtime, SignedIn.Unknown)]
+    [InlineData(true, Runtime, null, SignedIn.NoRuntimeIdentity)]
+    [InlineData(false, Runtime, Runtime, SignedIn.SignedOut)]
+    public async Task The_signed_in_object_ID_is_compared_with_the_runtime_identity(bool signedIn, string? oid, string? runtime, string state)
+    {
+        var result = await Foundry.Connect(signedIn, token: oid is null ? "synthetic-token" : Token(oid), runtimeObjectId: runtime).SignedInAsync(Http.Cancel);
+
+        Assert.Equal(state, result.State);
+        Assert.Equal(state is SignedIn.Matches or SignedIn.Differs or SignedIn.NoRuntimeIdentity ? oid : null, result.ObjectId);
+        Assert.Equal(state is SignedIn.Differs or SignedIn.Unknown, result.Problem is not null);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-10")]
+    public async Task Without_a_connection_the_state_says_so()
+    {
+        var result = await new BreakingB.Ai.Foundry(null, Foundry.Connect().Models, () => null).SignedInAsync(Http.Cancel);
+        Assert.Equal(SignedIn.NotConnected, result.State);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-10")]
+    public async Task The_Status_page_warns_when_AI_is_on_and_another_account_is_signed_in_and_the_web_app_learns_what_AI_offers()
+    {
+        await using var api = new FoundryApiFactory(Token(Provisioner), Runtime);
+        await api.InitializeAsync();
+        using var admin = api.As("admin-one", Roles.Admin);
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true }, "test-admin");
+        }
+
+        var status = await (await admin.Get("/api/v1/admin/status")).JsonAsync();
+        var signedIn = status.GetProperty("ai").GetProperty("signedIn");
+        Assert.Equal((SignedIn.Differs, Provisioner, Runtime), (signedIn.GetProperty("state").GetString(), signedIn.GetProperty("objectId").GetString(), signedIn.GetProperty("runtimeObjectId").GetString()));
+        Assert.Contains(status.GetProperty("warnings").EnumerateArray(), w => w.GetProperty("kind").GetString() == "ai_sign_in");
+
+        using var user = api.As("someone");
+        var offer = (await (await user.Get("/api/v1/account")).JsonAsync()).GetProperty("ai");
+        Assert.True(offer.GetProperty("enabled").GetBoolean());
+        Assert.False(offer.GetProperty("webLookup").GetBoolean());
+    }
 }

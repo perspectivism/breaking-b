@@ -98,6 +98,47 @@ public sealed class Foundry
             ? Claim((await credential.GetTokenAsync(new TokenRequestContext([LocalSignIn.Scope]), cancellationToken)).Token, "oid")
             : null;
 
+    /// <summary>
+    /// Who the instance signs in to Foundry as, compared with the runtime identity (DS-18). Reads a token silently,
+    /// waiting at most 5 seconds; never starts a sign-in and never shows the token.
+    /// </summary>
+    public async Task<SignedIn> SignedInAsync(CancellationToken cancellationToken)
+    {
+        if (Endpoint is null)
+        {
+            return new SignedIn(SignedIn.NotConnected, null, RuntimeObjectId);
+        }
+
+        if (_credential() is null)
+        {
+            return new SignedIn(SignedIn.SignedOut, null, RuntimeObjectId);
+        }
+
+        string? id;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            id = await ObjectIdAsync(timeout.Token);
+        }
+        catch (Azure.Identity.AuthenticationFailedException)
+        {
+            return new SignedIn(SignedIn.SignedOut, null, RuntimeObjectId);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            id = null;
+        }
+
+        return new SignedIn(
+            id is null ? SignedIn.Unknown
+            : RuntimeObjectId is null ? SignedIn.NoRuntimeIdentity
+            : string.Equals(id, RuntimeObjectId, StringComparison.OrdinalIgnoreCase) ? SignedIn.Matches
+            : SignedIn.Differs,
+            id,
+            RuntimeObjectId);
+    }
+
     /// <summary>A string claim from a JSON Web Token's payload, without checking its signature, or null.</summary>
     internal static string? Claim(string token, string name)
     {
