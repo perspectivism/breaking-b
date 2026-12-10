@@ -33,7 +33,11 @@ public sealed class FetchException(FetchFailure failure, string message) : Excep
 }
 
 /// <summary>A page Breaking B fetched itself: its address after redirects, its words, and links on it.</summary>
-public sealed record FetchedPage(Uri Address, string ContentType, string Text, string Sha256, long Length, DateTimeOffset RetrievedAt, IReadOnlyList<Uri> Links);
+public sealed record FetchedPage(Uri Address, string ContentType, string Text, string Sha256, long Length, DateTimeOffset RetrievedAt, IReadOnlyList<Uri> Links)
+{
+    /// <summary>A web page's markup, for reading its links as ingestion does (AI-15); null for other content.</summary>
+    public string? Markup { get; init; }
+}
 
 /// <summary>
 /// Fetches pages anywhere on the public web for web lookup, with the server-side request forgery (SSRF) protections of
@@ -99,9 +103,13 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
             }
 
             var bytes = await ReadAsync(response, limit.Token);
-            var final = response.RequestMessage!.RequestUri!;
+            // The address as it is shown and stored: no default port, whatever form the request was built in.
+            var final = new Uri(response.RequestMessage!.RequestUri!.AbsoluteUri);
             var (text, links) = Read(type, bytes, final);
-            return new FetchedPage(final, type, text, Convert.ToHexStringLower(SHA256.HashData(bytes)), bytes.Length, time.GetUtcNow(), links);
+            return new FetchedPage(final, type, text, Convert.ToHexStringLower(SHA256.HashData(bytes)), bytes.Length, time.GetUtcNow(), links)
+            {
+                Markup = type is "text/html" or "application/xhtml+xml" ? System.Text.Encoding.UTF8.GetString(bytes) : null,
+            };
         }
         catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {

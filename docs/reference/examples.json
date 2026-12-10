@@ -7614,6 +7614,92 @@
     }
   },
   {
+    "name": "Preview a web lookup",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/lookups",
+      "body": {
+        "approved": false,
+        "items": [
+          {
+            "line": "a",
+            "fields": [
+              "code"
+            ],
+            "phrase": "synthetic folding walker",
+            "dateOfService": "2026-05-01"
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "approved": false,
+        "lines": [
+          {
+            "line": "a",
+            "fields": [
+              {
+                "field": "code",
+                "status": "eligible",
+                "reason": null,
+                "sent": {
+                  "phrase": "synthetic folding walker",
+                  "year": "2026"
+                },
+                "findings": [],
+                "cached": false
+              }
+            ]
+          }
+        ],
+        "limits": {
+          "batchRequests": 20,
+          "batchSearches": 60,
+          "soft": true,
+          "usage": "reported"
+        },
+        "backend": {
+          "name": "Web IQ, through Foundry\u0027s web search tool",
+          "terms": "https://www.microsoft.com/en-us/webiq/webiq-legal",
+          "note": "Foundry may search the web using these details."
+        },
+        "externalFindings": []
+      }
+    }
+  },
+  {
+    "name": "Preview a search for a moved landing page",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/sources/ambulance/location-search",
+      "body": {
+        "approved": false
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "approved": false,
+        "sent": {
+          "dataset": "Ambulance fee schedule",
+          "period": "2026"
+        },
+        "candidates": [],
+        "backend": {
+          "name": "Web IQ, through Foundry\u0027s web search tool",
+          "terms": "https://www.microsoft.com/en-us/webiq/webiq-legal",
+          "note": "Foundry may search the web using these details."
+        }
+      }
+    }
+  },
+  {
     "name": "Ask while AI is off",
     "channel": "rest",
     "request": {

@@ -906,9 +906,18 @@ public sealed class WebLookup(
             return null;
         }
 
-        var publisher = Publishers.Of(page.Address);
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        var id = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
+        return new Fetched(page, Publishers.Of(page.Address), await RecordAsync(connection, page, cancellationToken));
+    }
+
+    /// <summary>
+    /// Records a fetch in the provenance index (AI-07): the address, publisher, checksum and size, never the words. A page
+    /// whose words changed since an earlier fetch retires the findings read from that one (AI-16).
+    /// </summary>
+    internal static async Task<Guid> RecordAsync(NpgsqlConnection connection, FetchedPage page, CancellationToken cancellationToken)
+    {
+        var publisher = Publishers.Of(page.Address);
+        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
             """
             WITH changed AS (
               UPDATE search.lookup_finding SET retired_at = @RetrievedAt, retired_reason = 'page_changed'
@@ -928,7 +937,6 @@ public sealed class WebLookup(
                 page.RetrievedAt,
             },
             cancellationToken: cancellationToken));
-        return new Fetched(page, publisher, id);
     }
 
     /// <summary>A checked finding to keep, with its status and whether every user may see it.</summary>

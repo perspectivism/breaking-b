@@ -2383,6 +2383,62 @@ Web lookup: preview, then an approved lookup of missing codes, descriptions and 
 
 **Responses:** 200 [LookupResponse](#lookupresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
+**Example: Preview a web lookup.** `POST /api/v1/lookups`
+
+```json
+{
+  "approved": false,
+  "items": [
+    {
+      "line": "a",
+      "fields": [
+        "code"
+      ],
+      "phrase": "synthetic folding walker",
+      "dateOfService": "2026-05-01"
+    }
+  ]
+}
+```
+
+Response `200`:
+
+```json
+{
+  "approved": false,
+  "lines": [
+    {
+      "line": "a",
+      "fields": [
+        {
+          "field": "code",
+          "status": "eligible",
+          "reason": null,
+          "sent": {
+            "phrase": "synthetic folding walker",
+            "year": "2026"
+          },
+          "findings": [],
+          "cached": false
+        }
+      ]
+    }
+  ],
+  "limits": {
+    "batchRequests": 20,
+    "batchSearches": 60,
+    "soft": true,
+    "usage": "reported"
+  },
+  "backend": {
+    "name": "Web IQ, through Foundry's web search tool",
+    "terms": "https://www.microsoft.com/en-us/webiq/webiq-legal",
+    "note": "Foundry may search the web using these details."
+  },
+  "externalFindings": []
+}
+```
+
 ### GET `/api/v1/lookup-approvals/{id}`
 
 Show a lookup an agent asked for (web app only)
@@ -3851,6 +3907,44 @@ Response `200`:
     },
     "… 5 more"
   ]
+}
+```
+
+### POST `/api/v1/admin/sources/{dataset}/location-search`
+
+Search the web for a dataset's moved landing page, and propose the first official page that lists its releases (AI-15) Only for a dataset whose landing pages cannot be read, and only with web lookup on. Without approved, returns what would be sent. A proposal waits under mappings for an Admin to approve or reject. 503 with reason when web lookup is unavailable.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `dataset` | path | yes | string |  |
+
+**Body:** [LocateSourceBody](#locatesourcebody)
+
+**Responses:** 200 [LocateSourceResponse](#locatesourceresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Preview a search for a moved landing page.** `POST /api/v1/admin/sources/ambulance/location-search`
+
+```json
+{
+  "approved": false
+}
+```
+
+Response `200`:
+
+```json
+{
+  "approved": false,
+  "sent": {
+    "dataset": "Ambulance fee schedule",
+    "period": "2026"
+  },
+  "candidates": [],
+  "backend": {
+    "name": "Web IQ, through Foundry's web search tool",
+    "terms": "https://www.microsoft.com/en-us/webiq/webiq-legal",
+    "note": "Foundry may search the web using these details."
+  }
 }
 ```
 
@@ -6780,6 +6874,30 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `id` | string (uuid) | yes |  |
 | `status` | string | yes | loading, complete, partial or failed. |
 | `releases` | [LoadedRelease](#loadedrelease)[] | yes |  |
+
+### LocateCandidate
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `url` | string (uri) | yes | The page Breaking B fetched; null for a candidate it did not fetch. |
+| `status` | string | yes | proposed, held or rejected. |
+| `reason` | string | yes |  |
+| `proposal` | string (uuid) | yes | The waiting source definition to approve or reject under mappings (ADM-05). |
+
+### LocateSourceBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `approved` | boolean |  | Send true only after reviewing what would be sent and its cost; without it, nothing is sent. |
+
+### LocateSourceResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `approved` | boolean | yes | Whether the search ran; false for a preview. |
+| `sent` | map of string | yes | Exactly what is or was sent to Foundry: the dataset's name and the release period. |
+| `candidates` | [LocateCandidate](#locatecandidate)[] | yes | The candidates in the order checked, up to the first one proposed. |
+| `backend` | [LookupBackendBody](#lookupbackendbody) | yes |  |
 
 ### LocationBody
 

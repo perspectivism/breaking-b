@@ -2607,6 +2607,87 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/sources/{dataset}/location-search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Search the web for a dataset's moved landing page, and propose the first official page that lists its releases (AI-15)
+     * @description Only for a dataset whose landing pages cannot be read, and only with web lookup on. Without approved, returns what would be sent. A proposal waits under mappings for an Admin to approve or reject. 503 with reason when web lookup is unavailable.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          dataset: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['LocateSourceBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LocateSourceResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/status': {
     parameters: {
       query?: never;
@@ -7042,6 +7123,36 @@ export interface components {
       releases: components['schemas']['LoadedRelease'][];
       /** @description loading, complete, partial or failed. */
       status: string;
+    };
+    LocateCandidate: {
+      /**
+       * Format: uuid
+       * @description The waiting source definition to approve or reject under mappings (ADM-05).
+       */
+      proposal: null | string;
+      reason: string;
+      /** @description proposed, held or rejected. */
+      status: string;
+      /**
+       * Format: uri
+       * @description The page Breaking B fetched; null for a candidate it did not fetch.
+       */
+      url: null | string;
+    };
+    LocateSourceBody: {
+      /** @description Send true only after reviewing what would be sent and its cost; without it, nothing is sent. */
+      approved?: boolean;
+    };
+    LocateSourceResponse: {
+      /** @description Whether the search ran; false for a preview. */
+      approved: boolean;
+      backend: components['schemas']['LookupBackendBody'];
+      /** @description The candidates in the order checked, up to the first one proposed. */
+      candidates: components['schemas']['LocateCandidate'][];
+      /** @description Exactly what is or was sent to Foundry: the dataset's name and the release period. */
+      sent: {
+        [key: string]: string;
+      };
     };
     LocationBody: {
       /** @description The postal abbreviation, for a place without a ZIP code. */

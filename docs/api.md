@@ -135,6 +135,8 @@ A source definition edit, from an Admin or a mapping pack, waits under `/api/v1/
 
 `POST /api/v1/admin/releases/{id}/proposal` asks AI to propose a mapping for a release held by a layout change ([Data pipeline](data-pipeline.md#when-cms-changes-something)); the answer names the waiting definition, its queued trial and what the model was unsure of. `POST /api/v1/admin/documents/{id}/analysis` asks which rules the changed passages of a CMS document may affect; `GET /api/v1/admin/documents` says how many passages changed. Analyses are listed at `GET /api/v1/admin/policy-analyses`, and `POST /api/v1/admin/policy-analyses/{id}/dismiss` sets one aside. Both are proposals for review: neither changes a rule, a definition or an amount. When AI cannot answer, `503` as in [Questions and explanations](#questions-and-explanations).
 
+`POST /api/v1/admin/sources/{dataset}/location-search` looks on the web for a dataset's moved landing page, while its pages cannot be read and web lookup is on. Without `approved: true` it returns `sent`, the dataset's name and the release period, and nothing is sent. With it, each candidate ends `rejected`, `held` or `proposed` with a reason, and the first proposed page waits under `/api/v1/admin/mappings` as a new definition version (`proposal`). A candidate off the official sites is never fetched, and its address is not shown ([Data pipeline](data-pipeline.md#recovery)).
+
 `POST /api/v1/admin/releases/{id}/import` takes the CMS file, as a form field named `file`, for a release held before its file was retrieved. Its body may be as large as the largest file a source definition allows; ingestion checks and loads it like a download ([Data pipeline](data-pipeline.md#when-cms-changes-something)).
 
 ## Errors and limits

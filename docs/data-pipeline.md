@@ -276,7 +276,7 @@ In the web app, the **Medicare data** page (linked in the footer) lists the rele
 | Run stopped midway | Nothing: the lock ends with the connection, and the next check resumes. An approval it was carrying out must be given again |
 | Database connection lost | Nothing: requests not done stay queued, and the next check resumes |
 | Publication failed | Nothing. It is one transaction, so either all of a release is in use or none of it |
-| Landing page down or moved | Wait, or edit the definition's landing page |
+| Landing page down or moved | Wait, or edit the definition's landing page. With web lookup on, an Admin can search for the moved page instead (AI-15): Breaking B fetches only candidates on the official sites, holds a license or user agreement page, and proposes a page only if it lists the dataset's releases as its definition reads them. The proposal is a waiting definition version; once approved, the next check reads the new page and validates each file as usual |
 | Release held | See [its reason](#release-lifecycle) |
 
 Open notices are in `release.notice` and on the Status page, and every page of the web app shows Admins a banner while releases are held or notices are open (ING-07, ING-14). Every step is in `release.release_event`, and failed checks in `release.validation_result`. Anything unexpected makes the command fail, after it has done the rest; a page that cannot be read leaves a notice. Alerts and wider failures: [Operations](specification/operations.md#failures-and-recovery).

@@ -50,6 +50,7 @@ Spec 2 leaves these to Phase A. **All are targets or starting values, not measur
 | Meaning search cutoff (AI-02) | Cosine distance 0.6 | Placeholder until P4 measures it |
 | Search reservation (AI-08) | 3 a request, with the tool calls capped at 3 | Placeholder until P4 measures it |
 | Web lookup pages (AI-04, SEC-06), set in B10 | A page at most 5 MiB, fetched within 20 s after at most 5 redirects; 3 pages read and 5 tried a field; 8 passages to the model; quotes of at most 200 characters; 50 items a lookup | 200 characters is the Web IQ limit per source; the rest are placeholders until P4 |
+| Source location search (AI-15), set in B10 | Up to 5 candidates a search; the release period sent is the current year | Placeholder until P4 |
 | Cached findings (AI-16) | Codes and descriptions 90 days; rates and price references 30 | CMS updates quarterly |
 | Deductible drawdown (ADJ-07) | Date of service, then line order as entered, labeled as assumed | Medicare applies it in the order it processes claims ([42 CFR 410.160(c)(2)](https://www.ecfr.gov/current/title-42/section-410.160)), which an estimate cannot know, so this is a convention |
 

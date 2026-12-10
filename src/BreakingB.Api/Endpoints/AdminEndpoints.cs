@@ -68,6 +68,10 @@ public static class AdminEndpoints
         admin.MapPost("/policy-analyses/{id:guid}/dismiss", DismissAnalysisAsync).WithSummary("Set aside a reviewed analysis (AI-06)");
         admin.MapGet("/sources", SourcesAsync).WithSummary("Where each dataset's releases are listed, and which definition version is in use (ING-17)");
         admin.MapPut("/sources/{dataset}/landing-pages", MoveAsync).WithSummary("Move a dataset to the publisher's new landing pages, on the official sites only (ING-17)");
+        admin.MapPost("/sources/{dataset}/location-search", LocateAsync)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("Search the web for a dataset's moved landing page, and propose the first official page that lists its releases (AI-15)")
+            .WithDescription("Only for a dataset whose landing pages cannot be read, and only with web lookup on. Without approved, returns what would be sent. A proposal waits under mappings for an Admin to approve or reject. 503 with reason when web lookup is unavailable.");
         admin.MapGet("/sources/{dataset}/definition", DefinitionAsync)
             .Produces<string>(StatusCodes.Status200OK, "application/yaml")
             .WithSummary("The source definition in use, as YAML, to keep or contribute back (ING-17)");
@@ -373,6 +377,74 @@ public static class AdminEndpoints
         return await SourcesAsync(database);
     }
 
+    /// <summary>
+    /// Source location search (AI-15): one web search from the dataset's name and release period; each candidate on the
+    /// official-host allowlist is fetched and checked by ingestion's own reading of the dataset's pages, until one is
+    /// proposed. Candidates off the allowlist are never fetched, and their addresses are not shown (AI-07).
+    /// </summary>
+    private static async Task<Results<Ok<LocateSourceResponse>, ProblemHttpResult>> LocateAsync(
+        string dataset, LocateSourceBody body, BreakingB.Ai.SourceLocator locator, NpgsqlDataSource database, TimeProvider clock, HttpContext context)
+    {
+        SourceDefinition definition;
+        await using (var connection = await database.OpenConnectionAsync())
+        {
+            definition = (await DefinitionStore.ActiveAsync(connection)).SingleOrDefault(a => a.Definition.Dataset == dataset)?.Definition
+                ?? throw new AdminException($"There is no dataset {dataset}.");
+            if (await DefinitionStore.PageProblemAsync(connection, dataset) is null)
+            {
+                throw new AdminException("This dataset's landing pages can be read, so there is nothing to search for.");
+            }
+        }
+
+        if (await locator.AvailableAsync(context.RequestAborted) is { } off)
+        {
+            return (ProblemHttpResult)Problems.AiUnavailable(context, off.Reason, off.Message, false);
+        }
+
+        var sent = BreakingB.Ai.SourceLocator.Sent(definition.Title, clock.GetUtcNow().Year);
+        if (!body.Approved)
+        {
+            return TypedResults.Ok(new LocateSourceResponse(false, sent, [], BreakingB.Ai.WebLookup.Backend));
+        }
+
+        var (candidates, problem) = await locator.SearchAsync(definition.Title, clock.GetUtcNow().Year, context.RequestAborted);
+        if (problem is not null)
+        {
+            return (ProblemHttpResult)Problems.AiUnavailable(context, problem.Reason, problem.Message, problem == BreakingB.Ai.Unavailable.Busy || problem == BreakingB.Ai.Unavailable.Failed);
+        }
+
+        var results = new List<LocateCandidate>();
+        foreach (var candidate in candidates)
+        {
+            if (!SourceLocations.Official(candidate))
+            {
+                results.Add(new LocateCandidate(null, "rejected", "Not an official CMS page over HTTPS; it was not fetched.", null));
+                continue;
+            }
+
+            var (page, failure) = await locator.FetchAsync(candidate, context.RequestAborted);
+            if (page is null)
+            {
+                results.Add(new LocateCandidate(null, "rejected", $"It could not be read: {failure}", null));
+                continue;
+            }
+
+            var verdict = SourceLocations.Check(definition, page.Address, page.Markup);
+            if (!verdict.Proposed)
+            {
+                results.Add(new LocateCandidate(page.Address, verdict.Status, verdict.Reason, null));
+                continue;
+            }
+
+            await using var connection = await database.OpenConnectionAsync();
+            var proposal = await DefinitionStore.ProposeLandingPagesAsync(connection, dataset, [page.Address.AbsoluteUri], Caller.From(context.User).Id);
+            results.Add(new LocateCandidate(page.Address, verdict.Status, verdict.Reason, proposal));
+            break;
+        }
+
+        return TypedResults.Ok(new LocateSourceResponse(true, sent, results, BreakingB.Ai.WebLookup.Backend));
+    }
+
     private static async Task<Results<ContentHttpResult, NotFound>> DefinitionAsync(string dataset, NpgsqlDataSource database)
     {
         await using var connection = await database.OpenConnectionAsync();
@@ -668,6 +740,25 @@ public sealed record AcceptanceBody(
 public sealed record AiUseBody([property: Description("foundry, mcp or web_search.")] string Destination, string Confirmed);
 
 public sealed record SourcesResponse(IReadOnlyList<SourceItem> Sources);
+
+public sealed record LocateSourceBody
+{
+    [Description("Send true only after reviewing what would be sent and its cost; without it, nothing is sent.")]
+    public bool Approved { get; init; }
+}
+
+/// <summary>What source location search sends, and what each candidate page turned out to be (AI-15).</summary>
+public sealed record LocateSourceResponse(
+    [property: Description("Whether the search ran; false for a preview.")] bool Approved,
+    [property: Description("Exactly what is or was sent to Foundry: the dataset's name and the release period.")] IReadOnlyDictionary<string, string> Sent,
+    [property: Description("The candidates in the order checked, up to the first one proposed.")] IReadOnlyList<LocateCandidate> Candidates,
+    BreakingB.Ai.LookupBackendBody Backend);
+
+public sealed record LocateCandidate(
+    [property: Description("The page Breaking B fetched; null for a candidate it did not fetch.")] Uri? Url,
+    [property: Description("proposed, held or rejected.")] string Status,
+    string Reason,
+    [property: Description("The waiting source definition to approve or reject under mappings (ADM-05).")] Guid? Proposal);
 
 public sealed record SourceItem(
     string Dataset,

@@ -22,6 +22,7 @@ namespace BreakingB.Api.Tests;
 public sealed partial class ContractTests(ContractTests.Factory api) : IClassFixture<ContractTests.Factory>
 {
     private static readonly string[] AcrossJuly = ["2026-05-01", "2026-08-01"];
+    private static readonly string[] CodeField = ["code"];
     private static readonly string[] FirstStep = ["S1"];
     private static readonly string[] LineOne = ["1"];
     private static readonly string[] NewEquipment = ["NU"];
@@ -239,6 +240,25 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await AdminAsync("Policy analyses", HttpMethod.Get, $"{Admin}/policy-analyses");
         await AdminAsync("Set aside a policy analysis", HttpMethod.Post, $"{Admin}/policy-analyses/{analysis["id"]}/dismiss", new { });
         await AdminAsync("Propose a mapping for a release held for another reason", HttpMethod.Post, $"{Admin}/releases/{Factory.Held}/proposal", new { });
+
+        // Web lookup previews (AI-04, AI-15): without approved, nothing is sent.
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await BreakingB.Admin.Settings.SaveAsync(
+                connection, BreakingB.Admin.AiSettings.Key, new BreakingB.Admin.AiSettings { Enabled = true, WebLookup = true, WebLookupTerms = BreakingB.Admin.LookupTerms.Id }, "example-admin");
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.dataset (id, title) VALUES ('ambulance', 'Ambulance fee schedule') ON CONFLICT DO NOTHING;
+                INSERT INTO release.notice (kind, dataset_id, message) VALUES ('landing_page', 'ambulance', 'Synthetic: the page lists no releases.');
+                """);
+        }
+
+        await RestAsync("Preview a web lookup", HttpMethod.Post, "/api/v1/lookups", new
+        {
+            approved = false,
+            items = new[] { new { line = "a", fields = CodeField, phrase = "synthetic folding walker", dateOfService = "2026-05-01" } },
+        });
+        await AdminAsync("Preview a search for a moved landing page", HttpMethod.Post, $"{Admin}/sources/ambulance/location-search", new { approved = false });
         await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
         {
             await BreakingB.Admin.Settings.SaveAsync(connection, BreakingB.Admin.AiSettings.Key, new BreakingB.Admin.AiSettings(), "example-admin");

@@ -92,6 +92,23 @@ public static class DefinitionStore
         return id;
     }
 
+    /// <summary>
+    /// Proposes landing pages that source location search found (AI-15): a new version, saved as a Foundry proposal for
+    /// an Admin to approve or reject as any waiting definition; nothing changes until then.
+    /// </summary>
+    public static async Task<Guid> ProposeLandingPagesAsync(NpgsqlConnection connection, string dataset, IReadOnlyList<string> pages, string actor)
+    {
+        var active = (await ActiveAsync(connection)).SingleOrDefault(a => a.Definition.Dataset == dataset)
+            ?? throw new InvalidDataException($"There is no dataset {dataset}.");
+        return await SaveEditAsync(connection, active.Definition.WithLandingPages(pages), actor, source: "foundry", detail: "source location");
+    }
+
+    /// <summary>Why a dataset's landing pages cannot be read now, from its open notice (ING-14); null when they can.</summary>
+    public static Task<string?> PageProblemAsync(NpgsqlConnection connection, string dataset) =>
+        connection.QueryFirstOrDefaultAsync<string?>(
+            "SELECT message FROM release.notice WHERE dataset_id = @dataset AND kind = 'landing_page' AND resolved_at IS NULL ORDER BY at DESC",
+            new { dataset });
+
     /// <summary>Puts a saved definition in use.</summary>
     public static async Task ApproveAsync(NpgsqlConnection connection, Guid id, string actor, NpgsqlTransaction? transaction = null)
     {

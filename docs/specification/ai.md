@@ -181,6 +181,8 @@ As built in B10:
 - **Link only** links a page Breaking B fetched that names the code or that an index lists, and that names the provider if one was named. It lists what failed, and shows no amount and no quote.
 - **Records:** a verified price is shared; leads and links stay with their user. Prices are kept 30 days and are never retired by loaded CMS data, which holds no provider prices.
 
+**Source location search (AI-15)**, as built in B10: an Admin starts it from a dataset whose landing pages cannot be read, with web lookup on. One search sends the dataset's name and the current year as the release period, and takes a web lookup slot. Of up to 5 candidates from the reply's metadata, one off the official-host allowlist is rejected without being fetched; the rest are fetched with the SEC-06 protections and read by ingestion's own discovery. A license or user agreement page, or a page whose files sit behind a license page the definition does not cover, is held; a page listing none of the dataset's releases is rejected. The first page that lists them is saved as a waiting definition version with the new landing page; nothing changes until an Admin approves it ([Data pipeline](../data-pipeline.md#recovery)).
+
 **Shared cache (AI-16).** Holds only Breaking B's own findings and fetch records, never a search service's results. Keyed by code and date; a rate adds locality, setting and modifiers; a price reference adds provider and location. Never a phrase, ZIP code or upload value. Verified findings are shared if the source's terms permit; unverified ones stay with their user. An entry ends at its timeout, when a loaded release covers it, when its page changes, or on CPT removal.
 
 ## Usage limits

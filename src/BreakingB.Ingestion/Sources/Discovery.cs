@@ -95,7 +95,7 @@ public static class Discovery
         LooksLikeLicensePage(link) ? definition.LicensePages.Select(l => LicensePageLink.Resolve(l, link)).FirstOrDefault(u => u is not null) : link;
 
     // Anything that looks like a license page but has no known form is never taken for the file itself.
-    private static bool LooksLikeLicensePage(Uri link) =>
+    internal static bool LooksLikeLicensePage(Uri link) =>
         link.PathAndQuery.Contains("license", StringComparison.OrdinalIgnoreCase)
         || link.Query.Contains("file=", StringComparison.OrdinalIgnoreCase);
 

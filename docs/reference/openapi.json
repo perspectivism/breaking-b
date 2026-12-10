@@ -3220,6 +3220,87 @@
         }
       }
     },
+    "/api/v1/admin/sources/{dataset}/location-search": {
+      "post": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Search the web for a dataset\u0027s moved landing page, and propose the first official page that lists its releases (AI-15)",
+        "description": "Only for a dataset whose landing pages cannot be read, and only with web lookup on. Without approved, returns what would be sent. A proposal waits under mappings for an Admin to approve or reject. 503 with reason when web lookup is unavailable.",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocateSourceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocateSourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/sources/{dataset}/definition": {
       "get": {
         "tags": [
@@ -9503,6 +9584,81 @@
               "string"
             ],
             "description": "Why it was refused or failed: notPermitted, termsUnverified, tooOld, needsAdminReview, notFound, or the job\u0027s detail."
+          }
+        }
+      },
+      "LocateCandidate": {
+        "required": [
+          "url",
+          "status",
+          "reason",
+          "proposal"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The page Breaking B fetched; null for a candidate it did not fetch.",
+            "format": "uri"
+          },
+          "status": {
+            "type": "string",
+            "description": "proposed, held or rejected."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "proposal": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The waiting source definition to approve or reject under mappings (ADM-05).",
+            "format": "uuid"
+          }
+        }
+      },
+      "LocateSourceBody": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean",
+            "description": "Send true only after reviewing what would be sent and its cost; without it, nothing is sent."
+          }
+        }
+      },
+      "LocateSourceResponse": {
+        "required": [
+          "approved",
+          "sent",
+          "candidates",
+          "backend"
+        ],
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean",
+            "description": "Whether the search ran; false for a preview."
+          },
+          "sent": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Exactly what is or was sent to Foundry: the dataset\u0027s name and the release period."
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocateCandidate"
+            },
+            "description": "The candidates in the order checked, up to the first one proposed."
+          },
+          "backend": {
+            "$ref": "#/components/schemas/LookupBackendBody"
           }
         }
       },

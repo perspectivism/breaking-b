@@ -472,6 +472,33 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.NotNull(await _bench.StatusAsync("CY 2028 File (ZIP)"));
     }
 
+    [Fact]
+    [Trait("Req", "AI-15")]
+    [Trait("Req", "ING-17")]
+    public async Task A_located_landing_page_is_read_only_after_approval_and_its_files_published_only_after_validation()
+    {
+        const string Located = "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/located";
+        const string Cy2028 = "CY 2028 File (ZIP)";
+        await _bench.CheckAsync();
+        Cms.Links(FakeCms.AmbulancePage);
+        Cms.Links(Located, (Cy2028, "/files/zip/cy-2028-file.zip"), (Cy2027, "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        Cms.File("/files/zip/cy-2028-file.zip", Ambulance("not a number"));
+        await _bench.CheckAsync();
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        Assert.NotNull(await DefinitionStore.PageProblemAsync(connection, "ambulance"));
+
+        // A proposal changes nothing until an Admin approves it.
+        var proposal = await DefinitionStore.ProposeLandingPagesAsync(connection, "ambulance", [Located], "source-search");
+        await _bench.CheckAsync();
+        Assert.Null(await _bench.StatusAsync(Cy2028));
+
+        await DefinitionStore.ApproveAsync(connection, proposal, "ann");
+        await _bench.CheckAsync();
+        Assert.Null(await DefinitionStore.PageProblemAsync(connection, "ambulance"));
+        Assert.Equal("held file", await _bench.StatusAsync(Cy2028));
+        Assert.DoesNotContain(Cy2028, await _bench.InUseAsync());
+    }
+
     [Theory]
     [Trait("Req", "ING-05")]
     [Trait("Req", "ING-14")]
