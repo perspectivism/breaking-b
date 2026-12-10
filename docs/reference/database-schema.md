@@ -309,6 +309,31 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 - `PRIMARY KEY (id)`
 
+### ops.policy_analysis
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `document_version_id` | uuid | yes |  |
+| `previous_version_id` | uuid |  |  |
+| `created_by` | text | yes |  |
+| `created_at` | timestamp with time zone | yes |  |
+| `model_version` | text |  |  |
+| `prompt_version` | text | yes |  |
+| `passages` | integer | yes |  |
+| `passages_left_out` | integer | yes |  |
+| `summary` | text | yes |  |
+| `findings` | jsonb | yes |  |
+| `dismissed_by` | text |  |  |
+| `dismissed_at` | timestamp with time zone |  |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (document_version_id) REFERENCES release.document_version(id)`
+- `FOREIGN KEY (previous_version_id) REFERENCES release.document_version(id)`
+- `CHECK (((dismissed_by IS NULL) = (dismissed_at IS NULL)))`
+- `CHECK ((passages >= 0))`
+- `CHECK ((passages_left_out >= 0))`
+
 ### ops.rate_window
 
 | Column | Type | Required | Default |

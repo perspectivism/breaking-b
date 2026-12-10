@@ -2495,6 +2495,340 @@
         }
       }
     },
+    "/api/v1/admin/releases/{id}/proposal": {
+      "post": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Ask Foundry to propose a mapping for a release held by a layout change (AI-05)",
+        "description": "The proposal changes only how files are read. It is saved as a waiting source definition and tried on the release at once; an Admin approves or rejects it as any edit. 503 with reason when AI is unavailable.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingProposalResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/documents": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "CMS documents Breaking B keeps, and how many passages of each newest version changed (AI-06)",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/documents/{id}/analysis": {
+      "post": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Ask Foundry which rules a document\u0027s changed passages may affect (AI-06)",
+        "description": "Sends at most 8 changed passages without CPT content, and the rule list. The analysis is kept for review and changes nothing. 503 with reason when AI is unavailable.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAnalysisBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/policy-analyses": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Policy change analyses, newest first (AI-06)",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAnalysesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/policy-analyses/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Set aside a reviewed analysis (AI-06)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAnalysesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/sources": {
       "get": {
         "tags": [
@@ -7069,6 +7403,64 @@
           }
         }
       },
+      "DocumentBody": {
+        "required": [
+          "id",
+          "title",
+          "versionId",
+          "retrievedAt",
+          "hasPrevious",
+          "changedPassages"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "versionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "retrievedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "hasPrevious": {
+            "type": "boolean"
+          },
+          "changedPassages": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentsResponse": {
+        "required": [
+          "documents"
+        ],
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentBody"
+            }
+          }
+        }
+      },
       "EncounterBody": {
         "required": [
           "lines",
@@ -8789,6 +9181,51 @@
           }
         }
       },
+      "MappingProposalResponse": {
+        "required": [
+          "id",
+          "trial",
+          "notes",
+          "model",
+          "promptVersion",
+          "waiting"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The waiting source definition.",
+            "format": "uuid"
+          },
+          "trial": {
+            "type": "string",
+            "description": "The trial queued on the held release; ingestion runs every check and changes nothing.",
+            "format": "uuid"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the model was unsure of; also comments at the top of the definition."
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "promptVersion": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingDefinition"
+            }
+          }
+        }
+      },
       "MappingTrialBody": {
         "required": [
           "releaseId"
@@ -9022,6 +9459,119 @@
           }
         }
       },
+      "PolicyAnalysesResponse": {
+        "required": [
+          "analyses"
+        ],
+        "type": "object",
+        "properties": {
+          "analyses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAnalysisBody"
+            }
+          }
+        }
+      },
+      "PolicyAnalysisBody": {
+        "required": [
+          "id",
+          "document",
+          "title",
+          "documentVersionId",
+          "previousVersionId",
+          "createdAt",
+          "createdBy",
+          "model",
+          "promptVersion",
+          "passages",
+          "passagesLeftOut",
+          "summary",
+          "findings",
+          "dismissedAt",
+          "dismissedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "documentVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previousVersionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "promptVersion": {
+            "type": "string"
+          },
+          "passages": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Changed passages sent; at most 8 a run.",
+            "format": "int32"
+          },
+          "passagesLeftOut": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Changed passages not sent: with Level I content, or beyond the 8.",
+            "format": "int32"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyFinding"
+            }
+          },
+          "dismissedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "dismissedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PolicyEvaluationResponse": {
         "required": [
           "bundleId",
@@ -9040,6 +9590,96 @@
             "items": {
               "$ref": "#/components/schemas/LineChecks"
             }
+          }
+        }
+      },
+      "PolicyFinding": {
+        "required": [
+          "passage",
+          "rule",
+          "effect",
+          "change",
+          "test"
+        ],
+        "type": "object",
+        "properties": {
+          "passage": {
+            "description": "The changed passage, with its place in the document.",
+            "$ref": "#/components/schemas/PolicyPassage"
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A rule from GET /api/v1/rule-coverage, or null when none fits."
+          },
+          "effect": {
+            "type": "string",
+            "description": "mayAffect, noEffect or unclear."
+          },
+          "change": {
+            "type": "string",
+            "description": "What changed, in the model\u0027s words: a proposal, never applied."
+          },
+          "test": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A regression test to write; its expected values come from CMS sources, never from here."
+          }
+        }
+      },
+      "PolicyPassage": {
+        "required": [
+          "ordinal",
+          "section",
+          "heading",
+          "firstPage",
+          "lastPage",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "ordinal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "section": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heading": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstPage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lastPage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },

@@ -3480,6 +3480,218 @@ Response `202`:
 }
 ```
 
+### POST `/api/v1/admin/releases/{id}/proposal`
+
+Ask Foundry to propose a mapping for a release held by a layout change (AI-05) The proposal changes only how files are read. It is saved as a waiting source definition and tried on the release at once; an Admin approves or rejects it as any edit. 503 with reason when AI is unavailable.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [MappingProposalResponse](#mappingproposalresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Propose a mapping for a release held for another reason.** `POST /api/v1/admin/releases/00000000-0000-4000-8000-000000000002/proposal`
+
+```json
+{}
+```
+
+Response `400`:
+
+```json
+{
+  "type": "/problems/admin-refused",
+  "title": "The change was not made",
+  "status": 400,
+  "detail": "No layout change was recorded for this release, so there is nothing to map.",
+  "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
+}
+```
+
+### GET `/api/v1/admin/documents`
+
+CMS documents Breaking B keeps, and how many passages of each newest version changed (AI-06)
+
+**Responses:** 200 [DocumentsResponse](#documentsresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: CMS documents.** `GET /api/v1/admin/documents`
+
+Response `200`:
+
+```json
+{
+  "documents": [
+    {
+      "id": "synthetic-manual",
+      "title": "Synthetic manual",
+      "versionId": "00000000-0000-4000-8000-000000000016",
+      "retrievedAt": "2026-12-01T12:00:00+00:00",
+      "hasPrevious": true,
+      "changedPassages": 1
+    }
+  ]
+}
+```
+
+### POST `/api/v1/admin/documents/{id}/analysis`
+
+Ask Foundry which rules a document's changed passages may affect (AI-06) Sends at most 8 changed passages without CPT content, and the rule list. The analysis is kept for review and changes nothing. 503 with reason when AI is unavailable.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string |  |
+
+**Responses:** 200 [PolicyAnalysisBody](#policyanalysisbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Analyze a policy change.** `POST /api/v1/admin/documents/synthetic-manual/analysis`
+
+```json
+{}
+```
+
+Response `200`:
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000017",
+  "document": "synthetic-manual",
+  "title": "Synthetic manual",
+  "documentVersionId": "00000000-0000-4000-8000-000000000016",
+  "previousVersionId": "00000000-0000-4000-8000-000000000018",
+  "createdAt": "2026-12-09T12:00:00+00:00",
+  "createdBy": "example-admin",
+  "model": "gpt-6-luna-2026-01-01",
+  "promptVersion": "policy-analysis-1",
+  "passages": 1,
+  "passagesLeftOut": 0,
+  "summary": "A synthetic rental period changed.",
+  "findings": [
+    {
+      "passage": {
+        "ordinal": 1,
+        "section": "Synthetic 20",
+        "heading": null,
+        "firstPage": 2,
+        "lastPage": 2,
+        "url": "https://www.cms.gov/synthetic.pdf#page=2"
+      },
+      "rule": null,
+      "effect": "unclear",
+      "change": "The synthetic rental period is now 15 months.",
+      "test": null
+    }
+  ],
+  "dismissedAt": null,
+  "dismissedBy": null
+}
+```
+
+### GET `/api/v1/admin/policy-analyses`
+
+Policy change analyses, newest first (AI-06)
+
+**Responses:** 200 [PolicyAnalysesResponse](#policyanalysesresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Policy analyses.** `GET /api/v1/admin/policy-analyses`
+
+Response `200`:
+
+```json
+{
+  "analyses": [
+    {
+      "id": "00000000-0000-4000-8000-000000000017",
+      "document": "synthetic-manual",
+      "title": "Synthetic manual",
+      "documentVersionId": "00000000-0000-4000-8000-000000000016",
+      "previousVersionId": "00000000-0000-4000-8000-000000000018",
+      "createdAt": "2026-12-09T12:00:00+00:00",
+      "createdBy": "example-admin",
+      "model": "gpt-6-luna-2026-01-01",
+      "promptVersion": "policy-analysis-1",
+      "passages": 1,
+      "passagesLeftOut": 0,
+      "summary": "A synthetic rental period changed.",
+      "findings": [
+        {
+          "passage": {
+            "ordinal": 1,
+            "section": "Synthetic 20",
+            "heading": null,
+            "firstPage": 2,
+            "lastPage": 2,
+            "url": "https://www.cms.gov/synthetic.pdf#page=2"
+          },
+          "rule": null,
+          "effect": "unclear",
+          "change": "The synthetic rental period is now 15 months.",
+          "test": null
+        }
+      ],
+      "dismissedAt": null,
+      "dismissedBy": null
+    }
+  ]
+}
+```
+
+### POST `/api/v1/admin/policy-analyses/{id}/dismiss`
+
+Set aside a reviewed analysis (AI-06)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [PolicyAnalysesResponse](#policyanalysesresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Set aside a policy analysis.** `POST /api/v1/admin/policy-analyses/00000000-0000-4000-8000-000000000017/dismiss`
+
+```json
+{}
+```
+
+Response `200`:
+
+```json
+{
+  "analyses": [
+    {
+      "id": "00000000-0000-4000-8000-000000000017",
+      "document": "synthetic-manual",
+      "title": "Synthetic manual",
+      "documentVersionId": "00000000-0000-4000-8000-000000000016",
+      "previousVersionId": "00000000-0000-4000-8000-000000000018",
+      "createdAt": "2026-12-09T12:00:00+00:00",
+      "createdBy": "example-admin",
+      "model": "gpt-6-luna-2026-01-01",
+      "promptVersion": "policy-analysis-1",
+      "passages": 1,
+      "passagesLeftOut": 0,
+      "summary": "A synthetic rental period changed.",
+      "findings": [
+        {
+          "passage": {
+            "ordinal": 1,
+            "section": "Synthetic 20",
+            "heading": null,
+            "firstPage": 2,
+            "lastPage": 2,
+            "url": "https://www.cms.gov/synthetic.pdf#page=2"
+          },
+          "rule": null,
+          "effect": "unclear",
+          "change": "The synthetic rental period is now 15 months.",
+          "test": null
+        }
+      ],
+      "dismissedAt": "2026-12-09T12:00:00+00:00",
+      "dismissedBy": "example-admin"
+    }
+  ]
+}
+```
+
 ### GET `/api/v1/admin/sources`
 
 Where each dataset's releases are listed, and which definition version is in use (ING-17)
@@ -6023,6 +6235,23 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `difference` | string | yes |  |
 | `percent` | string | yes | The change as a percentage of the first amount, to one decimal place; null when that is 0. |
 
+### DocumentBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `title` | string | yes |  |
+| `versionId` | string (uuid) | yes |  |
+| `retrievedAt` | string (date-time) | yes |  |
+| `hasPrevious` | boolean | yes |  |
+| `changedPassages` | integer | yes |  |
+
+### DocumentsResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `documents` | [DocumentBody](#documentbody)[] | yes |  |
+
 ### EncounterBody
 
 | Field | Type | Required | Description |
@@ -6478,6 +6707,17 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `yaml` | string | yes | The whole source definition in YAML, as GET sources/{dataset}/definition gives it, with a higher version. |
 
+### MappingProposalResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes | The waiting source definition. |
+| `trial` | string (uuid) | yes | The trial queued on the held release; ingestion runs every check and changes nothing. |
+| `notes` | string[] | yes | What the model was unsure of; also comments at the top of the definition. |
+| `model` | string | yes |  |
+| `promptVersion` | string | yes |  |
+| `waiting` | [WaitingDefinition](#waitingdefinition)[] | yes |  |
+
 ### MappingsResponse
 
 | Field | Type | Required | Description |
@@ -6550,12 +6790,59 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `status` | string | yes | complete, subtotal or unavailable. |
 | `allowed` | string | yes |  |
 
+### PolicyAnalysesResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `analyses` | [PolicyAnalysisBody](#policyanalysisbody)[] | yes |  |
+
+### PolicyAnalysisBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `document` | string | yes |  |
+| `title` | string | yes |  |
+| `documentVersionId` | string (uuid) | yes |  |
+| `previousVersionId` | string (uuid) | yes |  |
+| `createdAt` | string (date-time) | yes |  |
+| `createdBy` | string | yes |  |
+| `model` | string | yes |  |
+| `promptVersion` | string | yes |  |
+| `passages` | integer | yes | Changed passages sent; at most 8 a run. |
+| `passagesLeftOut` | integer | yes | Changed passages not sent: with Level I content, or beyond the 8. |
+| `summary` | string | yes |  |
+| `findings` | [PolicyFinding](#policyfinding)[] | yes |  |
+| `dismissedAt` | string (date-time) | yes |  |
+| `dismissedBy` | string | yes |  |
+
 ### PolicyEvaluationResponse
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `bundleId` | string | yes |  |
 | `lines` | [LineChecks](#linechecks)[] | yes |  |
+
+### PolicyFinding
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `passage` | [PolicyPassage](#policypassage) | yes | The changed passage, with its place in the document. |
+| `rule` | string | yes | A rule from GET /api/v1/rule-coverage, or null when none fits. |
+| `effect` | string | yes | mayAffect, noEffect or unclear. |
+| `change` | string | yes | What changed, in the model's words: a proposal, never applied. |
+| `test` | string | yes | A regression test to write; its expected values come from CMS sources, never from here. |
+
+### PolicyPassage
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ordinal` | integer | yes |  |
+| `section` | string | yes |  |
+| `heading` | string | yes |  |
+| `firstPage` | integer | yes |  |
+| `lastPage` | integer | yes |  |
+| `url` | string | yes |  |
 
 ### PriceRequestBody
 

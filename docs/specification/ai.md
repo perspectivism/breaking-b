@@ -107,6 +107,10 @@ As built in B10:
 - **Checks on the reply:** citations must be IDs that were sent; a fact without one is dropped; a sentence with a dollar amount the engine did not produce is dropped; addresses are removed. No fact left means the notice "I couldn't find a CMS source for this."
 - **Upload screens** send only a predefined question ID, with no estimate.
 
+**Mapping proposals (AI-05)** send the definition in use and the recorded layout change. Sample values go only from files whose terms need no license, and never one shaped like a CPT code. The model returns only the `files` list; Breaking B splices it into the definition in use with the next version, so it cannot change pages, links or terms, then saves it as a waiting edit (source `foundry`) and queues a trial on the held release. An invalid list is refused and nothing is saved.
+
+**Policy change analysis (AI-06)** sends the passages of a document's newest version whose text is not in the version it replaced, at most 8 without Level I content, and the rule list. Findings must name a passage that was sent and a rule that exists (otherwise none); text with an address is dropped. Analyses are kept in `ops.policy_analysis` for an Admin to review or set aside; nothing is applied.
+
 **Plain-language explanations (AI-14)** send only the CMS description. A reply with a web address or a dollar amount, or longer than 600 characters, is refused. Accepted ones are kept in `search.code_explanation` per code, description, release and prompt version, with the deployment and model version, and are served only while AI is on.
 
 ## Web lookup

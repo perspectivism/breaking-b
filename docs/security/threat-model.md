@@ -124,7 +124,7 @@ flowchart LR
 | EP-02 Worksheet | Signed-in user | Validation, line cap, no storage | A-5, W-1, W-2 |
 | EP-03 CSV, EP-04 EDI | Signed-in user; content untrusted | Streaming, size and structure limits, listed fields | B-1 to B-11 |
 | EP-05 Ask | Signed-in user; content untrusted | Egress gate, read-only tools | F-1 to F-5 |
-| EP-06 Admin | Admin | Role, audit, license attestations | A-2, A-3, D-3, I-8, I-9 |
+| EP-06 Admin | Admin | Role, audit, license attestations; AI proposals wait for review | A-2, A-3, D-3, F-8, I-8, I-9 |
 | EP-07 REST | User or application token | Role per endpoint, rate limit | A-1 to A-6 |
 | EP-08 MCP | User or application token; the agent is untrusted | The same, no admin or upload tools | M-1 to M-4 |
 | EP-09 Schedule and loads | The system; loads asked for by users | Eligibility, queue limits, one writer | I-5 |
@@ -214,6 +214,7 @@ Information disclosure: CPT reaches MCP only with its own attestation (D-3). Den
 | F-5 | D | Cost run up | Request slots, token and tool-call caps, rate limits | AI (fakes): limits, two processes racing for the last slot |
 | F-6 | T | Poisoned shared cache: one user's bad finding shown to others | Only findings deterministic code verified against an allowlisted publisher are shared; keyed by code, date, place, setting and modifiers; they expire | AI (fakes): an unverified finding never crosses users; a changed page retires it |
 | F-7 | I | The cache reveals what someone searched | No phrase, ZIP code, user or upload value in a shared key or record | AI (fakes): stored keys inspected |
+| F-8 | T | A proposal moves a dataset to another source, relaxes its terms, or changes a rule | A mapping proposal replaces only the files list, waits for an Admin and is tried first; a policy analysis is only kept for review | API: `MappingProposalTests`, `PolicyAnalysisTests` |
 
 Repudiation: the ledger records every attempt.
 

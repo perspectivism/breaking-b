@@ -7381,6 +7381,194 @@
     }
   },
   {
+    "name": "CMS documents",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/documents",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "documents": [
+          {
+            "id": "synthetic-manual",
+            "title": "Synthetic manual",
+            "versionId": "00000000-0000-4000-8000-000000000016",
+            "retrievedAt": "2026-12-01T12:00:00\u002B00:00",
+            "hasPrevious": true,
+            "changedPassages": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Analyze a policy change",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/documents/synthetic-manual/analysis",
+      "body": {}
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000017",
+        "document": "synthetic-manual",
+        "title": "Synthetic manual",
+        "documentVersionId": "00000000-0000-4000-8000-000000000016",
+        "previousVersionId": "00000000-0000-4000-8000-000000000018",
+        "createdAt": "2026-12-09T12:00:00\u002B00:00",
+        "createdBy": "example-admin",
+        "model": "gpt-6-luna-2026-01-01",
+        "promptVersion": "policy-analysis-1",
+        "passages": 1,
+        "passagesLeftOut": 0,
+        "summary": "A synthetic rental period changed.",
+        "findings": [
+          {
+            "passage": {
+              "ordinal": 1,
+              "section": "Synthetic 20",
+              "heading": null,
+              "firstPage": 2,
+              "lastPage": 2,
+              "url": "https://www.cms.gov/synthetic.pdf#page=2"
+            },
+            "rule": null,
+            "effect": "unclear",
+            "change": "The synthetic rental period is now 15 months.",
+            "test": null
+          }
+        ],
+        "dismissedAt": null,
+        "dismissedBy": null
+      }
+    }
+  },
+  {
+    "name": "Policy analyses",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/policy-analyses",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "analyses": [
+          {
+            "id": "00000000-0000-4000-8000-000000000017",
+            "document": "synthetic-manual",
+            "title": "Synthetic manual",
+            "documentVersionId": "00000000-0000-4000-8000-000000000016",
+            "previousVersionId": "00000000-0000-4000-8000-000000000018",
+            "createdAt": "2026-12-09T12:00:00\u002B00:00",
+            "createdBy": "example-admin",
+            "model": "gpt-6-luna-2026-01-01",
+            "promptVersion": "policy-analysis-1",
+            "passages": 1,
+            "passagesLeftOut": 0,
+            "summary": "A synthetic rental period changed.",
+            "findings": [
+              {
+                "passage": {
+                  "ordinal": 1,
+                  "section": "Synthetic 20",
+                  "heading": null,
+                  "firstPage": 2,
+                  "lastPage": 2,
+                  "url": "https://www.cms.gov/synthetic.pdf#page=2"
+                },
+                "rule": null,
+                "effect": "unclear",
+                "change": "The synthetic rental period is now 15 months.",
+                "test": null
+              }
+            ],
+            "dismissedAt": null,
+            "dismissedBy": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Set aside a policy analysis",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/policy-analyses/00000000-0000-4000-8000-000000000017/dismiss",
+      "body": {}
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "analyses": [
+          {
+            "id": "00000000-0000-4000-8000-000000000017",
+            "document": "synthetic-manual",
+            "title": "Synthetic manual",
+            "documentVersionId": "00000000-0000-4000-8000-000000000016",
+            "previousVersionId": "00000000-0000-4000-8000-000000000018",
+            "createdAt": "2026-12-09T12:00:00\u002B00:00",
+            "createdBy": "example-admin",
+            "model": "gpt-6-luna-2026-01-01",
+            "promptVersion": "policy-analysis-1",
+            "passages": 1,
+            "passagesLeftOut": 0,
+            "summary": "A synthetic rental period changed.",
+            "findings": [
+              {
+                "passage": {
+                  "ordinal": 1,
+                  "section": "Synthetic 20",
+                  "heading": null,
+                  "firstPage": 2,
+                  "lastPage": 2,
+                  "url": "https://www.cms.gov/synthetic.pdf#page=2"
+                },
+                "rule": null,
+                "effect": "unclear",
+                "change": "The synthetic rental period is now 15 months.",
+                "test": null
+              }
+            ],
+            "dismissedAt": "2026-12-09T12:00:00\u002B00:00",
+            "dismissedBy": "example-admin"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Propose a mapping for a release held for another reason",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/releases/00000000-0000-4000-8000-000000000002/proposal",
+      "body": {}
+    },
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/problems/admin-refused",
+        "title": "The change was not made",
+        "status": 400,
+        "detail": "No layout change was recorded for this release, so there is nothing to map.",
+        "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
+      }
+    }
+  },
+  {
     "name": "Ask while AI is off",
     "channel": "rest",
     "request": {
@@ -9181,7 +9369,7 @@
     },
     "response": {
       "structuredContent": {
-        "id": "00000000-0000-4000-8000-000000000016",
+        "id": "00000000-0000-4000-8000-000000000019",
         "status": "loading",
         "releases": [
           {
@@ -9199,12 +9387,12 @@
     "request": {
       "tool": "get_load_status",
       "arguments": {
-        "id": "00000000-0000-4000-8000-000000000016"
+        "id": "00000000-0000-4000-8000-000000000019"
       }
     },
     "response": {
       "structuredContent": {
-        "id": "00000000-0000-4000-8000-000000000016",
+        "id": "00000000-0000-4000-8000-000000000019",
         "status": "loading",
         "releases": [
           {

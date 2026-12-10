@@ -81,6 +81,38 @@ public sealed class SourceDefinition
         return writer.ToString().Replace("\n...\n", "\n", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The definition's text with another <c>files</c> list, given as YAML, and the next version; every other field as it
+    /// was, so a proposal can change how files are read but never where they come from or their terms (AI-05).
+    /// </summary>
+    public string WithFiles(string filesYaml)
+    {
+        var files = new YamlDotNet.RepresentationModel.YamlStream();
+        try
+        {
+            files.Load(new StringReader(filesYaml));
+        }
+        catch (YamlException e)
+        {
+            throw new InvalidDataException($"The files list is not YAML: {e.Message}", e);
+        }
+
+        if (files.Documents is not [{ RootNode: YamlDotNet.RepresentationModel.YamlSequenceNode list }])
+        {
+            throw new InvalidDataException("The files list must be one YAML list.");
+        }
+
+        var stream = new YamlDotNet.RepresentationModel.YamlStream();
+        stream.Load(new StringReader(Yaml));
+        var root = (YamlDotNet.RepresentationModel.YamlMappingNode)stream.Documents[0].RootNode;
+        root.Children[new YamlDotNet.RepresentationModel.YamlScalarNode("files")] = list;
+        root.Children[new YamlDotNet.RepresentationModel.YamlScalarNode("version")] =
+            new YamlDotNet.RepresentationModel.YamlScalarNode((Version + 1).ToString(CultureInfo.InvariantCulture));
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        stream.Save(writer, assignAnchors: false);
+        return writer.ToString().Replace("\n...\n", "\n", StringComparison.Ordinal);
+    }
+
     /// <summary>Definitions can come from outside the build (ING-15), so a pattern must never run away.</summary>
     internal static Regex Pattern(string pattern) =>
         new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);

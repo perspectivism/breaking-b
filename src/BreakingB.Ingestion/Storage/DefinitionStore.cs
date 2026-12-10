@@ -32,8 +32,12 @@ public static class DefinitionStore
         ];
     }
 
-    /// <summary>Saves an Admin's edit for approval, and returns its ID. <see cref="InvalidDataException"/> says what is wrong with it.</summary>
-    public static async Task<Guid> SaveEditAsync(NpgsqlConnection connection, string yaml, string actor, NpgsqlTransaction? transaction = null)
+    /// <summary>
+    /// Saves an Admin's edit, or a Foundry proposal an Admin asked for (AI-05), for approval, and returns its ID.
+    /// <see cref="InvalidDataException"/> says what is wrong with it.
+    /// </summary>
+    public static async Task<Guid> SaveEditAsync(
+        NpgsqlConnection connection, string yaml, string actor, NpgsqlTransaction? transaction = null, string source = "manual", string? detail = null)
     {
         var definition = SourceDefinition.Parse(yaml);
         var active = (await ActiveAsync(connection)).SingleOrDefault(a => a.Definition.Dataset == definition.Dataset)
@@ -58,12 +62,13 @@ public static class DefinitionStore
             """
             WITH saved AS (
               INSERT INTO ops.definition_version (dataset_id, version, source, source_detail, content, created_by)
-              VALUES (@Dataset, @Version, 'manual', 'edit ' || gen_random_uuid(), @yaml, @actor) RETURNING id),
+              VALUES (@Dataset, @Version, @source, coalesce(@detail || ' ', 'edit ') || gen_random_uuid(), @yaml, @actor) RETURNING id),
             audited AS (
-              INSERT INTO ops.audit_entry (actor, action, subject) SELECT @actor, 'edit source definition', @Dataset || ' ' || id FROM saved)
+              INSERT INTO ops.audit_entry (actor, action, subject)
+              SELECT @actor, CASE @source WHEN 'foundry' THEN 'propose source definition' ELSE 'edit source definition' END, @Dataset || ' ' || id FROM saved)
             SELECT id FROM saved
             """,
-            new { definition.Dataset, definition.Version, yaml, actor },
+            new { definition.Dataset, definition.Version, yaml, actor, source, detail },
             transaction);
     }
 

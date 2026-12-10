@@ -927,6 +927,155 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/documents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** CMS documents Breaking B keeps, and how many passages of each newest version changed (AI-06) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['DocumentsResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/documents/{id}/analysis': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask Foundry which rules a document's changed passages may affect (AI-06)
+     * @description Sends at most 8 changed passages without CPT content, and the rule list. The analysis is kept for review and changes nothing. 503 with reason when AI is unavailable.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PolicyAnalysisBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/jobs': {
     parameters: {
       query?: never;
@@ -1278,6 +1427,152 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/policy-analyses': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Policy change analyses, newest first (AI-06) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PolicyAnalysesResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/policy-analyses/{id}/dismiss': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Set aside a reviewed analysis (AI-06) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PolicyAnalysesResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/releases': {
     parameters: {
       query?: never;
@@ -1465,6 +1760,83 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['CommandResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/releases/{id}/proposal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask Foundry to propose a mapping for a release held by a layout change (AI-05)
+     * @description The proposal changes only how files are read. It is saved as a waiting source definition and tried on the release at once; an Admin approves or rejects it as any edit. 503 with reason when AI is unavailable.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MappingProposalResponse'];
           };
         };
         /** @description Bad Request */
@@ -5949,6 +6321,20 @@ export interface components {
       percent: null | string;
       to: string;
     };
+    DocumentBody: {
+      /** Format: int32 */
+      changedPassages: number | string;
+      hasPrevious: boolean;
+      id: string;
+      /** Format: date-time */
+      retrievedAt: null | string;
+      title: string;
+      /** Format: uuid */
+      versionId: null | string;
+    };
+    DocumentsResponse: {
+      documents: components['schemas']['DocumentBody'][];
+    };
     EncounterBody: {
       labels: components['schemas']['ReasonBody'][];
       lines: components['schemas']['LineBodyResult'][];
@@ -6392,6 +6778,23 @@ export interface components {
       /** @description The whole source definition in YAML, as GET sources/{dataset}/definition gives it, with a higher version. */
       yaml: string;
     };
+    MappingProposalResponse: {
+      /**
+       * Format: uuid
+       * @description The waiting source definition.
+       */
+      id: string;
+      model: null | string;
+      /** @description What the model was unsure of; also comments at the top of the definition. */
+      notes: string[];
+      promptVersion: string;
+      /**
+       * Format: uuid
+       * @description The trial queued on the held release; ingestion runs every check and changes nothing.
+       */
+      trial: string;
+      waiting: components['schemas']['WaitingDefinition'][];
+    };
     MappingsResponse: {
       waiting: components['schemas']['WaitingDefinition'][];
     };
@@ -6453,9 +6856,65 @@ export interface components {
       /** @description complete, subtotal or unavailable. */
       status: string;
     };
+    PolicyAnalysesResponse: {
+      analyses: components['schemas']['PolicyAnalysisBody'][];
+    };
+    PolicyAnalysisBody: {
+      /** Format: date-time */
+      createdAt: string;
+      createdBy: string;
+      /** Format: date-time */
+      dismissedAt: null | string;
+      dismissedBy: null | string;
+      document: string;
+      /** Format: uuid */
+      documentVersionId: string;
+      findings: components['schemas']['PolicyFinding'][];
+      /** Format: uuid */
+      id: string;
+      model: null | string;
+      /**
+       * Format: int32
+       * @description Changed passages sent; at most 8 a run.
+       */
+      passages: number | string;
+      /**
+       * Format: int32
+       * @description Changed passages not sent: with Level I content, or beyond the 8.
+       */
+      passagesLeftOut: number | string;
+      /** Format: uuid */
+      previousVersionId: null | string;
+      promptVersion: string;
+      summary: string;
+      title: string;
+    };
     PolicyEvaluationResponse: {
       bundleId: null | string;
       lines: components['schemas']['LineChecks'][];
+    };
+    PolicyFinding: {
+      /** @description What changed, in the model's words: a proposal, never applied. */
+      change: string;
+      /** @description mayAffect, noEffect or unclear. */
+      effect: string;
+      /** @description The changed passage, with its place in the document. */
+      passage: components['schemas']['PolicyPassage'];
+      /** @description A rule from GET /api/v1/rule-coverage, or null when none fits. */
+      rule: null | string;
+      /** @description A regression test to write; its expected values come from CMS sources, never from here. */
+      test: null | string;
+    };
+    PolicyPassage: {
+      /** Format: int32 */
+      firstPage: number | string;
+      heading: null | string;
+      /** Format: int32 */
+      lastPage: number | string;
+      /** Format: int32 */
+      ordinal: number | string;
+      section: null | string;
+      url: string;
     };
     PriceRequestBody: {
       /** @description Replay a result with the data it was priced with: the bundleId it returned. */

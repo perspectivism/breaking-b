@@ -117,6 +117,8 @@ What is sent, and the safeguards: [AI design](specification/ai.md#asking-about-a
 
 A source definition edit, from an Admin or a mapping pack, waits under `/api/v1/admin/mappings` until an Admin approves or rejects it; `POST /api/v1/admin/mappings/{id}/trial` first tries it on a held release. The next check reads a held release with an approved one ([Data pipeline](data-pipeline.md#mapping-packs)).
 
+`POST /api/v1/admin/releases/{id}/proposal` asks AI to propose a mapping for a release held by a layout change ([Data pipeline](data-pipeline.md#when-cms-changes-something)); the answer names the waiting definition, its queued trial and what the model was unsure of. `POST /api/v1/admin/documents/{id}/analysis` asks which rules the changed passages of a CMS document may affect; `GET /api/v1/admin/documents` says how many passages changed. Analyses are listed at `GET /api/v1/admin/policy-analyses`, and `POST /api/v1/admin/policy-analyses/{id}/dismiss` sets one aside. Both are proposals for review: neither changes a rule, a definition or an amount. When AI cannot answer, `503` as in [Questions and explanations](#questions-and-explanations).
+
 `POST /api/v1/admin/releases/{id}/import` takes the CMS file, as a form field named `file`, for a release held before its file was retrieved. Its body may be as large as the largest file a source definition allows; ingestion checks and loads it like a download ([Data pipeline](data-pipeline.md#when-cms-changes-something)).
 
 ## Errors and limits

@@ -213,6 +213,32 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await RestAsync("Ask a predefined question", HttpMethod.Post, "/api/v1/questions", new { questionId = "how-fee-schedules-work" });
         api.Foundry.Answer(new { text = "A synthetic walking cane, made of any material." });
         await RestAsync("Explain a code in plain language", HttpMethod.Post, "/api/v1/codes/explain", new { code = Cane, date = "2026-05-01" });
+
+        // Proposals for an Admin (AI-05, AI-06), on a SYNTHETIC document with two versions.
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.document (id, title) VALUES ('synthetic-manual', 'Synthetic manual');
+                INSERT INTO release.document_version (id, document_id, url, sha256, byte_length, retrieved_at, terms_id, list_version, level_one, replaced_at) VALUES
+                  ('00000000-0000-7000-8000-000000000081', 'synthetic-manual', 'https://www.cms.gov/synthetic.pdf', repeat('a', 64), 10, '2026-11-01T12:00:00Z', '00000000-0000-7000-8000-000000000010', 1, 'unknown', '2026-12-01T12:00:00Z'),
+                  ('00000000-0000-7000-8000-000000000082', 'synthetic-manual', 'https://www.cms.gov/synthetic.pdf', repeat('b', 64), 10, '2026-12-01T12:00:00Z', '00000000-0000-7000-8000-000000000010', 1, 'unknown', NULL);
+                INSERT INTO search.document_chunk (version_id, ordinal, section, first_page, last_page, level_one, text) VALUES
+                  ('00000000-0000-7000-8000-000000000081', 1, 'Synthetic 20', 2, 2, 'absent', 'Synthetic: rentals end after 13 months.'),
+                  ('00000000-0000-7000-8000-000000000082', 1, 'Synthetic 20', 2, 2, 'absent', 'Synthetic: rentals end after 15 months.');
+                """);
+        }
+
+        await AdminAsync("CMS documents", HttpMethod.Get, $"{Admin}/documents");
+        api.Foundry.Answer(new
+        {
+            summary = "A synthetic rental period changed.",
+            findings = new[] { new { passage = "P1", rule = (string?)null, effect = "unclear", change = "The synthetic rental period is now 15 months.", test = (string?)null } },
+        });
+        var analysis = await AdminAsync("Analyze a policy change", HttpMethod.Post, $"{Admin}/documents/synthetic-manual/analysis", new { });
+        await AdminAsync("Policy analyses", HttpMethod.Get, $"{Admin}/policy-analyses");
+        await AdminAsync("Set aside a policy analysis", HttpMethod.Post, $"{Admin}/policy-analyses/{analysis["id"]}/dismiss", new { });
+        await AdminAsync("Propose a mapping for a release held for another reason", HttpMethod.Post, $"{Admin}/releases/{Factory.Held}/proposal", new { });
         await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
         {
             await BreakingB.Admin.Settings.SaveAsync(connection, BreakingB.Admin.AiSettings.Key, new BreakingB.Admin.AiSettings(), "example-admin");

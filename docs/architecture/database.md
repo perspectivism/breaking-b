@@ -68,6 +68,8 @@ erDiagram
   "release.dataset" ||--o{ "release.release" : dataset_id
   "release.document" ||--o{ "release.document_version" : document_id
   "release.document" ||--o{ "release.notice" : document_id
+  "release.document_version" ||--o{ "ops.policy_analysis" : document_version_id
+  "release.document_version" ||--o{ "ops.policy_analysis" : previous_version_id
   "release.document_version" ||--o{ "search.document_chunk" : version_id
   "release.release" ||--o{ "ops.release_command" : release_id
   "release.release" ||--o{ "ref.dmepos_area_zip" : release_id

@@ -200,6 +200,7 @@ Each publication starts a new _bundle_, the set of releases in use. An estimate 
    ![A held release of the ambulance fee schedule on the Releases screen, why it is held, its failed and passed checks, the column that went and the one that came with their types and sample values, and the Approve, Reject and Retry buttons.](screenshots/held-release.png)
 
 3. **Fixed,** without artificial intelligence, by a [mapping pack](#mapping-packs) or an Admin's own edit of the definition. An edit must have a higher version, list pages on `www.cms.gov`, and never mark files free of Level I content, and waits for an Admin to approve or reject it. On the Sources screen, beside the held release's layout change, an Admin can first try it on that release: ingestion reads the archived file with it and runs every check, changing nothing, and shows what it found. Once approved, the next check reads the held release with it, and the release must still pass every check.
+4. **Proposed by AI,** when an Admin asks and AI is on: Microsoft Foundry reads the definition in use and the layout change, without sample values from files that may hold licensed content or any value shaped like a CPT code, and proposes a new list of files and columns, never code. Breaking B puts that list into the definition in use, so pages, links and terms stay as they were, saves it as a waiting edit with what the model was unsure of as comments, and tries it on the held release at once. It is approved or rejected like any edit.
 
 **Supplying the file.** When a release is held because its file cannot be retrieved (CMS refuses the download, for example behind an agreement Breaking B cannot accept, or its link has an unknown form), an Admin can download the file from CMS and supply it on the Releases screen. It is queued like any decision; ingestion reads the terms page again and gives the file the checks a download gets, under the same definition, terms and license. Its provenance records it as imported, with no download address. A release held for its terms or license takes no file until they are verified or accepted, and a dataset whose definition does not mark its files free of Level I content takes one only while a CPT license holds, since the file waits in the database unfiltered.
 
@@ -301,7 +302,7 @@ Publication, earlier years and limits can differ by dataset, and a dataset can b
 
 ## Not built yet
 
-Proposals from Microsoft Foundry; loading of equipment prices; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
+Loading of equipment prices; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
 
 ## Related
 

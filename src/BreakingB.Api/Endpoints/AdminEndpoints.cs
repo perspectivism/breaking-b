@@ -53,6 +53,19 @@ public static class AdminEndpoints
         admin.MapPost("/releases/{id:guid}/import", ImportFileAsync).DisableAntiforgery()
             .WithSummary("Supply the CMS file for a held release that has none; ingestion checks and loads it like a download (ING-21)");
         admin.MapPost("/releases/{id:guid}/commands", CommandAsync).WithSummary("Approve, reject, retry or roll back a release; ingestion carries it out (ADM-04)");
+        admin.MapPost("/releases/{id:guid}/proposal", ProposeMappingAsync)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("Ask Foundry to propose a mapping for a release held by a layout change (AI-05)")
+            .WithDescription("The proposal changes only how files are read. It is saved as a waiting source definition and tried on the release at once; an Admin approves or rejects it as any edit. 503 with reason when AI is unavailable.");
+        admin.MapGet("/documents", async (BreakingB.Ai.PolicyAnalyses analyses) => TypedResults.Ok(new DocumentsResponse(await analyses.DocumentsAsync())))
+            .WithSummary("CMS documents Breaking B keeps, and how many passages of each newest version changed (AI-06)");
+        admin.MapPost("/documents/{id}/analysis", AnalyzeAsync)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("Ask Foundry which rules a document's changed passages may affect (AI-06)")
+            .WithDescription("Sends at most 8 changed passages without CPT content, and the rule list. The analysis is kept for review and changes nothing. 503 with reason when AI is unavailable.");
+        admin.MapGet("/policy-analyses", async (BreakingB.Ai.PolicyAnalyses analyses) => TypedResults.Ok(new PolicyAnalysesResponse(await analyses.ListAsync())))
+            .WithSummary("Policy change analyses, newest first (AI-06)");
+        admin.MapPost("/policy-analyses/{id:guid}/dismiss", DismissAnalysisAsync).WithSummary("Set aside a reviewed analysis (AI-06)");
         admin.MapGet("/sources", SourcesAsync).WithSummary("Where each dataset's releases are listed, and which definition version is in use (ING-17)");
         admin.MapPut("/sources/{dataset}/landing-pages", MoveAsync).WithSummary("Move a dataset to the publisher's new landing pages, on the official sites only (ING-17)");
         admin.MapGet("/sources/{dataset}/definition", DefinitionAsync)
@@ -374,6 +387,62 @@ public static class AdminEndpoints
         return TypedResults.Ok(new MappingsResponse(await DefinitionStore.WaitingAsync(connection)));
     }
 
+    private static async Task<Results<Ok<MappingProposalResponse>, ProblemHttpResult>> ProposeMappingAsync(
+        Guid id, BreakingB.Ai.MappingProposals proposals, NpgsqlDataSource database, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var held = await Releases.HeldLayoutAsync(connection, id) ?? throw new AdminException("Propose a mapping for a held release.");
+        if (held.Diff is null)
+        {
+            throw new AdminException("No layout change was recorded for this release, so there is nothing to map.");
+        }
+
+        var active = (await DefinitionStore.ActiveAsync(connection)).Single(a => a.Definition.Dataset == held.Dataset).Definition;
+        var (proposal, problem) = await proposals.ProposeAsync(held.Title, active.Yaml, held.Diff, !held.NeedsLicense, context.RequestAborted);
+        if (problem is not null)
+        {
+            return (ProblemHttpResult)Problems.AiUnavailable(context, problem.Reason, problem.Message,
+                problem == BreakingB.Ai.Unavailable.Busy || problem == BreakingB.Ai.Unavailable.Failed);
+        }
+
+        string yaml;
+        try
+        {
+            yaml = active.WithFiles(proposal!.FilesYaml);
+            SourceDefinition.Parse(yaml);
+        }
+        catch (InvalidDataException e)
+        {
+            throw new AdminException($"Foundry's proposal is not a valid mapping, so it was not saved: {e.Message}");
+        }
+
+        // What the model was unsure of travels with the proposal, as comments the Admin reads before deciding.
+        var header = string.Concat(
+            [$"# Proposed by Foundry ({proposal.Model ?? "unknown model"}, {BreakingB.Ai.MappingProposals.PromptVersion}) for release {id}.\n",
+             .. proposal.Notes.Select(n => $"# Unsure: {n}\n")]);
+        var actor = Caller.From(context.User).Id;
+        var saved = await DefinitionStore.SaveEditAsync(connection, header + yaml, actor, source: "foundry", detail: BreakingB.Ai.MappingProposals.PromptVersion);
+        var trial = await DefinitionStore.TrialAsync(connection, saved, id, actor);
+        return TypedResults.Ok(new MappingProposalResponse(
+            saved, trial, proposal.Notes, proposal.Model, BreakingB.Ai.MappingProposals.PromptVersion, await DefinitionStore.WaitingAsync(connection)));
+    }
+
+    private static async Task<Results<Ok<BreakingB.Ai.PolicyAnalysisBody>, ProblemHttpResult>> AnalyzeAsync(
+        string id, BreakingB.Ai.PolicyAnalyses analyses, HttpContext context)
+    {
+        var (analysis, problem) = await analyses.AnalyzeAsync(id, Caller.From(context.User).Id, context.RequestAborted);
+        return problem is null
+            ? TypedResults.Ok(analysis!)
+            : (ProblemHttpResult)Problems.AiUnavailable(context, problem.Reason, problem.Message,
+                problem == BreakingB.Ai.Unavailable.Busy || problem == BreakingB.Ai.Unavailable.Failed);
+    }
+
+    private static async Task<Ok<PolicyAnalysesResponse>> DismissAnalysisAsync(Guid id, BreakingB.Ai.PolicyAnalyses analyses, HttpContext context)
+    {
+        await analyses.DismissAsync(id, Caller.From(context.User).Id);
+        return TypedResults.Ok(new PolicyAnalysesResponse(await analyses.ListAsync()));
+    }
+
     private static async Task<Ok<MappingsResponse>> EditMappingAsync(MappingEditBody body, NpgsqlDataSource database, HttpContext context)
     {
         await using (var connection = await database.OpenConnectionAsync())
@@ -606,6 +675,19 @@ public sealed record SourceItem(
 public sealed record LandingPagesBody([property: Description("The new landing pages, each an https:// address on an official site.")] IReadOnlyList<string> LandingPages);
 
 public sealed record MappingsResponse(IReadOnlyList<WaitingDefinition> Waiting);
+
+public sealed record DocumentsResponse(IReadOnlyList<BreakingB.Ai.DocumentBody> Documents);
+
+public sealed record PolicyAnalysesResponse(IReadOnlyList<BreakingB.Ai.PolicyAnalysisBody> Analyses);
+
+/// <summary>A Foundry mapping proposal, saved to wait for an Admin, with the trial queued on its release (AI-05).</summary>
+public sealed record MappingProposalResponse(
+    [property: Description("The waiting source definition.")] Guid Id,
+    [property: Description("The trial queued on the held release; ingestion runs every check and changes nothing.")] Guid Trial,
+    [property: Description("What the model was unsure of; also comments at the top of the definition.")] IReadOnlyList<string> Notes,
+    string? Model,
+    string PromptVersion,
+    IReadOnlyList<WaitingDefinition> Waiting);
 
 public sealed record MappingEditBody(
     [property: Description("The whole source definition in YAML, as GET sources/{dataset}/definition gives it, with a higher version.")] string Yaml);

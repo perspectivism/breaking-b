@@ -45,6 +45,7 @@ Spec 2 leaves these to Phase A. **All are targets or starting values, not measur
 | API deprecation period (API-05) | 6 months | Two quarterly CMS cycles |
 | AI defaults (ADM-11) | 1,500 output tokens a request; web lookup 20 requests a batch and 100 a day; thresholds of 60 and 300 billable searches | Bounded cost; see [Costs](costs.md#ai) |
 | Questions (AI-01, AI-03) | 500 characters; 6 passages; 60,000 characters of trace | Placeholders until P4 measures answers and cost |
+| Policy change analysis (AI-06) | At most 8 changed passages a run | Bounded cost; placeholder until P4 |
 | Plain-language explanation (AI-14) | At most 600 characters | Three short sentences fit; placeholder until P4 |
 | Meaning search cutoff (AI-02) | Cosine distance 0.6 | Placeholder until P4 measures it |
 | Search reservation (AI-08) | 3 a request, with the tool calls capped at 3 | Placeholder until P4 measures it |

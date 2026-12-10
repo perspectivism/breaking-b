@@ -28,6 +28,8 @@ public sealed record AdminRelease(
     string? Pending);
 
 /// <summary>The Releases screen (ADM-04): the list, and the decisions ingestion carries out.</summary>
+public sealed record HeldLayout(string Dataset, string Title, bool NeedsLicense, string? Diff);
+
 public static class Releases
 {
     /// <summary>The commands an Admin may give; ingestion checks each against the release's state when it runs it.</summary>
@@ -67,6 +69,17 @@ public static class Releases
     /// Records a decision for ingestion to carry out (database roles: the api never writes prices). An approval names the
     /// file and the step the Admin reviewed, so a release that moved on since is not approved unseen.
     /// </summary>
+    /// <summary>A held release's dataset, whether its files need a license, and its latest layout change, or null when it is not held.</summary>
+    public static Task<HeldLayout?> HeldLayoutAsync(NpgsqlConnection connection, Guid id) =>
+        connection.QuerySingleOrDefaultAsync<HeldLayout?>(
+            """
+            SELECT r.dataset_id AS Dataset, d.title, r.needs_license AS NeedsLicense,
+              (SELECT x.diff::text FROM release.layout_diff x WHERE x.release_id = r.id ORDER BY x.id DESC LIMIT 1) AS Diff
+            FROM release.release r JOIN release.dataset d ON d.id = r.dataset_id
+            WHERE r.id = @id AND r.status = 'held'
+            """,
+            new { id });
+
     public static async Task<Guid> CommandAsync(NpgsqlConnection connection, string actor, Guid release, string action, string? sha256, long? reviewedEvent)
     {
         if (!Actions.Contains(action))
