@@ -5654,7 +5654,36 @@
         "ai": {
           "enabled": false,
           "webLookup": false,
-          "connected": false
+          "connected": false,
+          "models": [
+            {
+              "role": "embeddings",
+              "deployment": "text-embedding-3-small",
+              "model": "text-embedding-3-small",
+              "status": "provisional",
+              "evaluatedAt": null,
+              "evaluationMet": null,
+              "modelVersion": null
+            },
+            {
+              "role": "explanations",
+              "deployment": "gpt-6-luna",
+              "model": "gpt-6-luna",
+              "status": "provisional",
+              "evaluatedAt": null,
+              "evaluationMet": null,
+              "modelVersion": null
+            },
+            {
+              "role": "proposals",
+              "deployment": "gpt-6-sol",
+              "model": "gpt-6-sol",
+              "status": "provisional",
+              "evaluatedAt": null,
+              "evaluationMet": null,
+              "modelVersion": null
+            }
+          ]
         },
         "hasAdmin": null,
         "warnings": [

@@ -666,10 +666,66 @@ public sealed class WebLookup(
     private static IReadOnlyList<LookupLineBody> Group(IEnumerable<(PlannedField Planned, LookupFieldBody Body)> fields) =>
         [.. fields.GroupBy(f => f.Planned.Line).Select(g => new LookupLineBody(g.Key, [.. g.Select(f => f.Body)]))];
 
-    private async Task<LookupFieldBody> LookUpAsync(Wanted wanted, string owner, Guid batch, AiSettings settings, CancellationToken cancellationToken)
+    /// <summary>
+    /// For the evaluation (AI-08): looks up, without the cache, a rate Breaking B prices from CMS data, and says whether a
+    /// verified finding states the engine's fee schedule amount. Skipped when the engine has no amount or lookup is off.
+    /// </summary>
+    internal async Task<(string Outcome, string? Reason)> AgreesAsync(LineBody line, string owner, CancellationToken cancellationToken)
+    {
+        if (await AvailableAsync(cancellationToken) is { } off)
+        {
+            return ("skipped", off.Reason);
+        }
+
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var priced = await pricing.PriceAsync(new PriceRequestBody { Lines = [line] }, new LoadRights(false, false, null), today);
+        var engine = (priced.Result?.Lines ?? []).SelectMany(l => l.Estimates)
+            .Where(e => e.Amounts.TryGetValue("feeSchedule", out var fee) && fee is { Status: "available", Value: not null })
+            .Select(e => (e.PaymentSystem, Amount: decimal.Parse(e.Amounts["feeSchedule"].Value!, CultureInfo.InvariantCulture)))
+            .ToList();
+        if (engine.Count == 0)
+        {
+            return ("skipped", "Breaking B does not price this line from CMS data.");
+        }
+
+        var date = line.DateOfService ?? today;
+        var (state, contractor, locality) = Place(line, date, today);
+        var wanted = new Wanted(LookupFields.Rate, line.Code.Trim().ToUpperInvariant(), null, date)
+        {
+            State = state,
+            Contractor = contractor,
+            Locality = locality,
+            Setting = line.Setting is { Length: > 0 } setting ? setting : Wanted.Settings.NotApplicable,
+            Modifiers = [.. line.Modifiers.Select(m => m.Trim().ToUpperInvariant()).Where(m => m.Length > 0)],
+            PaymentSystem = engine[0].PaymentSystem,
+        };
+        var body = await LookUpAsync(wanted, owner, Guid.CreateVersion7(), await ReadSettingsAsync(cancellationToken), fresh: true, cancellationToken);
+        if (body.Status != "found")
+        {
+            return (body.Status == "skipped" ? "skipped" : "failed", body.Reason ?? "No finding.");
+        }
+
+        var verified = (await FindingsAsync(body.Findings, owner, cancellationToken))
+            .Where(f => f is { Status: "verified", Amount: not null })
+            .Select(f => decimal.Parse(f.Amount!, CultureInfo.InvariantCulture))
+            .ToList();
+        if (verified.Count == 0)
+        {
+            return ("failed", "No finding was verified.");
+        }
+
+        return verified.Any(a => engine.Any(e => e.Amount == a))
+            ? ("passed", null)
+            : ("failed", string.Create(CultureInfo.InvariantCulture, $"Verified {string.Join(", ", verified)}; Breaking B {string.Join(", ", engine.Select(e => e.Amount))}."));
+    }
+
+    private Task<LookupFieldBody> LookUpAsync(Wanted wanted, string owner, Guid batch, AiSettings settings, CancellationToken cancellationToken) =>
+        LookUpAsync(wanted, owner, batch, settings, fresh: false, cancellationToken);
+
+    private async Task<LookupFieldBody> LookUpAsync(Wanted wanted, string owner, Guid batch, AiSettings settings, bool fresh, CancellationToken cancellationToken)
     {
         var sent = wanted.Sent();
-        if (wanted.Field != LookupFields.Code && await CachedAsync(wanted, owner, cancellationToken) is { Count: > 0 } cached)
+        if (!fresh && wanted.Field != LookupFields.Code && await CachedAsync(wanted, owner, cancellationToken) is { Count: > 0 } cached)
         {
             return new LookupFieldBody(wanted.Field, "found", null, Empty, cached, true);
         }

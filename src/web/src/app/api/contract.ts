@@ -6286,6 +6286,8 @@ export interface components {
       /** @description Whether a Foundry resource is connected. */
       connected: boolean;
       enabled: boolean;
+      /** @description Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance. */
+      models: components['schemas']['ModelLine'][];
       /** @description Whether web lookup is on, under the current search terms. */
       webLookup: boolean;
     };
@@ -7296,6 +7298,23 @@ export interface components {
        * @description A held release of the definition's dataset that has its file.
        */
       releaseId: string;
+    };
+    ModelLine: {
+      deployment: string;
+      /**
+       * Format: date-time
+       * @description When the evaluation sets last ran here for this deployment and model; null if never.
+       */
+      evaluatedAt: null | string;
+      /** @description Whether that run met every measure of the role. */
+      evaluationMet: null | boolean;
+      model: string;
+      /** @description The model version Foundry reported in that run. */
+      modelVersion: null | string;
+      /** @description embeddings, explanations or proposals. */
+      role: string;
+      /** @description provisional, evaluated or compatible: evaluated once its latest run here meets every measure of its role. */
+      status: string;
     };
     NearbyZip: {
       locality: string;

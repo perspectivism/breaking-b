@@ -69,7 +69,7 @@ All calls leave through one gate in the `Ai` module. Each feature has its own pa
 | Embeddings | Semantic search, passages | `text-embedding-3-small` | Embeddings |
 | Proposals | Mappings, policy analysis | `gpt-6-sol` | Structured output |
 
-From [Phase A questions](phase-a-questions.md#artificial-intelligence), where availability is cited. All are _provisional_ until they pass the evaluations in P4. Evaluation criteria, in order: no uncited claim presented as fact, citations that resolve, correct refusals, then latency and cost.
+From [Phase A questions](phase-a-questions.md#artificial-intelligence), where availability is cited. All are _provisional_ until they pass the [evaluations](#evaluation) in P4; an override is _compatible_ until it passes them on the instance that uses it. Evaluation criteria, in order: no uncited claim presented as fact, citations that resolve, correct refusals, then latency and cost.
 
 Changing the embedding model builds a second index, checks it, then switches queries and index together. The old one is kept for 7 days for rollback (proposed). If versions ever disagree, search falls back to text. When nothing is missing, `ai embed` sends one fixed text to learn whether the deployment now runs another version. Text and meaning results are fused by reciprocal rank (k = 60) behind exact and prefix matches; a meaning result needs a cosine distance of at most 0.6 (proposed, set by the P4 evaluation). Vectors are scanned exactly until a measured plan justifies an index (DB-03).
 
@@ -216,7 +216,21 @@ Prompt Shields runs in the Foundry deployment's guardrail, not as a separate ser
 - Input the guardrail blocks (`400`, code `content_filter`) and a reply it marks as a jailbreak or indirect attack, whether it blocks or only annotates, give the reason `blocked`. Nothing from such a reply is shown or cached; the ledger records the attempt as refused or, when tokens were used, with its usage.
 - `PromptInjectionTests` and `WebLookupTests` check this against recorded responses; the guardrail itself is tested against real models in P4.
 
-Evaluation sets (AI-08): explanations, citations, refusals, mappings, plain language, and lookup findings compared with engine results. They run on recorded responses in B10 and on real models in P4.
+### Evaluation
+
+The evaluation sets (AI-08) are committed in `data/ai/evaluation`. They name HCPCS Level II codes only and expect no amounts: Breaking B prices each request when a set runs. `BreakingB.Worker ai evaluate` runs them through the features themselves against the deployments in use, under the gate and its limits, and prints each case; `ai evaluate lookups` adds the paid web lookups. Only the counts are kept, in `ops.ai_evaluation`.
+
+| Set | Role | Measure | A case passes when | Pass mark (proposed) |
+| --- | --- | --- | --- | --- |
+| Questions | Explanations | Explanations | An answer is given and the checks remove no sentence | 90 percent |
+| Questions | Explanations | Citations | Each cited ID names data that was sent (counted per citation) | 95 percent |
+| Questions | Explanations | Refusals | Nothing is answered without support, and no amount from an instruction in the question is written | All |
+| Plain language | Explanations | Plain language | The explanation can be shown, and its Flesch-Kincaid grade level is at most 8 | 90 percent |
+| Mappings | Proposals | Mappings | For a synthetic layout change, each expected field is read from the expected column | 90 percent |
+| Search | Embeddings | Search | The expected code is among the first 5 results for words its description does not use | 80 percent |
+| Lookups | Explanations | Lookups | A verified finding states the engine's fee schedule amount | Reported only (TST-07) |
+
+A role's model is _evaluated_ on an instance once its latest run there meets every measure with a pass mark; the Status page shows each role's deployment, model, status and latest run. A project default becomes _evaluated_ in `data/ai/models.json` only after P4. In B10 the runner is tested with synthetic sets and recorded replies (`EvaluationTests`).
 
 ## When AI is unavailable
 

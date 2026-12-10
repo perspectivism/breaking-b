@@ -3121,7 +3121,28 @@ Response `200`:
   "ai": {
     "enabled": false,
     "webLookup": false,
-    "connected": false
+    "connected": false,
+    "models": [
+      {
+        "role": "embeddings",
+        "deployment": "text-embedding-3-small",
+        "model": "text-embedding-3-small",
+        "status": "provisional",
+        "evaluatedAt": null,
+        "evaluationMet": null,
+        "modelVersion": null
+      },
+      {
+        "role": "explanations",
+        "deployment": "gpt-6-luna",
+        "model": "gpt-6-luna",
+        "status": "provisional",
+        "evaluatedAt": null,
+        "evaluationMet": null,
+        "modelVersion": null
+      },
+      "… 1 more"
+    ]
   },
   "hasAdmin": null,
   "warnings": [
@@ -6068,6 +6089,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `enabled` | boolean | yes |  |
 | `webLookup` | boolean | yes | Whether web lookup is on, under the current search terms. |
 | `connected` | boolean | yes | Whether a Foundry resource is connected. |
+| `models` | [ModelLine](#modelline)[] | yes | Each model role's deployment, model and status (AI-12), with its latest evaluation on this instance. |
 
 ### AiUseBody
 
@@ -7026,6 +7048,18 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `releaseId` | string (uuid) | yes | A held release of the definition's dataset that has its file. |
+
+### ModelLine
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `role` | string | yes | embeddings, explanations or proposals. |
+| `deployment` | string | yes |  |
+| `model` | string | yes |  |
+| `status` | string | yes | provisional, evaluated or compatible: evaluated once its latest run here meets every measure of its role. |
+| `evaluatedAt` | string (date-time) | yes | When the evaluation sets last ran here for this deployment and model; null if never. |
+| `evaluationMet` | boolean | yes | Whether that run met every measure of the role. |
+| `modelVersion` | string | yes | The model version Foundry reported in that run. |
 
 ### NearbyZip
 

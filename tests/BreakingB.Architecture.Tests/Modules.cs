@@ -21,7 +21,7 @@ internal static class Modules
         ["Ingestion"] = ["Admin", "Catalog", "Database"],
         ["Mcp"] = ["Ai", "Catalog", "Identity", "Ingestion", "Pricing"],
         ["Pricing"] = ["Catalog", "Database", "Engine"],
-        ["Worker"] = ["Admin", "Ai", "Bulk", "Database", "Ingestion", "Pricing"],
+        ["Worker"] = ["Admin", "Ai", "Bulk", "Catalog", "Database", "Ingestion", "Pricing"],
     };
 
     /// <summary>

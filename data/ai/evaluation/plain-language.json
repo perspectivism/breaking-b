@@ -1,0 +1,17 @@
+{
+  "$comment": "Plain-language explanations (AI-14): an explanation passes when Breaking B can show it (no address, dollar amount or excess length) and its Flesch-Kincaid grade level is at most gradeAtMost, a proposed target. Codes are HCPCS Level II, from CMS's October 2026 Alpha-Numeric HCPCS file, retrieved 2026-12-10; each is explained afresh, never from the cache.",
+  "role": "explanations",
+  "metrics": { "plainLanguage": 0.9 },
+  "gradeAtMost": 8,
+  "date": "2026-11-02",
+  "cases": [
+    { "id": "cane", "code": "E0100" },
+    { "id": "cpap", "code": "E0601" },
+    { "id": "hospital-bed", "code": "E0260" },
+    { "id": "test-strips", "code": "A4253" },
+    { "id": "bi-level-device", "code": "E0470" },
+    { "id": "dexamethasone", "code": "J1100" },
+    { "id": "foot-insert", "code": "L3000" },
+    { "id": "portable-oxygen", "code": "E0431" }
+  ]
+}

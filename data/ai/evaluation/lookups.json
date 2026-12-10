@@ -1,0 +1,46 @@
+{
+  "$comment": "Web lookup findings (AI-04): each case looks up a rate Breaking B already prices from CMS data, and compares the verified findings with the engine's fee schedule amount. Agreement is reported as measured (TST-07), not a pass mark. Runs only when asked, since each case is a paid lookup. Codes are HCPCS Level II, from CMS's October 2026 Alpha-Numeric HCPCS file, retrieved 2026-12-10.",
+  "role": "explanations",
+  "metrics": { "lookups": null },
+  "cases": [
+    {
+      "id": "cane",
+      "line": {
+        "id": "1",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "dateOfService": "2026-11-02",
+        "location": { "state": "VA" }
+      }
+    },
+    {
+      "id": "walker",
+      "line": {
+        "id": "1",
+        "code": "E0143",
+        "modifiers": ["NU"],
+        "dateOfService": "2026-11-02",
+        "location": { "state": "VA" }
+      }
+    },
+    {
+      "id": "test-strips",
+      "line": {
+        "id": "1",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "dateOfService": "2026-11-02",
+        "location": { "state": "VA" }
+      }
+    },
+    {
+      "id": "dexamethasone",
+      "line": {
+        "id": "1",
+        "code": "J1100",
+        "dateOfService": "2026-11-02",
+        "location": { "state": "VA" }
+      }
+    }
+  ]
+}

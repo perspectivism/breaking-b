@@ -1,0 +1,31 @@
+{
+  "$comment": "Search by meaning (AI-02): a case passes when the expected code is among the first five results for words its CMS description does not use. Codes are HCPCS Level II, from CMS's October 2026 Alpha-Numeric HCPCS file, retrieved 2026-12-10.",
+  "role": "embeddings",
+  "metrics": { "search": 0.8 },
+  "within": 5,
+  "date": "2026-11-02",
+  "cases": [
+    { "id": "walking-stick", "query": "walking stick", "expect": "E0100" },
+    {
+      "id": "sleep-apnea",
+      "query": "sleep apnea breathing machine",
+      "expect": "E0601"
+    },
+    {
+      "id": "sugar-strips",
+      "query": "sugar test strips for diabetes",
+      "expect": "A4253"
+    },
+    { "id": "elbow-crutches", "query": "elbow crutches", "expect": "E0110" },
+    {
+      "id": "oxygen-tank",
+      "query": "oxygen tank I can carry",
+      "expect": "E0431"
+    },
+    {
+      "id": "sugar-meter",
+      "query": "meter to check sugar at home",
+      "expect": "E0607"
+    }
+  ]
+}

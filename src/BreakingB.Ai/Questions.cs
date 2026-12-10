@@ -89,7 +89,17 @@ public sealed record WhatIfBody(string Line, WhatIfChanges Changes, PriceRespons
 public sealed record WhatIfChanges(string? Units, IReadOnlyList<string>? Modifiers, string? Setting, int? RentalMonth);
 
 /// <summary>Why a question was not sent: a field to correct, or AI being unavailable.</summary>
-public sealed record QuestionOutcome(AnswerResponse? Answer, IReadOnlyList<FieldError> Errors, Unavailable? Problem);
+public sealed record QuestionOutcome(AnswerResponse? Answer, IReadOnlyList<FieldError> Errors, Unavailable? Problem)
+{
+    /// <summary>What the checks removed from the model's reply, for the evaluation (AI-08); never shown.</summary>
+    public AnswerReview? Review { get; init; }
+}
+
+/// <summary>
+/// The model's reply against the checks: its sentences, how many were not shown, how many of those wrote an amount the
+/// engine did not produce, and the citation IDs it gave, with how many named nothing that was sent.
+/// </summary>
+public sealed record AnswerReview(int Sentences, int Dropped, int UnknownAmounts, int Cited, int UnknownCitations);
 
 /// <summary>
 /// Ask about this price (AI-01). The model gets the question, the trace of the result and CMS passages (AI-03), all as
@@ -243,7 +253,8 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             model = second.Reply.Model;
         }
 
-        return new QuestionOutcome(Check(reply, data, whatIf, model), [], null);
+        var (answer, review) = Check(reply, data, whatIf, model);
+        return new QuestionOutcome(answer, [], null) { Review = review };
     }
 
     private static (string? Question, IReadOnlyList<FieldError> Errors) Read(QuestionBody body)
@@ -362,16 +373,21 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     }
 
     /// <summary>Keeps only what Breaking B can stand behind (AI-07, ai.md Safeguards).</summary>
-    private static AnswerResponse Check(Reply? reply, Data data, WhatIfBody? whatIf, string? model)
+    private static (AnswerResponse Answer, AnswerReview Review) Check(Reply? reply, Data data, WhatIfBody? whatIf, string? model)
     {
         var kept = new List<AnswerSentence>();
+        int cited = 0, unknownCitations = 0, unknownAmounts = 0;
         foreach (var sentence in reply?.Answer ?? [])
         {
             var text = Address().Replace(sentence.Text ?? "", "").Trim();
             text = Spaces().Replace(text, " ");
-            var citations = (sentence.Citations ?? []).Where(data.Citations.ContainsKey).Distinct(StringComparer.Ordinal).ToList();
+            var given = (sentence.Citations ?? []).Distinct(StringComparer.Ordinal).ToList();
+            var citations = given.Where(data.Citations.ContainsKey).ToList();
+            (cited, unknownCitations) = (cited + given.Count, unknownCitations + given.Count - citations.Count);
             var kind = sentence.Kind == "fact" && citations.Count > 0 ? "fact" : sentence.Kind == "interpretation" ? "interpretation" : null;
-            if (text.Length == 0 || kind is null || !data.AmountsKnown(text))
+            var amountsKnown = data.AmountsKnown(text);
+            unknownAmounts += amountsKnown ? 0 : 1;
+            if (text.Length == 0 || kind is null || !amountsKnown)
             {
                 continue;
             }
@@ -380,12 +396,15 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         }
 
         var noSource = reply is null || reply.NoSource || kept.All(s => s.Kind != "fact");
+
+        var sentences = reply?.Answer?.Count ?? 0;
+        var review = new AnswerReview(sentences, sentences - kept.Count, unknownAmounts, cited, unknownCitations);
         if (noSource)
         {
             kept.Insert(0, new AnswerSentence(NoSourceText, "notice", []));
         }
 
-        return new AnswerResponse
+        return (new AnswerResponse
         {
             Label = Label,
             Answer = kept,
@@ -394,7 +413,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             PriceAgain = whatIf,
             Model = model,
             PromptVersion = PromptVersion,
-        };
+        }, review);
     }
 
     // An address a model wrote has no authority and is never shown (AI-07): links, and bare names with a path or a

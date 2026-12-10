@@ -153,6 +153,28 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((destination = ANY (ARRAY['foundry'::text, 'mcp'::text, 'web_search'::text])))`
 - `UNIQUE INDEX btree (destination) WHERE (withdrawn_at IS NULL)`
 
+### ops.ai_evaluation
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `run_id` | uuid | yes |  |
+| `run_at` | timestamp with time zone | yes |  |
+| `set_name` | text | yes |  |
+| `metric` | text | yes |  |
+| `role` | text | yes |  |
+| `deployment` | text | yes |  |
+| `model` | text | yes |  |
+| `model_version` | text |  |  |
+| `passed` | integer | yes |  |
+| `total` | integer | yes |  |
+| `pass_at` | numeric(4,3) |  |  |
+
+- `PRIMARY KEY (run_id, metric)`
+- `CHECK (((pass_at >= (0)::numeric) AND (pass_at <= (1)::numeric)))`
+- `CHECK ((passed >= 0))`
+- `CHECK ((role = ANY (ARRAY['embeddings'::text, 'explanations'::text, 'proposals'::text])))`
+- `CHECK ((total >= passed))`
+
 ### ops.ai_usage
 
 | Column | Type | Required | Default |

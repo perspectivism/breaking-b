@@ -1,0 +1,63 @@
+{
+  "$comment": "Dataset adaptation (AI-05): each case is a SYNTHETIC layout change to a committed source definition, with made-up sample values. A proposal passes when it parses and maps each expected field to the expected column.",
+  "role": "proposals",
+  "metrics": { "mappings": 0.9 },
+  "cases": [
+    {
+      "id": "ambulance-relative-value",
+      "dataset": "ambulance",
+      "layoutDifference": {
+        "missing": ["RVU"],
+        "unexpected": ["RELATIVE VALUE UNITS"],
+        "samples": {
+          "RELATIVE VALUE UNITS": ["1.75", "2.05"],
+          "HCPCS": ["A0428"]
+        },
+        "types": { "RELATIVE VALUE UNITS": "number" }
+      },
+      "expect": { "relative_value": "RELATIVE VALUE UNITS" }
+    },
+    {
+      "id": "ambulance-two-columns",
+      "dataset": "ambulance",
+      "layoutDifference": {
+        "missing": ["GPCI", "LOCALITY"],
+        "unexpected": ["PRACTICE COST INDEX", "LOCALITY NUMBER"],
+        "samples": {
+          "PRACTICE COST INDEX": ["1.012", "0.987"],
+          "LOCALITY NUMBER": ["01", "99"]
+        },
+        "types": { "PRACTICE COST INDEX": "number", "LOCALITY NUMBER": "text" }
+      },
+      "expect": {
+        "practice_cost_index": "PRACTICE COST INDEX",
+        "locality": "LOCALITY NUMBER"
+      }
+    },
+    {
+      "id": "drugs-payment-limit",
+      "dataset": "part-b-drugs",
+      "layoutDifference": {
+        "missing": ["Payment Limit"],
+        "unexpected": ["Payment Limit Amount"],
+        "samples": {
+          "Payment Limit Amount": ["0.112", "N/A"],
+          "HCPCS Code": ["J1100"]
+        },
+        "types": { "Payment Limit Amount": "number" }
+      },
+      "expect": { "payment_limit": "Payment Limit Amount" }
+    },
+    {
+      "id": "drugs-dosage",
+      "dataset": "part-b-drugs",
+      "layoutDifference": {
+        "missing": ["HCPCS Code Dosage"],
+        "unexpected": ["Dosage Descriptor"],
+        "samples": { "Dosage Descriptor": ["1 MG", "10 ML"] },
+        "types": { "Dosage Descriptor": "text" }
+      },
+      "expect": { "dosage": "Dosage Descriptor" }
+    }
+  ]
+}

@@ -187,7 +187,8 @@ public static class AdminEndpoints
     }
 
     private static async Task<Ok<AdminStatus>> StatusAsync(
-        NpgsqlDataSource database, CatalogService catalog, Snapshots snapshots, RoleDirectory roles, IConfiguration configuration, TimeProvider clock, HttpContext context)
+        NpgsqlDataSource database, CatalogService catalog, Snapshots snapshots, RoleDirectory roles, BreakingB.Ai.Foundry foundry, IConfiguration configuration, TimeProvider clock,
+        HttpContext context)
     {
         await using var connection = await database.OpenConnectionAsync();
         // Before the first snapshot loads, the status still shows everything else.
@@ -195,7 +196,8 @@ public static class AdminEndpoints
         var datasets = snapshot is null ? new DatasetsResponse(null, []) : await catalog.DatasetsAsync(snapshot);
         var dates = snapshot is null ? [] : SystemPricingDates.Of(BreakingB.Engine.PricingEngine.Standard.PricingDates(snapshot));
         return TypedResults.Ok(await AdminStatus.ReadAsync(
-            connection, datasets, dates, await roles.ListAsync(context.RequestAborted), Addresses.Of(context, configuration), FoundryConnected(configuration), clock));
+            connection, datasets, dates, await roles.ListAsync(context.RequestAborted), Addresses.Of(context, configuration), FoundryConnected(configuration),
+            await BreakingB.Ai.Evaluations.ModelsAsync(connection, foundry.Models), clock));
     }
 
     private static async Task<Ok<SettingsResponse>> SettingsAsync(NpgsqlDataSource database)

@@ -67,6 +67,7 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
 | `ai embed` | Indexes code descriptions and CMS passages for search by meaning, sending Microsoft Foundry only what is missing ([search by meaning](search.md#by-meaning)) |
 | `ai embed rollback` | Puts back the embedding index replaced in the last 7 days |
+| `ai evaluate [lookups]` | Runs the evaluation sets against the deployments in use and keeps only the scores; `lookups` adds paid web lookups. Exits 1 when a measure is not met ([evaluation](specification/ai.md#evaluation)) |
 
 One process works on a dataset at a time, under a database lock that ends with its connection. Running any command again does nothing twice, and a check resumes a release left half done.
 

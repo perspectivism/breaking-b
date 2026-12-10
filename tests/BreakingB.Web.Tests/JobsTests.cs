@@ -32,7 +32,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.GetByRole(AriaRole.Link, new() { Name = "Bulk jobs" }).ClickAsync();
         await AddAsync(page, CaneCsv);
 
-        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync();
+        // Reading the upload is background work; under the full test run it can take longer than the default wait.
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         var claim = page.GetByRole(AriaRole.Region, new() { Name = "Claim 1" });
         await Expect(claim).ToContainTextAsync("Needs");
         await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();

@@ -765,7 +765,8 @@
           "BreakingB.Database": "[0.1.0, )",
           "BreakingB.Pricing": "[0.1.0, )",
           "OpenAI": "[2.15.0, )",
-          "PdfPig": "[0.1.16, )"
+          "PdfPig": "[0.1.16, )",
+          "YamlDotNet": "[18.1.1, )"
         }
       },
       "breakingb.api": {

@@ -154,6 +154,7 @@ flowchart TD
   Worker --> Ingestion
   Worker --> Admin
   Worker --> Ai
+  Worker --> Catalog
   Worker --> Database
   Worker --> Pricing
   Bulk --> Pricing

@@ -6501,7 +6501,8 @@
         "required": [
           "enabled",
           "webLookup",
-          "connected"
+          "connected",
+          "models"
         ],
         "type": "object",
         "properties": {
@@ -6515,6 +6516,13 @@
           "connected": {
             "type": "boolean",
             "description": "Whether a Foundry resource is connected."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelLine"
+            },
+            "description": "Each model role\u0027s deployment, model and status (AI-12), with its latest evaluation on this instance."
           }
         }
       },
@@ -10105,6 +10113,56 @@
             "items": {
               "$ref": "#/components/schemas/WaitingDefinition"
             }
+          }
+        }
+      },
+      "ModelLine": {
+        "required": [
+          "role",
+          "deployment",
+          "model",
+          "status",
+          "evaluatedAt",
+          "evaluationMet",
+          "modelVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "embeddings, explanations or proposals."
+          },
+          "deployment": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "provisional, evaluated or compatible: evaluated once its latest run here meets every measure of its role."
+          },
+          "evaluatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the evaluation sets last ran here for this deployment and model; null if never.",
+            "format": "date-time"
+          },
+          "evaluationMet": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Whether that run met every measure of the role."
+          },
+          "modelVersion": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The model version Foundry reported in that run."
           }
         }
       },

@@ -142,7 +142,7 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | `app_reader` | Read `release`, `ref` and `search` |
 | `ingestion_writer` | Write `release`, `staging`, `ref` and `search`, except uploaded Current Procedural Terminology (CPT) descriptions; add source definitions to `ops`; read and delete the files Admins supply |
 | `jobs_writer` | Write `job` |
-| `ledger_writer` | Record artificial intelligence (AI) usage and take web lookup slots in `ops` |
+| `ledger_writer` | Record artificial intelligence (AI) usage and evaluation scores, and take web lookup slots in `ops` |
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
 | `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, webhooks and supplied files; count requests and keep idempotency keys; add to the audit log; write `search` |

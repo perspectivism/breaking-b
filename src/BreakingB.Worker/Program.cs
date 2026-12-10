@@ -21,6 +21,7 @@ const string Usage = """
       ai sign-out                  Remove the Foundry sign-in
       ai embed                     Embed CMS passages and code descriptions for semantic search
       ai embed rollback            Go back to the embedding index replaced last
+      ai evaluate [lookups]        Run the evaluation sets against the models in use; lookups adds paid web lookups
     """;
 
 using var stop = new CancellationTokenSource();
@@ -37,7 +38,7 @@ using var terminated = System.Runtime.InteropServices.PosixSignalRegistration.Cr
         stop.Cancel();
     });
 
-if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "embed"] or ["ai", "embed", "rollback"]))
+if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"]))
 {
     await Console.Error.WriteLineAsync(Usage);
     return 2;
@@ -69,6 +70,11 @@ if (args is ["jobs", "run"])
 if (args is ["ai", "embed", ..])
 {
     return await EmbedAsync(connectionString, args is [_, _, "rollback"], stop.Token);
+}
+
+if (args is ["ai", "evaluate", ..])
+{
+    return await EvaluateAsync(connectionString, args is [_, _, "lookups"], stop.Token);
 }
 
 var directory = Environment.GetEnvironmentVariable("Archive__Directory");
@@ -162,6 +168,55 @@ static async Task<int> SignInAsync(bool signIn, CancellationToken stop)
         await Console.Error.WriteLineAsync($"Sign-in failed: {e.Message}");
         return 1;
     }
+}
+
+// Run by an operator (AI-08, AI-12): the evaluation sets against the deployments in use, keeping only the scores. Exits 1
+// when a measure is not met, so scripts can tell.
+static async Task<int> EvaluateAsync(string connectionString, bool lookups, CancellationToken stop)
+{
+    await using var database = NpgsqlDataSource.Create(connectionString);
+    using var snapshots = new Snapshots(database, TimeProvider.System);
+    await snapshots.RefreshAsync(stop);
+    if (snapshots.Current is null)
+    {
+        await Console.Error.WriteLineAsync("No pricing data is loaded yet.");
+        return 1;
+    }
+
+    var clock = TimeProvider.System;
+    var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
+    var gate = new BreakingB.Ai.Gate(database, foundry, clock);
+    var pricing = new PricingService(snapshots);
+    using var fetcher = BreakingB.Ai.PageFetcher.CreateClient();
+    var evaluations = new BreakingB.Ai.Evaluations(
+        database,
+        foundry,
+        new BreakingB.Ai.Questions(gate, new BreakingB.Ai.DocumentSearch(database, gate), pricing, clock),
+        new BreakingB.Ai.CodeExplanations(database, gate, foundry, clock),
+        new BreakingB.Ai.MappingProposals(gate),
+        new BreakingB.Ai.SemanticSearch(database, new BreakingB.Catalog.SearchService(database), gate),
+        new BreakingB.Ai.WebLookup(database, gate, new BreakingB.Ai.PageFetcher(fetcher, clock), pricing, new LocationService(snapshots), clock),
+        clock);
+    Dictionary<string, string> definitions;
+    await using (var connection = await database.OpenConnectionAsync(stop))
+    {
+        definitions = (await BreakingB.Ingestion.Storage.DefinitionStore.ActiveAsync(connection)).ToDictionary(a => a.Definition.Dataset, a => a.Definition.Yaml, StringComparer.Ordinal);
+    }
+
+    var options = new BreakingB.Ai.EvaluationOptions { Definition = definitions.GetValueOrDefault };
+    var report = await evaluations.RunAsync(lookups ? options with { Sets = [.. options.Sets, BreakingB.Ai.EvaluationSets.Lookups] } : options, stop);
+    foreach (var c in report.Cases)
+    {
+        Console.WriteLine($"{c.Set} {c.Id}: {c.Outcome}{(c.Reason is null ? "" : $" ({c.Reason})")}");
+    }
+
+    foreach (var m in report.Metrics)
+    {
+        var mark = m.PassAt is { } at ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $", needs {at:P0}: {(m.Met ? "met" : "not met")}") : ", reported only";
+        Console.WriteLine($"{m.Metric} ({m.Role}): {m.Passed} of {m.Total}{mark}");
+    }
+
+    return report.Met ? 0 : 1;
 }
 
 // Run by the ingest schedule after a load (AI-02, DOC-01): embeds what is missing, then switches to a finished index.

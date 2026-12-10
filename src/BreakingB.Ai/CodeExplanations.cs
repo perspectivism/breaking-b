@@ -80,7 +80,14 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<ExplainOutcome> ExplainAsync(string code, DateOnly date, CancellationToken cancellationToken)
+    public Task<ExplainOutcome> ExplainAsync(string code, DateOnly date, CancellationToken cancellationToken) =>
+        ExplainAsync(code, date, fresh: false, cancellationToken);
+
+    /// <summary>
+    /// <paramref name="fresh"/> asks the model even when an explanation is kept, and keeps nothing: the evaluation
+    /// measures the deployment in use, not an earlier one (AI-08).
+    /// </summary>
+    internal async Task<ExplainOutcome> ExplainAsync(string code, DateOnly date, bool fresh, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         if (!(await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key)).Enabled)
@@ -111,7 +118,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
             WHERE code = @Code AND description_sha256 = @hash AND release_id = @ReleaseId AND prompt_version = @PromptVersion
             """,
             new { row.Code, hash, row.ReleaseId, PromptVersion });
-        if (cached is not null)
+        if (cached is not null && !fresh)
         {
             return new ExplainOutcome(Response(row, cached.Text, cached.Model, true), false, null);
         }
@@ -131,6 +138,11 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         if (Checked(outcome.Reply!.Text) is not { } text)
         {
             return new ExplainOutcome(null, false, Unavailable.Failed);
+        }
+
+        if (fresh)
+        {
+            return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false), false, null);
         }
 
         await connection.ExecuteAsync(

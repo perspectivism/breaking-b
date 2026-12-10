@@ -125,7 +125,7 @@ public sealed class PriceReferenceTests : IAsyncLifetime
         var refused = await _client.Post("/api/v1/price", new { lines = new[] { line } });
         Assert.Contains("no longer available", await refused.Content.ReadAsStringAsync(Http.Cancel));
         var priced = await _client.Post("/api/v1/price", new { lines = new[] { NotPaid } });
-        Assert.DoesNotContain("45.00", await priced.Content.ReadAsStringAsync(Http.Cancel));
+        Assert.DoesNotMatch(@"(?<![\d:.])45\.00(?!\d)", await priced.Content.ReadAsStringAsync(Http.Cancel));
     }
 
     [Fact]
@@ -149,7 +149,8 @@ public sealed class PriceReferenceTests : IAsyncLifetime
         Assert.Equal(("linkOnly", Elsewhere, JsonValueKind.Null, JsonValueKind.Null), (finding.GetProperty("status").GetString(),
             finding.GetProperty("source").GetProperty("url").GetString(), finding.GetProperty("amount").ValueKind, finding.GetProperty("quote").ValueKind));
         Assert.Contains("The amount is not for the state of service.", finding.GetProperty("unverifiedBecause").EnumerateArray().Select(r => r.GetString()));
-        Assert.DoesNotContain("45.00", finding.GetRawText());
+        // The amount anywhere, but not inside a time such as 18:36:45.002.
+        Assert.DoesNotMatch(@"(?<![\d:.])45\.00(?!\d)", finding.GetRawText());
     }
 
     [Fact]
