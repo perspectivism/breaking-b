@@ -110,7 +110,7 @@ Optional, paid, off by default, and never for uploaded data.
 5. Deterministic code confirms the code, amount, date, place, setting and modifiers against that page.
 6. All match on a CMS or contractor page: _verified_. Anything else: _unverified_.
 
-**Tool, proposed:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls. It reports queries and cited addresses. Its display terms are [still open](phase-a-questions.md#artificial-intelligence); until they are read and permit this display, lookup stays unavailable (AI-04).
+**Tool, proposed:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls. It reports queries and cited addresses. Its terms were read on 2026-12-10 and limit storing and sharing what the search returns; lookup stays unavailable until the maintainer decides ([open item 36](../open-items.md)).
 
 **Extraction schema:**
 
@@ -183,7 +183,7 @@ Evaluation sets (AI-08): explanations, citations, refusals, mappings, plain lang
 
 ## Local sign-in
 
-For a local instance (AI-10), decided by an architecture decision record before B10. **Proposed to prototype first:** device-code sign-in inside the API container as the dedicated runtime identity, with the token cache in a named volume. Tenants that block device codes would need another way. No host folder is mounted and no key is written.
+For a local instance (AI-10): the operator signs in with a device code inside the API container as the runtime identity, and the token cache lives in a named volume ([ADR 0029](../adr/0029-local-foundry-sign-in.md)). No host folder is mounted and no key is written. Tenants that block device-code sign-in get no local AI.
 
 ## Entry points
 

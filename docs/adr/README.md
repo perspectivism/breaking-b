@@ -34,6 +34,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0026: Administration: setup gate, CPT permissions and uploads](0026-administration.md) | Accepted | ADM-01 to ADM-10, CPT-01 to CPT-06, CPT-09, CPT-10, IAM-06, ING-07, ING-17, ING-21, SEC-06; B8, B9, B10, B11, C1, C3 |
 | [0027: Where an 837P line is priced](0027-claim-locations.md) | Accepted | EDI-01, EDI-04, EDI-12, BULK-01, BULK-05; B9, C1 |
 | [0028: Reviewing flagged claims on the job page](0028-job-review.md) | Accepted | BULK-01, EDI-01, EDI-07, EXP-09, WS-05; B9 |
+| [0029: Signing in to Foundry from a local instance](0029-local-foundry-sign-in.md) | Accepted | AI-10, DS-18, SEC-02; B10 |
 
 ## Related
 

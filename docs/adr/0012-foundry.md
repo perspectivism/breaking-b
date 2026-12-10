@@ -21,10 +21,10 @@ Option 1. Microsoft [recommends the Responses interface](https://learn.microsoft
 - In Azure the credential is the pod's workload identity by name, never a chain that tries several.
 - One gate in the `Ai` module makes every call ([what is sent](../specification/ai.md#what-is-sent)). Tests replace the transport with recorded responses.
 - **Models:** the provisional defaults in [Model roles](../specification/ai.md#model-roles).
-- **Web lookup:** the web search tool added directly, which uses Web IQ. It ships **unavailable** until its display terms are read and permit AI-04's display (before B10). If not, it stays unavailable.
+- **Web lookup:** the web search tool added directly, which uses Web IQ. It ships **unavailable** until its terms are confirmed to permit AI-04. Read 2026-12-10, they limit storing and sharing what the search returns, so the decision is the maintainer's ([open item 36](../open-items.md)).
 - **Limits** are Breaking B's own (AI-08); Azure's cost controls are not enforcement.
 
-Signing in to Foundry from a local instance is a separate decision, due before B10.
+Signing in to Foundry from a local instance is [ADR 0029](0029-local-foundry-sign-in.md).
 
 ### Consequences
 
