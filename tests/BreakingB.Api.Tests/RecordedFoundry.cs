@@ -39,6 +39,52 @@ public sealed class RecordedFoundry : HttpMessageHandler
     }
 
     /// <summary>
+    /// Answers the next request with a text reply whose guardrail annotations report an attack, without blocking it:
+    /// <paramref name="attack"/> is <c>jailbreak</c> or <c>indirect_attack</c>, in the <c>content_filters</c> shape
+    /// Microsoft Learn documents for the Responses API.
+    /// </summary>
+    public RecordedFoundry Flagged(object reply, string attack)
+    {
+        var body = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Recorded", "response-text.json")))!;
+        body["output"]![0]!["content"]![0]!["text"] = System.Text.Json.JsonSerializer.Serialize(reply, ApiFactory.Json);
+        body["content_filters"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+        {
+            ["source_type"] = "prompt",
+            ["blocked"] = false,
+            ["content_filter_results"] = new System.Text.Json.Nodes.JsonObject { [attack] = new System.Text.Json.Nodes.JsonObject { ["filtered"] = false, ["detected"] = true } },
+        });
+        var json = body.ToJsonString();
+        _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+        return this;
+    }
+
+    /// <summary>What the last response request sent: its instructions, and the text of its user message.</summary>
+    public (string Instructions, string Input) LastSent()
+    {
+        using var body = System.Text.Json.JsonDocument.Parse(Requests.Last(r => r.Uri.AbsolutePath.EndsWith("/responses", StringComparison.Ordinal)).Body);
+        var input = body.RootElement.GetProperty("input");
+        var texts = input.ValueKind == System.Text.Json.JsonValueKind.String ? [input.GetString()!] : Strings(input).ToList();
+        return (body.RootElement.GetProperty("instructions").GetString()!, string.Join('\n', texts));
+    }
+
+    private static IEnumerable<string> Strings(System.Text.Json.JsonElement element) => element.ValueKind switch
+    {
+        System.Text.Json.JsonValueKind.String => [element.GetString()!],
+        System.Text.Json.JsonValueKind.Array => element.EnumerateArray().SelectMany(Strings),
+        System.Text.Json.JsonValueKind.Object => element.EnumerateObject()
+            .Where(p => p.Name == "text" || p.Value.ValueKind is System.Text.Json.JsonValueKind.Array or System.Text.Json.JsonValueKind.Object).SelectMany(p => Strings(p.Value)),
+        _ => [],
+    };
+
+    /// <summary>Refuses the next request as Foundry does when its guardrails block the input: HTTP 400 with the code <c>content_filter</c>.</summary>
+    public RecordedFoundry Blocked()
+    {
+        const string Json = """{"error":{"code":"content_filter","message":"The response was filtered due to the prompt triggering content management policy."}}""";
+        _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(Json, Encoding.UTF8, "application/json") });
+        return this;
+    }
+
+    /// <summary>
     /// Answers the next request as a web search reply, in the shape Microsoft Learn documents for the web search tool:
     /// a <c>web_search_call</c> with its query and consulted sources, a message citing <paramref name="cited"/>, and
     /// <c>tool_usage.web_search.num_requests</c> unless <paramref name="searches"/> is null. The message text may name

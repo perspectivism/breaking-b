@@ -54,7 +54,7 @@ public sealed class MappingProposals(Gate gate)
     {
         var request = new AiRequest(
             Feature, ModelRoles.Proposals, PromptVersion, Instructions,
-            [new AiPart("dataset", title), new AiPart("definition", definitionYaml), new AiPart("layoutDifference", Permitted(layoutDiffJson, samplesAllowed))])
+            [new AiPart("dataset", title), new AiPart("definition", definitionYaml), new AiPart("layoutDifference", Permitted(layoutDiffJson, samplesAllowed)) { Document = true }])
         {
             Schema = Schema,
         };

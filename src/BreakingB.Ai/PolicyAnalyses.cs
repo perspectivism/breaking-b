@@ -169,7 +169,7 @@ public sealed partial class PolicyAnalyses(NpgsqlDataSource database, Gate gate,
         var request = new AiRequest(
             Feature, ModelRoles.Proposals, PromptVersion, Instructions,
             [
-                new AiPart("passages", JsonSerializer.Serialize(ids.Select(p => new { id = p.Key, section = p.Value.Section, heading = p.Value.Heading, text = p.Value.Text }), Json)),
+                new AiPart("passages", JsonSerializer.Serialize(ids.Select(p => new { id = p.Key, section = p.Value.Section, heading = p.Value.Heading, text = p.Value.Text }), Json)) { Document = true },
                 new AiPart("rules", JsonSerializer.Serialize(rules, Json)),
             ])
         {

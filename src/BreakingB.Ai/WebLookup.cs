@@ -837,7 +837,7 @@ public sealed class WebLookup(
 
         var ask = await gate.AskAsync(
             new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, instructions,
-                [data, new AiPart("passages", JsonSerializer.Serialize(passages.Select(x => new { id = x.Label, text = x.Text }), Json))])
+                [data, new AiPart("passages", JsonSerializer.Serialize(passages.Select(x => new { id = x.Label, text = x.Text }), Json)) { Document = true }])
             {
                 LevelOne = levelOne || passages.Any(x => WebFindings.MayHoldLevelOne(x.Text)),
                 Schema = new AiSchema("web_lookup_findings", WebFindings.Schema),

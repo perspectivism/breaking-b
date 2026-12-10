@@ -201,12 +201,20 @@ No row means the limit `$2` is reached; a limit of zero is refused before this. 
 
 | Risk | Answer |
 | --- | --- |
-| Instructions hidden in questions, documents or pages | Content is sent as marked data; tools are read-only; Prompt Shields detects; a test suite of attacks must all fail |
+| Instructions hidden in questions, documents or pages | Content is sent as marked data; tools are read-only; Prompt Shields detects; a test suite of attacks must all fail ([Prompt attacks](#prompt-attacks)) |
 | Invented sources | Citations are IDs checked against the provenance index; addresses in output are dropped |
 | Invented prices | Amount fields accept only engine output |
 | Leaking claims | `Bulk` cannot reference `Ai`; upload marks; no free text on upload screens |
 | Runaway cost | Slots, token maximum, thresholds |
 | Drift | Model and prompt versions recorded with every output; evaluation sets |
+
+### Prompt attacks
+
+Prompt Shields runs in the Foundry deployment's guardrail, not as a separate service call: user prompt attack detection is on by default, and the setup turns on document attack detection, which is off by default ([guardrails](https://learn.microsoft.com/azure/foundry/guardrails/how-to-create-guardrails#document-embedding-in-prompts), read 2026-12-10).
+
+- The instructions say the user message is labeled data. Text from outside, such as CMS passages, fetched pages, a code description or a layout difference, goes after it between the `<documents>` delimiters the guardrail reads as documents; the person's question stays outside them.
+- Input the guardrail blocks (`400`, code `content_filter`) and a reply it marks as a jailbreak or indirect attack, whether it blocks or only annotates, give the reason `blocked`. Nothing from such a reply is shown or cached; the ledger records the attempt as refused or, when tokens were used, with its usage.
+- `PromptInjectionTests` and `WebLookupTests` check this against recorded responses; the guardrail itself is tested against real models in P4.
 
 Evaluation sets (AI-08): explanations, citations, refusals, mappings, plain language, and lookup findings compared with engine results. They run on recorded responses in B10 and on real models in P4.
 

@@ -271,7 +271,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
     private static AiRequest Ask(string question, Data data, bool levelOne, WhatIfBody? again)
     {
-        var parts = new List<AiPart> { new("question", question), new("steps", data.StepsJson()), new("files", data.FilesJson()), new("passages", data.PassagesJson()) };
+        var parts = new List<AiPart> { new("question", question), new("steps", data.StepsJson()), new("files", data.FilesJson()), new("passages", data.PassagesJson()) { Document = true } };
         if (again is not null)
         {
             parts.Add(new AiPart("priceAgain", JsonSerializer.Serialize(new { again.Line, again.Changes, again.Problem }, Json)));

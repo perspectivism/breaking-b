@@ -117,7 +117,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         }
 
         var outcome = await gate.AskAsync(
-            new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, Instructions, [new AiPart("description", row.Text)])
+            new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, Instructions, [new AiPart("description", row.Text) { Document = true }])
             {
                 LevelOne = CodeShape.IsLevelOne(row.Code),
                 Schema = Schema,

@@ -207,7 +207,7 @@ Information disclosure: CPT reaches MCP only with its own attestation (D-3). Den
 
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
-| F-1 | T, E | Instructions hidden in a question, document or page | Marked as data; read-only tools; Prompt Shields | AI (fakes): the injection suite; every attack fails |
+| F-1 | T, E | Instructions hidden in a question, document or page | Marked as data; outside text between the guardrail's document delimiters; read-only tools; Prompt Shields user prompt and document attack detection, with a block or an attack annotation refused | API: `PromptInjectionTests` (an injected question and passage stay data, a blocked input and an annotated reply refused and never cached), `WebLookupTests` (instructions in a page never verify a rate); against real models in P4 |
 | F-2 | T | An invented price or source | Amounts only from the engine; citations checked against the provenance index; addresses dropped | API: `QuestionTests` (fabricated amounts, IDs and addresses), `CodeExplanationTests` (amounts and addresses) |
 | F-3 | I | SSRF: a page or redirect leads to an internal address | Public HTTPS on port 443 only; every resolved address must be public and the connection goes to a checked one; every redirect rechecked; size, time and robots.txt limits; network policy | API: `PageFetcherTests` (private, link-local, metadata, reserved and translated addresses, names resolving to any of them, redirects to them); network policy planned |
 | F-4 | I | CPT, tokens or settings sent to a model | One egress gate with typed payloads that refuses by default | API: `AiGateTests`, `AiSearchTests`, `QuestionTests` (CPT-shaped text, upload marks, AI off); the other kinds planned |
