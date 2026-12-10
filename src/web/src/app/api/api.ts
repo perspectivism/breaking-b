@@ -29,6 +29,11 @@ export class Api {
     return this.http.get<Schemas['AccountResponse']>('/api/v1/account');
   }
 
+  /** Ask about this price (AI-01): an answer with its citations; 503 with the reason when AI is unavailable. */
+  ask(body: Schemas['QuestionBody']): Observable<Schemas['AnswerResponse']> {
+    return this.http.post<Schemas['AnswerResponse']>('/api/v1/questions', body);
+  }
+
   /** Every release the publishers list, with its status, and the dates ready to price (ING-23). */
   catalog(): Observable<Schemas['CatalogResponse']> {
     return this.http.get<Schemas['CatalogResponse']>('/api/v1/catalog');

@@ -6,6 +6,7 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 
 - [Local setup](#local-setup)
 - [Plain-language explanations](#plain-language-explanations)
+- [Ask about this price](#ask-about-this-price)
 - [Related](#related)
 
 ## Local setup
@@ -57,10 +58,22 @@ On the worksheet, **Explain in plain language** sits beside a line's description
 
 Each explanation is written once per code, description and release and then reused, with the model and prompt version recorded. A reply that adds a web address or a dollar amount is discarded. When AI is unavailable, the reason is shown instead. The same explanation is available through `POST /api/v1/codes/explain` for people, not API clients ([API reference](reference/api.md)).
 
+## Ask about this price
+
+While AI features are on, **Ask about this price** follows a priced estimate. Choose a suggested question, such as **Why this payment system?**, or type one, and pick the line when there are several. The answer is labeled **AI answer**:
+
+- each fact cites a calculation step, a loaded file or a CMS document passage, numbered and listed under **Sources**;
+- a sentence no source supports is labeled **Interpretation**;
+- a fact without a citation Breaking B sent, or any sentence with a dollar amount the calculation did not produce, is not shown, and web addresses are removed;
+- when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI.
+
+Only the question finds document passages; nothing from the estimate is sent to search. When any input came from an upload or **Paste rows**, the box offers only general questions, such as **How do Medicare fee schedules work?**, with no text box, and nothing from the estimate is sent. The same answers come from `POST /api/v1/questions` for people, not API clients ([API reference](reference/api.md)).
+
 ## Related
 
 - [AI specification](specification/ai.md)
 - [ADR 0012: Foundry through the OpenAI .NET library](adr/0012-foundry.md)
 - [ADR 0029: Signing in to Foundry from a local instance](adr/0029-local-foundry-sign-in.md)
 - [Data pipeline commands](data-pipeline.md#commands)
+- [Pricing explanations](pricing-explanations.md)
 - [Search and descriptions](search.md)

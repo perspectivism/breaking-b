@@ -15,6 +15,8 @@ namespace BreakingB.Web.Tests;
 /// </summary>
 public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
 {
+    private static readonly string[] FirstStep = ["S1"];
+
     [Fact]
     [Trait("Req", "AI-04")]
     [Trait("Req", "ADM-11")]
@@ -83,6 +85,82 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    [Trait("Req", "AI-07")]
+    public async Task Ask_about_this_price_answers_with_citations_and_labels_interpretation()
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await WorksheetAsync(TestWorld.Cane, 320);
+            await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
+            await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
+
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Why this payment system?" }).ClickAsync();
+            await Expect(ask.GetByLabel("Ask a question")).ToHaveValueAsync("Why this payment system?");
+            web.Foundry.Answer(new
+            {
+                answer = new[]
+                {
+                    new { text = "The cane is priced on the synthetic equipment fee schedule.", kind = "fact", citations = FirstStep },
+                    new { text = "A contractor may read this differently.", kind = "interpretation", citations = Array.Empty<string>() },
+                },
+                noSource = false,
+                priceAgain = (object?)null,
+            });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+
+            await Expect(ask).ToContainTextAsync("AI answer");
+            await Expect(ask).ToContainTextAsync("The cane is priced on the synthetic equipment fee schedule.");
+            await Expect(ask.Locator("p.interpretation")).ToContainTextAsync("Interpretation: A contractor may read this differently.");
+            await Expect(ask.GetByRole(AriaRole.List, new() { Name = "Sources" }).GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+            await Expect(ask.GetByRole(AriaRole.Link, new() { Name = "[1]" })).ToBeVisibleAsync();
+
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-08")]
+    [Trait("Req", "WS-05")]
+    public async Task Pasted_lines_get_only_general_questions_and_no_question_box()
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await web.OpenAsync(1280, identity: $"user-{Guid.NewGuid():N}");
+            await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+            await page.GotoAsync("/");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
+            await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row")
+                .FillAsync($"code\tmodifiers\tdate of service\tZIP\n{TestWorld.Cane}\tNU\t2026-05-01\t{TestWorld.Zip}\n");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 line" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
+
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "How do Medicare fee schedules work?" })).ToBeVisibleAsync();
+            await Expect(ask.GetByRole(AriaRole.Textbox)).ToHaveCountAsync(0);
+            await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "Why this payment system?" })).ToHaveCountAsync(0);
         }
         finally
         {

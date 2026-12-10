@@ -50,7 +50,8 @@ The result reads in the same order every time:
 3. **Each line**, with its fee schedule and allowed amounts, where the rate came from (the dataset's name, release and the dates it is effective for), the coverage indicator, charge review, and any CMS reference amount, labeled _Reference only, excluded from Medicare totals_.
 4. **Show the math** opens the [steps](#step-by-step-math). Selecting a number in a step shows its evidence: **Summary** names the file, row and field as published, with the file's publisher, release, retrieval date, checksum and links; **File rows** shows the fields of each source row the calculation used, with their positions. Selecting the evidence returns to the number. **Download archived copy** appears only where the file's terms permit serving it, and permission is checked again on each download; otherwise the citation says why.
 5. **Copy calculation** copies the line's amounts, labels, steps and citations as plain text. Nothing is stored.
-6. **Checks**, **Charge review**, [**Compare dates**](#other-dates) and **Documents** follow, then the note that this is an Original Medicare Part B estimate.
+6. When AI features are on, **Ask about this price** answers a question about the estimate from its steps and Centers for Medicare & Medicaid Services (CMS) documents ([AI features](ai-features.md#ask-about-this-price)).
+7. **Checks**, **Charge review**, [**Compare dates**](#other-dates) and **Documents** follow, then the note that this is an Original Medicare Part B estimate.
 
 On a phone, the same result reads in one column:
 
@@ -170,6 +171,7 @@ CMS's coverage indicator for a code, quoted from the Healthcare Common Procedure
 
 ## Related
 
+- [AI features](ai-features.md)
 - [Known limitations](known-limitations.md)
 - [Pricing engine](specification/pricing-engine.md)
 - [Reason codes](reference/reason-codes.md)

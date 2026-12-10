@@ -9,11 +9,14 @@ import {
   signal,
 } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
 import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
 import type { Priced } from '../worksheet/worksheet-store';
 import { exportCsv } from '../worksheet/rows';
 import { WorksheetStore } from '../worksheet/worksheet-store';
+import { hasUploadMarks, request } from '../worksheet/model';
+import { AskBox } from './ask-box';
 import { CompareDates } from './compare-dates';
 import { Coverage } from './coverage';
 import { EstimateSet } from './estimate-set';
@@ -29,7 +32,7 @@ import { checkWord, dataText, dollars, systemName } from './view';
  */
 @Component({
   selector: 'app-results',
-  imports: [CompareDates, Coverage, EstimateSet, Offer, Status],
+  imports: [AskBox, CompareDates, Coverage, EstimateSet, Offer, Status],
   styleUrl: './results.scss',
   template: `
     <section aria-labelledby="estimate-heading">
@@ -144,6 +147,14 @@ import { checkWord, dataText, dollars, systemName } from './view';
               />
             </section>
           }
+          @if (account.aiOn() && ask(); as a) {
+            <app-ask-box
+              [request]="a.request"
+              [bundleId]="r.bundleId ?? null"
+              [lineIds]="a.lineIds"
+              [uploadMarked]="a.uploadMarked"
+            />
+          }
           <details class="below">
             <summary>Checks</summary>
             <div class="scroll" tabindex="0" role="region" aria-label="Checks by line">
@@ -248,6 +259,7 @@ export class Results {
   readonly current = input.required<boolean>();
 
   protected readonly store = inject(WorksheetStore);
+  protected readonly account = inject(AccountService);
   protected readonly rules = inject(RuleNames);
   protected readonly checkWord = checkWord;
   private readonly document = inject(DOCUMENT);
@@ -258,6 +270,19 @@ export class Results {
   private readonly result = computed(() => {
     const outcome = this.priced()?.outcome;
     return outcome?.kind === 'priced' ? outcome.result : null;
+  });
+
+  /** What Ask about this price is about: the inputs last priced, whatever was edited since (WS-07, WS-05). */
+  protected readonly ask = computed(() => {
+    const priced = this.priced();
+    if (priced?.outcome.kind !== 'priced') {
+      return null;
+    }
+    return {
+      request: request(priced.worksheet).body,
+      lineIds: priced.outcome.result.lines.map((l) => l.id),
+      uploadMarked: hasUploadMarks(priced.worksheet),
+    };
   });
 
   private readonly estimates = computed(() =>
