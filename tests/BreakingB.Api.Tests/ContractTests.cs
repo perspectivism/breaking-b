@@ -23,6 +23,7 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
 {
     private static readonly string[] AcrossJuly = ["2026-05-01", "2026-08-01"];
     private static readonly string[] CodeField = ["code"];
+    private static readonly string[] RateField = ["rate"];
     private static readonly string[] FirstStep = ["S1"];
     private static readonly string[] LineOne = ["1"];
     private static readonly string[] NewEquipment = ["NU"];
@@ -294,6 +295,17 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await ToolAsync("list_catalog", new { dataset = "ambulance", year = 2026 });
         var loaded = await ToolAsync("request_load", new { releaseIds = new[] { Factory.Listed } });
         await ToolAsync("get_load_status", new { id = loaded["id"]!.GetValue<string>() });
+
+        // An agent asks for a web lookup (AI-04): nothing is sent until its person confirms in the web app.
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await BreakingB.Admin.Settings.SaveAsync(
+                connection, BreakingB.Admin.AiSettings.Key, new BreakingB.Admin.AiSettings { Enabled = true, WebLookup = true, WebLookupTerms = BreakingB.Admin.LookupTerms.Id }, "example-admin");
+        }
+
+        var asked = await ToolAsync("web_lookup", new { lines = new[] { DrugLate }, items = new[] { new { line = "1", fields = RateField } } });
+        using var person = api.As("example-agent");
+        await SendAsync(person, "An agent's lookup awaiting confirmation", HttpMethod.Get, $"/api/v1/lookup-approvals/{asked["approvalId"]}");
 
         Compare("docs/reference/examples.json", examples);
     }

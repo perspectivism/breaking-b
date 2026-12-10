@@ -292,7 +292,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | AI-10 | B10 | deploy | script, deployment (Phase P) | `docs/ai-features.md` |
 | AI-11 | B10 | Ai, deploy | AI (fakes), script | `docs/ai-features.md` |
 | AI-12 | B10 | Ai | AI (fakes) | `docs/ai-features.md` |
-| AI-13 | B10 | Ai, Catalog | AI (fakes), integration | `docs/runbooks/README.md` |
+| AI-13 | B10 | Ai, Catalog | AI (fakes), integration | `docs/search.md` |
 | AI-14 | B10 | Ai | AI (fakes), browser | `docs/ai-features.md` |
 | AI-15 | B10 | Ai, Ingestion | AI (fakes), ingestion | `docs/data-pipeline.md` |
 | AI-16 | B10 | Ai | AI (fakes), integration | `docs/ai-features.md` |
@@ -405,7 +405,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | SCL-10 | A2, B12; P3 | tests | load, deployment (Phase P) | `docs/architecture/scaling.md` |
 | SCL-11 | B12; P3 | Api | integration, host test, deployment (Phase P) | `docs/architecture/scaling.md` |
 | SCL-12 | B12; P3 | deploy | CI check, deployment (Phase P) | `docs/architecture/scaling.md` |
-| SCL-13 | B10 | Ai | AI (fakes) | `docs/architecture/scaling.md` |
+| SCL-13 | B10, B12 | Ai, deploy | AI (fakes), CI check | `docs/architecture/scaling.md` |
 | SCL-14 | A3, B12 | deploy | gate review | `docs/adr/README.md` |
 
 ## Observability

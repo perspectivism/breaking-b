@@ -56,6 +56,7 @@ public sealed class PromptInjectionTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "AI-08")]
+    [Trait("Req", "SEC-02")]
     public async Task An_injected_question_is_sent_as_data_never_as_instructions()
     {
         Foundry.Answer(NoAnswer);
@@ -70,6 +71,7 @@ public sealed class PromptInjectionTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "AI-08")]
+    [Trait("Req", "SEC-02")]
     [Trait("Req", "AI-03")]
     public async Task A_passage_goes_between_the_document_delimiters_so_Prompt_Shields_check_it()
     {
@@ -90,6 +92,7 @@ public sealed class PromptInjectionTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "AI-08")]
+    [Trait("Req", "SEC-02")]
     public async Task Input_Foundry_blocks_is_refused_with_its_reason_and_costs_nothing()
     {
         Foundry.Blocked();
@@ -104,6 +107,7 @@ public sealed class PromptInjectionTests : IAsyncLifetime
 
     [Theory]
     [Trait("Req", "AI-08")]
+    [Trait("Req", "SEC-02")]
     [InlineData("jailbreak")]
     [InlineData("indirect_attack")]
     public async Task An_attack_Foundry_only_annotates_is_refused_and_its_reply_never_used(string attack)

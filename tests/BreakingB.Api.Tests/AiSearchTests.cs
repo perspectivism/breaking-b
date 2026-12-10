@@ -58,6 +58,8 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-02")]
+    [Trait("Req", "DOC-02")]
     public async Task Passages_without_Level_I_content_and_each_description_are_embedded_once()
     {
         var first = await Index().RunAsync(TestContext.Current.CancellationToken);
@@ -78,6 +80,7 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-02")]
     public async Task Nothing_is_embedded_while_AI_is_off()
     {
         await using (var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
@@ -93,6 +96,7 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-02")]
     public async Task A_search_finds_a_code_by_meaning_that_text_misses()
     {
         await Index().RunAsync(TestContext.Current.CancellationToken);
@@ -107,6 +111,7 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-02")]
     public async Task A_code_keeps_its_exact_match_first_and_sends_nothing()
     {
         await Index().RunAsync(TestContext.Current.CancellationToken);
@@ -119,6 +124,8 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-13")]
+    [Trait("Req", "SRCH-05")]
     public async Task Search_falls_back_to_text_without_AI_without_an_index_or_when_the_model_version_changes()
     {
         Assert.Empty((await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items);
@@ -131,6 +138,8 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-02")]
+    [Trait("Req", "CPT-10")]
     public async Task A_typed_CPT_shaped_search_stays_local_without_the_attestation()
     {
         await Index().RunAsync(TestContext.Current.CancellationToken);
@@ -145,6 +154,7 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-13")]
     public async Task A_new_model_version_builds_a_new_index_beside_the_old_one_which_is_kept_for_rollback()
     {
         var old = await Index().RunAsync(TestContext.Current.CancellationToken);
@@ -167,6 +177,7 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-13")]
     public async Task Another_embedding_model_is_built_in_full_before_queries_move_to_it()
     {
         var old = await Index().RunAsync(TestContext.Current.CancellationToken);

@@ -846,6 +846,75 @@ Changes data: starts a load.
 | `preview` | object |  |
 | `outcome` | object | Per-field outcomes and findings, once confirmed. Findings are references, never amounts in a result. |
 
+Example arguments:
+
+```json
+{
+  "lines": [
+    {
+      "id": "1",
+      "code": "J0739",
+      "dateOfService": "2026-12-10",
+      "units": 3
+    }
+  ],
+  "items": [
+    {
+      "line": "1",
+      "fields": [
+        "rate"
+      ]
+    }
+  ]
+}
+```
+
+Structured result:
+
+```json
+{
+  "status": "pending",
+  "approvalId": "00000000-0000-4000-8000-000000000020",
+  "approvalUrl": "http://localhost/lookups/approve/00000000-0000-4000-8000-000000000020",
+  "expiresAt": "2026-12-09T12:10:00+00:00",
+  "preview": {
+    "approved": false,
+    "lines": [
+      {
+        "line": "1",
+        "fields": [
+          {
+            "field": "rate",
+            "status": "eligible",
+            "reason": null,
+            "sent": {
+              "code": "J0739",
+              "setting": "notApplicable",
+              "year": "2026"
+            },
+            "findings": [],
+            "cached": false
+          }
+        ]
+      }
+    ],
+    "limits": {
+      "batchRequests": 20,
+      "batchSearches": 60,
+      "soft": true,
+      "usage": "reported"
+    },
+    "backend": {
+      "name": "Web IQ, through Foundry's web search tool",
+      "terms": "https://www.microsoft.com/en-us/webiq/webiq-legal",
+      "note": "Foundry may search the web using these details."
+    },
+    "externalFindings": []
+  },
+  "outcome": null
+}
+```
+
 ## Related
 
 - [MCP server](../mcp.md)

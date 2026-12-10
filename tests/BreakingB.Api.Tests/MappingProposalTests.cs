@@ -72,6 +72,7 @@ public sealed class MappingProposalTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "AI-05")]
+    [Trait("Req", "ING-16")]
     public async Task A_proposal_waits_for_an_Admin_and_is_tried_on_the_held_release()
     {
         Foundry.Answer(new { files = Files, notes = UnsureOfRvu });

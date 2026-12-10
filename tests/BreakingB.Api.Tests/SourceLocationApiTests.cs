@@ -67,6 +67,7 @@ public sealed class SourceLocationApiTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "AI-15")]
+    [Trait("Req", "ING-16")]
     public async Task It_runs_only_for_a_dataset_whose_pages_moved_and_the_preview_sends_nothing()
     {
         var unmoved = await _admin.Post(Path, new { approved = false });

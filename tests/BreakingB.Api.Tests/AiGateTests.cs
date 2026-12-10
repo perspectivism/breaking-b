@@ -126,6 +126,7 @@ public sealed class AiGateTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "SCL-13")]
     public async Task Throttling_says_busy_and_a_lost_reply_is_unknown_never_zero()
     {
         await TurnOnAsync();

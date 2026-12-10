@@ -87,6 +87,7 @@ public sealed class EvaluationTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "AI-08")]
+    [Trait("Req", "AI-09")]
     public async Task Each_set_is_scored_through_the_features_and_only_the_scores_are_kept()
     {
         Foundry.Answer(Answer(Sentence("The fee schedule sets this amount.", "fact", "S1"), Sentence("It applies to new equipment.", "fact", "S999")))
