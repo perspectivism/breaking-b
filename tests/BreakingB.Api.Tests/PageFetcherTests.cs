@@ -139,7 +139,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
-    public async Task Only_pages_text_and_PDFs_are_read()
+    public async Task Only_pages_text_price_files_and_PDFs_are_read()
     {
         var site = new Site { [Page.AbsolutePath] = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) { Headers = { ContentType = new("application/zip") } } } };
         var e = await Assert.ThrowsAsync<FetchException>(() => Fetcher(site).FetchAsync(Page, TestContext.Current.CancellationToken));

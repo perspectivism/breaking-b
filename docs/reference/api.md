@@ -6412,9 +6412,9 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | string (uuid) | yes |  |
-| `kind` | string | yes | code, description or rate. |
+| `kind` | string | yes | code, description, rate or priceReference. |
 | `line` | string | yes | The line it was looked up for. |
-| `status` | string | yes | verified or unverified. |
+| `status` | string | yes | verified or unverified; for a price reference also linkOnly: a page to check, with no amount. |
 | `label` | string | yes |  |
 | `code` | string | yes |  |
 | `description` | string | yes |  |
@@ -6427,7 +6427,8 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `locality` | string | yes |  |
 | `setting` | string | yes |  |
 | `modifiers` | string[] | yes |  |
-| `quote` | string | yes | The words on the page that state it, at most 200 characters. |
+| `provider` | string | yes | For a price reference: the provider that publishes it. |
+| `quote` | string | yes | The words on the page that state it, at most 200 characters; null for a link only. |
 | `unverifiedBecause` | string[] | yes | Which checks failed, when unverified. |
 | `source` | [FindingSourceBody](#findingsourcebody) | yes |  |
 | `mayUse` | boolean | yes | Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13). |
@@ -6842,9 +6843,10 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `line` | string |  | The line's ID in the request, or a new label for a phrase. |
-| `fields` | string[] |  | code, description or rate. |
+| `fields` | string[] |  | code, description, rate or priceReference. |
 | `phrase` | string |  | For a code: the service in words, at most 200 characters. |
 | `dateOfService` | string (date) |  | For a code: the date of service; today when omitted. |
+| `provider` | string |  | For a price reference: the provider's name, at most 200 characters; any provider when omitted. |
 
 ### LookupLimitsBody
 

@@ -4458,7 +4458,7 @@
       "type": "object",
       "properties": {
         "items": {
-          "description": "The lines and fields to look up: a code from a phrase, or a line\u0027s description or rate.",
+          "description": "The lines and fields to look up: a code from a phrase, or a line\u0027s description, rate or price reference.",
           "type": [
             "array",
             "null"
@@ -4477,7 +4477,7 @@
                 ]
               },
               "fields": {
-                "description": "code, description or rate.",
+                "description": "code, description, rate or priceReference.",
                 "type": [
                   "array",
                   "null"
@@ -4503,6 +4503,13 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "provider": {
+                "description": "For a price reference: the provider\u0027s name, at most 200 characters; any provider when omitted.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -4901,7 +4908,7 @@
                     "format": "uuid"
                   },
                   "kind": {
-                    "description": "code, description or rate.",
+                    "description": "code, description, rate or priceReference.",
                     "type": "string"
                   },
                   "line": {
@@ -4912,7 +4919,7 @@
                     ]
                   },
                   "status": {
-                    "description": "verified or unverified.",
+                    "description": "verified or unverified; for a price reference also linkOnly: a page to check, with no amount.",
                     "type": "string"
                   },
                   "label": {
@@ -4984,9 +4991,19 @@
                       "type": "string"
                     }
                   },
+                  "provider": {
+                    "description": "For a price reference: the provider that publishes it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "quote": {
-                    "description": "The words on the page that state it, at most 200 characters.",
-                    "type": "string"
+                    "description": "The words on the page that state it, at most 200 characters; null for a link only.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "unverifiedBecause": {
                     "description": "Which checks failed, when unverified.",
@@ -5046,6 +5063,7 @@
                   "locality",
                   "setting",
                   "modifiers",
+                  "provider",
                   "quote",
                   "unverifiedBecause",
                   "source",

@@ -832,7 +832,7 @@ Changes data: starts a load.
 
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | object[] | no | The lines and fields to look up: a code from a phrase, or a line's description or rate. |
+| `items` | object[] | no | The lines and fields to look up: a code from a phrase, or a line's description, rate or price reference. |
 | `lines` | object[] | no | The lines the items name, as for price. |
 | `settings` | object | no |  |
 | `approvalId` | string (uuid) | no | The approvalId an earlier call returned, to read its status and outcomes. |

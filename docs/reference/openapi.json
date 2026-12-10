@@ -8035,6 +8035,7 @@
           "locality",
           "setting",
           "modifiers",
+          "provider",
           "quote",
           "unverifiedBecause",
           "source",
@@ -8050,7 +8051,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "code, description or rate."
+            "description": "code, description, rate or priceReference."
           },
           "line": {
             "type": [
@@ -8061,7 +8062,7 @@
           },
           "status": {
             "type": "string",
-            "description": "verified or unverified."
+            "description": "verified or unverified; for a price reference also linkOnly: a page to check, with no amount."
           },
           "label": {
             "type": "string"
@@ -8132,9 +8133,19 @@
               "type": "string"
             }
           },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a price reference: the provider that publishes it."
+          },
           "quote": {
-            "type": "string",
-            "description": "The words on the page that state it, at most 200 characters."
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The words on the page that state it, at most 200 characters; null for a link only."
           },
           "unverifiedBecause": {
             "type": "array",
@@ -9727,7 +9738,7 @@
             "items": {
               "type": "string"
             },
-            "description": "code, description or rate."
+            "description": "code, description, rate or priceReference."
           },
           "phrase": {
             "type": [
@@ -9743,6 +9754,13 @@
             ],
             "description": "For a code: the date of service; today when omitted.",
             "format": "date"
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a price reference: the provider\u0027s name, at most 200 characters; any provider when omitted."
           }
         }
       },

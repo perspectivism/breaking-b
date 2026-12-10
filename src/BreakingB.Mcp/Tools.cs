@@ -131,7 +131,7 @@ public sealed class Tools(
         + "approvalId to read the outcomes. Findings are references with their source and verification status, never amounts in a result.")]
     public async Task<McpLookupResult> WebLookupAsync(
         RequestContext<CallToolRequestParams> context,
-        [Description("The lines and fields to look up: a code from a phrase, or a line's description or rate.")] IReadOnlyList<BreakingB.Ai.LookupItemBody>? items = null,
+        [Description("The lines and fields to look up: a code from a phrase, or a line's description, rate or price reference.")] IReadOnlyList<BreakingB.Ai.LookupItemBody>? items = null,
         [Description("The lines the items name, as for price.")] IReadOnlyList<LineBody>? lines = null,
         SettingsBody? settings = null,
         [Description("The approvalId an earlier call returned, to read its status and outcomes.")] Guid? approvalId = null,

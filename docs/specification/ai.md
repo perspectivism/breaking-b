@@ -2,7 +2,7 @@
 
 How Breaking B uses Microsoft Foundry: what is sent, what never is, and how output is checked. Artificial intelligence (AI) explains, searches and proposes; it has no tool that writes.
 
-Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), HyperText Markup Language (HTML), Hypertext Transfer Protocol Secure (HTTPS), mebibyte (MiB), Model Context Protocol (MCP), Portable Document Format (PDF), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF).
+Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal Regulations (CFR), Current Procedural Terminology (CPT), HyperText Markup Language (HTML), Hypertext Transfer Protocol Secure (HTTPS), mebibyte (MiB), Model Context Protocol (MCP), Portable Document Format (PDF), plain text file (TXT), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF).
 
 ## Contents
 
@@ -143,24 +143,24 @@ As built in B10:
 
 ```json
 {
+  "passage": "the passage ID it was read from",
   "code": "string",
   "description": "string or null",
   "amount": "decimal string or null",
-  "amountType": "feeSchedule | paymentLimit | contractorFee | selfPayPrice",
-  "provider": "string or null, for prices",
-  "location": "string or null",
+  "amountType": "feeSchedule | paymentLimit | contractorFee | selfPayPrice | null",
   "unit": "string or null",
   "effectiveFrom": "date or null",
   "effectiveTo": "date or null",
-  "jurisdiction": "string or null",
+  "state": "postal abbreviation or null",
   "locality": "string or null",
   "setting": "facility | nonFacility | notApplicable | null",
   "modifiers": ["string"],
+  "provider": "string or null, for prices",
   "quote": "exact text from the page"
 }
 ```
 
-The quote must appear on the fetched page.
+The quote must appear on the fetched page, and an amount must be one of the numbers the quote states: in running text, or a field of a delimited row such as a price file's, never the tail of a number with thousands separators.
 
 **Bulk.** One approval covers a listed batch. Each field of each line ends as _found_, _no match_, _lookup failed_ with a reason, or _skipped: batch limit reached_. Identical lookups are merged, cached findings cost nothing, and a retry is a new approval that sends only what is still missing.
 
@@ -171,6 +171,15 @@ The quote must appear on the fetched page.
 | Verified | The provider's own publication confirms every detail | Amount, "Reference only" |
 | Unverified lead | Another fetched page states every detail | Amount, "Check the source" |
 | Link only | A detail is missing or conflicts, or no amount was read | A fetched page's link, or "Price reference unavailable" |
+
+As built in B10:
+
+- **Eligibility:** a line whose code CMS labels not covered, or whose payment system pays nothing for it (`medicare_does_not_pay`, `drug_not_payable`), with a state from its ZIP code or entered. Packaged services (`no_separate_payment`) are paid within another service, so they are not eligible.
+- **Fields sent:** the code, year, state and setting, and the provider if the user names one.
+- **The provider's own publication** is a page that the hospital's price file index lists for that provider. The index is the `cms-hpt.txt` file that hospital price transparency rules require at the root of the website hosting the hospital's machine-readable file ([45 CFR 180.50(d)(6)](https://www.ecfr.gov/current/title-45/section-180.50); the CMS [TXT file questions and answers](https://www.cms.gov/files/document/hospital-price-transparency-txt-file-frequently-asked-questions-faqs.pdf), updated August 29, 2024). Breaking B fetches the index of each fetched page's host, and for a page the index lists, also the price file it names, once a lookup. Other providers have no such index, so their prices are leads at best.
+- **Checks:** the quote is on the page and names the code; the amount is in the quote; the page says the price is self-pay or cash; it names the provider (the one asked for, if named); the state; the dates cover the date of service; and for a facility or office setting, the page states one.
+- **Link only** links a page Breaking B fetched that names the code or that an index lists, and that names the provider if one was named. It lists what failed, and shows no amount and no quote.
+- **Records:** a verified price is shared; leads and links stay with their user. Prices are kept 30 days and are never retired by loaded CMS data, which holds no provider prices.
 
 **Shared cache (AI-16).** Holds only Breaking B's own findings and fetch records, never a search service's results. Keyed by code and date; a rate adds locality, setting and modifiers; a price reference adds provider and location. Never a phrase, ZIP code or upload value. Verified findings are shared if the source's terms permit; unverified ones stay with their user. An entry ends at its timeout, when a loaded release covers it, when its page changes, or on CPT removal.
 

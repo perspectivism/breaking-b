@@ -1172,7 +1172,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `locality` | text |  |  |
 | `setting` | text |  |  |
 | `modifiers` | text[] | yes | `'{}'::text[]` |
-| `quote` | text | yes |  |
+| `quote` | text |  |  |
 | `unverified_because` | text[] | yes | `'{}'::text[]` |
 | `page_id` | uuid | yes |  |
 | `model_version` | text |  |  |
@@ -1181,23 +1181,28 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `expires_at` | timestamp with time zone | yes |  |
 | `retired_at` | timestamp with time zone |  |  |
 | `retired_reason` | text |  |  |
+| `provider` | text |  |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (page_id) REFERENCES search.fetched_page(id)`
 - `CHECK (((NOT shared) OR (status = 'verified'::text)))`
+- `CHECK (((kind <> 'priceReference'::text) OR (status = 'linkOnly'::text) OR ((amount IS NOT NULL) AND (amount_type = 'selfPayPrice'::text) AND (provider IS NOT NULL))))`
 - `CHECK (((kind <> 'rate'::text) OR ((amount IS NOT NULL) AND (amount_type IS NOT NULL))))`
 - `CHECK (((length(description) >= 1) AND (length(description) <= 1000)))`
 - `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
 - `CHECK (((length(prompt_version) >= 1) AND (length(prompt_version) <= 40)))`
+- `CHECK (((length(provider) >= 1) AND (length(provider) <= 200)))`
 - `CHECK (((length(quote) >= 1) AND (length(quote) <= 200)))`
 - `CHECK (((retired_at IS NULL) = (retired_reason IS NULL)))`
+- `CHECK (((status <> 'linkOnly'::text) OR ((kind = 'priceReference'::text) AND (amount IS NULL))))`
+- `CHECK (((status = 'linkOnly'::text) = (quote IS NULL)))`
 - `CHECK ((amount > (0)::numeric))`
-- `CHECK ((amount_type = ANY (ARRAY['feeSchedule'::text, 'paymentLimit'::text, 'contractorFee'::text])))`
+- `CHECK ((amount_type = ANY (ARRAY['contractorFee'::text, 'feeSchedule'::text, 'paymentLimit'::text, 'selfPayPrice'::text])))`
 - `CHECK ((code ~ '^[A-Z0-9]{5}$'::text))`
 - `CHECK ((contractor ~ '^[0-9A-Z]{1,10}$'::text))`
 - `CHECK ((effective_to >= effective_from))`
 - `CHECK ((expires_at > created_at))`
-- `CHECK ((kind = ANY (ARRAY['code'::text, 'description'::text, 'rate'::text])))`
+- `CHECK ((kind = ANY (ARRAY['code'::text, 'description'::text, 'priceReference'::text, 'rate'::text])))`
 - `CHECK ((length(model_version) <= 200))`
 - `CHECK ((length(unit) <= 100))`
 - `CHECK ((locality ~ '^[0-9A-Z]{1,10}$'::text))`
@@ -1205,7 +1210,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((retired_reason = ANY (ARRAY['release_loaded'::text, 'page_changed'::text, 'cpt_removed'::text, 'cpt_withdrawn'::text])))`
 - `CHECK ((setting = ANY (ARRAY['facility'::text, 'nonFacility'::text, 'notApplicable'::text])))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
-- `CHECK ((status = ANY (ARRAY['verified'::text, 'unverified'::text])))`
+- `CHECK ((status = ANY (ARRAY['linkOnly'::text, 'unverified'::text, 'verified'::text])))`
 - `INDEX btree (code, kind) WHERE (retired_at IS NULL)`
 
 ## Related

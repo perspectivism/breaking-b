@@ -6677,7 +6677,7 @@ export interface components {
       expiresAt: string;
       /** Format: uuid */
       id: string;
-      /** @description code, description or rate. */
+      /** @description code, description, rate or priceReference. */
       kind: string;
       label: string;
       /** @description The line it was looked up for. */
@@ -6686,14 +6686,16 @@ export interface components {
       /** @description Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13). */
       mayUse: boolean;
       modifiers: string[];
-      /** @description The words on the page that state it, at most 200 characters. */
-      quote: string;
+      /** @description For a price reference: the provider that publishes it. */
+      provider: null | string;
+      /** @description The words on the page that state it, at most 200 characters; null for a link only. */
+      quote: null | string;
       setting: null | string;
       /** @description Whether it is shared with other users of this instance (AI-16). */
       shared: boolean;
       source: components['schemas']['FindingSourceBody'];
       state: null | string;
-      /** @description verified or unverified. */
+      /** @description verified or unverified; for a price reference also linkOnly: a page to check, with no amount. */
       status: string;
       unit: null | string;
       /** @description Which checks failed, when unverified. */
@@ -7109,12 +7111,14 @@ export interface components {
        * @description For a code: the date of service; today when omitted.
        */
       dateOfService?: null | string;
-      /** @description code, description or rate. */
+      /** @description code, description, rate or priceReference. */
       fields?: string[];
       /** @description The line's ID in the request, or a new label for a phrase. */
       line?: string;
       /** @description For a code: the service in words, at most 200 characters. */
       phrase?: null | string;
+      /** @description For a price reference: the provider's name, at most 200 characters; any provider when omitted. */
+      provider?: null | string;
     };
     LookupLimitsBody: {
       /**

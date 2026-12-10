@@ -88,9 +88,9 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
             }
 
             var type = response.Content.Headers.ContentType?.MediaType ?? "";
-            if (type is not ("text/html" or "application/xhtml+xml" or "text/plain" or "application/pdf"))
+            if (type is not ("text/html" or "application/xhtml+xml" or "text/plain" or "text/csv" or "application/json" or "application/pdf"))
             {
-                throw new FetchException(FetchFailure.WrongContent, "The page is not a web page, plain text or a PDF.");
+                throw new FetchException(FetchFailure.WrongContent, "The page is not a web page, plain text, a CSV or JSON file, or a PDF.");
             }
 
             if (response.Content.Headers.ContentLength > MostBytes)
@@ -246,7 +246,8 @@ public sealed class PageFetcher(HttpClient client, TimeProvider time)
         }
 
         var text = System.Text.Encoding.UTF8.GetString(bytes);
-        if (type == "text/plain")
+        // Hospital price files are CSV or JSON (PS-11): read as text, like a plain text page.
+        if (type is "text/plain" or "text/csv" or "application/json")
         {
             return (Clean(text), []);
         }
