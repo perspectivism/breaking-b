@@ -19,6 +19,8 @@ const string Usage = """
       jobs run                     Price waiting bulk jobs until none waits
       ai sign-in                   Sign in to Foundry with a device code (local instances)
       ai sign-out                  Remove the Foundry sign-in
+      ai check                     Check each model role's deployment as the signed-in account; prints "AI: available"
+      ai limits <json>             Save first-install AI usage limits, unless an Admin has saved AI settings
       ai embed                     Embed CMS passages and code descriptions for semantic search
       ai embed rollback            Go back to the embedding index replaced last
       ai evaluate [lookups]        Run the evaluation sets against the models in use; lookups adds paid web lookups
@@ -38,7 +40,7 @@ using var terminated = System.Runtime.InteropServices.PosixSignalRegistration.Cr
         stop.Cancel();
     });
 
-if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"]))
+if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"]))
 {
     await Console.Error.WriteLineAsync(Usage);
     return 2;
@@ -65,6 +67,16 @@ if (args is ["migrate"])
 if (args is ["jobs", "run"])
 {
     return await RunJobsAsync(connectionString, stop.Token);
+}
+
+if (args is ["ai", "check"])
+{
+    return await CheckAsync(connectionString, stop.Token);
+}
+
+if (args is ["ai", "limits", var limits])
+{
+    return await LimitsAsync(connectionString, limits, stop.Token);
 }
 
 if (args is ["ai", "embed", ..])
@@ -172,6 +184,51 @@ static async Task<int> SignInAsync(bool signIn, CancellationToken stop)
 
 // Run by an operator (AI-08, AI-12): the evaluation sets against the deployments in use, keeping only the scores. Exits 1
 // when a measure is not met, so scripts can tell.
+// The operator's check of a local or new connection (AI-10 step 7): one line a role, then "AI: available" or why not.
+static async Task<int> CheckAsync(string connectionString, CancellationToken stop)
+{
+    await using var database = NpgsqlDataSource.Create(connectionString);
+    var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
+    var report = await new BreakingB.Ai.ConnectionCheck(new BreakingB.Ai.Gate(database, foundry, TimeProvider.System), foundry).RunAsync(stop);
+    if (report.Problem is { } problem)
+    {
+        Console.WriteLine($"AI: not available: {problem.Message}");
+        return 1;
+    }
+
+    Console.WriteLine(report.ObjectId is { } id ? $"Signed in as object ID {id}." : "The signed-in account's object ID could not be read.");
+    if (report.IdentityProblem is { } identity)
+    {
+        Console.WriteLine(identity);
+    }
+
+    foreach (var role in report.Roles)
+    {
+        Console.WriteLine($"{role.Role} ({role.Deployment}{(role.ModelVersion is { } version ? $", {version}" : "")}): {role.Problem ?? "available"}");
+    }
+
+    Console.WriteLine(report.Available ? "AI: available" : "AI: not available");
+    return report.Available ? 0 : 1;
+}
+
+// First-install usage limits from ai-setup.sh or deploy.sh (ADM-11); an Admin's saved AI settings are kept.
+static async Task<int> LimitsAsync(string connectionString, string json, CancellationToken stop)
+{
+    var (limits, problem) = AiSettings.Limits(json);
+    if (limits is null)
+    {
+        await Console.Error.WriteLineAsync(problem);
+        return 2;
+    }
+
+    await using var database = NpgsqlDataSource.Create(connectionString);
+    await using var connection = await database.OpenConnectionAsync(stop);
+    Console.WriteLine(await Settings.SaveIfAbsentAsync(connection, AiSettings.Key, limits, "setup script")
+        ? "Saved the first-install AI usage limits."
+        : "An Admin's AI settings are already saved; they were kept.");
+    return 0;
+}
+
 static async Task<int> EvaluateAsync(string connectionString, bool lookups, CancellationToken stop)
 {
     await using var database = NpgsqlDataSource.Create(connectionString);

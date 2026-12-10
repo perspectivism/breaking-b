@@ -1,4 +1,6 @@
+using System.Buffers.Text;
 using System.ClientModel.Primitives;
+using System.Text.Json;
 using Azure.Core;
 using Microsoft.Extensions.Configuration;
 using OpenAI;
@@ -41,6 +43,12 @@ public sealed class Foundry
 
     public ModelSet Models { get; }
 
+    /// <summary>
+    /// The object ID of the runtime identity that holds the Foundry User role, from <c>Foundry:RuntimeObjectId</c>
+    /// (AI-10): the connection check compares the signed-in account with it.
+    /// </summary>
+    public string? RuntimeObjectId { get; init; }
+
     /// <summary>Whether a Foundry resource is configured, signed in or not.</summary>
     public bool Connected => Endpoint is not null;
 
@@ -62,7 +70,7 @@ public sealed class Foundry
             DeviceCode => SignIn(key => setting($"{Section}:{key}")) is { } signIn ? signIn.Credential : () => null,
             var other => throw new InvalidOperationException($"{Section}:Credential is {WorkloadIdentity} or {DeviceCode}, not {other}."),
         };
-        return new Foundry(endpoint, models, credential, transport);
+        return new Foundry(endpoint, models, credential, transport) { RuntimeObjectId = setting($"{Section}:RuntimeObjectId") is { Length: > 0 } id ? id : null };
     }
 
     /// <summary>The local sign-in, when this instance uses one.</summary>
@@ -79,6 +87,39 @@ public sealed class Foundry
         Endpoint is null ? Unavailable.NotConnected
         : _credential() is null ? Unavailable.SignedOut
         : null;
+
+    /// <summary>
+    /// The object ID (the <c>oid</c> claim) of the account the instance signs in as, read from a token for the Foundry
+    /// scope, or null when there is no credential or the token is not a readable JSON Web Token. Only that claim is
+    /// read; the token is never kept or shown.
+    /// </summary>
+    public async Task<string?> ObjectIdAsync(CancellationToken cancellationToken) =>
+        _credential() is { } credential
+            ? Claim((await credential.GetTokenAsync(new TokenRequestContext([LocalSignIn.Scope]), cancellationToken)).Token, "oid")
+            : null;
+
+    /// <summary>A string claim from a JSON Web Token's payload, without checking its signature, or null.</summary>
+    internal static string? Claim(string token, string name)
+    {
+        var parts = token.Split('.');
+        if (parts.Length != 3)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var payload = JsonDocument.Parse(Base64Url.DecodeFromChars(parts[1]));
+            return payload.RootElement.ValueKind == JsonValueKind.Object
+                && payload.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+        }
+        catch (Exception e) when (e is FormatException or JsonException)
+        {
+            return null;
+        }
+    }
 
     public ResponsesClient Responses() =>
         new(Policy(), new ResponsesClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries });

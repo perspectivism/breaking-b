@@ -34,6 +34,30 @@ public static class Settings
         await transaction.CommitAsync();
     }
 
+    /// <summary>
+    /// Saves only when nothing is saved under the key yet, with its audit entry, and says whether it saved: values a
+    /// setup script supplies apply to a first install, and an Admin's saved values are kept (ADM-11).
+    /// </summary>
+    public static async Task<bool> SaveIfAbsentAsync<T>(NpgsqlConnection connection, string key, T value, string actor)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        var json = JsonSerializer.Serialize(value, Json);
+        var saved = await connection.ExecuteAsync(
+            "INSERT INTO ops.setting (key, value, updated_by) VALUES (@key, @json::jsonb, @actor) ON CONFLICT (key) DO NOTHING",
+            new { key, json, actor },
+            transaction) == 1;
+        if (saved)
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO ops.audit_entry (actor, action, subject, old_value, new_value) VALUES (@actor, 'change setting', @key, NULL, @json::jsonb)",
+                new { actor, key, json },
+                transaction);
+        }
+
+        await transaction.CommitAsync();
+        return saved;
+    }
+
     /// <summary>Saves within the caller's transaction, with its audit entry.</summary>
     public static Task SaveAsync<T>(NpgsqlConnection connection, string key, T value, string actor, NpgsqlTransaction transaction) =>
         connection.ExecuteAsync(

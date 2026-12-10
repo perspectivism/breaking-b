@@ -195,7 +195,7 @@ ON CONFLICT (day) DO UPDATE SET used = w.used + 1
 WHERE w.used < $2 RETURNING used;
 ```
 
-No row means the limit `$2` is reached; a limit of zero is refused before this. Questions and explanations do not draw on this allowance: the token maximum and the ordinary rate limit bound them. The ledger then records reported tokens and billable searches; a lost response is _unknown_, never zero. The day is in Coordinated Universal Time. Billable-search thresholds are soft: requests in flight can pass them, and the interface says so. Defaults are in [Design values](non-functional-requirements.md#design-values).
+No row means the limit `$2` is reached; a limit of zero is refused before this. Questions and explanations do not draw on this allowance: the token maximum and the ordinary rate limit bound them. The ledger then records reported tokens and billable searches; a lost response is _unknown_, never zero. The day is in Coordinated Universal Time. Billable-search thresholds are soft: requests in flight can pass them, and the interface says so. Defaults are in [Design values](non-functional-requirements.md#design-values). `ai-setup.sh` and `deploy.sh` may supply other limits through `ai limits`, which saves them only when no AI settings are saved yet, so reruns and upgrades keep the Admin's values (ADM-11).
 
 ## Safeguards
 
@@ -243,7 +243,7 @@ A role's model is _evaluated_ on an instance once its latest run there meets eve
 
 ## Local sign-in
 
-For a local instance (AI-10): the operator signs in with a device code inside the API container as the runtime identity, and the token cache lives in a named volume ([ADR 0029](../adr/0029-local-foundry-sign-in.md)). No host folder is mounted and no key is written. Tenants that block device-code sign-in get no local AI.
+For a local instance (AI-10): the operator signs in with a device code inside the API container as the runtime identity, and the token cache lives in a named volume ([ADR 0029](../adr/0029-local-foundry-sign-in.md)). No host folder is mounted and no key is written. Tenants that block device-code sign-in get no local AI. `ai-setup.sh` sets it up and `ai check` verifies it: one fixed sentence to each role's deployment, the only call the gate lets through while AI is off, and a comparison of the signed-in object ID with the runtime identity ([local setup](../ai-features.md#local-setup)).
 
 ## Entry points
 

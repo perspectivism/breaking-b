@@ -19,6 +19,7 @@ test: ## Run every test
 	scripts/dev/with-test-db.sh dotnet test
 	npm --prefix src/web test
 	node --test "scripts/build/*.test.mjs"
+	scripts/test-ai-setup.sh
 
 budgets: ## Check the performance budgets, alone (after build)
 	BREAKINGB_BUDGETS=1 scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Web.Tests -- -class "*BudgetTests"

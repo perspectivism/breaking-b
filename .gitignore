@@ -29,6 +29,7 @@
 .netrc
 .npmrc
 .pypirc
+ai-setup.env
 appsettings.*.local.json
 appsettings.Local.json
 credentials*.json

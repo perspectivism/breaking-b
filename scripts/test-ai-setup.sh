@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Tests for scripts/ai-setup.sh with a fake Azure CLI and a fake Docker
+# on PATH (Spec 2 AI-10, B10: validated with fakes, no Azure calls).
+# Every identifier, name and answer here is SYNTHETIC.
+#
+# Usage: scripts/test-ai-setup.sh
+# Exit 1 when a test fails.
+# =====================================================================
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SCRIPT=$ROOT/scripts/ai-setup.sh
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+FAILED=0
+
+readonly PROVISIONER=00000000-0000-0000-0000-00000000000a
+readonly RUNTIME=00000000-0000-0000-0000-00000000000b
+readonly ACCOUNT_ID=/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-synthetic/providers/Microsoft.CognitiveServices/accounts/synthetic-ai
+
+# The fakes: each logs its arguments and answers from files in $FAKE.
+mkdir -p "$WORK/bin"
+cat >"$WORK/bin/az" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE/az.log"
+case "$*" in
+  "account show") echo '{}' ;;
+  "account show --query id -o tsv") echo 00000000-0000-0000-0000-000000000000 ;;
+  "account show --query user.type -o tsv") echo user ;;
+  "account set "*) ;;
+  "ad signed-in-user show --query id -o tsv") cat "$FAKE/provisioner" ;;
+  "group exists "*) cat "$FAKE/group-exists" ;;
+  "cognitiveservices account show "*) [[ -f $FAKE/account ]] || exit 3; cat "$FAKE/account" ;;
+  "cognitiveservices model list "* | "cognitiveservices account list-models "*) cat "$FAKE/models.json" ;;
+  "cognitiveservices usage list "*) cat "$FAKE/usage.json" ;;
+  "group create "* | "cognitiveservices account deployment create "*) ;;
+  "cognitiveservices account create "*) cp "$FAKE/account.json" "$FAKE/account" ;;
+  "rest --method get "*) cat "$FAKE/permissions.json" ;;
+  "role assignment list "*) ;;
+  "role assignment create "*) echo "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleAssignments/synthetic" ;;
+  "role assignment delete "* | "cognitiveservices account deployment delete "* | "cognitiveservices account delete "* | "group delete "*) ;;
+  "resource list "*) echo 0 ;;
+  *) echo "fake az: unexpected call: $*" >&2; exit 9 ;;
+esac
+EOF
+cat >"$WORK/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE/docker.log"
+case "$*" in
+  *" ps --status running --quiet app") cat "$FAKE/running" 2>/dev/null || true ;;
+  *" exec -T app dotnet BreakingB.Worker.dll ai check")
+    n=$(($(cat "$FAKE/checks" 2>/dev/null || echo 0) + 1)); echo "$n" >"$FAKE/checks"
+    cat "$FAKE/check-$n"; [[ $(tail -1 "$FAKE/check-$n") == "AI: available" ]] ;;
+  *) ;;
+esac
+EOF
+chmod +x "$WORK/bin/az" "$WORK/bin/docker"
+
+# A fresh fake world: no resource group, the default models available
+# with quota, and a provisioning account that may assign roles.
+world() {
+  FAKE=$(mktemp -d "$WORK/case.XXXXXX")
+  export FAKE
+  echo "$PROVISIONER" >"$FAKE/provisioner"
+  echo false >"$FAKE/group-exists"
+  jq -n --arg id "$ACCOUNT_ID" '{id: $id, location: "synthetic-region", properties: {endpoint: "https://synthetic-ai.cognitiveservices.azure.com/",
+    endpoints: {"Azure OpenAI Legacy API - Latest moniker": "https://synthetic-ai.openai.azure.com/"}}}' >"$FAKE/account.json"
+  jq -n '[("gpt-6-luna", "gpt-6-sol", "text-embedding-3-small") as $m
+    | {model: {name: $m, version: "1", format: "OpenAI", isDefaultVersion: true, skus: [{name: "DataZoneStandard", usageName: ("OpenAI.DataZoneStandard." + $m)}]}}]' >"$FAKE/models.json"
+  jq -n '[("gpt-6-luna", "gpt-6-sol", "text-embedding-3-small") as $m | {name: {value: ("OpenAI.DataZoneStandard." + $m)}, currentValue: 0, limit: 100}]' >"$FAKE/usage.json"
+  echo '{"value": [{"actions": ["*"], "notActions": []}]}' >"$FAKE/permissions.json"
+  printf 'explanations (explanations-gpt-6-luna): available\nembeddings (embeddings-text-embedding-3-small): available\nproposals (proposals-gpt-6-sol): available\nAI: available\n' >"$FAKE/check-1"
+  CONFIG=$FAKE/ai-setup.env
+  ENV=$FAKE/.env
+}
+
+run() { PATH="$WORK/bin:$PATH" "$SCRIPT" --config "$CONFIG" --env-file "$ENV" --yes --resource synthetic-ai --resource-group rg-synthetic \
+  --location synthetic-region "$@" >"$FAKE/out" 2>&1; }
+
+pass() { printf 'ok   %s\n' "$1"; }
+fail() { printf 'FAIL %s\n' "$1"; sed 's/^/     /' "$FAKE/out"; FAILED=1; }
+created() { grep -c " create " "$FAKE/az.log" || true; }
+
+# --- Tests ---------------------------------------------------------
+
+world
+if run --runtime-object-id "$RUNTIME" --daily-requests 50 &&
+  grep -q ' exec -T app dotnet BreakingB.Worker.dll ai limits {"dailyRequests":50}$' "$FAKE/docker.log" &&
+  grep -q "^group create -n rg-synthetic -l synthetic-region --tags managed-by=breaking-b breakingb-tool=ai-setup breakingb-run=synthetic-ai$" "$FAKE/az.log" &&
+  grep -q "^cognitiveservices account create -n synthetic-ai .*--kind AIServices" "$FAKE/az.log" &&
+  [[ $(grep -c "^cognitiveservices account deployment create " "$FAKE/az.log") == 3 ]] &&
+  grep -q "^role assignment create --assignee-object-id $RUNTIME --assignee-principal-type User --role 53ca6127-db72-4b80-b1b0-d745d6d5456d --scope $ACCOUNT_ID " "$FAKE/az.log" &&
+  grep -qx "BREAKINGB_FOUNDRY_ENDPOINT=https://synthetic-ai.openai.azure.com/" "$ENV" &&
+  grep -qx "BREAKINGB_FOUNDRY_PROPOSALS=proposals-gpt-6-sol" "$ENV" &&
+  ! grep -qi "key\|token\|secret" "$ENV" &&
+  [[ $(stat -c %a "$ENV") == 600 ]] &&
+  grep -q "AI: available" "$FAKE/out"; then
+  pass "a new setup creates the resource, one deployment a role and one role assignment, sets the limits given, and writes no key"
+else
+  fail "a new setup creates the resource, one deployment a role and one role assignment, sets the limits given, and writes no key"
+fi
+
+world
+if ! run --runtime-object-id "${PROVISIONER^^}" && [[ $(created) == 0 ]] && grep -q "must not be the account running this script" "$FAKE/out"; then
+  pass "the provisioning account is refused as the runtime identity, before anything is created"
+else
+  fail "the provisioning account is refused as the runtime identity, before anything is created"
+fi
+
+world
+jq '.[0].currentValue = 95' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "needs 10 thousand tokens per minute .* 5 are free" "$FAKE/out"; then
+  pass "too little quota stops the run before anything is created, saying how to fix it"
+else
+  fail "too little quota stops the run before anything is created, saying how to fix it"
+fi
+
+world
+if ! run --runtime-object-id "$RUNTIME" --daily-requests 0 && [[ $(created) == 0 ]] && grep -q "dailyRequests is a whole number above 0" "$FAKE/out"; then
+  pass "a limit that is not a whole number above 0 stops the run before anything is created"
+else
+  fail "a limit that is not a whole number above 0 stops the run before anything is created"
+fi
+
+world
+if ! run --runtime-object-id "$RUNTIME" --proposals-model synthetic-model@2 && [[ $(created) == 0 ]] &&
+  grep -q "proposals: synthetic-model@2 is not available in synthetic-region" "$FAKE/out"; then
+  pass "an unavailable override is reported with the reason, and nothing changes"
+else
+  fail "an unavailable override is reported with the reason, and nothing changes"
+fi
+
+world
+echo '{"value": [{"actions": ["Microsoft.CognitiveServices/*"], "notActions": []}]}' >"$FAKE/permissions.json"
+if ! run --runtime-object-id "$RUNTIME" && grep -q "may not assign roles" "$FAKE/out" &&
+  grep -q "^group delete -n rg-synthetic --yes$" "$FAKE/az.log" && [[ $(created) == 1 ]] && ! grep -qs BREAKINGB_AI_CREATED "$CONFIG"; then
+  pass "an account that may not assign roles is told so, and the empty group it needed to check is deleted"
+else
+  fail "an account that may not assign roles is told so, and the empty group it needed to check is deleted"
+fi
+
+world
+echo true >"$FAKE/group-exists"
+echo '{"value": [{"actions": ["*"], "notActions": ["Microsoft.Authorization/*/Write"]}, {"actions": ["Microsoft.CognitiveServices/*"], "notActions": []}]}' >"$FAKE/permissions.json"
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "may not assign roles" "$FAKE/out"; then
+  pass "in an existing group, an account that may not assign roles is stopped before anything is created"
+else
+  fail "in an existing group, an account that may not assign roles is stopped before anything is created"
+fi
+
+world
+printf 'BREAKINGB_FOUNDRY_PROPOSALS=proposals-earlier\nOTHER=kept\n' >"$ENV"
+printf 'explanations (explanations-gpt-6-luna): available\nembeddings (embeddings-text-embedding-3-small): available\nproposals (proposals-gpt-6-sol): It did not return structured output that follows the schema.\nAI: not available\n' >"$FAKE/check-1"
+if ! run --runtime-object-id "$RUNTIME" && grep -qx "BREAKINGB_FOUNDRY_PROPOSALS=proposals-earlier" "$ENV" &&
+  grep -qx "BREAKINGB_FOUNDRY_EXPLANATIONS=explanations-gpt-6-luna" "$ENV" && grep -qx "OTHER=kept" "$ENV" &&
+  grep -q "proposals keeps its active deployment, proposals-earlier" "$FAKE/out"; then
+  pass "a role whose new deployment fails the check keeps its active deployment"
+else
+  fail "a role whose new deployment fails the check keeps its active deployment"
+fi
+
+world
+printf 'AI: not available: Sign in to Foundry again.\n' >"$FAKE/check-1"
+cp "$FAKE/check-1" "$FAKE/check-1.keep"
+printf 'explanations (explanations-gpt-6-luna): available\nAI: available\n' >"$FAKE/check-2"
+if run --runtime-object-id "$RUNTIME" && grep -q " exec app dotnet BreakingB.Worker.dll ai sign-in$" "$FAKE/docker.log"; then
+  pass "a signed-out instance asks the operator to sign in as the runtime identity, then checks again"
+else
+  fail "a signed-out instance asks the operator to sign in as the runtime identity, then checks again"
+fi
+
+world
+run --runtime-object-id "$RUNTIME" || true
+echo running >"$FAKE/running"
+: >"$FAKE/az.log"
+if run --remove &&
+  [[ $(grep -c "^role assignment delete --ids " "$FAKE/az.log") == 1 ]] &&
+  [[ $(grep -c "^cognitiveservices account deployment delete " "$FAKE/az.log") == 3 ]] &&
+  grep -q "^cognitiveservices account delete -g rg-synthetic -n synthetic-ai$" "$FAKE/az.log" &&
+  grep -q "^group delete -n rg-synthetic --yes$" "$FAKE/az.log" &&
+  grep -q " ai sign-out$" "$FAKE/docker.log" && grep -q "^volume rm --force breaking-b_foundry-sign-in$" "$FAKE/docker.log" &&
+  ! grep -q "BREAKINGB_FOUNDRY_" "$ENV" && ! grep -qs BREAKINGB_AI_CREATED "$CONFIG"; then
+  pass "--remove deletes what earlier runs created, the sign-in and its volume, and the Compose settings"
+else
+  fail "--remove deletes what earlier runs created, the sign-in and its volume, and the Compose settings"
+fi
+
+world
+echo true >"$FAKE/group-exists"
+cp "$FAKE/account.json" "$FAKE/account"
+run --runtime-object-id "$RUNTIME" || true
+: >"$FAKE/az.log"
+if run --remove && [[ $(grep -c "^cognitiveservices account deployment delete " "$FAKE/az.log") == 3 ]] &&
+  ! grep -q "^cognitiveservices account delete\|^group delete" "$FAKE/az.log"; then
+  pass "--remove keeps a resource group and Foundry resource that existed before"
+else
+  fail "--remove keeps a resource group and Foundry resource that existed before"
+fi
+
+exit "$FAILED"

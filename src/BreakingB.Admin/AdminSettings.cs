@@ -92,6 +92,30 @@ public sealed record AiSettings
     [Description("Object IDs of application identities that may run paid web lookups (IAM-02).")]
     public IReadOnlyList<string> LookupApplications { get; init; } = [];
 
+    /// <summary>
+    /// First-install usage limits from a setup script (ADM-11): a JSON object with any of maxOutputTokens,
+    /// batchRequests, dailyRequests, batchSearches and dailySearches, over the defaults. It never turns AI or web
+    /// lookup on; an Admin does that.
+    /// </summary>
+    public static (AiSettings? Settings, string? Problem) Limits(string json)
+    {
+        AiSettings? limits;
+        try
+        {
+            limits = System.Text.Json.JsonSerializer.Deserialize<AiSettings>(json, SettingsSections.Strict);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (null, "The limits are not a JSON object of known limits.");
+        }
+
+        return limits is null ? (null, "No limits were given.")
+            : limits.Enabled || limits.WebLookup || limits.WebLookupTerms is not null || limits.LookupApplications.Count > 0
+                ? (null, "Only usage limits can be set this way; an Admin turns AI and web lookup on in Settings.")
+            : limits.Problem() is { } problem ? (null, problem)
+            : (limits, null);
+    }
+
     public string? Problem() =>
         WebLookup && !Enabled ? "Web lookup needs AI features on."
         : WebLookup && WebLookupTerms != LookupTerms.Id ? $"Read the web lookup terms, then confirm them: send webLookupTerms \"{LookupTerms.Id}\"."

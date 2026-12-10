@@ -65,9 +65,12 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | `ingest check` | Removes Current Procedural Terminology (CPT) content if an Admin asked, carries out waiting requests, looks for a mapping pack, checks every dataset and document that is due, and sends new notices to webhooks |
 | `ingest commands` | Removes CPT content if an Admin asked, carries out waiting requests (load, approve, reject, retry, roll back), and sends new notices to webhooks |
 | `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
+| `ai check` | Sends one fixed sentence to each role's deployment, also while AI is off, and prints each result, the signed-in object ID and `AI: available`, or what failed ([local setup](ai-features.md#local-setup)) |
 | `ai embed` | Indexes code descriptions and CMS passages for search by meaning, sending Microsoft Foundry only what is missing ([search by meaning](search.md#by-meaning)) |
 | `ai embed rollback` | Puts back the embedding index replaced in the last 7 days |
 | `ai evaluate [lookups]` | Runs the evaluation sets against the deployments in use and keeps only the scores; `lookups` adds paid web lookups. Exits 1 when a measure is not met ([evaluation](specification/ai.md#evaluation)) |
+| `ai limits <json>` | Saves first-install AI usage limits, such as `{"dailyRequests": 50}`, unless an Admin has saved AI settings; never turns AI on |
+| `ai sign-in`, `ai sign-out` | Signs a local instance in to Foundry with a device code, or removes that sign-in ([ADR 0029](adr/0029-local-foundry-sign-in.md)) |
 
 One process works on a dataset at a time, under a database lock that ends with its connection. Running any command again does nothing twice, and a check resumes a release left half done.
 

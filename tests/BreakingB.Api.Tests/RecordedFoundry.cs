@@ -140,6 +140,14 @@ public sealed class RecordedFoundry : HttpMessageHandler
         return this;
     }
 
+    /// <summary>Answers the next request, an embedding request for <paramref name="texts"/>, with synthetic embeddings.</summary>
+    public RecordedFoundry Embedded(params string[] texts)
+    {
+        var json = Meaning.Reply(System.Text.Json.JsonSerializer.Serialize(new { input = texts }), EmbeddingModel);
+        _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+        return this;
+    }
+
     /// <summary>The next request never hears back.</summary>
     public RecordedFoundry Lost()
     {
@@ -147,8 +155,15 @@ public sealed class RecordedFoundry : HttpMessageHandler
         return this;
     }
 
-    public Foundry Connect(bool signedIn = true, IConfiguration? configuration = null) =>
-        new(Endpoint, ModelSet.From(configuration ?? new ConfigurationBuilder().Build()), () => signedIn ? new FakeToken() : null, new HttpClientPipelineTransport(new HttpClient(this)));
+    /// <summary>
+    /// A connection to this fake: signed in with a token that is <paramref name="token"/> (by default, not a JSON Web
+    /// Token), expecting <paramref name="runtimeObjectId"/> when given.
+    /// </summary>
+    public Foundry Connect(bool signedIn = true, IConfiguration? configuration = null, string token = "synthetic-token", string? runtimeObjectId = null) =>
+        new(Endpoint, ModelSet.From(configuration ?? new ConfigurationBuilder().Build()), () => signedIn ? new FakeToken(token) : null, new HttpClientPipelineTransport(new HttpClient(this)))
+        {
+            RuntimeObjectId = runtimeObjectId,
+        };
 
     /// <summary>The model and version embedding replies name; a test changes it to simulate a new version.</summary>
     public string EmbeddingModel { get; set; } = "text-embedding-3-small-1";
@@ -170,10 +185,10 @@ public sealed class RecordedFoundry : HttpMessageHandler
             : throw new InvalidOperationException("No recorded reply is left.");
     }
 
-    private sealed class FakeToken : TokenCredential
+    private sealed class FakeToken(string token) : TokenCredential
     {
         public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken) =>
-            requestContext.Scopes is [LocalSignIn.Scope] ? new AccessToken("synthetic-token", DateTimeOffset.UtcNow.AddHours(1)) : throw new InvalidOperationException("Wrong scope.");
+            requestContext.Scopes is [LocalSignIn.Scope] ? new AccessToken(token, DateTimeOffset.UtcNow.AddHours(1)) : throw new InvalidOperationException("Wrong scope.");
 
         public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken) =>
             ValueTask.FromResult(GetToken(requestContext, cancellationToken));

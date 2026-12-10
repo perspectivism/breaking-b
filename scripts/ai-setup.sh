@@ -1,0 +1,417 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Breaking B: connect a local instance (Docker Compose, including the
+# dev container) to your own Microsoft Foundry resource (Spec 2 AI-10,
+# ADR 0029). Runs on your machine with your Azure CLI sign-in; nothing
+# here holds or writes a key.
+#
+# Usage:
+#   scripts/ai-setup.sh [options]     set up, or change, the connection
+#   scripts/ai-setup.sh --remove      delete only what this script made
+#
+# Options (each also BREAKINGB_<NAME> in the environment or the config
+# file; flags win, then the environment, then the file, then a prompt):
+#   --config FILE              settings file (default ai-setup.env)
+#   --env-file FILE            Compose variables file (default .env)
+#   --subscription ID          SUBSCRIPTION
+#   --resource-group NAME      AI_RESOURCE_GROUP (default rg-breaking-b-ai)
+#   --location REGION          AI_LOCATION (no default: pick a United
+#                              States data zone region)
+#   --resource NAME            AI_RESOURCE, the Foundry resource; an
+#                              existing one is reused after you confirm
+#   --runtime-object-id ID     AI_RUNTIME_OBJECT_ID: the account the API
+#                              container signs in as; never the account
+#                              running this script
+#   --runtime-type TYPE        AI_RUNTIME_TYPE: User or ServicePrincipal
+#   --sku NAME                 AI_SKU, the deployment type
+#                              (default DataZoneStandard)
+#   --capacity N               AI_CAPACITY, thousands of tokens per minute
+#                              for each deployment (default 10)
+#   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: deploy this model for the
+#                              role (explanations, embeddings, proposals)
+#   --<role>-deployment NAME   AI_DEPLOYMENT_<ROLE>: use your existing
+#                              deployment instead
+#   --client-id ID             AI_CLIENT_ID: a public client your tenant
+#                              registered, if it blocks the default one
+#   --tenant-id ID             AI_TENANT_ID
+#   --max-output-tokens N, --batch-requests N, --daily-requests N,
+#   --batch-searches N, --daily-searches N
+#                              AI_MAX_OUTPUT_TOKENS and so on: first-install
+#                              AI usage limits; an Admin's saved AI
+#                              settings are kept. Never asked.
+#   --skip-check               skip the sign-in and the model check
+#   --yes                      ask nothing; use defaults
+#   --remove                   delete what earlier runs created
+#   --help
+#
+# Requires the Azure CLI, jq, and Docker Compose for the check.
+# Exit 1 on a failure, 2 on a usage error.
+# =====================================================================
+set -euo pipefail
+
+# shellcheck source=scripts/lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
+readonly TOOL=ai-setup
+# Foundry User (formerly Azure AI User), pinned by ID (ADR 0029).
+readonly FOUNDRY_USER_ROLE=53ca6127-db72-4b80-b1b0-d745d6d5456d
+readonly COMPOSE_SERVICE=app
+readonly WORKER=(dotnet BreakingB.Worker.dll)
+readonly SIGN_IN_VOLUME=breaking-b_foundry-sign-in
+
+usage() { sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+ROOT=$(bb_root)
+REMOVE=0
+VERIFY=1
+ENV_FILE=$ROOT/.env
+BB_CONFIG=$ROOT/ai-setup.env
+while (($#)); do
+  case $1 in
+    --config) BB_CONFIG=${2:?}; shift ;;
+    --env-file) ENV_FILE=${2:?}; shift ;;
+    --subscription) bb_flag SUBSCRIPTION "${2:?}"; shift ;;
+    --resource-group) bb_flag AI_RESOURCE_GROUP "${2:?}"; shift ;;
+    --location) bb_flag AI_LOCATION "${2:?}"; shift ;;
+    --resource) bb_flag AI_RESOURCE "${2:?}"; shift ;;
+    --runtime-object-id) bb_flag AI_RUNTIME_OBJECT_ID "${2:?}"; shift ;;
+    --runtime-type) bb_flag AI_RUNTIME_TYPE "${2:?}"; shift ;;
+    --sku) bb_flag AI_SKU "${2:?}"; shift ;;
+    --capacity) bb_flag AI_CAPACITY "${2:?}"; shift ;;
+    --explanations-model | --embeddings-model | --proposals-model)
+      role=${1#--}; role=${role%-model}; bb_flag "AI_MODEL_$(tr '[:lower:]' '[:upper:]' <<<"$role")" "${2:?}"; shift ;;
+    --explanations-deployment | --embeddings-deployment | --proposals-deployment)
+      role=${1#--}; role=${role%-deployment}; bb_flag "AI_DEPLOYMENT_$(tr '[:lower:]' '[:upper:]' <<<"$role")" "${2:?}"; shift ;;
+    --client-id) bb_flag AI_CLIENT_ID "${2:?}"; shift ;;
+    --tenant-id) bb_flag AI_TENANT_ID "${2:?}"; shift ;;
+    --max-output-tokens | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
+      bb_flag "AI_$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")" "${2:?}"; shift ;;
+    --skip-check) VERIFY=0 ;;
+    --yes) BB_YES=1 ;;
+    --remove) REMOVE=1 ;;
+    --help | -h) usage ;;
+    *) bb_info "Unknown option: $1"; usage ;;
+  esac
+  shift
+done
+
+bb_require az "Install the Azure CLI: see Microsoft Learn, \"How to install the Azure CLI\"."
+bb_require jq "Install jq."
+
+# What this script created, one entry a line in the config file, so
+# --remove deletes those and nothing else.
+created() {
+  {
+    bb_config_get "$BB_CONFIG" BREAKINGB_AI_CREATED
+    echo
+  } | tr ';' '\n' | sed '/^$/d'
+}
+record() {
+  local list
+  list=$(created; printf '%s\n' "$1")
+  bb_config_set "$BB_CONFIG" BREAKINGB_AI_CREATED "$(printf '%s' "$list" | sort -u | paste -sd ';' -)"
+}
+
+compose() { docker compose --project-directory "$ROOT" "$@"; }
+running() { [[ -n $(compose ps --status running --quiet "$COMPOSE_SERVICE" 2>/dev/null) ]]; }
+
+remove_all() {
+  bb_step "Removing what ai-setup.sh created"
+  local entries
+  entries=$(created)
+  if [[ -z $entries ]]; then
+    bb_info "This config file records nothing created: $BB_CONFIG"
+  else
+    bb_info "$entries"
+    bb_confirm "Delete these?" || bb_die "Nothing was removed."
+    local kind value group name
+    # Reverse order of creation: role assignment, deployments, resource, group.
+    while IFS='=' read -r kind value; do
+      [[ $kind == role-assignment ]] && az role assignment delete --ids "$value" >/dev/null
+    done <<<"$entries"
+    while IFS='=' read -r kind value; do
+      if [[ $kind == deployment ]]; then
+        IFS=/ read -r group name deployment <<<"$value"
+        az cognitiveservices account deployment delete -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null
+      fi
+    done <<<"$entries"
+    while IFS='=' read -r kind value; do
+      if [[ $kind == account ]]; then
+        IFS=/ read -r group name <<<"$value"
+        az cognitiveservices account delete -g "$group" -n "$name" >/dev/null
+      fi
+    done <<<"$entries"
+    while IFS='=' read -r kind value; do
+      if [[ $kind == group ]]; then
+        if [[ $(az resource list -g "$value" --query 'length(@)' -o tsv) == 0 ]]; then
+          az group delete -n "$value" --yes >/dev/null
+        else
+          bb_warn "Resource group $value now holds resources this script did not create; it was kept."
+        fi
+      fi
+    done <<<"$entries"
+    bb_config_unset "$BB_CONFIG" BREAKINGB_AI_CREATED
+  fi
+
+  local key
+  for key in BREAKINGB_FOUNDRY_CLIENT_ID BREAKINGB_FOUNDRY_EMBEDDINGS BREAKINGB_FOUNDRY_EMBEDDINGS_MODEL BREAKINGB_FOUNDRY_ENDPOINT \
+    BREAKINGB_FOUNDRY_EXPLANATIONS BREAKINGB_FOUNDRY_EXPLANATIONS_MODEL BREAKINGB_FOUNDRY_PROPOSALS BREAKINGB_FOUNDRY_PROPOSALS_MODEL \
+    BREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID BREAKINGB_FOUNDRY_TENANT_ID; do
+    bb_config_unset "$ENV_FILE" "$key"
+  done
+
+  if command -v docker >/dev/null 2>&1; then
+    # The sign-in and its token cache go too (ADR 0029).
+    local was_running=0
+    if running; then
+      was_running=1
+      compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-out || true
+      compose rm --stop --force "$COMPOSE_SERVICE" >/dev/null
+    fi
+    docker volume rm --force "$SIGN_IN_VOLUME" >/dev/null
+    ((was_running)) && compose up -d "$COMPOSE_SERVICE" >/dev/null
+  fi
+  bb_info "Removed. AI is not connected on this instance."
+}
+
+if ((REMOVE)); then
+  remove_all
+  exit 0
+fi
+
+# 1. Azure sign-in, as the provisioning account.
+bb_step "1. Azure sign-in"
+az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login --use-device-code"
+SUBSCRIPTION=$(bb_value SUBSCRIPTION "$(az account show --query id -o tsv)" "Subscription")
+az account set --subscription "$SUBSCRIPTION"
+if [[ $(az account show --query user.type -o tsv) == servicePrincipal ]]; then
+  PROVISIONER=$(az ad sp show --id "$(az account show --query user.name -o tsv)" --query id -o tsv)
+else
+  PROVISIONER=$(az ad signed-in-user show --query id -o tsv)
+fi
+
+# 2. What will be created, and confirmation.
+bb_step "2. Plan"
+GROUP=$(bb_value AI_RESOURCE_GROUP rg-breaking-b-ai "Resource group")
+RESOURCE=$(bb_value AI_RESOURCE "breakingb-ai-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)" "Foundry resource name")
+RUNTIME=$(bb_value AI_RUNTIME_OBJECT_ID "" "Object ID of the runtime identity the API container signs in as")
+RUNTIME_TYPE=$(bb_value AI_RUNTIME_TYPE User "Its type, User or ServicePrincipal")
+[[ $RUNTIME_TYPE == User || $RUNTIME_TYPE == ServicePrincipal ]] || bb_die "The runtime identity's type is User or ServicePrincipal."
+lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
+[[ $(lower "$RUNTIME") != "$(lower "$PROVISIONER")" ]] ||
+  bb_die "The runtime identity must not be the account running this script: it would give the instance all of this account's access (AI-10)."
+SKU=$(bb_value AI_SKU DataZoneStandard "Deployment type")
+CAPACITY=$(bb_value AI_CAPACITY 10 "Capacity for each deployment, in thousands of tokens per minute")
+[[ $CAPACITY =~ ^[1-9][0-9]*$ ]] || bb_die "The capacity is a whole number of thousands of tokens per minute."
+
+GROUP_EXISTS=$(az group exists -n "$GROUP")
+
+# may_assign: whether this account may assign roles in the resource group,
+# from the Permissions API for resource groups (AI-10 step 5). A preflight:
+# deny assignments and role assignment conditions are not considered.
+may_assign() {
+  az rest --method get -o json \
+    --url "https://management.azure.com/subscriptions/$SUBSCRIPTION/resourcegroups/$GROUP/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" |
+    jq -e 'def covers: ascii_downcase | gsub("\\."; "\\.") | gsub("\\*"; ".*") as $p
+        | "microsoft.authorization/roleassignments/write" | test("^" + $p + "$");
+      any(.value[]; any(.actions[]; covers) and (any(.notActions[]; covers) | not))' >/dev/null
+}
+readonly CANNOT_ASSIGN="Your account may not assign roles in the resource group, so it cannot give the runtime identity its role. Ask an Owner or User Access Administrator to run this script."
+if [[ $GROUP_EXISTS == true ]]; then
+  may_assign || bb_die "$CANNOT_ASSIGN Nothing was changed."
+fi
+ACCOUNT_JSON=""
+if [[ $GROUP_EXISTS == true ]]; then
+  ACCOUNT_JSON=$(az cognitiveservices account show -g "$GROUP" -n "$RESOURCE" -o json 2>/dev/null || true)
+fi
+if [[ -n $ACCOUNT_JSON ]]; then
+  LOCATION=$(jq -r .location <<<"$ACCOUNT_JSON")
+  bb_confirm "Reuse the existing Foundry resource $RESOURCE in $LOCATION?" || bb_die "Choose another resource name."
+  MODELS_JSON=$(az cognitiveservices account list-models -g "$GROUP" -n "$RESOURCE" -o json)
+else
+  LOCATION=$(bb_value AI_LOCATION "" "Region (a United States data zone region)")
+  MODELS_JSON=$(az cognitiveservices model list -l "$LOCATION" -o json)
+fi
+USAGE_JSON=$(az cognitiveservices usage list -l "$LOCATION" -o json)
+
+# Each role: an existing deployment the operator named, or a model to
+# deploy, checked against the region's models and quota first (AI-11,
+# DEP-04).
+PLAN=()
+ROLES=()
+while IFS= read -r role; do ROLES+=("$role"); done < <(bb_roles)
+for role in "${ROLES[@]}"; do
+  ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
+  existing=$(bb_value "AI_DEPLOYMENT_$ROLE_KEY" "-" "Existing deployment for $role, or - to deploy one")
+  if [[ $existing != - ]]; then
+    [[ -n $ACCOUNT_JSON ]] || bb_die "An existing deployment needs an existing resource: $existing"
+    az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$existing" >/dev/null 2>&1 ||
+      bb_die "There is no deployment $existing on $RESOURCE."
+    deployed=$(az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$existing" \
+      --query properties.model.name -o tsv)
+    printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$existing"
+    printf -v "DEPLOYED_$ROLE_KEY" '%s' "$deployed"
+    PLAN+=("$role: use the existing deployment $existing ($deployed)")
+    continue
+  fi
+  wanted=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model for $role")
+  model=${wanted%@*}
+  version=""
+  [[ $wanted == *@* ]] && version=${wanted#*@}
+  # Both listings hold the model fields, at the top or under "model".
+  found=$(jq -c --arg name "$model" --arg version "$version" '
+    [.[] | (.model // .) | select(.name == $name)
+      | select(if $version == "" then .isDefaultVersion == true else .version == $version end)] | first // empty' <<<"$MODELS_JSON")
+  [[ -n $found ]] || bb_die "$role: $wanted is not available in $LOCATION. The active deployment, if any, is kept."
+  usage_name=$(jq -r --arg sku "$SKU" '[.skus[]? | select(.name == $sku) | .usageName] | first // empty' <<<"$found")
+  [[ -n $usage_name ]] || bb_die "$role: $wanted cannot be deployed as $SKU in $LOCATION. Choose another --sku."
+  free=$(jq -r --arg name "$usage_name" '[.[] | select(.name.value == $name) | (.limit - .currentValue)] | first // 0' <<<"$USAGE_JSON")
+  ((free >= CAPACITY)) ||
+    bb_die "$role: $wanted needs $CAPACITY thousand tokens per minute of $usage_name quota in $LOCATION; $free are free. Lower --capacity, or request quota in the Foundry portal."
+  version=$(jq -r .version <<<"$found")
+  format=$(jq -r .format <<<"$found")
+  printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$role-$model"
+  printf -v "MODEL_$ROLE_KEY" '%s' "$model|$version|$format"
+  printf -v "DEPLOYED_$ROLE_KEY" '%s' "$model"
+  PLAN+=("$role: deploy $model version $version ($format, $SKU, $CAPACITY thousand tokens per minute) as $role-$model")
+done
+
+# First-install usage limits (ADM-11), only those given.
+LIMITS='{}'
+for limit in maxOutputTokens:MAX_OUTPUT_TOKENS batchRequests:BATCH_REQUESTS dailyRequests:DAILY_REQUESTS \
+  batchSearches:BATCH_SEARCHES dailySearches:DAILY_SEARCHES; do
+  value=$(bb_optional "AI_${limit#*:}")
+  [[ -z $value ]] && continue
+  [[ $value =~ ^[1-9][0-9]{0,8}$ ]] || bb_die "${limit%%:*} is a whole number above 0, not $value."
+  LIMITS=$(jq -c --arg key "${limit%%:*}" --argjson value "$value" '.[$key] = $value' <<<"$LIMITS")
+done
+
+bb_info "Subscription: $SUBSCRIPTION"
+bb_info "Resource group: $GROUP ($([[ $GROUP_EXISTS == true ]] && echo existing || echo "new, tagged $(bb_tags "$TOOL" "$RESOURCE")"))"
+bb_info "Foundry resource: $RESOURCE in $LOCATION ($([[ -n $ACCOUNT_JSON ]] && echo existing || echo new))"
+printf '  %s\n' "${PLAN[@]}" >&2
+bb_info "Role: Foundry User for $RUNTIME_TYPE $RUNTIME on $RESOURCE only"
+if [[ $LIMITS != '{}' ]]; then
+  bb_info "First-install AI usage limits: $LIMITS (kept only if no Admin has saved AI settings)"
+fi
+bb_info "Cost: model calls are billed by Microsoft per use at the published rates for your region and deployment type."
+bb_info "Breaking B's own limits apply once AI is turned on in Settings. A partner model sold through Azure Marketplace needs its terms accepted by you in the Foundry portal first."
+bb_confirm "Create or change these?" || bb_die "Nothing was changed."
+
+# 3. The resource group and Foundry resource.
+bb_step "3. Foundry resource"
+read -r -a TAGS <<<"$(bb_tags "$TOOL" "$RESOURCE")"
+if [[ $GROUP_EXISTS != true ]]; then
+  az group create -n "$GROUP" -l "$LOCATION" --tags "${TAGS[@]}" >/dev/null
+  # The permissions can only be read once the group exists.
+  if ! may_assign; then
+    az group delete -n "$GROUP" --yes >/dev/null
+    bb_die "$CANNOT_ASSIGN The empty resource group this run created was deleted."
+  fi
+  record "group=$GROUP"
+fi
+if [[ -z $ACCOUNT_JSON ]]; then
+  az cognitiveservices account create -n "$RESOURCE" -g "$GROUP" -l "$LOCATION" --kind AIServices --sku S0 \
+    --custom-domain "$RESOURCE" --tags "${TAGS[@]}" --yes >/dev/null
+  record "account=$GROUP/$RESOURCE"
+  ACCOUNT_JSON=$(az cognitiveservices account show -g "$GROUP" -n "$RESOURCE" -o json)
+fi
+
+# 4. A deployment for each role that needs one.
+bb_step "4. Model deployments"
+for role in "${ROLES[@]}"; do
+  ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
+  spec_var="MODEL_$ROLE_KEY"
+  [[ -n ${!spec_var:-} ]] || continue
+  IFS='|' read -r model version format <<<"${!spec_var}"
+  deployment_var="DEPLOYMENT_$ROLE_KEY"
+  az cognitiveservices account deployment create -g "$GROUP" -n "$RESOURCE" --deployment-name "${!deployment_var}" \
+    --model-name "$model" --model-version "$version" --model-format "$format" --sku-name "$SKU" --sku-capacity "$CAPACITY" >/dev/null
+  record "deployment=$GROUP/$RESOURCE/${!deployment_var}"
+done
+
+# 5. Only the model-calling role, for the runtime identity, on this resource.
+bb_step "5. Runtime identity"
+ACCOUNT_ID=$(jq -r .id <<<"$ACCOUNT_JSON")
+ASSIGNED=$(az role assignment list --assignee-object-id "$RUNTIME" --role "$FOUNDRY_USER_ROLE" --scope "$ACCOUNT_ID" --query '[0].id' -o tsv)
+if [[ -z $ASSIGNED ]]; then
+  ASSIGNED=$(az role assignment create --assignee-object-id "$RUNTIME" --assignee-principal-type "$RUNTIME_TYPE" \
+    --role "$FOUNDRY_USER_ROLE" --scope "$ACCOUNT_ID" --query id -o tsv)
+  record "role-assignment=$ASSIGNED"
+fi
+bb_info "Prompt Shields: user prompt attack detection is on by default. Turn on document attack detection in the Foundry portal: Guardrails, Create guardrail, Document attack, user input, Block; then assign it to the three deployments."
+
+# 6. The endpoint and deployment names for Compose; never a key.
+bb_step "6. Compose settings"
+ENDPOINT=$(jq -r '.properties.endpoints["Azure OpenAI Legacy API - Latest moniker"] // .properties.endpoint' <<<"$ACCOUNT_JSON")
+PREVIOUS=$(cat "$ENV_FILE" 2>/dev/null || true)
+bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_ENDPOINT "$ENDPOINT"
+for role in "${ROLES[@]}"; do
+  ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
+  deployment_var="DEPLOYMENT_$ROLE_KEY"
+  deployed_var="DEPLOYED_$ROLE_KEY"
+  bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_$ROLE_KEY" "${!deployment_var}"
+  bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_${ROLE_KEY}_MODEL" "${!deployed_var}"
+done
+client=$(bb_value AI_CLIENT_ID "-" "Public client ID for the sign-in, or - for the default")
+tenant=$(bb_value AI_TENANT_ID "-" "Tenant ID for the sign-in, or - for the default")
+if [[ $client == - ]]; then
+  bb_config_unset "$ENV_FILE" BREAKINGB_FOUNDRY_CLIENT_ID
+else
+  bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_CLIENT_ID "$client"
+fi
+if [[ $tenant == - ]]; then
+  bb_config_unset "$ENV_FILE" BREAKINGB_FOUNDRY_TENANT_ID
+else
+  bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_TENANT_ID "$tenant"
+fi
+bb_config_set "$ENV_FILE" BREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID "$RUNTIME"
+bb_info "Wrote the endpoint and deployment names to $ENV_FILE."
+
+# 7. A real model call from the API container, as the runtime identity.
+if ((!VERIFY)); then
+  if [[ $LIMITS != '{}' ]]; then
+    bb_info "Skipped the limits. Run: docker compose exec $COMPOSE_SERVICE ${WORKER[*]} ai limits '$LIMITS'"
+  fi
+  bb_info "Skipped the check. Run: docker compose exec $COMPOSE_SERVICE ${WORKER[*]} ai check"
+  exit 0
+fi
+bb_step "7. Check"
+bb_require docker "Install Docker to run the check, or pass --skip-check."
+compose up -d "$COMPOSE_SERVICE" >/dev/null
+if [[ $LIMITS != '{}' ]]; then
+  compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai limits "$LIMITS"
+fi
+check() { compose exec -T "$COMPOSE_SERVICE" "${WORKER[@]}" ai check; }
+if ! OUTPUT=$(check); then
+  if grep -q "Sign in to Foundry again" <<<"$OUTPUT"; then
+    bb_info "Sign in as the runtime identity in the browser this prints a code for:"
+    compose exec "$COMPOSE_SERVICE" "${WORKER[@]}" ai sign-in
+    OUTPUT=$(check) || true
+  fi
+fi
+printf '%s\n' "$OUTPUT"
+if grep -q '^AI: available$' <<<"$OUTPUT"; then
+  exit 0
+fi
+# A role that failed keeps the deployment it had (AI-11).
+if [[ -n $PREVIOUS ]]; then
+  for role in "${ROLES[@]}"; do
+    ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
+    if grep -q "^$role .*: " <<<"$OUTPUT" && ! grep -q "^$role .*: available$" <<<"$OUTPUT"; then
+      old=$(sed -n "s/^BREAKINGB_FOUNDRY_$ROLE_KEY=//p" <<<"$PREVIOUS")
+      old_model=$(sed -n "s/^BREAKINGB_FOUNDRY_${ROLE_KEY}_MODEL=//p" <<<"$PREVIOUS")
+      if [[ -n $old ]]; then
+        bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_$ROLE_KEY" "$old"
+        if [[ -n $old_model ]]; then
+          bb_config_set "$ENV_FILE" "BREAKINGB_FOUNDRY_${ROLE_KEY}_MODEL" "$old_model"
+        else
+          bb_config_unset "$ENV_FILE" "BREAKINGB_FOUNDRY_${ROLE_KEY}_MODEL"
+        fi
+        bb_info "$role keeps its active deployment, $old."
+      fi
+    fi
+  done
+  compose up -d "$COMPOSE_SERVICE" >/dev/null
+fi
+exit 1

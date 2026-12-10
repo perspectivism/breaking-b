@@ -61,6 +61,9 @@ public sealed record AiRequest(string Feature, string Role, string PromptVersion
     public string Destination { get; init; } = Destinations.Foundry;
 
     public AiSchema? Schema { get; init; }
+
+    /// <summary>The operator's connection check, which may run while AI is off (AI-10). Only this assembly sets it.</summary>
+    internal bool Check { get; init; }
 }
 
 /// <summary>The model's reply, with the model that gave it and its ledger entry (AI-08).</summary>
@@ -82,6 +85,9 @@ public sealed record EmbedRequest(string Feature, IReadOnlyList<string> Texts)
 
     /// <summary>The deployment to use instead of the role's: queries use the one that built the active index (AI-13).</summary>
     public string? Deployment { get; init; }
+
+    /// <summary>The operator's connection check, which may run while AI is off (AI-10). Only this assembly sets it.</summary>
+    internal bool Check { get; init; }
 }
 
 /// <summary>One vector per text, in order, with the model that made them.</summary>
@@ -131,7 +137,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
     public async Task<AiOutcome> AskAsync(AiRequest request, CancellationToken cancellationToken)
     {
-        var call = new Call(request.Feature, request.Role, request.PromptVersion, request.UploadMarked, request.LevelOne, request.Destination);
+        var call = new Call(request.Feature, request.Role, request.PromptVersion, request.UploadMarked, request.LevelOne, request.Destination) { Check = request.Check };
         var (reply, problem) = await SendAsync(call, async (deployment, settings, usage) =>
         {
             ClientResult<ResponseResult> result = await foundry.Responses().CreateResponseAsync(Options(request, deployment, settings.MaxOutputTokens), cancellationToken);
@@ -288,7 +294,10 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             throw new ArgumentOutOfRangeException(nameof(request), $"Embed 1 to {MostTexts} texts at a time.");
         }
 
-        var call = new Call(request.Feature, ModelRoles.Embeddings, EmbedRequest.PromptVersion, request.UploadMarked, request.LevelOne, Destinations.Foundry, request.Deployment);
+        var call = new Call(request.Feature, ModelRoles.Embeddings, EmbedRequest.PromptVersion, request.UploadMarked, request.LevelOne, Destinations.Foundry, request.Deployment)
+        {
+            Check = request.Check,
+        };
         var (embedded, problem) = await SendAsync(call, async (deployment, _, usage) =>
         {
             var options = new EmbeddingGenerationOptions { Dimensions = foundry.Models[ModelRoles.Embeddings].Dimensions };
@@ -316,6 +325,9 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
         /// <summary>Limits to check, and a slot to take, after the refusals and before the attempt is recorded.</summary>
         public Func<NpgsqlConnection, AiSettings, Task<Unavailable?>>? Admit { get; init; }
+
+        /// <summary>The connection check: sent while AI is off, and refused for every other reason like any call.</summary>
+        public bool Check { get; init; }
     }
 
     /// <summary>What a reply reported using.</summary>
@@ -392,7 +404,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         }
 
         var settings = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
-        if (!settings.Enabled)
+        if (!settings.Enabled && !call.Check)
         {
             return Unavailable.Off;
         }
