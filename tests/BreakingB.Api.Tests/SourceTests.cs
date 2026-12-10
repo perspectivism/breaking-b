@@ -4,6 +4,7 @@ using System.Text;
 using BreakingB.Catalog;
 using BreakingB.Ingestion.Releases;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
@@ -30,6 +31,21 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
         Assert.Equal(System.Text.Json.JsonValueKind.Null, field.GetProperty("column").ValueKind);
         Assert.Equal(12, field.GetProperty("start").GetInt32());
         Assert.Equal(5, field.GetProperty("length").GetInt32());
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Req", "ING-21")]
+    public async Task A_file_an_admin_supplied_cites_its_name_checksum_and_landing_page_labeled_as_supplied()
+    {
+        var downloaded = await (await api.As("reader").Get($"/api/v1/sources/{Factory.Served}")).JsonAsync();
+        var imported = await (await api.As("reader").Get($"/api/v1/sources/{Factory.Imported}")).JsonAsync();
+
+        Assert.Equal("download", downloaded.GetProperty("suppliedBy").GetString());
+        Assert.Equal(
+            ("import", System.Text.Json.JsonValueKind.Null, "rates.zip", new string('f', 64), "https://www.cms.gov/a"),
+            (imported.GetProperty("suppliedBy").GetString(), imported.GetProperty("url").ValueKind, imported.GetProperty("file").GetString(),
+             imported.GetProperty("sha256").GetString(), imported.GetProperty("landingPage").GetString()));
     }
 
     [Theory]
@@ -104,6 +120,38 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
         Assert.Equal(HttpStatusCode.Forbidden, (await api.As("reader").Get(link)).StatusCode);
     }
 
+    [Fact]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "EXP-03")]
+    public async Task A_licensed_original_downloads_only_while_the_archived_files_channel_serves_cpt_content()
+    {
+        var link = $"/api/v1/sources/{Factory.LevelI}/file";
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.As("reader").Get(link)).StatusCode);
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'Synthetic license text.');
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by, purpose) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'admin', 'download');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', '{"mode": "download", "channels": {"archivedFiles": true}}', 'admin');
+            """);
+        var gates = api.Services.GetRequiredService<BreakingB.Api.Hosting.InstanceGates>();
+        try
+        {
+            await gates.RefreshAsync(Http.Cancel);
+            Assert.Equal(HttpStatusCode.OK, (await api.As("reader").Get(link)).StatusCode);
+
+            // Withdrawn, checked when the user downloads: an older link stops working at once.
+            await connection.ExecuteAsync("UPDATE ops.license_acceptance SET withdrawn_at = now()");
+            await gates.RefreshAsync(Http.Cancel);
+            Assert.Equal(HttpStatusCode.Forbidden, (await api.As("reader").Get(link)).StatusCode);
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'; DELETE FROM ops.license_acceptance; DELETE FROM release.license_text");
+            await gates.RefreshAsync(Http.Cancel);
+        }
+    }
+
     public sealed class Factory : ApiFactory
     {
         public static readonly Guid Served = Guid.Parse("00000000-0000-7000-8000-000000000101");
@@ -113,6 +161,7 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
         public static readonly Guid Filtered = Guid.Parse("00000000-0000-7000-8000-000000000105");
         public static readonly Guid Missing = Guid.Parse("00000000-0000-7000-8000-000000000106");
         public static readonly Guid Withdrawn = Guid.Parse("00000000-0000-7000-8000-000000000107");
+        public static readonly Guid Imported = Guid.Parse("00000000-0000-7000-8000-000000000108");
 
         private readonly DirectoryInfo _archive = Directory.CreateTempSubdirectory("breakingb-archive-");
 
@@ -136,6 +185,7 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
             await AddAsync(connection, Filtered, serve: true, needsLicense: true, new string('d', 64), filtered: archived);
             await AddAsync(connection, Missing, serve: true, needsLicense: false, new string('e', 64), filtered: null);
             await AddAsync(connection, Withdrawn, serve: true, needsLicense: false, archived, filtered: null);
+            await AddAsync(connection, Imported, serve: true, needsLicense: false, new string('f', 64), filtered: null, imported: true);
             await connection.ExecuteAsync(
                 """
                 INSERT INTO release.source_field (artifact_id, table_name, member, field, published_name, position, length) VALUES
@@ -154,7 +204,7 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
         }
 
         // Each artifact has its own release and terms, so a change to one never reaches another.
-        private static Task<int> AddAsync(Npgsql.NpgsqlConnection connection, Guid id, bool serve, bool needsLicense, string sha256, string? filtered) =>
+        private static Task<int> AddAsync(Npgsql.NpgsqlConnection connection, Guid id, bool serve, bool needsLicense, string sha256, string? filtered, bool imported = false) =>
             connection.ExecuteAsync(
                 """
                 WITH terms AS (
@@ -164,9 +214,10 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
                   INSERT INTO release.release (dataset_id, name, year, landing_url, link, needs_license)
                   VALUES ('ambulance', @name, 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/a.zip', @needsLicense) RETURNING id)
                 INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, filtered_sha256, byte_length, supplied_by, terms_id, retrieved_at)
-                SELECT @id, release.id, 'rates.zip', 'https://www.cms.gov/a', 'https://www.cms.gov/a.zip', @sha256, @filtered, 10, 'download', terms.id, now()
+                SELECT @id, release.id, 'rates.zip', 'https://www.cms.gov/a', CASE WHEN @imported THEN NULL ELSE 'https://www.cms.gov/a.zip' END, @sha256, @filtered, 10,
+                  CASE WHEN @imported THEN 'import' ELSE 'download' END, terms.id, now()
                 FROM release, terms
                 """,
-                new { id, serve, needsLicense, sha256, filtered, name = $"Synthetic {id}" });
+                new { id, serve, needsLicense, sha256, filtered, imported, name = $"Synthetic {id}" });
     }
 }

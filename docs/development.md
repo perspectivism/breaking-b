@@ -114,7 +114,7 @@ Run from the repository root in the dev container. CI runs the same targets, wit
 | `make build` | Builds the .NET solution, with warnings as errors, and the web app |
 | `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests. The browser tests in `tests/BreakingB.Web.Tests` drive the web app's production build, served by the API with synthetic data, in the container's Chrome for Testing headless shell (`BREAKINGB_BROWSER` names another), with axe accessibility checks |
 | `make budgets` | After `make build`, measures the [performance budgets](#performance-budgets), with nothing else running |
-| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, the [screenshot manifest](#screenshots), and that the REST and MCP contracts are backward compatible with the last release (API-05) |
+| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, the [screenshot manifest](#screenshots), and that the Representational State Transfer (REST) and Model Context Protocol (MCP) contracts are backward compatible with the last release (API-05) |
 | `make format` | Fixes what those tools can fix |
 | `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), the [REST API](reference/api.md) and [MCP tools](reference/mcp-tools.md) references with their contract files and executed examples, and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables), the web app's REST types (`src/web/src/app/api/contract.ts`), and its copy of the input field shapes (`src/web/src/app/core/input-shapes.ts`) from `data/rules/input-shapes.json`, which the server embeds |
 | `make screenshots` | After `make build`, rewrites the [documentation screenshots](#screenshots); `npm --prefix src/web run screenshots` builds first |
@@ -148,6 +148,21 @@ scripts/dev/with-test-db.sh psql -c 'SELECT extversion FROM pg_extension WHERE e
 ## Development sign-in
 
 Without Microsoft Entra ID, for Docker Compose and the dev container, `Authentication:Mode` set to `Development` signs every request in as `Authentication:Development:Identity` with the roles in `Authentication:Development:Roles` (by default one User). A request can act as someone else with the `X-Development-Identity` and `X-Development-Roles` headers, which the API tests use. With any other mode, every request is signed out. The API refuses to start in Production with development sign-in on (IAM-07).
+
+With `Authentication:Mode` set to `Entra`, the API checks Microsoft Entra ID tokens ([ADR 0011](adr/0011-sign-in.md)). Its settings:
+
+| Setting | Holds |
+| --- | --- |
+| `Authentication:Entra:ClientId` | The application's client ID, also its tokens' audience; required |
+| `Authentication:Entra:Instance` | The sign-in authority, `https://login.microsoftonline.com/` by default |
+| `Authentication:Entra:RestClientIds` | Client IDs of people's own REST programs allowed besides the web app |
+| `Authentication:Entra:TenantId` | The tenant ID; required |
+| `Authentication:Entra:WebClientId` | The web app's client ID, the only client that may administer; the application's by default |
+| `Authentication:Entra:WebScope` | The scope the web app asks for, `api://<ClientId>/app.access` by default |
+| `Mcp:Resource` | The public `https` address MCP sign-in metadata names; required in Production |
+| `Status:GrafanaUrl` | The Grafana `https` address the Admin status page links to; optional |
+
+Reading role holders for the Roles page and the no-Admin warning uses the pod's workload identity, so it works only in AKS. The worker's `Notifications__AppUrl` environment variable, an `https` address, is where webhook notices link.
 
 ## Kubernetes tests from the host
 

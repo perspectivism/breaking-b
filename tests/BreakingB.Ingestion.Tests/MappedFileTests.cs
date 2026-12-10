@@ -87,7 +87,21 @@ public sealed class MappedFileTests
         Assert.Equal(["GPCI"], diff.Missing);
         Assert.Equal(["Index", "Extra"], diff.Unexpected);
         Assert.Equal(["new"], diff.Samples["Extra"]);
+
+        // The type the mapping expects for a missing column, and what a new column's samples look like.
+        Assert.Equal("number", diff.Types["GPCI"]);
+        Assert.Equal("number", diff.Types["Index"]);
+        Assert.Equal("text", diff.Types["Extra"]);
     }
+
+    [Theory]
+    [Trait("Req", "ING-14")]
+    [InlineData("date", "20260101", "2026-07-01", "1/2/2026")]
+    [InlineData("money", "$1,240.00", "15.5")]
+    [InlineData("number", "1.000", "-2", ".5")]
+    [InlineData("text", "A0428", "12")]
+    public void New_columns_are_typed_by_their_samples(string type, params string[] samples) =>
+        Assert.Equal(type, LayoutDiff.LooksLike(samples));
 
     [Fact]
     [Trait("Req", "CPT-09")]

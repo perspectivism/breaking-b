@@ -39,25 +39,31 @@ public sealed record McpPriceResult(
 /// loads by itself. There are no batch, job, upload or administration tools (BULK-09, MCP-03).
 /// </summary>
 [McpServerToolType]
-public sealed class Tools(PricingService pricing, CatalogService catalog, SearchService search, Snapshots snapshots, TimeProvider clock, Func<Caller, LoadRights> rights)
+/// <param name="levelOne">Whether the MCP channel serves Level I content now (CPT-10).</param>
+public sealed class Tools(
+    PricingService pricing, CatalogService catalog, SearchService search, Snapshots snapshots, TimeProvider clock, Func<Caller, LoadRights> rights, Func<CancellationToken, Task<bool>> levelOne)
 {
     [McpServerTool(Name = "search_codes", Title = "Search codes", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Find codes loaded for a date of service, by code, part of one, or words from the description. Returns up to 20.")]
     public Task<McpSearchResult> SearchCodesAsync(
         [Description("A code, part of one, or words; at most 100 characters.")] string q,
-        [Description("The date of service; today when omitted.")] DateOnly? date = null) => SearchAsync(q, date, search.CodesAsync);
+        [Description("The date of service; today when omitted.")] DateOnly? date = null,
+        CancellationToken cancellationToken = default) => SearchAsync(q, date, search.CodesAsync, cancellationToken);
 
     [McpServerTool(Name = "search_modifiers", Title = "Search modifiers", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Find modifiers loaded for a date of service, by modifier or words from the description. Returns up to 20.")]
     public Task<McpSearchResult> SearchModifiersAsync(
         [Description("A modifier, or words; at most 100 characters.")] string q,
-        [Description("The date of service; today when omitted.")] DateOnly? date = null) => SearchAsync(q, date, search.ModifiersAsync);
+        [Description("The date of service; today when omitted.")] DateOnly? date = null,
+        CancellationToken cancellationToken = default) => SearchAsync(q, date, search.ModifiersAsync, cancellationToken);
 
     [McpServerTool(Name = "get_required_inputs", Title = "Required inputs", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Which inputs each line needs to be priced, and why, before calling price.")]
     public async Task<RequiredInputsResponse> RequiredInputsAsync(
-        [Description("One patient's lines, at most 50.")] IReadOnlyList<LineBody> lines)
+        [Description("One patient's lines, at most 50.")] IReadOnlyList<LineBody> lines,
+        CancellationToken cancellationToken = default)
     {
+        await RefuseLevelOneAsync(lines, cancellationToken);
         var (result, errors) = await pricing.InputsAsync(new PriceRequestBody { Lines = lines });
         return result ?? throw Invalid(errors);
     }
@@ -76,8 +82,10 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
         [Description("Reference dates accepted from an earlier result's offer, one per set of lines.")] IReadOnlyList<AcceptedDateBody>? referenceDates = null,
         [Description("Replay a result with the data it was priced with: the bundleId it returned.")] string? bundleId = null,
         [Description("Two dates to price every line on, as if each were its date of service, returned as comparison.")] IReadOnlyList<DateOnly>? compareDates = null,
-        [Description("Price every line on each day in the range where its estimate can change, returned as comparison. At most ten years.")] DateRangeBody? dateRange = null)
+        [Description("Price every line on each day in the range where its estimate can change, returned as comparison. At most ten years.")] DateRangeBody? dateRange = null,
+        CancellationToken cancellationToken = default)
     {
+        await RefuseLevelOneAsync(lines, cancellationToken);
         var body = Body(lines, settings, include, publishedAsOf, referenceDates, bundleId) with { CompareDates = compareDates ?? [], DateRange = dateRange };
         var outcome = await pricing.PriceAsync(body, rights(CallerOf(context)), Today);
         return outcome switch
@@ -95,8 +103,10 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
         [Description("The bundleId the price result returned.")] string bundleId,
         SettingsBody? settings = null,
         DateOnly? publishedAsOf = null,
-        IReadOnlyList<AcceptedDateBody>? referenceDates = null)
+        IReadOnlyList<AcceptedDateBody>? referenceDates = null,
+        CancellationToken cancellationToken = default)
     {
+        await RefuseLevelOneAsync(lines, cancellationToken);
         var (result, errors) = await pricing.ExplainAsync(Body(lines, settings, null, publishedAsOf, referenceDates, bundleId));
         return result ?? throw Invalid(errors);
     }
@@ -160,7 +170,15 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
             BundleId = bundleId,
         };
 
-    private async Task<McpSearchResult> SearchAsync(string q, DateOnly? date, Func<string, DateOnly, Task<SearchResponse>> find)
+    private async Task RefuseLevelOneAsync(IReadOnlyList<LineBody> lines, CancellationToken cancellationToken)
+    {
+        if (LevelOneGate.Refusals(lines) is { Count: > 0 } refused && !await levelOne(cancellationToken))
+        {
+            throw Invalid(refused);
+        }
+    }
+
+    private async Task<McpSearchResult> SearchAsync(string q, DateOnly? date, Func<string, DateOnly, Task<SearchResponse>> find, CancellationToken cancellationToken)
     {
         if (q.Trim().Length is 0 or > SearchService.LongestQuery)
         {
@@ -168,6 +186,11 @@ public sealed class Tools(PricingService pricing, CatalogService catalog, Search
         }
 
         var found = await find(q, date ?? Today);
+        if (!await levelOne(cancellationToken))
+        {
+            found = LevelOneGate.Without(found);
+        }
+
         return new([.. found.Items.Select(i => new McpSearchItem(i.Code, new SourceText(i.Description, i.ShortDescription) { Descriptions = i.Descriptions, MatchedDescription = i.MatchedDescription }, i.Matched))]);
     }
 

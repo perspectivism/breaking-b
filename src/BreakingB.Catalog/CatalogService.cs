@@ -75,6 +75,7 @@ public sealed record SourceResponse(
     string Sha256,
     [property: Description("The archived copy's checksum, when Level I rows were removed before archiving (CPT-09).")] string? FilteredSha256,
     DateTimeOffset Retrieved,
+    [property: Description("download, or import for a file an Admin supplied (ING-21), which has no download address.")] string SuppliedBy,
     Guid ReleaseId,
     string Release,
     string Dataset,
@@ -168,7 +169,7 @@ public sealed class CatalogService(NpgsqlDataSource database)
         var landing = new Uri(row.LandingPage);
         var publisher = landing.Host == "cms.gov" || landing.Host.EndsWith(".cms.gov", StringComparison.Ordinal) ? "CMS" : landing.Host;
         return new SourceResponse(
-            row.Id, publisher, row.File, row.Url is null ? null : new Uri(row.Url), landing, row.Sha256, row.FilteredSha256, row.Retrieved, row.ReleaseId, row.Release, row.Dataset, row.DatasetTitle,
+            row.Id, publisher, row.File, row.Url is null ? null : new Uri(row.Url), landing, row.Sha256, row.FilteredSha256, row.Retrieved, row.SuppliedBy, row.ReleaseId, row.Release, row.Dataset, row.DatasetTitle,
             [.. fields.Select(f => f.Length is null
                 ? new SourceField(f.Member, f.Field, f.PublishedName, ColumnLetter(f.Position), null, null)
                 : new SourceField(f.Member, f.Field, f.PublishedName, null, f.Position, f.Length))],
@@ -179,13 +180,19 @@ public sealed class CatalogService(NpgsqlDataSource database)
     /// The archived copy, if this instance may serve it now: checked on every download, so a later change to the
     /// terms applies to an older link (EXP-03, ING-20).
     /// </summary>
-    public async Task<(ServedFile? File, ArchivedCopy Copy)?> FileAsync(Guid id, Func<string, bool> archived)
+    /// <param name="levelOne">Whether archived file downloads serve CPT content now (CPT-10): then the original of a licensed file is served.</param>
+    public async Task<(ServedFile? File, ArchivedCopy Copy)?> FileAsync(Guid id, Func<string, bool> archived, bool levelOne = false)
     {
         await using var connection = await database.OpenConnectionAsync();
         var row = await ReadSourceAsync(connection, id);
         if (row is null)
         {
             return null;
+        }
+
+        if (levelOne && row.MayServeFile && row.NeedsLicense && archived(row.Sha256))
+        {
+            return (new ServedFile(row.Sha256, row.File), ArchivedCopy.Served);
         }
 
         var copy = Copy(row, archived);
@@ -216,7 +223,7 @@ public sealed class CatalogService(NpgsqlDataSource database)
         connection.QuerySingleOrDefaultAsync<SourceRow>(
             """
             SELECT a.id AS Id, a.file_name AS File, a.download_url AS Url, a.landing_url AS LandingPage, a.sha256 AS Sha256,
-              a.filtered_sha256 AS FilteredSha256, a.retrieved_at AS Retrieved, r.id AS ReleaseId, r.name AS Release, r.dataset_id AS Dataset,
+              a.filtered_sha256 AS FilteredSha256, a.retrieved_at AS Retrieved, a.supplied_by AS SuppliedBy, r.id AS ReleaseId, r.name AS Release, r.dataset_id AS Dataset,
               d.title AS DatasetTitle, t.may_serve_file AS MayServeFile, r.needs_license AS NeedsLicense
             FROM release.artifact a JOIN release.release r ON r.id = a.release_id JOIN release.dataset d ON d.id = r.dataset_id
               JOIN release.terms t ON t.id = a.terms_id
@@ -300,6 +307,8 @@ public sealed class CatalogService(NpgsqlDataSource database)
         public string? FilteredSha256 { get; init; }
 
         public DateTimeOffset Retrieved { get; init; }
+
+        public required string SuppliedBy { get; init; }
 
         public Guid ReleaseId { get; init; }
 

@@ -56,10 +56,10 @@ internal static class Publisher
     }
 
     // Two datasets can publish at once; each bundle must hold the other's release.
-    private static Task<int> LockBundlesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction) =>
+    internal static Task<int> LockBundlesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction) =>
         connection.ExecuteAsync("SELECT pg_advisory_xact_lock(@BundleLock)", new { BundleLock }, transaction);
 
-    private static Task<int> AddBundleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string cause) =>
+    internal static Task<int> AddBundleAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string cause) =>
         connection.ExecuteAsync(
             """
             WITH bundle AS (INSERT INTO release.bundle (cause) VALUES (@cause) RETURNING id),

@@ -1,0 +1,643 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using BreakingB.Admin;
+using BreakingB.Api.Endpoints;
+using BreakingB.Api.Hosting;
+using BreakingB.Identity;
+using BreakingB.Pricing.Contract;
+using Dapper;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>
+/// Administration (spec section 11) through the API, signed in by development sign-in; the web app's token rule for
+/// these paths is in <see cref="EntraTests"/>. Each test starts with no CPT content and the synthetic license text.
+/// </summary>
+public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTests.Factory>, IAsyncLifetime
+{
+    private const string Admin = "/api/v1/admin";
+    private const string LicenseSha = "1111111111111111111111111111111111111111111111111111111111111111";
+
+    private readonly HttpClient _admin = api.As("admin-one", Roles.Admin);
+
+    public async ValueTask InitializeAsync()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            DELETE FROM search.cpt_description; DELETE FROM ops.cpt_upload; DELETE FROM ops.ai_attestation; DELETE FROM ops.license_acceptance;
+            DELETE FROM release.cpt_removal_outcome; DELETE FROM ops.cpt_removal; DELETE FROM ops.setting WHERE key IN ('cpt', 'ai', 'retention');
+            DELETE FROM release.license_text;
+            INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
+            VALUES (@LicenseSha, 'https://www.cms.gov/l', 'Synthetic license text.', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
+            """,
+            new { LicenseSha });
+        await api.Services.GetRequiredService<InstanceGates>().RefreshAsync(Http.Cancel);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _admin.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    [Theory]
+    [Trait("Req", "ADM-01")]
+    [Trait("Req", "IAM-02")]
+    [InlineData(Roles.User)]
+    [InlineData(Roles.ApiClient)]
+    [InlineData(Roles.BatchClient)]
+    public async Task Only_admins_reach_administration(string role)
+    {
+        using var client = api.As("not-an-admin", role);
+        foreach (var path in new[] { "/setup", "/status", "/settings", "/audit", "/releases", "/roles", "/cpt" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.Get(Admin + path)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync(Admin + "/settings/retention", new { bulkJobHours = 2 }, Http.Cancel)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-01")]
+    [Trait("Req", "ADM-08")]
+    public async Task A_saved_setting_is_audited_with_who_and_the_old_and_new_values()
+    {
+        await Ok(await Put("/settings/retention", new { bulkJobHours = 12 }));
+        await Ok(await Put("/settings/retention", new { bulkJobHours = 48 }));
+
+        var sections = (await Ok(await _admin.Get(Admin + "/settings"))).GetProperty("sections");
+        Assert.Equal(48, sections.GetProperty("retention").GetProperty("bulkJobHours").GetInt32());
+        var entry = (await Ok(await _admin.Get(Admin + "/audit?action=change%20setting"))).GetProperty("entries")[0];
+        Assert.Equal("admin-one", entry.GetProperty("actor").GetString());
+        Assert.Equal("retention", entry.GetProperty("subject").GetString());
+        Assert.Equal(12, entry.GetProperty("oldValue").GetProperty("bulkJobHours").GetInt32());
+        Assert.Equal(48, entry.GetProperty("newValue").GetProperty("bulkJobHours").GetInt32());
+    }
+
+    [Theory]
+    [Trait("Req", "ADM-01")]
+    [InlineData("retention", """{"bulkJobHours": 0}""")]
+    [InlineData("retention", """{"bulkJobHours": 24, "unknown": true}""")]
+    [InlineData("ingestion", """{"checkEvery": "00:10:00"}""")]
+    [InlineData("ai", """{"enabled": false, "webLookup": true}""")]
+    [InlineData("ai", """{"enabled": true}""")]
+    [InlineData("cpt", """{"mode": "download"}""")]
+    [InlineData("unknown", "{}")]
+    public async Task A_section_that_fails_its_rules_is_refused_and_nothing_changes(string section, string json)
+    {
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        var response = await _admin.PutAsync(new Uri($"{Admin}/settings/{section}", UriKind.Relative), content, Http.Cancel);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("/problems/admin-refused", (await response.JsonAsync()).GetProperty("type").GetString());
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.setting WHERE key = @section", new { section }));
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-01")]
+    public async Task Settings_export_and_import_but_never_the_cpt_license()
+    {
+        await Ok(await Put("/settings/retention", new { bulkJobHours = 72 }));
+        var exported = await Ok(await _admin.Get(Admin + "/settings/export"));
+        Assert.Equal(SettingsFile.Kind, exported.GetProperty("format").GetString());
+
+        // Someone edits the file to turn CPT content on; the import keeps it off and says why.
+        var edited = JsonSerializer.SerializeToNode(exported)!;
+        edited["sections"]!["retention"]!["bulkJobHours"] = 96;
+        edited["sections"]!["cpt"] = JsonSerializer.SerializeToNode(new { mode = "download", channels = new { web = true } }, ApiFactory.Json);
+        var imported = await Ok(await _admin.Post(Admin + "/settings/import", edited));
+
+        Assert.DoesNotContain("cpt", imported.GetProperty("applied").EnumerateArray().Select(a => a.GetString()));
+        Assert.Equal(2, imported.GetProperty("notes").GetArrayLength());
+        var cpt = await Ok(await _admin.Get(Admin + "/cpt"));
+        Assert.Equal("none", cpt.GetProperty("mode").GetString());
+        Assert.False(cpt.GetProperty("channels").GetProperty("web").GetBoolean());
+        var sections = (await Ok(await _admin.Get(Admin + "/settings"))).GetProperty("sections");
+        Assert.Equal(96, sections.GetProperty("retention").GetProperty("bulkJobHours").GetInt32());
+        Assert.Equal("import settings", (await Ok(await _admin.Get(Admin + "/audit"))).GetProperty("entries")[0].GetProperty("action").GetString());
+    }
+
+    [Theory]
+    [Trait("Req", "ADM-01")]
+    [InlineData("""{"format": "other", "version": 1, "sections": {}}""")]
+    [InlineData("""{"format": "breaking-b-settings", "version": 2, "sections": {}}""")]
+    [InlineData("""{"format": "breaking-b-settings", "version": 1, "sections": {"retention": {"bulkJobHours": 24}, "ai": {"enabled": true}}}""")]
+    public async Task An_import_that_cannot_be_read_whole_changes_nothing(string json)
+    {
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        var response = await _admin.PostAsync(new Uri(Admin + "/settings/import", UriKind.Relative), content, Http.Cancel);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.setting WHERE key = 'retention'"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-04")]
+    [Trait("Req", "CPT-10")]
+    public async Task The_license_is_accepted_only_for_the_text_shown_with_every_statement()
+    {
+        var page = await Ok(await _admin.Get(Admin + "/cpt"));
+        Assert.Equal("Synthetic license text.", page.GetProperty("license").GetProperty("body").GetString());
+        string[] statements = [.. page.GetProperty("statements").GetProperty("download").EnumerateArray().Select(s => s.GetString()!)];
+
+        await Refused(await Accept("download", new string('2', 64), statements), "changed");
+        await Refused(await Accept("download", LicenseSha, statements[..1]), "Confirm each statement");
+        await Refused(await Accept("download", LicenseSha, [.. statements.Reverse()]), "Confirm each statement");
+        await Refused(await Accept("none", LicenseSha, statements), "None needs no license");
+
+        var accepted = await Ok(await Accept("download", LicenseSha, statements));
+        Assert.Equal("download", accepted.GetProperty("mode").GetString());
+        Assert.Equal("admin-one", accepted.GetProperty("accepted").GetProperty("acceptedBy").GetString());
+        Assert.Equal(LicenseSha, accepted.GetProperty("accepted").GetProperty("textSha256").GetString());
+        Assert.Equal("accept license", (await Ok(await _admin.Get(Admin + "/audit"))).GetProperty("entries")[0].GetProperty("action").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-10")]
+    public async Task Channels_serve_only_under_the_license_and_stop_when_it_is_withdrawn()
+    {
+        await Refused(await Put("/cpt/channels", new { web = true }), "Accept the license first");
+        await AcceptDownloadAsync();
+        await Ok(await Put("/cpt/channels", new { web = true, rest = true, mcp = true }));
+
+        // MCP serves only with its own AI use line, as its clients are AI agents.
+        var status = await Ok(await api.As("someone").Get("/api/v1/cpt-status"));
+        Assert.Equal("download", status.GetProperty("mode").GetString());
+        Assert.Equal(["rest", "web"], status.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
+        var page = await Ok(await _admin.Get(Admin + "/cpt"));
+        await Ok(await _admin.Post(Admin + "/cpt/ai", new { destination = "mcp", confirmed = page.GetProperty("aiStatements").GetProperty("mcp").GetString() }));
+        status = await Ok(await api.As("someone").Get("/api/v1/cpt-status"));
+        Assert.Equal(["mcp", "rest", "web"], status.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
+
+        // Web lookup, and so its line, waits for its search service (B10).
+        await Refused(
+            await _admin.Post(Admin + "/cpt/ai", new { destination = "web_search", confirmed = page.GetProperty("aiStatements").GetProperty("web_search").GetString() }),
+            "not available in this version");
+        Assert.False(page.GetProperty("foundryConnected").GetBoolean());
+
+        var withdrawn = await Ok(await _admin.DeleteAsync(new Uri(Admin + "/cpt/acceptance", UriKind.Relative), Http.Cancel));
+        Assert.Equal("none", withdrawn.GetProperty("mode").GetString());
+        Assert.Empty(withdrawn.GetProperty("ai").EnumerateArray());
+        status = await Ok(await api.As("someone").Get("/api/v1/cpt-status"));
+        Assert.Equal("none", status.GetProperty("mode").GetString());
+        Assert.Empty(status.GetProperty("channels").EnumerateArray());
+    }
+
+    [Theory]
+    [Trait("Req", "CPT-10")]
+    [InlineData("text")]
+    [InlineData("end date")]
+    public async Task New_license_text_or_a_passed_end_date_withdraws_the_permission(string cause)
+    {
+        await AcceptDownloadAsync(endsOn: cause == "end date" ? new DateOnly(2026, 12, 31) : null);
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        if (cause == "text")
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at) VALUES (repeat('3', 64), 'https://www.cms.gov/l', 'Changed.', now(), now())");
+        }
+        else
+        {
+            await connection.ExecuteAsync("UPDATE ops.license_acceptance SET ends_on = DATE '2000-01-01'");
+        }
+
+        var page = await Ok(await _admin.Get(Admin + "/cpt"));
+        Assert.Equal("none", page.GetProperty("mode").GetString());
+        Assert.Equal("download", page.GetProperty("chosen").GetString());
+        Assert.False(string.IsNullOrEmpty(page.GetProperty("withdrawn").GetString()));
+        Assert.Contains(
+            (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("warnings").EnumerateArray(),
+            w => w.GetProperty("kind").GetString() == "cpt_withdrawn");
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-10")]
+    public async Task Level_one_lines_are_priced_only_on_a_channel_that_serves_them()
+    {
+        var line = new { lines = new[] { new { id = "1", code = Code(1), modifiers = new[] { "TC" }, dateOfService = "2026-05-01" } } };
+        using var user = api.As("someone");
+
+        var refused = await user.Post("/api/v1/price", line);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains(
+            (await refused.JsonAsync()).GetProperty("errors").EnumerateArray(),
+            e => e.GetProperty("field").GetString() == "lines[0].code" && e.GetProperty("message").GetString() == LevelOneGate.NotEnabled);
+
+        // The REST API's channel is not the web app's: development sign-in acts as the web app.
+        await AcceptDownloadAsync();
+        await Ok(await Put("/cpt/channels", new { rest = true }));
+        Assert.Equal(HttpStatusCode.BadRequest, (await user.Post("/api/v1/required-inputs", line)).StatusCode);
+        await Ok(await Put("/cpt/channels", new { web = true }));
+        var served = await user.Post("/api/v1/required-inputs", line);
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-03")]
+    [Trait("Req", "CPT-06")]
+    public async Task An_uploaded_file_adds_descriptions_until_all_cpt_content_is_removed()
+    {
+        var page = await Ok(await _admin.Get(Admin + "/cpt"));
+        string[] statements = [.. page.GetProperty("statements").GetProperty("upload").EnumerateArray().Select(s => s.GetString()!)];
+
+        await Refused(await Upload(File(2), 2026), "Choose Upload your own");
+        await Ok(await Accept("upload", LicenseSha, statements));
+        await Refused(await Upload("code,description\n", 2026), "first line");
+        await Refused(await Upload($"code,type,description\n{Code(1)},long\n", 2026), "Line 2");
+        await Refused(await Upload(File(2), 1900), "edition year");
+
+        var uploaded = await Ok(await Upload(File(2), 2026));
+        var upload = uploaded.GetProperty("uploads")[0];
+        Assert.Equal(4, upload.GetProperty("descriptions").GetInt32());
+        Assert.Equal(2026, upload.GetProperty("editionYear").GetInt32());
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        Assert.Equal(4, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM search.cpt_description"));
+
+        await Refused(await _admin.Post(Admin + "/cpt/removal", new { confirmation = "remove" }), "cannot be undone");
+        var removed = await Ok(await _admin.Post(Admin + "/cpt/removal", new { confirmation = AdminEndpoints.RemovalConfirmation }));
+        Assert.Equal("none", removed.GetProperty("mode").GetString());
+        Assert.Empty(removed.GetProperty("uploads").EnumerateArray());
+        Assert.NotEqual(JsonValueKind.Null, removed.GetProperty("removalPending").ValueKind);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM search.cpt_description"));
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.cpt_removal"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-03")]
+    public async Task An_upload_has_its_own_body_limit()
+    {
+        var large = new string('x', 2 * 1024 * 1024);
+        await AcceptUploadAsync();
+
+        // Over the JSON limit, the upload is read and refused for its content; anywhere else, for its size.
+        await Refused(await Upload(large, 2026), "first line");
+        using var content = new StringContent($"{{\"x\":\"{large}\"}}", Encoding.UTF8, "application/json");
+        var other = await _admin.PostAsync(new Uri(Admin + "/settings/import", UriKind.Relative), content, Http.Cancel);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, other.StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-04")]
+    public async Task Release_commands_are_queued_for_ingestion_only_where_they_apply()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        var (held, listed) = await SeedReleasesAsync(connection);
+
+        await Refused(await _admin.Post($"{Admin}/releases/{listed}/commands", new { action = "reject" }), "Only a held release");
+        await Refused(await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "approve" }), "names the file");
+        await Refused(await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "publish" }), "Approve, reject");
+        var queued = await _admin.Post($"{Admin}/releases/{held}/commands", new { action = "reject" });
+
+        Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
+        Assert.Equal("admin-one", await connection.ExecuteScalarAsync<string>("SELECT requested_by FROM ops.release_command WHERE release_id = @held", new { held }));
+        var release = (await Ok(await _admin.Get($"{Admin}/releases?status=held"))).GetProperty("releases").EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == held);
+        Assert.Equal("reject", release.GetProperty("pending").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "ING-07")]
+    [Trait("Req", "ING-14")]
+    public async Task An_admins_account_counts_held_releases_and_open_notices_and_no_one_elses_does()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await SeedReleasesAsync(connection);
+        var (held, notices) = await connection.QuerySingleAsync<(int, int)>(
+            "SELECT (SELECT count(*)::int FROM release.release WHERE status = 'held'), (SELECT count(*)::int FROM release.notice WHERE resolved_at IS NULL)");
+        Assert.True(held > 0);
+
+        var admin = await Ok(await _admin.Get("/api/v1/account"));
+        Assert.Equal((held, notices), (admin.GetProperty("heldReleases").GetInt32(), admin.GetProperty("openNotices").GetInt32()));
+        var user = await Ok(await api.As("someone").Get("/api/v1/account"));
+        Assert.Equal((0, 0), (user.GetProperty("heldReleases").GetInt32(), user.GetProperty("openNotices").GetInt32()));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-21")]
+    [Trait("Req", "CPT-09")]
+    public async Task A_supplied_cms_file_is_queued_only_for_a_held_release_without_one()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        var (approval, listed) = await SeedReleasesAsync(connection);
+        var held = await connection.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+            VALUES ('ambulance', 'Synthetic unreachable', 2025, 'https://www.cms.gov/a', 'https://www.cms.gov/u.zip', 'held', 'discovered', 'file', 'Forbidden.') RETURNING id
+            """);
+        byte[] zip = [.. "PK\u0003\u0004"u8, .. new byte[100]];
+
+        await Refused(await Supply(listed, zip), "Only a release held because its file");
+        await Refused(await Supply(approval, zip), "Only a release held because its file");
+        await Refused(await Supply(held, [.. "<!DOCTYPE html><p>Sign in</p>"u8]), "a web page was returned");
+
+        // Without a CPT license, a file that may hold Level I content is never stored (CPT-09).
+        await connection.ExecuteAsync("INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('part-b-drugs', 'Part B drugs', true, true) ON CONFLICT DO NOTHING");
+        var drugs = await connection.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+            VALUES ('part-b-drugs', 'Synthetic unreachable drugs', 2025, 'https://www.cms.gov/d', 'https://www.cms.gov/d.zip', 'held', 'discovered', 'file', 'Forbidden.') RETURNING id
+            """);
+        await Refused(await Supply(drugs, zip), "may hold CPT content");
+        Assert.Equal(0, await connection.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM ops.release_command WHERE release_id = @drugs", new { drugs }));
+        var queued = await Supply(held, zip);
+
+        Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
+        Assert.Equal(
+            ("import", "file.zip", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(zip))),
+            await connection.QuerySingleAsync<(string, string, string)>(
+                "SELECT c.action, i.file_name, i.sha256 FROM ops.release_command c JOIN ops.release_import i ON i.command_id = c.id WHERE c.release_id = @held",
+                new { held }));
+        Assert.Equal("Synthetic unreachable", await connection.ExecuteScalarAsync<string>("SELECT subject FROM ops.audit_entry WHERE action = 'import a file'"));
+        var over = new ByteArrayContent([]);
+        over.Headers.ContentLength = AdminEndpoints.ImportMostBytes + (1024 * 1024);
+        Assert.Equal(
+            HttpStatusCode.RequestEntityTooLarge,
+            (await _admin.PostAsync(new Uri($"{Admin}/releases/{held}/import", UriKind.Relative), over, Http.Cancel)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-05")]
+    [Trait("Req", "ING-17")]
+    public async Task An_edited_source_definition_waits_for_an_admin_to_approve_or_reject_it()
+    {
+        var yaml = await (await _admin.Get($"{Admin}/sources/ambulance/definition")).Content.ReadAsStringAsync(Http.Cancel);
+        var version = int.Parse(System.Text.RegularExpressions.Regex.Match(yaml, @"(?m)^version: (\d+)$").Groups[1].Value, CultureInfo.InvariantCulture);
+        string Edit(int v) => yaml.Replace($"version: {version}\n", $"version: {v}\n", StringComparison.Ordinal);
+
+        await Refused(await _admin.Post($"{Admin}/mappings", new { yaml = Edit(version) }), "must be above");
+        await Refused(await _admin.Post($"{Admin}/mappings", new { yaml = "dataset: [" }), "not valid");
+        var waiting = (await Ok(await _admin.Post($"{Admin}/mappings", new { yaml = Edit(version + 1) }))).GetProperty("waiting").EnumerateArray().Single();
+        Assert.Equal(("ambulance", version + 1, "manual", "admin-one"), (waiting.GetProperty("dataset").GetString(), waiting.GetProperty("version").GetInt32(), waiting.GetProperty("origin").GetString(), waiting.GetProperty("createdBy").GetString()));
+        var rejected = waiting.GetProperty("id").GetGuid();
+
+        Assert.Empty((await Ok(await _admin.Post($"{Admin}/mappings/{rejected}/decision", new { action = "reject" }))).GetProperty("waiting").EnumerateArray());
+        await Refused(await _admin.Post($"{Admin}/mappings/{rejected}/decision", new { action = "approve" }), "already decided");
+        await Refused(await _admin.Post($"{Admin}/mappings/{rejected}/decision", new { action = "publish" }), "Approve or reject");
+
+        var approved = (await Ok(await _admin.Post($"{Admin}/mappings", new { yaml = Edit(version + 1) }))).GetProperty("waiting").EnumerateArray().Single().GetProperty("id").GetGuid();
+
+        // Tried first on a held release that has its file (ING-17); ingestion runs the trial.
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        var (withoutFile, _) = await SeedReleasesAsync(connection);
+        var withFile = await connection.QuerySingleAsync<Guid>(
+            """
+            WITH terms AS (
+              INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+              VALUES ('https://www.cms.gov/a', '2026-12-01', 'test', true, true, true, true, false) RETURNING id),
+            release AS (
+              INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+              VALUES ('ambulance', 'Synthetic layout', 2027, 'https://www.cms.gov/a', 'https://www.cms.gov/layout.zip', 'held', 'parsed', 'layout', 'Columns changed.')
+              RETURNING id),
+            artifact AS (
+              INSERT INTO release.artifact (release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+              SELECT release.id, 'layout.zip', 'https://www.cms.gov/a', 'https://www.cms.gov/layout.zip', repeat('a', 64), 10, 'download', terms.id, now() FROM release, terms)
+            SELECT id FROM release
+            """);
+        await Refused(await _admin.Post($"{Admin}/mappings/{approved}/trial", new { releaseId = withoutFile }), "has its file");
+        var tried = (await Ok(await _admin.Post($"{Admin}/mappings/{approved}/trial", new { releaseId = withFile }))).GetProperty("waiting").EnumerateArray().Single();
+        Assert.Equal(("Synthetic layout", JsonValueKind.Null), (tried.GetProperty("trialRelease").GetString(), tried.GetProperty("trialPassed").ValueKind));
+        Assert.Equal("trial", await connection.ExecuteScalarAsync<string>("SELECT action FROM ops.release_command WHERE definition_id = @approved", new { approved }));
+
+        await Ok(await _admin.Post($"{Admin}/mappings/{approved}/decision", new { action = "approve" }));
+        var source = (await Ok(await _admin.Get($"{Admin}/sources"))).GetProperty("sources").EnumerateArray().Single(x => x.GetProperty("dataset").GetString() == "ambulance");
+        Assert.Equal((version + 1, "manual", "admin-one"), (source.GetProperty("version").GetInt32(), source.GetProperty("origin").GetString(), source.GetProperty("approvedBy").GetString()));
+        var audit = (await Ok(await _admin.Get($"{Admin}/audit"))).GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("action").GetString()).ToList();
+        Assert.Contains("reject source definition", audit);
+        Assert.Contains("approve source definition", audit);
+        Assert.Contains("try source definition", audit);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-07")]
+    [Trait("Req", "IAM-06")]
+    public async Task Without_entra_the_roles_cannot_be_listed_and_no_one_is_warned()
+    {
+        var roles = await Ok(await _admin.Get(Admin + "/roles"));
+        Assert.False(string.IsNullOrEmpty(roles.GetProperty("unavailable").GetString()));
+        Assert.Equal(JsonValueKind.Null, roles.GetProperty("hasAdmin").ValueKind);
+        Assert.False((await Ok(await api.As("someone").Get("/api/v1/account"))).GetProperty("noAdmin").GetBoolean());
+    }
+
+    private async Task AcceptDownloadAsync(DateOnly? endsOn = null)
+    {
+        var page = await Ok(await _admin.Get(Admin + "/cpt"));
+        await Ok(await Accept("download", LicenseSha, [.. page.GetProperty("statements").GetProperty("download").EnumerateArray().Select(s => s.GetString()!)], endsOn));
+    }
+
+    private async Task AcceptUploadAsync()
+    {
+        var page = await Ok(await _admin.Get(Admin + "/cpt"));
+        await Ok(await Accept("upload", LicenseSha, [.. page.GetProperty("statements").GetProperty("upload").EnumerateArray().Select(s => s.GetString()!)]));
+    }
+
+    private Task<HttpResponseMessage> Accept(string mode, string sha256, string[] confirmed, DateOnly? endsOn = null) =>
+        _admin.Post(Admin + "/cpt/acceptance", new { mode, textSha256 = sha256, confirmed, endsOn });
+
+    private Task<HttpResponseMessage> Put(string path, object body) =>
+        _admin.PutAsJsonAsync(new Uri(Admin + path, UriKind.Relative), body, ApiFactory.Json, Http.Cancel);
+
+    private async Task<HttpResponseMessage> Supply(Guid release, byte[] file)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(file), "file", "file.zip");
+        return await _admin.PostAsync(new Uri($"{Admin}/releases/{release}/import", UriKind.Relative), form, Http.Cancel);
+    }
+
+    private async Task<HttpResponseMessage> Upload(string file, int editionYear)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(Encoding.UTF8.GetBytes(file)), "file", "descriptions.csv");
+        form.Add(new StringContent(editionYear.ToString(CultureInfo.InvariantCulture)), "editionYear");
+        return await _admin.PostAsync(new Uri(AdminEndpoints.UploadPath, UriKind.Relative), form, Http.Cancel);
+    }
+
+    // Codes in the Level I shape, built here so no file holds one: four digits and a letter no AMA format uses. Synthetic.
+    private static string File(int codes)
+    {
+        var file = new StringBuilder("code,type,description\n");
+        for (var i = 1; i <= codes; i++)
+        {
+            var code = Code(i);
+            file.Append(CultureInfo.InvariantCulture, $"{code},long,Synthetic long description {i}\n{code},short,Synthetic {i}\n");
+        }
+
+        return file.ToString();
+    }
+
+    private static string Code(int n) => n.ToString("D4", CultureInfo.InvariantCulture) + "Z";
+
+    private static async Task<(Guid Held, Guid Listed)> SeedReleasesAsync(Npgsql.NpgsqlConnection connection)
+    {
+        await connection.ExecuteAsync("INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('ambulance', 'Ambulance fee schedule', true, true) ON CONFLICT DO NOTHING");
+        var held = await connection.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+            VALUES ('ambulance', 'Synthetic held', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/held.zip', 'held', 'validated', 'approval', 'Needs approval.')
+            ON CONFLICT (dataset_id, name, revision) DO UPDATE SET name = excluded.name RETURNING id
+            """);
+        var listed = await connection.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link) VALUES ('ambulance', 'Synthetic listed', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/l.zip')
+            ON CONFLICT (dataset_id, name, revision) DO UPDATE SET name = excluded.name RETURNING id
+            """);
+        return (held, listed);
+    }
+
+    private static async Task<JsonElement> Ok(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync(Http.Cancel);
+        Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode}: {body}");
+        return JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    private static async Task Refused(HttpResponseMessage response, string reason)
+    {
+        var body = await response.JsonAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(reason, body.GetProperty("detail").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-07")]
+    public async Task A_webhook_address_is_written_once_and_shown_audited_and_exported_only_by_its_host()
+    {
+        const string Secret = "T000-secret-part";
+        foreach (var address in new[] { "http://hooks.example.com/x", "https://localhost/x", "https://10.0.0.1/x", "https://hooks.example.com:8443/x", "https://user@hooks.example.com/x", "https://hooks/x" })
+        {
+            await Refused(await _admin.Post(Admin + "/webhooks", new { address }), "");
+        }
+
+        var added = await Ok(await _admin.Post(Admin + "/webhooks", new { address = $"https://hooks.example.com/services/{Secret}" }));
+        var webhook = added.GetProperty("webhooks")[0];
+        Assert.Equal("https://hooks.example.com/…", webhook.GetProperty("address").GetString());
+
+        var test = await Ok(await _admin.Post($"{Admin}/webhooks/{webhook.GetProperty("id").GetGuid()}/test", new { }));
+        Assert.True(test.GetProperty("delivered").GetBoolean());
+        var (to, sent) = Assert.Single(api.Hooks.Sent);
+        Assert.EndsWith(Secret, to.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal("test", sent.GetProperty("type").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await _admin.DeleteAsync(new Uri($"{Admin}/webhooks/{webhook.GetProperty("id").GetGuid()}", UriKind.Relative), Http.Cancel)).StatusCode);
+        var audit = await (await _admin.Get(Admin + "/audit")).Content.ReadAsStringAsync(Http.Cancel);
+        var export = await (await _admin.Get(Admin + "/settings/export")).Content.ReadAsStringAsync(Http.Cancel);
+        Assert.Contains("remove webhook", audit, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, audit, StringComparison.Ordinal);
+        Assert.DoesNotContain("hooks.example.com", export, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-06")]
+    public void Webhooks_reach_public_addresses()
+    {
+        // Built from numbers: committed files never hold a public address as text (the personal-information guard).
+        Assert.True(PublicAddress.Is(new System.Net.IPAddress([8, 8, 8, 8])));
+        Assert.True(PublicAddress.Is(new System.Net.IPAddress([0x26, 0x06, 0x47, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11])));
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-06")]
+    [InlineData("10.1.2.3")]
+    [InlineData("100.64.0.1")]
+    [InlineData("127.0.0.1")]
+    [InlineData("169.254.169.254")]
+    [InlineData("172.20.0.1")]
+    [InlineData("192.168.1.1")]
+    [InlineData("198.51.100.7")]
+    [InlineData("::1")]
+    [InlineData("::ffff:10.0.0.1")]
+    [InlineData("fd00::1")]
+    [InlineData("fe80::1")]
+    public void Webhooks_never_reach_other_addresses(string address) =>
+        Assert.False(PublicAddress.Is(System.Net.IPAddress.Parse(address)));
+
+    public sealed class Factory : ApiFactory
+    {
+        public Recorder Hooks { get; } = new();
+
+        protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureServices(s => s.AddSingleton(new WebhookSender(Hooks)));
+        }
+    }
+
+    /// <summary>Records what a webhook would have received, and answers 204.</summary>
+    public sealed class Recorder : HttpMessageHandler
+    {
+        public List<(Uri To, JsonElement Body)> Sent { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Sent.Add((request.RequestUri!, JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)).RootElement.Clone()));
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+    }
+}
+
+/// <summary>First-run setup (ADM-10): until an Admin finishes it, only administration, the account and About answer.</summary>
+public sealed class SetupTests(SetupTests.Factory api) : IClassFixture<SetupTests.Factory>
+{
+    [Fact]
+    [Trait("Req", "ADM-10")]
+    public async Task Breaking_b_waits_for_an_admin_to_finish_setup()
+    {
+        using var user = api.As("someone");
+        using var admin = api.As("admin-one", Roles.Admin);
+
+        var blocked = await user.Get("/api/v1/glossary");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, blocked.StatusCode);
+        Assert.Equal("/problems/setup-required", (await blocked.JsonAsync()).GetProperty("type").GetString());
+        Assert.False((await (await user.Get("/api/v1/account")).JsonAsync()).GetProperty("setupComplete").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await user.Get("/api/about")).StatusCode);
+        Assert.Contains(
+            (await (await admin.Get("/api/v1/admin/status")).JsonAsync()).GetProperty("warnings").EnumerateArray(),
+            w => w.GetProperty("kind").GetString() == "setup");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await user.Post("/api/v1/admin/setup", new { cptMode = "none" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post("/api/v1/admin/setup", new { cptMode = "download" })).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await user.Get("/api/v1/glossary")).StatusCode);
+
+        // Setup is saved whole or not at all: a refused AI line leaves no license accepted.
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO release.license_text (sha256, source_url, body) VALUES (repeat('4', 64), 'https://www.cms.gov/l', 'Synthetic license text.') ON CONFLICT DO NOTHING");
+            var setup = await (await admin.Get("/api/v1/admin/setup")).JsonAsync();
+            string[] statements = [.. setup.GetProperty("cpt").GetProperty("statements").GetProperty("download").EnumerateArray().Select(x => x.GetString()!)];
+            var acceptance = new { mode = "download", textSha256 = new string('4', 64), confirmed = statements };
+            var refused = await admin.Post(
+                "/api/v1/admin/setup", new { cptMode = "download", acceptance, aiUse = new[] { new { destination = "foundry", confirmed = "Not the statement." } } });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.license_acceptance"));
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post("/api/v1/admin/setup", new { cptMode = "none", webhook = "http://hooks.example.com/x" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post("/api/v1/admin/setup", new { cptMode = "none", ai = new { enabled = false, webLookup = true } })).StatusCode);
+        }
+
+        // Two Admins finishing at once: one wins, the other is refused, and nothing is saved twice.
+        var both = await Task.WhenAll(
+            admin.Post("/api/v1/admin/setup", new { cptMode = "none", ingestion = new { checkEvery = "2.00:00:00" }, webhook = "https://hooks.example.com/notices" }),
+            admin.Post("/api/v1/admin/setup", new { cptMode = "none", ingestion = new { checkEvery = "2.00:00:00" }, webhook = "https://hooks.example.com/notices" }));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.BadRequest], both.Select(r => r.StatusCode).Order());
+        var finished = both.Single(r => r.StatusCode == HttpStatusCode.OK);
+        var body = await finished.JsonAsync();
+        Assert.True(body.GetProperty("complete").GetBoolean());
+        Assert.Equal("admin-one", body.GetProperty("completedBy").GetString());
+        Assert.Equal("2.00:00:00", body.GetProperty("ingestion").GetProperty("checkEvery").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await user.Get("/api/v1/glossary")).StatusCode);
+        Assert.Single((await (await admin.Get("/api/v1/admin/webhooks")).JsonAsync()).GetProperty("webhooks").EnumerateArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post("/api/v1/admin/setup", new { cptMode = "none" })).StatusCode);
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        protected override bool SetUp => false;
+    }
+}

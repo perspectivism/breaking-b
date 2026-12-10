@@ -1,6 +1,6 @@
 # Threat model
 
-What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 3 (milestone B7):** ingestion, the database, the REST API, the MCP server and the web app are built (EP-01, EP-02, EP-07 to EP-10, EP-15 and EP-17); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
+What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 4 (milestone B8):** ingestion, the database, the REST API, the MCP server, the web app and administration are built (EP-01, EP-02, EP-06 to EP-10, EP-15 and EP-17); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
 
 Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
 
@@ -124,11 +124,11 @@ flowchart LR
 | EP-02 Worksheet | Signed-in user | Validation, line cap, no storage | A-5, W-1, W-2 |
 | EP-03 CSV, EP-04 EDI | Signed-in user; content untrusted | Streaming, size and structure limits, listed fields | B-1 to B-7 |
 | EP-05 Ask | Signed-in user; content untrusted | Egress gate, read-only tools | F-1 to F-5 |
-| EP-06 Admin | Admin | Role, audit, license attestations | A-2, A-3, D-3 |
+| EP-06 Admin | Admin | Role, audit, license attestations | A-2, A-3, D-3, I-8, I-9 |
 | EP-07 REST | User or application token | Role per endpoint, rate limit | A-1 to A-6 |
 | EP-08 MCP | User or application token; the agent is untrusted | The same, no admin or upload tools | M-1 to M-4 |
 | EP-09 Schedule and loads | The system; loads asked for by users | Eligibility, queue limits, one writer | I-5 |
-| EP-10 CMS files | Untrusted | Allowlist, size, layout, change bounds | I-1 to I-4 |
+| EP-10 CMS files | Untrusted | Allowlist, size, layout, change bounds | I-1 to I-4, I-8 |
 | EP-11 Web lookup | Untrusted | SSRF checks, deterministic verification | F-3, F-6, F-7 |
 | EP-12 Deployment | Operator | Preview, confirmation, pinned release | O-1 to O-3 |
 | EP-13 Grafana | Admin | Entra only | G-1 |
@@ -145,10 +145,10 @@ Type is STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation di
 
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
-| W-1 | T, E | Script injected through a description, file value or model answer | Angular escaping, no raw HTML, a Content Security Policy that allows only this origin and a nonce made for each page load | Browser: `InjectionTests`, markup in a code description, a release name and detail, and a pasted cell shows as text and nothing runs or loads; `ShellTests`: nothing refused under the policy; API: `HostTests`, the policy on the page and on every other response |
+| W-1 | T, E | Script injected through a description, file value or model answer | Angular escaping, no raw HTML, a Content Security Policy that allows only this origin and a nonce made for each page load, plus the Entra sign-in authority for connections and the sign-in frame when Entra is configured | Browser: `InjectionTests`, markup in a code description, a release name and detail, and a pasted cell shows as text and nothing runs or loads; `ShellTests`: nothing refused under the policy; API: `HostTests`, the policy on the page and on every other response |
 | W-2 | I | Drafts or results left in browser storage or a cache | Upload-marked worksheets never saved; `no-store` | Browser: `ImportTests`, no worksheet data in storage after a paste; API: cache headers |
 | W-3 | S, T | Another site acts through a signed-in browser, or frames the app | Bearer tokens, not cookies, for the API; framing refused | API: no endpoint accepts a cookie; header test |
-| W-4 | I | A token is stolen from the page | CSP; tokens kept in session storage by Microsoft's library and short-lived | API: header test |
+| W-4 | I | A token is stolen from the page | CSP, which lets the page connect only to this origin and the Entra sign-in authority; tokens kept in session storage by Microsoft's library and short-lived | API: header test |
 | W-5 | I | The next person on a shared browser sees a worksheet draft | Drafts hold inputs only, in the tab's session storage, for the account that saved them; sign-out deletes them in every tab and leaves only a time, and a draft older than it is never restored ([ADR 0023](../adr/0023-worksheet-state.md)) | Browser: `WorksheetTests`, other account, sign-out in another tab, Back, a reopened tab |
 | W-6 | I | Pasted or imported rows carry patient details, such as a name column, to the server | Rows are read in the browser; only pricing columns are kept, every other column is dropped before anything is sent, and a cell that fails its check is never sent | Unit: `rows.spec.ts`; Browser: `ImportTests`, no request carries a dropped column |
 | W-7 | T | An exported CSV runs a formula when opened in a spreadsheet | Values that start a formula are escaped with a leading apostrophe | Unit: `rows.spec.ts`, an exported description |
@@ -161,8 +161,8 @@ Denial of service and repudiation: see the API.
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
 | A-1 | T | SQL or pattern injection | Parameterized SQL; no user patterns | Integration: hostile search strings; CI check: analyzer |
-| A-2 | S, E | Forged token, or a role used beyond its rights | Token checks; deny by default; role per endpoint | API: role-by-endpoint matrix; wrong audience, issuer and expired tokens refused |
-| A-3 | R | An Admin denies a change | Audit entry in the same transaction; `api` can add entries, never change or delete them | Integration: the role cannot change the audit; Admin: every action logged |
+| A-2 | S, E | Forged token, or a role used beyond its rights | Token checks; deny by default; role per endpoint; administration only with the web app's own token and the Admin role; a program's token obtained with a client secret refused | API: `EntraTests`, wrong audience, issuer, key and expired tokens refused, a client-secret program token refused, and each channel's scope and client rules; `AdminTests`, every other role refused |
+| A-3 | R | An Admin denies a change | Audit entry in the same transaction, with the Admin's object ID and the old and new values; `api` can add entries, never change or delete them | `SchemaTests`: the role cannot change the audit; API: `AdminTests`, settings, imports, license and removal entries |
 | A-4 | I | One caller reads another's job, or an ID is guessed | Owner check; unguessable IDs; `404` for others | API: cross-user and cross-application reads refused |
 | A-5 | D | Flooding or very large requests | Shared rate limits on every `/api` request and `/mcp` message; 1 MiB body, 50-line and 20-error caps; at most four older snapshots kept and two read at once, a third refused; cutoffs keyed by their releases, never by the day asked for, and replays by bundle; a request waiting on a read holds no connection. Pricing itself works in memory on at most 50 lines; a historical comparison prices those lines on two dates, or on each day in a range where an estimate can change, refused when the range spans more than ten years or has more than 60 such days | API: body, line and error caps; comparison fields, and a range with more than 60 change days refused (`Comparison_fields_are_checked`); browser: the refusal shown with its reason (`A_range_with_too_many_changes_is_refused_with_the_reason`); MCP: a flood of tool listings refused; Ingestion: a third older read refused without evicting the cache, and requests waiting on one read with a two-connection pool; host test: one limit across pods |
 | A-6 | I | Upload values or prices in logs, URLs or errors | Values in bodies only; structured logs without inputs | API and Bulk: log scan after synthetic traffic |
@@ -171,6 +171,8 @@ Denial of service and repudiation: see the API.
 | A-9 | I | The contract served without sign-in at `/openapi` helps an attacker | It holds only the published contract, already in the public source; no data or settings | API: served in Production without sign-in |
 | A-10 | I, E | An archived copy is served against its terms, with Level I content, or from outside the archive | Terms and Level I checked on every download, so a later withdrawal applies to an older link; the file is found by its recorded checksum, never a path from the request; streamed behind sign-in, never as a pre-signed link or over MCP | API: `SourceTests` |
 | A-11 | I | `GET /api/v1/account` names someone other than the caller | No parameters: the ID and roles come from the caller's own token | API: `CatalogApiTests` |
+| A-12 | D, I | An Admin's CPT upload is made to exhaust the instance, or its content leaks through errors | Admin and the web app's token only; 50 MB and 200,000 rows; read by a CSV library in memory; a problem names the line, never its content; nothing logged | API: `AdminTests`, the format, size and line refusals |
+| A-13 | E | The instance is used before an Admin has chosen its CPT content, schedule and AI settings | Until first-run setup is finished, everything but the account and administration answers `503` | API: `SetupTests` |
 
 ### Uploads and workers
 
@@ -222,6 +224,8 @@ Repudiation: the ledger records every attempt.
 | I-5 | D | Users queue loads to exhaust the system | Eligibility, rate limit, one writer, merged requests | `CatalogTests`, `LoadEligibilityTests`: what may be loaded, and requests merge; API: rate limits |
 | I-6 | T | A bad mapping pack changes prices | Project releases only; checksum; data, not code; a fixed list of tables; pages only on `www.cms.gov`; validation; approval | `MappingPackTests`: altered, incompatible and invalid packs refused; `PipelineTests`: an edit to another site refused |
 | I-7 | E | An approved release differs from the one reviewed | Approval names the exact release and checksum; decisions are carried out by `ingest`, which rechecks | `ApprovalTests`, `PipelineTests`: refused if the file, definition or checks changed after review; Admin: the same through the page |
+| I-8 | T, D | An Admin supplies a file that is not CMS's, or one made to exhaust the instance | Admin and the web app's token only; only for a release held because its file could not be retrieved, never while its terms or license wait, and the terms page is read again before it is used; a file that may hold Level I content only while a CPT license holds, since it waits unfiltered; at most the largest size a source definition allows; the checks, validation and change bounds a download gets; provenance records it as imported, with the checksum taken at upload and checked again; audited; kept in the database only until ingestion reads it, where no role that reads for people sees it | `PipelineTests`: a web page refused, a ZIP file loaded with a download's checks and terms; API `AdminTests`: refusals and the size limit |
+| I-9 | T, I | An Admin's edit to a source definition weakens its checks or lets Level I content through | An edit may change columns, landing pages and terms, never mark a file free of Level I content (only a project mapping pack can); pages only on `www.cms.gov`; an edit waits for approval; a trial runs the layout and checks on a held release in staging and changes nothing; audited | `PipelineTests`: an edit that turns Level I filtering off or points to another site refused, a trial reports missing columns; API `AdminTests`: the trial queued only for a held release with its file |
 
 Repudiation: every release event is kept.
 
@@ -231,7 +235,7 @@ Repudiation: every release event is kept.
 | --- | --- | --- | --- | --- |
 | D-1 | E | A compromised `api` changes prices | Its roles cannot write `release` or `ref`; a forged approval or mapping still meets `ingest`'s own validation, and is logged and reversible | `SchemaTests`: what each role may do; `ApprovalTests`: an approval overrules only the failures reviewed |
 | D-2 | S, I | Traffic to the database is intercepted | Private network; full certificate and hostname checks | Integration: wrong name and certificate refused |
-| D-3 | I | CPT served without permission | Permission per channel, checked on use, refused by default; removal action | API, MCP, AI (fakes), Integration: each channel after withdrawal and removal |
+| D-3 | I | CPT served without permission | Permission per channel, held in memory, re-read within 10 seconds and at once on the instance that changed it, refused by default and when unknown; a changed license text or passed end date withdraws it; removal deletes rows and originals and publishes a new bundle | API: `AdminTests` (lines refused per channel, withdrawal), `SourceTests` (archived originals); MCP: `McpTests`; Ingestion: `DrugAndZipTests` (removal); AI (fakes): planned |
 | D-4 | I | CPT or jobs return with a backup | Short retention; the restore runbook deletes both before serving | Gate review of the runbook; the P2 restore drill |
 | D-5 | D | Connections run out | A connection budget per size preset | CI check: chart values within it |
 | D-6 | T | A failed or doubled migration | [A transaction per script, and a lock](../adr/0007-migrations.md) | `MigratorTests`: two runners; a failing script |
@@ -266,9 +270,9 @@ Repudiation: Azure's activity log.
 
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
-| N-1 | I | A webhook address points inside the network | Admin only; the F-3 address checks; no redirects | Admin: internal addresses refused |
-| N-2 | I | An address that embeds a secret leaks | Masked; left out of logs, audit and export | Admin: none contain it |
-| N-3 | I | A payload carries sensitive data | Fixed fields: event, dataset, release, time, link | Admin: payload schema |
+| N-1 | I | A webhook address points inside the network | Admin only; HTTPS on port 443, no user name; the address connected to must be public, checked after name resolution; no redirects or proxy | API: `AdminTests`, internal and malformed addresses refused, and the public-address check |
+| N-2 | I | An address that embeds a secret leaks | Shown, audited and logged by its host only; never exported; unreadable by the people-reading role | API: `AdminTests`, audit and export; `SchemaTests` |
+| N-3 | I | A payload carries sensitive data | Fixed fields: type, kind, dataset, the notice's text, time, link | Ingestion: `NoticeTests` |
 
 ## Accepted risks
 

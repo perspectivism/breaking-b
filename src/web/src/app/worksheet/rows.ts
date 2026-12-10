@@ -8,7 +8,7 @@ import { type LineDraft, type LineField, holds, matches, money, newLine, normali
 /** The pricing columns a paste or a CSV file may bring in (WS-05); every other column is dropped in the browser. */
 export type Kept = 'code' | 'modifiers' | 'units' | 'dateOfService' | 'zip' | 'charge';
 
-/** The most lines one worksheet prices at once, as the REST API allows; more are a batch job. */
+/** The most lines one worksheet prices at once, as the REST API allows; more are a bulk job. */
 export const mostLines = 50;
 
 /** The most text a paste or a file may hold, so a stray paste cannot stall the page. */
@@ -105,7 +105,7 @@ export function parseRows(text: string, date: string): Parsed {
     return {
       columns: [],
       rows: [],
-      problem: 'This is too much to paste or import at once. Use a batch job.',
+      problem: 'This is too much to paste or import at once. Use a bulk job.',
     };
   }
   const parsed = Papa.parse<string[]>(text.replace(/^\uFEFF/, ''), { skipEmptyLines: 'greedy' });

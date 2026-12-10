@@ -14,6 +14,25 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 ## ops
 
+### ops.ai_attestation
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `acceptance_id` | uuid | yes |  |
+| `destination` | text | yes |  |
+| `statement` | text | yes |  |
+| `accepted_by` | text | yes |  |
+| `accepted_at` | timestamp with time zone | yes | `now()` |
+| `withdrawn_at` | timestamp with time zone |  |  |
+| `withdrawn_by` | text |  |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (acceptance_id) REFERENCES ops.license_acceptance(id)`
+- `CHECK (((withdrawn_by IS NULL) = (withdrawn_at IS NULL)))`
+- `CHECK ((destination = ANY (ARRAY['foundry'::text, 'mcp'::text, 'web_search'::text])))`
+- `UNIQUE INDEX btree (destination) WHERE (withdrawn_at IS NULL)`
+
 ### ops.audit_entry
 
 | Column | Type | Required | Default |
@@ -27,6 +46,36 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `new_value` | jsonb |  |  |
 
 - `PRIMARY KEY (id)`
+
+### ops.cpt_removal
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `requested_by` | text | yes |  |
+| `requested_at` | timestamp with time zone | yes | `now()` |
+
+- `PRIMARY KEY (id)`
+
+### ops.cpt_upload
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `acceptance_id` | uuid | yes |  |
+| `file_name` | text | yes |  |
+| `sha256` | text | yes |  |
+| `edition_year` | integer | yes |  |
+| `descriptions` | integer | yes |  |
+| `uploaded_by` | text | yes |  |
+| `uploaded_at` | timestamp with time zone | yes | `now()` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (acceptance_id) REFERENCES ops.license_acceptance(id)`
+- `CHECK (((edition_year >= 1966) AND (edition_year <= 2200)))`
+- `CHECK (((length(file_name) >= 1) AND (length(file_name) <= 255)))`
+- `CHECK ((descriptions >= 0))`
+- `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
 
 ### ops.definition_version
 
@@ -42,10 +91,14 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `created_at` | timestamp with time zone | yes | `now()` |
 | `approved_by` | text |  |  |
 | `approved_at` | timestamp with time zone |  |  |
+| `rejected_by` | text |  |  |
+| `rejected_at` | timestamp with time zone |  |  |
 
 - `PRIMARY KEY (id)`
 - `UNIQUE (dataset_id, version, source, source_detail)`
+- `CHECK (((approved_at IS NULL) OR (rejected_at IS NULL)))`
 - `CHECK (((approved_by IS NULL) = (approved_at IS NULL)))`
+- `CHECK (((rejected_by IS NULL) = (rejected_at IS NULL)))`
 - `CHECK ((source = ANY (ARRAY['foundry'::text, 'manual'::text, 'mapping_pack'::text])))`
 - `CHECK ((version > 0))`
 - `UNIQUE INDEX btree (dataset_id, version) WHERE (approved_at IS NOT NULL)`
@@ -75,8 +128,14 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `accepted_by` | text | yes |  |
 | `accepted_at` | timestamp with time zone | yes | `now()` |
 | `withdrawn_at` | timestamp with time zone |  |  |
+| `purpose` | text | yes | `'download'::text` |
+| `statements` | text[] | yes | `'{}'::text[]` |
+| `ends_on` | date |  |  |
+| `withdrawn_by` | text |  |  |
 
 - `PRIMARY KEY (id)`
+- `CHECK (((withdrawn_by IS NULL) OR (withdrawn_at IS NOT NULL)))`
+- `CHECK ((purpose = ANY (ARRAY['download'::text, 'upload'::text])))`
 - `CHECK ((text_sha256 ~ '^[0-9a-f]{64}$'::text))`
 
 ### ops.load_request
@@ -113,13 +172,30 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `requested_at` | timestamp with time zone | yes | `now()` |
 | `sha256` | text |  |  |
 | `reviewed_event` | bigint |  |  |
+| `definition_id` | uuid |  |  |
 
 - `PRIMARY KEY (id)`
+- `FOREIGN KEY (definition_id) REFERENCES ops.definition_version(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `FOREIGN KEY (reviewed_event) REFERENCES release.release_event(id)`
 - `CHECK (((action = 'approve'::text) = (reviewed_event IS NOT NULL)))`
 - `CHECK (((action = 'approve'::text) = (sha256 IS NOT NULL)))`
-- `CHECK ((action = ANY (ARRAY['approve'::text, 'load'::text, 'reject'::text, 'retry'::text, 'roll_back'::text])))`
+- `CHECK (((action = 'trial'::text) = (definition_id IS NOT NULL)))`
+- `CHECK ((action = ANY (ARRAY['approve'::text, 'import'::text, 'load'::text, 'reject'::text, 'retry'::text, 'roll_back'::text, 'trial'::text])))`
+
+### ops.release_import
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `command_id` | uuid | yes |  |
+| `file_name` | text | yes |  |
+| `sha256` | text | yes |  |
+| `content` | bytea | yes |  |
+
+- `PRIMARY KEY (command_id)`
+- `FOREIGN KEY (command_id) REFERENCES ops.release_command(id)`
+- `CHECK (((length(file_name) >= 1) AND (length(file_name) <= 255)))`
+- `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
 
 ### ops.setting
 
@@ -131,6 +207,19 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `updated_by` | text | yes |  |
 
 - `PRIMARY KEY (key)`
+
+### ops.webhook
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `address` | text | yes |  |
+| `created_by` | text | yes |  |
+| `created_at` | timestamp with time zone | yes | `now()` |
+
+- `PRIMARY KEY (id)`
+- `UNIQUE (address)`
+- `CHECK (((address ~ '^https://'::text) AND (length(address) <= 2000)))`
 
 ## ref
 
@@ -513,6 +602,17 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `PRIMARY KEY (command_id)`
 - `FOREIGN KEY (command_id) REFERENCES ops.release_command(id)`
 
+### release.cpt_removal_outcome
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `removal_id` | uuid | yes |  |
+| `finished_at` | timestamp with time zone | yes | `now()` |
+| `detail` | text | yes |  |
+
+- `PRIMARY KEY (removal_id)`
+- `FOREIGN KEY (removal_id) REFERENCES ops.cpt_removal(id)`
+
 ### release.dataset
 
 | Column | Type | Required | Default |
@@ -576,6 +676,20 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 
+### release.license_text
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `sha256` | text | yes |  |
+| `source_url` | text | yes |  |
+| `body` | text | yes |  |
+| `first_read_at` | timestamp with time zone | yes | `now()` |
+| `last_read_at` | timestamp with time zone | yes | `now()` |
+
+- `PRIMARY KEY (sha256)`
+- `CHECK (((length(body) >= 1) AND (length(body) <= 200000)))`
+- `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
+
 ### release.notice
 
 | Column | Type | Required | Default |
@@ -588,6 +702,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `message` | text | yes |  |
 | `resolved_at` | timestamp with time zone |  |  |
 | `document_id` | text |  |  |
+| `sent_at` | timestamp with time zone |  |  |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (dataset_id) REFERENCES release.dataset(id)`
@@ -704,6 +819,22 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 
 ## search
+
+### search.cpt_description
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `upload_id` | uuid | yes |  |
+| `code` | text | yes |  |
+| `type` | text | yes |  |
+| `body` | text | yes |  |
+
+- `PRIMARY KEY (upload_id, code, type)`
+- `FOREIGN KEY (upload_id) REFERENCES ops.cpt_upload(id) ON DELETE CASCADE`
+- `CHECK (((length(body) >= 1) AND (length(body) <= 4000)))`
+- `CHECK ((code ~ '^[0-9]{4}[0-9A-Z]$'::text))`
+- `CHECK ((type = ANY (ARRAY['long'::text, 'medium'::text, 'short'::text])))`
+- `INDEX gin (body gin_trgm_ops)`
 
 ### search.document_chunk
 

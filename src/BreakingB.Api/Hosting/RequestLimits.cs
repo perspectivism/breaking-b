@@ -8,20 +8,29 @@ public static class RequestLimits
     /// <summary>The largest JSON body: 50 lines need a small part of it. Uploads (B9) set their own.</summary>
     public const long MaxBody = 1024 * 1024;
 
+    /// <summary>An Admin's CPT description file (CPT-03): its own limit, with room for the form around it.</summary>
+    public const long MaxUpload = BreakingB.Admin.UploadFormat.MostBytes + (64 * 1024);
+
+    /// <summary>A CMS file an Admin supplies for a held release (ING-21), with room for the form around it.</summary>
+    public static readonly long MaxImport = Endpoints.AdminEndpoints.ImportMostBytes + (64 * 1024);
+
     /// <summary>Refuses a body over the limit before anything reads it; a body without a declared length is cut off at the limit.</summary>
     public static async Task LimitBodyAsync(HttpContext context, RequestDelegate next)
     {
         if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments(McpHosting.Path))
         {
-            if (context.Request.ContentLength > MaxBody)
+            var limit = context.Request.Path.StartsWithSegments(Endpoints.AdminEndpoints.UploadPath) ? MaxUpload
+                : Endpoints.AdminEndpoints.IsImport(context.Request.Path) ? MaxImport
+                : MaxBody;
+            if (context.Request.ContentLength > limit)
             {
-                await TooLarge().ExecuteAsync(context);
+                await TooLarge(limit).ExecuteAsync(context);
                 return;
             }
 
             if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
             {
-                size.MaxRequestBodySize = MaxBody;
+                size.MaxRequestBodySize = limit;
             }
 
             // The server stops a body without a declared length at the limit. Minimal APIs answer that with 413
@@ -32,7 +41,7 @@ public static class RequestLimits
             }
             catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge && !context.Response.HasStarted)
             {
-                await TooLarge().ExecuteAsync(context);
+                await TooLarge(limit).ExecuteAsync(context);
             }
 
             return;
@@ -41,9 +50,11 @@ public static class RequestLimits
         await next(context);
     }
 
-    private static Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult TooLarge() => TypedResults.Problem(
+    private static Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult TooLarge(long limit) => TypedResults.Problem(
         title: "The request is too large",
-        detail: "Send at most 1 MiB; more lines go in several requests.",
+        detail: limit == MaxBody ? "Send at most 1 MiB; more lines go in several requests."
+            : limit == MaxImport ? $"Supply a file of at most {Endpoints.AdminEndpoints.ImportMostBytes / 1_000_000} MB."
+            : $"Upload at most {BreakingB.Admin.UploadFormat.MostBytes / 1_000_000} MB.",
         statusCode: StatusCodes.Status413PayloadTooLarge,
         type: "/problems/too-large");
 }

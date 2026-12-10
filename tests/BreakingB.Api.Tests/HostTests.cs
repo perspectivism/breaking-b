@@ -109,6 +109,15 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    [Trait("Req", "IAM-01")]
+    public void Entra_sign_in_refuses_to_start_without_its_tenant_and_application()
+    {
+        using var production = new ProductionFactory(signIn: EntraSignIn.Name, resource: "https://breaking-b.example.com");
+        var error = Assert.Throws<InvalidOperationException>(production.CreateClient);
+        Assert.Contains("Entra sign-in needs Authentication:Entra:TenantId and Authentication:Entra:ClientId", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "MCP-03")]
     public void Production_refuses_to_start_without_its_public_address()
     {

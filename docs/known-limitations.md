@@ -13,8 +13,9 @@ What Breaking B does not do. Each [payment system](payment-systems/README.md) li
 - Uploaded files are read for pricing, not checked for conformance.
 - A ZIP code CMS does not list is reported and never replaced by another one. You can price by state, typed as its two-letter abbreviation; counties and nearby ZIP codes are not offered yet.
 - Search matches codes and the words of their descriptions; abbreviations and everyday words that no description uses are not matched yet.
-- Batch jobs are not built yet: a request of more than 50 lines, over REST or the Model Context Protocol (MCP), is refused and must be split.
+- Batch jobs are not built yet: a request of more than 50 lines, over the Representational State Transfer (REST) application programming interface (API) or the Model Context Protocol (MCP), is refused and must be split.
 - Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act.
+- One Current Procedural Terminology (CPT) license text is in force at a time: the one CMS showed most recently. If two CMS license pages ever showed different texts, accepting one would withdraw the other, and files behind the other page would wait.
 
 ## Related
 

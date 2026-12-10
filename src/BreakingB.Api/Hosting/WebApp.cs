@@ -1,4 +1,7 @@
+using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
+using BreakingB.Identity;
 using Microsoft.Extensions.FileProviders;
 
 namespace BreakingB.Api.Hosting;
@@ -16,26 +19,41 @@ public static class WebApp
     /// <summary>For every response that is not the page: nothing loads, nothing frames it.</summary>
     public const string LockedDown = "default-src 'none'; frame-ancestors 'none'";
 
-    /// <summary>The page, read once; null when the web app is not built.</summary>
-    public static string? Page(IFileProvider files)
+    /// <summary>The meta element that tells the web app how to sign in, before it can call the API.</summary>
+    public const string SignInMeta = "breakingb-sign-in";
+
+    /// <summary>
+    /// The page, read once, with how to sign in (IAM-01): settings, not secrets, which a signed-out browser needs
+    /// before it may call the API. Null when the web app is not built.
+    /// </summary>
+    public static string? Page(IFileProvider files, WebSignIn signIn)
     {
         var file = files.GetFileInfo("index.html");
-        return file.Exists && file.PhysicalPath is not null ? File.ReadAllText(file.PhysicalPath) : null;
+        if (!file.Exists || file.PhysicalPath is null)
+        {
+            return null;
+        }
+
+        var json = JsonSerializer.Serialize(signIn, JsonSerializerOptions.Web);
+        return File.ReadAllText(file.PhysicalPath)
+            .Replace("</head>", $"  <meta name=\"{SignInMeta}\" content=\"{WebUtility.HtmlEncode(json)}\" />\n  </head>", StringComparison.Ordinal);
     }
 
-    public static string Policy(string nonce) => string.Join("; ",
+    /// <summary>The policy for one load; with Entra, the page also talks to, and may frame, the sign-in authority.</summary>
+    public static string Policy(string nonce, string? signInOrigin = null) => string.Join("; ",
         "default-src 'self'",
         $"script-src 'self' 'nonce-{nonce}'",
         $"style-src 'self' 'nonce-{nonce}'",
         "img-src 'self' data:",
-        "connect-src 'self'",
+        signInOrigin is null ? "connect-src 'self'" : $"connect-src 'self' {signInOrigin}",
+        signInOrigin is null ? "frame-src 'none'" : $"frame-src {signInOrigin}",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
         "frame-ancestors 'none'");
 
     /// <summary>The page with a new nonce, revalidated on every load (no-cache), since the nonce must differ each time (ADR 0025).</summary>
-    public static IResult Serve(HttpContext context, string? page)
+    public static IResult Serve(HttpContext context, string? page, WebSignIn signIn)
     {
         if (page is null)
         {
@@ -43,8 +61,20 @@ public static class WebApp
         }
 
         var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
-        context.Response.Headers.ContentSecurityPolicy = Policy(nonce);
+        context.Response.Headers.ContentSecurityPolicy = Policy(nonce, signIn.Origin);
         context.Response.Headers.CacheControl = "no-cache";
         return Results.Content(page.Replace(NoncePlaceholder, nonce, StringComparison.Ordinal), "text/html; charset=utf-8");
     }
+}
+
+/// <summary>How the web app signs in (IAM-01): development sign-in, or Entra with the web app's client ID and scope.</summary>
+public sealed record WebSignIn(string Mode, string? Authority, string? ClientId, string? Scope)
+{
+    public static readonly WebSignIn Development = new("development", null, null, null);
+
+    public static WebSignIn Entra(EntraOptions entra) => new("entra", entra.Authority, entra.Web, entra.Scope);
+
+    /// <summary>The sign-in authority's origin, which the page's policy allows; null without Entra.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? Origin => Authority is null ? null : new Uri(Authority).GetLeftPart(UriPartial.Authority);
 }

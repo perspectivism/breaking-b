@@ -32,7 +32,8 @@
       "breakingb.admin": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Database": "[0.1.0, )"
+          "BreakingB.Database": "[0.1.0, )",
+          "CsvHelper": "[33.1.0, )"
         }
       },
       "breakingb.catalog": {
@@ -61,6 +62,12 @@
           "BreakingB.Database": "[0.1.0, )",
           "BreakingB.Engine": "[0.1.0, )"
         }
+      },
+      "CsvHelper": {
+        "type": "CentralTransitive",
+        "requested": "[33.1.0, )",
+        "resolved": "33.1.0",
+        "contentHash": "kqfTOZGrn7NarNeXgjh86JcpTHUoeQDMB8t9NVa/ZtlSYiV1rxfRnQ49WaJsob4AiGrbK0XDzpyKkBwai4F8eg=="
       },
       "Dapper": {
         "type": "CentralTransitive",

@@ -11,6 +11,8 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 - [Results](#results)
 - [When nothing can be priced](#when-nothing-can-be-priced)
 - [Loading data](#loading-data)
+- [CPT content](#cpt-content)
+- [Administration](#administration)
 - [Errors and limits](#errors-and-limits)
 - [Compatibility](#compatibility)
 - [Names](#names)
@@ -18,7 +20,17 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 
 ## Sign-in
 
-Every path under `/api` needs sign-in, and every path but `/api/about` and the license and notice under it a role: User, Admin or the API client application role. Microsoft Entra ID sign-in is not built yet. A local instance runs with development sign-in, which signs every request in as one user and refuses to start in Production.
+Every path under `/api` needs sign-in, and every path but `/api/about` and the license and notice under it a role: User, Admin or the API client application role. A deployment uses Microsoft Entra ID: send `Authorization: Bearer <token>`.
+
+| Caller | The token needs |
+| --- | --- |
+| A person, in the web app or their own program | The `app.access` scope, the web app's client ID or one the operator lists in `Authentication:Entra:RestClientIds`, and a role |
+| A program | The API client or Batch client application role, with no scope |
+| Administration, `/api/v1/admin` | The web app's own token and the Admin role; nothing else |
+
+A token for the Model Context Protocol (MCP) server is refused here ([ADR 0011](adr/0011-sign-in.md)). A local instance runs with development sign-in, which signs every request in as one user and refuses to start in Production.
+
+Until an Admin finishes first-run setup, everything under `/api/v1` but `/api/v1/account` and administration answers `503` with type `/problems/setup-required`. `GET /api/v1/account` names the signed-in account and its roles, says whether setup is finished, and sets `noAdmin` when Entra shows no one holding the Admin role.
 
 ## Requests
 
@@ -30,7 +42,6 @@ Every path under `/api` needs sign-in, and every path but `/api/about` and the l
 - `POST /api/v1/locations/resolve` with `{"zip": "<zip>", "date": "<date>"}` says where a ZIP code is as pricing reads it: `found`, with its state, contractor and locality; `notFound` when the Centers for Medicare & Medicaid Services (CMS) file does not list it, which Breaking B never replaces with another ZIP code; or `noData` for a date without ZIP code data.
 - Search results carry `descriptions`, every distinct description of the code with its type and source, the primary one first, and `matchedDescription` when the search matched another one.
 - `compareDates` (two dates) or `dateRange` (`{"from": "<date>", "to": "<date>"}`, at most ten years) adds `comparison` to a priced result: the lines priced on each date, or over each span of days where the estimate stays the same ([Other dates](pricing-explanations.md#other-dates)).
-- `GET /api/v1/account` names the signed-in account and its roles.
 - `bundleId` from a result, sent back with the same body, replays it with the same data; `POST /api/v1/explanations` does the same and returns the step-by-step math.
 
 ```bash
@@ -70,21 +81,33 @@ Send an `Idempotency-Key` header (1 to 255 characters) to retry safely, as the [
 
 A key belongs to the identity that sent it and is kept for a day.
 
+## CPT content
+
+Current Procedural Terminology (CPT, HCPCS Level I) codes and modifiers are licensed by the American Medical Association. A line with one is refused with `400`, naming the field, unless an Admin accepted the license and enabled CPT content for the caller's channel: the web app's token counts as the web channel, any other client as the REST API. Search leaves Level I results out on a channel that does not serve them. `GET /api/v1/cpt-status` gives the mode in force (`none`, `download` or `upload`) and the channels serving Level I content now, named as in [Names](#names). How the license and its permissions work: [Data licensing](data-licensing.md#cpt-content).
+
+## Administration
+
+`/api/v1/admin` is the web app's administration: setup, status, settings with export and import, the audit log, releases, source definitions and their edits, webhooks, role holders and CPT content. Its paths answer only the web app's own token with the Admin role, and each change is written to the audit log with the Admin's object ID. A refused change is `400` with type `/problems/admin-refused` and the reason. Every endpoint, with an example: [REST API reference](reference/api.md).
+
+A source definition edit, from an Admin or a mapping pack, waits under `/api/v1/admin/mappings` until an Admin approves or rejects it; `POST /api/v1/admin/mappings/{id}/trial` first tries it on a held release. The next check reads a held release with an approved one ([Data pipeline](data-pipeline.md#mapping-packs)).
+
+`POST /api/v1/admin/releases/{id}/import` takes the CMS file, as a form field named `file`, for a release held before its file was retrieved. Its body may be as large as the largest file a source definition allows; ingestion checks and loads it like a download ([Data pipeline](data-pipeline.md#when-cms-changes-something)).
+
 ## Errors and limits
 
 Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-editor.org/rfc/rfc9457)) with a `type` such as `/problems/rate-limited`.
 
 | Status | When |
 | --- | --- |
-| `400` | Invalid input; `errors[]` names each field, up to 20 |
+| `400` | Invalid input; `errors[]` names each field, up to 20. Also a Level I code or modifier on a channel that does not serve CPT content, and a refused administration change |
 | `401`, `403` | Not signed in; a role without access |
 | `403` | Also: an archived copy whose terms do not permit serving it, with `reason` |
 | `404` | Unknown, or another identity's load; an archived copy this instance does not hold |
 | `409` | The first request with this idempotency key is still running |
-| `413` | A body over 1 mebibyte (MiB) |
+| `413` | A body over 1 mebibyte (MiB); a CPT description upload over 50 megabytes (MB) |
 | `422` | Nothing can be priced; an idempotency key reused with a different request |
 | `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads an hour. Wait for `Retry-After` |
-| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests |
+| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, and until first-run setup is finished (`/problems/setup-required`) |
 
 ## Compatibility
 
@@ -120,6 +143,8 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Checks | `checks`; `POST /api/v1/policy-evaluation` | `checks` |
 | Show the math, **Copy calculation** | `trace`; `POST /api/v1/explanations` | `trace`; `explain_price` |
 | Evidence: Summary, File rows | `source`; `GET /api/v1/sources/{id}`, `fields` | `source` |
+| Supplied by an Admin | `GET /api/v1/sources/{id}`, `suppliedBy`: `import` (otherwise `download`) | none: results give `sourceId`; its provenance is read through REST |
+| CPT content, Serving now: Web app, REST API, Bulk results and exports, Archived file downloads, MCP server | `GET /api/v1/cpt-status`, `channels`: `web`, `rest`, `exports`, `archivedFiles`, `mcp` | none |
 | **Download archived copy** | `GET /api/v1/sources/{id}/file` | none: files are not served to agents |
 | **Show provisional estimate(s)** | `offer`, `referenceDates` | `offer`, `referenceDates` |
 | **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |
@@ -127,6 +152,23 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | **Load data for** a date, **Load data and reprice** | `POST /api/v1/catalog/loads` | `request_load`, `get_load_status` |
 | Medicare data | `GET /api/v1/catalog`, `GET /api/v1/datasets` | `list_catalog`, `get_dataset_status` |
 | Glossary | `GET /api/v1/glossary` | `get_glossary` |
+| Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs` | none: administration is not offered to agents |
+| Releases, Sources, Waiting for a decision, Settings, Webhooks, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/cpt` | none |
+| Setup: **Finish setup** | `GET /api/v1/admin/setup`, `POST /api/v1/admin/setup` | none |
+| Settings: **Save data updates**, **Save bulk jobs**, **Save AI features** | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
+| Settings: **Export settings**, Import a settings file | `GET /api/v1/admin/settings/export`, `POST /api/v1/admin/settings/import` | none |
+| Releases: **Approve**, **Reject**, **Retry**, **Roll back** | `POST /api/v1/admin/releases/{id}/commands`, `action`: `approve`, `reject`, `retry`, `roll_back` | none |
+| Releases: **Supply the file** | `POST /api/v1/admin/releases/{id}/import` | none |
+| Sources: **Move landing pages** | `PUT /api/v1/admin/sources/{dataset}/landing-pages` | none |
+| Sources: **Edit definition**, **Save for approval** | `GET /api/v1/admin/sources/{dataset}/definition`, `POST /api/v1/admin/mappings` | none |
+| Sources: **Try on** a release, **Approve**, **Reject** | `POST /api/v1/admin/mappings/{id}/trial`, `POST /api/v1/admin/mappings/{id}/decision` | none |
+| CPT content: **Accept the license**, **Accept and continue** | `POST /api/v1/admin/cpt/acceptance`, `mode`: `download`, `upload` | none |
+| CPT content: Where CPT content is served, **Save channels** | `PUT /api/v1/admin/cpt/channels` | none |
+| CPT content: AI use of CPT content, **Allow**, **Withdraw** | `POST /api/v1/admin/cpt/ai`, `DELETE /api/v1/admin/cpt/ai/{destination}` | none |
+| CPT content: Uploaded descriptions, **Upload** | `POST /api/v1/admin/cpt/uploads` | none |
+| CPT content: **Withdraw the license**, Remove all CPT content | `DELETE /api/v1/admin/cpt/acceptance`, `POST /api/v1/admin/cpt/removal` | none |
+| Webhooks: **Add**, **Remove**, **Send a test** | `POST /api/v1/admin/webhooks`, `DELETE /api/v1/admin/webhooks/{id}`, `POST /api/v1/admin/webhooks/{id}/test` | none |
+| Roles, Audit log: Action, **Older** | `GET /api/v1/admin/roles`, `GET /api/v1/admin/audit`, `action`, `before` (REST also filters by `from`, `to` and `actor`) | none |
 
 ## Related
 

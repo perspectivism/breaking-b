@@ -20,6 +20,9 @@ public abstract class PaymentSystem
 {
     public abstract string Id { get; }
 
+    /// <summary>The datasets of its base amount inputs (ENG-11): without one for a date, it prices nothing on it.</summary>
+    public abstract IReadOnlyList<string> BaseDatasets { get; }
+
     /// <summary>What changes a line's running amount, after the fee: reductions, caps and rules across lines.</summary>
     public virtual IReadOnlyList<Adjustment> Adjustments => [];
 

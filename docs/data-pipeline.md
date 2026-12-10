@@ -62,8 +62,8 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | Command | Does |
 | --- | --- |
 | `migrate` | Updates the database schema |
-| `ingest check` | Carries out waiting requests, looks for a mapping pack, and checks every dataset and document that is due |
-| `ingest commands` | Carries out waiting requests: load, approve, reject, retry, roll back |
+| `ingest check` | Removes Current Procedural Terminology (CPT) content if an Admin asked, carries out waiting requests, looks for a mapping pack, checks every dataset and document that is due, and sends new notices to webhooks |
+| `ingest commands` | Removes CPT content if an Admin asked, carries out waiting requests (load, approve, reject, retry, roll back), and sends new notices to webhooks |
 | `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
 
 One process works on a dataset at a time, under a database lock that ends with its connection. Running any command again does nothing twice, and a check resumes a release left half done.
@@ -193,19 +193,26 @@ Each publication starts a new _bundle_, the set of releases in use. An estimate 
 ## When CMS changes something
 
 1. **Tolerated:** a moved or renamed file, reordered columns, and known column names. The release publishes if its checks pass, and the alias used is recorded.
-2. **Held:** anything else. Admins get a notice; for a layout, also the columns that appeared and disappeared, with sample values, except from files that may hold [licensed content](#licensed-content).
-3. **Fixed,** without artificial intelligence, by a [mapping pack](#mapping-packs) or an Admin's own edit of the definition. An edit must have a higher version and list pages on `www.cms.gov`, and waits for approval. The next check reads the held release with it, and the release must still pass every check.
+2. **Held:** anything else. Admins get a notice; for a layout, also the columns that appeared and disappeared, with the type the mapping expects for each that disappeared, and sample values and the type they look like for each that appeared, except from files that may hold [licensed content](#licensed-content). The Releases screen in administration shows it:
+
+   ![A held release of the ambulance fee schedule on the Releases screen, why it is held, its failed and passed checks, the column that went and the one that came with their types and sample values, and the Approve, Reject and Retry buttons.](screenshots/held-release.png)
+
+3. **Fixed,** without artificial intelligence, by a [mapping pack](#mapping-packs) or an Admin's own edit of the definition. An edit must have a higher version, list pages on `www.cms.gov`, and never mark files free of Level I content, and waits for an Admin to approve or reject it. On the Sources screen, beside the held release's layout change, an Admin can first try it on that release: ingestion reads the archived file with it and runs every check, changing nothing, and shows what it found. Once approved, the next check reads the held release with it, and the release must still pass every check.
+
+**Supplying the file.** When a release is held because its file cannot be retrieved (CMS refuses the download, for example behind an agreement Breaking B cannot accept, or its link has an unknown form), an Admin can download the file from CMS and supply it on the Releases screen. It is queued like any decision; ingestion reads the terms page again and gives the file the checks a download gets, under the same definition, terms and license. Its provenance records it as imported, with no download address. A release held for its terms or license takes no file until they are verified or accepted, and a dataset whose definition does not mark its files free of Level I content takes one only while a CPT license holds, since the file waits in the database unfiltered.
 
 Each release records how it was adapted and who approved it.
 
 ## Licensed content
 
-Some files hold Current Procedural Terminology (CPT) content, which needs a license. The [terms and license](data-licensing.md) decide, in this order:
+Some files hold CPT content, which needs a license. The [terms and license](data-licensing.md) decide, in this order:
 
 1. The source's terms are not verified, or the page that states them has changed: held, not downloaded.
 2. CMS links the file through a license page, and no Admin has accepted the text it shows: held, not downloaded.
 3. The file may hold CPT content that no license covers: downloaded, but only rows with Level II codes are read, loaded and archived, and of those no description with a word that looks like a CPT code. One row that is neither kind holds the release, and nothing of it is archived.
-4. Otherwise: read and archived whole.
+4. Otherwise: read and archived whole. A file that may hold CPT content is also archived as that filtered copy, which serves when the license is withdrawn.
+
+**Removal (CPT-06).** When an Admin removes CPT content, the next `ingest` command deletes, in one transaction, every loaded row whose code or modifier is Level I and every archived original that has a filtered copy, then publishes a new bundle, so every replica stops pricing with them. Its outcome, with the counts, is in `release.cpt_removal_outcome`. [CPT content](data-licensing.md#cpt-content)
 
 ## CMS documents
 
@@ -269,11 +276,13 @@ In the web app, the **Medicare data** page (linked in the footer) lists the rele
 | Landing page down or moved | Wait, or edit the definition's landing page |
 | Release held | See [its reason](#release-lifecycle) |
 
-Open notices are in `release.notice`, every step in `release.release_event`, and failed checks in `release.validation_result`. Anything unexpected makes the command fail, after it has done the rest; a page that cannot be read leaves a notice. Alerts and wider failures: [Operations](specification/operations.md#failures-and-recovery).
+Open notices are in `release.notice` and on the Status page, and every page of the web app shows Admins a banner while releases are held or notices are open (ING-07, ING-14). Every step is in `release.release_event`, and failed checks in `release.validation_result`. Anything unexpected makes the command fail, after it has done the rest; a page that cannot be read leaves a notice. Alerts and wider failures: [Operations](specification/operations.md#failures-and-recovery).
+
+**Webhooks ([ADR 0017](adr/0017-notifications.md)).** After each `ingest` command, every notice not yet sent goes to every webhook an Admin registered, as JavaScript Object Notation (JSON) with only its type, kind, dataset, text, time and a link into administration, which needs sign-in. The link starts with the worker's `Notifications__AppUrl`, an `https` address. A notice is marked sent once every webhook took it, or after a day of trying; until then each run sends it again, so a webhook can get it more than once. Notices from before the first webhook are not sent. A webhook that did not take it is named on the command's error output by its host only.
 
 ## Settings
 
-Until the settings page exists, these are defaults, stored as `ingestion` in `ops.setting` once changed.
+An Admin changes these in administration; they are stored as `ingestion` in `ops.setting`, with these defaults. Every field: [Settings reference](reference/settings.md#ingestion).
 
 | Setting                              | Default                 |
 | ------------------------------------ | ----------------------- |
@@ -290,7 +299,7 @@ Publication, earlier years and limits can differ by dataset, and a dataset can b
 
 ## Not built yet
 
-Admin pages for approvals, definitions and settings; trying an edited definition on a held release before approving it; the import queue and webhooks; proposals from Microsoft Foundry; loading of equipment prices; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
+Proposals from Microsoft Foundry; loading of equipment prices; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
 
 ## Related
 

@@ -68,6 +68,9 @@ unix_socket_directories = ''
 fsync = off
 synchronous_commit = off
 full_page_writes = off
+# make check runs every test suite at once, each with its own connection
+# pools; the default of 100 connections is not always enough.
+max_connections = 300
 EOF
 
 # A free port: pick a random high port and let the server's own bind be

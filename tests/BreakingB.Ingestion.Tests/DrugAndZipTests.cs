@@ -227,6 +227,55 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal([Files.LevelOneShape, "J0001"], await _bench.ListAsync<string>("SELECT code FROM ref.rate_drug ORDER BY code COLLATE \"C\""));
     }
 
+    [Theory]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "CPT-03")]
+    [Trait("Req", "CPT-04")]
+    [InlineData("download", true)]
+    [InlineData("none", false)]
+    [InlineData("upload", true)]
+    public async Task An_accepted_license_keeps_level_one_rows_in_download_and_upload_modes(string mode, bool kept)
+    {
+        Drugs("/files/zip/october.zip", $"J0001,d,1 MG,10.5,20\n{Files.LevelOneShape},d,1 MG,9.5,20\n");
+        License("The terms.");
+        Cms.Links(FakeCms.DrugPage, (October, LicenseLink));
+        await AcceptAsync("The terms.", mode);
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(October));
+        Assert.Equal(kept ? [Files.LevelOneShape, "J0001"] : ["J0001"], await _bench.ListAsync<string>("SELECT code FROM ref.rate_drug ORDER BY code COLLATE \"C\""));
+
+        // The text the Admin accepted is kept as the page showed it.
+        Assert.Equal(["The terms."], await _bench.ListAsync<string>("SELECT body FROM release.license_text"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-06")]
+    [Trait("Req", "CPT-09")]
+    public async Task Removing_cpt_content_deletes_level_one_rows_and_licensed_originals_and_keeps_the_filtered_copy()
+    {
+        Drugs("/files/zip/october.zip", $"J0001,d,1 MG,10.5,20\n{Files.LevelOneShape},d,1 MG,9.5,20\n");
+        License("The terms.");
+        Cms.Links(FakeCms.DrugPage, (October, LicenseLink));
+        await AcceptAsync("The terms.");
+        await _bench.CheckAsync();
+        var (original, filtered) = await _bench.QueryAsync<(string, string?)>("SELECT sha256, filtered_sha256 FROM release.artifact");
+        Assert.NotNull(filtered);
+        Assert.Contains(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
+        var bundles = await _bench.QueryAsync<long>("SELECT count(*) FROM release.bundle");
+
+        Assert.False(await _bench.Ingestor.RemoveCptContentAsync(TestContext.Current.CancellationToken));
+        await _bench.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by) VALUES ('admin')");
+        Assert.True(await _bench.Ingestor.RemoveCptContentAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(["J0001"], await _bench.ListAsync<string>("SELECT code FROM ref.rate_drug"));
+        Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
+        Assert.Contains(_bench.Archived, f => f.EndsWith(filtered, StringComparison.Ordinal));
+        Assert.Equal(bundles + 1, await _bench.QueryAsync<long>("SELECT count(*) FROM release.bundle"));
+        Assert.Equal("Deleted 1 Level I rows and 1 archived original files.", await _bench.QueryAsync<string>("SELECT detail FROM release.cpt_removal_outcome"));
+        Assert.False(await _bench.Ingestor.RemoveCptContentAsync(TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     [Trait("Req", "ING-22")]
     public async Task Change_in_the_middle_of_a_quarter_keeps_its_own_dates()
@@ -399,7 +448,13 @@ public sealed class DrugAndZipTests : IAsyncLifetime
     private void License(string text, string button = "Accept") =>
         Cms.Page("https://www.cms.gov" + LicenseLink, $"<h1>{text}</h1><form action=\"/files/zip/october.zip\"><button>{button}</button></form>");
 
-    private Task AcceptAsync(string text) =>
+    /// <summary>An Admin accepts the text and chooses the CPT content mode (CPT-01 to CPT-04).</summary>
+    private Task AcceptAsync(string text, string mode = "download") =>
         _bench.ExecuteAsync(
-            "INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin')", new { sha = PageText.Sha256(text) });
+            """
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', @mode), 'admin')
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+            """,
+            new { sha = PageText.Sha256(text), mode });
 }

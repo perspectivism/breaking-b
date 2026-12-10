@@ -1,6 +1,9 @@
+using System.ComponentModel;
+
 namespace BreakingB.Admin;
 
 /// <summary>When data is checked, downloaded and published, and who may load it (ING-07, ING-22, ING-23).</summary>
+[Description("When CMS data is checked, downloaded and published, and who may load it (ING-07, ING-13, ING-15, ING-22, ING-23).")]
 public sealed record IngestionSettings
 {
     public const string Key = "ingestion";
@@ -12,29 +15,39 @@ public sealed record IngestionSettings
         ["part-b-drugs"] = new PublicationBounds { ExtremeShare = 4, LargeChangeShare = 15 },
     };
 
+    [Description("How often each dataset is checked, as days.hours:minutes:seconds, from 1 hour to 31 days.")]
     public TimeSpan CheckEvery { get; init; } = TimeSpan.FromHours(24);
 
+    [Description("Whether a new release is downloaded when it is found.")]
     public bool AutoDownload { get; init; } = true;
 
     /// <summary>Whether a release that passes every check is published without asking.</summary>
+    [Description("Whether a release that passes every check is published without asking.")]
     public bool AutoPublish { get; init; } = true;
 
     /// <summary>Calendar years loaded before the current one.</summary>
+    [Description("Calendar years loaded before the current one.")]
     public int YearsBack { get; init; }
 
     /// <summary>Whether a mapping pack that passes every check is applied without asking (ING-15).</summary>
+    [Description("Whether a mapping pack's definitions are used without an Admin's approval.")]
     public bool ApplyMappingPacks { get; init; }
 
+    [Description("Whether signed-in users may load releases from the catalog.")]
     public bool UserLoads { get; init; } = true;
 
     /// <summary>How many calendar years back users may load; null is no limit.</summary>
+    [Description("How many calendar years back users may load; empty is no limit.")]
     public int? UserLoadYearsBack { get; init; }
 
     /// <summary>The application identities that may load data.</summary>
+    [Description("Object IDs of application identities that may load releases.")]
     public IReadOnlyList<string> LoadingApplications { get; init; } = [];
 
+    [Description("How far a release may differ from the one before it and still publish by itself.")]
     public PublicationBounds Bounds { get; init; } = new();
 
+    [Description("Settings of one dataset, by its ID, that replace the ones above.")]
     public IReadOnlyDictionary<string, DatasetSettings> Datasets { get; init; } = new Dictionary<string, DatasetSettings>();
 
     /// <summary>The settings of one dataset, with its overrides.</summary>
@@ -71,28 +84,37 @@ public sealed record IngestionSettings
 public sealed record DatasetSettings
 {
     /// <summary>Whether scheduled checks skip the dataset.</summary>
+    [Description("Whether scheduled checks skip the dataset.")]
     public bool Paused { get; init; }
 
+    [Description("As above, for this dataset.")]
     public bool? AutoPublish { get; init; }
 
+    [Description("As above, for this dataset.")]
     public int? YearsBack { get; init; }
 
+    [Description("As above, for this dataset. Part B drugs default to an extreme share of 4 and a large-change share of 15.")]
     public PublicationBounds? Bounds { get; init; }
 }
 
 /// <summary>How far a release may move from the one before it and still publish by itself (ING-13).</summary>
 public sealed record PublicationBounds
 {
+    [Description("The percentage of rows that may be added or removed.")]
     public decimal RowChangePercent { get; init; } = 10;
 
+    [Description("How many times larger or smaller an amount must become to count as extreme; above 1.")]
     public decimal ExtremeRatio { get; init; } = 2;
 
     /// <summary>The percentage of amounts that may grow or shrink by more than <see cref="ExtremeRatio"/>.</summary>
+    [Description("The percentage of amounts that may change by more than the extreme ratio.")]
     public decimal ExtremeShare { get; init; }
 
+    [Description("The percentage by which an amount must move to count as a large change.")]
     public decimal LargeChangePercent { get; init; } = 25;
 
     /// <summary>The percentage of amounts that may move more than <see cref="LargeChangePercent"/>.</summary>
+    [Description("The percentage of amounts that may make a large change.")]
     public decimal LargeChangeShare { get; init; } = 5;
 
     internal bool AreValid => RowChangePercent > 0 && ExtremeRatio > 1 && ExtremeShare >= 0 && LargeChangePercent > 0 && LargeChangeShare > 0;

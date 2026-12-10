@@ -1,0 +1,23 @@
+const format = (timeZone?: string): Intl.DateTimeFormat =>
+  new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone,
+    timeZoneName: 'short',
+  });
+
+const local = format();
+
+/**
+ * A moment the API gives as an ISO 8601 timestamp, written for people in the browser's time zone, such as
+ * "Dec 9, 2026, 2:05 PM UTC". Missing or unreadable values give an empty string.
+ */
+export function when(iso: string | null | undefined, timeZone?: string): string {
+  if (iso === null || iso === undefined || iso === '') return '';
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) return '';
+  return (timeZone === undefined ? local : format(timeZone)).format(moment);
+}

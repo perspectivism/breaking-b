@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using BreakingB.Engine;
 using BreakingB.Ingestion.Sources;
 
 namespace BreakingB.Ingestion.Reading;
@@ -430,7 +431,10 @@ public sealed class MappedFile
             ? best.Row
             : throw new LayoutException(
                 $"{Member}: none of the expected columns was found.",
-                new LayoutDiff([.. _mapping.Fields.Values.Select(f => f.Column!)], [], new Dictionary<string, IReadOnlyList<string>>()));
+                new LayoutDiff([.. _mapping.Fields.Values.Select(f => f.Column!)], [], new Dictionary<string, IReadOnlyList<string>>())
+                {
+                    Types = _mapping.Fields.Values.DistinctBy(f => f.Column).ToDictionary(f => f.Column!, f => LayoutDiff.Spelled(f.Type)),
+                });
 
         (int Row, int Hits) Best(char separator)
         {
@@ -503,7 +507,14 @@ public sealed class MappedFile
             }
         }
 
-        var diff = new LayoutDiff(missing, [.. unexpected.Select(i => Clean(header[i]))], samples);
+        var types = _mapping.Fields.Values.Where(f => missing.Contains(f.Column!)).DistinctBy(f => f.Column)
+            .ToDictionary(f => f.Column!, f => LayoutDiff.Spelled(f.Type));
+        foreach (var (column, values) in samples)
+        {
+            types.TryAdd(column, LayoutDiff.LooksLike(values));
+        }
+
+        var diff = new LayoutDiff(missing, [.. unexpected.Select(i => Clean(header[i]))], samples) { Types = types };
         throw new LayoutException($"{Member}: {missing.Count} columns missing, {unexpected.Count} unexpected.", diff);
     }
 

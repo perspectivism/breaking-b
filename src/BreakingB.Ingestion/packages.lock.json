@@ -62,7 +62,8 @@
       "breakingb.admin": {
         "type": "Project",
         "dependencies": {
-          "BreakingB.Database": "[0.1.0, )"
+          "BreakingB.Database": "[0.1.0, )",
+          "CsvHelper": "[33.1.0, )"
         }
       },
       "breakingb.catalog": {

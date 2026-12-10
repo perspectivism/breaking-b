@@ -38,6 +38,10 @@ public sealed class SourceDefinition
     /// <summary>How to read the files. Empty: listed in the catalog, not loaded yet.</summary>
     public List<Reading.FileMapping> Files { get; init; } = [];
 
+    /// <summary>The text it was read from, as it is exported and edited (ING-17).</summary>
+    [YamlIgnore]
+    public string Yaml { get; private set; } = string.Empty;
+
     /// <summary>Reads a definition; an unknown, missing or malformed field throws <see cref="InvalidDataException"/>.</summary>
     public static SourceDefinition Parse(string yaml)
     {
@@ -58,7 +62,23 @@ public sealed class SourceDefinition
             throw new InvalidDataException($"The source definition is not valid: {e.Message}", e);
         }
 
+        definition.Yaml = yaml;
         return definition;
+    }
+
+    /// <summary>The definition's text with other landing pages and the next version; every other field as it was (ING-17).</summary>
+    public string WithLandingPages(IReadOnlyList<string> pages)
+    {
+        var stream = new YamlDotNet.RepresentationModel.YamlStream();
+        stream.Load(new StringReader(Yaml));
+        var root = (YamlDotNet.RepresentationModel.YamlMappingNode)stream.Documents[0].RootNode;
+        root.Children[new YamlDotNet.RepresentationModel.YamlScalarNode("landingPages")] =
+            new YamlDotNet.RepresentationModel.YamlSequenceNode(pages.Select(p => new YamlDotNet.RepresentationModel.YamlScalarNode(p)));
+        root.Children[new YamlDotNet.RepresentationModel.YamlScalarNode("version")] =
+            new YamlDotNet.RepresentationModel.YamlScalarNode((Version + 1).ToString(CultureInfo.InvariantCulture));
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        stream.Save(writer, assignAnchors: false);
+        return writer.ToString().Replace("\n...\n", "\n", StringComparison.Ordinal);
     }
 
     /// <summary>Definitions can come from outside the build (ING-15), so a pattern must never run away.</summary>

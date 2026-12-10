@@ -1,26 +1,57 @@
-import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { filter, map, take, type Observable } from 'rxjs';
 import { Api } from '../api/api';
 import { Drafts, signedOutAt, signedOutKey } from '../worksheet/drafts';
+import { SignIn } from './sign-in';
 
 /** When this tab signed in, in session storage: a tab that signed in before the last sign-out is signed out. */
 export const signedInKey = 'breakingb.signedIn';
 
 export type AccountState =
   | { readonly kind: 'checking' }
-  | { readonly kind: 'signedIn'; readonly id: string; readonly roles: readonly string[] }
+  | {
+      readonly kind: 'signedIn';
+      readonly id: string;
+      readonly roles: readonly string[];
+      /** No one holds the Admin role (IAM-06). */
+      readonly noAdmin: boolean;
+      /** An Admin has finished first-run setup (ADM-10). */
+      readonly setupComplete: boolean;
+      /** For an Admin, held releases and open notices (ING-07, ING-14); 0 for anyone else. */
+      readonly heldReleases: number;
+      readonly openNotices: number;
+    }
   | { readonly kind: 'signedOut' }
+  | { readonly kind: 'needsSignIn' }
   | { readonly kind: 'failed' };
 
 /**
- * Who is signed in, and sign-out across tabs (WS-07, ADR 0023). Nothing is shown until this is known. Until
- * Entra sign-in (B8), development sign-in has no real sign-out: Sign out clears this browser's state and Sign
- * in asks the server again.
+ * Who is signed in, and sign-out across tabs (WS-07, ADR 0023). Nothing is shown until this is known. With Entra
+ * (IAM-01), sign-in and sign-out go to Microsoft's sign-in page and back. Development sign-in has no real sign-out:
+ * Sign out clears this browser's state and Sign in asks the server again.
  */
 @Injectable({ providedIn: 'root' })
 export class AccountService {
   private readonly api = inject(Api);
   private readonly drafts = inject(Drafts);
+  private readonly signInService = inject(SignIn);
   readonly state = signal<AccountState>({ kind: 'checking' });
+  readonly isAdmin = computed(() => {
+    const state = this.state();
+    return state.kind === 'signedIn' && state.roles.includes('Admin');
+  });
+  /** Whether the account is an Admin, once that is known: a route asked for before then waits. */
+  readonly admin$: Observable<boolean> = toObservable(this.state).pipe(
+    filter((state) => state.kind !== 'checking'),
+    take(1),
+    map(() => this.isAdmin()),
+  );
+  /** Signed in, and the instance is set up, so its screens can be used. */
+  readonly ready = computed(() => {
+    const state = this.state();
+    return state.kind === 'signedIn' && state.setupComplete;
+  });
 
   constructor() {
     const view = inject(DOCUMENT).defaultView;
@@ -45,21 +76,35 @@ export class AccountService {
       return;
     }
     this.state.set({ kind: 'checking' });
-    this.api.account().subscribe({
-      next: (account) => {
-        this.state.set({ kind: 'signedIn', id: account.id, roles: account.roles });
+    if (!this.signInService.entra) {
+      this.ask();
+      return;
+    }
+    this.signInService.account().then(
+      (account) => {
+        if (account) {
+          this.ask();
+        } else {
+          this.state.set({ kind: 'needsSignIn' });
+        }
       },
-      error: () => {
+      () => {
         this.state.set({ kind: 'failed' });
       },
-    });
+    );
   }
 
   signIn(): void {
     write(() => {
       sessionStorage.setItem(signedInKey, String(Date.now()));
     });
-    this.check();
+    if (this.signInService.entra) {
+      this.signInService.signIn().catch(() => {
+        this.state.set({ kind: 'failed' });
+      });
+    } else {
+      this.check();
+    }
   }
 
   signOut(): void {
@@ -67,6 +112,28 @@ export class AccountService {
       localStorage.setItem(signedOutKey, String(Date.now()));
     });
     this.signedOut();
+    if (this.signInService.entra) {
+      void this.signInService.signOut();
+    }
+  }
+
+  private ask(): void {
+    this.api.account().subscribe({
+      next: (account) => {
+        this.state.set({
+          kind: 'signedIn',
+          id: account.id,
+          roles: account.roles,
+          noAdmin: account.noAdmin,
+          setupComplete: account.setupComplete,
+          heldReleases: Number(account.heldReleases),
+          openNotices: Number(account.openNotices),
+        });
+      },
+      error: () => {
+        this.state.set({ kind: 'failed' });
+      },
+    });
   }
 
   private signedOut(): void {

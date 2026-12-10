@@ -1,0 +1,206 @@
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import type { Schemas } from '../api/api';
+import { systemName } from '../results/view';
+import { Status } from '../shared/status';
+import { AdminApi } from './admin-api';
+import { when } from '../shared/when';
+import { gaps, spansText } from './spans';
+
+/**
+ * The Status page (ADM-06): where the instance's parts are, what to act on, the data in use, the dates of service
+ * each payment system can price, and when each dataset is checked next.
+ */
+@Component({
+  selector: 'app-status-page',
+  imports: [RouterLink, Status],
+  styleUrl: './admin.scss',
+  template: `
+    <h1>Status</h1>
+    @if (failed()) {
+      <p role="alert">
+        <app-status kind="critical">The status could not be read.</app-status>
+        <button type="button" (click)="read()">Try again</button>
+      </p>
+    } @else if (status(); as s) {
+      <h2>Needs attention</h2>
+      @if (s.warnings.length === 0) {
+        <p><app-status kind="neutral">Nothing needs an Admin now.</app-status></p>
+      } @else {
+        <ul>
+          @for (w of s.warnings; track $index) {
+            <li>
+              <app-status kind="caution">{{ w.text }}</app-status>
+              @if (w.screen && w.screen !== 'setup') {
+                <a class="follow" [routerLink]="'/admin/' + w.screen"
+                  >Open {{ screens[w.screen] ?? w.screen }}</a
+                >
+              }
+            </li>
+          }
+        </ul>
+      }
+
+      <h2>Addresses</h2>
+      <dl>
+        <dt>Web app</dt>
+        <dd class="mono">{{ s.addresses.app }}</dd>
+        <dt>API description</dt>
+        <dd class="mono">
+          <a [href]="s.addresses.apiDocs">{{ s.addresses.apiDocs }}</a>
+        </dd>
+        <dt>Model Context Protocol (MCP) server</dt>
+        <dd class="mono">{{ s.addresses.mcp }}</dd>
+        <dt>Grafana</dt>
+        <dd class="mono">
+          @if (s.addresses.grafana) {
+            <a [href]="s.addresses.grafana">{{ s.addresses.grafana }}</a>
+          } @else {
+            <span class="hint">Not set</span>
+          }
+        </dd>
+      </dl>
+
+      <h2>Available pricing dates</h2>
+      <p class="hint">
+        The dates of service each payment system can price: every dataset it needs is loaded for
+        them.
+      </p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Available pricing dates">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Payment system</th>
+              <th scope="col">Dates of service</th>
+              <th scope="col">Needs</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of s.availablePricingDates; track p.system) {
+              <tr>
+                <th scope="row">{{ systemName(p.system) }}</th>
+                <td>
+                  {{ spansText(p.spans) }}
+                  @if (gaps(p.spans); as between) {
+                    @if (between.length > 0) {
+                      <div class="hint">Not priceable between them: {{ spansText(between) }}</div>
+                    }
+                  }
+                </td>
+                <td>{{ titles(s, p.datasets) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Data in use</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="Data in use">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Dataset</th>
+              <th scope="col">Releases</th>
+              <th scope="col">Last checked</th>
+              <th scope="col">Next check</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (d of s.datasets.items; track d.dataset) {
+              <tr>
+                <th scope="row">
+                  {{ d.title }}
+                  @if (d.heldSince) {
+                    <app-status kind="caution">Held since {{ d.heldSince }}</app-status>
+                  }
+                </th>
+                <td>
+                  @for (r of d.releases; track r.releaseId) {
+                    <div>{{ r.name }}: {{ spansText(r.pricingDates) }}</div>
+                  } @empty {
+                    <span class="hint">None</span>
+                  }
+                </td>
+                <td>{{ d.checkedAt ? when(d.checkedAt) : 'Never' }}</td>
+                <td>{{ nextCheck(s, d.dataset) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Features</h2>
+      <ul>
+        <li>
+          AI features: {{ s.ai.enabled ? 'on' : 'off' }}; web lookup:
+          {{ s.ai.webLookup ? 'on' : 'off' }};
+          {{
+            s.ai.connected ? 'a Foundry resource is connected' : 'no Foundry resource is connected'
+          }}.
+        </li>
+        <li>
+          Bulk jobs:
+          {{
+            s.jobs
+              ? s.jobs.queued + ' queued, ' + s.jobs.running + ' running'
+              : 'not available yet'
+          }}.
+        </li>
+        <li>
+          Admin role:
+          {{
+            s.hasAdmin === null
+              ? 'Entra cannot be read'
+              : s.hasAdmin
+                ? 'assigned'
+                : 'no one holds it'
+          }}.
+        </li>
+      </ul>
+    } @else {
+      <p class="hint" role="status">Reading the status…</p>
+    }
+  `,
+})
+export class StatusPage {
+  protected readonly when = when;
+  private readonly api = inject(AdminApi);
+  protected readonly status = signal<Schemas['AdminStatus'] | null>(null);
+  protected readonly failed = signal(false);
+  protected readonly systemName = systemName;
+  protected readonly spansText = spansText;
+  protected readonly gaps = gaps;
+  protected readonly screens: Readonly<Partial<Record<string, string>>> = {
+    cpt: 'CPT content',
+    releases: 'Releases',
+    roles: 'Roles',
+  };
+
+  constructor() {
+    this.read();
+  }
+
+  read(): void {
+    this.failed.set(false);
+    this.api.status().subscribe({
+      next: (status) => {
+        this.status.set(status);
+      },
+      error: () => {
+        this.failed.set(true);
+      },
+    });
+  }
+
+  /** Datasets by the titles the Data in use table shows. */
+  protected titles(status: Schemas['AdminStatus'], datasets: readonly string[]): string {
+    return datasets
+      .map((id) => status.datasets.items.find((d) => d.dataset === id)?.title ?? id)
+      .join(', ');
+  }
+
+  protected nextCheck(status: Schemas['AdminStatus'], dataset: string): string {
+    const next = status.nextChecks.find((c) => c.dataset === dataset);
+    return next === undefined ? '' : next.paused ? 'Paused' : when(next.at);
+  }
+}

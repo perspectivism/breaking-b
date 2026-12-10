@@ -8,7 +8,9 @@ What Breaking B may download, keep and show. This is a description of the softwa
 - [Without a license](#without-a-license)
 - [Terms of each source](#terms-of-each-source)
 - [License pages](#license-pages)
+- [CPT content](#cpt-content)
 - [Where CPT content never goes](#where-cpt-content-never-goes)
+- [X12 transactions](#x12-transactions)
 - [For contributors](#for-contributors)
 - [Related](#related)
 
@@ -19,7 +21,9 @@ The Centers for Medicare & Medicaid Services (CMS) prices services by Healthcare
 - **Level II** codes are published by CMS.
 - **Level I** codes are Current Procedural Terminology (CPT), which the American Medical Association (AMA) licenses.
 
-A new installation uses Level II only. Choosing CPT content, and accepting its license, arrives with the [administration pages](specification/roadmap.md).
+A new installation uses Level II only, until an Admin chooses [CPT content](#cpt-content) and accepts its license.
+
+**Public-use data.** CMS publishes its fee schedules, code files and manuals on a site it calls "a public domain web site" ([Terms of each source](#terms-of-each-source)). Breaking B downloads, keeps and shows that data without a license. Level II codes and their descriptions are part of it: CMS's [Alpha-Numeric HCPCS](https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/alpha-numeric) page offers the files with no license or license notice (read 2026-12-09), so Breaking B shows none for them. The public domain statement does not cover CPT content on the same site.
 
 ## Without a license
 
@@ -48,17 +52,43 @@ The datasets so far rest on CMS's statement that its site "is a public domain we
 
 ## License pages
 
-CMS puts some files behind a page that shows the AMA's license. Breaking B reads the text on that page and downloads the file only if an Admin has accepted exactly that text. One acceptance covers every file that shows it; a changed text must be accepted again. The file's address must be on `www.cms.gov` under `/files/`. Agents and automation never accept.
+CMS puts some files behind a page that shows the AMA's license. Breaking B reads the text on that page, keeps it verbatim with its checksum and address, and downloads the file only if an Admin has accepted exactly that text. One acceptance covers every file that shows it; a changed text must be accepted again. The file's address must be on `www.cms.gov` under `/files/`. Agents and automation never accept.
+
+## CPT content
+
+An Admin chooses one mode on the CPT content page or in first-run setup:
+
+| Mode | What it does |
+| --- | --- |
+| None | Level II only. Needs no license |
+| Download from CMS files | Keeps the CPT rows of the CMS files a license page covers |
+| Upload your own | Keeps the CPT rows, as Download does, and adds descriptions from the operator's own AMA data file. Pricing still uses CMS files |
+
+Download and Upload need the license text CMS shows, whose terms are between the operator and the AMA, accepted with every statement the page lists, none pre-checked; the acceptance records who, when, the text's checksum and an end date only if the license states one. An edition year is never an end date. The permission ends, on the server that made the change at once and on the others within 10 seconds, when the Admin withdraws it, when CMS changes the text, or when a recorded end date passes, and CPT content stops being served until the text is accepted again.
+
+- **Channels.** The web app, the Representational State Transfer (REST) application programming interface (API), bulk results and exports, archived file downloads and the Model Context Protocol (MCP) server each serve CPT content only when the Admin turns them on. MCP also needs the MCP line of the artificial intelligence (AI) use attestation, since its clients are AI agents. Elsewhere a CPT code or modifier is refused and search leaves it out.
+- **AI use.** Foundry models, MCP clients and web search each need their own confirmed line.
+- **Archive.** With a license, the original file is archived beside the filtered copy, and pricing reads the original.
+- **Uploads.** UTF-8 comma-separated values with the header `code,type,description`, one description a row, `type` being `long`, `medium` or `short`: at most 50 megabytes (MB) and 200,000 rows. The operator converts their AMA file to it; a problem names the line only, never its content. Search of uploaded descriptions arrives with Level I pricing (architecture decision record [ADR 0026](adr/0026-administration.md)).
+- **Removal.** One action, after the Admin types `remove all CPT content`, deletes uploaded descriptions at once and withdraws the license. Ingestion then deletes CPT rows from every reference table and the archived originals, keeping filtered copies and checksums, and publishes a new pricing bundle so every instance reloads without them. Results priced with that content can no longer be replayed exactly.
 
 ## Where CPT content never goes
 
 - Logs, notices and layout reports, without a license. Reports on a file that may hold CPT content show no values at all
 - The repository, its tests, samples and documentation, or container images
-- An artificial intelligence model or web search, unless an Admin confirms the license permits it
+- An AI model or web search, unless an Admin confirms the license permits it
+
+## X12 transactions
+
+Electronic data interchange (EDI) claims and remittances use X12 formats. X12 states that "All X12 work products are copyrighted", including its implementation guides, and that using them, or using the X12 standard in a software product, needs an X12 license; it also prohibits use of its products with artificial intelligence ([X12 intellectual property use policy](https://x12.org/products/ip-use), read 2026-12-09).
+
+Breaking B accepts no X12 license and uses no source or tool that needs one: no implementation guides, data dictionaries, schemas, code lists or sample files, and no parser, library or mapping that bundles X12 definitions. Its EDI reader cites public CMS and Medicare contractor companion guides, other public CMS documents and public X12 syntax, in its own words ([ADR 0010](adr/0010-edi-parser.md)).
 
 ## For contributors
 
 Use Level II codes in anything committed. A [check](development.md#guards) blocks CPT-shaped strings. Files you are licensed for stay in `data/licensed/`, which the hooks never let you commit.
+
+Developers who need CPT content to build and test can apply to the AMA's [CPT Developer Program](https://www.ama-assn.org/practice-management/cpt/cpt-developer-program), which offers new organizations a royalty-free development license (read 2026-12-09). Its content stays out of the repository like any other.
 
 ## Related
 

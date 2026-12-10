@@ -457,7 +457,7 @@ export function calculation(
       const c = citations.get(id);
       out.push(
         c
-          ? `${c.publisher} ${c.datasetTitle}, ${c.release}, ${c.file}: ${c.url ?? c.landingPage} (retrieved ${c.retrieved.slice(0, 10)}, SHA-256 ${c.sha256})`
+          ? `${c.publisher} ${c.datasetTitle}, ${c.release}, ${c.file}${c.suppliedBy === 'import' ? ', supplied by an Admin' : ''}: ${c.url ?? c.landingPage} (retrieved ${c.retrieved.slice(0, 10)}, SHA-256 ${c.sha256})`
           : `File ${id}: its citation could not be read.`,
       );
     }

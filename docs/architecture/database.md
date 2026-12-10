@@ -37,6 +37,12 @@ Each line is a foreign key; tables without one are left out.
 
 ```mermaid
 erDiagram
+  "ops.cpt_removal" ||--o{ "release.cpt_removal_outcome" : removal_id
+  "ops.cpt_upload" ||--o{ "search.cpt_description" : upload_id
+  "ops.definition_version" ||--o{ "ops.release_command" : definition_id
+  "ops.license_acceptance" ||--o{ "ops.ai_attestation" : acceptance_id
+  "ops.license_acceptance" ||--o{ "ops.cpt_upload" : acceptance_id
+  "ops.release_command" ||--o{ "ops.release_import" : command_id
   "ops.release_command" ||--o{ "release.command_outcome" : command_id
   "release.artifact" ||--o{ "ref.dmepos_area_zip" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_rural_zip" : artifact_id
@@ -122,13 +128,13 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | Role | May |
 | --- | --- |
 | `app_reader` | Read `release`, `ref` and `search` |
-| `ingestion_writer` | Write `release`, `staging`, `ref` and `search`; add source definitions to `ops` |
+| `ingestion_writer` | Write `release`, `staging`, `ref` and `search`, except uploaded Current Procedural Terminology (CPT) descriptions; add source definitions to `ops`; read and delete the files Admins supply |
 | `jobs_writer` | Write `job` |
-| `ledger_writer` | Nothing yet; later, record artificial intelligence usage |
+| `ledger_writer` | Nothing yet; later, record artificial intelligence (AI) usage |
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
-| `ops_writer` | Write settings, requests, definitions and license acceptances; count requests and keep idempotency keys; add to the audit log; write `search` |
-| `people_reader` | Read everything except `job` |
+| `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, webhooks and supplied files; count requests and keep idempotency keys; add to the audit log; write `search` |
+| `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, uploaded CPT descriptions, webhook addresses or supplied files |
 
 The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).
 
@@ -136,7 +142,7 @@ The web application asks and ingestion acts: a request to approve or roll back i
 
 Protected health information can only ever be in `job`, whose rows will expire after 24 hours by default ([ADR 0009](../adr/0009-upload-privacy.md)). `ops` holds the identities of people who change things. Request counters (an unlogged table, lost on a crash) go two hours after their window; idempotency keys, which keep a hash of the request and never the request, go when they expire. Releases and audit entries are kept.
 
-`level_one` in `ref.drug_not_payable` and `ref.rate_drug` marks rows that are Current Procedural Terminology content, so that they can be removed ([Data licensing](../data-licensing.md)).
+`level_one` in `ref.drug_not_payable` and `ref.rate_drug` marks rows that are CPT content, so that they can be removed ([Data licensing](../data-licensing.md)).
 
 ## Backup and restore
 

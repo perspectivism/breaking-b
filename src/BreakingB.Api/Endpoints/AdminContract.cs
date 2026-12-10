@@ -1,0 +1,130 @@
+using System.ComponentModel;
+using BreakingB.Admin;
+using BreakingB.Catalog;
+using BreakingB.Identity;
+using Npgsql;
+
+namespace BreakingB.Api.Endpoints;
+
+/// <summary>The CPT content page (ADM-02): what is in force, what the Admin chose, and what they may accept.</summary>
+public sealed record CptBody(
+    [property: Description("The mode in force: none, download or upload. None while no acceptance for the chosen mode holds.")] string Mode,
+    [property: Description("The mode the Admin chose.")] string Chosen,
+    [property: Description("CMS's license text as last read, verbatim, with its SHA-256; null until Breaking B has read it.")] LicenseText? License,
+    Acceptance? Accepted,
+    [property: Description("Why the acceptance no longer holds, when it does not.")] string? Withdrawn,
+    [property: Description("The confirmations each mode needs, exactly as an acceptance must repeat them.")] IReadOnlyDictionary<string, IReadOnlyList<string>> Statements,
+    [property: Description("The AI use lines by destination: foundry, mcp, web_search.")] IReadOnlyDictionary<string, string> AiStatements,
+    CptChannels Channels,
+    [property: Description("The channels serving Level I content now.")] CptChannels Serving,
+    IReadOnlyList<AiLine> Ai,
+    IReadOnlyList<CptUpload> Uploads,
+    [property: Description("When a removal of all CPT content was asked for, while ingestion has not finished it.")] DateTimeOffset? RemovalPending,
+    [property: Description("Whether a Foundry resource is connected, so that the Foundry line applies (CPT-05).")] bool FoundryConnected)
+{
+    public static CptBody Of(CptState state, DateTimeOffset? removal, bool foundry) => new(
+        state.Mode,
+        state.Settings.Mode,
+        state.Current,
+        state.Accepted,
+        state.Withdrawn,
+        new Dictionary<string, IReadOnlyList<string>>
+        {
+            [CptSettings.Download] = Admin.Statements.For(CptSettings.Download),
+            [CptSettings.Upload] = Admin.Statements.For(CptSettings.Upload),
+        },
+        new Dictionary<string, string> { ["foundry"] = Admin.Statements.Foundry, ["mcp"] = Admin.Statements.Mcp, ["web_search"] = Admin.Statements.WebSearch },
+        state.Settings.Channels,
+        state.Serving,
+        state.Ai,
+        state.Uploads,
+        removal,
+        foundry);
+}
+
+/// <summary>Where this instance's parts are (ADM-06).</summary>
+public sealed record Addresses(Uri App, Uri ApiDocs, Uri Mcp, Uri? Grafana)
+{
+    public static Addresses Of(HttpContext context, IConfiguration configuration)
+    {
+        var origin = configuration["Mcp:Resource"] is { } configured && Uri.TryCreate(configured, UriKind.Absolute, out var uri)
+            ? uri.GetLeftPart(UriPartial.Authority)
+            : $"{context.Request.Scheme}://{context.Request.Host}";
+        var grafana = Uri.TryCreate(configuration["Status:GrafanaUrl"], UriKind.Absolute, out var g) && g.Scheme == Uri.UriSchemeHttps ? g : null;
+        return new Addresses(new Uri(origin + "/"), new Uri(origin + "/openapi/v1.json"), new Uri(origin + "/mcp"), grafana);
+    }
+}
+
+/// <summary>When a dataset is next checked, or that it is paused.</summary>
+public sealed record NextCheck(string Dataset, DateTimeOffset? At, bool Paused);
+
+/// <summary>Something an Admin should act on, with where to do it.</summary>
+public sealed record Warning(
+    [property: Description("held, license, notice, no_admin, cpt_withdrawn or setup.")] string Kind,
+    string Text,
+    [property: Description("The admin screen to open, such as releases.")] string? Screen);
+
+/// <summary>The Status page (ADM-06).</summary>
+public sealed record AdminStatus(
+    Addresses Addresses,
+    DatasetsResponse Datasets,
+    [property: Description("For each payment system, the dates of service its base datasets are all loaded for; a gap between two spans has none.")] IReadOnlyList<SystemPricingDates> AvailablePricingDates,
+    IReadOnlyList<NextCheck> NextChecks,
+    [property: Description("Batch jobs queued and running; null until batch jobs exist (B9).")] JobCounts? Jobs,
+    AiState Ai,
+    [property: Description("Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06).")] bool? HasAdmin,
+    IReadOnlyList<Warning> Warnings)
+{
+    public static async Task<AdminStatus> ReadAsync(
+        NpgsqlConnection connection, DatasetsResponse datasets, IReadOnlyList<SystemPricingDates> dates, RoleList roles, Addresses addresses, bool foundry, TimeProvider clock)
+    {
+        var settings = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
+        var ai = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
+        var setup = await Settings.ReadAsync<SetupState>(connection, SetupState.Key);
+        var cpt = await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        var checks = (await StatusQueries.CheckedAsync(connection))
+            .Select(d => settings.For(d.Id).Paused
+                ? new NextCheck(d.Id, null, true)
+                : new NextCheck(d.Id, d.CheckedAt is { } at ? at + settings.CheckEvery : clock.GetUtcNow(), false));
+        var held = await StatusQueries.HeldAsync(connection);
+        var notices = await StatusQueries.OpenNoticesAsync(connection);
+
+        var warnings = new List<Warning>();
+        if (!setup.Complete)
+        {
+            warnings.Add(new("setup", "First-run setup is not finished, so only Admins can use Breaking B.", "setup"));
+        }
+
+        if (roles.HasAdmin == false)
+        {
+            warnings.Add(new("no_admin", "No one holds the Admin role. Assign one in Entra to keep this instance managed.", "roles"));
+        }
+
+        foreach (var (reason, count) in held)
+        {
+            warnings.Add(reason == "license"
+                ? new("license", $"{Releases(count)} awaiting acceptance of CMS's license text.", "cpt")
+                : new("held", $"{Releases(count)} held for review.", "releases"));
+        }
+
+        if (cpt.Withdrawn is { } withdrawn)
+        {
+            warnings.Add(new("cpt_withdrawn", withdrawn, "cpt"));
+        }
+
+        warnings.AddRange(notices.Select(n => new Warning("notice", n, "releases")));
+        return new AdminStatus(addresses, datasets, dates, [.. checks], null, new AiState(ai.Enabled, ai.WebLookup, foundry), roles.HasAdmin, warnings);
+    }
+
+    private static string Releases(int count) => count == 1 ? "1 release is" : $"{count} releases are";
+}
+
+public sealed record SystemPricingDates(string System, IReadOnlyList<string> Datasets, IReadOnlyList<DateSpan> Spans)
+{
+    public static IReadOnlyList<SystemPricingDates> Of(IReadOnlyList<BreakingB.Engine.SystemDates> dates) =>
+        [.. dates.Select(d => new SystemPricingDates(d.System, d.Datasets, [.. d.Ranges.Select(r => new DateSpan(r.From, r.Until.AddDays(-1)))]))];
+}
+
+public sealed record JobCounts(int Queued, int Running);
+
+public sealed record AiState(bool Enabled, bool WebLookup, [property: Description("Whether a Foundry resource is connected.")] bool Connected);

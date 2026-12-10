@@ -1,3 +1,4 @@
+using BreakingB.Admin;
 using BreakingB.Api.Endpoints;
 using BreakingB.Api.Hosting;
 using BreakingB.Catalog;
@@ -6,6 +7,7 @@ using BreakingB.Ingestion.Releases;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -47,6 +49,8 @@ builder.Services.AddSingleton<LocationService>();
 builder.Services.AddSingleton<CatalogService>();
 builder.Services.AddSingleton<SearchService>();
 builder.Services.AddSingleton<LoadPermissions>();
+builder.Services.AddSingleton<InstanceGates>();
+builder.Services.AddSingleton<WebhookSender>();
 builder.Services.AddSingleton<RateLimits>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get<RateLimitOptions>() ?? new RateLimitOptions());
 builder.Services.AddSingleton<IdempotencyKeys>();
@@ -64,19 +68,42 @@ if (builder.Configuration.GetValue("Pricing:Refresh", true))
     builder.Services.AddHostedService<SnapshotRefresh>();
 }
 
-var authentication = builder.Services.AddAuthentication(signIn == DevelopmentSignIn.Name ? DevelopmentSignIn.Name : NoSignIn.Name);
-if (signIn == DevelopmentSignIn.Name)
+// Entra in deployments (IAM-01); development sign-in for Compose and the dev container (IAM-07); otherwise nobody.
+var scheme = signIn switch
 {
-    authentication.AddScheme<DevelopmentSignInOptions, DevelopmentSignIn>(DevelopmentSignIn.Name, o => builder.Configuration.GetSection("Authentication:Development").Bind(o));
-}
-else
+    DevelopmentSignIn.Name => DevelopmentSignIn.Name,
+    EntraSignIn.Name => EntraSignIn.Name,
+    _ => NoSignIn.Name,
+};
+var authentication = builder.Services.AddAuthentication(scheme);
+builder.Services.AddSingleton(scheme == EntraSignIn.Name ? EntraSignIn.Read(builder.Configuration) : new EntraOptions());
+switch (scheme)
 {
-    authentication.AddScheme<AuthenticationSchemeOptions, NoSignIn>(NoSignIn.Name, null);
+    case DevelopmentSignIn.Name:
+        authentication.AddScheme<DevelopmentSignInOptions, DevelopmentSignIn>(DevelopmentSignIn.Name, o => builder.Configuration.GetSection("Authentication:Development").Bind(o));
+        break;
+    case EntraSignIn.Name:
+        EntraSignIn.Add(authentication, builder.Configuration);
+        break;
+    default:
+        authentication.AddScheme<AuthenticationSchemeOptions, NoSignIn>(NoSignIn.Name, null);
+        break;
 }
 
+// Who holds which role, read from Entra with the pod's workload identity (ADM-07); unavailable without one.
+builder.Services.AddSingleton(services => new RoleDirectory(
+    new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(10) },
+    scheme == EntraSignIn.Name ? EntraSignIn.WorkloadCredential() : null,
+    services.GetRequiredService<EntraOptions>(),
+    services.GetRequiredService<TimeProvider>()));
+
+// Every policy also checks that the token suits the endpoint's channel (ADR 0011).
+builder.Services.AddSingleton<IAuthorizationHandler, TokenRules>();
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(Policies.Read, p => p.RequireRole(Roles.User, Roles.Admin, Roles.ApiClient))
-    .AddPolicy(Policies.Load, p => p.RequireRole(Roles.User, Roles.Admin, Roles.ApiClient));
+    .SetDefaultPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().AddRequirements(new TokenRule()).Build())
+    .AddPolicy(Policies.Read, p => p.RequireRole(Roles.User, Roles.Admin, Roles.ApiClient).AddRequirements(new TokenRule()))
+    .AddPolicy(Policies.Load, p => p.RequireRole(Roles.User, Roles.Admin, Roles.ApiClient).AddRequirements(new TokenRule()))
+    .AddPolicy(Policies.Admin, p => p.RequireRole(Roles.Admin).AddRequirements(new TokenRule()));
 
 var app = builder.Build();
 app.UseExceptionHandler();
@@ -111,13 +138,15 @@ app.Use(async (context, next) =>
 app.Use(RequestLimits.LimitBodyAsync);
 
 // The page is served only with its policy, never as a plain file.
-var page = WebApp.Page(app.Environment.WebRootFileProvider);
-app.MapGet("/index.html", (HttpContext context) => WebApp.Serve(context, page)).AllowAnonymous().ExcludeFromDescription();
+var webSignIn = scheme == EntraSignIn.Name ? WebSignIn.Entra(app.Services.GetRequiredService<EntraOptions>()) : WebSignIn.Development;
+var page = WebApp.Page(app.Environment.WebRootFileProvider, webSignIn);
+app.MapGet("/index.html", (HttpContext context) => WebApp.Serve(context, page, webSignIn)).AllowAnonymous().ExcludeFromDescription();
 app.UseResponseCompression();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(ApiEndpoints.LimitRequestsAsync);
+app.Use(InstanceGates.RequireSetupAsync);
 
 // Liveness is the process alone; readiness arrives with the first snapshot.
 app.MapHealthChecks("/health/live", new() { Predicate = _ => false });
@@ -127,12 +156,13 @@ app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
 app.MapGet("/openapi", () => TypedResults.Redirect("/openapi/v1.json")).AllowAnonymous().ExcludeFromDescription();
 
 app.MapApi();
-app.MapMcp(McpHosting.Path).RequireAuthorization(Policies.Read);
+app.MapAdmin();
+app.MapMcp(McpHosting.Path).RequireAuthorization(Policies.Read).WithMetadata(new ChannelMetadata(Channel.Mcp));
 app.MapMcpMetadata();
 
 // Unknown API paths are errors, never the web app.
 app.Map("/api/{**path}", () => Results.NotFound());
-app.MapFallback((HttpContext context) => WebApp.Serve(context, page)).AllowAnonymous().ExcludeFromDescription();
+app.MapFallback((HttpContext context) => WebApp.Serve(context, page, webSignIn)).AllowAnonymous().ExcludeFromDescription();
 
 app.Run();
 

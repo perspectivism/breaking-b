@@ -57,11 +57,28 @@ public class WebApp : ApiFactory
 
     /// <summary>
     /// A new page, as a person at a width, in a color scheme, recording any Content Security Policy violation. With
-    /// an identity, development sign-in signs it in as that account; with touch, it taps as a phone does.
+    /// an identity, development sign-in signs it in as that account, with the roles given; with touch, it taps as a
+    /// phone does.
     /// </summary>
     public async Task<IPage> OpenAsync(
-        int width = 1280, ColorScheme scheme = ColorScheme.Light, ReducedMotion motion = ReducedMotion.NoPreference, string? identity = null, bool touch = false)
+        int width = 1280,
+        ColorScheme scheme = ColorScheme.Light,
+        ReducedMotion motion = ReducedMotion.NoPreference,
+        string? identity = null,
+        bool touch = false,
+        string? roles = null)
     {
+        var headers = new Dictionary<string, string>();
+        if (identity is not null)
+        {
+            headers[Identity.DevelopmentSignIn.IdentityHeader] = identity;
+        }
+
+        if (roles is not null)
+        {
+            headers[Identity.DevelopmentSignIn.RolesHeader] = roles;
+        }
+
         var context = await _browser!.NewContextAsync(new()
         {
             BaseURL = Address.ToString(),
@@ -69,7 +86,7 @@ public class WebApp : ApiFactory
             ColorScheme = scheme,
             ReducedMotion = motion,
             HasTouch = touch,
-            ExtraHTTPHeaders = identity is null ? null : new Dictionary<string, string> { [Identity.DevelopmentSignIn.IdentityHeader] = identity },
+            ExtraHTTPHeaders = headers.Count == 0 ? null : headers,
         });
         await context.AddInitScriptAsync("""
             window.__violations = [];

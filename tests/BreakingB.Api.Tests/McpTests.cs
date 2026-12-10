@@ -133,6 +133,18 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     }
 
     [Fact]
+    [Trait("Req", "CPT-10")]
+    public async Task A_level_one_code_is_refused_while_mcp_does_not_serve_cpt_content()
+    {
+        // A code in the Level I shape, built here so no file holds one. Synthetic.
+        var code = 1.ToString("D4", System.Globalization.CultureInfo.InvariantCulture) + "Z";
+        await using var client = await ConnectAsync("mcp-level-one");
+        var result = await client.CallToolAsync("price", Arguments(new { lines = new[] { new { id = "1", code, dateOfService = "2026-08-01" } } }), cancellationToken: Http.Cancel);
+        Assert.True(result.IsError);
+        Assert.Contains("lines[0].code: " + BreakingB.Pricing.Contract.LevelOneGate.NotEnabled, Text(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "MCP-02")]
     [Trait("Req", "DESC-05")]
     public async Task Publisher_text_is_delimited_as_source_text()

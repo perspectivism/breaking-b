@@ -1,3 +1,4 @@
+using BreakingB.Api.Hosting;
 using BreakingB.Api.Tests;
 using BreakingB.Pricing;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,11 +29,14 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
     private static readonly Dictionary<string, Func<ScreenshotTests, Task<byte[]>>> Captures = new()
     {
+        ["admin-status.png"] = t => t.AdminStatusAsync(),
         ["compare-range.png"] = t => t.CompareRangeAsync(),
         ["glossary-popover.png"] = t => t.GlossaryPopoverAsync(),
+        ["held-release.png"] = t => t.HeldReleaseAsync(),
         ["results.png"] = t => t.ResultsAsync(1280),
         ["results-phone.png"] = t => t.ResultsAsync(375),
         ["search.png"] = t => t.SearchAsync(),
+        ["setup-cpt.png"] = t => t.SetupCptAsync(),
         ["worksheet-fields.png"] = t => t.WorksheetFieldsAsync(),
     };
 
@@ -139,14 +143,57 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return await page.Locator("app-compare-dates").ScreenshotAsync(Shot());
     }
 
+    /// <summary>The Status page (ADM-06) of an instance at a fixed public address, with every dataset checked at a fixed time.</summary>
+    private async Task<byte[]> AdminStatusAsync()
+    {
+        var page = await OpenAsync(1280, "/admin/status", "Status", "Admin");
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Available pricing dates" })).ToBeVisibleAsync();
+        return await page.Locator("main").ScreenshotAsync(Shot());
+    }
+
+    /// <summary>A held release whose file changed its columns, as the Releases screen shows it (ADM-04, ING-14).</summary>
+    private async Task<byte[]> HeldReleaseAsync()
+    {
+        var page = await OpenAsync(1280, "/admin/releases", "Releases", "Admin");
+        var release = page.GetByRole(AriaRole.Region, new() { Name = "Ambulance fee schedule: 2027 Synthetic" });
+        await Expect(release).ToContainTextAsync("Columns gone");
+        return await release.ScreenshotAsync(Shot());
+    }
+
+    /// <summary>First-run setup's CPT content step with Download from CMS files chosen (ADM-10, CPT-04), on a synthetic license text.</summary>
+    private async Task<byte[]> SetupCptAsync()
+    {
+        await SetUpAsync(false);
+        try
+        {
+            var page = await OpenAsync(1280, "/", "Set up Breaking B", "Admin");
+            await page.GetByLabel("Download from CMS files").CheckAsync();
+            await Expect(page.GetByRole(AriaRole.Group, new() { Name = "Confirm each statement" })).ToBeVisibleAsync();
+            return await page.Locator("main").ScreenshotAsync(Shot());
+        }
+        finally
+        {
+            await SetUpAsync(true);
+        }
+    }
+
+    private async Task SetUpAsync(bool done)
+    {
+        await using var command = web.Database.Source.CreateCommand(done
+            ? """INSERT INTO ops.setting (key, value, updated_by) VALUES ('setup', '{"completedAt": "2026-01-02T00:00:00Z", "completedBy": "test-admin"}', 'test-admin') ON CONFLICT DO NOTHING"""
+            : "DELETE FROM ops.setting WHERE key = 'setup'");
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        await web.Services.GetRequiredService<InstanceGates>().RefreshAsync(TestContext.Current.CancellationToken);
+    }
+
     private static LocatorScreenshotOptions Shot() => new() { Animations = ScreenshotAnimations.Disabled };
 
-    private async Task<IPage> OpenAsync(int width)
+    private async Task<IPage> OpenAsync(int width, string path = "/", string heading = "Worksheet", string? roles = null)
     {
-        var page = await web.OpenAsync(width, ColorScheme.Light, ReducedMotion.Reduce, identity: $"screenshots-{Guid.NewGuid():N}");
+        var page = await web.OpenAsync(width, ColorScheme.Light, ReducedMotion.Reduce, identity: $"screenshots-{Guid.NewGuid():N}", roles: roles);
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
-        await page.GotoAsync("/");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Worksheet" })).ToBeVisibleAsync();
+        await page.GotoAsync(path);
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = heading, Level = 1 })).ToBeVisibleAsync();
 
         // Pinned fonts: the same on every machine that has the Liberation fonts. Set through the style object, which
         // the Content Security Policy allows.
@@ -222,14 +269,40 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             new[] { Convert.ToBase64String(actual), Convert.ToBase64String(expected) });
     }
 
-    /// <summary>The web app with the code catalog for search and the second equipment release for the date range.</summary>
+    /// <summary>
+    /// The web app with the code catalog for search, the second equipment release for the date range, and the
+    /// administration data, at a fixed public address with every dataset checked at a fixed time.
+    /// </summary>
     public sealed class App : WebApp
     {
+        protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>
+        {
+            ["Mcp:Resource"] = "https://breakingb.example.com/mcp",
+            ["Status:GrafanaUrl"] = "https://grafana.example.com/",
+        };
+
         public override async ValueTask InitializeAsync()
         {
             await base.InitializeAsync();
             await TestCatalog.CodesAsync(Database.Source);
-            Services.GetRequiredService<Snapshots>().Use(Repriced);
+            await AdminData.SeedAsync(Database.Source);
+            // The snapshot's synthetic datasets get rows too, so every dataset shown has been checked.
+            await using var command = Database.Source.CreateCommand(
+                """
+                INSERT INTO release.dataset (id, title, loadable, may_retrieve)
+                SELECT id, id, true, true FROM unnest(ARRAY['ambulance', 'dmepos', 'hcpcs', 'part-b-drugs', 'zip-locality']) AS id
+                ON CONFLICT DO NOTHING;
+                UPDATE release.dataset SET checked_at = '2026-05-01T06:00:00Z';
+                """);
+            await command.ExecuteNonQueryAsync();
+            // Published images name the datasets as their source definitions do (data/sources).
+            Services.GetRequiredService<Snapshots>().Use(Repriced with
+            {
+                Codes = Repriced.Codes with { Title = "HCPCS Level II codes and modifiers" },
+                Drugs = Repriced.Drugs with { Title = "Part B drug payment limits" },
+                Equipment = Repriced.Equipment with { Title = "Durable medical equipment, prosthetics, orthotics and supplies fee schedule" },
+                Places = Repriced.Places with { Title = "ZIP codes to Medicare contractors and localities" },
+            });
         }
     }
 }

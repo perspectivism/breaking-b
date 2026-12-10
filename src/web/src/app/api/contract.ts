@@ -197,7 +197,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Who is signed in, so the web app keeps each account's worksheet draft apart */
+    /** Who is signed in, whether this instance still has an Admin, and whether setup is finished */
     get: {
       parameters: {
         query?: never;
@@ -256,6 +256,2275 @@ export interface paths {
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/audit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Admin actions, newest first, with who and the old and new values (ADM-08) */
+    get: {
+      parameters: {
+        query?: {
+          action?: string;
+          actor?: string;
+          before?: number | string;
+          from?: string;
+          to?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AuditResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/cpt': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** CPT content: mode, license text, attestations, channels and uploads (ADM-02) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CptBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/cpt/acceptance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept CMS's license text for a mode, with its confirmations (CPT-04) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['AcceptanceBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CptBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    /** Withdraw the license; CPT content stops being used at once (CPT-10) */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CptBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/cpt/ai': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Allow CPT content to go to one AI destination (CPT-05) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['AiUseBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CptBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/cpt/ai/{destination}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Withdraw one AI use of CPT (CPT-05) */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          destination: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CptBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/cpt/channels': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Choose the channels that serve CPT content (CPT-10) */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CptChannels'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CptBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/cpt/removal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Remove all CPT content (CPT-06) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['RemovalBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CptBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/cpt/uploads': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Upload descriptions from an AMA data file (CPT-03) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'multipart/form-data': {
+            file: components['schemas']['IFormFile'];
+          } & {
+            /** Format: int32 */
+            editionYear: number | string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CptBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/mappings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Source definitions from mapping packs and edits that wait for an Admin (ADM-05) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MappingsResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** Save an edited source definition, to approve next (ADM-05) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['MappingEditBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MappingsResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/mappings/{id}/decision': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve or reject a waiting source definition (ADM-05) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['MappingDecisionBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MappingsResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/mappings/{id}/trial': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Try a waiting source definition on a held release before deciding; ingestion runs every check and changes nothing (ING-17) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['MappingTrialBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MappingsResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/releases': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Every release with its state and checks (ADM-04) */
+    get: {
+      parameters: {
+        query?: {
+          dataset?: string;
+          status?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ReleasesResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/releases/{id}/commands': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Approve, reject, retry or roll back a release; ingestion carries it out (ADM-04) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CommandBody'];
+        };
+      };
+      responses: {
+        /** @description Accepted */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/releases/{id}/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Supply the CMS file for a held release that has none; ingestion checks and loads it like a download (ING-21) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'multipart/form-data': {
+            file: components['schemas']['IFormFile'];
+          };
+        };
+      };
+      responses: {
+        /** @description Accepted */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/roles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Who holds which app role, read from Entra (ADM-07) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['RoleList'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Every settings section, saved or default (ADM-01) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SettingsResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/settings/{section}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Save one settings section, checked against its schema (ADM-01) */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          section: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['JsonElement'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SettingsResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/settings/export': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The settings as a JSON file, for backup and migration (ADM-01) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/settings/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Apply settings from an exported file (ADM-01) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['JsonElement'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ImportResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** First-run setup: whether it is done, and the choices it offers (ADM-10) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SetupResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** Finish first-run setup with the Admin's choices (ADM-10) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['SetupBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SetupResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/sources': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Where each dataset's releases are listed, and which definition version is in use (ING-17) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SourcesResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/sources/{dataset}/definition': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The source definition in use, as YAML, to keep or contribute back (ING-17) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          dataset: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/yaml': string;
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/sources/{dataset}/landing-pages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Move a dataset to the publisher's new landing pages, on the official sites only (ING-17) */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          dataset: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['LandingPagesBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SourcesResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Addresses, data in use, checks and warnings (ADM-06) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AdminStatus'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/webhooks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Registered webhooks, each address masked (ADR 0017) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['WebhooksResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** Register a webhook for notices: a public https:// address (ADR 0017) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['WebhookBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['WebhooksResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/webhooks/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove a webhook */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['WebhooksResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/webhooks/{id}/test': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a test event to a webhook, and say how it answered */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['WebhookTestResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;
@@ -1622,16 +3891,130 @@ export interface components {
       source: null | string;
       version: string;
     };
+    Acceptance: {
+      /** Format: date-time */
+      acceptedAt: string;
+      acceptedBy: string;
+      /** Format: date */
+      endsOn: null | string;
+      /** Format: uuid */
+      id: string;
+      purpose: string;
+      sourceUrl: string;
+      statements: string[];
+      textSha256: string;
+    };
+    AcceptanceBody: {
+      /** @description Each statement confirmed, exactly as shown, in order. */
+      confirmed: string[];
+      /**
+       * Format: date
+       * @description Only when the license states an end date.
+       */
+      endsOn: null | string;
+      /** @description download or upload. */
+      mode: string;
+      /** @description The license text's SHA-256, as shown. */
+      textSha256: string;
+    };
     AcceptedDateBody: {
       /** Format: date */
       date?: string;
       lines?: string[];
     };
     AccountResponse: {
+      /**
+       * Format: int32
+       * @description For an Admin, how many releases are held (ING-14); 0 for anyone else.
+       * @default 0
+       */
+      heldReleases: number | string;
       /** @description The account's object ID. */
       id: string;
+      /** @description True when Entra shows no one holding the Admin role (IAM-06); false when someone does or it cannot be read. */
+      noAdmin: boolean;
+      /**
+       * Format: int32
+       * @description For an Admin, how many notices are open (ING-07); 0 for anyone else.
+       * @default 0
+       */
+      openNotices: number | string;
       /** @description Its roles, such as User or Admin. */
       roles: string[];
+      /** @description Whether an Admin has finished first-run setup (ADM-10). */
+      setupComplete: boolean;
+    };
+    Addresses: {
+      /** Format: uri */
+      apiDocs: string;
+      /** Format: uri */
+      app: string;
+      /** Format: uri */
+      grafana: null | string;
+      /** Format: uri */
+      mcp: string;
+    };
+    AdminRelease: {
+      checks: components['schemas']['ReleaseCheck'][];
+      dataset: string;
+      datasetTitle: string;
+      /** Format: date */
+      from: null | string;
+      heldReason: null | string;
+      heldStage: null | string;
+      /** Format: uuid */
+      id: string;
+      /** Format: int64 */
+      lastEvent: null | number | string;
+      layoutDiff: null | components['schemas']['JsonElement'];
+      licenseSha256: null | string;
+      name: string;
+      pending: null | string;
+      /** Format: date-time */
+      publishedAt: null | string;
+      /** Format: int32 */
+      revision: number | string;
+      sha256: null | string;
+      status: string;
+      /** Format: date */
+      to: null | string;
+    };
+    AdminStatus: {
+      addresses: components['schemas']['Addresses'];
+      ai: components['schemas']['AiState'];
+      /** @description For each payment system, the dates of service its base datasets are all loaded for; a gap between two spans has none. */
+      availablePricingDates: components['schemas']['SystemPricingDates'][];
+      datasets: components['schemas']['DatasetsResponse'];
+      /** @description Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06). */
+      hasAdmin: null | boolean;
+      jobs: null | components['schemas']['JobCounts'];
+      nextChecks: components['schemas']['NextCheck'][];
+      warnings: components['schemas']['Warning'][];
+    };
+    AiLine: {
+      /** Format: date-time */
+      acceptedAt: string;
+      acceptedBy: string;
+      destination: string;
+      statement: string;
+    };
+    /** @description Whether artificial intelligence (AI) features and web lookup are on (ADM-10). */
+    AiSettings: {
+      /** @description Whether AI features are on. Needs a Foundry endpoint. */
+      enabled?: boolean;
+      /** @description Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04). */
+      webLookup?: boolean;
+    };
+    AiState: {
+      /** @description Whether a Foundry resource is connected. */
+      connected: boolean;
+      enabled: boolean;
+      webLookup: boolean;
+    };
+    AiUseBody: {
+      confirmed: string;
+      /** @description foundry, mcp or web_search. */
+      destination: string;
     };
     AmountBody: {
       /** @description The coding edits that could change it and were not evaluated ("Before edits"). */
@@ -1656,6 +4039,26 @@ export interface components {
       nextSteps: components['schemas']['NextStepBody'][];
       reason: string;
       text: string;
+    };
+    AuditEntry: {
+      action: string;
+      actor: string;
+      /** Format: date-time */
+      at: string;
+      /** Format: int64 */
+      id: number | string;
+      newValue: null | components['schemas']['JsonElement'];
+      oldValue: null | components['schemas']['JsonElement'];
+      subject: string;
+    };
+    AuditResponse: {
+      actions: string[];
+      entries: components['schemas']['AuditEntry'][];
+      /**
+       * Format: int64
+       * @description Pass as before for the next page.
+       */
+      next: null | number | string;
     };
     CatalogItem: {
       dataset: string;
@@ -1727,6 +4130,22 @@ export interface components {
       reasons: components['schemas']['ReasonBody'][];
       status: string;
     };
+    CommandBody: {
+      /** @description approve, reject, retry or roll_back. */
+      action: string;
+      /**
+       * Format: int64
+       * @description For an approval: the release's last step when reviewed.
+       */
+      reviewedEvent: null | number | string;
+      /** @description For an approval: the file reviewed. */
+      sha256: null | string;
+    };
+    CommandResponse: {
+      detail: string;
+      /** Format: uuid */
+      id: string;
+    };
     ComparisonBody: {
       /** @description For two dates: what changed in the inputs of each estimate, from its math. */
       changes: components['schemas']['ChangeBody'][];
@@ -1754,11 +4173,66 @@ export interface components {
       /** @description What the indicator means here, in plain language. */
       text: string;
     };
-    CptStatusResponse: {
-      /** @description The channels that may serve Level I content. */
-      channels: string[];
-      /** @description none, cmsFiles or upload (CPT-01 to CPT-03). Only none until an Admin can enable CPT content. */
+    CptBody: {
+      accepted: null | components['schemas']['Acceptance'];
+      ai: components['schemas']['AiLine'][];
+      /** @description The AI use lines by destination: foundry, mcp, web_search. */
+      aiStatements: {
+        [key: string]: string;
+      };
+      channels: components['schemas']['CptChannels'];
+      /** @description The mode the Admin chose. */
+      chosen: string;
+      /** @description Whether a Foundry resource is connected, so that the Foundry line applies (CPT-05). */
+      foundryConnected: boolean;
+      license: null | components['schemas']['LicenseText'];
+      /** @description The mode in force: none, download or upload. None while no acceptance for the chosen mode holds. */
       mode: string;
+      /**
+       * Format: date-time
+       * @description When a removal of all CPT content was asked for, while ingestion has not finished it.
+       */
+      removalPending: null | string;
+      /** @description The channels serving Level I content now. */
+      serving: components['schemas']['CptChannels'];
+      /** @description The confirmations each mode needs, exactly as an acceptance must repeat them. */
+      statements: {
+        [key: string]: string[];
+      };
+      uploads: components['schemas']['CptUpload'][];
+      /** @description Why the acceptance no longer holds, when it does not. */
+      withdrawn: null | string;
+    };
+    CptChannels: {
+      /** @description As downloads of original licensed files. */
+      archivedFiles?: boolean;
+      /** @description In bulk results and exports. */
+      exports?: boolean;
+      /** @description To MCP clients; also needs the attestation for AI use on MCP. */
+      mcp?: boolean;
+      /** @description To other REST clients. */
+      rest?: boolean;
+      /** @description In the web app. */
+      web?: boolean;
+    };
+    CptStatusResponse: {
+      /** @description The channels serving Level I content: web, rest, exports, archivedFiles, mcp. */
+      channels: string[];
+      /** @description none, download or upload (CPT-01 to CPT-03): none unless an Admin accepted the license for the mode chosen, and it still holds. */
+      mode: string;
+    };
+    CptUpload: {
+      /** Format: int32 */
+      descriptions: number | string;
+      /** Format: int32 */
+      editionYear: number | string;
+      fileName: string;
+      /** Format: uuid */
+      id: string;
+      sha256: string;
+      /** Format: date-time */
+      uploadedAt: string;
+      uploadedBy: string;
     };
     DatasetItem: {
       /**
@@ -1780,6 +4254,18 @@ export interface components {
       pricingDates: components['schemas']['DateSpan'][];
       /** Format: uuid */
       releaseId: string;
+    };
+    DatasetSettings: {
+      /** @description As above, for this dataset. */
+      autoPublish?: null | boolean;
+      bounds?: null | components['schemas']['PublicationBounds'];
+      /** @description Whether scheduled checks skip the dataset. */
+      paused?: boolean;
+      /**
+       * Format: int32
+       * @description As above, for this dataset.
+       */
+      yearsBack?: null | number | string;
     };
     DatasetsResponse: {
       /** @description The bundle being priced with. */
@@ -1913,6 +4399,45 @@ export interface components {
       sources: components['schemas']['GlossarySource'][];
       term: string;
     };
+    /** Format: binary */
+    IFormFile: string;
+    ImportResponse: {
+      /** @description The sections saved. */
+      applied: string[];
+      /** @description What was not imported, and why. */
+      notes: string[];
+    };
+    /** @description When CMS data is checked, downloaded and published, and who may load it (ING-07, ING-13, ING-15, ING-22, ING-23). */
+    IngestionSettings: {
+      /** @description Whether a mapping pack's definitions are used without an Admin's approval. */
+      applyMappingPacks?: boolean;
+      /** @description Whether a new release is downloaded when it is found. */
+      autoDownload?: boolean;
+      /** @description Whether a release that passes every check is published without asking. */
+      autoPublish?: boolean;
+      /** @description How far a release may differ from the one before it and still publish by itself. */
+      bounds?: components['schemas']['PublicationBounds'];
+      /** @description How often each dataset is checked, as days.hours:minutes:seconds, from 1 hour to 31 days. */
+      checkEvery?: string;
+      /** @description Settings of one dataset, by its ID, that replace the ones above. */
+      datasets?: {
+        [key: string]: components['schemas']['DatasetSettings'];
+      };
+      /** @description Object IDs of application identities that may load releases. */
+      loadingApplications?: string[];
+      /** @description Whether signed-in users may load releases from the catalog. */
+      userLoads?: boolean;
+      /**
+       * Format: int32
+       * @description How many calendar years back users may load; empty is no limit.
+       */
+      userLoadYearsBack?: null | number | string;
+      /**
+       * Format: int32
+       * @description Calendar years loaded before the current one.
+       */
+      yearsBack?: number | string;
+    };
     InputBody: {
       choices: string[];
       indicator?: null | components['schemas']['FactBody'];
@@ -1920,6 +4445,26 @@ export interface components {
       reason: string;
       /** @description The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02). */
       rule?: null | string;
+    };
+    JobCounts: {
+      /** Format: int32 */
+      queued: number | string;
+      /** Format: int32 */
+      running: number | string;
+    };
+    JsonElement: unknown;
+    LandingPagesBody: {
+      /** @description The new landing pages, each an https:// address on an official site. */
+      landingPages: string[];
+    };
+    LicenseText: {
+      body: string;
+      /** Format: date-time */
+      firstReadAt: string;
+      /** Format: date-time */
+      lastReadAt: string;
+      sha256: string;
+      sourceUrl: string;
     };
     LineBody: {
       /** @description The submitted charge for the whole line, as a decimal string. */
@@ -2034,9 +4579,33 @@ export interface components {
       /** @description The five digits looked up. */
       zip: string;
     };
+    MappingDecisionBody: {
+      /** @description approve or reject. Ingestion's next check reads a held release with an approved definition. */
+      action: string;
+    };
+    MappingEditBody: {
+      /** @description The whole source definition in YAML, as GET sources/{dataset}/definition gives it, with a higher version. */
+      yaml: string;
+    };
+    MappingsResponse: {
+      waiting: components['schemas']['WaitingDefinition'][];
+    };
+    MappingTrialBody: {
+      /**
+       * Format: uuid
+       * @description A held release of the definition's dataset that has its file.
+       */
+      releaseId: string;
+    };
     NearbyZip: {
       locality: string;
       zip: string;
+    };
+    NextCheck: {
+      /** Format: date-time */
+      at: null | string;
+      dataset: string;
+      paused: boolean;
     };
     NextStepBody: {
       /** @description load, referenceDate, otherDate, enterInput or suppliedRate. */
@@ -2134,6 +4703,33 @@ export interface components {
       title?: null | string;
       type?: null | string;
     };
+    PublicationBounds: {
+      /**
+       * Format: double
+       * @description How many times larger or smaller an amount must become to count as extreme; above 1.
+       */
+      extremeRatio?: number | string;
+      /**
+       * Format: double
+       * @description The percentage of amounts that may change by more than the extreme ratio.
+       */
+      extremeShare?: number | string;
+      /**
+       * Format: double
+       * @description The percentage by which an amount must move to count as a large change.
+       */
+      largeChangePercent?: number | string;
+      /**
+       * Format: double
+       * @description The percentage of amounts that may make a large change.
+       */
+      largeChangeShare?: number | string;
+      /**
+       * Format: double
+       * @description The percentage of rows that may be added or removed.
+       */
+      rowChangePercent?: number | string;
+    };
     RateSourceBody: {
       dataset: null | string;
       effective?: null | components['schemas']['DateRangeBody'];
@@ -2169,6 +4765,18 @@ export interface components {
       source: null | components['schemas']['SourceBody'];
       status: string;
     };
+    ReleaseCheck: {
+      detail: string;
+      name: string;
+      passed: boolean;
+    };
+    ReleasesResponse: {
+      releases: components['schemas']['AdminRelease'][];
+    };
+    RemovalBody: {
+      /** @description The words "remove all CPT content". */
+      confirmation: string;
+    };
     RequestBody: {
       body: components['schemas']['LoadBody'];
       method: string;
@@ -2185,6 +4793,21 @@ export interface components {
       date?: null | string;
       /** @description Five digits, or nine. */
       zip?: null | string;
+    };
+    RoleHolder: {
+      assignedAs: string;
+      name: string;
+      principalId: string;
+      role: string;
+    };
+    RoleList: {
+      /** @description The application (client) ID to find Breaking B's enterprise application by in the Microsoft Entra admin center; null without Entra. */
+      applicationId?: null | string;
+      hasAdmin?: null | boolean;
+      holders: components['schemas']['RoleHolder'][];
+      /** Format: date-time */
+      readAt: string;
+      unavailable: null | string;
     };
     RuleCitation: {
       /** Format: date */
@@ -2247,6 +4870,32 @@ export interface components {
       /** @description The settings that came from an upload (WS-05). The web app always sends it. */
       uploadMarked?: string[];
     };
+    SettingsResponse: {
+      order: string[];
+      sections: Record<string, never>;
+    };
+    SetupBody: {
+      acceptance: null | components['schemas']['AcceptanceBody'];
+      ai: null | components['schemas']['AiSettings'];
+      aiUse: null | components['schemas']['AiUseBody'][];
+      channels: null | components['schemas']['CptChannels'];
+      /** @description none, download or upload. */
+      cptMode: string;
+      ingestion: null | components['schemas']['IngestionSettings'];
+      /** @description An optional webhook for notices (ADR 0017): a public https:// address. */
+      webhook?: null | string;
+    };
+    SetupResponse: {
+      ai: components['schemas']['AiSettings'];
+      complete: boolean;
+      /** Format: date-time */
+      completedAt: null | string;
+      completedBy: null | string;
+      cpt: components['schemas']['CptBody'];
+      /** @description Whether a Foundry resource is connected, which AI features need. */
+      foundryConnected: boolean;
+      ingestion: components['schemas']['IngestionSettings'];
+    };
     SourceBody: {
       dataset?: null | string;
       effective?: null | components['schemas']['DateRangeBody'];
@@ -2306,6 +4955,18 @@ export interface components {
        */
       start: null | number | string;
     };
+    SourceItem: {
+      approvedBy: null | string;
+      dataset: string;
+      landingPages: string[];
+      /** @description built_in, manual, mapping_pack or foundry. */
+      origin: string;
+      /** @description The page whose terms are checked before each download (ING-20). */
+      termsSource: string;
+      title: string;
+      /** Format: int32 */
+      version: number | string;
+    };
     SourceResponse: {
       /** @description Whether GET /api/v1/sources/{id}/file serves the archived copy, and if not, why. */
       archivedCopy: components['schemas']['ArchivedCopy'];
@@ -2329,8 +4990,13 @@ export interface components {
       sha256: string;
       /** Format: uuid */
       sourceId: string;
+      /** @description download, or import for a file an Admin supplied (ING-21), which has no download address. */
+      suppliedBy: string;
       /** Format: uri */
       url: null | string;
+    };
+    SourcesResponse: {
+      sources: components['schemas']['SourceItem'][];
     };
     StepBody: {
       /** @description met or notMet when the step belongs to one deductible case. */
@@ -2372,6 +5038,11 @@ export interface components {
       /** @description The state it is for; omitted when it is for any. */
       state?: null | string;
     };
+    SystemPricingDates: {
+      datasets: string[];
+      spans: components['schemas']['DateSpan'][];
+      system: string;
+    };
     TotalBody: {
       /** @description feeSchedule, allowed, medicarePayment or patientResponsibility. */
       amount: string;
@@ -2408,6 +5079,49 @@ export interface components {
       name: string;
       source: components['schemas']['SourceBody'];
       value: string;
+    };
+    WaitingDefinition: {
+      /** Format: date-time */
+      createdAt: string;
+      createdBy: string;
+      dataset: string;
+      detail: string;
+      /** Format: uuid */
+      id: string;
+      origin: string;
+      trialDetail?: null | string;
+      trialPassed?: null | boolean;
+      trialRelease?: null | string;
+      /** Format: int32 */
+      version: number | string;
+      yaml: string;
+    };
+    Warning: {
+      /** @description held, license, notice, no_admin, cpt_withdrawn or setup. */
+      kind: string;
+      /** @description The admin screen to open, such as releases. */
+      screen: null | string;
+      text: string;
+    };
+    Webhook: {
+      address: string;
+      /** Format: date-time */
+      createdAt: string;
+      createdBy: string;
+      /** Format: uuid */
+      id: string;
+    };
+    WebhookBody: {
+      /** @description A public https:// address on port 443. It is shown masked from now on. */
+      address: string;
+    };
+    WebhooksResponse: {
+      webhooks: components['schemas']['Webhook'][];
+    };
+    WebhookTestResponse: {
+      delivered: boolean;
+      /** @description How the address answered, such as Answered 204. */
+      outcome: string;
     };
   };
   responses: never;

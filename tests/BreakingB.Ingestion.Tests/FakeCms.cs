@@ -151,6 +151,34 @@ internal sealed class Bench : IAsyncDisposable
         return await QueryAsync<string?>("SELECT detail FROM release.command_outcome WHERE command_id = @id", new { id });
     }
 
+    /// <summary>Supplies a file for a held release as an Admin does (ING-21), and runs the queue.</summary>
+    public async Task<string?> ImportAsync(string release, byte[] content, string fileName = "supplied.zip")
+    {
+        await using var connection = await Database.Source.OpenConnectionAsync(Cancel);
+        var id = await connection.QuerySingleAsync<Guid>("SELECT id FROM release.release WHERE name = @release AND revision = 1", new { release });
+        var command = await Admin.Releases.ImportAsync(
+            connection,
+            "admin",
+            id,
+            fileName,
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content)),
+            new MemoryStream(content),
+            (await Storage.DefinitionStore.ActiveAsync(connection)).Where(a => a.Definition.Terms.LevelOne == Sources.LevelOneContent.Absent)
+                .Select(a => a.Definition.Dataset).ToHashSet(StringComparer.Ordinal),
+            DateOnly.FromDateTime(DateTime.UtcNow));
+        await Ingestor.RunCommandsAsync(Cancel);
+        return await connection.QuerySingleOrDefaultAsync<string?>("SELECT detail FROM release.command_outcome WHERE command_id = @command", new { command });
+    }
+
+    /// <summary>Tries a waiting definition on a release as an Admin does (ING-17), runs the queue, and returns the outcome.</summary>
+    public async Task<(bool Passed, string Detail)> TrialAsync(NpgsqlConnection connection, Guid definition, string release)
+    {
+        var id = await QueryAsync<Guid>("SELECT id FROM release.release WHERE name = @release AND revision = 1", new { release });
+        var command = await Storage.DefinitionStore.TrialAsync(connection, definition, id, "admin");
+        await Ingestor.RunCommandsAsync(Cancel);
+        return await QueryAsync<(bool, string)>("SELECT succeeded, detail FROM release.command_outcome WHERE command_id = @command", new { command });
+    }
+
     /// <summary>Approves the release's file as it stands.</summary>
     /// <param name="before">What happens between the approval and the run that carries it out.</param>
     public async Task<string?> ApproveAsync(string release, Func<Task>? before = null) =>

@@ -26,9 +26,19 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Whether the test world's snapshot is in memory from the start.</summary>
     protected virtual bool Priced => true;
 
+    /// <summary>Whether an Admin has finished first-run setup (ADM-10), as every test but the setup tests needs.</summary>
+    protected virtual bool SetUp => true;
+
     public virtual async ValueTask InitializeAsync()
     {
         _database = await TestDatabase.CreateMigratedAsync();
+        if (SetUp)
+        {
+            await using var command = _database.Source.CreateCommand(
+                """INSERT INTO ops.setting (key, value, updated_by) VALUES ('setup', '{"completedAt": "2026-01-02T00:00:00Z", "completedBy": "test-admin"}', 'test-admin')""");
+            await command.ExecuteNonQueryAsync();
+        }
+
         if (Priced)
         {
             Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);

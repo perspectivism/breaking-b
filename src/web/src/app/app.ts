@@ -1,9 +1,11 @@
 import { Component, computed, inject, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { Router, RouterLink, RouterOutlet } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { catchError, filter, map, of, switchMap, take } from 'rxjs';
+import { SetupWizard } from './admin/setup-wizard';
 import { Api, type Schemas } from './api/api';
 import { AccountService } from './core/account';
+import { Status } from './shared/status';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
 import { ThemeSwitch } from './shell/theme-switch';
@@ -12,7 +14,7 @@ import { WorksheetStore } from './worksheet/worksheet-store';
 
 /** Every screen's header (name, theme, help) and footer (About, version). */
 @Component({
-  imports: [CodeSearch, HelpPanel, RouterLink, RouterOutlet, ThemeSwitch],
+  imports: [CodeSearch, HelpPanel, RouterLink, RouterOutlet, SetupWizard, Status, ThemeSwitch],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -24,10 +26,46 @@ export class App {
   protected readonly checking = computed(() => this.account.state().kind === 'checking');
   private readonly router = inject(Router);
   private readonly search = viewChild(CodeSearch);
+  protected readonly noAdmin = computed(() => {
+    const state = this.account.state();
+    return state.kind === 'signedIn' && state.noAdmin;
+  });
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map((e) => e.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+  /**
+   * What an Admin should look at, as one sentence, or null when nothing waits (ING-07, ING-14). The Status page lists
+   * the same under Needs attention, so the banner is left off there.
+   */
+  protected readonly attention = computed(() => {
+    const state = this.account.state();
+    if (state.kind !== 'signedIn' || this.url().startsWith('/admin/status')) return null;
+    const parts = [
+      state.heldReleases === 1
+        ? '1 release is held'
+        : state.heldReleases > 1
+          ? `${String(state.heldReleases)} releases are held`
+          : '',
+      state.openNotices === 1
+        ? '1 notice is open'
+        : state.openNotices > 1
+          ? `${String(state.openNotices)} notices are open`
+          : '',
+    ].filter((p) => p !== '');
+    return parts.length === 0 ? null : `${parts.join(' and ')}.`;
+  });
+  private readonly api = inject(Api);
+  // About needs sign-in, so it is asked once someone is signed in.
   protected readonly about = toSignal(
-    inject(Api)
-      .about()
-      .pipe(catchError(() => of(null))),
+    toObservable(this.account.state).pipe(
+      filter((state) => state.kind === 'signedIn'),
+      take(1),
+      switchMap(() => this.api.about().pipe(catchError(() => of(null)))),
+    ),
   );
   private readonly help = viewChild.required(HelpPanel);
 

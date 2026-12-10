@@ -8,6 +8,7 @@ using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Npgsql;
 
 namespace BreakingB.Api.Endpoints;
 
@@ -22,6 +23,7 @@ public static class ApiEndpoints
         var v1 = app.MapGroup("/api/v1")
             .RequireAuthorization(Policies.Read)
             .AddEndpointFilter(Guard)
+            .AddEndpointFilter(LevelOneAsync)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
@@ -61,13 +63,9 @@ public static class ApiEndpoints
             .WithSummary("The archived copy, streamed behind sign-in, where the file's terms permit (EXP-03)");
         v1.MapGet("/rule-coverage", ([FromQuery] string? paymentSystem) => TypedResults.Ok(CatalogService.Rules(paymentSystem)))
             .WithSummary("The rules this version applies, and how far");
-        v1.MapGet("/account", (System.Security.Claims.ClaimsPrincipal user) =>
-            {
-                var caller = Caller.From(user);
-                return TypedResults.Ok(new AccountResponse(caller.Id, [.. caller.Roles.Order(StringComparer.Ordinal)]));
-            })
-            .WithSummary("Who is signed in, so the web app keeps each account's worksheet draft apart");
-        v1.MapGet("/cpt-status", () => TypedResults.Ok(new CptStatusResponse("none", [])))
+        v1.MapGet("/account", AccountAsync)
+            .WithSummary("Who is signed in, whether this instance still has an Admin, and whether setup is finished");
+        v1.MapGet("/cpt-status", CptStatusAsync)
             .WithSummary("Whether licensed CPT content is enabled, and for which channels");
 
         app.MapGet("/api/about", (BuildInfo build) => TypedResults.Ok(new AboutResponse(
@@ -96,6 +94,31 @@ public static class ApiEndpoints
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("The NOTICE file: copyright, license and warranty (LIC-07)");
+    }
+
+    // The web app shows the no-Admin banner (IAM-06), an Admin's banner for held releases and notices (ING-07, ING-14),
+    // and, until setup is finished, the wizard or a wait page (ADM-10).
+    private static async Task<Ok<AccountResponse>> AccountAsync(HttpContext context, RoleDirectory directory, InstanceGates gates, NpgsqlDataSource database)
+    {
+        var caller = Caller.From(context.User);
+        var roles = await directory.ListAsync(context.RequestAborted);
+        var state = await gates.CurrentAsync(context.RequestAborted);
+        var (held, notices) = (0, 0);
+        if (caller.IsAdmin)
+        {
+            await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
+            (held, notices) = await BreakingB.Admin.StatusQueries.AttentionAsync(connection);
+        }
+
+        return TypedResults.Ok(new AccountResponse(
+            caller.Id, [.. caller.Roles.Order(StringComparer.Ordinal)], roles.HasAdmin == false, state?.SetupComplete == true, held, notices));
+    }
+
+    private static async Task<Ok<CptStatusResponse>> CptStatusAsync(HttpContext context, InstanceGates gates)
+    {
+        var state = await gates.CurrentAsync(context.RequestAborted);
+        var serving = state?.CptServing ?? new BreakingB.Admin.CptChannels();
+        return TypedResults.Ok(new CptStatusResponse(state?.CptMode ?? BreakingB.Admin.CptSettings.None, serving.Names()));
     }
 
     /// <summary>The caller's load rights, as the cached settings give them.</summary>
@@ -246,9 +269,11 @@ public static class ApiEndpoints
     }
 
     // Streamed from the archive through the application, never as a pre-signed link, and never over MCP (API-04).
-    private static async Task<IResult> SourceFileAsync(Guid id, CatalogService catalog, IServiceProvider services)
+    private static async Task<IResult> SourceFileAsync(Guid id, CatalogService catalog, InstanceGates gates, HttpContext context)
     {
-        var found = await catalog.FileAsync(id, Archived(services));
+        var services = context.RequestServices;
+        var levelOne = await gates.CurrentAsync(context.RequestAborted) is { CptServing.ArchivedFiles: true };
+        var found = await catalog.FileAsync(id, Archived(services), levelOne);
         return found switch
         {
             null => TypedResults.NotFound(),
@@ -276,6 +301,29 @@ public static class ApiEndpoints
         {
             return Problems.Unavailable(context.HttpContext, "The database is unavailable.");
         }
+    }
+
+    /// <summary>Level I content only where the caller's channel serves it (CPT-10): lines are refused, search leaves it out.</summary>
+    private static async ValueTask<object?> LevelOneAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var lines = context.Arguments.OfType<PriceRequestBody>().FirstOrDefault()?.Lines;
+        var search = context.Arguments.OfType<SearchBody>().Any();
+        if ((lines is null && !search)
+            || await context.HttpContext.RequestServices.GetRequiredService<InstanceGates>()
+                .ServesLevelOneAsync(Caller.From(context.HttpContext.User), context.HttpContext.RequestAborted))
+        {
+            return await next(context);
+        }
+
+        if (lines is not null && LevelOneGate.Refusals(lines) is { Count: > 0 } refused)
+        {
+            return Problems.Invalid(refused);
+        }
+
+        var result = await next(context);
+        return result is Results<Ok<SearchResponse>, ProblemHttpResult> { Result: Ok<SearchResponse> { Value: { } found } }
+            ? TypedResults.Ok(LevelOneGate.Without(found))
+            : result;
     }
 
     /// <summary>
@@ -326,11 +374,15 @@ public static class ApiEndpoints
 /// <summary>The signed-in account (WS-07).</summary>
 public sealed record AccountResponse(
     [property: System.ComponentModel.Description("The account's object ID.")] string Id,
-    [property: System.ComponentModel.Description("Its roles, such as User or Admin.")] IReadOnlyList<string> Roles);
+    [property: System.ComponentModel.Description("Its roles, such as User or Admin.")] IReadOnlyList<string> Roles,
+    [property: System.ComponentModel.Description("True when Entra shows no one holding the Admin role (IAM-06); false when someone does or it cannot be read.")] bool NoAdmin,
+    [property: System.ComponentModel.Description("Whether an Admin has finished first-run setup (ADM-10).")] bool SetupComplete,
+    [property: System.ComponentModel.Description("For an Admin, how many releases are held (ING-14); 0 for anyone else.")] int HeldReleases = 0,
+    [property: System.ComponentModel.Description("For an Admin, how many notices are open (ING-07); 0 for anyone else.")] int OpenNotices = 0);
 
 public sealed record CptStatusResponse(
-    [property: System.ComponentModel.Description("none, cmsFiles or upload (CPT-01 to CPT-03). Only none until an Admin can enable CPT content.")] string Mode,
-    [property: System.ComponentModel.Description("The channels that may serve Level I content.")] IReadOnlyList<string> Channels);
+    [property: System.ComponentModel.Description("none, download or upload (CPT-01 to CPT-03): none unless an Admin accepted the license for the mode chosen, and it still holds.")] string Mode,
+    [property: System.ComponentModel.Description("The channels serving Level I content: web, rest, exports, archivedFiles, mcp.")] IReadOnlyList<string> Channels);
 
 public sealed record AboutResponse(
     string Version,

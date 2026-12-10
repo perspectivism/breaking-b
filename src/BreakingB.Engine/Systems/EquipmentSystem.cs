@@ -47,6 +47,9 @@ public sealed class EquipmentSystem : PaymentSystem
 
     public override string Id => "dmepos";
 
+    // The fee schedule, and the ZIP code's state.
+    public override IReadOnlyList<string> BaseDatasets { get; } = ["dmepos", "hcpcs", "zip-locality"];
+
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new PortableOxygenRule(1), new ChargeCap(LesserOf, 2)];
 
     public override bool Applies(LineContext line) => line.Data.Equipment.On(line.Day) is { } release

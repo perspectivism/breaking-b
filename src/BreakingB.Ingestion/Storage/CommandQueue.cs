@@ -12,7 +12,7 @@ internal static class CommandQueue
         connection.QueryFirstOrDefaultAsync<ReleaseCommand>(
             """
             SELECT c.id AS Id, c.release_id AS ReleaseId, r.dataset_id AS DatasetId, c.action AS Action, c.requested_by AS RequestedBy,
-              c.sha256 AS Sha256, c.reviewed_event AS ReviewedEvent
+              c.sha256 AS Sha256, c.reviewed_event AS ReviewedEvent, c.definition_id AS DefinitionId
             FROM ops.release_command c JOIN release.release r ON r.id = c.release_id
             WHERE NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) AND c.id <> ALL (@skipped)
             ORDER BY c.requested_at, c.id LIMIT 1
@@ -20,7 +20,8 @@ internal static class CommandQueue
             new { skipped });
 
     /// <summary>Records how a command ended. Requests to load the same release end with it.</summary>
-    public static Task RecordAsync(NpgsqlConnection connection, ReleaseCommand command, string? problem, CancellationToken cancellationToken) =>
+    /// <param name="done">What to say when it succeeded; "Done." by default.</param>
+    public static Task RecordAsync(NpgsqlConnection connection, ReleaseCommand command, string? problem, CancellationToken cancellationToken, string? done = null) =>
         connection.ExecuteAsync(new CommandDefinition(
             """
             INSERT INTO release.command_outcome (command_id, succeeded, detail)
@@ -28,7 +29,7 @@ internal static class CommandQueue
             WHERE (c.id = @Id OR (c.release_id = @ReleaseId AND c.action = 'load' AND @Action = 'load'))
               AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id)
             """,
-            new { command.Id, command.ReleaseId, command.Action, succeeded = problem is null, detail = problem ?? "Done." },
+            new { command.Id, command.ReleaseId, command.Action, succeeded = problem is null, detail = problem ?? done ?? "Done." },
             cancellationToken: cancellationToken));
 }
 
@@ -48,6 +49,9 @@ internal sealed class ReleaseCommand
     public string? Sha256 { get; init; }
 
     public long? ReviewedEvent { get; init; }
+
+    /// <summary>For a trial: the waiting definition to try.</summary>
+    public Guid? DefinitionId { get; init; }
 
     public Approval? Approval => Sha256 is { } sha256 && ReviewedEvent is { } reviewed ? new Approval(sha256, reviewed) : null;
 }

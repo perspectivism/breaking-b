@@ -8,8 +8,9 @@ using BreakingB.Ingestion.Storage;
 
 namespace BreakingB.Ingestion.Releases;
 
-/// <summary>A file just downloaded, not yet archived.</summary>
-internal sealed record Fetched(DownloadedFile File, Stream Content) : IAsyncDisposable
+/// <summary>A file just downloaded, or supplied by an Admin (ING-21), not yet archived.</summary>
+/// <param name="ImportedName">The name of the file an Admin supplied; null for a download.</param>
+internal sealed record Fetched(DownloadedFile File, Stream Content, string? ImportedName = null) : IAsyncDisposable
 {
     public ValueTask DisposeAsync() => Content.DisposeAsync();
 }
@@ -91,10 +92,58 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         }
     }
 
+    /// <summary>
+    /// Reads a held release's archived file with a definition that waits for an Admin, and runs every check, changing nothing
+    /// (ING-17, ADM-05): the Admin sees whether it fixes the release before approving it. Level I rows are left out, as without a license.
+    /// </summary>
+    public async Task<(bool Passed, string Detail)> TrialAsync(
+        ReleaseStore store, ActiveDefinition trial, DatasetSettings settings, Release release, CancellationToken cancellationToken)
+    {
+        var artifact = await store.ArtifactAsync(release.Id);
+        if (artifact is null || !archive.Has(artifact.ArchivedSha256))
+        {
+            return (false, "The release has no archived file to try it on.");
+        }
+
+        var run = new Run(store, trial, settings, release, "system", null);
+        var loaded = new List<StagingTable>();
+        try
+        {
+            using var source = new SourceArchive(archive.Open(artifact.ArchivedSha256));
+            var (opened, dates) = Open(run, source, keepLevelOne: false, trial.Definition.Terms.LevelOne != LevelOneContent.Absent);
+            opened.ForEach(o => o.File.CheckYear(dates));
+            foreach (var (mapping, file) in opened)
+            {
+                var table = await StagingTable.CreateAsync(store.Connection, LoadTarget.Find(mapping.Table), release.Id);
+                loaded.Add(table);
+                if (await table.CopyAsync(file, artifact.Id, dates, cancellationToken) == 0 && !table.Target.IsShortList)
+                {
+                    return (false, $"{file.Member} has no rows.");
+                }
+            }
+
+            var checks = await Validation.RunAsync(store.Connection, trial.Definition.Dataset, release.Id, loaded, dates, settings.Bounds!);
+            return checks.Where(c => !c.Passed).ToList() is { Count: > 0 } failed
+                ? (false, "Checks failed: " + string.Join(" ", failed.Select(f => $"{f.Name}: {f.Detail}")))
+                : (true, $"The layout matches and all {checks.Count} checks pass.");
+        }
+        catch (Exception e) when (e is LayoutException or ContentException or HoldException)
+        {
+            return (false, e.Message);
+        }
+        finally
+        {
+            foreach (var table in loaded)
+            {
+                await table.DropAsync();
+            }
+        }
+    }
+
     private static ExpectedFile Expected(SourceDefinition definition) =>
         new(FileFormat.Zip, definition.Download.MinimumBytes, definition.Download.MaximumBytes);
 
-    private static FileStream Temporary() =>
+    public static FileStream Temporary() =>
         new(Path.Combine(Path.GetTempPath(), $"breaking-b-{Guid.NewGuid():N}"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
 
     private async Task LoadAsync(Run run, Fetched? fetched, CancellationToken cancellationToken)
@@ -102,7 +151,8 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         var (store, definition) = (run.Store, run.Active.Definition);
         var artifact = await store.ArtifactAsync(run.Release.Id);
         var fetching = fetched is null && (artifact is null || !archive.Has(artifact.ArchivedSha256));
-        var licensed = await EnsurePermittedAsync(store, definition, run.Release, fetching, cancellationToken);
+        // A file an Admin supplied is used only under terms read again now, as a download is (ING-20, ING-21).
+        var licensed = await EnsurePermittedAsync(store, definition, run.Release, fetching, cancellationToken, readTerms: fetched?.ImportedName is not null);
         if (fetching)
         {
             (fetched, run.Release) = await FetchAsync(run, cancellationToken);
@@ -110,7 +160,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
 
         await using (fetched)
         {
-            artifact = fetched is null ? artifact! : await store.RecordArtifactAsync(run.Release, fetched.File, definition.Terms);
+            artifact = fetched is null ? artifact! : await store.RecordArtifactAsync(run.Release, fetched.File, definition.Terms, fetched.ImportedName);
 
             // Also when reading again: the run that retrieved the file may have stopped before this.
             if (await store.WithFileAsync(run.Release, artifact) is { } original)
@@ -120,7 +170,9 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                 return;
             }
 
-            await run.ReachAsync(ReleaseStatus.Downloaded, fetched is null ? "read again from the archive" : $"downloaded {artifact.Sha256}");
+            await run.ReachAsync(
+                ReleaseStatus.Downloaded,
+                fetched is null ? "read again from the archive" : fetched.ImportedName is null ? $"downloaded {artifact.Sha256}" : $"imported {artifact.Sha256}");
             await store.MarkReadWithAsync(run.Release.Id, definition.Version);
             if (fetched is not null)
             {
@@ -135,7 +187,8 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     private async Task PublishAsync(Run run, Artifact artifact, bool licensed, CancellationToken cancellationToken)
     {
         var (store, definition, id) = (run.Store, run.Active.Definition, run.Release.Id);
-        using var source = new SourceArchive(archive.Open(artifact.ArchivedSha256));
+        // A license lets the original be read while it is archived; otherwise the filtered copy is (CPT-09).
+        using var source = new SourceArchive(archive.Open(licensed && archive.Has(artifact.Sha256) ? artifact.Sha256 : artifact.ArchivedSha256));
         var mayHoldLevelOne = definition.Terms.LevelOne != LevelOneContent.Absent;
         var (opened, dates) = Open(run, source, licensed, mayHoldLevelOne);
         opened.ForEach(o => o.File.CheckYear(dates));
@@ -188,21 +241,22 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     }
 
     /// <summary>Whether a license covers the file; holds the release when its terms do not let it be used (ING-20, ING-21).</summary>
+    /// <param name="readTerms">Read the terms page even when nothing is fetched: the file was supplied.</param>
     private async Task<bool> EnsurePermittedAsync(
-        ReleaseStore store, SourceDefinition definition, Release release, bool fetching, CancellationToken cancellationToken)
+        ReleaseStore store, SourceDefinition definition, Release release, bool fetching, CancellationToken cancellationToken, bool readTerms = false)
     {
         if (!definition.Terms.Permits)
         {
             throw new HoldException(ReleaseStatus.Discovered, HeldReason.Terms, "The source's terms have not been verified.");
         }
 
-        if (fetching)
+        if (fetching && release.FileUrl is null)
         {
-            if (release.FileUrl is null)
-            {
-                throw new HoldException(ReleaseStatus.Discovered, HeldReason.Link, $"The link has an unknown form: {release.Link}");
-            }
+            throw new HoldException(ReleaseStatus.Discovered, HeldReason.Link, $"The link has an unknown form: {release.Link}");
+        }
 
+        if (fetching || readTerms)
+        {
             var terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken);
             if (!terms.Contains(PageText.Clean(definition.Terms.Quote), StringComparison.OrdinalIgnoreCase))
             {
@@ -215,9 +269,12 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             return false;
         }
 
+        // The text is kept so an Admin reads exactly what they accept (CPT-04); one acceptance releases every file showing it.
         var license = await ReadTermsAsync(release.Link, HeldReason.License, cancellationToken);
-        return await store.IsAcceptedAsync(PageText.Sha256(license))
-            ? true
+        var sha256 = PageText.Sha256(license);
+        await store.RecordLicenseTextAsync(sha256, release.Link, license);
+        return await store.IsAcceptedAsync(sha256)
+            ? await store.KeepsLevelOneAsync()
             : throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted its license.");
     }
 
@@ -271,16 +328,42 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         }
     }
 
-    /// <summary>Archives the file, without Level I rows unless a license covers them (CPT-09).</summary>
+    /// <summary>
+    /// Archives the file without Level I rows (CPT-09), and also the original when a license covers it, so removing CPT
+    /// content (CPT-06) deletes the original and keeps the filtered copy.
+    /// </summary>
     private async Task ArchiveAsync(Run run, Artifact artifact, Fetched fetched, bool licensed, CancellationToken cancellationToken)
     {
         fetched.Content.Position = 0;
         if (licensed || run.Active.Definition.Terms.LevelOne == LevelOneContent.Absent)
         {
             await archive.SaveAsync(artifact.Sha256, fetched.Content, cancellationToken);
+        }
+
+        if (run.Active.Definition.Terms.LevelOne == LevelOneContent.Absent)
+        {
             return;
         }
 
+        if (!licensed)
+        {
+            await SaveFilteredAsync(run, artifact, fetched, cancellationToken);
+            return;
+        }
+
+        try
+        {
+            fetched.Content.Position = 0;
+            await SaveFilteredAsync(run, artifact, fetched, cancellationToken);
+        }
+        catch (ContentException)
+        {
+            // The license covers the file as it is. Without a filtered copy its original is never served, and a removal deletes it.
+        }
+    }
+
+    private async Task SaveFilteredAsync(Run run, Artifact artifact, Fetched fetched, CancellationToken cancellationToken)
+    {
         await using var filtered = Temporary();
         using (var source = new SourceArchive(fetched.Content))
         using (var zip = new ZipArchive(filtered, ZipArchiveMode.Create, leaveOpen: true))

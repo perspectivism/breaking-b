@@ -30,6 +30,38 @@ public sealed class PricingEngine
 
     internal IReadOnlyList<PaymentSystem> Systems => _systems;
 
+    /// <summary>
+    /// For each payment system, the dates of service on which every base dataset it needs is loaded (ADM-06, ENG-11):
+    /// a line can be priced on them, data permitting for its code. Between two ranges is a gap.
+    /// </summary>
+    public IReadOnlyList<SystemDates> PricingDates(Snapshot data) =>
+        [.. _systems.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => new SystemDates(s.Id, s.BaseDatasets, Common([.. s.BaseDatasets.Select(d => data.Serves(d).ToList())])))];
+
+    // The days every list of ranges contains, as ranges.
+    private static List<DateRange> Common(IReadOnlyList<List<DateRange>> lists)
+    {
+        var days = lists.SelectMany(l => l).SelectMany(r => new[] { r.From, r.Until }).Distinct().Order().ToList();
+        var ranges = new List<DateRange>();
+        foreach (var (from, until) in days.Zip(days.Skip(1)))
+        {
+            if (!lists.All(l => l.Any(r => r.Contains(from))))
+            {
+                continue;
+            }
+
+            if (ranges.Count > 0 && ranges[^1].Until == from)
+            {
+                ranges[^1] = ranges[^1] with { Until = until };
+            }
+            else
+            {
+                ranges.Add(new DateRange(from, until));
+            }
+        }
+
+        return ranges;
+    }
+
     public PricingResult Price(PricingRequest request, Snapshot data)
     {
         var problems = Problems(request, data).ToList();
@@ -318,6 +350,9 @@ public sealed class PricingEngine
         }
     }
 }
+
+/// <summary>The dates of service a payment system's base datasets are all loaded for.</summary>
+public sealed record SystemDates(string System, IReadOnlyList<string> Datasets, IReadOnlyList<DateRange> Ranges);
 
 /// <param name="Systems">The payment systems that pay for the code.</param>
 /// <param name="Unavailable">Why the line cannot be priced on its date, if it cannot.</param>

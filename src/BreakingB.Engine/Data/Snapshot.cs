@@ -33,6 +33,17 @@ public sealed record Snapshot
     /// <summary>The datasets whose latest update is held, and since when.</summary>
     public IReadOnlyDictionary<string, DateOnly> Held { get; init; } = new Dictionary<string, DateOnly>();
 
+    /// <summary>The dates of service a dataset prices; nothing for an unknown ID.</summary>
+    internal IEnumerable<DateRange> Serves(string dataset) => dataset switch
+    {
+        _ when dataset == Codes.Id => Codes.Releases.SelectMany(r => r.Serves),
+        _ when dataset == Places.Id => Places.Releases.SelectMany(r => r.Serves),
+        _ when dataset == Ambulance.Id => Ambulance.Releases.SelectMany(r => r.Serves),
+        _ when dataset == Drugs.Id => Drugs.Releases.SelectMany(r => r.Serves),
+        _ when dataset == Equipment.Id => Equipment.Releases.SelectMany(r => r.Serves),
+        _ => [],
+    };
+
     /// <summary>The days on which something in it changes.</summary>
     internal IEnumerable<DateOnly> Changes => [.. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Policy.Changes];
 

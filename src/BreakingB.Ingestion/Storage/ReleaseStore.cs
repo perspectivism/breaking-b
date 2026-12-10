@@ -207,21 +207,23 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             new { terms.Source, terms.VerifiedOn, terms.MayRetrieve, terms.MayStore, terms.MayUse, terms.MayServeFile, needsLicense },
             transaction);
 
-    public async Task<Artifact> RecordArtifactAsync(Release release, DownloadedFile file, TermsRule terms)
+    /// <param name="importedName">The name of the file an Admin supplied (ING-21); it has no download address.</param>
+    public async Task<Artifact> RecordArtifactAsync(Release release, DownloadedFile file, TermsRule terms, string? importedName = null)
     {
         var termsId = await TermsIdAsync(connection, terms, release.NeedsLicense);
         await connection.ExecuteAsync(
             """
             INSERT INTO release.artifact (release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at, etag, last_modified)
-            VALUES (@Id, @name, @LandingUrl, @address, @Sha256, @Length, 'download', @termsId, @retrieved, @ETag, @modified)
+            VALUES (@Id, @name, @LandingUrl, @address, @Sha256, @Length, @suppliedBy, @termsId, @retrieved, @ETag, @modified)
             ON CONFLICT (release_id, sha256) DO UPDATE SET etag = excluded.etag, last_modified = excluded.last_modified
             """,
             new
             {
                 release.Id,
-                name = file.Address.Segments[^1],
+                name = importedName ?? file.Address.Segments[^1],
                 release.LandingUrl,
-                address = file.Address.AbsoluteUri,
+                address = importedName is null ? file.Address.AbsoluteUri : null,
+                suppliedBy = importedName is null ? "download" : "import",
                 file.Sha256,
                 file.Length,
                 termsId,
@@ -262,9 +264,27 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """,
             new { release })];
 
+    /// <summary>Whether an acceptance of the text stands: not withdrawn, and before any end date the license states (CPT-10).</summary>
     public Task<bool> IsAcceptedAsync(string licenseSha256) =>
         connection.QuerySingleAsync<bool>(
-            "SELECT EXISTS (SELECT FROM ops.license_acceptance WHERE text_sha256 = @licenseSha256 AND withdrawn_at IS NULL)", new { licenseSha256 });
+            """
+            SELECT EXISTS (SELECT FROM ops.license_acceptance WHERE text_sha256 = @licenseSha256 AND withdrawn_at IS NULL
+              AND (ends_on IS NULL OR ends_on >= (now() AT TIME ZONE 'UTC')::date))
+            """,
+            new { licenseSha256 });
+
+    /// <summary>Whether Level I rows are kept: in Download from CMS files mode (CPT-02) and in Upload your own, where pricing still uses CMS files (CPT-03); otherwise they are dropped (CPT-09).</summary>
+    public Task<bool> KeepsLevelOneAsync() =>
+        connection.QuerySingleAsync<bool>("SELECT EXISTS (SELECT FROM ops.setting WHERE key = 'cpt' AND value->>'mode' IN ('download', 'upload'))");
+
+    /// <summary>Keeps a license page's text verbatim, once per version.</summary>
+    public Task RecordLicenseTextAsync(string sha256, string sourceUrl, string body) =>
+        connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body) VALUES (@sha256, @sourceUrl, @body)
+            ON CONFLICT (sha256) DO UPDATE SET last_read_at = now()
+            """,
+            new { sha256, sourceUrl, body });
 
     /// <summary>Tells the Admins that a dataset's pages cannot be used, until they can be again.</summary>
     public Task NoticePageAsync(string dataset, string? problem) =>

@@ -2,4 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CsvHelper" />
+  </ItemGroup>
 </Project>

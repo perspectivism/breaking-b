@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BreakingB.Admin;
 using BreakingB.Ingestion.Documents;
 using BreakingB.Ingestion.Download;
@@ -21,6 +22,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         var failures = new List<Exception>();
         Func<Task>[] parts =
         [
+            () => RemoveCptContentAsync(cancellationToken),
             () => RunCommandsAsync(cancellationToken),
             () => CheckMappingPackAsync(packs, application, cancellationToken),
             () => CheckAsync(cancellationToken),
@@ -39,6 +41,53 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
 
         Report(failures);
+    }
+
+    /// <summary>
+    /// Sends each notice not yet sent to every webhook (ADR 0017), at least once: a notice is marked sent when every
+    /// webhook answered with success, so one that did may get it again, and after a day it is sent no more. Notices from
+    /// before the first webhook was registered are not sent. Returns what failed, with each address masked.
+    /// </summary>
+    /// <param name="app">The web app's address, for the link to the admin page; none without it.</param>
+    public async Task<IReadOnlyList<string>> SendNoticesAsync(WebhookSender sender, Uri? app, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        var addresses = await Webhooks.AddressesAsync(connection);
+        if (addresses.Count == 0)
+        {
+            await NoticeOutbox.MarkAllSentAsync(connection);
+            return [];
+        }
+
+        var failures = new List<string>();
+        foreach (var (id, when, kind, dataset, message) in await NoticeOutbox.UnsentAsync(connection, 100))
+        {
+            var link = app is null ? null : new Uri(app, kind == "held" ? "admin/releases" : "admin/status");
+            var all = true;
+            foreach (var address in addresses)
+            {
+                var (delivered, outcome) = await sender.SendAsync(address, new WebhookEvent("notice", kind, dataset, message, when, link), cancellationToken);
+                if (!delivered)
+                {
+                    all = false;
+                    failures.Add($"{Webhooks.Mask(address)}: {outcome}");
+                }
+            }
+
+            if (all || time.GetUtcNow() - when > TimeSpan.FromDays(1))
+            {
+                await NoticeOutbox.MarkSentAsync(connection, id);
+            }
+        }
+
+        return failures;
+    }
+
+    /// <summary>Carries out a removal of all CPT content an Admin asked for (CPT-06), before anything else.</summary>
+    public async Task<bool> RemoveCptContentAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        return await CptRemoval.RunAsync(connection, archive, cancellationToken);
     }
 
     /// <summary>Checks every dataset that is due. A failure in one does not stop the others.</summary>
@@ -119,9 +168,17 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             }
 
             string? problem;
+            string? done = null;
             try
             {
-                problem = await RunAsync(store, definitions.SingleOrDefault(d => d.Definition.Dataset == command.DatasetId), settings, command, cancellationToken);
+                if (command.Action == "trial")
+                {
+                    (problem, done) = await TrialAsync(store, settings, command, cancellationToken);
+                }
+                else
+                {
+                    problem = await RunAsync(store, definitions.SingleOrDefault(d => d.Definition.Dataset == command.DatasetId), settings, command, cancellationToken);
+                }
             }
             catch (Exception e) when (DatasetLock.IsPossibleOn(connection) && (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
             {
@@ -129,8 +186,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
                 _pipeline.Unexpected.Add(e);
             }
 
-            await CommandQueue.RecordAsync(connection, command, problem, cancellationToken);
-            if (problem is null)
+            await CommandQueue.RecordAsync(connection, command, problem, cancellationToken, done);
+            if (problem is null && command.Action != "trial")
             {
                 await RevalidateAsync(store, definitions, settings, command.DatasetId, cancellationToken);
             }
@@ -322,11 +379,116 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         return true;
     }
 
+    /// <summary>Tries a waiting definition on a held release (ING-17); returns the problem, or what passed.</summary>
+    private async Task<(string? Problem, string? Done)> TrialAsync(
+        ReleaseStore store, IngestionSettings settings, ReleaseCommand command, CancellationToken cancellationToken)
+    {
+        var release = await store.GetAsync(command.ReleaseId);
+        if (release.Status != ReleaseStatus.Held)
+        {
+            return ($"The release is {release.Status.Replace('_', ' ')}.", null);
+        }
+
+        if (await DefinitionStore.WaitingYamlAsync(store.Connection, command.DefinitionId!.Value) is not { } yaml)
+        {
+            return ("The definition is no longer waiting.", null);
+        }
+
+        SourceDefinition definition;
+        try
+        {
+            definition = SourceDefinition.Parse(yaml);
+        }
+        catch (InvalidDataException e)
+        {
+            return ($"This version cannot read the definition: {e.Message}", null);
+        }
+
+        if (definition.Dataset != release.DatasetId || definition.Files.Count == 0)
+        {
+            return ("The definition is not for this release's dataset.", null);
+        }
+
+        var (passed, detail) = await _pipeline.TrialAsync(
+            store, new ActiveDefinition(definition, null, null, null), settings.For(release.DatasetId), release, cancellationToken);
+        return passed ? (null, detail) : (detail, null);
+    }
+
+    /// <summary>
+    /// Loads a held release from a file an Admin supplied (ING-21): the checks a download gets, then the same pipeline,
+    /// provenance and acceptance. Returns why it could not be done, or null.
+    /// </summary>
+    private async Task<string?> ImportAsync(
+        ReleaseStore store, ActiveDefinition? active, IngestionSettings settings, Release release, ReleaseCommand command, CancellationToken cancellationToken)
+    {
+        if (release.Status != ReleaseStatus.Held || await store.ArtifactAsync(release.Id) is not null)
+        {
+            return $"Only a held release without its file takes one; it is {release.Status.Replace('_', ' ')}.";
+        }
+
+        if (active is null || active.Definition.Files.Count == 0)
+        {
+            return "This version cannot load the dataset.";
+        }
+
+        var content = Pipeline.Temporary();
+        try
+        {
+            if (await ImportStore.ReadAsync(store.Connection, command.Id, content, cancellationToken) is not { } file)
+            {
+                await content.DisposeAsync();
+                return "The file is no longer stored.";
+            }
+
+            content.Position = 0;
+            var sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, cancellationToken));
+            var head = new byte[FileFormats.HeadLength];
+            content.Position = 0;
+            var read = await content.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, cancellationToken);
+            var download = active.Definition.Download;
+            var problem = sha256 != file.Sha256 ? "it changed after it was uploaded"
+                : content.Length < download.MinimumBytes || content.Length > download.MaximumBytes
+                    ? $"its size is outside {download.MinimumBytes:N0} to {download.MaximumBytes:N0} bytes"
+                : FileFormats.Mismatch(FileFormat.Zip, null, head.AsSpan(0, read));
+            if (problem is not null)
+            {
+                await content.DisposeAsync();
+                return $"The file was not used: {problem}.";
+            }
+
+            content.Position = 0;
+            var fetched = new Fetched(
+                new DownloadedFile(new Uri(release.LandingUrl), sha256, content.Length, time.GetUtcNow(), null, null), content, file.FileName);
+            var after = await _pipeline.LoadAsync(
+                store, active, settings.For(release.DatasetId), release, command.RequestedBy, cancellationToken, fetched: fetched);
+            return after.Status == ReleaseStatus.Published ? null
+                : after.Status == ReleaseStatus.Held ? $"It needs an Admin: {after.HeldDetail}"
+                : "Its file is the same as another release's.";
+        }
+        catch
+        {
+            await content.DisposeAsync();
+            throw;
+        }
+    }
+
     /// <summary>Carries out a command; returns why it could not be done, or null.</summary>
     private async Task<string?> RunAsync(
         ReleaseStore store, ActiveDefinition? active, IngestionSettings settings, ReleaseCommand command, CancellationToken cancellationToken)
     {
         var release = await store.GetAsync(command.ReleaseId);
+        if (command.Action == "import")
+        {
+            try
+            {
+                return await ImportAsync(store, active, settings, release, command, cancellationToken);
+            }
+            finally
+            {
+                await ImportStore.DeleteAsync(store.Connection, command.Id);
+            }
+        }
+
         switch (command.Action)
         {
             case "reject" when release.Status == ReleaseStatus.Held:

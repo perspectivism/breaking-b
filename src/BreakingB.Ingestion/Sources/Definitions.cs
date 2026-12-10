@@ -6,6 +6,36 @@ namespace BreakingB.Ingestion.Sources;
 /// <param name="Origin">Where it came from: null for the build, otherwise <c>foundry</c>, <c>manual</c> or <c>mapping_pack</c>.</param>
 public sealed record ActiveDefinition(SourceDefinition Definition, string? Origin, string? OriginDetail, string? ApprovedBy);
 
+/// <summary>A definition waiting for an Admin's decision (ADM-05), with its YAML to review.</summary>
+public sealed class WaitingDefinition
+{
+    public required Guid Id { get; init; }
+
+    public required string Dataset { get; init; }
+
+    public required int Version { get; init; }
+
+    /// <summary>manual, mapping_pack or foundry.</summary>
+    public required string Origin { get; init; }
+
+    public required string Detail { get; init; }
+
+    public required string CreatedBy { get; init; }
+
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    public required string Yaml { get; init; }
+
+    /// <summary>The held release it was last tried on (ING-17), if any.</summary>
+    public string? TrialRelease { get; init; }
+
+    /// <summary>Whether that trial passed; null while it waits for ingestion.</summary>
+    public bool? TrialPassed { get; init; }
+
+    /// <summary>What the trial found.</summary>
+    public string? TrialDetail { get; init; }
+}
+
 /// <summary>The definitions built in, and where releases may come from.</summary>
 public static class Definitions
 {

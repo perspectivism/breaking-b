@@ -2270,6 +2270,22 @@ Response `200`:
       "releaseId": "00000000-0000-4000-8000-000000000002",
       "dataset": "ambulance",
       "title": "Ambulance fee schedule",
+      "name": "Synthetic ambulance 2026 correction",
+      "year": 2026,
+      "month": null,
+      "from": null,
+      "to": null,
+      "status": "needsAdminReview",
+      "stage": null,
+      "reason": "Publishing needs an Admin's approval.",
+      "revision": 1,
+      "publishedOn": null,
+      "load": []
+    },
+    {
+      "releaseId": "00000000-0000-4000-8000-000000000003",
+      "dataset": "ambulance",
+      "title": "Ambulance fee schedule",
       "name": "Synthetic ambulance 2026",
       "year": 2026,
       "month": null,
@@ -2281,7 +2297,7 @@ Response `200`:
       "revision": 1,
       "publishedOn": null,
       "load": [
-        "00000000-0000-4000-8000-000000000002"
+        "00000000-0000-4000-8000-000000000003"
       ]
     }
   ],
@@ -2306,20 +2322,20 @@ Ask to load releases. Accepts an Idempotency-Key header. An identical retry retu
 ```json
 {
   "releaseIds": [
-    "00000000-0000-4000-8000-000000000002"
+    "00000000-0000-4000-8000-000000000003"
   ]
 }
 ```
 
-Response `202`, `Location: /api/v1/catalog/loads/00000000-0000-4000-8000-000000000003`, `Retry-After: 5`:
+Response `202`, `Location: /api/v1/catalog/loads/00000000-0000-4000-8000-000000000004`, `Retry-After: 5`:
 
 ```json
 {
-  "id": "00000000-0000-4000-8000-000000000003",
+  "id": "00000000-0000-4000-8000-000000000004",
   "status": "loading",
   "releases": [
     {
-      "releaseId": "00000000-0000-4000-8000-000000000002",
+      "releaseId": "00000000-0000-4000-8000-000000000003",
       "status": "loading",
       "reason": null
     }
@@ -2337,17 +2353,17 @@ Follow a load.
 
 **Responses:** 200 [LoadStatusBody](#loadstatusbody) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
-**Example: Follow a load.** `GET /api/v1/catalog/loads/00000000-0000-4000-8000-000000000003`
+**Example: Follow a load.** `GET /api/v1/catalog/loads/00000000-0000-4000-8000-000000000004`
 
 Response `200`, `Retry-After: 5`:
 
 ```json
 {
-  "id": "00000000-0000-4000-8000-000000000003",
+  "id": "00000000-0000-4000-8000-000000000004",
   "status": "loading",
   "releases": [
     {
-      "releaseId": "00000000-0000-4000-8000-000000000002",
+      "releaseId": "00000000-0000-4000-8000-000000000003",
       "status": "loading",
       "reason": null
     }
@@ -2424,13 +2440,13 @@ Where a file came from, with its checksum, field positions and whether its archi
 
 **Responses:** 200 [SourceResponse](#sourceresponse) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
-**Example: Source of a file.** `GET /api/v1/sources/00000000-0000-4000-8000-000000000004`
+**Example: Source of a file.** `GET /api/v1/sources/00000000-0000-4000-8000-000000000005`
 
 Response `200`:
 
 ```json
 {
-  "sourceId": "00000000-0000-4000-8000-000000000004",
+  "sourceId": "00000000-0000-4000-8000-000000000005",
   "publisher": "CMS",
   "file": "h.zip",
   "url": "https://www.cms.gov/h.zip",
@@ -2438,7 +2454,8 @@ Response `200`:
   "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
   "filteredSha256": null,
   "retrieved": "2026-12-01T12:00:00+00:00",
-  "releaseId": "00000000-0000-4000-8000-000000000005",
+  "suppliedBy": "download",
+  "releaseId": "00000000-0000-4000-8000-000000000006",
   "release": "Synthetic",
   "dataset": "hcpcs",
   "datasetTitle": "Synthetic hcpcs data",
@@ -2478,7 +2495,7 @@ The archived copy, streamed behind sign-in, where the file's terms permit (EXP-0
 
 **Responses:** 200 · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
-**Example: Archived copy of a file this instance has not archived.** `GET /api/v1/sources/00000000-0000-4000-8000-000000000004/file`
+**Example: Archived copy of a file this instance has not archived.** `GET /api/v1/sources/00000000-0000-4000-8000-000000000005/file`
 
 Response `404`:
 
@@ -2549,7 +2566,7 @@ Response `200`:
 
 ### GET `/api/v1/account`
 
-Who is signed in, so the web app keeps each account's worksheet draft apart.
+Who is signed in, whether this instance still has an Admin, and whether setup is finished.
 
 **Responses:** 200 [AccountResponse](#accountresponse) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
@@ -2562,7 +2579,11 @@ Response `200`:
   "id": "example-user",
   "roles": [
     "User"
-  ]
+  ],
+  "noAdmin": false,
+  "setupComplete": true,
+  "heldReleases": 0,
+  "openNotices": 0
 }
 ```
 
@@ -2583,6 +2604,1495 @@ Response `200`:
 }
 ```
 
+### GET `/api/v1/admin/setup`
+
+First-run setup: whether it is done, and the choices it offers (ADM-10)
+
+**Responses:** 200 [SetupResponse](#setupresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: First-run setup.** `GET /api/v1/admin/setup`
+
+Response `200`:
+
+```json
+{
+  "complete": true,
+  "completedAt": "2026-01-02T00:00:00+00:00",
+  "completedBy": "test-admin",
+  "cpt": {
+    "mode": "none",
+    "chosen": "none",
+    "license": {
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "sourceUrl": "https://www.cms.gov/l",
+      "body": "Synthetic license text: the terms CMS shows before its files.",
+      "firstReadAt": "2026-12-01T12:00:00+00:00",
+      "lastReadAt": "2026-12-08T12:00:00+00:00"
+    },
+    "accepted": null,
+    "withdrawn": null,
+    "statements": {
+      "download": [
+        "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+        "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+      ],
+      "upload": [
+        "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+        "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+      ]
+    },
+    "aiStatements": {
+      "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+      "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+      "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+    },
+    "channels": {
+      "web": false,
+      "rest": false,
+      "exports": false,
+      "archivedFiles": false,
+      "mcp": false
+    },
+    "serving": {
+      "web": false,
+      "rest": false,
+      "exports": false,
+      "archivedFiles": false,
+      "mcp": false
+    },
+    "ai": [],
+    "uploads": [],
+    "removalPending": null,
+    "foundryConnected": false
+  },
+  "ingestion": {
+    "checkEvery": "1.00:00:00",
+    "autoDownload": true,
+    "autoPublish": true,
+    "yearsBack": 0,
+    "applyMappingPacks": false,
+    "userLoads": true,
+    "userLoadYearsBack": null,
+    "loadingApplications": [],
+    "bounds": {
+      "rowChangePercent": 10,
+      "extremeRatio": 2,
+      "extremeShare": 0,
+      "largeChangePercent": 25,
+      "largeChangeShare": 5
+    },
+    "datasets": {}
+  },
+  "ai": {
+    "enabled": false,
+    "webLookup": false
+  },
+  "foundryConnected": false
+}
+```
+
+### POST `/api/v1/admin/setup`
+
+Finish first-run setup with the Admin's choices (ADM-10)
+
+**Body:** [SetupBody](#setupbody)
+
+**Responses:** 200 [SetupResponse](#setupresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Finish setup when it is finished.** `POST /api/v1/admin/setup`
+
+```json
+{
+  "cptMode": "none"
+}
+```
+
+Response `400`:
+
+```json
+{
+  "type": "/problems/admin-refused",
+  "title": "The change was not made",
+  "status": 400,
+  "detail": "Setup is already finished. Change each choice on its own page.",
+  "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
+}
+```
+
+### GET `/api/v1/admin/status`
+
+Addresses, data in use, checks and warnings (ADM-06)
+
+**Responses:** 200 [AdminStatus](#adminstatus) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Instance status.** `GET /api/v1/admin/status`
+
+Response `200`:
+
+```json
+{
+  "addresses": {
+    "app": "http://localhost/",
+    "apiDocs": "http://localhost/openapi/v1.json",
+    "mcp": "http://localhost/mcp",
+    "grafana": null
+  },
+  "datasets": {
+    "bundleId": "1",
+    "items": [
+      {
+        "dataset": "ambulance",
+        "title": "Ambulance fee schedule",
+        "checkedAt": null,
+        "heldSince": null,
+        "releases": []
+      },
+      {
+        "dataset": "dmepos",
+        "title": "Synthetic dmepos data",
+        "checkedAt": null,
+        "heldSince": null,
+        "releases": [
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000001",
+            "name": "Synthetic release",
+            "pricingDates": [
+              {
+                "from": "2026-01-01",
+                "to": "2026-06-30"
+              }
+            ]
+          }
+        ]
+      },
+      "… 3 more"
+    ]
+  },
+  "availablePricingDates": [
+    {
+      "system": "ambulance",
+      "datasets": [
+        "ambulance",
+        "hcpcs",
+        "… 1 more"
+      ],
+      "spans": []
+    },
+    {
+      "system": "dmepos",
+      "datasets": [
+        "dmepos",
+        "hcpcs",
+        "… 1 more"
+      ],
+      "spans": [
+        {
+          "from": "2026-01-01",
+          "to": "2026-06-30"
+        }
+      ]
+    },
+    "… 1 more"
+  ],
+  "nextChecks": [
+    {
+      "dataset": "ambulance",
+      "at": "2026-12-09T12:00:00+00:00",
+      "paused": false
+    },
+    {
+      "dataset": "hcpcs",
+      "at": "2026-12-09T12:00:00+00:00",
+      "paused": false
+    }
+  ],
+  "jobs": null,
+  "ai": {
+    "enabled": false,
+    "webLookup": false,
+    "connected": false
+  },
+  "hasAdmin": null,
+  "warnings": [
+    {
+      "kind": "held",
+      "text": "1 release is held for review.",
+      "screen": "releases"
+    }
+  ]
+}
+```
+
+### GET `/api/v1/admin/settings`
+
+Every settings section, saved or default (ADM-01)
+
+**Responses:** 200 [SettingsResponse](#settingsresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Settings.** `GET /api/v1/admin/settings`
+
+Response `200`:
+
+```json
+{
+  "order": [
+    "ingestion",
+    "retention",
+    "… 2 more"
+  ],
+  "sections": {
+    "ingestion": {
+      "checkEvery": "1.00:00:00",
+      "autoDownload": true,
+      "autoPublish": true,
+      "yearsBack": 0,
+      "applyMappingPacks": false,
+      "userLoads": true,
+      "userLoadYearsBack": null,
+      "loadingApplications": [],
+      "bounds": {
+        "rowChangePercent": 10,
+        "extremeRatio": 2,
+        "extremeShare": 0,
+        "largeChangePercent": 25,
+        "largeChangeShare": 5
+      },
+      "datasets": {}
+    },
+    "retention": {
+      "bulkJobHours": 24
+    },
+    "ai": {
+      "enabled": false,
+      "webLookup": false
+    },
+    "cpt": {
+      "mode": "none",
+      "channels": {
+        "web": false,
+        "rest": false,
+        "exports": false,
+        "archivedFiles": false,
+        "mcp": false
+      }
+    }
+  }
+}
+```
+
+### PUT `/api/v1/admin/settings/{section}`
+
+Save one settings section, checked against its schema (ADM-01)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `section` | path | yes | string |  |
+
+**Body:** [JsonElement](#jsonelement)
+
+**Responses:** 200 [SettingsResponse](#settingsresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Save a settings section.** `PUT /api/v1/admin/settings/retention`
+
+```json
+{
+  "bulkJobHours": 48
+}
+```
+
+Response `200`:
+
+```json
+{
+  "order": [
+    "ingestion",
+    "retention",
+    "… 2 more"
+  ],
+  "sections": {
+    "ingestion": {
+      "checkEvery": "1.00:00:00",
+      "autoDownload": true,
+      "autoPublish": true,
+      "yearsBack": 0,
+      "applyMappingPacks": false,
+      "userLoads": true,
+      "userLoadYearsBack": null,
+      "loadingApplications": [],
+      "bounds": {
+        "rowChangePercent": 10,
+        "extremeRatio": 2,
+        "extremeShare": 0,
+        "largeChangePercent": 25,
+        "largeChangeShare": 5
+      },
+      "datasets": {}
+    },
+    "retention": {
+      "bulkJobHours": 48
+    },
+    "ai": {
+      "enabled": false,
+      "webLookup": false
+    },
+    "cpt": {
+      "mode": "none",
+      "channels": {
+        "web": false,
+        "rest": false,
+        "exports": false,
+        "archivedFiles": false,
+        "mcp": false
+      }
+    }
+  }
+}
+```
+
+### GET `/api/v1/admin/settings/export`
+
+The settings as a JSON file, for backup and migration (ADM-01)
+
+**Responses:** 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Export settings.** `GET /api/v1/admin/settings/export`
+
+Response `200`:
+
+```json
+{
+  "format": "breaking-b-settings",
+  "version": 1,
+  "exportedAt": "2026-12-09T12:00:00+00:00",
+  "sections": {
+    "ingestion": {
+      "checkEvery": "1.00:00:00",
+      "autoDownload": true,
+      "autoPublish": true,
+      "yearsBack": 0,
+      "applyMappingPacks": false,
+      "userLoads": true,
+      "userLoadYearsBack": null,
+      "loadingApplications": [],
+      "bounds": {
+        "rowChangePercent": 10,
+        "extremeRatio": 2,
+        "extremeShare": 0,
+        "largeChangePercent": 25,
+        "largeChangeShare": 5
+      },
+      "datasets": {}
+    },
+    "retention": {
+      "bulkJobHours": 48
+    },
+    "ai": {
+      "enabled": false,
+      "webLookup": false
+    },
+    "cpt": {
+      "mode": "none",
+      "channels": {
+        "web": false,
+        "rest": false,
+        "exports": false,
+        "archivedFiles": false,
+        "mcp": false
+      }
+    }
+  }
+}
+```
+
+### POST `/api/v1/admin/settings/import`
+
+Apply settings from an exported file (ADM-01)
+
+**Body:** [JsonElement](#jsonelement)
+
+**Responses:** 200 [ImportResponse](#importresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Import settings.** `POST /api/v1/admin/settings/import`
+
+```json
+{
+  "format": "breaking-b-settings",
+  "version": 1,
+  "exportedAt": "2026-12-09T12:00:00+00:00",
+  "sections": {
+    "ingestion": {
+      "checkEvery": "1.00:00:00",
+      "autoDownload": true,
+      "autoPublish": true,
+      "yearsBack": 0,
+      "applyMappingPacks": false,
+      "userLoads": true,
+      "userLoadYearsBack": null,
+      "loadingApplications": [],
+      "bounds": {
+        "rowChangePercent": 10,
+        "extremeRatio": 2,
+        "extremeShare": 0,
+        "largeChangePercent": 25,
+        "largeChangeShare": 5
+      },
+      "datasets": {}
+    },
+    "retention": {
+      "bulkJobHours": 48
+    },
+    "ai": {
+      "enabled": false,
+      "webLookup": false
+    },
+    "cpt": {
+      "mode": "none",
+      "channels": {
+        "web": false,
+        "rest": false,
+        "exports": false,
+        "archivedFiles": false,
+        "mcp": false
+      }
+    }
+  }
+}
+```
+
+Response `200`:
+
+```json
+{
+  "applied": [
+    "ingestion",
+    "retention",
+    "… 1 more"
+  ],
+  "notes": []
+}
+```
+
+### GET `/api/v1/admin/audit`
+
+Admin actions, newest first, with who and the old and new values (ADM-08)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `from` | query | no | string (date-time) |  |
+| `to` | query | no | string (date-time) |  |
+| `actor` | query | no | string |  |
+| `action` | query | no | string |  |
+| `before` | query | no | integer |  |
+
+**Responses:** 200 [AuditResponse](#auditresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Audit log.** `GET /api/v1/admin/audit`
+
+Response `200`:
+
+```json
+{
+  "entries": [
+    {
+      "id": 22,
+      "at": "2026-12-09T12:00:00Z",
+      "actor": "example-admin",
+      "action": "remove all CPT content",
+      "subject": "cpt",
+      "oldValue": null,
+      "newValue": {
+        "uploads": 0
+      }
+    },
+    {
+      "id": 21,
+      "at": "2026-12-09T12:00:00Z",
+      "actor": "example-admin",
+      "action": "change setting",
+      "subject": "cpt",
+      "oldValue": {
+        "mode": "none",
+        "channels": {
+          "mcp": false,
+          "web": true,
+          "rest": true,
+          "exports": false,
+          "archivedFiles": false
+        }
+      },
+      "newValue": {
+        "mode": "none",
+        "channels": {
+          "mcp": false,
+          "web": false,
+          "rest": false,
+          "exports": false,
+          "archivedFiles": false
+        }
+      }
+    },
+    "… 20 more"
+  ],
+  "actions": [
+    "accept license",
+    "add webhook",
+    "… 11 more"
+  ],
+  "next": null
+}
+```
+
+### GET `/api/v1/admin/releases`
+
+Every release with its state and checks (ADM-04)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `dataset` | query | no | string |  |
+| `status` | query | no | string |  |
+
+**Responses:** 200 [ReleasesResponse](#releasesresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Releases of a dataset.** `GET /api/v1/admin/releases?dataset=ambulance`
+
+Response `200`:
+
+```json
+{
+  "releases": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "dataset": "ambulance",
+      "datasetTitle": "Ambulance fee schedule",
+      "name": "Synthetic ambulance 2026",
+      "revision": 1,
+      "status": "discovered",
+      "heldStage": null,
+      "heldReason": null,
+      "from": null,
+      "to": null,
+      "publishedAt": null,
+      "lastEvent": null,
+      "sha256": null,
+      "licenseSha256": null,
+      "checks": [],
+      "layoutDiff": null,
+      "pending": "load"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "dataset": "ambulance",
+      "datasetTitle": "Ambulance fee schedule",
+      "name": "Synthetic ambulance 2026 correction",
+      "revision": 1,
+      "status": "held",
+      "heldStage": "validated",
+      "heldReason": "approval",
+      "from": null,
+      "to": null,
+      "publishedAt": null,
+      "lastEvent": null,
+      "sha256": null,
+      "licenseSha256": null,
+      "checks": [],
+      "layoutDiff": null,
+      "pending": null
+    }
+  ]
+}
+```
+
+### POST `/api/v1/admin/releases/{id}/import`
+
+Supply the CMS file for a held release that has none; ingestion checks and loads it like a download (ING-21)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 202 [CommandResponse](#commandresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### POST `/api/v1/admin/releases/{id}/commands`
+
+Approve, reject, retry or roll back a release; ingestion carries it out (ADM-04)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Body:** [CommandBody](#commandbody)
+
+**Responses:** 202 [CommandResponse](#commandresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Reject a held release.** `POST /api/v1/admin/releases/00000000-0000-4000-8000-000000000002/commands`
+
+```json
+{
+  "action": "reject"
+}
+```
+
+Response `202`:
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000007",
+  "detail": "Ingestion carries this out when it next runs."
+}
+```
+
+### GET `/api/v1/admin/sources`
+
+Where each dataset's releases are listed, and which definition version is in use (ING-17)
+
+**Responses:** 200 [SourcesResponse](#sourcesresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Source definitions.** `GET /api/v1/admin/sources`
+
+Response `200`:
+
+```json
+{
+  "sources": [
+    {
+      "dataset": "ambulance",
+      "title": "Ambulance fee schedule",
+      "version": 2,
+      "origin": "built_in",
+      "approvedBy": null,
+      "landingPages": [
+        "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files"
+      ],
+      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+    },
+    {
+      "dataset": "dmepos",
+      "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
+      "version": 4,
+      "origin": "built_in",
+      "approvedBy": null,
+      "landingPages": [
+        "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
+      ],
+      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+    },
+    "… 5 more"
+  ]
+}
+```
+
+### PUT `/api/v1/admin/sources/{dataset}/landing-pages`
+
+Move a dataset to the publisher's new landing pages, on the official sites only (ING-17)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `dataset` | path | yes | string |  |
+
+**Body:** [LandingPagesBody](#landingpagesbody)
+
+**Responses:** 200 [SourcesResponse](#sourcesresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Move a dataset's landing page.** `PUT /api/v1/admin/sources/ambulance/landing-pages`
+
+```json
+{
+  "landingPages": [
+    "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"
+  ]
+}
+```
+
+Response `200`:
+
+```json
+{
+  "sources": [
+    {
+      "dataset": "ambulance",
+      "title": "Ambulance fee schedule",
+      "version": 3,
+      "origin": "manual",
+      "approvedBy": "example-admin",
+      "landingPages": [
+        "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"
+      ],
+      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+    },
+    {
+      "dataset": "dmepos",
+      "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
+      "version": 4,
+      "origin": "built_in",
+      "approvedBy": null,
+      "landingPages": [
+        "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
+      ],
+      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+    },
+    "… 5 more"
+  ]
+}
+```
+
+### GET `/api/v1/admin/sources/{dataset}/definition`
+
+The source definition in use, as YAML, to keep or contribute back (ING-17)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `dataset` | path | yes | string |  |
+
+**Responses:** 200 · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 · 503 [ProblemDetails](#problemdetails)
+
+**Example: A source definition.** `GET /api/v1/admin/sources/hpsa-primary-care/definition`
+
+Response `200`:
+
+```json
+"dataset: hpsa-primary-care\nversion: 1\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: '(?<year>\\d{4}) Primary Care HPSA( \\(ZIP\\))?'\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: 'FullyPriCare_HPSA\\w+\\.xlsx'\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n"
+```
+
+### GET `/api/v1/admin/mappings`
+
+Source definitions from mapping packs and edits that wait for an Admin (ADM-05)
+
+**Responses:** 200 [MappingsResponse](#mappingsresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Source definitions waiting for an Admin.** `GET /api/v1/admin/mappings`
+
+Response `200`:
+
+```json
+{
+  "waiting": [
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "dataset": "hpsa-primary-care",
+      "version": 2,
+      "origin": "manual",
+      "detail": "edit 00000000-0000-4000-8000-000000000009",
+      "createdBy": "example-admin",
+      "createdAt": "2026-12-09T12:00:00Z",
+      "yaml": "dataset: hpsa-primary-care\nversion: 2\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: '(?<year>\\d{4}) Primary Care HPSA( \\(ZIP\\))?'\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: 'FullyPriCare_HPSA\\w+\\.xlsx'\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n",
+      "trialRelease": null,
+      "trialPassed": null,
+      "trialDetail": null
+    }
+  ]
+}
+```
+
+### POST `/api/v1/admin/mappings`
+
+Save an edited source definition, to approve next (ADM-05)
+
+**Body:** [MappingEditBody](#mappingeditbody)
+
+**Responses:** 200 [MappingsResponse](#mappingsresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Save an edited source definition.** `POST /api/v1/admin/mappings`
+
+```json
+{
+  "yaml": "dataset: hpsa-primary-care\nversion: 2\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: '(?<year>\\d{4}) Primary Care HPSA( \\(ZIP\\))?'\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: 'FullyPriCare_HPSA\\w+\\.xlsx'\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "waiting": [
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "dataset": "hpsa-primary-care",
+      "version": 2,
+      "origin": "manual",
+      "detail": "edit 00000000-0000-4000-8000-000000000009",
+      "createdBy": "example-admin",
+      "createdAt": "2026-12-09T12:00:00Z",
+      "yaml": "dataset: hpsa-primary-care\nversion: 2\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: '(?<year>\\d{4}) Primary Care HPSA( \\(ZIP\\))?'\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: 'FullyPriCare_HPSA\\w+\\.xlsx'\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n",
+      "trialRelease": null,
+      "trialPassed": null,
+      "trialDetail": null
+    }
+  ]
+}
+```
+
+### POST `/api/v1/admin/mappings/{id}/trial`
+
+Try a waiting source definition on a held release before deciding; ingestion runs every check and changes nothing (ING-17)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Body:** [MappingTrialBody](#mappingtrialbody)
+
+**Responses:** 200 [MappingsResponse](#mappingsresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### POST `/api/v1/admin/mappings/{id}/decision`
+
+Approve or reject a waiting source definition (ADM-05)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Body:** [MappingDecisionBody](#mappingdecisionbody)
+
+**Responses:** 200 [MappingsResponse](#mappingsresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Approve a source definition.** `POST /api/v1/admin/mappings/00000000-0000-4000-8000-000000000008/decision`
+
+```json
+{
+  "action": "approve"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "waiting": []
+}
+```
+
+### GET `/api/v1/admin/webhooks`
+
+Registered webhooks, each address masked (ADR 0017)
+
+**Responses:** 200 [WebhooksResponse](#webhooksresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Webhooks.** `GET /api/v1/admin/webhooks`
+
+Response `200`:
+
+```json
+{
+  "webhooks": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "address": "https://hooks.example.com/…",
+      "createdBy": "example-admin",
+      "createdAt": "2026-12-09T12:00:00Z"
+    }
+  ]
+}
+```
+
+### POST `/api/v1/admin/webhooks`
+
+Register a webhook for notices: a public https:// address (ADR 0017)
+
+**Body:** [WebhookBody](#webhookbody)
+
+**Responses:** 200 [WebhooksResponse](#webhooksresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Register a webhook.** `POST /api/v1/admin/webhooks`
+
+```json
+{
+  "address": "https://hooks.example.com/services/T000/B000/synthetic"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "webhooks": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "address": "https://hooks.example.com/…",
+      "createdBy": "example-admin",
+      "createdAt": "2026-12-09T12:00:00Z"
+    }
+  ]
+}
+```
+
+### DELETE `/api/v1/admin/webhooks/{id}`
+
+Remove a webhook.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [WebhooksResponse](#webhooksresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Remove a webhook.** `DELETE /api/v1/admin/webhooks/00000000-0000-4000-8000-000000000010`
+
+Response `200`:
+
+```json
+{
+  "webhooks": []
+}
+```
+
+### POST `/api/v1/admin/webhooks/{id}/test`
+
+Send a test event to a webhook, and say how it answered.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [WebhookTestResponse](#webhooktestresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 · 503 [ProblemDetails](#problemdetails)
+
+**Example: Send a test event.** `POST /api/v1/admin/webhooks/00000000-0000-4000-8000-000000000010/test`
+
+Response `200`:
+
+```json
+{
+  "delivered": true,
+  "outcome": "Answered 204."
+}
+```
+
+### GET `/api/v1/admin/roles`
+
+Who holds which app role, read from Entra (ADM-07)
+
+**Responses:** 200 [RoleList](#rolelist) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Role holders.** `GET /api/v1/admin/roles`
+
+Response `200`:
+
+```json
+{
+  "holders": [],
+  "unavailable": "Role holders are listed from Entra, which this instance does not sign in with.",
+  "readAt": "2026-12-09T12:00:00+00:00",
+  "applicationId": null,
+  "hasAdmin": null
+}
+```
+
+### GET `/api/v1/admin/cpt`
+
+CPT content: mode, license text, attestations, channels and uploads (ADM-02)
+
+**Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: CPT content.** `GET /api/v1/admin/cpt`
+
+Response `200`:
+
+```json
+{
+  "mode": "none",
+  "chosen": "none",
+  "license": {
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "body": "Synthetic license text: the terms CMS shows before its files.",
+    "firstReadAt": "2026-12-01T12:00:00+00:00",
+    "lastReadAt": "2026-12-08T12:00:00+00:00"
+  },
+  "accepted": null,
+  "withdrawn": null,
+  "statements": {
+    "download": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "upload": [
+      "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ]
+  },
+  "aiStatements": {
+    "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+    "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+    "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+  },
+  "channels": {
+    "web": false,
+    "rest": false,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "serving": {
+    "web": false,
+    "rest": false,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "ai": [],
+  "uploads": [],
+  "removalPending": null,
+  "foundryConnected": false
+}
+```
+
+### POST `/api/v1/admin/cpt/acceptance`
+
+Accept CMS's license text for a mode, with its confirmations (CPT-04)
+
+**Body:** [AcceptanceBody](#acceptancebody)
+
+**Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Accept the license for CMS files.** `POST /api/v1/admin/cpt/acceptance`
+
+```json
+{
+  "mode": "download",
+  "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "confirmed": [
+    "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+    "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+  ]
+}
+```
+
+Response `200`:
+
+```json
+{
+  "mode": "download",
+  "chosen": "download",
+  "license": {
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "body": "Synthetic license text: the terms CMS shows before its files.",
+    "firstReadAt": "2026-12-01T12:00:00+00:00",
+    "lastReadAt": "2026-12-08T12:00:00+00:00"
+  },
+  "accepted": {
+    "id": "00000000-0000-4000-8000-000000000011",
+    "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "purpose": "download",
+    "statements": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "endsOn": null,
+    "acceptedBy": "example-admin",
+    "acceptedAt": "2026-12-09T12:00:00Z"
+  },
+  "withdrawn": null,
+  "statements": {
+    "download": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "upload": [
+      "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ]
+  },
+  "aiStatements": {
+    "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+    "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+    "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+  },
+  "channels": {
+    "web": false,
+    "rest": false,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "serving": {
+    "web": false,
+    "rest": false,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "ai": [],
+  "uploads": [],
+  "removalPending": null,
+  "foundryConnected": false
+}
+```
+
+### DELETE `/api/v1/admin/cpt/acceptance`
+
+Withdraw the license; CPT content stops being used at once (CPT-10)
+
+**Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Withdraw the license.** `DELETE /api/v1/admin/cpt/acceptance`
+
+Response `200`:
+
+```json
+{
+  "mode": "none",
+  "chosen": "none",
+  "license": {
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "body": "Synthetic license text: the terms CMS shows before its files.",
+    "firstReadAt": "2026-12-01T12:00:00+00:00",
+    "lastReadAt": "2026-12-08T12:00:00+00:00"
+  },
+  "accepted": null,
+  "withdrawn": null,
+  "statements": {
+    "download": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "upload": [
+      "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ]
+  },
+  "aiStatements": {
+    "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+    "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+    "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+  },
+  "channels": {
+    "web": true,
+    "rest": true,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "serving": {
+    "web": false,
+    "rest": false,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "ai": [],
+  "uploads": [],
+  "removalPending": null,
+  "foundryConnected": false
+}
+```
+
+### PUT `/api/v1/admin/cpt/channels`
+
+Choose the channels that serve CPT content (CPT-10)
+
+**Body:** [CptChannels](#cptchannels)
+
+**Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Choose the channels.** `PUT /api/v1/admin/cpt/channels`
+
+```json
+{
+  "web": true,
+  "rest": true
+}
+```
+
+Response `200`:
+
+```json
+{
+  "mode": "download",
+  "chosen": "download",
+  "license": {
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "body": "Synthetic license text: the terms CMS shows before its files.",
+    "firstReadAt": "2026-12-01T12:00:00+00:00",
+    "lastReadAt": "2026-12-08T12:00:00+00:00"
+  },
+  "accepted": {
+    "id": "00000000-0000-4000-8000-000000000011",
+    "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "purpose": "download",
+    "statements": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "endsOn": null,
+    "acceptedBy": "example-admin",
+    "acceptedAt": "2026-12-09T12:00:00Z"
+  },
+  "withdrawn": null,
+  "statements": {
+    "download": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "upload": [
+      "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ]
+  },
+  "aiStatements": {
+    "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+    "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+    "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+  },
+  "channels": {
+    "web": true,
+    "rest": true,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "serving": {
+    "web": true,
+    "rest": true,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "ai": [],
+  "uploads": [],
+  "removalPending": null,
+  "foundryConnected": false
+}
+```
+
+### POST `/api/v1/admin/cpt/ai`
+
+Allow CPT content to go to one AI destination (CPT-05)
+
+**Body:** [AiUseBody](#aiusebody)
+
+**Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Allow CPT content to go to Foundry.** `POST /api/v1/admin/cpt/ai`
+
+```json
+{
+  "destination": "foundry",
+  "confirmed": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it."
+}
+```
+
+Response `200`:
+
+```json
+{
+  "mode": "download",
+  "chosen": "download",
+  "license": {
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "body": "Synthetic license text: the terms CMS shows before its files.",
+    "firstReadAt": "2026-12-01T12:00:00+00:00",
+    "lastReadAt": "2026-12-08T12:00:00+00:00"
+  },
+  "accepted": {
+    "id": "00000000-0000-4000-8000-000000000011",
+    "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "purpose": "download",
+    "statements": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "endsOn": null,
+    "acceptedBy": "example-admin",
+    "acceptedAt": "2026-12-09T12:00:00Z"
+  },
+  "withdrawn": null,
+  "statements": {
+    "download": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "upload": [
+      "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ]
+  },
+  "aiStatements": {
+    "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+    "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+    "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+  },
+  "channels": {
+    "web": true,
+    "rest": true,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "serving": {
+    "web": true,
+    "rest": true,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "ai": [
+    {
+      "destination": "foundry",
+      "statement": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+      "acceptedBy": "example-admin",
+      "acceptedAt": "2026-12-09T12:00:00Z"
+    }
+  ],
+  "uploads": [],
+  "removalPending": null,
+  "foundryConnected": false
+}
+```
+
+### DELETE `/api/v1/admin/cpt/ai/{destination}`
+
+Withdraw one AI use of CPT (CPT-05)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `destination` | path | yes | string |  |
+
+**Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Withdraw it.** `DELETE /api/v1/admin/cpt/ai/foundry`
+
+Response `200`:
+
+```json
+{
+  "mode": "download",
+  "chosen": "download",
+  "license": {
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "body": "Synthetic license text: the terms CMS shows before its files.",
+    "firstReadAt": "2026-12-01T12:00:00+00:00",
+    "lastReadAt": "2026-12-08T12:00:00+00:00"
+  },
+  "accepted": {
+    "id": "00000000-0000-4000-8000-000000000011",
+    "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "purpose": "download",
+    "statements": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "endsOn": null,
+    "acceptedBy": "example-admin",
+    "acceptedAt": "2026-12-09T12:00:00Z"
+  },
+  "withdrawn": null,
+  "statements": {
+    "download": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "upload": [
+      "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ]
+  },
+  "aiStatements": {
+    "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+    "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+    "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+  },
+  "channels": {
+    "web": true,
+    "rest": true,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "serving": {
+    "web": true,
+    "rest": true,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "ai": [],
+  "uploads": [],
+  "removalPending": null,
+  "foundryConnected": false
+}
+```
+
+### POST `/api/v1/admin/cpt/uploads`
+
+Upload descriptions from an AMA data file (CPT-03)
+
+**Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### POST `/api/v1/admin/cpt/removal`
+
+Remove all CPT content (CPT-06)
+
+**Body:** [RemovalBody](#removalbody)
+
+**Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Remove all CPT content.** `POST /api/v1/admin/cpt/removal`
+
+```json
+{
+  "confirmation": "remove all CPT content"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "mode": "none",
+  "chosen": "none",
+  "license": {
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceUrl": "https://www.cms.gov/l",
+    "body": "Synthetic license text: the terms CMS shows before its files.",
+    "firstReadAt": "2026-12-01T12:00:00+00:00",
+    "lastReadAt": "2026-12-08T12:00:00+00:00"
+  },
+  "accepted": null,
+  "withdrawn": null,
+  "statements": {
+    "download": [
+      "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ],
+    "upload": [
+      "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+      "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+    ]
+  },
+  "aiStatements": {
+    "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+    "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+    "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+  },
+  "channels": {
+    "web": false,
+    "rest": false,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "serving": {
+    "web": false,
+    "rest": false,
+    "exports": false,
+    "archivedFiles": false,
+    "mcp": false
+  },
+  "ai": [],
+  "uploads": [],
+  "removalPending": "2026-12-09T12:00:00Z",
+  "foundryConnected": false
+}
+```
+
 ## Schemas
 
 ### AboutResponse
@@ -2597,6 +4107,28 @@ Response `200`:
 | `engineVersion` | string | yes |  |
 | `license` | string | yes |  |
 
+### Acceptance
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `textSha256` | string | yes |  |
+| `sourceUrl` | string | yes |  |
+| `purpose` | string | yes |  |
+| `statements` | string[] | yes |  |
+| `endsOn` | string (date) | yes |  |
+| `acceptedBy` | string | yes |  |
+| `acceptedAt` | string (date-time) | yes |  |
+
+### AcceptanceBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `mode` | string | yes | download or upload. |
+| `textSha256` | string | yes | The license text's SHA-256, as shown. |
+| `confirmed` | string[] | yes | Each statement confirmed, exactly as shown, in order. |
+| `endsOn` | string (date) | yes | Only when the license states an end date. |
+
 ### AcceptedDateBody
 
 | Field | Type | Required | Description |
@@ -2610,6 +4142,87 @@ Response `200`:
 | --- | --- | --- | --- |
 | `id` | string | yes | The account's object ID. |
 | `roles` | string[] | yes | Its roles, such as User or Admin. |
+| `noAdmin` | boolean | yes | True when Entra shows no one holding the Admin role (IAM-06); false when someone does or it cannot be read. |
+| `setupComplete` | boolean | yes | Whether an Admin has finished first-run setup (ADM-10). |
+| `heldReleases` | integer |  | For an Admin, how many releases are held (ING-14); 0 for anyone else. |
+| `openNotices` | integer |  | For an Admin, how many notices are open (ING-07); 0 for anyone else. |
+
+### Addresses
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `app` | string (uri) | yes |  |
+| `apiDocs` | string (uri) | yes |  |
+| `mcp` | string (uri) | yes |  |
+| `grafana` | string (uri) | yes |  |
+
+### AdminRelease
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `dataset` | string | yes |  |
+| `datasetTitle` | string | yes |  |
+| `name` | string | yes |  |
+| `revision` | integer | yes |  |
+| `status` | string | yes |  |
+| `heldStage` | string | yes |  |
+| `heldReason` | string | yes |  |
+| `from` | string (date) | yes |  |
+| `to` | string (date) | yes |  |
+| `publishedAt` | string (date-time) | yes |  |
+| `lastEvent` | integer | yes |  |
+| `sha256` | string | yes |  |
+| `licenseSha256` | string | yes |  |
+| `checks` | [ReleaseCheck](#releasecheck)[] | yes |  |
+| `layoutDiff` | [JsonElement](#jsonelement) | yes |  |
+| `pending` | string | yes |  |
+
+### AdminStatus
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `addresses` | [Addresses](#addresses) | yes |  |
+| `datasets` | [DatasetsResponse](#datasetsresponse) | yes |  |
+| `availablePricingDates` | [SystemPricingDates](#systempricingdates)[] | yes | For each payment system, the dates of service its base datasets are all loaded for; a gap between two spans has none. |
+| `nextChecks` | [NextCheck](#nextcheck)[] | yes |  |
+| `jobs` | [JobCounts](#jobcounts) | yes |  |
+| `ai` | [AiState](#aistate) | yes |  |
+| `hasAdmin` | boolean | yes | Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06). |
+| `warnings` | [Warning](#warning)[] | yes |  |
+
+### AiLine
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `destination` | string | yes |  |
+| `statement` | string | yes |  |
+| `acceptedBy` | string | yes |  |
+| `acceptedAt` | string (date-time) | yes |  |
+
+### AiSettings
+
+Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean |  | Whether AI features are on. Needs a Foundry endpoint. |
+| `webLookup` | boolean |  | Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04). |
+
+### AiState
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean | yes |  |
+| `webLookup` | boolean | yes |  |
+| `connected` | boolean | yes | Whether a Foundry resource is connected. |
+
+### AiUseBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `destination` | string | yes | foundry, mcp or web_search. |
+| `confirmed` | string | yes |  |
 
 ### AmountBody
 
@@ -2637,6 +4250,26 @@ Response `200`:
 | `text` | string | yes |  |
 | `affects` | string[] | yes |  |
 | `nextSteps` | [NextStepBody](#nextstepbody)[] | yes |  |
+
+### AuditEntry
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | integer | yes |  |
+| `at` | string (date-time) | yes |  |
+| `actor` | string | yes |  |
+| `action` | string | yes |  |
+| `subject` | string | yes |  |
+| `oldValue` | [JsonElement](#jsonelement) | yes |  |
+| `newValue` | [JsonElement](#jsonelement) | yes |  |
+
+### AuditResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entries` | [AuditEntry](#auditentry)[] | yes |  |
+| `actions` | string[] | yes |  |
+| `next` | integer | yes | Pass as before for the next page. |
 
 ### CatalogItem
 
@@ -2699,6 +4332,21 @@ Response `200`:
 | `reasons` | [ReasonBody](#reasonbody)[] | yes |  |
 | `affects` | string[] | yes |  |
 
+### CommandBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | approve, reject, retry or roll_back. |
+| `sha256` | string | yes | For an approval: the file reviewed. |
+| `reviewedEvent` | integer | yes | For an approval: the release's last step when reviewed. |
+
+### CommandResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `detail` | string | yes |  |
+
 ### ComparisonBody
 
 | Field | Type | Required | Description |
@@ -2726,12 +4374,52 @@ Response `200`:
 | `source` | [SourceBody](#sourcebody) | yes |  |
 | `notCovered` | boolean | yes | Whether the label says Medicare does not cover the code. |
 
+### CptBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `mode` | string | yes | The mode in force: none, download or upload. None while no acceptance for the chosen mode holds. |
+| `chosen` | string | yes | The mode the Admin chose. |
+| `license` | [LicenseText](#licensetext) | yes |  |
+| `accepted` | [Acceptance](#acceptance) | yes |  |
+| `withdrawn` | string | yes | Why the acceptance no longer holds, when it does not. |
+| `statements` | map of string[] | yes | The confirmations each mode needs, exactly as an acceptance must repeat them. |
+| `aiStatements` | map of string | yes | The AI use lines by destination: foundry, mcp, web_search. |
+| `channels` | [CptChannels](#cptchannels) | yes |  |
+| `serving` | [CptChannels](#cptchannels) | yes | The channels serving Level I content now. |
+| `ai` | [AiLine](#ailine)[] | yes |  |
+| `uploads` | [CptUpload](#cptupload)[] | yes |  |
+| `removalPending` | string (date-time) | yes | When a removal of all CPT content was asked for, while ingestion has not finished it. |
+| `foundryConnected` | boolean | yes | Whether a Foundry resource is connected, so that the Foundry line applies (CPT-05). |
+
+### CptChannels
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `web` | boolean |  | In the web app. |
+| `rest` | boolean |  | To other REST clients. |
+| `exports` | boolean |  | In bulk results and exports. |
+| `archivedFiles` | boolean |  | As downloads of original licensed files. |
+| `mcp` | boolean |  | To MCP clients; also needs the attestation for AI use on MCP. |
+
 ### CptStatusResponse
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `mode` | string | yes | none, cmsFiles or upload (CPT-01 to CPT-03). Only none until an Admin can enable CPT content. |
-| `channels` | string[] | yes | The channels that may serve Level I content. |
+| `mode` | string | yes | none, download or upload (CPT-01 to CPT-03): none unless an Admin accepted the license for the mode chosen, and it still holds. |
+| `channels` | string[] | yes | The channels serving Level I content: web, rest, exports, archivedFiles, mcp. |
+
+### CptUpload
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `fileName` | string | yes |  |
+| `sha256` | string | yes |  |
+| `editionYear` | integer | yes |  |
+| `descriptions` | integer | yes |  |
+| `uploadedBy` | string | yes |  |
+| `uploadedAt` | string (date-time) | yes |  |
 
 ### DatasetItem
 
@@ -2750,6 +4438,15 @@ Response `200`:
 | `releaseId` | string (uuid) | yes |  |
 | `name` | string | yes |  |
 | `pricingDates` | [DateSpan](#datespan)[] | yes |  |
+
+### DatasetSettings
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `paused` | boolean |  | Whether scheduled checks skip the dataset. |
+| `autoPublish` | boolean |  | As above, for this dataset. |
+| `yearsBack` | integer |  | As above, for this dataset. |
+| `bounds` | [PublicationBounds](#publicationbounds) |  |  |
 
 ### DatasetsResponse
 
@@ -2896,6 +4593,34 @@ Response `200`:
 | `explanation` | string | yes |  |
 | `sources` | [GlossarySource](#glossarysource)[] | yes |  |
 
+### IFormFile
+
+string (binary)
+
+### ImportResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `applied` | string[] | yes | The sections saved. |
+| `notes` | string[] | yes | What was not imported, and why. |
+
+### IngestionSettings
+
+When CMS data is checked, downloaded and published, and who may load it (ING-07, ING-13, ING-15, ING-22, ING-23).
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `checkEvery` | string |  | How often each dataset is checked, as days.hours:minutes:seconds, from 1 hour to 31 days. |
+| `autoDownload` | boolean |  | Whether a new release is downloaded when it is found. |
+| `autoPublish` | boolean |  | Whether a release that passes every check is published without asking. |
+| `yearsBack` | integer |  | Calendar years loaded before the current one. |
+| `applyMappingPacks` | boolean |  | Whether a mapping pack's definitions are used without an Admin's approval. |
+| `userLoads` | boolean |  | Whether signed-in users may load releases from the catalog. |
+| `userLoadYearsBack` | integer |  | How many calendar years back users may load; empty is no limit. |
+| `loadingApplications` | string[] |  | Object IDs of application identities that may load releases. |
+| `bounds` | [PublicationBounds](#publicationbounds) |  | How far a release may differ from the one before it and still publish by itself. |
+| `datasets` | map of [DatasetSettings](#datasetsettings) |  | Settings of one dataset, by its ID, that replace the ones above. |
+
 ### InputBody
 
 | Field | Type | Required | Description |
@@ -2905,6 +4630,33 @@ Response `200`:
 | `choices` | string[] | yes |  |
 | `rule` | string |  | The rule that asks for it, as GET /api/v1/rule-coverage lists it (WS-02). |
 | `indicator` | [FactBody](#factbody) |  |  |
+
+### JobCounts
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `queued` | integer | yes |  |
+| `running` | integer | yes |  |
+
+### JsonElement
+
+
+
+### LandingPagesBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `landingPages` | string[] | yes | The new landing pages, each an https:// address on an official site. |
+
+### LicenseText
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sha256` | string | yes |  |
+| `sourceUrl` | string | yes |  |
+| `body` | string | yes |  |
+| `firstReadAt` | string (date-time) | yes |  |
+| `lastReadAt` | string (date-time) | yes |  |
 
 ### LineBody
 
@@ -3022,12 +4774,44 @@ Response `200`:
 | `reason` | [ReasonBody](#reasonbody) | yes |  |
 | `nearby` | [NearbyZip](#nearbyzip)[] | yes | Nearby ZIP codes with their localities; always empty in this version, since no ZIP area source is loaded. |
 
+### MappingDecisionBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | approve or reject. Ingestion's next check reads a held release with an approved definition. |
+
+### MappingEditBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `yaml` | string | yes | The whole source definition in YAML, as GET sources/{dataset}/definition gives it, with a higher version. |
+
+### MappingsResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `waiting` | [WaitingDefinition](#waitingdefinition)[] | yes |  |
+
+### MappingTrialBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `releaseId` | string (uuid) | yes | A held release of the definition's dataset that has its file. |
+
 ### NearbyZip
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `zip` | string | yes |  |
 | `locality` | string | yes |  |
+
+### NextCheck
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dataset` | string | yes |  |
+| `at` | string (date-time) | yes |  |
+| `paused` | boolean | yes |  |
 
 ### NextStepBody
 
@@ -3123,6 +4907,16 @@ Response `200`:
 | `detail` | string |  |  |
 | `instance` | string |  |  |
 
+### PublicationBounds
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rowChangePercent` | number |  | The percentage of rows that may be added or removed. |
+| `extremeRatio` | number |  | How many times larger or smaller an amount must become to count as extreme; above 1. |
+| `extremeShare` | number |  | The percentage of amounts that may change by more than the extreme ratio. |
+| `largeChangePercent` | number |  | The percentage by which an amount must move to count as a large change. |
+| `largeChangeShare` | number |  | The percentage of amounts that may make a large change. |
+
 ### RateSourceBody
 
 | Field | Type | Required | Description |
@@ -3159,6 +4953,26 @@ Response `200`:
 | `calculated` | boolean | yes |  |
 | `source` | [SourceBody](#sourcebody) | yes |  |
 
+### ReleaseCheck
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | yes |  |
+| `passed` | boolean | yes |  |
+| `detail` | string | yes |  |
+
+### ReleasesResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `releases` | [AdminRelease](#adminrelease)[] | yes |  |
+
+### RemovalBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `confirmation` | string | yes | The words "remove all CPT content". |
+
 ### RequestBody
 
 | Field | Type | Required | Description |
@@ -3179,6 +4993,25 @@ Response `200`:
 | --- | --- | --- | --- |
 | `zip` | string |  | Five digits, or nine. |
 | `date` | string (date) |  | The date of service; today when omitted. |
+
+### RoleHolder
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `principalId` | string | yes |  |
+| `name` | string | yes |  |
+| `role` | string | yes |  |
+| `assignedAs` | string | yes |  |
+
+### RoleList
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `holders` | [RoleHolder](#roleholder)[] | yes |  |
+| `unavailable` | string | yes |  |
+| `readAt` | string (date-time) | yes |  |
+| `applicationId` | string |  | The application (client) ID to find Breaking B's enterprise application by in the Microsoft Entra admin center; null without Entra. |
+| `hasAdmin` | boolean |  |  |
 
 ### RuleCitation
 
@@ -3247,6 +5080,37 @@ Response `200`:
 | `deductible` | map of [DeductibleBody](#deductiblebody) |  | By calendar year, such as "2026". A year that is not listed is unknown. |
 | `uploadMarked` | string[] |  | The settings that came from an upload (WS-05). The web app always sends it. |
 
+### SettingsResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `order` | string[] | yes |  |
+| `sections` | object | yes |  |
+
+### SetupBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cptMode` | string | yes | none, download or upload. |
+| `acceptance` | [AcceptanceBody](#acceptancebody) | yes |  |
+| `channels` | [CptChannels](#cptchannels) | yes |  |
+| `aiUse` | [AiUseBody](#aiusebody)[] | yes |  |
+| `ingestion` | [IngestionSettings](#ingestionsettings) | yes |  |
+| `ai` | [AiSettings](#aisettings) | yes |  |
+| `webhook` | string |  | An optional webhook for notices (ADR 0017): a public https:// address. |
+
+### SetupResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `complete` | boolean | yes |  |
+| `completedAt` | string (date-time) | yes |  |
+| `completedBy` | string | yes |  |
+| `cpt` | [CptBody](#cptbody) | yes |  |
+| `ingestion` | [IngestionSettings](#ingestionsettings) | yes |  |
+| `ai` | [AiSettings](#aisettings) | yes |  |
+| `foundryConnected` | boolean | yes | Whether a Foundry resource is connected, which AI features need. |
+
 ### SourceBody
 
 | Field | Type | Required | Description |
@@ -3279,6 +5143,18 @@ Response `200`:
 | `start` | integer | yes | The first character, from 1, for a fixed-width file. |
 | `length` | integer | yes | The number of characters, for a fixed-width file. |
 
+### SourceItem
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dataset` | string | yes |  |
+| `title` | string | yes |  |
+| `version` | integer | yes |  |
+| `origin` | string | yes | built_in, manual, mapping_pack or foundry. |
+| `approvedBy` | string | yes |  |
+| `landingPages` | string[] | yes |  |
+| `termsSource` | string | yes | The page whose terms are checked before each download (ING-20). |
+
 ### SourceResponse
 
 | Field | Type | Required | Description |
@@ -3291,12 +5167,19 @@ Response `200`:
 | `sha256` | string | yes |  |
 | `filteredSha256` | string | yes | The archived copy's checksum, when Level I rows were removed before archiving (CPT-09). |
 | `retrieved` | string (date-time) | yes |  |
+| `suppliedBy` | string | yes | download, or import for a file an Admin supplied (ING-21), which has no download address. |
 | `releaseId` | string (uuid) | yes |  |
 | `release` | string | yes |  |
 | `dataset` | string | yes |  |
 | `datasetTitle` | string | yes | The dataset's name. |
 | `fields` | [SourceField](#sourcefield)[] | yes | Each loaded field's published name and position in the file (EXP-03). |
 | `archivedCopy` | [ArchivedCopy](#archivedcopy) | yes | Whether GET /api/v1/sources/{id}/file serves the archived copy, and if not, why. |
+
+### SourcesResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sources` | [SourceItem](#sourceitem)[] | yes |  |
 
 ### StepBody
 
@@ -3336,6 +5219,14 @@ Response `200`:
 | `setting` | string |  |  |
 | `state` | string |  | The state it is for; omitted when it is for any. |
 
+### SystemPricingDates
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `system` | string | yes |  |
+| `datasets` | string[] | yes |  |
+| `spans` | [DateSpan](#datespan)[] | yes |  |
+
 ### TotalBody
 
 | Field | Type | Required | Description |
@@ -3373,6 +5264,58 @@ Response `200`:
 | `value` | string | yes |  |
 | `format` | string | yes | dollars, number or percent. A percent's value is a fraction: 0.2 is 20 percent. |
 | `source` | [SourceBody](#sourcebody) | yes |  |
+
+### WaitingDefinition
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `dataset` | string | yes |  |
+| `version` | integer | yes |  |
+| `origin` | string | yes |  |
+| `detail` | string | yes |  |
+| `createdBy` | string | yes |  |
+| `createdAt` | string (date-time) | yes |  |
+| `yaml` | string | yes |  |
+| `trialRelease` | string |  |  |
+| `trialPassed` | boolean |  |  |
+| `trialDetail` | string |  |  |
+
+### Warning
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | string | yes | held, license, notice, no_admin, cpt_withdrawn or setup. |
+| `text` | string | yes |  |
+| `screen` | string | yes | The admin screen to open, such as releases. |
+
+### Webhook
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `address` | string | yes |  |
+| `createdBy` | string | yes |  |
+| `createdAt` | string (date-time) | yes |  |
+
+### WebhookBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `address` | string | yes | A public https:// address on port 443. It is shown masked from now on. |
+
+### WebhooksResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `webhooks` | [Webhook](#webhook)[] | yes |  |
+
+### WebhookTestResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `delivered` | boolean | yes |  |
+| `outcome` | string | yes | How the address answered, such as Answered 204. |
 
 ## Related
 

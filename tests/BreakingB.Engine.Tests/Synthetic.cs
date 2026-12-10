@@ -132,6 +132,8 @@ internal sealed class SyntheticSystem(params (string Code, decimal Rate, DateRan
 
     public override string Id => Name;
 
+    public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs"];
+
     public override IReadOnlyList<Adjustment> Adjustments => Rules;
 
     public override IReadOnlyList<CodingEdit> Edits => CodingEdits;

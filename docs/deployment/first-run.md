@@ -1,0 +1,63 @@
+# First-run setup
+
+What an Admin chooses before anyone can use a new Breaking B instance (ADM-10), and what the instance shows until then.
+
+## Contents
+
+- [Prerequisites](#prerequisites)
+- [Steps](#steps)
+- [What you get](#what-you-get)
+- [Changing a choice later](#changing-a-choice-later)
+- [Troubleshooting](#troubleshooting)
+- [Related](#related)
+
+## Prerequisites
+
+- A running instance, and an account that holds the Admin role, assigned in the Microsoft Entra admin center ([Access control](../security/access-control.md#roles)).
+- To use Current Procedural Terminology (CPT) content: the authority to accept the license that the Centers for Medicare & Medicaid Services (CMS) shows for its files. Breaking B never accepts a license for you.
+
+Until setup is finished, the application programming interface (API) and Model Context Protocol (MCP) server answer `503`, and people who are not Admins see **Breaking B is being set up**.
+
+## Steps
+
+Sign in to the web app as an Admin; setup opens by itself. Nothing is saved until **Finish setup**, and the server checks every choice again then.
+
+1. **CPT content.** Healthcare Common Procedure Coding System (HCPCS) Level II codes are always included. Choose one:
+   - **None: HCPCS Level II only**, the default.
+   - **Download from CMS files**: CPT codes and descriptions from CMS's pricing files.
+   - **Upload your own**: also descriptions from a file you hold a license for, uploaded afterwards on the CPT content page.
+
+   For either of the last two, read CMS's license text as Breaking B last read it, tick each statement, and accept. Then choose where CPT content is served, and whether artificial intelligence (AI) may use it: turn on **Use CPT content with AI** and confirm each destination that applies (Foundry when connected, MCP when that channel is on). Every channel and destination starts off. [Data licensing](../data-licensing.md#cpt-content) explains each.
+
+   ![First-run setup at the CPT content step, with Download from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.](../screenshots/setup-cpt.png)
+
+2. **Data updates.** How often each dataset is checked, whether a release that passes every check publishes by itself, how many earlier years to load, and whether users may load data.
+3. **Notifications.** Optionally, a public `https://` webhook address that receives each notice for Admins. Notices also appear on the Status page.
+4. **AI features.** On or off; it stays off when no Foundry resource is connected. Web lookup is not available in this version.
+5. **Finish.** Review and finish. The worksheet opens, and everyone else can sign in.
+
+## What you get
+
+The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06).
+
+![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, and the data in use with when each dataset was last checked and is checked next.](../screenshots/admin-status.png)
+
+## Changing a choice later
+
+Each choice has its own page under **Administration**: CPT content, Settings, and Webhooks for notices. Setup cannot be run again. Every change is in the audit log.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| No setup page, only **Breaking B is being set up** | The account lacks the Admin role. Assign it in Entra, then sign in again |
+| No license text to accept | Breaking B reads CMS's license text at its next data check. Choose None now and accept later on the CPT content page |
+| **AI features** cannot be turned on | No Foundry resource is connected to this instance |
+| **Setup is already finished** | Another Admin finished it. Change each choice on its own page |
+
+## Related
+
+- [Access control](../security/access-control.md)
+- [ADR 0026: administration](../adr/0026-administration.md), an architecture decision record
+- [Data licensing](../data-licensing.md)
+- [Settings reference](../reference/settings.md)

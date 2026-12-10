@@ -202,6 +202,52 @@ public sealed class PipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "ING-21")]
+    public async Task A_file_an_Admin_supplies_gets_the_checks_validation_and_provenance_of_a_download()
+    {
+        const string Cy2025 = "CY 2025 File (ZIP)";
+        Cms.Links(FakeCms.AmbulancePage, (Cy2026, "/files/zip/cy-2026-file.zip"), (Cy2025, "/files/zip/cy-2025-file.zip"));
+        await _bench.CheckAsync();
+        Cms.Fail("https://www.cms.gov/files/zip/cy-2025-file.zip", HttpStatusCode.Forbidden);
+        await _bench.CommandAsync("load", Cy2025);
+        Assert.Equal("held file", await _bench.StatusAsync(Cy2025));
+
+        // A web page is turned away as it would be from CMS, and the release waits for another file.
+        Assert.Equal(
+            "The file was not used: a web page was returned instead of the file.",
+            await _bench.ImportAsync(Cy2025, [.. "<!DOCTYPE html><p>Sign in to continue</p>"u8, .. new byte[20000]]));
+        Assert.Equal("held file", await _bench.StatusAsync(Cy2025));
+
+        // The terms are read again, as for a download: changed terms hold it, and it takes no file until they are verified.
+        Cms.Page(FakeCms.Terms, "<p>Use of these files needs an agreement.</p>");
+        Assert.StartsWith("It needs an Admin: The terms at", await _bench.ImportAsync(Cy2025, Ambulance("$1,240.00")), StringComparison.Ordinal);
+        Assert.Equal("held terms", await _bench.StatusAsync(Cy2025));
+        await Assert.ThrowsAsync<AdminException>(() => _bench.ImportAsync(Cy2025, Ambulance("$1,240.00")));
+        Cms.Page(FakeCms.Terms, "<p>CMS.gov is a site of HHS. &nbsp;It is a public domain web site.</p>");
+        await _bench.CommandAsync("load", Cy2025);
+        Assert.Equal("held file", await _bench.StatusAsync(Cy2025));
+
+        Assert.Equal("Done.", await _bench.ImportAsync(Cy2025, Ambulance("$1,240.00"), "cy-2025-file.zip"));
+        Assert.Equal("published", await _bench.StatusAsync(Cy2025));
+        var artifacts = await _bench.ListAsync<(string, string, string?, Guid, string)>(
+            """
+            SELECT r.name, a.supplied_by, a.download_url, a.terms_id, a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id
+            ORDER BY r.name
+            """);
+        var (imported, downloaded) = (artifacts.Single(a => a.Item1 == Cy2025), artifacts.Single(a => a.Item1 == Cy2026));
+        Assert.Equal(("import", null), (imported.Item2, imported.Item3));
+        Assert.Equal(downloaded.Item4, imported.Item4);
+        Assert.Contains(_bench.Archived, f => f.EndsWith(imported.Item5, StringComparison.Ordinal));
+        var checks = await _bench.ListAsync<(string, string, bool)>(
+            "SELECT r.name, v.check_name, v.passed FROM release.validation_result v JOIN release.release r ON r.id = v.release_id ORDER BY v.check_name");
+        // Compared with the release in use, as a downloaded one would be.
+        Assert.Contains((Cy2025, "rate_ambulance: amounts", true), checks);
+        Assert.All(checks.Where(c => c.Item1 == Cy2025), c => Assert.True(c.Item3));
+        Assert.Contains(1240.00m, await _bench.PricesAsync("rate_ambulance", "urban", "A0428", "2025-06-01"));
+        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM ops.release_import"));
+    }
+
+    [Fact]
     [Trait("Req", "ING-20")]
     public async Task Release_already_retrieved_waits_until_its_terms_are_verified_again()
     {
@@ -326,13 +372,35 @@ public sealed class PipelineTests : IAsyncLifetime
         await _bench.CheckAsync();
         Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM release.layout_diff"));
 
-        var yaml = Repository.Source("ambulance").Replace("version: 2", "version: 3", StringComparison.Ordinal)
+        var yaml = Repository.Source("ambulance").Replace("version: 2", "version: 4", StringComparison.Ordinal)
             .Replace("{ column: URBAN BASE RATE / URBAN MILEAGE, type: money }", "{ column: URBAN BASE RATE / URBAN MILEAGE, aliases: [City Rate], type: money }", StringComparison.Ordinal);
         await using (var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel))
         {
-            await connection.ExecuteAsync("SET ROLE ops_writer");
+            // As the api: it reads releases and writes requests and definitions.
+            await connection.ExecuteAsync(
+                """
+                DO $$ BEGIN CREATE ROLE test_api IN ROLE app_reader, ops_reader, ops_writer;
+                EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$;
+                SET ROLE test_api
+                """);
+            var unchanged = await DefinitionStore.SaveEditAsync(connection, Repository.Source("ambulance").Replace("version: 2", "version: 3", StringComparison.Ordinal), "ann");
             var draft = await DefinitionStore.SaveEditAsync(connection, yaml, "ann");
             Assert.Equal("It needs an Admin", (await _bench.CommandAsync("retry", Cy2027))?.Split(':')[0]);
+
+            // Each is tried on the held release before a decision, and nothing about the release changes.
+            var tried = await _bench.TrialAsync(connection, unchanged, Cy2027);
+            Assert.False(tried.Passed);
+            Assert.Contains("columns missing", tried.Detail, StringComparison.Ordinal);
+            var fixedOne = await _bench.TrialAsync(connection, draft, Cy2027);
+            Assert.True(fixedOne.Passed);
+            Assert.StartsWith("The layout matches and all", fixedOne.Detail, StringComparison.Ordinal);
+            Assert.Equal("held layout", await _bench.StatusAsync(Cy2027));
+            Assert.Equal([Cy2026], await _bench.InUseAsync());
+            Assert.Equal(
+                [("CY 2027 File (ZIP)", true), ("CY 2027 File (ZIP)", false)],
+                (await DefinitionStore.WaitingAsync(connection)).Select(w => (w.TrialRelease, w.TrialPassed)).OrderBy(t => t.TrialPassed == false).Select(t => (t.TrialRelease!, t.TrialPassed!.Value)));
+
+            await DefinitionStore.RejectAsync(connection, unchanged, "bob");
             await DefinitionStore.ApproveAsync(connection, draft, "bob");
             await connection.ExecuteAsync("RESET ROLE");
         }
@@ -355,11 +423,53 @@ public sealed class PipelineTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ING-17")]
+    [Trait("Req", "CPT-09")]
+    public async Task An_edit_cannot_turn_level_one_filtering_off()
+    {
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        var yaml = Repository.Source("hcpcs");
+        var version = System.Text.RegularExpressions.Regex.Match(yaml, @"^version: (\d+)$", System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value;
+        yaml = yaml.Replace($"version: {version}\n", $"version: {int.Parse(version, System.Globalization.CultureInfo.InvariantCulture) + 1}\n", StringComparison.Ordinal)
+            .Replace("levelOne: unknown", "levelOne: absent", StringComparison.Ordinal);
+        Assert.Contains("Level I", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-17")]
     public async Task Edit_to_an_unofficial_page_is_refused()
     {
         await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
         var yaml = Repository.Source("ambulance").Replace("version: 2", "version: 3", StringComparison.Ordinal).Replace("- https://www.cms.gov", "- https://example.com", StringComparison.Ordinal);
         Assert.Contains("official", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-17")]
+    public async Task A_moved_landing_page_is_read_from_its_new_address_after_an_admin_moves_it()
+    {
+        const string Moved = "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/moved";
+        await _bench.CheckAsync();
+        Cms.Links(FakeCms.AmbulancePage);
+        Cms.Links(Moved, ("CY 2028 File (ZIP)", "/files/zip/cy-2028-file.zip"), (Cy2027, "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+
+        foreach (var page in new[] { "https://example.com/ambulance", "http://www.cms.gov/x" })
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.MoveLandingPagesAsync(connection, "ambulance", [page], "ann"));
+        }
+
+        var before = (await DefinitionStore.ActiveAsync(connection)).Single(a => a.Definition.Dataset == "ambulance").Definition;
+        await DefinitionStore.MoveLandingPagesAsync(connection, "ambulance", [Moved], "ann");
+        var after = (await DefinitionStore.ActiveAsync(connection)).Single(a => a.Definition.Dataset == "ambulance");
+
+        Assert.Equal([Moved], after.Definition.LandingPages);
+        Assert.Equal(before.Version + 1, after.Definition.Version);
+        Assert.Equal(before.Files.Count, after.Definition.Files.Count);
+        Assert.Equal("ann", after.ApprovedBy);
+        await _bench.CheckAsync();
+
+        // Only the new page lists it.
+        Assert.NotNull(await _bench.StatusAsync("CY 2028 File (ZIP)"));
     }
 
     [Theory]

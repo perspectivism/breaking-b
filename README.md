@@ -192,8 +192,8 @@ Details on CMS public data and CPT handling: [docs/data-licensing.md](docs/data-
 
 - [Architecture overview](docs/architecture/overview.md) · [Database design](docs/architecture/database.md) · [Scaling](docs/architecture/scaling.md)
 - [Architecture decision records](docs/adr/README.md)
-- [Threat model](docs/security/threat-model.md) · [Security policy](SECURITY.md)
-- [Deployment](docs/deployment/README.md) · [Runbooks](docs/runbooks/README.md)
+- [Access control](docs/security/access-control.md) · [Threat model](docs/security/threat-model.md) · [Security policy](SECURITY.md)
+- [Deployment](docs/deployment/README.md) · [First-run setup](docs/deployment/first-run.md) · [Runbooks](docs/runbooks/README.md)
 - [Accuracy](docs/accuracy.md) · [Payment systems](docs/payment-systems/README.md) · [Rule coverage](docs/reference/rule-coverage.md)
 - [Dataset inventory](docs/reference/dataset-inventory.md) · [Known limitations](docs/known-limitations.md)
 

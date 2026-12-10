@@ -28,7 +28,12 @@ import { Sources } from './sources';
             <dt>Release</dt>
             <dd>{{ c.release }}</dd>
             <dt>File</dt>
-            <dd>{{ c.file }}</dd>
+            <dd>
+              {{ c.file }}
+              @if (c.suppliedBy === 'import') {
+                <app-status kind="info">Supplied by an Admin</app-status>
+              }
+            </dd>
             <dt>Retrieved</dt>
             <dd>{{ c.retrieved.slice(0, 10) }}</dd>
             <dt>SHA-256</dt>

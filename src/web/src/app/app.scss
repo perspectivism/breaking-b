@@ -78,3 +78,12 @@ main:focus {
 .skip:focus {
   transform: none;
 }
+
+.banner {
+  margin: 0 0 var(--space-4);
+
+  // A link after the banner's sentence, on the same line.
+  .follow {
+    margin-inline-start: var(--space-2);
+  }
+}

@@ -33,7 +33,7 @@ public static class DefinitionStore
     }
 
     /// <summary>Saves an Admin's edit for approval, and returns its ID. <see cref="InvalidDataException"/> says what is wrong with it.</summary>
-    public static async Task<Guid> SaveEditAsync(NpgsqlConnection connection, string yaml, string actor)
+    public static async Task<Guid> SaveEditAsync(NpgsqlConnection connection, string yaml, string actor, NpgsqlTransaction? transaction = null)
     {
         var definition = SourceDefinition.Parse(yaml);
         var active = (await ActiveAsync(connection)).SingleOrDefault(a => a.Definition.Dataset == definition.Dataset)
@@ -48,6 +48,12 @@ public static class DefinitionStore
             throw new InvalidDataException("Landing pages must be on an official site.");
         }
 
+        // Absent Level I content turns its filtering off (CPT-09); only the project's mapping packs may say so.
+        if (definition.Terms.LevelOne == LevelOneContent.Absent && active.Definition.Terms.LevelOne != LevelOneContent.Absent)
+        {
+            throw new InvalidDataException("An edit cannot mark the files free of Level I content; a mapping pack can.");
+        }
+
         return await connection.QuerySingleAsync<Guid>(
             """
             WITH saved AS (
@@ -57,24 +63,47 @@ public static class DefinitionStore
               INSERT INTO ops.audit_entry (actor, action, subject) SELECT @actor, 'edit source definition', @Dataset || ' ' || id FROM saved)
             SELECT id FROM saved
             """,
-            new { definition.Dataset, definition.Version, yaml, actor });
+            new { definition.Dataset, definition.Version, yaml, actor },
+            transaction);
+    }
+
+    /// <summary>
+    /// Moves a dataset to other landing pages when the publisher moved them (ING-17): a new version, on the official
+    /// sites only, put in use at once. Its pages and their terms are read by the next check, through the normal pipeline.
+    /// </summary>
+    public static async Task<Guid> MoveLandingPagesAsync(NpgsqlConnection connection, string dataset, IReadOnlyList<string> pages, string actor)
+    {
+        var active = (await ActiveAsync(connection)).SingleOrDefault(a => a.Definition.Dataset == dataset)
+            ?? throw new InvalidDataException($"There is no dataset {dataset}.");
+        if (pages.Count == 0 || pages.Any(p => !Uri.TryCreate(p, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidDataException("Enter each landing page as an https:// address.");
+        }
+
+        await using var transaction = await connection.BeginTransactionAsync();
+        var id = await SaveEditAsync(connection, active.Definition.WithLandingPages(pages), actor, transaction);
+        await ApproveAsync(connection, id, actor, transaction);
+        await transaction.CommitAsync();
+        return id;
     }
 
     /// <summary>Puts a saved definition in use.</summary>
-    public static async Task ApproveAsync(NpgsqlConnection connection, Guid id, string actor)
+    public static async Task ApproveAsync(NpgsqlConnection connection, Guid id, string actor, NpgsqlTransaction? transaction = null)
     {
         try
         {
             var approved = await connection.ExecuteAsync(
                 """
                 WITH approved AS (
-                  UPDATE ops.definition_version SET approved_by = @actor, approved_at = now() WHERE id = @id AND approved_at IS NULL RETURNING dataset_id)
+                  UPDATE ops.definition_version SET approved_by = @actor, approved_at = now()
+                  WHERE id = @id AND approved_at IS NULL AND rejected_at IS NULL RETURNING dataset_id)
                 INSERT INTO ops.audit_entry (actor, action, subject) SELECT @actor, 'approve source definition', dataset_id || ' ' || @id FROM approved
                 """,
-                new { id, actor });
+                new { id, actor },
+                transaction);
             if (approved == 0)
             {
-                throw new InvalidDataException("The definition does not exist or is already approved.");
+                throw new InvalidDataException("The definition does not exist or is already decided.");
             }
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
@@ -82,6 +111,72 @@ public static class DefinitionStore
             throw new InvalidDataException("Another definition with this version is already approved.", e);
         }
     }
+
+    /// <summary>Turns down a waiting definition (ADM-05): it stays on record and is never used.</summary>
+    public static async Task RejectAsync(NpgsqlConnection connection, Guid id, string actor)
+    {
+        var rejected = await connection.ExecuteAsync(
+            """
+            WITH rejected AS (
+              UPDATE ops.definition_version SET rejected_by = @actor, rejected_at = now()
+              WHERE id = @id AND approved_at IS NULL AND rejected_at IS NULL RETURNING dataset_id)
+            INSERT INTO ops.audit_entry (actor, action, subject) SELECT @actor, 'reject source definition', dataset_id || ' ' || @id FROM rejected
+            """,
+            new { id, actor });
+        if (rejected == 0)
+        {
+            throw new InvalidDataException("The definition does not exist or is already decided.");
+        }
+    }
+
+    /// <summary>
+    /// Definitions from mapping packs and edits that wait for an Admin (ADM-05): neither approved nor rejected, and newer
+    /// than the one in use, oldest first.
+    /// </summary>
+    public static async Task<IReadOnlyList<WaitingDefinition>> WaitingAsync(NpgsqlConnection connection)
+    {
+        var active = (await ActiveAsync(connection)).ToDictionary(a => a.Definition.Dataset, a => a.Definition.Version, StringComparer.Ordinal);
+        var rows = await connection.QueryAsync<WaitingDefinition>(
+            """
+            SELECT d.id, d.dataset_id AS Dataset, d.version, d.source AS Origin, d.source_detail AS Detail, d.created_by AS CreatedBy,
+              d.created_at AS CreatedAt, d.content AS Yaml, t.release AS TrialRelease, t.passed AS TrialPassed, t.detail AS TrialDetail
+            FROM ops.definition_version d
+            LEFT JOIN LATERAL (
+              SELECT r.name AS release, o.succeeded AS passed, o.detail FROM ops.release_command c
+              JOIN release.release r ON r.id = c.release_id LEFT JOIN release.command_outcome o ON o.command_id = c.id
+              WHERE c.definition_id = d.id ORDER BY c.requested_at DESC, c.id DESC LIMIT 1) t ON true
+            WHERE d.approved_at IS NULL AND d.rejected_at IS NULL ORDER BY d.created_at, d.id
+            """);
+        return [.. rows.Where(r => active.TryGetValue(r.Dataset, out var inUse) && r.Version > inUse)];
+    }
+
+    /// <summary>
+    /// Queues a trial of a waiting definition on a held release of its dataset that has its file (ING-17, ADM-05). Ingestion
+    /// runs it and records the outcome; nothing about the release changes.
+    /// </summary>
+    public static async Task<Guid> TrialAsync(NpgsqlConnection connection, Guid definition, Guid release, string actor)
+    {
+        var id = await connection.QuerySingleOrDefaultAsync<Guid?>(
+            """
+            WITH target AS (
+              SELECT r.id, r.name FROM release.release r JOIN ops.definition_version d ON d.dataset_id = r.dataset_id
+              WHERE d.id = @definition AND d.approved_at IS NULL AND d.rejected_at IS NULL AND r.id = @release AND r.status = 'held'
+                AND EXISTS (SELECT FROM release.artifact a WHERE a.release_id = r.id)),
+            queued AS (
+              INSERT INTO ops.release_command (release_id, action, requested_by, definition_id)
+              SELECT id, 'trial', @actor, @definition FROM target RETURNING id),
+            audited AS (
+              INSERT INTO ops.audit_entry (actor, action, subject) SELECT @actor, 'try source definition', target.name || ' ' || @definition FROM target, queued)
+            SELECT id FROM queued
+            """,
+            new { definition, release, actor });
+        return id ?? throw new InvalidDataException("Try a waiting definition on a held release of its dataset that has its file.");
+    }
+
+    /// <summary>A definition's YAML while it waits for a decision; null once approved or rejected.</summary>
+    internal static Task<string?> WaitingYamlAsync(NpgsqlConnection connection, Guid id) =>
+        connection.QuerySingleOrDefaultAsync<string?>(
+            "SELECT content FROM ops.definition_version WHERE id = @id AND approved_at IS NULL AND rejected_at IS NULL", new { id });
 
     /// <summary>
     /// Stores a pack's definitions that are newer than those in use, and returns how many. They wait

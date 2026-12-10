@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, API-02, API-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CODE-06, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, DESC-02 to DESC-05, DOCS-06, DSN-01 to DSN-07, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, EXP-01, EXP-02, EXP-04, EXP-06, EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-07, ING-01, ING-03 to ING-06, ING-09, ING-11 to ING-13, ING-18 to ING-20, ING-22, ING-23, LIC-06, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, PS-01, PS-02, PS-05, QUAL-01, RES-02, RES-05, RES-06, RESP-01, RESP-04, RESP-05, SEC-03, SEC-07, SRCH-04, SRCH-06, TST-02, TST-06, TST-09, TST-10, UI-00, WS-02, WS-04 and WS-06; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, ADM-01 to ADM-04, ADM-07, ADM-08, API-02, API-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CODE-06, CPT-01, CPT-04, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, DESC-02 to DESC-05, DOCS-06, DSN-01 to DSN-07, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, EXP-01, EXP-02, EXP-04, EXP-06, EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01, IAM-07, ING-01, ING-03 to ING-09, ING-11 to ING-15, ING-17 to ING-23, LIC-05, LIC-06, MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, PS-01, PS-02, PS-05, QUAL-01, RES-02, RES-05, RES-06, RESP-01, RESP-04, RESP-05, SEC-03, SEC-07, SRCH-04, SRCH-06, TST-02, TST-03, TST-06, TST-09, TST-10, UI-00, WS-02, WS-04 and WS-06; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -98,13 +98,13 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | CODE-06 | B3, B7 | Catalog, Engine | engine, browser | `docs/pricing-explanations.md` |
 | CPT-01 | B2, B8 | Catalog, Admin | integration, API | `docs/data-licensing.md` |
 | CPT-02 | B8, C1 | Ingestion, Admin | ingestion, licensed tier | `docs/data-licensing.md` |
-| CPT-03 | B8 | Admin, Catalog | admin, integration | `docs/data-licensing.md` |
+| CPT-03 | B8, C1 | Admin, Catalog, Ingestion | admin, ingestion, integration | `docs/data-licensing.md` |
 | CPT-04 | B8 | Admin | admin, browser | `docs/deployment/first-run.md` |
 | CPT-05 | B8, B10 | Admin, Ai | AI (fakes), admin | `docs/ai-features.md` |
 | CPT-06 | B8, B9, B10 | Admin | integration | `docs/data-licensing.md` |
 | CPT-07 | B2, B11 | all modules | integration, CI check | `docs/data-licensing.md` |
 | CPT-08 | B2 | Ingestion | gate review | `docs/data-licensing.md` |
-| CPT-09 | B2, B3, C3 | Ingestion | ingestion | `docs/data-licensing.md` |
+| CPT-09 | B2, B3, B8, C3 | Ingestion, Admin | ingestion, API | `docs/data-licensing.md` |
 | CPT-10 | B8, B9, B10 | Admin, Catalog | integration, API | `docs/data-licensing.md` |
 | MOD-01 | B3 | Catalog | catalog | `docs/reference/dataset-inventory.md` |
 | MOD-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
@@ -171,7 +171,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | --- | --- | --- | --- | --- |
 | EXP-01 | B4, B7 | Engine, Web | engine, browser | `docs/pricing-explanations.md` |
 | EXP-02 | B4 | Engine | engine | `docs/pricing-explanations.md` |
-| EXP-03 | B2, B4, B6, B7, B8 | Engine, Ingestion, Web | engine, ingestion, browser | `docs/pricing-explanations.md` |
+| EXP-03 | B2, B4, B6, B7, B8, C1 | Engine, Ingestion, Web | engine, ingestion, browser | `docs/pricing-explanations.md` |
 | EXP-04 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | EXP-05 | B6, B7, B8, B9 | Api, Mcp, Web | API, MCP, browser | `docs/pricing-explanations.md` |
 | EXP-06 | B4 | Engine | engine | `docs/pricing-explanations.md` |
@@ -191,7 +191,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | SRCH-04 | B7 | Catalog | catalog | `docs/search.md` |
 | SRCH-05 | B7, B10 | Catalog | catalog, AI (fakes) | `docs/search.md` |
 | SRCH-06 | B7 | Web | browser | `docs/search.md` |
-| DESC-01 | B7, B8 | Catalog, Web | catalog, browser | `docs/search.md` |
+| DESC-01 | B7, B8, C1 | Catalog, Web | catalog, browser | `docs/search.md` |
 | DESC-02 | B7 | Catalog | catalog | `docs/search.md` |
 | DESC-03 | B7 | Web | browser | `docs/search.md` |
 | DESC-04 | B7 | Web | browser | `docs/search.md` |
@@ -219,11 +219,11 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ADM-03 | B8 | Admin, Ingestion | admin | `docs/reference/settings.md` |
 | ADM-04 | B8 | Admin | admin, browser | `docs/data-pipeline.md` |
 | ADM-05 | B8, B10 | Admin | admin, browser | `docs/data-pipeline.md` |
-| ADM-06 | B8 | Admin, Web | browser | `docs/deployment/azure.md` |
+| ADM-06 | B8, B9 | Admin, Web | browser | `docs/deployment/first-run.md` |
 | ADM-07 | B8 | Admin, Identity | admin | `docs/security/access-control.md` |
 | ADM-08 | B8 | Admin | admin, integration | `docs/security/access-control.md` |
 | ADM-09 | B8, B9 | Admin, Bulk | bulk, integration | `docs/reference/settings.md` |
-| ADM-10 | B8 | Admin, Web | browser | `docs/deployment/first-run.md` |
+| ADM-10 | B8, B10 | Admin, Web | browser | `docs/deployment/first-run.md` |
 | ADM-11 | B10 | Admin, Ai | AI (fakes), admin | `docs/ai-features.md` |
 
 ## Bulk pricing and EDI
@@ -302,8 +302,8 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
 | IAM-01 | B8 | Identity | API | `docs/security/access-control.md` |
-| IAM-02 | B8 | Identity | API, MCP | `docs/security/access-control.md` |
-| IAM-03 | B8, B12 | deploy | deployment (Phase P), CI check | `docs/security/access-control.md` |
+| IAM-02 | B8, B12 | Identity | API, MCP | `docs/security/access-control.md` |
+| IAM-03 | B8, B12 | Identity, deploy | API, deployment (Phase P), CI check | `docs/security/access-control.md` |
 | IAM-04 | B12 | deploy | script, deployment (Phase P) | `docs/deployment/azure.md` |
 | IAM-05 | B12 | deploy | script, deployment (Phase P) | `docs/deployment/azure.md` |
 | IAM-06 | B8, B11 | Identity, Admin | admin, deployment (Phase P) | `docs/runbooks/README.md` |

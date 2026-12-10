@@ -29,6 +29,9 @@ public sealed class DrugSystem : PaymentSystem
 
     public override string Id => "part-b-drugs";
 
+    // Payment limits are national, so no location is needed.
+    public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs", "part-b-drugs"];
+
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1, "Lesser of the charge and the payment limit")];
 
     public override bool Applies(LineContext line)

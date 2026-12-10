@@ -373,7 +373,7 @@ Example arguments:
 
 ```json
 {
-  "id": "00000000-0000-4000-8000-000000000006"
+  "id": "00000000-0000-4000-8000-000000000013"
 }
 ```
 
@@ -381,11 +381,11 @@ Structured result:
 
 ```json
 {
-  "id": "00000000-0000-4000-8000-000000000006",
+  "id": "00000000-0000-4000-8000-000000000013",
   "status": "loading",
   "releases": [
     {
-      "releaseId": "00000000-0000-4000-8000-000000000002",
+      "releaseId": "00000000-0000-4000-8000-000000000003",
       "status": "loading",
       "reason": null
     }
@@ -519,6 +519,22 @@ Structured result:
   "items": [
     {
       "releaseId": "00000000-0000-4000-8000-000000000002",
+      "dataset": "ambulance",
+      "title": "Ambulance fee schedule",
+      "name": "Synthetic ambulance 2026 correction",
+      "year": 2026,
+      "month": null,
+      "from": null,
+      "to": null,
+      "status": "needsAdminReview",
+      "stage": null,
+      "reason": "Publishing needs an Admin's approval.",
+      "revision": 1,
+      "publishedOn": null,
+      "load": []
+    },
+    {
+      "releaseId": "00000000-0000-4000-8000-000000000003",
       "dataset": "ambulance",
       "title": "Ambulance fee schedule",
       "name": "Synthetic ambulance 2026",
@@ -688,7 +704,7 @@ Example arguments:
 ```json
 {
   "releaseIds": [
-    "00000000-0000-4000-8000-000000000002"
+    "00000000-0000-4000-8000-000000000003"
   ]
 }
 ```
@@ -697,11 +713,11 @@ Structured result:
 
 ```json
 {
-  "id": "00000000-0000-4000-8000-000000000006",
+  "id": "00000000-0000-4000-8000-000000000013",
   "status": "loading",
   "releases": [
     {
-      "releaseId": "00000000-0000-4000-8000-000000000002",
+      "releaseId": "00000000-0000-4000-8000-000000000003",
       "status": "loading",
       "reason": null
     }

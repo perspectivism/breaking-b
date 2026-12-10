@@ -30,6 +30,7 @@ public static class McpHosting
     public static IServiceCollection AddMcp(this IServiceCollection services)
     {
         services.AddSingleton<Func<Caller, LoadRights>>(provider => provider.GetRequiredService<LoadPermissions>().For);
+        services.AddSingleton<Func<CancellationToken, Task<bool>>>(provider => provider.GetRequiredService<InstanceGates>().ServesLevelOneOnMcpAsync);
         services.AddHttpContextAccessor();
         services.AddMcpServer()
             .WithHttpTransport(o => o.Stateless = true)
@@ -86,7 +87,7 @@ public static class McpHosting
     public static ResourceMetadata Metadata(HttpContext context, IConfiguration configuration)
     {
         var resource = Origin(context, configuration) + Path;
-        var tenant = configuration["Mcp:TenantId"];
+        var tenant = configuration["Mcp:TenantId"] ?? configuration[$"{EntraSignIn.Section}:TenantId"];
         return new ResourceMetadata(
             resource,
             Guid.TryParse(tenant, out var id) ? [$"https://login.microsoftonline.com/{id}/v2.0"] : [],

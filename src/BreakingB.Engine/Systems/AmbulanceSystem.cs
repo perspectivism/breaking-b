@@ -33,6 +33,9 @@ public sealed class AmbulanceSystem : PaymentSystem
 
     public override string Id => "ambulance";
 
+    // The fee schedule, and the ZIP code's locality and rural status.
+    public override IReadOnlyList<string> BaseDatasets { get; } = ["ambulance", "hcpcs", "zip-locality"];
+
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new DeathRule(1), new SharedTripRule(2), new DialysisTripRule(3), new ChargeCap(LesserOf, 4)];
 
     /// <summary>

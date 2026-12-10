@@ -32,6 +32,19 @@ public sealed class FileArchive(string directory)
 
     public bool Has(string sha256) => File.Exists(PathOf(sha256));
 
+    /// <summary>Deletes the file; whether it was there.</summary>
+    public bool Delete(string sha256)
+    {
+        var path = PathOf(sha256);
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        File.Delete(path);
+        return true;
+    }
+
     public Stream Open(string sha256) => File.OpenRead(PathOf(sha256));
 
     private string PathOf(string sha256) =>

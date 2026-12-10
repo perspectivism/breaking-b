@@ -17,4 +17,7 @@ public static class Policies
 
     /// <summary>Ask for a catalog load: people, and API clients an Admin enabled (checked by the endpoint).</summary>
     public const string Load = "load";
+
+    /// <summary>Administration (section 11 of the spec): Admins, in the web app only.</summary>
+    public const string Admin = "admin";
 }

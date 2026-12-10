@@ -3717,6 +3717,22 @@
             "releaseId": "00000000-0000-4000-8000-000000000002",
             "dataset": "ambulance",
             "title": "Ambulance fee schedule",
+            "name": "Synthetic ambulance 2026 correction",
+            "year": 2026,
+            "month": null,
+            "from": null,
+            "to": null,
+            "status": "needsAdminReview",
+            "stage": null,
+            "reason": "Publishing needs an Admin\u0027s approval.",
+            "revision": 1,
+            "publishedOn": null,
+            "load": []
+          },
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000003",
+            "dataset": "ambulance",
+            "title": "Ambulance fee schedule",
             "name": "Synthetic ambulance 2026",
             "year": 2026,
             "month": null,
@@ -3728,7 +3744,7 @@
             "revision": 1,
             "publishedOn": null,
             "load": [
-              "00000000-0000-4000-8000-000000000002"
+              "00000000-0000-4000-8000-000000000003"
             ]
           }
         ],
@@ -3744,22 +3760,22 @@
       "path": "/api/v1/catalog/loads",
       "body": {
         "releaseIds": [
-          "00000000-0000-4000-8000-000000000002"
+          "00000000-0000-4000-8000-000000000003"
         ]
       }
     },
     "response": {
       "status": 202,
       "headers": {
-        "Location": "/api/v1/catalog/loads/00000000-0000-4000-8000-000000000003",
+        "Location": "/api/v1/catalog/loads/00000000-0000-4000-8000-000000000004",
         "Retry-After": "5"
       },
       "body": {
-        "id": "00000000-0000-4000-8000-000000000003",
+        "id": "00000000-0000-4000-8000-000000000004",
         "status": "loading",
         "releases": [
           {
-            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "releaseId": "00000000-0000-4000-8000-000000000003",
             "status": "loading",
             "reason": null
           }
@@ -3772,7 +3788,7 @@
     "channel": "rest",
     "request": {
       "method": "GET",
-      "path": "/api/v1/catalog/loads/00000000-0000-4000-8000-000000000003",
+      "path": "/api/v1/catalog/loads/00000000-0000-4000-8000-000000000004",
       "body": null
     },
     "response": {
@@ -3781,11 +3797,11 @@
         "Retry-After": "5"
       },
       "body": {
-        "id": "00000000-0000-4000-8000-000000000003",
+        "id": "00000000-0000-4000-8000-000000000004",
         "status": "loading",
         "releases": [
           {
-            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "releaseId": "00000000-0000-4000-8000-000000000003",
             "status": "loading",
             "reason": null
           }
@@ -3798,14 +3814,14 @@
     "channel": "rest",
     "request": {
       "method": "GET",
-      "path": "/api/v1/sources/00000000-0000-4000-8000-000000000004",
+      "path": "/api/v1/sources/00000000-0000-4000-8000-000000000005",
       "body": null
     },
     "response": {
       "status": 200,
       "headers": {},
       "body": {
-        "sourceId": "00000000-0000-4000-8000-000000000004",
+        "sourceId": "00000000-0000-4000-8000-000000000005",
         "publisher": "CMS",
         "file": "h.zip",
         "url": "https://www.cms.gov/h.zip",
@@ -3813,7 +3829,8 @@
         "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "filteredSha256": null,
         "retrieved": "2026-12-01T12:00:00\u002B00:00",
-        "releaseId": "00000000-0000-4000-8000-000000000005",
+        "suppliedBy": "download",
+        "releaseId": "00000000-0000-4000-8000-000000000006",
         "release": "Synthetic",
         "dataset": "hcpcs",
         "datasetTitle": "Synthetic hcpcs data",
@@ -3848,7 +3865,7 @@
     "channel": "rest",
     "request": {
       "method": "GET",
-      "path": "/api/v1/sources/00000000-0000-4000-8000-000000000004/file",
+      "path": "/api/v1/sources/00000000-0000-4000-8000-000000000005/file",
       "body": null
     },
     "response": {
@@ -4120,7 +4137,11 @@
         "id": "example-user",
         "roles": [
           "User"
-        ]
+        ],
+        "noAdmin": false,
+        "setupComplete": true,
+        "heldReleases": 0,
+        "openNotices": 0
       }
     }
   },
@@ -4143,6 +4164,1805 @@
         "source": null,
         "engineVersion": "0.1.0",
         "license": "AGPL-3.0-only"
+      }
+    }
+  },
+  {
+    "name": "First-run setup",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/setup",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "complete": true,
+        "completedAt": "2026-01-02T00:00:00\u002B00:00",
+        "completedBy": "test-admin",
+        "cpt": {
+          "mode": "none",
+          "chosen": "none",
+          "license": {
+            "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "sourceUrl": "https://www.cms.gov/l",
+            "body": "Synthetic license text: the terms CMS shows before its files.",
+            "firstReadAt": "2026-12-01T12:00:00\u002B00:00",
+            "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
+          },
+          "accepted": null,
+          "withdrawn": null,
+          "statements": {
+            "download": [
+              "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+              "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+            ],
+            "upload": [
+              "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+              "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+            ]
+          },
+          "aiStatements": {
+            "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+            "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+            "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+          },
+          "channels": {
+            "web": false,
+            "rest": false,
+            "exports": false,
+            "archivedFiles": false,
+            "mcp": false
+          },
+          "serving": {
+            "web": false,
+            "rest": false,
+            "exports": false,
+            "archivedFiles": false,
+            "mcp": false
+          },
+          "ai": [],
+          "uploads": [],
+          "removalPending": null,
+          "foundryConnected": false
+        },
+        "ingestion": {
+          "checkEvery": "1.00:00:00",
+          "autoDownload": true,
+          "autoPublish": true,
+          "yearsBack": 0,
+          "applyMappingPacks": false,
+          "userLoads": true,
+          "userLoadYearsBack": null,
+          "loadingApplications": [],
+          "bounds": {
+            "rowChangePercent": 10,
+            "extremeRatio": 2,
+            "extremeShare": 0,
+            "largeChangePercent": 25,
+            "largeChangeShare": 5
+          },
+          "datasets": {}
+        },
+        "ai": {
+          "enabled": false,
+          "webLookup": false
+        },
+        "foundryConnected": false
+      }
+    }
+  },
+  {
+    "name": "Finish setup when it is finished",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/setup",
+      "body": {
+        "cptMode": "none"
+      }
+    },
+    "response": {
+      "status": 400,
+      "headers": {},
+      "body": {
+        "type": "/problems/admin-refused",
+        "title": "The change was not made",
+        "status": 400,
+        "detail": "Setup is already finished. Change each choice on its own page.",
+        "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
+      }
+    }
+  },
+  {
+    "name": "Instance status",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/status",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "addresses": {
+          "app": "http://localhost/",
+          "apiDocs": "http://localhost/openapi/v1.json",
+          "mcp": "http://localhost/mcp",
+          "grafana": null
+        },
+        "datasets": {
+          "bundleId": "1",
+          "items": [
+            {
+              "dataset": "ambulance",
+              "title": "Ambulance fee schedule",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
+            },
+            {
+              "dataset": "dmepos",
+              "title": "Synthetic dmepos data",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": [
+                {
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "name": "Synthetic release",
+                  "pricingDates": [
+                    {
+                      "from": "2026-01-01",
+                      "to": "2026-06-30"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "dataset": "hcpcs",
+              "title": "Synthetic hcpcs data",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": [
+                {
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "name": "Synthetic release",
+                  "pricingDates": [
+                    {
+                      "from": "2025-01-01",
+                      "to": "2027-12-31"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "dataset": "part-b-drugs",
+              "title": "Synthetic part-b-drugs data",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": [
+                {
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "name": "Synthetic release",
+                  "pricingDates": [
+                    {
+                      "from": "2026-01-01",
+                      "to": "2026-09-30"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "dataset": "zip-locality",
+              "title": "Synthetic zip-locality data",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": [
+                {
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "name": "Synthetic release",
+                  "pricingDates": [
+                    {
+                      "from": "2025-01-01",
+                      "to": "2027-12-31"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "availablePricingDates": [
+          {
+            "system": "ambulance",
+            "datasets": [
+              "ambulance",
+              "hcpcs",
+              "zip-locality"
+            ],
+            "spans": []
+          },
+          {
+            "system": "dmepos",
+            "datasets": [
+              "dmepos",
+              "hcpcs",
+              "zip-locality"
+            ],
+            "spans": [
+              {
+                "from": "2026-01-01",
+                "to": "2026-06-30"
+              }
+            ]
+          },
+          {
+            "system": "part-b-drugs",
+            "datasets": [
+              "hcpcs",
+              "part-b-drugs"
+            ],
+            "spans": [
+              {
+                "from": "2026-01-01",
+                "to": "2026-09-30"
+              }
+            ]
+          }
+        ],
+        "nextChecks": [
+          {
+            "dataset": "ambulance",
+            "at": "2026-12-09T12:00:00\u002B00:00",
+            "paused": false
+          },
+          {
+            "dataset": "hcpcs",
+            "at": "2026-12-09T12:00:00\u002B00:00",
+            "paused": false
+          }
+        ],
+        "jobs": null,
+        "ai": {
+          "enabled": false,
+          "webLookup": false,
+          "connected": false
+        },
+        "hasAdmin": null,
+        "warnings": [
+          {
+            "kind": "held",
+            "text": "1 release is held for review.",
+            "screen": "releases"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Settings",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/settings",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "order": [
+          "ingestion",
+          "retention",
+          "ai",
+          "cpt"
+        ],
+        "sections": {
+          "ingestion": {
+            "checkEvery": "1.00:00:00",
+            "autoDownload": true,
+            "autoPublish": true,
+            "yearsBack": 0,
+            "applyMappingPacks": false,
+            "userLoads": true,
+            "userLoadYearsBack": null,
+            "loadingApplications": [],
+            "bounds": {
+              "rowChangePercent": 10,
+              "extremeRatio": 2,
+              "extremeShare": 0,
+              "largeChangePercent": 25,
+              "largeChangeShare": 5
+            },
+            "datasets": {}
+          },
+          "retention": {
+            "bulkJobHours": 24
+          },
+          "ai": {
+            "enabled": false,
+            "webLookup": false
+          },
+          "cpt": {
+            "mode": "none",
+            "channels": {
+              "web": false,
+              "rest": false,
+              "exports": false,
+              "archivedFiles": false,
+              "mcp": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "Save a settings section",
+    "channel": "rest",
+    "request": {
+      "method": "PUT",
+      "path": "/api/v1/admin/settings/retention",
+      "body": {
+        "bulkJobHours": 48
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "order": [
+          "ingestion",
+          "retention",
+          "ai",
+          "cpt"
+        ],
+        "sections": {
+          "ingestion": {
+            "checkEvery": "1.00:00:00",
+            "autoDownload": true,
+            "autoPublish": true,
+            "yearsBack": 0,
+            "applyMappingPacks": false,
+            "userLoads": true,
+            "userLoadYearsBack": null,
+            "loadingApplications": [],
+            "bounds": {
+              "rowChangePercent": 10,
+              "extremeRatio": 2,
+              "extremeShare": 0,
+              "largeChangePercent": 25,
+              "largeChangeShare": 5
+            },
+            "datasets": {}
+          },
+          "retention": {
+            "bulkJobHours": 48
+          },
+          "ai": {
+            "enabled": false,
+            "webLookup": false
+          },
+          "cpt": {
+            "mode": "none",
+            "channels": {
+              "web": false,
+              "rest": false,
+              "exports": false,
+              "archivedFiles": false,
+              "mcp": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "Export settings",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/settings/export",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "format": "breaking-b-settings",
+        "version": 1,
+        "exportedAt": "2026-12-09T12:00:00\u002B00:00",
+        "sections": {
+          "ingestion": {
+            "checkEvery": "1.00:00:00",
+            "autoDownload": true,
+            "autoPublish": true,
+            "yearsBack": 0,
+            "applyMappingPacks": false,
+            "userLoads": true,
+            "userLoadYearsBack": null,
+            "loadingApplications": [],
+            "bounds": {
+              "rowChangePercent": 10,
+              "extremeRatio": 2,
+              "extremeShare": 0,
+              "largeChangePercent": 25,
+              "largeChangeShare": 5
+            },
+            "datasets": {}
+          },
+          "retention": {
+            "bulkJobHours": 48
+          },
+          "ai": {
+            "enabled": false,
+            "webLookup": false
+          },
+          "cpt": {
+            "mode": "none",
+            "channels": {
+              "web": false,
+              "rest": false,
+              "exports": false,
+              "archivedFiles": false,
+              "mcp": false
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "Import settings",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/settings/import",
+      "body": {
+        "format": "breaking-b-settings",
+        "version": 1,
+        "exportedAt": "2026-12-09T12:00:00\u002B00:00",
+        "sections": {
+          "ingestion": {
+            "checkEvery": "1.00:00:00",
+            "autoDownload": true,
+            "autoPublish": true,
+            "yearsBack": 0,
+            "applyMappingPacks": false,
+            "userLoads": true,
+            "userLoadYearsBack": null,
+            "loadingApplications": [],
+            "bounds": {
+              "rowChangePercent": 10,
+              "extremeRatio": 2,
+              "extremeShare": 0,
+              "largeChangePercent": 25,
+              "largeChangeShare": 5
+            },
+            "datasets": {}
+          },
+          "retention": {
+            "bulkJobHours": 48
+          },
+          "ai": {
+            "enabled": false,
+            "webLookup": false
+          },
+          "cpt": {
+            "mode": "none",
+            "channels": {
+              "web": false,
+              "rest": false,
+              "exports": false,
+              "archivedFiles": false,
+              "mcp": false
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "applied": [
+          "ingestion",
+          "retention",
+          "ai"
+        ],
+        "notes": []
+      }
+    }
+  },
+  {
+    "name": "Releases of a dataset",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/releases?dataset=ambulance",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "releases": [
+          {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "dataset": "ambulance",
+            "datasetTitle": "Ambulance fee schedule",
+            "name": "Synthetic ambulance 2026",
+            "revision": 1,
+            "status": "discovered",
+            "heldStage": null,
+            "heldReason": null,
+            "from": null,
+            "to": null,
+            "publishedAt": null,
+            "lastEvent": null,
+            "sha256": null,
+            "licenseSha256": null,
+            "checks": [],
+            "layoutDiff": null,
+            "pending": "load"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "dataset": "ambulance",
+            "datasetTitle": "Ambulance fee schedule",
+            "name": "Synthetic ambulance 2026 correction",
+            "revision": 1,
+            "status": "held",
+            "heldStage": "validated",
+            "heldReason": "approval",
+            "from": null,
+            "to": null,
+            "publishedAt": null,
+            "lastEvent": null,
+            "sha256": null,
+            "licenseSha256": null,
+            "checks": [],
+            "layoutDiff": null,
+            "pending": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Reject a held release",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/releases/00000000-0000-4000-8000-000000000002/commands",
+      "body": {
+        "action": "reject"
+      }
+    },
+    "response": {
+      "status": 202,
+      "headers": {},
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "detail": "Ingestion carries this out when it next runs."
+      }
+    }
+  },
+  {
+    "name": "Role holders",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/roles",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "holders": [],
+        "unavailable": "Role holders are listed from Entra, which this instance does not sign in with.",
+        "readAt": "2026-12-09T12:00:00\u002B00:00",
+        "applicationId": null,
+        "hasAdmin": null
+      }
+    }
+  },
+  {
+    "name": "Source definitions",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/sources",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "sources": [
+          {
+            "dataset": "ambulance",
+            "title": "Ambulance fee schedule",
+            "version": 2,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "dmepos",
+            "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
+            "version": 4,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "hcpcs",
+            "title": "HCPCS Level II codes and modifiers",
+            "version": 3,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "hpsa-mental-health",
+            "title": "Mental health shortage area ZIP codes",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "hpsa-primary-care",
+            "title": "Primary care shortage area ZIP codes",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "part-b-drugs",
+            "title": "Part B drug payment limits",
+            "version": 3,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "zip-locality",
+            "title": "ZIP codes to Medicare contractors and localities",
+            "version": 3,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/fee-schedules"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Move a dataset\u0027s landing page",
+    "channel": "rest",
+    "request": {
+      "method": "PUT",
+      "path": "/api/v1/admin/sources/ambulance/landing-pages",
+      "body": {
+        "landingPages": [
+          "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "sources": [
+          {
+            "dataset": "ambulance",
+            "title": "Ambulance fee schedule",
+            "version": 3,
+            "origin": "manual",
+            "approvedBy": "example-admin",
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "dmepos",
+            "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
+            "version": 4,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "hcpcs",
+            "title": "HCPCS Level II codes and modifiers",
+            "version": 3,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "hpsa-mental-health",
+            "title": "Mental health shortage area ZIP codes",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "hpsa-primary-care",
+            "title": "Primary care shortage area ZIP codes",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "part-b-drugs",
+            "title": "Part B drug payment limits",
+            "version": 3,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          },
+          {
+            "dataset": "zip-locality",
+            "title": "ZIP codes to Medicare contractors and localities",
+            "version": 3,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/fee-schedules"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "A source definition",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/sources/hpsa-primary-care/definition",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": "dataset: hpsa-primary-care\nversion: 1\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: \u0027(?\u003Cyear\u003E\\d{4}) Primary Care HPSA( \\(ZIP\\))?\u0027\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: \u0027FullyPriCare_HPSA\\w\u002B\\.xlsx\u0027\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n"
+    }
+  },
+  {
+    "name": "Save an edited source definition",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings",
+      "body": {
+        "yaml": "dataset: hpsa-primary-care\nversion: 2\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: \u0027(?\u003Cyear\u003E\\d{4}) Primary Care HPSA( \\(ZIP\\))?\u0027\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: \u0027FullyPriCare_HPSA\\w\u002B\\.xlsx\u0027\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "waiting": [
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "dataset": "hpsa-primary-care",
+            "version": 2,
+            "origin": "manual",
+            "detail": "edit 00000000-0000-4000-8000-000000000009",
+            "createdBy": "example-admin",
+            "createdAt": "2026-12-09T12:00:00Z",
+            "yaml": "dataset: hpsa-primary-care\nversion: 2\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: \u0027(?\u003Cyear\u003E\\d{4}) Primary Care HPSA( \\(ZIP\\))?\u0027\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: \u0027FullyPriCare_HPSA\\w\u002B\\.xlsx\u0027\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n",
+            "trialRelease": null,
+            "trialPassed": null,
+            "trialDetail": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Source definitions waiting for an Admin",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/mappings",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "waiting": [
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "dataset": "hpsa-primary-care",
+            "version": 2,
+            "origin": "manual",
+            "detail": "edit 00000000-0000-4000-8000-000000000009",
+            "createdBy": "example-admin",
+            "createdAt": "2026-12-09T12:00:00Z",
+            "yaml": "dataset: hpsa-primary-care\nversion: 2\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: \u0027(?\u003Cyear\u003E\\d{4}) Primary Care HPSA( \\(ZIP\\))?\u0027\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: \u0027FullyPriCare_HPSA\\w\u002B\\.xlsx\u0027\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n",
+            "trialRelease": null,
+            "trialPassed": null,
+            "trialDetail": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Approve a source definition",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/mappings/00000000-0000-4000-8000-000000000008/decision",
+      "body": {
+        "action": "approve"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "waiting": []
+      }
+    }
+  },
+  {
+    "name": "Register a webhook",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/webhooks",
+      "body": {
+        "address": "https://hooks.example.com/services/T000/B000/synthetic"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "webhooks": [
+          {
+            "id": "00000000-0000-4000-8000-000000000010",
+            "address": "https://hooks.example.com/\u2026",
+            "createdBy": "example-admin",
+            "createdAt": "2026-12-09T12:00:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Webhooks",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/webhooks",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "webhooks": [
+          {
+            "id": "00000000-0000-4000-8000-000000000010",
+            "address": "https://hooks.example.com/\u2026",
+            "createdBy": "example-admin",
+            "createdAt": "2026-12-09T12:00:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Send a test event",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/webhooks/00000000-0000-4000-8000-000000000010/test",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "delivered": true,
+        "outcome": "Answered 204."
+      }
+    }
+  },
+  {
+    "name": "Remove a webhook",
+    "channel": "rest",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/webhooks/00000000-0000-4000-8000-000000000010",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "webhooks": []
+      }
+    }
+  },
+  {
+    "name": "CPT content",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/cpt",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "mode": "none",
+        "chosen": "none",
+        "license": {
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "body": "Synthetic license text: the terms CMS shows before its files.",
+          "firstReadAt": "2026-12-01T12:00:00\u002B00:00",
+          "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
+        },
+        "accepted": null,
+        "withdrawn": null,
+        "statements": {
+          "download": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "upload": [
+            "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ]
+        },
+        "aiStatements": {
+          "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+          "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+          "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+        },
+        "channels": {
+          "web": false,
+          "rest": false,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "serving": {
+          "web": false,
+          "rest": false,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "ai": [],
+        "uploads": [],
+        "removalPending": null,
+        "foundryConnected": false
+      }
+    }
+  },
+  {
+    "name": "Accept the license for CMS files",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/cpt/acceptance",
+      "body": {
+        "mode": "download",
+        "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "confirmed": [
+          "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+          "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "mode": "download",
+        "chosen": "download",
+        "license": {
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "body": "Synthetic license text: the terms CMS shows before its files.",
+          "firstReadAt": "2026-12-01T12:00:00\u002B00:00",
+          "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
+        },
+        "accepted": {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "purpose": "download",
+          "statements": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "endsOn": null,
+          "acceptedBy": "example-admin",
+          "acceptedAt": "2026-12-09T12:00:00Z"
+        },
+        "withdrawn": null,
+        "statements": {
+          "download": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "upload": [
+            "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ]
+        },
+        "aiStatements": {
+          "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+          "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+          "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+        },
+        "channels": {
+          "web": false,
+          "rest": false,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "serving": {
+          "web": false,
+          "rest": false,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "ai": [],
+        "uploads": [],
+        "removalPending": null,
+        "foundryConnected": false
+      }
+    }
+  },
+  {
+    "name": "Choose the channels",
+    "channel": "rest",
+    "request": {
+      "method": "PUT",
+      "path": "/api/v1/admin/cpt/channels",
+      "body": {
+        "web": true,
+        "rest": true
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "mode": "download",
+        "chosen": "download",
+        "license": {
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "body": "Synthetic license text: the terms CMS shows before its files.",
+          "firstReadAt": "2026-12-01T12:00:00\u002B00:00",
+          "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
+        },
+        "accepted": {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "purpose": "download",
+          "statements": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "endsOn": null,
+          "acceptedBy": "example-admin",
+          "acceptedAt": "2026-12-09T12:00:00Z"
+        },
+        "withdrawn": null,
+        "statements": {
+          "download": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "upload": [
+            "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ]
+        },
+        "aiStatements": {
+          "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+          "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+          "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+        },
+        "channels": {
+          "web": true,
+          "rest": true,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "serving": {
+          "web": true,
+          "rest": true,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "ai": [],
+        "uploads": [],
+        "removalPending": null,
+        "foundryConnected": false
+      }
+    }
+  },
+  {
+    "name": "Allow CPT content to go to Foundry",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/cpt/ai",
+      "body": {
+        "destination": "foundry",
+        "confirmed": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it."
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "mode": "download",
+        "chosen": "download",
+        "license": {
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "body": "Synthetic license text: the terms CMS shows before its files.",
+          "firstReadAt": "2026-12-01T12:00:00\u002B00:00",
+          "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
+        },
+        "accepted": {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "purpose": "download",
+          "statements": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "endsOn": null,
+          "acceptedBy": "example-admin",
+          "acceptedAt": "2026-12-09T12:00:00Z"
+        },
+        "withdrawn": null,
+        "statements": {
+          "download": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "upload": [
+            "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ]
+        },
+        "aiStatements": {
+          "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+          "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+          "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+        },
+        "channels": {
+          "web": true,
+          "rest": true,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "serving": {
+          "web": true,
+          "rest": true,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "ai": [
+          {
+            "destination": "foundry",
+            "statement": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+            "acceptedBy": "example-admin",
+            "acceptedAt": "2026-12-09T12:00:00Z"
+          }
+        ],
+        "uploads": [],
+        "removalPending": null,
+        "foundryConnected": false
+      }
+    }
+  },
+  {
+    "name": "Withdraw it",
+    "channel": "rest",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/cpt/ai/foundry",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "mode": "download",
+        "chosen": "download",
+        "license": {
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "body": "Synthetic license text: the terms CMS shows before its files.",
+          "firstReadAt": "2026-12-01T12:00:00\u002B00:00",
+          "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
+        },
+        "accepted": {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "purpose": "download",
+          "statements": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "endsOn": null,
+          "acceptedBy": "example-admin",
+          "acceptedAt": "2026-12-09T12:00:00Z"
+        },
+        "withdrawn": null,
+        "statements": {
+          "download": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "upload": [
+            "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ]
+        },
+        "aiStatements": {
+          "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+          "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+          "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+        },
+        "channels": {
+          "web": true,
+          "rest": true,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "serving": {
+          "web": true,
+          "rest": true,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "ai": [],
+        "uploads": [],
+        "removalPending": null,
+        "foundryConnected": false
+      }
+    }
+  },
+  {
+    "name": "Withdraw the license",
+    "channel": "rest",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/cpt/acceptance",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "mode": "none",
+        "chosen": "none",
+        "license": {
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "body": "Synthetic license text: the terms CMS shows before its files.",
+          "firstReadAt": "2026-12-01T12:00:00\u002B00:00",
+          "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
+        },
+        "accepted": null,
+        "withdrawn": null,
+        "statements": {
+          "download": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "upload": [
+            "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ]
+        },
+        "aiStatements": {
+          "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+          "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+          "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+        },
+        "channels": {
+          "web": true,
+          "rest": true,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "serving": {
+          "web": false,
+          "rest": false,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "ai": [],
+        "uploads": [],
+        "removalPending": null,
+        "foundryConnected": false
+      }
+    }
+  },
+  {
+    "name": "Remove all CPT content",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/admin/cpt/removal",
+      "body": {
+        "confirmation": "remove all CPT content"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "mode": "none",
+        "chosen": "none",
+        "license": {
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "sourceUrl": "https://www.cms.gov/l",
+          "body": "Synthetic license text: the terms CMS shows before its files.",
+          "firstReadAt": "2026-12-01T12:00:00\u002B00:00",
+          "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
+        },
+        "accepted": null,
+        "withdrawn": null,
+        "statements": {
+          "download": [
+            "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ],
+          "upload": [
+            "I hold an AMA license for the file I upload and for its use in this Breaking B instance, and I am authorized to accept the license terms above for myself or on behalf of my organization.",
+            "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+          ]
+        },
+        "aiStatements": {
+          "foundry": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it.",
+          "mcp": "I confirm that sending CPT content to MCP clients is permitted under that license.",
+          "web_search": "I confirm that sending CPT content to the web search service used by web lookup, and displaying CPT content it finds, is permitted under that license."
+        },
+        "channels": {
+          "web": false,
+          "rest": false,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "serving": {
+          "web": false,
+          "rest": false,
+          "exports": false,
+          "archivedFiles": false,
+          "mcp": false
+        },
+        "ai": [],
+        "uploads": [],
+        "removalPending": "2026-12-09T12:00:00Z",
+        "foundryConnected": false
+      }
+    }
+  },
+  {
+    "name": "Audit log",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/audit",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "entries": [
+          {
+            "id": 22,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "remove all CPT content",
+            "subject": "cpt",
+            "oldValue": null,
+            "newValue": {
+              "uploads": 0
+            }
+          },
+          {
+            "id": 21,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "change setting",
+            "subject": "cpt",
+            "oldValue": {
+              "mode": "none",
+              "channels": {
+                "mcp": false,
+                "web": true,
+                "rest": true,
+                "exports": false,
+                "archivedFiles": false
+              }
+            },
+            "newValue": {
+              "mode": "none",
+              "channels": {
+                "mcp": false,
+                "web": false,
+                "rest": false,
+                "exports": false,
+                "archivedFiles": false
+              }
+            }
+          },
+          {
+            "id": 20,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "withdraw license",
+            "subject": "cpt",
+            "oldValue": {
+              "mode": "download"
+            },
+            "newValue": null
+          },
+          {
+            "id": 19,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "change setting",
+            "subject": "cpt",
+            "oldValue": {
+              "mode": "download",
+              "channels": {
+                "mcp": false,
+                "web": true,
+                "rest": true,
+                "exports": false,
+                "archivedFiles": false
+              }
+            },
+            "newValue": {
+              "mode": "none",
+              "channels": {
+                "mcp": false,
+                "web": true,
+                "rest": true,
+                "exports": false,
+                "archivedFiles": false
+              }
+            }
+          },
+          {
+            "id": 18,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "withdraw AI use of CPT",
+            "subject": "foundry",
+            "oldValue": null,
+            "newValue": null
+          },
+          {
+            "id": 17,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "allow AI use of CPT",
+            "subject": "foundry",
+            "oldValue": null,
+            "newValue": {
+              "license": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "statement": "I confirm that sending CPT content to the Foundry models configured in this instance is permitted under the CPT license that applies to it."
+            }
+          },
+          {
+            "id": 16,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "change setting",
+            "subject": "cpt",
+            "oldValue": {
+              "mode": "download",
+              "channels": {
+                "mcp": false,
+                "web": false,
+                "rest": false,
+                "exports": false,
+                "archivedFiles": false
+              }
+            },
+            "newValue": {
+              "mode": "download",
+              "channels": {
+                "mcp": false,
+                "web": true,
+                "rest": true,
+                "exports": false,
+                "archivedFiles": false
+              }
+            }
+          },
+          {
+            "id": 15,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "accept license",
+            "subject": "download",
+            "oldValue": null,
+            "newValue": {
+              "mode": "download",
+              "endsOn": null,
+              "license": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "acceptance": "00000000-0000-4000-8000-000000000011",
+              "statements": [
+                "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
+                "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
+              ]
+            }
+          },
+          {
+            "id": 14,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "change setting",
+            "subject": "cpt",
+            "oldValue": null,
+            "newValue": {
+              "mode": "download",
+              "channels": {
+                "mcp": false,
+                "web": false,
+                "rest": false,
+                "exports": false,
+                "archivedFiles": false
+              }
+            }
+          },
+          {
+            "id": 13,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "remove webhook",
+            "subject": "https://hooks.example.com/\u2026",
+            "oldValue": null,
+            "newValue": null
+          },
+          {
+            "id": 12,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "add webhook",
+            "subject": "https://hooks.example.com/\u2026",
+            "oldValue": null,
+            "newValue": null
+          },
+          {
+            "id": 11,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "approve source definition",
+            "subject": "hpsa-primary-care 00000000-0000-4000-8000-000000000008",
+            "oldValue": null,
+            "newValue": null
+          },
+          {
+            "id": 10,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "edit source definition",
+            "subject": "hpsa-primary-care 00000000-0000-4000-8000-000000000008",
+            "oldValue": null,
+            "newValue": null
+          },
+          {
+            "id": 9,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "approve source definition",
+            "subject": "ambulance 00000000-0000-4000-8000-000000000012",
+            "oldValue": null,
+            "newValue": null
+          },
+          {
+            "id": 8,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "edit source definition",
+            "subject": "ambulance 00000000-0000-4000-8000-000000000012",
+            "oldValue": null,
+            "newValue": null
+          },
+          {
+            "id": 7,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "reject",
+            "subject": "Synthetic ambulance 2026 correction",
+            "oldValue": {
+              "status": "held"
+            },
+            "newValue": {
+              "sha256": null,
+              "command": "00000000-0000-4000-8000-000000000007",
+              "reviewedEvent": null
+            }
+          },
+          {
+            "id": 6,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "import settings",
+            "subject": "ingestion, retention, ai",
+            "oldValue": null,
+            "newValue": null
+          },
+          {
+            "id": 5,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "change setting",
+            "subject": "ai",
+            "oldValue": null,
+            "newValue": {
+              "enabled": false,
+              "webLookup": false
+            }
+          },
+          {
+            "id": 4,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "change setting",
+            "subject": "retention",
+            "oldValue": {
+              "bulkJobHours": 48
+            },
+            "newValue": {
+              "bulkJobHours": 48
+            }
+          },
+          {
+            "id": 3,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "change setting",
+            "subject": "ingestion",
+            "oldValue": null,
+            "newValue": {
+              "bounds": {
+                "extremeRatio": 2,
+                "extremeShare": 0,
+                "largeChangeShare": 5,
+                "rowChangePercent": 10,
+                "largeChangePercent": 25
+              },
+              "datasets": {},
+              "userLoads": true,
+              "yearsBack": 0,
+              "checkEvery": "1.00:00:00",
+              "autoPublish": true,
+              "autoDownload": true,
+              "applyMappingPacks": false,
+              "userLoadYearsBack": null,
+              "loadingApplications": []
+            }
+          },
+          {
+            "id": 2,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-admin",
+            "action": "change setting",
+            "subject": "retention",
+            "oldValue": null,
+            "newValue": {
+              "bulkJobHours": 48
+            }
+          },
+          {
+            "id": 1,
+            "at": "2026-12-09T12:00:00Z",
+            "actor": "example-user",
+            "action": "request load",
+            "subject": "00000000-0000-4000-8000-000000000003",
+            "oldValue": null,
+            "newValue": null
+          }
+        ],
+        "actions": [
+          "accept license",
+          "add webhook",
+          "allow AI use of CPT",
+          "approve source definition",
+          "change setting",
+          "edit source definition",
+          "import settings",
+          "reject",
+          "remove all CPT content",
+          "remove webhook",
+          "request load",
+          "withdraw AI use of CPT",
+          "withdraw license"
+        ],
+        "next": null
       }
     }
   },
@@ -5878,6 +7698,22 @@
             "releaseId": "00000000-0000-4000-8000-000000000002",
             "dataset": "ambulance",
             "title": "Ambulance fee schedule",
+            "name": "Synthetic ambulance 2026 correction",
+            "year": 2026,
+            "month": null,
+            "from": null,
+            "to": null,
+            "status": "needsAdminReview",
+            "stage": null,
+            "reason": "Publishing needs an Admin\u0027s approval.",
+            "revision": 1,
+            "publishedOn": null,
+            "load": []
+          },
+          {
+            "releaseId": "00000000-0000-4000-8000-000000000003",
+            "dataset": "ambulance",
+            "title": "Ambulance fee schedule",
             "name": "Synthetic ambulance 2026",
             "year": 2026,
             "month": null,
@@ -5902,17 +7738,17 @@
       "tool": "request_load",
       "arguments": {
         "releaseIds": [
-          "00000000-0000-4000-8000-000000000002"
+          "00000000-0000-4000-8000-000000000003"
         ]
       }
     },
     "response": {
       "structuredContent": {
-        "id": "00000000-0000-4000-8000-000000000006",
+        "id": "00000000-0000-4000-8000-000000000013",
         "status": "loading",
         "releases": [
           {
-            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "releaseId": "00000000-0000-4000-8000-000000000003",
             "status": "loading",
             "reason": null
           }
@@ -5926,16 +7762,16 @@
     "request": {
       "tool": "get_load_status",
       "arguments": {
-        "id": "00000000-0000-4000-8000-000000000006"
+        "id": "00000000-0000-4000-8000-000000000013"
       }
     },
     "response": {
       "structuredContent": {
-        "id": "00000000-0000-4000-8000-000000000006",
+        "id": "00000000-0000-4000-8000-000000000013",
         "status": "loading",
         "releases": [
           {
-            "releaseId": "00000000-0000-4000-8000-000000000002",
+            "releaseId": "00000000-0000-4000-8000-000000000003",
             "status": "loading",
             "reason": null
           }

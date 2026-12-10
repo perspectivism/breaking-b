@@ -1,0 +1,638 @@
+using System.ComponentModel;
+using System.Text.Json;
+using BreakingB.Admin;
+using BreakingB.Api.Hosting;
+using BreakingB.Catalog;
+using BreakingB.Identity;
+using BreakingB.Ingestion.Download;
+using BreakingB.Ingestion.Sources;
+using BreakingB.Ingestion.Storage;
+using BreakingB.Pricing;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Npgsql;
+
+namespace BreakingB.Api.Endpoints;
+
+/// <summary>
+/// Administration (spec section 11): Admins only, and only with the web app's own token (ADR 0011), never over MCP.
+/// Every change is audited with the Admin's object ID (ADM-08).
+/// </summary>
+public static class AdminEndpoints
+{
+    public const string Path = "/api/v1/admin";
+    public const string UploadPath = Path + "/cpt/uploads";
+
+    /// <summary>The largest CMS file an Admin may supply (ING-21): the largest any built-in source definition expects.</summary>
+    public static readonly long ImportMostBytes = Definitions.BuiltIn.Max(d => d.Download.MaximumBytes);
+
+    /// <summary>The words an Admin types to remove all CPT content (CPT-06), since it cannot be undone.</summary>
+    public const string RemovalConfirmation = "remove all CPT content";
+
+    public static void MapAdmin(this WebApplication app)
+    {
+        var admin = app.MapGroup(Path)
+            .RequireAuthorization(Policies.Admin)
+            .WithMetadata(new ChannelMetadata(Channel.WebApp))
+            .WithTags("Administration")
+            .AddEndpointFilter(Refusals)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        admin.MapGet("/setup", SetupAsync).WithSummary("First-run setup: whether it is done, and the choices it offers (ADM-10)");
+        admin.MapPost("/setup", FinishSetupAsync).WithSummary("Finish first-run setup with the Admin's choices (ADM-10)");
+        admin.MapGet("/status", StatusAsync).WithSummary("Addresses, data in use, checks and warnings (ADM-06)");
+        admin.MapGet("/settings", SettingsAsync).WithSummary("Every settings section, saved or default (ADM-01)");
+        admin.MapPut("/settings/{section}", SaveSettingsAsync).WithSummary("Save one settings section, checked against its schema (ADM-01)");
+        admin.MapGet("/settings/export", ExportAsync).WithSummary("The settings as a JSON file, for backup and migration (ADM-01)");
+        admin.MapPost("/settings/import", ImportAsync).WithSummary("Apply settings from an exported file (ADM-01)");
+        admin.MapGet("/audit", AuditAsync).WithSummary("Admin actions, newest first, with who and the old and new values (ADM-08)");
+        admin.MapGet("/releases", ReleasesAsync).WithSummary("Every release with its state and checks (ADM-04)");
+        admin.MapPost("/releases/{id:guid}/import", ImportFileAsync).DisableAntiforgery()
+            .WithSummary("Supply the CMS file for a held release that has none; ingestion checks and loads it like a download (ING-21)");
+        admin.MapPost("/releases/{id:guid}/commands", CommandAsync).WithSummary("Approve, reject, retry or roll back a release; ingestion carries it out (ADM-04)");
+        admin.MapGet("/sources", SourcesAsync).WithSummary("Where each dataset's releases are listed, and which definition version is in use (ING-17)");
+        admin.MapPut("/sources/{dataset}/landing-pages", MoveAsync).WithSummary("Move a dataset to the publisher's new landing pages, on the official sites only (ING-17)");
+        admin.MapGet("/sources/{dataset}/definition", DefinitionAsync)
+            .Produces<string>(StatusCodes.Status200OK, "application/yaml")
+            .WithSummary("The source definition in use, as YAML, to keep or contribute back (ING-17)");
+        admin.MapGet("/mappings", MappingsAsync).WithSummary("Source definitions from mapping packs and edits that wait for an Admin (ADM-05)");
+        admin.MapPost("/mappings", EditMappingAsync).WithSummary("Save an edited source definition, to approve next (ADM-05)");
+        admin.MapPost("/mappings/{id:guid}/trial", TryMappingAsync)
+            .WithSummary("Try a waiting source definition on a held release before deciding; ingestion runs every check and changes nothing (ING-17)");
+        admin.MapPost("/mappings/{id:guid}/decision", DecideMappingAsync).WithSummary("Approve or reject a waiting source definition (ADM-05)");
+        admin.MapGet("/webhooks", WebhooksAsync).WithSummary("Registered webhooks, each address masked (ADR 0017)");
+        admin.MapPost("/webhooks", AddWebhookAsync).WithSummary("Register a webhook for notices: a public https:// address (ADR 0017)");
+        admin.MapDelete("/webhooks/{id:guid}", RemoveWebhookAsync).WithSummary("Remove a webhook");
+        admin.MapPost("/webhooks/{id:guid}/test", TestWebhookAsync).WithSummary("Send a test event to a webhook, and say how it answered");
+        admin.MapGet("/roles", RolesAsync).WithSummary("Who holds which app role, read from Entra (ADM-07)");
+        admin.MapGet("/cpt", CptAsync).WithSummary("CPT content: mode, license text, attestations, channels and uploads (ADM-02)");
+        admin.MapPost("/cpt/acceptance", AcceptAsync).WithSummary("Accept CMS's license text for a mode, with its confirmations (CPT-04)");
+        admin.MapDelete("/cpt/acceptance", WithdrawAsync).WithSummary("Withdraw the license; CPT content stops being used at once (CPT-10)");
+        admin.MapPut("/cpt/channels", ChannelsAsync).WithSummary("Choose the channels that serve CPT content (CPT-10)");
+        admin.MapPost("/cpt/ai", AttestAiAsync).WithSummary("Allow CPT content to go to one AI destination (CPT-05)");
+        admin.MapDelete("/cpt/ai/{destination}", WithdrawAiAsync).WithSummary("Withdraw one AI use of CPT (CPT-05)");
+        admin.MapPost("/cpt/uploads", UploadAsync).DisableAntiforgery().WithSummary("Upload descriptions from an AMA data file (CPT-03)");
+        admin.MapPost("/cpt/removal", RemoveAsync).WithSummary("Remove all CPT content (CPT-06)");
+    }
+
+    private static async Task<Ok<SetupResponse>> SetupAsync(NpgsqlDataSource database, IConfiguration configuration, TimeProvider clock)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(await SetupBodyAsync(connection, configuration, clock));
+    }
+
+    private static async Task<SetupResponse> SetupBodyAsync(NpgsqlConnection connection, IConfiguration configuration, TimeProvider clock)
+    {
+        var setup = await Settings.ReadAsync<SetupState>(connection, SetupState.Key);
+        var all = await SettingsSections.ReadAllAsync(connection);
+        return new SetupResponse(
+            setup.Complete, setup.CompletedAt, setup.CompletedBy, await CptBodyAsync(connection, Today(clock), configuration),
+            (IngestionSettings)all[IngestionSettings.Key], (AiSettings)all[AiSettings.Key], FoundryConnected(configuration));
+    }
+
+    private static async Task<Results<Ok<SetupResponse>, ProblemHttpResult>> FinishSetupAsync(
+        SetupBody body, NpgsqlDataSource database, IConfiguration configuration, TimeProvider clock, HttpContext context)
+    {
+        var actor = Caller.From(context.User).Id;
+        var today = Today(clock);
+        await using var connection = await database.OpenConnectionAsync();
+        if ((await Settings.ReadAsync<SetupState>(connection, SetupState.Key)).Complete)
+        {
+            return Refused("Setup is already finished. Change each choice on its own page.");
+        }
+
+        // Each choice is checked before any is saved, so a refused one leaves everything as it was.
+        if (body.Ingestion?.Problem() is { } ingestion)
+        {
+            return Refused(ingestion);
+        }
+
+        if (body.Ai is { } ai && (ai.Problem() ?? AiProblem(ai, configuration)) is { } aiProblem)
+        {
+            return Refused(aiProblem);
+        }
+
+        if (body.CptMode is not (CptSettings.None or CptSettings.Download or CptSettings.Upload))
+        {
+            return Refused("Choose None, Download from CMS files or Upload your own.");
+        }
+
+        if (body.CptMode != CptSettings.None && body.Acceptance is null)
+        {
+            return Refused("Read and accept the license to use CPT content, or choose None.");
+        }
+
+        if (body.Webhook is { Length: > 0 } address && Webhooks.Problem(address) is { } webhookProblem)
+        {
+            return Refused(webhookProblem);
+        }
+
+        // One transaction: a choice refused while saving leaves everything as it was. Two Admins finishing at once take
+        // turns, and the second is refused rather than overwriting the first.
+        await using var transaction = await connection.BeginTransactionAsync();
+        if (await Settings.TakeSetupTurnAsync(connection, transaction))
+        {
+            return Refused("Setup is already finished. Change each choice on its own page.");
+        }
+
+        if (body.CptMode != CptSettings.None)
+        {
+            await CptActions.AcceptAsync(connection, actor, body.CptMode, body.Acceptance!.TextSha256, body.Acceptance.Confirmed, body.Acceptance.EndsOn, today, transaction);
+            await CptActions.SetChannelsAsync(connection, actor, body.Channels ?? new CptChannels(), today, transaction);
+            foreach (var line in body.AiUse ?? [])
+            {
+                await CptActions.AttestAiAsync(connection, actor, line.Destination, line.Confirmed, today, transaction);
+            }
+        }
+
+        if (body.Ingestion is { } settings)
+        {
+            await Settings.SaveAsync(connection, IngestionSettings.Key, settings, actor, transaction);
+        }
+
+        if (body.Ai is { } aiSettings)
+        {
+            await Settings.SaveAsync(connection, AiSettings.Key, aiSettings, actor, transaction);
+        }
+
+        if (body.Webhook is { Length: > 0 } webhook)
+        {
+            await Webhooks.AddAsync(connection, actor, webhook, transaction);
+        }
+
+        await Settings.SaveAsync(connection, SetupState.Key, new SetupState { CompletedAt = clock.GetUtcNow(), CompletedBy = actor }, actor, transaction);
+        await transaction.CommitAsync();
+        await Refresh(context);
+        return TypedResults.Ok(await SetupBodyAsync(connection, configuration, clock));
+    }
+
+    private static async Task<Ok<AdminStatus>> StatusAsync(
+        NpgsqlDataSource database, CatalogService catalog, Snapshots snapshots, RoleDirectory roles, IConfiguration configuration, TimeProvider clock, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        // Before the first snapshot loads, the status still shows everything else.
+        var snapshot = snapshots.Current;
+        var datasets = snapshot is null ? new DatasetsResponse(null, []) : await catalog.DatasetsAsync(snapshot);
+        var dates = snapshot is null ? [] : SystemPricingDates.Of(BreakingB.Engine.PricingEngine.Standard.PricingDates(snapshot));
+        return TypedResults.Ok(await AdminStatus.ReadAsync(
+            connection, datasets, dates, await roles.ListAsync(context.RequestAborted), Addresses.Of(context, configuration), FoundryConnected(configuration), clock));
+    }
+
+    private static async Task<Ok<SettingsResponse>> SettingsAsync(NpgsqlDataSource database)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(new SettingsResponse(SettingsSections.Names, await SettingsSections.ReadAllAsync(connection)));
+    }
+
+    private static async Task<Results<Ok<SettingsResponse>, ProblemHttpResult>> SaveSettingsAsync(
+        string section, JsonElement body, NpgsqlDataSource database, IConfiguration configuration, HttpContext context)
+    {
+        if (section == CptSettings.Key)
+        {
+            return Refused("Change CPT content on its own page: it needs the license.");
+        }
+
+        var (value, problem) = SettingsSections.Parse(section, body);
+        if (value is null)
+        {
+            return Refused(problem!);
+        }
+
+        if (value is AiSettings ai && AiProblem(ai, configuration) is { } aiProblem)
+        {
+            return Refused(aiProblem);
+        }
+
+        await using var connection = await database.OpenConnectionAsync();
+        await Settings.SaveAsync(connection, section, value, Caller.From(context.User).Id);
+        await Refresh(context);
+        return await SettingsAsync(database);
+    }
+
+    private static async Task<FileContentHttpResult> ExportAsync(NpgsqlDataSource database, TimeProvider clock)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var file = new SettingsFile(SettingsFile.Kind, SettingsFile.CurrentVersion, clock.GetUtcNow(), await SettingsSections.ReadAllAsync(connection));
+        return TypedResults.File(
+            JsonSerializer.SerializeToUtf8Bytes(file, SettingsSections.Strict), "application/json", $"breaking-b-settings-{Today(clock):yyyy-MM-dd}.json");
+    }
+
+    private static async Task<Results<Ok<ImportResponse>, ProblemHttpResult>> ImportAsync(
+        JsonElement body, NpgsqlDataSource database, IConfiguration configuration, TimeProvider clock, HttpContext context)
+    {
+        if (body.ValueKind != JsonValueKind.Object
+            || !body.TryGetProperty("format", out var format) || format.GetString() != SettingsFile.Kind
+            || !body.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number || version.GetInt32() != SettingsFile.CurrentVersion
+            || !body.TryGetProperty("sections", out var sections) || sections.ValueKind != JsonValueKind.Object)
+        {
+            return Refused("This is not a Breaking B settings file of a version this release reads.");
+        }
+
+        // Every section is checked before any is saved.
+        var parsed = new List<(string Name, object Value)>();
+        foreach (var section in sections.EnumerateObject())
+        {
+            var (value, problem) = SettingsSections.Parse(section.Name, section.Value);
+            if (value is null)
+            {
+                return Refused(problem!);
+            }
+
+            if (value is AiSettings ai && AiProblem(ai, configuration) is { } aiProblem)
+            {
+                return Refused(aiProblem);
+            }
+
+            parsed.Add((section.Name, value));
+        }
+
+        var actor = Caller.From(context.User).Id;
+        var notes = new List<string>();
+        var applied = new List<string>();
+        await using var connection = await database.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        foreach (var (name, value) in parsed)
+        {
+            if (value is CptSettings cpt)
+            {
+                // A license is accepted by a person, never imported (CPT-04).
+                var state = await CptState.ReadAsync(connection, Today(clock));
+                if (cpt.Mode != state.Settings.Mode)
+                {
+                    notes.Add("The CPT content mode was not imported: choose it and accept the license on the CPT content page.");
+                }
+
+                if (state.Licensed)
+                {
+                    await CptActions.SetChannelsAsync(connection, actor, cpt.Channels, Today(clock), transaction);
+                    applied.Add(name);
+                }
+                else if (cpt.Channels != new CptChannels())
+                {
+                    notes.Add("The CPT channels were not imported: they serve CPT content only under an accepted license.");
+                }
+
+                continue;
+            }
+
+            await Settings.SaveAsync(connection, name, value, actor, transaction);
+            applied.Add(name);
+        }
+
+        await Audit.AddAsync(connection, actor, "import settings", string.Join(", ", applied), transaction: transaction);
+        await transaction.CommitAsync();
+        await Refresh(context);
+        return TypedResults.Ok(new ImportResponse(applied, notes));
+    }
+
+    private static async Task<Ok<AuditResponse>> AuditAsync(
+        NpgsqlDataSource database, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? actor, [FromQuery] string? action, [FromQuery] long? before)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var entries = await Audit.ReadAsync(connection, from, to, actor, action, before);
+        return TypedResults.Ok(new AuditResponse(entries, await Audit.ActionsAsync(connection), entries.Count == Audit.PageSize ? entries[^1].Id : null));
+    }
+
+    private static async Task<Ok<ReleasesResponse>> ReleasesAsync(NpgsqlDataSource database, [FromQuery] string? dataset, [FromQuery] string? status)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(new ReleasesResponse(await Releases.ListAsync(connection, dataset, status)));
+    }
+
+    private static async Task<Accepted<CommandResponse>> CommandAsync(Guid id, CommandBody body, NpgsqlDataSource database, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var command = await Releases.CommandAsync(connection, Caller.From(context.User).Id, id, body.Action, body.Sha256, body.ReviewedEvent);
+        return TypedResults.Accepted((string?)null, new CommandResponse(command, "Ingestion carries this out when it next runs."));
+    }
+
+    /// <summary>Whether the request supplies a release's file, which has its own body limit.</summary>
+    public static bool IsImport(PathString path) =>
+        path.StartsWithSegments(Path + "/releases") && path.Value!.EndsWith("/import", StringComparison.Ordinal);
+
+    private static async Task<Results<Accepted<CommandResponse>, ProblemHttpResult>> ImportFileAsync(
+        Guid id, IFormFile file, NpgsqlDataSource database, TimeProvider clock, HttpContext context)
+    {
+        if (file.Length == 0 || file.Length > ImportMostBytes)
+        {
+            return Refused($"Supply a file of at most {ImportMostBytes / 1_000_000} MB.");
+        }
+
+        // The checks a download gets first (ING-21); ingestion repeats them with the dataset's own limits.
+        await using var content = file.OpenReadStream();
+        var head = new byte[FileFormats.HeadLength];
+        var read = await content.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, context.RequestAborted);
+        if (FileFormats.Mismatch(FileFormat.Zip, null, head.AsSpan(0, read)) is { } problem)
+        {
+            return Refused($"This is not a CMS file: {problem}.");
+        }
+
+        content.Position = 0;
+        var sha256 = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(content, context.RequestAborted));
+        content.Position = 0;
+        var name = System.IO.Path.GetFileName(file.FileName) is { Length: > 0 and <= 255 } n ? n : "file.zip";
+        await using var connection = await database.OpenConnectionAsync();
+        var free = (await DefinitionStore.ActiveAsync(connection))
+            .Where(a => a.Definition.Terms.LevelOne == LevelOneContent.Absent).Select(a => a.Definition.Dataset).ToHashSet(StringComparer.Ordinal);
+        var command = await Releases.ImportAsync(
+            connection, Caller.From(context.User).Id, id, name, sha256, content, free, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        return TypedResults.Accepted((string?)null, new CommandResponse(command, "Ingestion checks and loads the file when it next runs."));
+    }
+
+    private static async Task<Ok<SourcesResponse>> SourcesAsync(NpgsqlDataSource database)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(new SourcesResponse([.. (await DefinitionStore.ActiveAsync(connection))
+            .OrderBy(a => a.Definition.Dataset, StringComparer.Ordinal)
+            .Select(a => new SourceItem(a.Definition.Dataset, a.Definition.Title, a.Definition.Version, a.Origin ?? "built_in", a.ApprovedBy, a.Definition.LandingPages, a.Definition.Terms.Source))]));
+    }
+
+    private static async Task<Ok<SourcesResponse>> MoveAsync(string dataset, LandingPagesBody body, NpgsqlDataSource database, HttpContext context)
+    {
+        await using (var connection = await database.OpenConnectionAsync())
+        {
+            await DefinitionStore.MoveLandingPagesAsync(connection, dataset, [.. body.LandingPages.Select(p => p.Trim())], Caller.From(context.User).Id);
+        }
+
+        return await SourcesAsync(database);
+    }
+
+    private static async Task<Results<ContentHttpResult, NotFound>> DefinitionAsync(string dataset, NpgsqlDataSource database)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return (await DefinitionStore.ActiveAsync(connection)).SingleOrDefault(a => a.Definition.Dataset == dataset) is { } active
+            ? TypedResults.Text(active.Definition.Yaml, "application/yaml; charset=utf-8")
+            : TypedResults.NotFound();
+    }
+
+    private static async Task<Ok<MappingsResponse>> MappingsAsync(NpgsqlDataSource database)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(new MappingsResponse(await DefinitionStore.WaitingAsync(connection)));
+    }
+
+    private static async Task<Ok<MappingsResponse>> EditMappingAsync(MappingEditBody body, NpgsqlDataSource database, HttpContext context)
+    {
+        await using (var connection = await database.OpenConnectionAsync())
+        {
+            await DefinitionStore.SaveEditAsync(connection, body.Yaml, Caller.From(context.User).Id);
+        }
+
+        return await MappingsAsync(database);
+    }
+
+    private static async Task<Ok<MappingsResponse>> TryMappingAsync(Guid id, MappingTrialBody body, NpgsqlDataSource database, HttpContext context)
+    {
+        await using (var connection = await database.OpenConnectionAsync())
+        {
+            await DefinitionStore.TrialAsync(connection, id, body.ReleaseId, Caller.From(context.User).Id);
+        }
+
+        return await MappingsAsync(database);
+    }
+
+    private static async Task<Ok<MappingsResponse>> DecideMappingAsync(Guid id, MappingDecisionBody body, NpgsqlDataSource database, HttpContext context)
+    {
+        await using (var connection = await database.OpenConnectionAsync())
+        {
+            var actor = Caller.From(context.User).Id;
+            switch (body.Action)
+            {
+                case "approve":
+                    await DefinitionStore.ApproveAsync(connection, id, actor);
+                    break;
+                case "reject":
+                    await DefinitionStore.RejectAsync(connection, id, actor);
+                    break;
+                default:
+                    throw new AdminException("Approve or reject.");
+            }
+        }
+
+        return await MappingsAsync(database);
+    }
+
+    private static async Task<Ok<WebhooksResponse>> WebhooksAsync(NpgsqlDataSource database)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(new WebhooksResponse(await Webhooks.ListAsync(connection)));
+    }
+
+    private static async Task<Ok<WebhooksResponse>> AddWebhookAsync(WebhookBody body, NpgsqlDataSource database, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await Webhooks.AddAsync(connection, Caller.From(context.User).Id, body.Address.Trim());
+        return TypedResults.Ok(new WebhooksResponse(await Webhooks.ListAsync(connection)));
+    }
+
+    private static async Task<Ok<WebhooksResponse>> RemoveWebhookAsync(Guid id, NpgsqlDataSource database, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await Webhooks.RemoveAsync(connection, Caller.From(context.User).Id, id);
+        return TypedResults.Ok(new WebhooksResponse(await Webhooks.ListAsync(connection)));
+    }
+
+    private static async Task<Results<Ok<WebhookTestResponse>, NotFound>> TestWebhookAsync(
+        Guid id, NpgsqlDataSource database, WebhookSender sender, IConfiguration configuration, TimeProvider clock, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        if (await Webhooks.AddressAsync(connection, id) is not { } address)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var link = new Uri(Addresses.Of(context, configuration).App, "admin/status");
+        var (delivered, outcome) = await sender.SendAsync(
+            address, new WebhookEvent("test", "test", null, "A test from Breaking B.", clock.GetUtcNow(), link), context.RequestAborted);
+        return TypedResults.Ok(new WebhookTestResponse(delivered, outcome));
+    }
+
+    private static async Task<Ok<RoleList>> RolesAsync(RoleDirectory roles, HttpContext context) =>
+        TypedResults.Ok(await roles.ListAsync(context.RequestAborted));
+
+    private static async Task<Ok<CptBody>> CptAsync(NpgsqlDataSource database, TimeProvider clock, IConfiguration configuration)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(await CptBodyAsync(connection, Today(clock), configuration));
+    }
+
+    private static Task<Ok<CptBody>> AcceptAsync(AcceptanceBody body, NpgsqlDataSource database, TimeProvider clock, HttpContext context) =>
+        CptChangeAsync(database, clock, context, (connection, today) =>
+            CptActions.AcceptAsync(connection, Caller.From(context.User).Id, body.Mode, body.TextSha256, body.Confirmed, body.EndsOn, today));
+
+    private static Task<Ok<CptBody>> WithdrawAsync(NpgsqlDataSource database, TimeProvider clock, HttpContext context) =>
+        CptChangeAsync(database, clock, context, (connection, today) => CptActions.WithdrawAsync(connection, Caller.From(context.User).Id, today));
+
+    private static Task<Ok<CptBody>> ChannelsAsync(CptChannels body, NpgsqlDataSource database, TimeProvider clock, HttpContext context) =>
+        CptChangeAsync(database, clock, context, (connection, today) => CptActions.SetChannelsAsync(connection, Caller.From(context.User).Id, body, today));
+
+    private static Task<Ok<CptBody>> AttestAiAsync(AiUseBody body, NpgsqlDataSource database, TimeProvider clock, HttpContext context) =>
+        CptChangeAsync(database, clock, context, (connection, today) => CptActions.AttestAiAsync(connection, Caller.From(context.User).Id, body.Destination, body.Confirmed, today));
+
+    private static Task<Ok<CptBody>> WithdrawAiAsync(string destination, NpgsqlDataSource database, TimeProvider clock, HttpContext context) =>
+        CptChangeAsync(database, clock, context, (connection, _) => CptActions.WithdrawAiAsync(connection, Caller.From(context.User).Id, destination));
+
+    private static async Task<Results<Ok<CptBody>, ProblemHttpResult>> UploadAsync(
+        IFormFile file, [FromForm] int editionYear, NpgsqlDataSource database, TimeProvider clock, HttpContext context)
+    {
+        if (file.Length is 0 or > UploadFormat.MostBytes)
+        {
+            return Refused($"Upload a file of at most {UploadFormat.MostBytes / 1_000_000} MB.");
+        }
+
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, context.RequestAborted);
+        await using var connection = await database.OpenConnectionAsync();
+        await CptActions.UploadAsync(connection, Caller.From(context.User).Id, System.IO.Path.GetFileName(file.FileName), buffer.ToArray(), editionYear, Today(clock));
+        await Refresh(context);
+        return TypedResults.Ok(await CptBodyAsync(connection, Today(clock), context.RequestServices.GetRequiredService<IConfiguration>()));
+    }
+
+    private static async Task<Results<Ok<CptBody>, ProblemHttpResult>> RemoveAsync(RemovalBody body, NpgsqlDataSource database, TimeProvider clock, HttpContext context)
+    {
+        if (body.Confirmation != RemovalConfirmation)
+        {
+            return Refused($"Type \"{RemovalConfirmation}\" to confirm. This cannot be undone.");
+        }
+
+        await using var connection = await database.OpenConnectionAsync();
+        await CptActions.RemoveAllAsync(connection, Caller.From(context.User).Id, Today(clock));
+        await Refresh(context);
+        return TypedResults.Ok(await CptBodyAsync(connection, Today(clock), context.RequestServices.GetRequiredService<IConfiguration>()));
+    }
+
+    private static async Task<Ok<CptBody>> CptChangeAsync(NpgsqlDataSource database, TimeProvider clock, HttpContext context, Func<NpgsqlConnection, DateOnly, Task> change)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await change(connection, Today(clock));
+        await Refresh(context);
+        return TypedResults.Ok(await CptBodyAsync(connection, Today(clock), context.RequestServices.GetRequiredService<IConfiguration>()));
+    }
+
+    private static async Task<CptBody> CptBodyAsync(NpgsqlConnection connection, DateOnly today, IConfiguration configuration)
+    {
+        var state = await CptState.ReadAsync(connection, today);
+        return CptBody.Of(state, await CptActions.PendingRemovalAsync(connection), FoundryConnected(configuration));
+    }
+
+    /// <summary>Applies a change on this replica at once; others see it within <see cref="InstanceGates.Fresh"/> or their next refresh.</summary>
+    private static async Task Refresh(HttpContext context)
+    {
+        await context.RequestServices.GetRequiredService<LoadPermissions>().RefreshAsync(context.RequestAborted);
+        await context.RequestServices.GetRequiredService<InstanceGates>().RefreshAsync(context.RequestAborted);
+    }
+
+    /// <summary>An Admin action refused for a reason the Admin can act on: 400 with the reason.</summary>
+    private static async ValueTask<object?> Refusals(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        try
+        {
+            return await next(context);
+        }
+        catch (AdminException e)
+        {
+            return Refused(e.Message);
+        }
+        catch (InvalidDataException e)
+        {
+            return Refused(e.Message);
+        }
+        catch (NpgsqlException)
+        {
+            return Problems.Unavailable(context.HttpContext, "The database is unavailable.");
+        }
+    }
+
+    private static ProblemHttpResult Refused(string detail) => TypedResults.Problem(
+        title: "The change was not made", detail: detail, statusCode: StatusCodes.Status400BadRequest, type: "/problems/admin-refused");
+
+    private static string? AiProblem(AiSettings ai, IConfiguration configuration) =>
+        ai.Enabled && !FoundryConnected(configuration) ? "AI features need a Foundry resource, and none is connected to this instance." : null;
+
+    private static bool FoundryConnected(IConfiguration configuration) => !string.IsNullOrWhiteSpace(configuration["Foundry:Endpoint"]);
+
+    private static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+}
+
+/// <summary>The settings file's frame, so an import knows what it reads.</summary>
+public sealed record SettingsFile(string Format, int Version, DateTimeOffset ExportedAt, IReadOnlyDictionary<string, object> Sections)
+{
+    public const string Kind = "breaking-b-settings";
+    public const int CurrentVersion = 1;
+}
+
+public sealed record SettingsResponse(IReadOnlyList<string> Order, IReadOnlyDictionary<string, object> Sections);
+
+public sealed record ImportResponse(
+    [property: Description("The sections saved.")] IReadOnlyList<string> Applied,
+    [property: Description("What was not imported, and why.")] IReadOnlyList<string> Notes);
+
+public sealed record AuditResponse(IReadOnlyList<AuditEntry> Entries, IReadOnlyList<string> Actions, [property: Description("Pass as before for the next page.")] long? Next);
+
+public sealed record ReleasesResponse(IReadOnlyList<AdminRelease> Releases);
+
+public sealed record CommandBody(
+    [property: Description("approve, reject, retry or roll_back.")] string Action,
+    [property: Description("For an approval: the file reviewed.")] string? Sha256,
+    [property: Description("For an approval: the release's last step when reviewed.")] long? ReviewedEvent);
+
+public sealed record CommandResponse(Guid Id, string Detail);
+
+public sealed record AcceptanceBody(
+    [property: Description("download or upload.")] string Mode,
+    [property: Description("The license text's SHA-256, as shown.")] string TextSha256,
+    [property: Description("Each statement confirmed, exactly as shown, in order.")] IReadOnlyList<string> Confirmed,
+    [property: Description("Only when the license states an end date.")] DateOnly? EndsOn);
+
+public sealed record AiUseBody([property: Description("foundry, mcp or web_search.")] string Destination, string Confirmed);
+
+public sealed record SourcesResponse(IReadOnlyList<SourceItem> Sources);
+
+public sealed record SourceItem(
+    string Dataset,
+    string Title,
+    int Version,
+    [property: Description("built_in, manual, mapping_pack or foundry.")] string Origin,
+    string? ApprovedBy,
+    IReadOnlyList<string> LandingPages,
+    [property: Description("The page whose terms are checked before each download (ING-20).")] string TermsSource);
+
+public sealed record LandingPagesBody([property: Description("The new landing pages, each an https:// address on an official site.")] IReadOnlyList<string> LandingPages);
+
+public sealed record MappingsResponse(IReadOnlyList<WaitingDefinition> Waiting);
+
+public sealed record MappingEditBody(
+    [property: Description("The whole source definition in YAML, as GET sources/{dataset}/definition gives it, with a higher version.")] string Yaml);
+
+public sealed record MappingTrialBody([property: Description("A held release of the definition's dataset that has its file.")] Guid ReleaseId);
+
+public sealed record MappingDecisionBody([property: Description("approve or reject. Ingestion's next check reads a held release with an approved definition.")] string Action);
+
+public sealed record WebhooksResponse(IReadOnlyList<Webhook> Webhooks);
+
+public sealed record WebhookBody([property: Description("A public https:// address on port 443. It is shown masked from now on.")] string Address);
+
+public sealed record WebhookTestResponse(bool Delivered, [property: Description("How the address answered, such as Answered 204.")] string Outcome);
+
+public sealed record RemovalBody([property: Description($"The words \"{AdminEndpoints.RemovalConfirmation}\".")] string Confirmation);
+
+public sealed record SetupBody(
+    [property: Description("none, download or upload.")] string CptMode,
+    AcceptanceBody? Acceptance,
+    CptChannels? Channels,
+    IReadOnlyList<AiUseBody>? AiUse,
+    IngestionSettings? Ingestion,
+    AiSettings? Ai,
+    [property: Description("An optional webhook for notices (ADR 0017): a public https:// address.")] string? Webhook = null);
+
+public sealed record SetupResponse(
+    bool Complete,
+    DateTimeOffset? CompletedAt,
+    string? CompletedBy,
+    CptBody Cpt,
+    IngestionSettings Ingestion,
+    AiSettings Ai,
+    [property: Description("Whether a Foundry resource is connected, which AI features need.")] bool FoundryConnected);

@@ -1,4 +1,5 @@
 using System.Reflection;
+using BreakingB.Admin;
 using BreakingB.Database;
 using BreakingB.Ingestion.Download;
 using BreakingB.Ingestion.Releases;
@@ -57,14 +58,21 @@ if (string.IsNullOrEmpty(directory))
 await using var database = NpgsqlDataSource.Create(connectionString);
 using var client = Downloader.CreateClient();
 var ingestor = new Ingestor(database, new Downloader(client, Definitions.Hosts, TimeProvider.System), new FileArchive(directory), TimeProvider.System);
+
+// Notices go to the webhooks an Admin registered (ADR 0017), linking to the web app when its address is set.
+var app = Uri.TryCreate(Environment.GetEnvironmentVariable("Notifications__AppUrl"), UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps ? url : null;
+using var webhooks = new WebhookSender();
 switch (args)
 {
     case ["ingest", "check"]:
         await ingestor.RunAllAsync(
             new Downloader(client, MappingPack.Hosts, TimeProvider.System), Assembly.GetExecutingAssembly().GetName().Version!, stop.Token);
+        await SendNoticesAsync();
         return 0;
     case ["ingest", "commands"]:
+        await ingestor.RemoveCptContentAsync(stop.Token);
         await ingestor.RunCommandsAsync(stop.Token);
+        await SendNoticesAsync();
         return 0;
     case ["ingest", "reprocess", var id] when Guid.TryParse(id, out var release):
         await ingestor.ReprocessAsync(release, stop.Token);
@@ -72,4 +80,12 @@ switch (args)
     default:
         await Console.Error.WriteLineAsync("That is not a release.");
         return 2;
+}
+
+async Task SendNoticesAsync()
+{
+    foreach (var failure in await ingestor.SendNoticesAsync(webhooks, app, stop.Token))
+    {
+        await Console.Error.WriteLineAsync($"Webhook not delivered: {failure}");
+    }
 }

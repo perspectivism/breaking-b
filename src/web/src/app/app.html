@@ -1,7 +1,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
   <a class="brand" routerLink="/">Breaking B</a>
-  @if (account.state().kind === "signedIn") {
+  @if (account.ready()) {
     <app-code-search
       class="search"
       [date]="worksheet.searchDate()"
@@ -25,7 +25,38 @@
 <main id="main" tabindex="-1">
   @switch (account.state().kind) {
     @case ("signedIn") {
-      <router-outlet />
+      @if (account.ready()) {
+        @if (noAdmin()) {
+          <p class="banner" role="status">
+            <app-status kind="caution"
+              >No one holds the Admin role, so no one can approve data or change settings. Ask your
+              Microsoft Entra administrator to assign it.</app-status
+            >
+          </p>
+        }
+        @if (attention(); as text) {
+          <p class="banner" role="status">
+            <app-status kind="caution">{{ text }}</app-status>
+            <a class="follow" routerLink="/admin/status">Open Status</a>
+          </p>
+        }
+        <router-outlet />
+      } @else if (account.isAdmin()) {
+        @defer {
+          <app-setup-wizard (finished)="account.check()" />
+        } @placeholder {
+          <p class="checking" role="status">Opening setup…</p>
+        }
+      } @else {
+        <h1>Breaking B is being set up</h1>
+        <p>An Admin is finishing first-run setup. Try again later.</p>
+        <button type="button" class="primary" (click)="account.check()">Check again</button>
+      }
+    }
+    @case ("needsSignIn") {
+      <h1>Sign in</h1>
+      <p>Sign in with your organization's account to use Breaking B.</p>
+      <button type="button" class="primary" (click)="account.signIn()">Sign in</button>
     }
     @case ("signedOut") {
       <h1>Signed out</h1>
@@ -46,6 +77,9 @@
   <a routerLink="/data">Medicare data</a>
   <a routerLink="/about">About</a>
   <a routerLink="/glossary">Glossary</a>
+  @if (account.isAdmin() && account.ready()) {
+    <a routerLink="/admin">Administration</a>
+  }
   @if (about(); as build) {
     <span>Version {{ build.version }}</span>
   }

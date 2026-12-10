@@ -1,0 +1,284 @@
+import { Component, inject, signal } from '@angular/core';
+import type { Schemas } from '../api/api';
+import { Status } from '../shared/status';
+import { AdminApi, refusal } from './admin-api';
+import { when } from '../shared/when';
+
+type Source = Schemas['SourceItem'];
+
+const origins: Readonly<Partial<Record<string, string>>> = {
+  built_in: 'Built in',
+  foundry: 'Proposed by Foundry',
+  manual: 'Edited by an Admin',
+  mapping_pack: 'Mapping pack',
+};
+
+/**
+ * The Sources screen (ING-17, ADM-05): where each dataset's releases are listed and the definition in use. An Admin
+ * moves a landing page in one step; any other edit, and each mapping pack, waits here to be approved or rejected,
+ * after trying it on a held release beside that release's layout change.
+ */
+@Component({
+  selector: 'app-sources-page',
+  imports: [Status],
+  styleUrl: './admin.scss',
+  template: `
+    <h1>Sources</h1>
+    <p role="status" class="hint">{{ notice() }}</p>
+
+    <h2>Waiting for a decision</h2>
+    @if (waiting(); as list) {
+      @for (w of list; track w.id) {
+        <section class="card" [attr.aria-labelledby]="'waiting-' + w.id">
+          <h3 [id]="'waiting-' + w.id">{{ w.dataset }}, version {{ w.version }}</h3>
+          <p>
+            {{ origins[w.origin] ?? w.origin }}: {{ w.detail }}, by {{ w.createdBy }},
+            {{ when(w.createdAt) }}
+          </p>
+          <details>
+            <summary>Definition</summary>
+            <pre>{{ w.yaml }}</pre>
+          </details>
+          @if (w.trialRelease) {
+            <p>
+              Tried on {{ w.trialRelease }}:
+              @if (w.trialPassed === null || w.trialPassed === undefined) {
+                <app-status kind="info">Waits for ingestion</app-status>
+              } @else {
+                <app-status [kind]="w.trialPassed ? 'neutral' : 'critical'">{{
+                  w.trialPassed ? 'Passed' : 'Failed'
+                }}</app-status>
+                {{ w.trialDetail }}
+              }
+            </p>
+          }
+          @for (r of heldFor(w.dataset); track r.id) {
+            <div class="trial">
+              <p>
+                <strong>{{ r.name }}</strong> is held.
+                @if (changes(r); as c) {
+                  Columns gone: {{ c.missing }}. New columns: {{ c.unexpected }}.
+                }
+              </p>
+              <button type="button" (click)="tryOn(w.id, r)">Try on {{ r.name }}</button>
+            </div>
+          }
+          <div class="actions">
+            <button type="button" class="primary" (click)="decide(w.id, 'approve')">Approve</button>
+            <button type="button" (click)="decide(w.id, 'reject')">Reject</button>
+          </div>
+        </section>
+      } @empty {
+        <p class="hint">Nothing waits.</p>
+      }
+    }
+
+    <h2>Datasets</h2>
+    @if (failed()) {
+      <p role="alert">
+        <app-status kind="critical">The sources could not be read.</app-status>
+        <button type="button" (click)="read()">Try again</button>
+      </p>
+    }
+    @for (s of sources(); track s.dataset) {
+      <section class="card" [attr.aria-labelledby]="'source-' + s.dataset">
+        <h3 [id]="'source-' + s.dataset">{{ s.title }}</h3>
+        <p>
+          Version {{ s.version }}, {{ origins[s.origin] ?? s.origin
+          }}{{ s.approvedBy ? ', approved by ' + s.approvedBy : '' }}
+        </p>
+        <p>Landing pages:</p>
+        <ul>
+          @for (page of s.landingPages; track page) {
+            <li class="mono">{{ page }}</li>
+          }
+        </ul>
+        <p class="hint">
+          Terms checked at <span class="mono">{{ s.termsSource }}</span>
+        </p>
+        @if (editing() === s.dataset) {
+          @if (mode() === 'move') {
+            <div class="field">
+              <label [for]="'pages-' + s.dataset">New landing pages, one per line</label>
+              <textarea
+                [id]="'pages-' + s.dataset"
+                rows="3"
+                [value]="draft()"
+                (input)="draft.set($any($event.target).value)"
+              ></textarea>
+            </div>
+            <div class="actions">
+              <button type="button" class="primary" (click)="move(s)">Move</button>
+              <button type="button" (click)="editing.set(null)">Cancel</button>
+            </div>
+          } @else {
+            <div class="field">
+              <label [for]="'yaml-' + s.dataset">Definition, with a higher version</label>
+              <textarea
+                [id]="'yaml-' + s.dataset"
+                rows="16"
+                [value]="draft()"
+                (input)="draft.set($any($event.target).value)"
+              ></textarea>
+            </div>
+            <div class="actions">
+              <button type="button" class="primary" (click)="save()">Save for approval</button>
+              <button type="button" (click)="editing.set(null)">Cancel</button>
+            </div>
+          }
+        } @else {
+          <div class="actions">
+            <button type="button" (click)="startMove(s)">Move landing pages</button>
+            <button type="button" (click)="startEdit(s)">Edit definition</button>
+          </div>
+        }
+      </section>
+    }
+  `,
+})
+export class SourcesPage {
+  protected readonly when = when;
+  private readonly api = inject(AdminApi);
+  protected readonly sources = signal<readonly Source[]>([]);
+  protected readonly waiting = signal<readonly Schemas['WaitingDefinition'][] | null>(null);
+  /** Held releases that have their file, to try a waiting definition on (ING-17). */
+  protected readonly held = signal<readonly Schemas['AdminRelease'][]>([]);
+  protected readonly failed = signal(false);
+  protected readonly notice = signal('');
+  protected readonly editing = signal<string | null>(null);
+  protected readonly mode = signal<'move' | 'edit'>('move');
+  protected readonly draft = signal('');
+  protected readonly origins = origins;
+
+  constructor() {
+    this.read();
+  }
+
+  read(): void {
+    this.failed.set(false);
+    this.api.sources().subscribe({
+      next: (response) => {
+        this.sources.set(response.sources);
+      },
+      error: () => {
+        this.failed.set(true);
+      },
+    });
+    this.api.mappings().subscribe({
+      next: (response) => {
+        this.waiting.set(response.waiting);
+      },
+      error: () => {
+        this.failed.set(true);
+      },
+    });
+    this.api.releases('held').subscribe({
+      next: (response) => {
+        this.held.set(response.releases.filter((r) => r.sha256 !== null));
+      },
+      error: () => {
+        this.failed.set(true);
+      },
+    });
+  }
+
+  protected heldFor(dataset: string): readonly Schemas['AdminRelease'][] {
+    return this.held().filter((r) => r.dataset === dataset);
+  }
+
+  /** A held release's layout change in words, when it has one. */
+  protected changes(
+    release: Schemas['AdminRelease'],
+  ): { missing: string; unexpected: string } | null {
+    const diff = release.layoutDiff as
+      { missing?: unknown; unexpected?: unknown } | null | undefined;
+    if (typeof diff !== 'object' || diff === null) {
+      return null;
+    }
+    const words = (value: unknown): string =>
+      Array.isArray(value) && value.length > 0 ? value.map(String).join(', ') : 'none';
+    return { missing: words(diff.missing), unexpected: words(diff.unexpected) };
+  }
+
+  protected tryOn(id: string, release: Schemas['AdminRelease']): void {
+    this.api.tryMapping(id, release.id).subscribe({
+      next: (response) => {
+        this.waiting.set(response.waiting);
+        this.notice.set(
+          `Ingestion tries it on ${release.name} when it next runs; nothing changes.`,
+        );
+      },
+      error: (error: unknown) => {
+        this.notice.set(refusal(error));
+      },
+    });
+  }
+
+  protected startMove(source: Source): void {
+    this.mode.set('move');
+    this.draft.set(source.landingPages.join('\n'));
+    this.editing.set(source.dataset);
+  }
+
+  protected startEdit(source: Source): void {
+    this.mode.set('edit');
+    this.api.definition(source.dataset).subscribe({
+      next: (yaml) => {
+        this.draft.set(yaml);
+        this.editing.set(source.dataset);
+      },
+      error: (error: unknown) => {
+        this.notice.set(refusal(error));
+      },
+    });
+  }
+
+  protected move(source: Source): void {
+    const pages = this.draft()
+      .split('\n')
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+    this.api.moveLandingPages(source.dataset, pages).subscribe({
+      next: (response) => {
+        this.sources.set(response.sources);
+        this.editing.set(null);
+        this.notice.set(`${source.title} moved. The next check reads the new pages.`);
+      },
+      error: (error: unknown) => {
+        this.notice.set(refusal(error));
+      },
+    });
+  }
+
+  protected save(): void {
+    this.api.editMapping(this.draft()).subscribe({
+      next: (response) => {
+        this.waiting.set(response.waiting);
+        this.editing.set(null);
+        this.notice.set('Saved. It waits for an Admin to approve it.');
+      },
+      error: (error: unknown) => {
+        this.notice.set(refusal(error));
+      },
+    });
+  }
+
+  protected decide(id: string, action: 'approve' | 'reject'): void {
+    this.api.decideMapping(id, action).subscribe({
+      next: (response) => {
+        this.waiting.set(response.waiting);
+        this.notice.set(
+          action === 'approve'
+            ? 'Approved. The next check uses it, and reads any held release with it.'
+            : 'Rejected. It stays on record and is never used.',
+        );
+        this.api.sources().subscribe((s) => {
+          this.sources.set(s.sources);
+        });
+      },
+      error: (error: unknown) => {
+        this.notice.set(refusal(error));
+      },
+    });
+  }
+}

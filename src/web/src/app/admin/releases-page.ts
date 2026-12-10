@@ -1,0 +1,238 @@
+import { Component, inject, signal } from '@angular/core';
+import type { Schemas } from '../api/api';
+import { Status, type StatusKind } from '../shared/status';
+import { AdminApi, refusal } from './admin-api';
+
+type Release = Schemas['AdminRelease'];
+
+/** A held release's layout change, as ingestion records it (ING-14): the columns that went and came, with samples. */
+interface LayoutDiff {
+  readonly missing: readonly string[];
+  readonly unexpected: readonly string[];
+  readonly samples: Readonly<Record<string, readonly string[]>>;
+  /** For a missing column, the type the mapping expects; for a new one, what its samples look like. */
+  readonly types: Readonly<Record<string, string>>;
+}
+
+/** Columns with their types, as "GPCI (number)"; "none" when there are none. */
+export function columnsText(
+  columns: readonly string[],
+  types: Readonly<Record<string, string>>,
+): string {
+  return columns.length === 0
+    ? 'none'
+    : columns.map((c) => (c in types ? `${c} (${types[c]})` : c)).join(', ');
+}
+
+function layoutDiff(value: unknown): LayoutDiff | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const diff = value as Partial<LayoutDiff>;
+  return {
+    missing: Array.isArray(diff.missing) ? diff.missing : [],
+    unexpected: Array.isArray(diff.unexpected) ? diff.unexpected : [],
+    samples: diff.samples ?? {},
+    types: diff.types ?? {},
+  };
+}
+
+const statusKinds: Readonly<Partial<Record<string, StatusKind>>> = {
+  held: 'caution',
+  published: 'neutral',
+  rejected: 'muted',
+  rolled_back: 'muted',
+};
+
+const reasons: Readonly<Partial<Record<string, string>>> = {
+  approval: 'Waits for approval',
+  error: 'Failed unexpectedly',
+  file: 'The file could not be used',
+  layout: 'The file’s layout changed',
+  license: 'Waits for acceptance of CMS’s license text',
+  link: 'The link could not be read',
+  terms: 'The source’s terms changed or are not verified',
+  validation: 'A check failed',
+};
+
+/**
+ * The Releases screen (ADM-04, ADM-05): every release with its state; a held one with why, its checks and its
+ * layout change. Approve, reject, retry and roll back are queued for ingestion, which checks each again, and so
+ * is a CMS file an Admin supplies for a held release that has none (ING-21).
+ */
+@Component({
+  selector: 'app-releases-page',
+  imports: [Status],
+  styleUrl: './admin.scss',
+  template: `
+    <h1>Releases</h1>
+    <p>
+      Decisions are carried out by ingestion when it next runs. An approval names the file and step
+      you reviewed, so a release that changed since is not approved unseen.
+    </p>
+    <div class="field">
+      <label for="release-status">Show</label>
+      <select id="release-status" (change)="show($any($event.target).value)">
+        <option value="held" [selected]="filter() === 'held'">Held</option>
+        <option value="published" [selected]="filter() === 'published'">Published</option>
+        <option value="" [selected]="filter() === ''">All</option>
+      </select>
+    </div>
+    <p role="status" class="hint">{{ notice() }}</p>
+    @if (releases(); as list) {
+      @for (r of list; track r.id) {
+        <section class="card" [attr.aria-labelledby]="'release-' + r.id">
+          <h2 [id]="'release-' + r.id">{{ r.datasetTitle }}: {{ r.name }}</h2>
+          <p>
+            <app-status [kind]="statusKinds[r.status] ?? 'info'">{{ r.status }}</app-status>
+            @if (r.heldReason) {
+              — {{ reasons[r.heldReason] ?? r.heldReason }}
+            }
+            @if (r.from) {
+              · Dates of service {{ r.from }} to {{ r.to ?? 'open' }}
+            }
+            @if (r.pending) {
+              · <strong>{{ r.pending }}</strong> waits for ingestion
+            }
+          </p>
+          @if (r.checks.length > 0) {
+            <h3>Checks</h3>
+            <ul>
+              @for (c of r.checks; track c.name) {
+                <li>
+                  <app-status [kind]="c.passed ? 'neutral' : 'critical'">{{ c.name }}</app-status>
+                  {{ c.detail }}
+                </li>
+              }
+            </ul>
+          }
+          @if (diff(r); as d) {
+            <h3>Layout change</h3>
+            <p>
+              Columns gone: {{ columnsText(d.missing, d.types) }}. New columns:
+              {{ columnsText(d.unexpected, d.types) }}.
+            </p>
+            @for (column of sampleColumns(d); track column) {
+              <p class="mono">{{ column }}: {{ d.samples[column]?.join(', ') }}</p>
+            }
+            <p class="hint">
+              Fix the mapping on the Sources screen; the next check reads this release with it.
+            </p>
+          }
+          @if (r.sha256) {
+            <p class="hint mono">File SHA-256 {{ r.sha256 }}</p>
+          } @else if (r.status === 'held' && beforeFile.has(r.heldReason ?? '') && !r.pending) {
+            <h3>Supply the file</h3>
+            <p class="hint">
+              If Breaking B cannot download it, download it from CMS yourself and supply it here. It
+              gets the same checks as a download.
+            </p>
+            <div class="field">
+              <label [for]="'import-' + r.id">CMS file (ZIP)</label>
+              <input #file type="file" accept=".zip,application/zip" [id]="'import-' + r.id" />
+            </div>
+            <div class="actions">
+              <button type="button" (click)="supply(r, file.files?.item(0) ?? null)">
+                Supply the file
+              </button>
+            </div>
+          }
+          <div class="actions">
+            @if (r.status === 'held') {
+              <button type="button" class="primary" (click)="act(r, 'approve')">Approve</button>
+              <button type="button" (click)="act(r, 'reject')">Reject</button>
+              <button type="button" (click)="act(r, 'retry')">Retry</button>
+            }
+            @if (r.status === 'published') {
+              <button type="button" (click)="act(r, 'roll_back')">Roll back</button>
+            }
+          </div>
+        </section>
+      } @empty {
+        <p class="hint">No releases to show.</p>
+      }
+    } @else if (failed()) {
+      <p role="alert">
+        <app-status kind="critical">The releases could not be read.</app-status>
+        <button type="button" (click)="read()">Try again</button>
+      </p>
+    } @else {
+      <p class="hint">Reading releases…</p>
+    }
+  `,
+})
+export class ReleasesPage {
+  private readonly api = inject(AdminApi);
+  protected readonly releases = signal<readonly Release[] | null>(null);
+  protected readonly failed = signal(false);
+  protected readonly filter = signal('held');
+  protected readonly notice = signal('');
+  protected readonly statusKinds = statusKinds;
+  protected readonly reasons = reasons;
+  /** Holds that come before the file is retrieved: an Admin may supply it (ING-21). */
+  protected readonly beforeFile: ReadonlySet<string> = new Set(['file', 'link']);
+
+  constructor() {
+    this.read();
+  }
+
+  read(): void {
+    this.failed.set(false);
+    this.api.releases(this.filter() || undefined).subscribe({
+      next: (response) => {
+        this.releases.set(response.releases);
+      },
+      error: () => {
+        this.failed.set(true);
+      },
+    });
+  }
+
+  protected show(status: string): void {
+    this.filter.set(status);
+    this.releases.set(null);
+    this.read();
+  }
+
+  protected readonly columnsText = columnsText;
+
+  protected diff(release: Release): LayoutDiff | null {
+    return layoutDiff(release.layoutDiff);
+  }
+
+  protected sampleColumns(diff: LayoutDiff): string[] {
+    return Object.keys(diff.samples).sort();
+  }
+
+  protected supply(release: Release, file: File | null): void {
+    if (file === null) {
+      this.notice.set(`${release.name}: choose the file first.`);
+      return;
+    }
+    this.api.supply(release.id, file).subscribe({
+      next: (response) => {
+        this.notice.set(`${release.name}: ${response.detail}`);
+        this.read();
+      },
+      error: (error: unknown) => {
+        this.notice.set(refusal(error));
+      },
+    });
+  }
+
+  protected act(release: Release, action: 'approve' | 'reject' | 'retry' | 'roll_back'): void {
+    const body: Schemas['CommandBody'] =
+      action === 'approve'
+        ? { action, sha256: release.sha256, reviewedEvent: release.lastEvent }
+        : { action, sha256: null, reviewedEvent: null };
+    this.api.command(release.id, body).subscribe({
+      next: (response) => {
+        this.notice.set(`${release.name}: ${response.detail}`);
+        this.read();
+      },
+      error: (error: unknown) => {
+        this.notice.set(refusal(error));
+      },
+    });
+  }
+}

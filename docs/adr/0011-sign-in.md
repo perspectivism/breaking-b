@@ -45,6 +45,8 @@ The allowed client IDs are the web app's and any the operator adds for people's 
 
 **Clients to test:** Claude Code and Claude Desktop, in P1. Microsoft [lists Claude Code, Claude and Codex](https://learn.microsoft.com/entra/agent-id/client-id-metadata-documents#cimd-enabled-clients) as working with its preview; whether each accepts a client ID registered in advance is untested here. B8 tests the protocol against the MCP .NET library. `docs/mcp.md` records versions that worked, and nothing is listed as supported before that.
 
+**B8 result.** The MCP C# SDK 2.4.1 client signs in end to end against the server (`McpSignInTests`): it follows the `401` challenge to the metadata, takes the authorization server at the `/v2.0` address, sends the client ID registered in advance with Proof Key for Code Exchange (PKCE) and the `mcp.access` scope, and lists the tools with the token. The authorization server in that test is a fake at Entra's address that advertises the `S256` PKCE method, which the client requires. Whether Entra's own metadata at either address satisfies the client is checked against a tenant in P1.
+
 **Role list.** `Application.Read.All`, the least privileged permission that lists assignments, granted once by a tenant administrator and optional: without it the roles screen says so, and the no-Admin warning (IAM-06) cannot work.
 
 ### Consequences

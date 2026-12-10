@@ -1,5 +1,6 @@
-import { isDevMode } from '@angular/core';
+import { inject, isDevMode } from '@angular/core';
 import { Routes } from '@angular/router';
+import { AccountService } from './core/account';
 
 export const routes: Routes = [
   {
@@ -21,6 +22,12 @@ export const routes: Routes = [
     path: 'glossary',
     title: 'Glossary · Breaking B',
     loadComponent: () => import('./pages/glossary').then((m) => m.Glossary),
+  },
+  {
+    // Hidden from everyone else; the API refuses them anyway (ADR 0011).
+    path: 'admin',
+    canMatch: [() => inject(AccountService).admin$],
+    loadChildren: () => import('./admin/admin.routes').then((m) => m.adminRoutes),
   },
   {
     path: 'style-guide',

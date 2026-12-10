@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using BreakingB.Identity;
 using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,7 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
     private static readonly string[] AcrossJuly = ["2026-05-01", "2026-08-01"];
     private static readonly string[] LineOne = ["1"];
     private static readonly string[] NewEquipment = ["NU"];
+    private static readonly string[] MovedPages = ["https://www.cms.gov/medicare/payment/fee-schedules/ambulance"];
 
     private static readonly bool Write = Environment.GetEnvironmentVariable("BREAKINGB_WRITE_CONTRACTS") == "1";
 
@@ -60,10 +62,13 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
     public async Task Every_endpoint_and_tool_has_an_executed_example()
     {
         using var rest = api.As("example-user");
+        using var admin = api.As("example-admin", Roles.Admin);
         var examples = new JsonArray();
         var ids = new Ids();
 
-        async Task<JsonNode> RestAsync(string name, HttpMethod method, string path, object? body = null)
+        Task<JsonNode> RestAsync(string name, HttpMethod method, string path, object? body = null) => SendAsync(rest, name, method, path, body);
+
+        async Task<JsonNode> SendAsync(HttpClient client, string name, HttpMethod method, string path, object? body = null)
         {
             using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
             if (body is not null)
@@ -71,9 +76,10 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
                 request.Content = JsonContent.Create(body, options: ApiFactory.Json);
             }
 
-            var response = await rest.SendAsync(request, Http.Cancel);
+            var response = await client.SendAsync(request, Http.Cancel);
             var text = await response.Content.ReadAsStringAsync(Http.Cancel);
-            var result = text.Length == 0 ? null : JsonNode.Parse(text);
+            var json = response.Content.Headers.ContentType?.MediaType?.EndsWith("json", StringComparison.Ordinal) == true;
+            var result = text.Length == 0 ? null : json ? JsonNode.Parse(text) : JsonValue.Create(text);
             var headers = new JsonObject();
             foreach (var header in new[] { "Location", "Retry-After" })
             {
@@ -118,6 +124,47 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await RestAsync("The signed-in account", HttpMethod.Get, "/api/v1/account");
         await RestAsync("About this build", HttpMethod.Get, "/api/about");
 
+        // Administration, with the web app's token (ADR 0011). The CPT upload has no example: a valid file holds CPT codes.
+        Task<JsonNode> AdminAsync(string name, HttpMethod method, string path, object? body = null) => SendAsync(admin, name, method, path, body);
+        const string Admin = "/api/v1/admin";
+        await AdminAsync("First-run setup", HttpMethod.Get, $"{Admin}/setup");
+        await AdminAsync("Finish setup when it is finished", HttpMethod.Post, $"{Admin}/setup", new { cptMode = "none" });
+        await AdminAsync("Instance status", HttpMethod.Get, $"{Admin}/status");
+        await AdminAsync("Settings", HttpMethod.Get, $"{Admin}/settings");
+        await AdminAsync("Save a settings section", HttpMethod.Put, $"{Admin}/settings/retention", new { bulkJobHours = 48 });
+        var exported = await AdminAsync("Export settings", HttpMethod.Get, $"{Admin}/settings/export");
+        await AdminAsync("Import settings", HttpMethod.Post, $"{Admin}/settings/import", exported);
+        await AdminAsync("Releases of a dataset", HttpMethod.Get, $"{Admin}/releases?dataset=ambulance");
+        await AdminAsync("Reject a held release", HttpMethod.Post, $"{Admin}/releases/{Factory.Held}/commands", new { action = "reject" });
+        await AdminAsync("Role holders", HttpMethod.Get, $"{Admin}/roles");
+        await AdminAsync("Source definitions", HttpMethod.Get, $"{Admin}/sources");
+        await AdminAsync("Move a dataset's landing page", HttpMethod.Put, $"{Admin}/sources/ambulance/landing-pages", new { landingPages = MovedPages });
+        var definition = (await AdminAsync("A source definition", HttpMethod.Get, $"{Admin}/sources/hpsa-primary-care/definition")).GetValue<string>();
+        var edited = await AdminAsync("Save an edited source definition", HttpMethod.Post, $"{Admin}/mappings", new
+        {
+            yaml = definition.Replace("version: 1\n", "version: 2\n", StringComparison.Ordinal),
+        });
+        await AdminAsync("Source definitions waiting for an Admin", HttpMethod.Get, $"{Admin}/mappings");
+        await AdminAsync("Approve a source definition", HttpMethod.Post, $"{Admin}/mappings/{edited["waiting"]![0]!["id"]!.GetValue<string>()}/decision", new { action = "approve" });
+        var hooks = await AdminAsync("Register a webhook", HttpMethod.Post, $"{Admin}/webhooks", new { address = "https://hooks.example.com/services/T000/B000/synthetic" });
+        var hook = hooks["webhooks"]![0]!["id"]!.GetValue<string>();
+        await AdminAsync("Webhooks", HttpMethod.Get, $"{Admin}/webhooks");
+        await AdminAsync("Send a test event", HttpMethod.Post, $"{Admin}/webhooks/{hook}/test");
+        await AdminAsync("Remove a webhook", HttpMethod.Delete, $"{Admin}/webhooks/{hook}");
+        var cpt = await AdminAsync("CPT content", HttpMethod.Get, $"{Admin}/cpt");
+        await AdminAsync("Accept the license for CMS files", HttpMethod.Post, $"{Admin}/cpt/acceptance", new
+        {
+            mode = "download",
+            textSha256 = cpt["license"]!["sha256"]!.GetValue<string>(),
+            confirmed = cpt["statements"]!["download"]!.DeepClone(),
+        });
+        await AdminAsync("Choose the channels", HttpMethod.Put, $"{Admin}/cpt/channels", new { web = true, rest = true });
+        await AdminAsync("Allow CPT content to go to Foundry", HttpMethod.Post, $"{Admin}/cpt/ai", new { destination = "foundry", confirmed = cpt["aiStatements"]!["foundry"]!.GetValue<string>() });
+        await AdminAsync("Withdraw it", HttpMethod.Delete, $"{Admin}/cpt/ai/foundry");
+        await AdminAsync("Withdraw the license", HttpMethod.Delete, $"{Admin}/cpt/acceptance");
+        await AdminAsync("Remove all CPT content", HttpMethod.Post, $"{Admin}/cpt/removal", new { confirmation = "remove all CPT content" });
+        await AdminAsync("Audit log", HttpMethod.Get, $"{Admin}/audit");
+
         await using var client = await ConnectAsync();
 
         async Task<JsonNode> ToolAsync(string tool, object arguments)
@@ -148,6 +195,23 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await ToolAsync("get_load_status", new { id = loaded["id"]!.GetValue<string>() });
 
         Compare("docs/reference/examples.json", examples);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-01")]
+    [Trait("Req", "DOCS-03")]
+    public void The_settings_reference_describes_every_settings_field()
+    {
+        var file = Path.Combine(Root, "docs/reference/settings.md");
+        var expected = SettingsReference.Render();
+        if (Write)
+        {
+            File.WriteAllText(file, expected);
+            return;
+        }
+
+        Assert.True(File.Exists(file), "docs/reference/settings.md is missing: run make docs");
+        Assert.True(File.ReadAllText(file).ReplaceLineEndings("\n") == expected, "docs/reference/settings.md is out of date: run make docs");
     }
 
     private static void Compare(string path, JsonNode actual)
@@ -192,6 +256,10 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
 
     [GeneratedRegex("^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")]
     private static partial Regex TraceParent();
+
+    // A time the database set when a row was written, with its fractions of a second; the test clock has none.
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+(Z|[+-]\d{2}:\d{2})?$")]
+    private static partial Regex WrittenAt();
 
     /// <summary>
     /// Replaces what changes from run to run: IDs the database makes become numbered IDs in order of
@@ -239,6 +307,11 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
                 return Id(text);
             }
 
+            if (WrittenAt().IsMatch(text))
+            {
+                return "2026-12-09T12:00:00Z";
+            }
+
             if (TraceParent().IsMatch(text))
             {
                 return "00-00000000000000000000000000000001-0000000000000001-00";
@@ -271,6 +344,8 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
 
         public static readonly Guid Artifact = new("00000000-0000-7000-8000-000000000022");
 
+        public static readonly Guid Held = new("00000000-0000-7000-8000-000000000023");
+
         public override async ValueTask InitializeAsync()
         {
             await base.InitializeAsync();
@@ -288,15 +363,31 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
                   'download', '00000000-0000-7000-8000-000000000010', '2026-12-01T12:00:00Z');
                 INSERT INTO release.source_field (artifact_id, table_name, member, field, published_name, position, length)
                 VALUES (@Artifact, 'ref.hcpcs_code', 'h.txt', 'code', 'HCPCS', 1, 5), (@Artifact, 'ref.hcpcs_code', 'h.txt', 'long_description', 'LONG DESCRIPTION', 12, 80);
+                INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, held_stage, held_reason, held_detail)
+                VALUES (@Held, 'ambulance', 'Synthetic ambulance 2026 correction', 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/a26b.zip',
+                  'held', 'validated', 'approval', 'Publishing needs an Admin''s approval.');
+                INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
+                VALUES (repeat('d', 64), 'https://www.cms.gov/l', 'Synthetic license text: the terms CMS shows before its files.', '2026-12-01T12:00:00Z', '2026-12-08T12:00:00Z');
                 """,
-                new { Listed, Artifact });
+                new { Listed, Artifact, Held });
         }
 
         // One fixed moment, so dates, times and rate-limit windows are the same on every run.
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
-            builder.ConfigureServices(s => s.AddSingleton<TimeProvider>(new Fixed()));
+            builder.ConfigureServices(s =>
+            {
+                s.AddSingleton<TimeProvider>(new Fixed());
+                s.AddSingleton(new BreakingB.Admin.WebhookSender(new Answers()));
+            });
+        }
+
+        // A webhook that takes every event, so no example depends on the network.
+        private sealed class Answers : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
         }
 
         private sealed class Fixed : TimeProvider

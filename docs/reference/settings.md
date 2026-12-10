@@ -1,0 +1,83 @@
+# Settings
+
+<!-- Generated from the settings records in src/BreakingB.Admin by make docs. Do not edit. -->
+
+The settings an Admin changes in administration, each section saved whole with `PUT /api/v1/admin/settings/{section}` and checked against the fields below: an unknown field or a value out of range is refused, and nothing changes. Every change is audited with the old and new values. Export and import carry every section; an import never changes `cpt` ([REST API](../api.md#administration)).
+
+Abbreviations: Centers for Medicare & Medicaid Services (CMS), Model Context Protocol (MCP), Representational State Transfer (REST).
+
+## Contents
+
+- [ingestion](#ingestion)
+- [retention](#retention)
+- [ai](#ai)
+- [cpt](#cpt)
+- [Related](#related)
+
+## ingestion
+
+When CMS data is checked, downloaded and published, and who may load it (ING-07, ING-13, ING-15, ING-22, ING-23).
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `checkEvery` | duration | `"1.00:00:00"` | How often each dataset is checked, as days.hours:minutes:seconds, from 1 hour to 31 days. |
+| `autoDownload` | true or false | `true` | Whether a new release is downloaded when it is found. |
+| `autoPublish` | true or false | `true` | Whether a release that passes every check is published without asking. |
+| `yearsBack` | whole number | `0` | Calendar years loaded before the current one. |
+| `applyMappingPacks` | true or false | `false` | Whether a mapping pack's definitions are used without an Admin's approval. |
+| `userLoads` | true or false | `true` | Whether signed-in users may load releases from the catalog. |
+| `userLoadYearsBack` | whole number, optional | empty | How many calendar years back users may load; empty is no limit. |
+| `loadingApplications` | list of text | `[]` | Object IDs of application identities that may load releases. |
+| `bounds` | fields | see below | How far a release may differ from the one before it and still publish by itself. |
+| `bounds.rowChangePercent` | number | `10` | The percentage of rows that may be added or removed. |
+| `bounds.extremeRatio` | number | `2` | How many times larger or smaller an amount must become to count as extreme; above 1. |
+| `bounds.extremeShare` | number | `0` | The percentage of amounts that may change by more than the extreme ratio. |
+| `bounds.largeChangePercent` | number | `25` | The percentage by which an amount must move to count as a large change. |
+| `bounds.largeChangeShare` | number | `5` | The percentage of amounts that may make a large change. |
+| `datasets` | dataset ID to fields | `{}` | Settings of one dataset, by its ID, that replace the ones above. |
+| `datasets.<id>.paused` | true or false | `false` | Whether scheduled checks skip the dataset. |
+| `datasets.<id>.autoPublish` | true or false, optional | empty | As above, for this dataset. |
+| `datasets.<id>.yearsBack` | whole number, optional | empty | As above, for this dataset. |
+| `datasets.<id>.bounds` | fields, optional | see below | As above, for this dataset. Part B drugs default to an extreme share of 4 and a large-change share of 15. |
+| `datasets.<id>.bounds.rowChangePercent` | number | `10` | The percentage of rows that may be added or removed. |
+| `datasets.<id>.bounds.extremeRatio` | number | `2` | How many times larger or smaller an amount must become to count as extreme; above 1. |
+| `datasets.<id>.bounds.extremeShare` | number | `0` | The percentage of amounts that may change by more than the extreme ratio. |
+| `datasets.<id>.bounds.largeChangePercent` | number | `25` | The percentage by which an amount must move to count as a large change. |
+| `datasets.<id>.bounds.largeChangeShare` | number | `5` | The percentage of amounts that may make a large change. |
+
+## retention
+
+How long bulk jobs and their results are kept (ADM-09).
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `bulkJobHours` | whole number | `24` | Hours a bulk job and its results are kept, from 1 to 720. |
+
+## ai
+
+Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | true or false | `false` | Whether AI features are on. Needs a Foundry endpoint. |
+| `webLookup` | true or false | `false` | Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04). |
+
+## cpt
+
+What Current Procedural Terminology (CPT) content this instance uses, and where it is served (CPT-01 to CPT-03, CPT-10). Only the CPT content page changes it, and an import never does.
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `mode` | text | `"none"` | none, download (codes from CMS files) or upload (also an Admin's own descriptions). Changed on the CPT content page, under an accepted license. |
+| `channels` | fields | see below | Where Level I content is served. |
+| `channels.web` | true or false | `false` | In the web app. |
+| `channels.rest` | true or false | `false` | To other REST clients. |
+| `channels.exports` | true or false | `false` | In bulk results and exports. |
+| `channels.archivedFiles` | true or false | `false` | As downloads of original licensed files. |
+| `channels.mcp` | true or false | `false` | To MCP clients; also needs the attestation for AI use on MCP. |
+
+## Related
+
+- [REST API: administration](../api.md#administration)
+- [Data pipeline: settings](../data-pipeline.md#settings)
+- [Data licensing: CPT content](../data-licensing.md#cpt-content)

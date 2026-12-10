@@ -3,6 +3,14 @@
 # Level II codes only; never capture one by hand. scripts/build/screenshots.mjs checks this file against the images and
 # the docs: each doc in usedIn shows the image with this alt text, and every image a doc shows is listed here.
 screenshots:
+  - file: admin-status.png
+    page: Administration, Status
+    state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-05-01T06:00:00Z and one held release.
+    viewport: 1280
+    theme: light
+    alt: "The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, and the data in use with when each dataset was last checked and is checked next."
+    usedIn:
+      - docs/deployment/first-run.md
   - file: compare-range.png
     page: Worksheet results, Compare dates
     state: The cane with NU priced on 2026-05-01, compared over 2026-01-01 to 2027-03-31; a release raises its amount on 2026-07-01 and no data covers 2027.
@@ -19,6 +27,14 @@ screenshots:
     alt: The Allowed amount popover open over a priced line, with its definition and links to the CMS source and the full glossary entry.
     usedIn:
       - docs/glossary.md
+  - file: held-release.png
+    page: Administration, Releases
+    state: A synthetic release of the ambulance fee schedule held because its file lost one column and gained another.
+    viewport: 1280
+    theme: light
+    alt: A held release of the ambulance fee schedule on the Releases screen, why it is held, its failed and passed checks, the column that went and the one that came with their types and sample values, and the Approve, Reject and Retry buttons.
+    usedIn:
+      - docs/data-pipeline.md
   - file: results-phone.png
     page: Worksheet results
     state: The same as results.png, at phone width.
@@ -45,6 +61,14 @@ screenshots:
     alt: The search box with "synthetic" typed and three ranked codes below it, each with its description.
     usedIn:
       - docs/search.md
+  - file: setup-cpt.png
+    page: First-run setup
+    state: An Admin on an instance not yet set up, at the CPT content step with Download from CMS files chosen, on a synthetic license text.
+    viewport: 1280
+    theme: light
+    alt: First-run setup at the CPT content step, with Download from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.
+    usedIn:
+      - docs/deployment/first-run.md
   - file: worksheet-fields.png
     page: Worksheet, Lines
     state: A line for the cane with NU on 2026-05-01, with the charge field the code needs and the reason for it open.
