@@ -1,3 +1,4 @@
+using BreakingB.Admin;
 using BreakingB.Api.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -54,6 +55,51 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await Expect(page.GetByText("object ID could not be read", new() { Exact = false })).ToBeVisibleAsync();
     }
 
+    [Fact]
+    [Trait("Req", "AI-14")]
+    [Trait("Req", "EXP-09")]
+    [Trait("Req", "OBJ-06")]
+    public async Task Explain_in_plain_language_shows_a_labeled_explanation_beside_the_description()
+    {
+        // AI off: no button.
+        var page = await WorksheetAsync("E0100");
+        await Expect(page.Locator(".details .description")).ToHaveTextAsync("Synthetic cane, any material");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" })).ToHaveCountAsync(0);
+
+        await web.AiAsync(true);
+        try
+        {
+            web.Foundry.Answer(new { text = "A synthetic walking cane made of any material." });
+            page = await WorksheetAsync("E0100", 320);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" }).ClickAsync();
+
+            // Labeled, beside the description it explains, which stays as it was with its source named.
+            var explanation = page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0100" });
+            await Expect(explanation).ToContainTextAsync("AI explanation");
+            await Expect(explanation).ToContainTextAsync("A synthetic walking cane made of any material.");
+            await Expect(explanation).ToContainTextAsync("Explains the CMS long description: “Synthetic cane, any material”");
+            await Expect(page.Locator(".details .description")).ToHaveTextAsync("Synthetic cane, any material");
+
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    private async Task<IPage> WorksheetAsync(string code, int width = 1280)
+    {
+        var page = await web.OpenAsync(width, identity: $"user-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line", Exact = true }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(code);
+        return page;
+    }
+
     private async Task<IPage> AdminAsync(string path, int width = 1280)
     {
         var page = await web.OpenAsync(width, identity: $"admin-{Guid.NewGuid():N}", roles: "Admin");
@@ -62,10 +108,23 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         return page;
     }
 
-    /// <summary>The app with a synthetic Foundry resource connected.</summary>
+    /// <summary>The app with a synthetic Foundry resource connected, and <see cref="TestCatalog"/>'s synthetic descriptions.</summary>
     public sealed class App : WebApp
     {
         public RecordedFoundry Foundry { get; } = new();
+
+        public override async ValueTask InitializeAsync()
+        {
+            await base.InitializeAsync();
+            await TestCatalog.CodesAsync(Database.Source);
+        }
+
+        /// <summary>Turns AI on or off as an Admin's saved settings would.</summary>
+        public async Task AiAsync(bool enabled)
+        {
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            await BreakingB.Admin.Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = enabled }, "test-admin");
+        }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {

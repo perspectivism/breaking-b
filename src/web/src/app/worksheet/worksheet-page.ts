@@ -1,10 +1,12 @@
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference, type DescriptionType } from '../core/descriptions';
+import { AccountService } from '../core/account';
 import { Rules } from '../core/rules';
 import { inputShapes } from '../core/input-shapes';
 import { Results } from '../results/results';
 import { ClampedText } from '../shared/clamped-text';
+import { Explain } from '../shared/explain';
 import { sourceText } from '../shared/source-text';
 import { paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
@@ -51,7 +53,7 @@ type Located =
 /** The pricing worksheet (WS-01..07): settings, lines, Price, and the estimate. Search is in the header. */
 @Component({
   selector: 'app-worksheet-page',
-  imports: [ClampedText, ModifierPicker, PasteRows, Results, Status],
+  imports: [ClampedText, Explain, ModifierPicker, PasteRows, Results, Status],
   templateUrl: './worksheet-page.html',
   styleUrl: './worksheet-page.scss',
   host: { '(document:keydown)': 'key($event)' },
@@ -60,6 +62,7 @@ export class WorksheetPage {
   private readonly api = inject(Api);
   protected readonly store = inject(WorksheetStore);
   protected readonly preference = inject(DescriptionPreference);
+  protected readonly account = inject(AccountService);
   protected readonly rules = inject(Rules);
   protected readonly sourceText = sourceText;
 

@@ -21,6 +21,8 @@ export type AccountState =
       /** For an Admin, held releases and open notices (ING-07, ING-14); 0 for anyone else. */
       readonly heldReleases: number;
       readonly openNotices: number;
+      /** Which AI features the web app offers (AI-01, AI-04, AI-14). */
+      readonly ai: { readonly enabled: boolean; readonly webLookup: boolean };
     }
   | { readonly kind: 'signedOut' }
   | { readonly kind: 'needsSignIn' }
@@ -60,6 +62,16 @@ export class AccountService {
     take(1),
     map(() => this.canUseJobs()),
   );
+  /** AI is on and Foundry is connected, so explanations and questions are offered (AI-01, AI-14). */
+  readonly aiOn = computed(() => {
+    const state = this.state();
+    return state.kind === 'signedIn' && state.ai.enabled;
+  });
+  /** Web lookup and price references are offered (AI-04, PS-11). */
+  readonly webLookupOn = computed(() => {
+    const state = this.state();
+    return state.kind === 'signedIn' && state.ai.webLookup;
+  });
   /** Signed in, and the instance is set up, so its screens can be used. */
   readonly ready = computed(() => {
     const state = this.state();
@@ -141,6 +153,7 @@ export class AccountService {
           setupComplete: account.setupComplete,
           heldReleases: Number(account.heldReleases),
           openNotices: Number(account.openNotices),
+          ai: { enabled: account.ai?.enabled ?? false, webLookup: account.ai?.webLookup ?? false },
         });
       },
       error: () => {

@@ -407,6 +407,9 @@
               <td colspan="6">
                 @if (item(line.code); as item) {
                   <p class="description">{{ preference.primary(item) }}</p>
+                  @if (account.aiOn()) {
+                    <app-explain [code]="item.code" [date]="line.dateOfService || null" />
+                  }
                   @if (preference.others(item); as others) {
                     @if (others.length > 0) {
                       <button

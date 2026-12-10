@@ -18,6 +18,7 @@ One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its co
 - Each code shows one description: the most complete, the long one, unless you chose to show short ones first under **Advanced pricing**. The choice is saved in this browser.
 - When your words matched another description, the result shows it on a second line, for example _matched: "folding walker with wheels"_.
 - In a line, **Other descriptions** opens each distinct description of the code once, with its source and type. Descriptions that differ only in case, spacing or punctuation, or a short one that only cuts a long one off, count as one. Text longer than three lines is cut, with **Show more**.
+- When AI features are on, **Explain in plain language** beside a line's description shows an explanation labeled **AI explanation**, with the description it explains and that description's source. It never replaces the description ([AI features](ai-features.md#plain-language-explanations)).
 - The Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server return the same list in `descriptions`, with `matchedDescription`, and say how each code matched in `matched` (`meaning` for a match by meaning): see [REST API](api.md#requests).
 
 ## By meaning

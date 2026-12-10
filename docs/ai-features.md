@@ -5,6 +5,7 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 ## Contents
 
 - [Local setup](#local-setup)
+- [Plain-language explanations](#plain-language-explanations)
 - [Related](#related)
 
 ## Local setup
@@ -50,9 +51,16 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 
 **When it stops working.** `Sign in to Foundry again` means the sign-in expired or was revoked: run `docker compose exec app dotnet BreakingB.Worker.dll ai sign-in`. Pricing works without AI. Tenants that block device-code sign-in cannot use AI on a local instance.
 
+## Plain-language explanations
+
+On the worksheet, **Explain in plain language** sits beside a line's description while AI features are on and a Foundry resource is connected. Foundry rewrites the loaded Centers for Medicare & Medicaid Services (CMS) description in plain words; the result is labeled **AI explanation** and shown with the description it explains and that description's source. It never replaces a description.
+
+Each explanation is written once per code, description and release and then reused, with the model and prompt version recorded. A reply that adds a web address or a dollar amount is discarded. When AI is unavailable, the reason is shown instead. The same explanation is available through `POST /api/v1/codes/explain` for people, not API clients ([API reference](reference/api.md)).
+
 ## Related
 
 - [AI specification](specification/ai.md)
 - [ADR 0012: Foundry through the OpenAI .NET library](adr/0012-foundry.md)
 - [ADR 0029: Signing in to Foundry from a local instance](adr/0029-local-foundry-sign-in.md)
 - [Data pipeline commands](data-pipeline.md#commands)
+- [Search and descriptions](search.md)

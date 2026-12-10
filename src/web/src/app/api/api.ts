@@ -34,6 +34,11 @@ export class Api {
     return this.http.get<Schemas['CatalogResponse']>('/api/v1/catalog');
   }
 
+  /** A labeled AI explanation of a code's description (AI-14); 503 with the reason when AI is unavailable. */
+  explain(body: Schemas['ExplainCodeBody']): Observable<Schemas['ExplainCodeResponse']> {
+    return this.http.post<Schemas['ExplainCodeResponse']>('/api/v1/codes/explain', body);
+  }
+
   glossary(): Observable<Schemas['GlossaryResponse']> {
     return this.http.get<Schemas['GlossaryResponse']>('/api/v1/glossary');
   }
