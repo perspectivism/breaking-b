@@ -1,0 +1,534 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using BreakingB.Catalog;
+using BreakingB.Engine;
+using BreakingB.Pricing.Contract;
+
+namespace BreakingB.Ai;
+
+/// <summary>A question about one estimate, or a predefined general question (AI-01, WS-05).</summary>
+public sealed record QuestionBody
+{
+    [Description("Up to 500 characters, about the estimate in request. Send question or questionId, not both.")]
+    public string? Question { get; init; }
+
+    [Description("A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ.")]
+    public string? QuestionId { get; init; }
+
+    [Description("The body sent to /price. Refused if any input is upload-marked.")]
+    public PriceRequestBody? Request { get; init; }
+
+    [Description("The bundleId the result returned, so the answer explains that result.")]
+    public string? BundleId { get; init; }
+
+    [Description("The line to ask about; needed when the request is too large to send whole.")]
+    public string? Line { get; init; }
+}
+
+/// <summary>An answer: each sentence a cited fact or labeled interpretation (AI-01, AI-07).</summary>
+public sealed record AnswerResponse
+{
+    [Description("Always \"AI answer\".")]
+    public required string Label { get; init; }
+
+    public required IReadOnlyList<AnswerSentence> Answer { get; init; }
+
+    [Description("Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed.")]
+    public required IReadOnlyList<CitationBody> Citations { get; init; }
+
+    [Description("True when no CMS source supports an answer.")]
+    public required bool NoSource { get; init; }
+
+    [Description("A price with changed inputs the answer needed, from the engine, with its own breakdown.")]
+    public WhatIfBody? PriceAgain { get; init; }
+
+    public string? Model { get; init; }
+
+    public required string PromptVersion { get; init; }
+}
+
+public sealed record AnswerSentence(
+    string Text,
+    [property: Description("fact (cited), interpretation, or notice (Breaking B's own words).")] string Kind,
+    IReadOnlyList<string> Citations);
+
+/// <summary>What a citation points to: a trace step, a CMS passage, or a loaded file.</summary>
+public sealed record CitationBody
+{
+    public required string Id { get; init; }
+
+    [Description("step, document or source.")]
+    public required string Kind { get; init; }
+
+    public required string Title { get; init; }
+
+    [Description("For document: the CMS address Breaking B downloaded, with the page where known. Never an address a model wrote.")]
+    public string? Url { get; init; }
+
+    public string? Section { get; init; }
+
+    public int? FirstPage { get; init; }
+
+    public int? LastPage { get; init; }
+
+    public string? Line { get; init; }
+
+    public string? PaymentSystem { get; init; }
+
+    public int? Step { get; init; }
+
+    [Description("For source: for GET /api/v1/sources/{id}.")]
+    public Guid? SourceId { get; init; }
+}
+
+/// <summary>A changed line, priced by the engine because the question needed it (AI-01).</summary>
+public sealed record WhatIfBody(string Line, WhatIfChanges Changes, PriceResponse? Result, [property: Description("Why it could not be priced.")] string? Problem);
+
+public sealed record WhatIfChanges(string? Units, IReadOnlyList<string>? Modifiers, string? Setting, int? RentalMonth);
+
+/// <summary>Why a question was not sent: a field to correct, or AI being unavailable.</summary>
+public sealed record QuestionOutcome(AnswerResponse? Answer, IReadOnlyList<FieldError> Errors, Unavailable? Problem);
+
+/// <summary>
+/// Ask about this price (AI-01). The model gets the question, the trace of the result and CMS passages (AI-03), all as
+/// marked data, and answers in a schema (AI-08). When it needs another number it names a changed line; the engine prices
+/// it and the model is asked once more with that result. Breaking B then keeps only sentences it can check: citations
+/// must be IDs it sent, a fact needs one, dollar amounts must be ones the engine produced, and addresses are removed.
+/// </summary>
+public sealed partial class Questions(Gate gate, DocumentSearch documents, PricingService pricing, TimeProvider clock)
+{
+    public const string Feature = "question";
+    public const string PromptVersion = "question-1";
+    public const string Label = "AI answer";
+    public const string NoSourceText = "I couldn't find a CMS source for this.";
+    public const int LongestQuestion = 500;
+
+    /// <summary>How much trace one question may send; a larger request names a line.</summary>
+    public const int LongestTrace = 60_000;
+
+    /// <summary>The general questions offered where free text is not (upload screens, WS-05).</summary>
+    public static readonly IReadOnlyDictionary<string, string> Predefined = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["how-cost-sharing-works"] = "How do the Part B deductible and coinsurance work?",
+        ["how-fee-schedules-work"] = "How do Medicare fee schedules work?",
+        ["what-is-allowed-amount"] = "What is the Medicare allowed amount?",
+        ["what-modifiers-do"] = "What do HCPCS modifiers do in pricing?",
+        ["why-estimates-differ"] = "Why can an estimate differ from what Medicare pays?",
+    };
+
+    private const string Instructions =
+        """
+        You answer one question about Medicare Part B pricing for Breaking B, which calculated the estimate. Use only the
+        data you are given: the trace steps of the estimate (IDs starting with S, or W for a changed line), the files they
+        read (IDs starting with F), and CMS passages (IDs starting with P). Write short sentences in plain language.
+        Mark a sentence "fact" only when a step, file or passage you cite states it, and cite those IDs. Mark anything else
+        "interpretation". Never write a web address. Never write a dollar amount that is not in a step. Never calculate.
+        If the data does not support an answer, set noSource to true and leave answer empty.
+        If answering needs the estimate with changed inputs, such as other units, modifiers, setting or rental month, set
+        priceAgain to the line and the changes, leave answer empty, and you will be sent the new result. Otherwise set
+        priceAgain to null.
+        """;
+
+    private const string AgainInstructions = "The changed line was priced: its steps have IDs starting with W. Answer now, and set priceAgain to null.";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static readonly AiSchema Schema = new("answer", BinaryData.FromString(
+        """
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["answer", "noSource", "priceAgain"],
+          "properties": {
+            "answer": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text", "kind", "citations"],
+                "properties": {
+                  "text": { "type": "string" },
+                  "kind": { "type": "string", "enum": ["fact", "interpretation"] },
+                  "citations": { "type": "array", "items": { "type": "string" } }
+                }
+              }
+            },
+            "noSource": { "type": "boolean" },
+            "priceAgain": {
+              "anyOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["line", "units", "modifiers", "setting", "rentalMonth"],
+                  "properties": {
+                    "line": { "type": "string" },
+                    "units": { "type": ["string", "null"] },
+                    "modifiers": { "type": ["array", "null"], "items": { "type": "string" } },
+                    "setting": { "type": ["string", "null"] },
+                    "rentalMonth": { "type": ["integer", "null"] }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """));
+
+    public async Task<QuestionOutcome> AskAsync(QuestionBody body, LoadRights rights, CancellationToken cancellationToken)
+    {
+        var (question, errors) = Read(body);
+        if (question is null)
+        {
+            return new QuestionOutcome(null, errors, null);
+        }
+
+        // Uploaded data never goes to AI, nor anything priced from it (BULK-08, WS-05).
+        var request = body.Request is null ? null : body.Request with { BundleId = body.BundleId ?? body.Request.BundleId, Include = [] };
+        if (request is not null && (request.Settings?.UploadMarked.Count > 0 || request.Lines.Any(l => l.UploadMarked.Count > 0)))
+        {
+            return new QuestionOutcome(null, [], Unavailable.Upload);
+        }
+
+        var levelOne = SemanticSearch.HasLevelOneShape(question) || (request is not null && LevelOneGate.Refusals(request.Lines).Count > 0);
+        var data = new Data();
+        if (request is not null)
+        {
+            var (explained, explainErrors) = await pricing.ExplainAsync(request);
+            if (explained is null)
+            {
+                return new QuestionOutcome(null, explainErrors, null);
+            }
+
+            if (body.Line is not null && explained.Lines.All(l => l.Line != body.Line))
+            {
+                return new QuestionOutcome(null, [new FieldError("line", "Name a line of the request.")], null);
+            }
+
+            data.AddSteps(explained, body.Line, "S");
+            if (data.TraceLength > LongestTrace)
+            {
+                return new QuestionOutcome(null, [new FieldError("line", "The request is too large to ask about whole. Name the line to ask about.")], null);
+            }
+        }
+
+        // Only the question finds passages: nothing from the request is sent to search.
+        data.AddPassages(await documents.FindAsync(question, Feature, levelOne, cancellationToken));
+        var first = await gate.AskAsync(Ask(question, data, levelOne, again: null), cancellationToken);
+        if (first.Problem is { } problem)
+        {
+            return new QuestionOutcome(null, [], problem);
+        }
+
+        var reply = Parse(first.Reply!.Text);
+        var model = first.Reply.Model;
+        WhatIfBody? whatIf = null;
+        if (reply?.PriceAgain is { } change && request is not null)
+        {
+            whatIf = await PriceAgainAsync(request, change, rights);
+            if (whatIf.Result is not null && (await pricing.ExplainAsync(Changed(request, change)!)).Result is { } again)
+            {
+                data.AddSteps(again, change.Line, "W");
+            }
+
+            var second = await gate.AskAsync(Ask(question, data, levelOne, whatIf), cancellationToken);
+            if (second.Problem is { } againProblem)
+            {
+                return new QuestionOutcome(null, [], againProblem);
+            }
+
+            reply = Parse(second.Reply!.Text);
+            model = second.Reply.Model;
+        }
+
+        return new QuestionOutcome(Check(reply, data, whatIf, model), [], null);
+    }
+
+    private static (string? Question, IReadOnlyList<FieldError> Errors) Read(QuestionBody body)
+    {
+        if ((body.Question is null) == (body.QuestionId is null))
+        {
+            return (null, [new FieldError("question", "Send question or questionId.")]);
+        }
+
+        if (body.QuestionId is { } id)
+        {
+            return Predefined.TryGetValue(id, out var text)
+                ? (text, [])
+                : (null, [new FieldError("questionId", $"Use one of: {string.Join(", ", Predefined.Keys.Order(StringComparer.Ordinal))}.")]);
+        }
+
+        var question = body.Question!.Trim();
+        if (question.Length is 0 or > LongestQuestion)
+        {
+            return (null, [new FieldError("question", $"Enter 1 to {LongestQuestion} characters.")]);
+        }
+
+        return body.Request is null ? (null, [new FieldError("request", "Send the estimate the question is about.")]) : (question, []);
+    }
+
+    private static AiRequest Ask(string question, Data data, bool levelOne, WhatIfBody? again)
+    {
+        var parts = new List<AiPart> { new("question", question), new("steps", data.StepsJson()), new("files", data.FilesJson()), new("passages", data.PassagesJson()) };
+        if (again is not null)
+        {
+            parts.Add(new AiPart("priceAgain", JsonSerializer.Serialize(new { again.Line, again.Changes, again.Problem }, Json)));
+        }
+
+        return new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, again is null ? Instructions : Instructions + "\n" + AgainInstructions, parts)
+        {
+            LevelOne = levelOne,
+            Schema = Schema,
+        };
+    }
+
+    private async Task<WhatIfBody> PriceAgainAsync(PriceRequestBody request, Reply.Change change, LoadRights rights)
+    {
+        var changes = new WhatIfChanges(change.Units, change.Modifiers, change.Setting, change.RentalMonth);
+        if (Changed(request, change) is not { } changed)
+        {
+            return new WhatIfBody(change.Line, changes, null, "The changes asked for are not ones Breaking B can price.");
+        }
+
+        var outcome = await pricing.PriceAsync(changed with { Include = [] }, rights, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        return outcome.Result is { } result
+            ? new WhatIfBody(change.Line, changes, result, null)
+            : new WhatIfBody(change.Line, changes, null, outcome.Unpriced?.Detail ?? string.Join(" ", outcome.Errors.Select(e => e.Message)));
+    }
+
+    /// <summary>The request with one line changed, or null when the change names no line or is not a valid one.</summary>
+    private static PriceRequestBody? Changed(PriceRequestBody request, Reply.Change change)
+    {
+        var index = request.Lines.ToList().FindIndex(l => l.Id == change.Line);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var line = request.Lines[index];
+        if (change.Units is { } units)
+        {
+            if (!decimal.TryParse(units, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) || value <= 0)
+            {
+                return null;
+            }
+
+            line = line with { Units = value };
+        }
+
+        // Level II modifiers only: a model never adds Level I content to a request (CPT-05).
+        if (change.Modifiers is { } modifiers)
+        {
+            if (modifiers.Count > 4 || !modifiers.All(CodeShape.IsLevelTwoModifier))
+            {
+                return null;
+            }
+
+            line = line with { Modifiers = modifiers };
+        }
+
+        if (change.Setting is { } setting)
+        {
+            line = line with { Setting = setting };
+        }
+
+        if (change.RentalMonth is { } month)
+        {
+            if (month is < 1 or > 99)
+            {
+                return null;
+            }
+
+            line = line with { RentalMonth = month };
+        }
+
+        var lines = request.Lines.ToList();
+        lines[index] = line;
+        return request with { Lines = lines, BundleId = request.BundleId };
+    }
+
+    private static Reply? Parse(string text)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Reply>(text, Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Keeps only what Breaking B can stand behind (AI-07, ai.md Safeguards).</summary>
+    private static AnswerResponse Check(Reply? reply, Data data, WhatIfBody? whatIf, string? model)
+    {
+        var kept = new List<AnswerSentence>();
+        foreach (var sentence in reply?.Answer ?? [])
+        {
+            var text = Address().Replace(sentence.Text ?? "", "").Trim();
+            text = Spaces().Replace(text, " ");
+            var citations = (sentence.Citations ?? []).Where(data.Citations.ContainsKey).Distinct(StringComparer.Ordinal).ToList();
+            var kind = sentence.Kind == "fact" && citations.Count > 0 ? "fact" : sentence.Kind == "interpretation" ? "interpretation" : null;
+            if (text.Length == 0 || kind is null || !data.AmountsKnown(text))
+            {
+                continue;
+            }
+
+            kept.Add(new AnswerSentence(text, kind, citations));
+        }
+
+        var noSource = reply is null || reply.NoSource || kept.All(s => s.Kind != "fact");
+        if (noSource)
+        {
+            kept.Insert(0, new AnswerSentence(NoSourceText, "notice", []));
+        }
+
+        return new AnswerResponse
+        {
+            Label = Label,
+            Answer = kept,
+            Citations = [.. kept.SelectMany(s => s.Citations).Distinct(StringComparer.Ordinal).Select(id => data.Citations[id])],
+            NoSource = noSource,
+            PriceAgain = whatIf,
+            Model = model,
+            PromptVersion = PromptVersion,
+        };
+    }
+
+    // An address a model wrote has no authority and is never shown (AI-07): links, and bare names with a path or a
+    // common top-level domain.
+    [GeneratedRegex(@"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:gov|com|org|net|edu|io|us)\b(?:/\S*)?", RegexOptions.IgnoreCase)]
+    private static partial Regex Address();
+
+    [GeneratedRegex(@"\s{2,}")]
+    private static partial Regex Spaces();
+
+    [GeneratedRegex(@"\$\s?([0-9][0-9,]*(?:\.[0-9]+)?)")]
+    internal static partial Regex Dollars();
+
+    /// <summary>What the model is sent, and what each ID it may cite stands for.</summary>
+    internal sealed class Data
+    {
+        private readonly List<object> _steps = [];
+        private readonly List<object> _files = [];
+        private readonly List<object> _passages = [];
+        private readonly Dictionary<Guid, string> _fileIds = [];
+        private readonly HashSet<decimal> _amounts = [];
+        private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
+
+        public Dictionary<string, CitationBody> Citations { get; } = new(StringComparer.Ordinal);
+
+        public int TraceLength => StepsJson().Length + FilesJson().Length;
+
+        public void AddSteps(ExplanationResponse explained, string? only, string prefix)
+        {
+            var n = _counts.GetValueOrDefault(prefix);
+            foreach (var line in explained.Lines.Where(l => only is null || l.Line == only))
+            {
+                foreach (var estimate in line.Estimates)
+                {
+                    foreach (var step in estimate.Trace)
+                    {
+                        var id = $"{prefix}{++n}";
+                        _counts[prefix] = n;
+                        Citations[id] = new CitationBody
+                        {
+                            Id = id,
+                            Kind = "step",
+                            Title = $"Step {step.Step}: {step.Formula}",
+                            Line = line.Line,
+                            PaymentSystem = estimate.PaymentSystem,
+                            Step = step.Step,
+                        };
+                        foreach (var value in step.Inputs.Append(step.Result).Where(v => v.Format == "dollars"))
+                        {
+                            Remember(value.Value);
+                        }
+
+                        _steps.Add(new
+                        {
+                            id,
+                            line = line.Line,
+                            paymentSystem = estimate.PaymentSystem,
+                            setting = estimate.Setting,
+                            rule = step.Rule,
+                            operation = step.Operation,
+                            formula = step.Formula,
+                            substituted = step.Substituted,
+                            inputs = step.Inputs.Select(v => new { v.Name, v.Value, v.Format, file = File(v.Source) }),
+                            facts = step.Facts.Select(f => new { f.Name, f.Value, file = File(f.Source) }),
+                            result = new { step.Result.Name, step.Result.Value, step.Result.Format },
+                        });
+                    }
+                }
+            }
+        }
+
+        public void AddPassages(IReadOnlyList<Passage> passages)
+        {
+            foreach (var passage in passages)
+            {
+                var id = $"P{_passages.Count + 1}";
+                var url = passage.Url.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? $"{passage.Url}#page={passage.FirstPage}" : passage.Url;
+                Citations[id] = new CitationBody
+                {
+                    Id = id,
+                    Kind = "document",
+                    Title = passage.Title,
+                    Url = url,
+                    Section = passage.Section ?? passage.Heading,
+                    FirstPage = passage.FirstPage,
+                    LastPage = passage.LastPage,
+                };
+                _passages.Add(new { id, document = passage.Title, section = passage.Section, heading = passage.Heading, text = passage.Text });
+            }
+        }
+
+        public string StepsJson() => JsonSerializer.Serialize(_steps, Json);
+
+        public string FilesJson() => JsonSerializer.Serialize(_files, Json);
+
+        public string PassagesJson() => JsonSerializer.Serialize(_passages, Json);
+
+        /// <summary>Whether every dollar amount in the text is one the engine produced (ai.md: invented prices).</summary>
+        public bool AmountsKnown(string text) =>
+            Dollars().Matches(text).All(m => decimal.TryParse(m.Groups[1].Value.Replace(",", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount)
+                && _amounts.Contains(amount));
+
+        private void Remember(string value)
+        {
+            if (decimal.TryParse(value.Replace("$", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+            {
+                _amounts.Add(amount);
+            }
+        }
+
+        private string? File(SourceBody source)
+        {
+            if (source is not { Kind: "file", SourceId: { } sourceId })
+            {
+                return null;
+            }
+
+            if (!_fileIds.TryGetValue(sourceId, out var id))
+            {
+                id = $"F{_fileIds.Count + 1}";
+                _fileIds[sourceId] = id;
+                Citations[id] = new CitationBody { Id = id, Kind = "source", Title = source.File ?? source.Dataset ?? "CMS file", SourceId = sourceId };
+                _files.Add(new { id, dataset = source.Dataset, release = source.Release, file = source.File });
+            }
+
+            return id;
+        }
+    }
+
+    /// <summary>The model's reply, as the schema requires it.</summary>
+    internal sealed record Reply(IReadOnlyList<Reply.Sentence>? Answer, bool NoSource, Reply.Change? PriceAgain)
+    {
+        internal sealed record Sentence(string? Text, string? Kind, IReadOnlyList<string>? Citations);
+
+        internal sealed record Change(string Line, string? Units, IReadOnlyList<string>? Modifiers, string? Setting, int? RentalMonth);
+    }
+}

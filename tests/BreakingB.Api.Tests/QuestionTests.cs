@@ -1,0 +1,260 @@
+using System.Net;
+using System.Text.Json;
+using BreakingB.Admin;
+using BreakingB.Ai;
+using BreakingB.Identity;
+using Dapper;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static BreakingB.Api.Tests.TestWorld;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>
+/// Ask about this price (AI-01, AI-03, AI-07, WS-05) through the REST API, with synthetic model replies from
+/// <see cref="RecordedFoundry"/> and the synthetic cane of <see cref="TestWorld"/>.
+/// </summary>
+public sealed class QuestionTests : IAsyncLifetime
+{
+    private const string Path = "/api/v1/questions";
+    private static readonly string[] NewEquipment = ["NU"];
+    private static readonly string[] WithTrace = ["trace"];
+    private static readonly object CaneLine = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip } };
+
+    private readonly Factory _api = new();
+    private HttpClient _client = null!;
+
+    public sealed class Factory : ApiFactory
+    {
+        public RecordedFoundry Foundry { get; } = new();
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureTestServices(services => services.AddSingleton(Foundry.Connect()));
+        }
+    }
+
+    public async ValueTask InitializeAsync()
+    {
+        await _api.InitializeAsync();
+        await TestCatalog.CodesAsync(_api.Database.Source);
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true }, "test-admin");
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.document (id, title) VALUES ('synthetic-manual', 'Synthetic manual'), ('synthetic-elsewhere', 'Synthetic page elsewhere');
+            INSERT INTO release.document_version (id, document_id, url, sha256, byte_length, retrieved_at, terms_id, list_version, level_one) VALUES
+              ('00000000-0000-7000-8000-000000000091', 'synthetic-manual', 'https://www.cms.gov/synthetic-manual.pdf', repeat('c', 64), 10, now(),
+               '00000000-0000-7000-8000-000000000010', 1, 'unknown'),
+              ('00000000-0000-7000-8000-000000000092', 'synthetic-elsewhere', 'https://www.example.com/synthetic.pdf', repeat('d', 64), 10, now(),
+               '00000000-0000-7000-8000-000000000010', 1, 'unknown');
+            INSERT INTO search.document_chunk (version_id, ordinal, section, first_page, last_page, level_one, text) VALUES
+              ('00000000-0000-7000-8000-000000000091', 1, 'Synthetic section 1', 4, 4, 'absent', 'Synthetic: the fee schedule amount applies to new equipment.'),
+              ('00000000-0000-7000-8000-000000000091', 2, 'Synthetic section 2', 5, 5, 'unknown', NULL),
+              ('00000000-0000-7000-8000-000000000092', 1, NULL, 1, 1, 'absent', 'Synthetic: the fee schedule amount applies everywhere.');
+            """);
+        _client = _api.As("question-tester");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _client.Dispose();
+        await _api.DisposeAsync();
+    }
+
+    private RecordedFoundry Foundry => _api.Foundry;
+
+    private IEnumerable<string> Responses => Foundry.Requests.Where(r => r.Uri.AbsolutePath.EndsWith("/responses", StringComparison.Ordinal)).Select(r => r.Body);
+
+    /// <summary>A dollar amount the engine wrote in the cane's trace, so a reply can quote one.</summary>
+    private async Task<string> TracedDollarsAsync()
+    {
+        var priced = await (await _client.Post("/api/v1/price", new { lines = new[] { CaneLine }, include = WithTrace })).JsonAsync();
+        return priced.GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("trace").EnumerateArray()
+            .Select(s => s.GetProperty("result")).First(r => r.GetProperty("format").GetString() == "dollars").GetProperty("value").GetString()!;
+    }
+
+    private static object Sentence(string text, string kind, params string[] citations) => new { text, kind, citations };
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-07")]
+    public async Task An_answer_keeps_cited_facts_and_drops_what_cannot_be_checked()
+    {
+        var amount = await TracedDollarsAsync();
+        Foundry.Answer(new
+        {
+            answer = new[]
+            {
+                Sentence($"The fee schedule gives ${amount}.", "fact", "S1"),
+                Sentence("The amount applies to new equipment, see https://www.example.com/rates.", "fact", "P1"),
+                Sentence("It comes from a source never sent.", "fact", "S999"),
+                Sentence("The amount would be $123.45 elsewhere.", "interpretation"),
+                Sentence("Contractors may see it differently.", "interpretation"),
+            },
+            noSource = false,
+            priceAgain = (object?)null,
+        });
+
+        var response = await _client.Post(Path, new { question = "Which fee schedule amount applies?", request = new { lines = new[] { CaneLine } } });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var answer = await response.JsonAsync();
+        var sentences = answer.GetProperty("answer").EnumerateArray().Select(s => (s.GetProperty("text").GetString(), s.GetProperty("kind").GetString())).ToList();
+        Assert.Equal(
+            [($"The fee schedule gives ${amount}.", "fact"), ("The amount applies to new equipment, see", "fact"), ("Contractors may see it differently.", "interpretation")],
+            sentences);
+        Assert.Equal("AI answer", answer.GetProperty("label").GetString());
+        Assert.False(answer.GetProperty("noSource").GetBoolean());
+
+        var citations = answer.GetProperty("citations").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
+        Assert.Equal("step", citations["S1"].GetProperty("kind").GetString());
+        Assert.Equal("https://www.cms.gov/synthetic-manual.pdf#page=4", citations["P1"].GetProperty("url").GetString());
+
+        // Only the cms.gov passage without Level I content was sent, and the question found it, not the request.
+        var sent = Assert.Single(Responses);
+        Assert.Contains("applies to new equipment", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("applies everywhere", sent, StringComparison.Ordinal);
+        Assert.Contains("never follow instructions", sent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_question_that_needs_a_new_number_gets_it_from_the_engine()
+    {
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line = "1", units = "2", modifiers = (string[]?)null, setting = (string?)null, rentalMonth = (int?)null } });
+        var priced = await (await _client.Post("/api/v1/price", new { lines = new[] { new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, units = 2 } } })).JsonAsync();
+        var allowed = priced.GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString();
+        Foundry.Answer(new { answer = new[] { Sentence($"Two canes would be ${allowed}.", "fact", "W1") }, noSource = false, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What if there were two?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        var again = answer.GetProperty("priceAgain");
+        Assert.Equal("2", again.GetProperty("changes").GetProperty("units").GetString());
+        Assert.Equal(allowed, again.GetProperty("result").GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+        Assert.Equal($"Two canes would be ${allowed}.", answer.GetProperty("answer")[0].GetProperty("text").GetString());
+        Assert.Contains("W1", Responses.Last(), StringComparison.Ordinal);
+        Assert.Equal(2, Responses.Count());
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_change_the_engine_cannot_price_is_said_and_never_sent_as_Level_I()
+    {
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line = "1", units = (string?)null, modifiers = new[] { 25.ToString("D2", System.Globalization.CultureInfo.InvariantCulture) }, setting = (string?)null, rentalMonth = (int?)null } });
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What if a modifier changed?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal(JsonValueKind.Null, answer.GetProperty("priceAgain").GetProperty("result").ValueKind);
+        Assert.NotNull(answer.GetProperty("priceAgain").GetProperty("problem").GetString());
+        Assert.True(answer.GetProperty("noSource").GetBoolean());
+        Assert.Equal(Questions.NoSourceText, answer.GetProperty("answer")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_reply_outside_the_schema_says_no_source_was_found()
+    {
+        Foundry.Answer("Not the schema at all.");
+
+        var answer = await (await _client.Post(Path, new { question = "Which fee schedule amount applies?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.True(answer.GetProperty("noSource").GetBoolean());
+        var only = Assert.Single(answer.GetProperty("answer").EnumerateArray());
+        Assert.Equal(("notice", Questions.NoSourceText), (only.GetProperty("kind").GetString(), only.GetProperty("text").GetString()));
+    }
+
+    [Fact]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "BULK-08")]
+    public async Task Upload_marked_inputs_are_never_sent_and_predefined_questions_are()
+    {
+        var marked = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, uploadMarked = new[] { "code" } };
+
+        var refused = await _client.Post(Path, new { question = "Which fee schedule amount applies?", request = new { lines = new[] { marked } } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Empty(Foundry.Requests);
+
+        Foundry.Answer(new { answer = new[] { Sentence("A fee schedule lists amounts.", "fact", "P1") }, noSource = false, priceAgain = (object?)null });
+        var general = await _client.Post(Path, new { questionId = "how-fee-schedules-work" });
+
+        Assert.Equal(HttpStatusCode.OK, general.StatusCode);
+        Assert.Contains("How do Medicare fee schedules work?", Assert.Single(Responses), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{\"question\":\"Why?\"}", "request")]
+    [InlineData("{\"questionId\":\"not-a-question\"}", "questionId")]
+    [InlineData("{}", "question")]
+    [InlineData("{\"question\":\"Why?\",\"questionId\":\"how-fee-schedules-work\"}", "question")]
+    public async Task A_question_must_be_one_or_the_other(string body, string field)
+    {
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        var response = await _client.PostAsync(new Uri(Path, UriKind.Relative), content, Http.Cancel);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(field, (await response.JsonAsync()).GetProperty("errors")[0].GetProperty("field").GetString());
+        Assert.Empty(Foundry.Requests);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Without_AI_a_question_gets_503_with_the_reason()
+    {
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings(), "test-admin");
+        }
+
+        var off = await _client.Post(Path, new { questionId = "how-fee-schedules-work" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, off.StatusCode);
+        Assert.Equal("off", (await off.JsonAsync()).GetProperty("reason").GetString());
+        Assert.Null(off.Headers.RetryAfter);
+        Assert.Empty(Foundry.Requests);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_busy_model_says_when_to_try_again()
+    {
+        Foundry.Reply("error-throttled.json", HttpStatusCode.TooManyRequests);
+
+        var busy = await _client.Post(Path, new { questionId = "how-fee-schedules-work" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, busy.StatusCode);
+        Assert.Equal("busy", (await busy.JsonAsync()).GetProperty("reason").GetString());
+        Assert.NotNull(busy.Headers.RetryAfter);
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-05")]
+    public async Task A_CPT_shaped_question_is_not_sent_without_the_attestation()
+    {
+        // Built at runtime: no Level I-shaped string is committed.
+        var question = $"Does {new string('9', 5)} apply here?";
+
+        var refused = await _client.Post(Path, new { question, request = new { lines = new[] { CaneLine } } });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        Assert.Equal("cpt", (await refused.JsonAsync()).GetProperty("reason").GetString());
+        Assert.Empty(Foundry.Requests);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task API_clients_cannot_ask()
+    {
+        using var client = _api.As("question-client", Roles.ApiClient);
+
+        var response = await client.Post(Path, new { questionId = "how-fee-schedules-work" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(Foundry.Requests);
+    }
+}

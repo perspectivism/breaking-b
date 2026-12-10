@@ -2208,6 +2208,123 @@ Response `200`:
 }
 ```
 
+### POST `/api/v1/questions`
+
+Ask about a price (people only) Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
+
+**Body:** [QuestionBody](#questionbody)
+
+**Responses:** 200 [AnswerResponse](#answerresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Ask about a price.** `POST /api/v1/questions`
+
+```json
+{
+  "question": "Why this payment system?",
+  "request": {
+    "lines": [
+      {
+        "id": "1",
+        "code": "E0100",
+        "modifiers": [
+          "NU"
+        ],
+        "dateOfService": "2026-05-01",
+        "location": {
+          "zip": "00010"
+        },
+        "charge": "80.00"
+      }
+    ]
+  }
+}
+```
+
+Response `200`:
+
+```json
+{
+  "label": "AI answer",
+  "answer": [
+    {
+      "text": "The cane is priced from the DMEPOS fee schedule for new equipment.",
+      "kind": "fact",
+      "citations": [
+        "S1"
+      ]
+    }
+  ],
+  "citations": [
+    {
+      "id": "S1",
+      "kind": "step",
+      "title": "Step 1: Published amount",
+      "url": null,
+      "section": null,
+      "firstPage": null,
+      "lastPage": null,
+      "line": "1",
+      "paymentSystem": "dmepos",
+      "step": 1,
+      "sourceId": null
+    }
+  ],
+  "noSource": false,
+  "priceAgain": null,
+  "model": "gpt-6-luna-2026-01-01",
+  "promptVersion": "question-1"
+}
+```
+
+**Example: Ask a predefined question.** `POST /api/v1/questions`
+
+```json
+{
+  "questionId": "how-fee-schedules-work"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "label": "AI answer",
+  "answer": [
+    {
+      "text": "I couldn't find a CMS source for this.",
+      "kind": "notice",
+      "citations": []
+    }
+  ],
+  "citations": [],
+  "noSource": true,
+  "priceAgain": null,
+  "model": "gpt-6-luna-2026-01-01",
+  "promptVersion": "question-1"
+}
+```
+
+**Example: Ask while AI is off.** `POST /api/v1/questions`
+
+```json
+{
+  "questionId": "how-fee-schedules-work"
+}
+```
+
+Response `503`:
+
+```json
+{
+  "type": "/problems/ai-unavailable",
+  "title": "AI unavailable",
+  "status": 503,
+  "detail": "AI features are off on this instance.",
+  "reason": "off",
+  "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
+}
+```
+
 ### GET `/api/v1/glossary`
 
 Terms and their sources.
@@ -5543,6 +5660,26 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `reason` | [ReasonBody](#reasonbody) |  |  |
 | `beforeEdits` | string[] | yes | The coding edits that could change it and were not evaluated ("Before edits"). |
 
+### AnswerResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `label` | string | yes | Always "AI answer". |
+| `answer` | [AnswerSentence](#answersentence)[] | yes |  |
+| `citations` | [CitationBody](#citationbody)[] | yes | Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed. |
+| `noSource` | boolean | yes | True when no CMS source supports an answer. |
+| `priceAgain` | [WhatIfBody](#whatifbody) |  |  |
+| `model` | string |  |  |
+| `promptVersion` | string | yes |  |
+
+### AnswerSentence
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `text` | string | yes |  |
+| `kind` | string | yes | fact (cited), interpretation, or notice (Breaking B's own words). |
+| `citations` | string[] | yes |  |
+
 ### ArchivedCopy
 
 | Field | Type | Required | Description |
@@ -5647,6 +5784,22 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `status` | string | yes |  |
 | `reasons` | [ReasonBody](#reasonbody)[] | yes |  |
 | `affects` | string[] | yes |  |
+
+### CitationBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `kind` | string | yes | step, document or source. |
+| `title` | string | yes |  |
+| `url` | string |  | For document: the CMS address Breaking B downloaded, with the page where known. Never an address a model wrote. |
+| `section` | string |  |  |
+| `firstPage` | integer |  |  |
+| `lastPage` | integer |  |  |
+| `line` | string |  |  |
+| `paymentSystem` | string |  |  |
+| `step` | integer |  |  |
+| `sourceId` | string (uuid) |  | For source: for GET /api/v1/sources/{id}. |
 
 ### CommandBody
 
@@ -6385,6 +6538,16 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `largeChangePercent` | number |  | The percentage by which an amount must move to count as a large change. |
 | `largeChangeShare` | number |  | The percentage of amounts that may make a large change. |
 
+### QuestionBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `question` | string |  | Up to 500 characters, about the estimate in request. Send question or questionId, not both. |
+| `questionId` | string |  | A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. |
+| `request` | [PriceRequestBody](#pricerequestbody) |  |  |
+| `bundleId` | string |  | The bundleId the result returned, so the answer explains that result. |
+| `line` | string |  | The line to ask about; needed when the request is too large to send whole. |
+
 ### RateSourceBody
 
 | Field | Type | Required | Description |
@@ -6824,6 +6987,24 @@ string (binary)
 | --- | --- | --- | --- |
 | `delivered` | boolean | yes |  |
 | `outcome` | string | yes | How the address answered, such as Answered 204. |
+
+### WhatIfBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `line` | string | yes |  |
+| `changes` | [WhatIfChanges](#whatifchanges) | yes |  |
+| `result` | [PriceResponse](#priceresponse) | yes |  |
+| `problem` | string | yes | Why it could not be priced. |
+
+### WhatIfChanges
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `units` | string | yes |  |
+| `modifiers` | string[] | yes |  |
+| `setting` | string | yes |  |
+| `rentalMonth` | integer | yes |  |
 
 ## Related
 

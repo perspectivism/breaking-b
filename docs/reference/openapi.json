@@ -703,6 +703,87 @@
         }
       }
     },
+    "/api/v1/questions": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Ask about a price (people only)",
+        "description": "Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/glossary": {
       "get": {
         "tags": [
@@ -5732,6 +5813,82 @@
           }
         }
       },
+      "AnswerResponse": {
+        "required": [
+          "label",
+          "answer",
+          "citations",
+          "noSource",
+          "promptVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Always \u0022AI answer\u0022."
+          },
+          "answer": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerSentence"
+            }
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CitationBody"
+            },
+            "description": "Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed."
+          },
+          "noSource": {
+            "type": "boolean",
+            "description": "True when no CMS source supports an answer."
+          },
+          "priceAgain": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "A price with changed inputs the answer needed, from the engine, with its own breakdown.",
+                "$ref": "#/components/schemas/WhatIfBody"
+              }
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "promptVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "AnswerSentence": {
+        "required": [
+          "text",
+          "kind",
+          "citations"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "fact (cited), interpretation, or notice (Breaking B\u0027s own words)."
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ArchivedCopy": {
         "required": [
           "available",
@@ -6132,6 +6289,86 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "CitationBody": {
+        "required": [
+          "id",
+          "kind",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "step, document or source."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For document: the CMS address Breaking B downloaded, with the page where known. Never an address a model wrote."
+          },
+          "section": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstPage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lastPage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paymentSystem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "step": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "sourceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For source: for GET /api/v1/sources/{id}.",
+            "format": "uuid"
           }
         }
       },
@@ -8924,6 +9161,50 @@
           }
         }
       },
+      "QuestionBody": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Up to 500 characters, about the estimate in request. Send question or questionId, not both."
+          },
+          "questionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ."
+          },
+          "request": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The body sent to /price. Refused if any input is upload-marked.",
+                "$ref": "#/components/schemas/PriceRequestBody"
+              }
+            ]
+          },
+          "bundleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The bundleId the result returned, so the answer explains that result."
+          },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The line to ask about; needed when the request is too large to send whole."
+          }
+        }
+      },
       "RateSourceBody": {
         "required": [
           "kind",
@@ -10503,6 +10784,81 @@
             "items": {
               "$ref": "#/components/schemas/Webhook"
             }
+          }
+        }
+      },
+      "WhatIfBody": {
+        "required": [
+          "line",
+          "changes",
+          "result",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "changes": {
+            "$ref": "#/components/schemas/WhatIfChanges"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceResponse"
+              }
+            ]
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it could not be priced."
+          }
+        }
+      },
+      "WhatIfChanges": {
+        "required": [
+          "units",
+          "modifiers",
+          "setting",
+          "rentalMonth"
+        ],
+        "type": "object",
+        "properties": {
+          "units": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "modifiers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rentalMonth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       }

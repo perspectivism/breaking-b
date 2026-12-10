@@ -99,6 +99,14 @@ sequenceDiagram
 
 Here the model's only tools are `price` and document search, both read-only; web lookup uses the search tool instead. Each sentence is marked as fact, with a citation, or as interpretation. A new price is shown as its own result, never only as prose.
 
+As built in B10:
+
+- **Passages** are found from the question alone, never from the request: full-text search and, with an embedding index, meaning, fused as in code search; at most 6, all without Level I content and on cms.gov.
+- **The trace** is sent as numbered steps (`S1`, …) with the files they read (`F1`, …); passages are `P1`, …. A request whose trace passes 60,000 characters must name a line.
+- **The price tool** is a field of the structured answer rather than a function call: the model names a line and changes to units, modifiers (Level II only), setting or rental month. The engine prices it, and the model is asked once more with its steps (`W1`, …). Both calls are in the ledger. This keeps every reply schema-checked and recordable for tests.
+- **Checks on the reply:** citations must be IDs that were sent; a fact without one is dropped; a sentence with a dollar amount the engine did not produce is dropped; addresses are removed. No fact left means the notice "I couldn't find a CMS source for this."
+- **Upload screens** send only a predefined question ID, with no estimate.
+
 ## Web lookup
 
 Optional, paid, off by default, and never for uploaded data.

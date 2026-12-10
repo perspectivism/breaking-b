@@ -7245,6 +7245,121 @@
     }
   },
   {
+    "name": "Ask about a price",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/questions",
+      "body": {
+        "question": "Why this payment system?",
+        "request": {
+          "lines": [
+            {
+              "id": "1",
+              "code": "E0100",
+              "modifiers": [
+                "NU"
+              ],
+              "dateOfService": "2026-05-01",
+              "location": {
+                "zip": "00010"
+              },
+              "charge": "80.00"
+            }
+          ]
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "label": "AI answer",
+        "answer": [
+          {
+            "text": "The cane is priced from the DMEPOS fee schedule for new equipment.",
+            "kind": "fact",
+            "citations": [
+              "S1"
+            ]
+          }
+        ],
+        "citations": [
+          {
+            "id": "S1",
+            "kind": "step",
+            "title": "Step 1: Published amount",
+            "url": null,
+            "section": null,
+            "firstPage": null,
+            "lastPage": null,
+            "line": "1",
+            "paymentSystem": "dmepos",
+            "step": 1,
+            "sourceId": null
+          }
+        ],
+        "noSource": false,
+        "priceAgain": null,
+        "model": "gpt-6-luna-2026-01-01",
+        "promptVersion": "question-1"
+      }
+    }
+  },
+  {
+    "name": "Ask a predefined question",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/questions",
+      "body": {
+        "questionId": "how-fee-schedules-work"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "label": "AI answer",
+        "answer": [
+          {
+            "text": "I couldn\u0027t find a CMS source for this.",
+            "kind": "notice",
+            "citations": []
+          }
+        ],
+        "citations": [],
+        "noSource": true,
+        "priceAgain": null,
+        "model": "gpt-6-luna-2026-01-01",
+        "promptVersion": "question-1"
+      }
+    }
+  },
+  {
+    "name": "Ask while AI is off",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/questions",
+      "body": {
+        "questionId": "how-fee-schedules-work"
+      }
+    },
+    "response": {
+      "status": 503,
+      "headers": {},
+      "body": {
+        "type": "/problems/ai-unavailable",
+        "title": "AI unavailable",
+        "status": 503,
+        "detail": "AI features are off on this instance.",
+        "reason": "off",
+        "traceId": "00-00000000000000000000000000000001-0000000000000001-00"
+      }
+    }
+  },
+  {
     "name": "search_codes",
     "channel": "mcp",
     "request": {

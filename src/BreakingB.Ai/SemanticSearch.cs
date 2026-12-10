@@ -101,12 +101,13 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
         return [.. lead.Concat(scores.Values.OrderByDescending(s => s.Score).ThenBy(s => s.Item.Code, StringComparer.Ordinal).Select(s => s.Item)).Take(SearchService.Most)];
     }
 
-    private static double Score(int rank) => 1.0 / (FusionK + rank + 1);
+    /// <summary>A rank's share in reciprocal rank fusion, counted from 0.</summary>
+    internal static double Score(int rank) => 1.0 / (FusionK + rank + 1);
 
     /// <summary>Whether the search has a word to find by meaning, rather than a code or part of one.</summary>
     private static bool HasWords(string q) => Word().IsMatch(q);
 
-    private static bool HasLevelOneShape(string q) => Token().Matches(q).Any(t => CodeShape.IsLevelOne(t.Value.ToUpperInvariant()));
+    internal static bool HasLevelOneShape(string q) => Token().Matches(q).Any(t => CodeShape.IsLevelOne(t.Value.ToUpperInvariant()));
 
     [GeneratedRegex(@"\p{L}{3,}")]
     private static partial Regex Word();

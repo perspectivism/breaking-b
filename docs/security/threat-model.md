@@ -208,9 +208,9 @@ Information disclosure: CPT reaches MCP only with its own attestation (D-3). Den
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
 | F-1 | T, E | Instructions hidden in a question, document or page | Marked as data; read-only tools; Prompt Shields | AI (fakes): the injection suite; every attack fails |
-| F-2 | T | An invented price or source | Amounts only from the engine; citations checked against the provenance index; addresses dropped | AI (fakes): fabricated amounts, IDs and addresses |
+| F-2 | T | An invented price or source | Amounts only from the engine; citations checked against the provenance index; addresses dropped | API: `QuestionTests` (fabricated amounts, IDs and addresses) |
 | F-3 | I | SSRF: a page or redirect leads to an internal address | Public HTTPS only; the address checked after name resolution and used for the connection; every redirect rechecked; network policy | AI (fakes): private, link-local, metadata and rebinding addresses refused |
-| F-4 | I | CPT, tokens or settings sent to a model | One egress gate with typed payloads that refuses by default | AI (fakes): each forbidden kind refused |
+| F-4 | I | CPT, tokens or settings sent to a model | One egress gate with typed payloads that refuses by default | API: `AiGateTests`, `AiSearchTests`, `QuestionTests` (CPT-shaped text, upload marks, AI off); the other kinds planned |
 | F-5 | D | Cost run up | Request slots, token and tool-call caps, rate limits | AI (fakes): limits, two processes racing for the last slot |
 | F-6 | T | Poisoned shared cache: one user's bad finding shown to others | Only findings deterministic code verified against an allowlisted publisher are shared; keyed by code, date, place, setting and modifiers; they expire | AI (fakes): an unverified finding never crosses users; a changed page retires it |
 | F-7 | I | The cache reveals what someone searched | No phrase, ZIP code, user or upload value in a shared key or record | AI (fakes): stored keys inspected |

@@ -4912,6 +4912,94 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/questions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask about a price (people only)
+     * @description Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['QuestionBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AnswerResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/required-inputs': {
     parameters: {
       query?: never;
@@ -5416,6 +5504,24 @@ export interface components {
       /** @description A decimal string; null when unavailable, never 0 for unknown. */
       value?: null | string;
     };
+    AnswerResponse: {
+      answer: components['schemas']['AnswerSentence'][];
+      /** @description Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed. */
+      citations: components['schemas']['CitationBody'][];
+      /** @description Always "AI answer". */
+      label: string;
+      model?: null | string;
+      /** @description True when no CMS source supports an answer. */
+      noSource: boolean;
+      priceAgain?: null | components['schemas']['WhatIfBody'];
+      promptVersion: string;
+    };
+    AnswerSentence: {
+      citations: string[];
+      /** @description fact (cited), interpretation, or notice (Breaking B's own words). */
+      kind: string;
+      text: string;
+    };
     ArchivedCopy: {
       available: boolean;
       /** @description terms_do_not_permit, level_i_content or not_archived; null when available. */
@@ -5523,6 +5629,28 @@ export interface components {
       check: string;
       reasons: components['schemas']['ReasonBody'][];
       status: string;
+    };
+    CitationBody: {
+      /** Format: int32 */
+      firstPage?: null | number | string;
+      id: string;
+      /** @description step, document or source. */
+      kind: string;
+      /** Format: int32 */
+      lastPage?: null | number | string;
+      line?: null | string;
+      paymentSystem?: null | string;
+      section?: null | string;
+      /**
+       * Format: uuid
+       * @description For source: for GET /api/v1/sources/{id}.
+       */
+      sourceId?: null | string;
+      /** Format: int32 */
+      step?: null | number | string;
+      title: string;
+      /** @description For document: the CMS address Breaking B downloaded, with the page where known. Never an address a model wrote. */
+      url?: null | string;
     };
     CommandBody: {
       /** @description approve, reject, retry or roll_back. */
@@ -6285,6 +6413,17 @@ export interface components {
        */
       rowChangePercent?: number | string;
     };
+    QuestionBody: {
+      /** @description The bundleId the result returned, so the answer explains that result. */
+      bundleId?: null | string;
+      /** @description The line to ask about; needed when the request is too large to send whole. */
+      line?: null | string;
+      /** @description Up to 500 characters, about the estimate in request. Send question or questionId, not both. */
+      question?: null | string;
+      /** @description A predefined general question, needing no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. */
+      questionId?: null | string;
+      request?: null | components['schemas']['PriceRequestBody'];
+    };
     RateSourceBody: {
       dataset: null | string;
       effective?: null | components['schemas']['DateRangeBody'];
@@ -6709,6 +6848,20 @@ export interface components {
       delivered: boolean;
       /** @description How the address answered, such as Answered 204. */
       outcome: string;
+    };
+    WhatIfBody: {
+      changes: components['schemas']['WhatIfChanges'];
+      line: string;
+      /** @description Why it could not be priced. */
+      problem: null | string;
+      result: null | components['schemas']['PriceResponse'];
+    };
+    WhatIfChanges: {
+      modifiers: null | string[];
+      /** Format: int32 */
+      rentalMonth: null | number | string;
+      setting: null | string;
+      units: null | string;
     };
   };
   responses: never;

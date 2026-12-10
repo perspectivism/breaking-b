@@ -22,6 +22,7 @@ namespace BreakingB.Api.Tests;
 public sealed partial class ContractTests(ContractTests.Factory api) : IClassFixture<ContractTests.Factory>
 {
     private static readonly string[] AcrossJuly = ["2026-05-01", "2026-08-01"];
+    private static readonly string[] FirstStep = ["S1"];
     private static readonly string[] LineOne = ["1"];
     private static readonly string[] NewEquipment = ["NU"];
     private static readonly string[] MovedPages = ["https://www.cms.gov/medicare/payment/fee-schedules/ambulance"];
@@ -194,6 +195,28 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await AdminAsync("Withdraw the license", HttpMethod.Delete, $"{Admin}/cpt/acceptance");
         await AdminAsync("Remove all CPT content", HttpMethod.Post, $"{Admin}/cpt/removal", new { confirmation = "remove all CPT content" });
         await AdminAsync("Audit log", HttpMethod.Get, $"{Admin}/audit");
+
+        // Ask about this price (AI-01), with AI on and synthetic model replies; the second needs no estimate (WS-05).
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await BreakingB.Admin.Settings.SaveAsync(connection, BreakingB.Admin.AiSettings.Key, new BreakingB.Admin.AiSettings { Enabled = true }, "example-admin");
+        }
+
+        api.Foundry.Answer(new
+        {
+            answer = new[] { new { text = "The cane is priced from the DMEPOS fee schedule for new equipment.", kind = "fact", citations = FirstStep } },
+            noSource = false,
+            priceAgain = (object?)null,
+        });
+        await RestAsync("Ask about a price", HttpMethod.Post, "/api/v1/questions", new { question = "Why this payment system?", request = new { lines = new[] { Cane80 } } });
+        api.Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+        await RestAsync("Ask a predefined question", HttpMethod.Post, "/api/v1/questions", new { questionId = "how-fee-schedules-work" });
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await BreakingB.Admin.Settings.SaveAsync(connection, BreakingB.Admin.AiSettings.Key, new BreakingB.Admin.AiSettings(), "example-admin");
+        }
+
+        await RestAsync("Ask while AI is off", HttpMethod.Post, "/api/v1/questions", new { questionId = "how-fee-schedules-work" });
 
         await using var client = await ConnectAsync();
 
@@ -372,6 +395,9 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
     {
         protected override bool Jobs => true;
 
+        /// <summary>Synthetic model replies for the question examples (AI-09).</summary>
+        public RecordedFoundry Foundry { get; } = new();
+
         public static readonly Guid Listed = new("00000000-0000-7000-8000-000000000021");
 
         public static readonly Guid Artifact = new("00000000-0000-7000-8000-000000000022");
@@ -412,6 +438,7 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
             {
                 s.AddSingleton<TimeProvider>(new Fixed());
                 s.AddSingleton(new BreakingB.Admin.WebhookSender(new Answers()));
+                s.AddSingleton(Foundry.Connect());
             });
         }
 

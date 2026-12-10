@@ -45,6 +45,12 @@ public static class ApiEndpoints
             .WithSummary("The step-by-step math for a request")
             .WithDescription("Send the same body as to /price, with the bundleId it returned, to get the same trace. Nothing is stored between the two.");
 
+        v1.MapPost("/questions", AskAsync)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("Ask about a price (people only)")
+            .WithDescription(
+                "Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. " +
+                "Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.");
         v1.MapGet("/glossary", ([FromQuery] string? term) => TypedResults.Ok(CatalogService.Glossary(term))).WithSummary("Terms and their sources");
         v1.MapGet("/datasets", DatasetsAsync).WithSummary("The releases being priced with, and their pricing dates");
         v1.MapGet("/catalog", ([FromQuery] string? dataset, [FromQuery] int? year, CatalogService catalog) => ListAsync(catalog, dataset, year))
@@ -177,6 +183,34 @@ public static class ApiEndpoints
     {
         var (result, errors) = await pricing.ExplainAsync(body);
         return result is null ? (ProblemHttpResult)Problems.Invalid(errors) : TypedResults.Ok(result);
+    }
+
+    // Ask about this price (AI-01): people only, and Level I lines only where this caller is served them (CPT-10).
+    private static async Task<Results<Ok<BreakingB.Ai.AnswerResponse>, ProblemHttpResult, ForbidHttpResult>> AskAsync(
+        BreakingB.Ai.QuestionBody body, BreakingB.Ai.Questions questions, InstanceGates gates, HttpContext context)
+    {
+        var caller = Caller.From(context.User);
+        if (caller.IsApplication)
+        {
+            return TypedResults.Forbid();
+        }
+
+        if (body.Request is { } request && LevelOneGate.Refusals(request.Lines) is { Count: > 0 } refused
+            && !await gates.ServesLevelOneAsync(caller, context.RequestAborted))
+        {
+            return (ProblemHttpResult)Problems.Invalid(refused);
+        }
+
+        var outcome = await questions.AskAsync(body, Rights(context), context.RequestAborted);
+        return outcome switch
+        {
+            { Answer: { } answer } => TypedResults.Ok(answer),
+            { Problem: { } problem } when problem == BreakingB.Ai.Unavailable.Upload =>
+                (ProblemHttpResult)Problems.Invalid([new FieldError("request", problem.Message + " Send a questionId instead.")]),
+            { Problem: { } problem } => (ProblemHttpResult)Problems.AiUnavailable(context, problem.Reason, problem.Message,
+                problem == BreakingB.Ai.Unavailable.Busy || problem == BreakingB.Ai.Unavailable.Failed),
+            _ => (ProblemHttpResult)Problems.Invalid(outcome.Errors),
+        };
     }
 
     private static async Task<Ok<DatasetsResponse>> DatasetsAsync(CatalogService catalog, Snapshots snapshots) =>

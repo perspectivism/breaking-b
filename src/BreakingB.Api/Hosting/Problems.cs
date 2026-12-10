@@ -50,6 +50,19 @@ public static class Problems
     public static IResult Unavailable(HttpContext context, string detail) =>
         WithRetry(context, RetryUnavailable, StatusCodes.Status503ServiceUnavailable, "/problems/unavailable", "Not available yet", detail);
 
+    /// <summary>AI cannot answer now (ai.md, When AI is unavailable); only a passing cause says when to try again.</summary>
+    public static IResult AiUnavailable(HttpContext context, string reason, string detail, bool passing)
+    {
+        if (passing)
+        {
+            context.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(RetryUnavailable.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return TypedResults.Problem(
+            title: "AI unavailable", detail: detail, statusCode: StatusCodes.Status503ServiceUnavailable, type: "/problems/ai-unavailable",
+            extensions: new Dictionary<string, object?> { ["reason"] = reason });
+    }
+
     public static IResult WithRetry(HttpContext context, TimeSpan retryAfter, int status, string type, string title, string detail)
     {
         context.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
