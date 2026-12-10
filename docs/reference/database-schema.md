@@ -52,6 +52,26 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length(upload_key) = 32))`
 - `CHECK ((state = ANY (ARRAY['validating'::text, 'rejected'::text, 'review'::text, 'queued'::text, 'running'::text, 'complete'::text, 'failed'::text])))`
 
+### job.job_claim
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `claim` | integer | yes |  |
+| `patient_state` | text |  |  |
+| `patient_zip` | text |  |  |
+| `service_zip` | text |  |  |
+| `service_at_billing` | boolean | yes |  |
+| `pickup_zip` | text |  |  |
+
+- `PRIMARY KEY (job_id, claim)`
+- `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
+- `CHECK ((claim > 0))`
+- `CHECK ((patient_state ~ '^[A-Z]{2}$'::text))`
+- `CHECK ((patient_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
+- `CHECK ((pickup_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
+- `CHECK ((service_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
+
 ### job.job_input
 
 | Column | Type | Required | Default |
@@ -63,12 +83,16 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `fields` | jsonb | yes |  |
 | `original_fields` | jsonb |  |  |
 | `flag` | jsonb |  |  |
+| `service_zip` | text |  |  |
+| `pickup_zip` | text |  |  |
 
 - `PRIMARY KEY (job_id, claim, line)`
 - `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
 - `CHECK ((claim > 0))`
 - `CHECK ((length(control_number) <= 38))`
 - `CHECK ((line > 0))`
+- `CHECK ((pickup_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
+- `CHECK ((service_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
 
 ### job.job_result
 

@@ -105,12 +105,12 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
 
     [Fact]
     [Trait("Req", "EDI-12")]
-    public async Task An_837_equipment_line_is_priced_in_the_patients_state_never_at_the_billing_providers_ZIP()
+    public async Task An_837_equipment_line_is_priced_at_the_patients_address_never_the_billing_providers()
     {
         var client = api.As("owner-equipment");
         var body = (IEnumerable<string>)
         [
-            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Cane, units: "1", modifiers: "NU", date: "20260501"),
+            .. Synthetic837.Parties(billingZip: Synthetic837.LineFacilityZip), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Cane, units: "1", modifiers: "NU", date: "20260501"),
             "HL*3*1*22*0", "SBR*P*18*******MB", "NM1*IL*1*TESTPATIENT*BETA****MI*TEST0000002",
             Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Cane, units: "1", modifiers: "NU", date: "20260501"),
         ];
@@ -118,7 +118,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var claims = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray().ToList();
 
         var known = Assert.Single(claims[0].GetProperty("lines").EnumerateArray());
-        Assert.Equal(JsonValueKind.Null, known.GetProperty("fields").GetProperty("zip").ValueKind);
+        Assert.Equal(TestWorld.Zip, known.GetProperty("fields").GetProperty("zip").GetString());
         Assert.Equal(TestWorld.State, known.GetProperty("fields").GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, known.GetProperty("flag").ValueKind);
 
@@ -671,48 +671,119 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
     [Fact]
     [Trait("Req", "EDI-12")]
     [Trait("Req", "BULK-01")]
-    public async Task An_837_equipment_line_settled_only_in_review_is_priced_in_the_patients_state_or_at_their_ZIP_code_never_the_billing_providers()
+    public async Task An_837_equipment_line_is_priced_where_the_patient_lives_rural_or_not_and_on_the_state_alone_only_where_that_changes_nothing()
     {
         var snapshots = api.Services.GetRequiredService<Snapshots>();
-        snapshots.Use(TestWorld.ForReview);
+        snapshots.Use(TestWorld.ForLocations);
         try
         {
-            var client = api.As("owner-837-review");
+            var client = api.As("owner-837-patients");
+            // Charged above every amount, so the allowed amount is the fee schedule's.
+            var cane = Synthetic837.Line(1, TestWorld.Cane, units: "1", charge: "1000", modifiers: "NU", date: "20260501").ToList();
             var body = (IEnumerable<string>)
             [
-                // A date range is flagged while the file is read, before the line's payment system is known.
-                .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"),
-                "LX*1", $"SV1*HC:{TestWorld.Cane}:NU*45*UN*1***1", "DTP*472*RD8*20260501-20260531",
-                // This patient lives in a state where the cane has a rural amount, so the state alone does not price it.
-                "HL*3*1*22*0", "SBR*P*18*******MB", "NM1*IL*1*TESTPATIENT*BETA****MI*TEST0000002", $"N4*TESTTOWN*{TestWorld.RuralState}*{TestWorld.RuralStateZip}",
-                Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Cane, units: "1", modifiers: "NU", date: "20260501"),
+                // The service facility's ZIP code is never where equipment is priced.
+                .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Address("77", Synthetic837.FacilityZip), .. cane,
+                // Two patients in the state with a rural amount, one at a ZIP code the data lists as rural.
+                .. Synthetic837.Subscriber(3, TestWorld.RuralState, TestWorld.RuralStateZip), Synthetic837.Claim("TESTCLAIM2"), .. cane,
+                .. Synthetic837.Subscriber(4, TestWorld.RuralState, TestWorld.RuralZip), Synthetic837.Claim("TESTCLAIM3"), .. cane,
+                // No ZIP code: where the state has a rural amount the line waits for it; elsewhere the state prices it.
+                .. Synthetic837.Subscriber(5, TestWorld.RuralState, string.Empty), Synthetic837.Claim("TESTCLAIM4"), .. cane,
+                .. Synthetic837.Subscriber(6, TestWorld.State, string.Empty), Synthetic837.Claim("TESTCLAIM5"), .. cane,
             ];
             var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
-            var claims = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()
-                .Select(c => Assert.Single(c.GetProperty("lines").EnumerateArray())).ToList();
-            Assert.All(claims, l => Assert.Equal(JsonValueKind.Null, l.GetProperty("fields").GetProperty("zip").ValueKind));
-            Assert.Equal(TestWorld.State, claims[0].GetProperty("fields").GetProperty("state").GetString());
-            Assert.Equal("zip", claims[1].GetProperty("flag").GetProperty("input").GetString());
-            Assert.StartsWith("Needs the ZIP code where the patient lives", claims[1].GetProperty("flag").GetProperty("text").GetString(), StringComparison.Ordinal);
-
-            var dated = new { line = 1, fields = new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", state = TestWorld.State } };
-            var zipped = new { line = 1, fields = new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", state = TestWorld.RuralState, zip = TestWorld.RuralStateZip } };
-            var edit = new { claims = new object[] { new { claim = 1, lines = new[] { dated } }, new { claim = 2, lines = new[] { zipped } } } };
-            var edited = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).JsonAsync();
-            Assert.Equal(0, edited.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+            var flagged = Assert.Single((await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray());
+            Assert.Equal(4, flagged.GetProperty("claim").GetInt32());
+            Assert.StartsWith("Needs the ZIP code where the patient lives", flagged.GetProperty("lines")[0].GetProperty("flag").GetProperty("text").GetString(), StringComparison.Ordinal);
 
             await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
             await api.RunJobsAsync();
-            var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToList();
-            Assert.All(results, l => Assert.Equal("priced", l.GetProperty("status").GetString()));
-            Assert.Equal(JsonValueKind.Null, results.Single(l => l.GetProperty("claim").GetInt32() == 1).GetProperty("input").GetProperty("zip").ValueKind);
-            Assert.Equal(TestWorld.RuralStateZip, results.Single(l => l.GetProperty("claim").GetInt32() == 2).GetProperty("input").GetProperty("zip").GetString());
+            var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToDictionary(l => l.GetProperty("claim").GetInt32());
+            Assert.Equal(TestWorld.Zip, results[1].GetProperty("input").GetProperty("zip").GetString());
+            Assert.Equal(["100.00", "100.00", "110.00", null, "100.00"], Enumerable.Range(1, 5).Select(c => Allowed(results[c])));
+            Assert.NotEqual("priced", results[4].GetProperty("status").GetString());
+
+            // Priced on the state alone, the result says the location was not confirmed.
+            Assert.Contains(ReasonCodes.StateAmount, results[5].GetRawText(), StringComparison.Ordinal);
+            Assert.DoesNotContain(ReasonCodes.StateAmount, results[1].GetRawText(), StringComparison.Ordinal);
         }
         finally
         {
             snapshots.Use(TestWorld.Snapshot);
         }
     }
+
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "EXP-09")]
+    public async Task Review_locates_a_corrected_line_again_for_its_new_payment_system_and_date_and_keeps_a_location_the_reviewer_typed()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForLocations);
+        try
+        {
+            var client = api.As("owner-837-corrections");
+            IEnumerable<string> Claim(int number, string code, string date) =>
+            [
+                Synthetic837.Claim($"TESTCLAIM{number}"), .. Synthetic837.Address("PW", Synthetic837.PickupZip),
+                .. Synthetic837.Line(1, code, units: "1", charge: "1000", modifiers: code == TestWorld.Cane ? "NU" : string.Empty, date: date),
+            ];
+            var body = (IEnumerable<string>)
+            [
+                .. Synthetic837.Parties(),
+                .. Claim(1, TestWorld.Cane, "20260501"), // corrected to an ambulance trip
+                .. Claim(2, TestWorld.Ambulance, "20260501"), // corrected to a cane
+                .. Claim(3, TestWorld.Ambulance, "20260601"), // its date corrected past the July ZIP code file
+                .. Claim(4, TestWorld.Ambulance, "20260601"), // left alone
+                .. Claim(5, TestWorld.Cane, "20260501"), // the reviewer types where the patient lives
+            ];
+            var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
+            Assert.Equal([(TestWorld.Zip, TestWorld.State), (Synthetic837.PickupZip, null)], (await PlacesAsync()).Take(2));
+
+            object Fields(string code, string date, string? zip, string? state) =>
+                new { code, modifiers = code == TestWorld.Cane ? new[] { "NU" } : [], units = "1", dateOfService = date, zip, state, charge = "1000" };
+            object Edit(int claim, object fields) => new { claim, lines = new[] { new { line = 1, fields } } };
+            var edit = new
+            {
+                claims = new[]
+                {
+                    // Sent back with the location shown, which the reviewer did not change.
+                    Edit(1, Fields(TestWorld.Ambulance, "2026-05-01", TestWorld.Zip, TestWorld.State)),
+                    Edit(2, Fields(TestWorld.Cane, "2026-05-01", Synthetic837.PickupZip, null)),
+                    Edit(3, Fields(TestWorld.Ambulance, "2026-08-01", Synthetic837.PickupZip, null)),
+                    Edit(5, Fields(TestWorld.Cane, "2026-05-01", TestWorld.RuralStateZip, TestWorld.RuralState)),
+                },
+            };
+            var edited = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).JsonAsync();
+            Assert.Equal(0, edited.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+            Assert.Equal(
+                [(Synthetic837.PickupZip, null), (TestWorld.Zip, TestWorld.State), (Synthetic837.PickupZip, null), (Synthetic837.PickupZip, null), (TestWorld.RuralStateZip, TestWorld.RuralState)],
+                await PlacesAsync());
+
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToDictionary(l => l.GetProperty("claim").GetInt32());
+
+            // The pickup ZIP code is in locality 0 until June 30 and locality 1 from July 1, 2026 (synthetic).
+            Assert.Equal(["400.00", "100.00", "500.00", "400.00", "100.00"], Enumerable.Range(1, 5).Select(c => Allowed(results[c])));
+
+            async Task<List<(string?, string?)>> PlacesAsync() =>
+                [.. (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()
+                    .Select(c => c.GetProperty("lines")[0].GetProperty("fields"))
+                    .Select(f => (f.GetProperty("zip").GetString(), f.GetProperty("state").GetString()))];
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    // The allowed amount of a line's first estimate, or null when the line was not estimated.
+    private static string? Allowed(JsonElement line) =>
+        line.GetProperty("requested") is { ValueKind: JsonValueKind.Object } requested
+            ? requested.GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()
+            : null;
 
     [Fact]
     [Trait("Req", "BULK-02")]

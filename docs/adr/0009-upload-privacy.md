@@ -26,7 +26,8 @@ Option 1. The raw file is read as a stream in `api` memory and never written. Of
 | National drug code quantity and unit | 837, only where a cited rule uses it | Pricing |
 | Dates of service | All | Pricing |
 | Place of service or setting | All | Pricing |
-| The ZIP code that prices the line, up to nine digits | [By payment system](#which-zip-code) | Payment locality. For equipment it is the patient's own |
+| The ZIP code that prices the line, up to nine digits, or a state where that alone prices it | All ([ADR 0027](0027-claim-locations.md) for 837P) | Payment locality. For equipment it is the patient's own |
+| For each 837P claim: the patient's state and ZIP code, the ZIP code where its services were performed (the service facility's or the billing provider's), and the ambulance pickup ZIP code; for a line, its own service facility and pickup ZIP codes | 837P ([ADR 0027](0027-claim-locations.md)) | Locating a line again when review corrects its code or date |
 | Charge | All | Charge review |
 | Provider taxonomy | 837P | Provider type |
 | Type of bill, revenue code | 837I | Accepts 13x only; packaging |
@@ -38,7 +39,7 @@ CSV is comma-separated values. Never stored: names, birth dates, member numbers,
 
 ### Which ZIP code
 
-Superseded by [ADR 0027](0027-claim-locations.md), which settles the 837 sources this section left open. A claim can hold several. Only the one Medicare prices by is used, and no other is kept:
+Superseded by [ADR 0027](0027-claim-locations.md), which settles the 837 sources this section left open and also keeps a claim's other ZIP codes, so a line corrected in review can be located again. The original decision, kept for the record: a claim can hold several ZIP codes; only the one Medicare prices by is used, and no other is kept:
 
 | Payment system | Priced by | In an 837 |
 | --- | --- | --- |
@@ -65,7 +66,7 @@ Some rules span claims for one patient (EDI-14), but workers price later, from s
 ### Consequences
 
 - Good: a leak of the job table exposes codes, dates and ZIP codes, not names.
-- Bad: unless a source is found, R1 prices few 837P lines without the user entering a ZIP code.
+- Bad: since 2026-12-10, an 837P job keeps up to three ZIP codes and the patient's state for each claim, not only the one that prices each line, so a line corrected in review can be located again ([ADR 0027](0027-claim-locations.md)). They are protected like every other kept field above.
 - Bad: dates, ZIP codes and control numbers can still identify someone, so the data is handled as PHI.
 - Bad: a wrong parse cannot be re-read; the user uploads again.
 - Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act.

@@ -62,9 +62,9 @@ Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column i
 - Reads only the fields [listed below](#field-rules); everything else is skipped and never kept.
 - One interchange per file, with one functional group, as Medicare requires (S1).
 - Prices Level II HCPCS lines with the payment systems this release supports. Physician fee schedule pricing arrives in release R2. Lines with Current Procedural Terminology (CPT, HCPCS Level I) codes need licensed CPT content enabled by an Admin ([data licensing](data-licensing.md#cpt-content)); otherwise they are flagged.
-- Not read yet, so never used: the rendering provider's taxonomy, national drug code quantities (drug lines use the HCPCS units) and dates of service given as a range. A range is flagged for the user to enter the date.
+- Not read yet, so never used: the rendering provider's taxonomy, which physician fee schedule pricing reads in release R2, and national drug code quantities (drug lines use the HCPCS units).
 
-**Claims that cannot be priced.** A claim with no service lines, more than 50 lines, a line without a professional service, a code or modifier of the wrong shape, a malformed charge, unit count or date, units counted other than as units or minutes, or a line without a date of service is skipped and listed with its position and reason; the rest of the file continues. A line counting anesthesia minutes is flagged, because this release does not price anesthesia.
+**Claims that cannot be priced.** A claim with no service lines, more than 50 lines, a line without a professional service, a code or modifier of the wrong shape, a malformed charge, unit count or date (including a range whose first date is after its second), units counted other than as units or minutes, a line without a date of service, or a service facility or pickup address without a usable ZIP code is skipped and listed with its position and reason; the rest of the file continues. A line counting anesthesia minutes is flagged, because this release does not price anesthesia.
 
 **Out of scope.** Breaking B is not an EDI validator or clearinghouse. It does not check full conformance with the Health Insurance Portability and Accountability Act (HIPAA) transaction standards (the Workgroup for Electronic Data Interchange (WEDI) Strategic National Implementation Process (SNIP) levels) and produces no acknowledgment files (999, 277CA). It checks the envelopes, counts and control numbers it needs to read the file safely.
 
@@ -79,11 +79,14 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | S3 | [CMS Pub. 100-20, Transmittal 704](https://www.cms.gov/Regulations-and-Guidance/Guidance/Transmittals/downloads/R704OTN.pdf), Change Request 6940, May 14, 2010 |
 | S4 | [CMS X12N 275 companion guide 2.0](https://www.cms.gov/files/document/x12-275-health-claim-services.pdf), February 29, 2024 |
 | S5 | [Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), section 30.1.2 |
-| S6 | [Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), sections 10 and 160.1 |
+| S6 | [Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), sections 10, 160.1 and 210 |
 | S7 | [CMS Pub. 100-04, Transmittal 2041](https://www.cms.gov/Regulations-and-Guidance/Guidance/Transmittals/downloads/r2041cp.pdf), Change Request 6947, August 31, 2010, chapter 1 sections 10.1.1 and 10.1.1.1 |
-| S8 | [Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), section 10.1.1.1 |
+| S8 | [Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), revision 13725 (April 10, 2026), sections 10.1.1, 10.1.1.1 and 70.1 |
 | S9 | [CMS 837I companion guide 10.0](https://www.cgsmedicare.com/pdf/edi/837I_compguide.pdf), August 2026, from CGS |
 | S10 | [CMS 835 companion guide 8.0](https://www.cgsmedicare.com/pdf/edi/835_compguide.pdf), August 2026, from CGS |
+| S11 | [CMS Pub. 100-20, Transmittal 11535](https://www.cms.gov/files/document/r11535otn.pdf), Change Request 12784, August 5, 2022: the Combined Common Edits and Enhancements Module edits the Medicare contractors apply to 837P claims |
+| S12 | [Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26.pdf), items 24A, 24B and 32 of the CMS-1500 form |
+| S13 | [CMS-1500 crosswalk to 837P loops and segments](https://med.noridianmedicare.com/web/jeb/topics/claim-submission/cms-1500-crosswalk-emc-loops-segments), from Medicare contractor Noridian, updated April 23, 2024 |
 
 ### Field rules
 
@@ -103,14 +106,16 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | `ST02`, `SE02` | The transaction control number: 4 to 9 characters, unique in the interchange, the same in both | S1 Table 7; S3 |
 | `ST03` | The same implementation as `GS08` | S2 Figure 3 |
 | `SE01` | The number of segments from `ST` to `SE`, both included | S2 Figure 3; S3 |
-| `HL` | Starts a level: the billing provider or the subscriber. Ends the claim before it | S2 Figure 3 |
+| `HL` | Starts a level: the billing provider or the subscriber. Ends the claim before it. A patient level, which Medicare never receives, gives its claims no patient address | S2 Figure 3; S1 Table 6 |
 | `NM101` `85` | The billing provider; its `N4` follows | S2 Figure 3; S1 Table 12 |
 | `NM101` `IL` | The subscriber, who for Medicare is always the patient: no patient level is sent | S1 Table 6; S2 Figure 3 |
-| `N402` after `NM1*IL` | The patient's state, which prices equipment | S2 section 6; S6 |
-| `N403` after `NM1*85` | The billing provider's ZIP code; `9998` in the last four digits means they are not known | S1 Table 12 |
-| `N4` after `CLM` | Another address of the claim, so no ZIP code is taken from the file | S7 |
+| `N402`, `N403` after `NM1*IL` | The patient's state and ZIP code, which price equipment | S2 section 6; S6 |
+| `N403` after `NM1*85` | The billing provider's ZIP code, where the service was performed when the claim names no service facility; `9998` in the last four digits means they are not known | S1 Table 12; S7 |
+| `NM101` `77` and its `N403` | The service facility's ZIP code, nine digits where CMS requires them: before the claim's first `LX` for the claim (loop 2310C), after it for that line (2420C), which takes precedence | S11 edits 2310C and 2420C; S8 section 10.1.1.1; S12 item 32; S13 |
+| `NM101` `PW` and its `N403` | The ambulance pickup point's ZIP code: for the claim (2310E) or for a line (2420G), which takes precedence | S11 edits 2310E and 2420G; S5 |
+| `NM1` and `N4` with other entity codes after `CLM` | Skipped, such as the drop-off point (`45`) | S11 |
 | `CLM01` | The claim control number, to match results to claims | S1 Table 19 |
-| `CLM05-1` | The claim's place of service, shown when a line has none. Only an example places it (S2), so it decides no ZIP code alone: see [below](#which-zip-code-prices-a-line) | S2 Figure 3 |
+| `CLM05-1` | The claim's place of service, used for a line that gives none | S11 edit 2300.CLM05-1; S12 item 24B; S13 |
 | `LX` | Starts a service line | S2 Figure 3 |
 | `SV101-1` | Must be `HC`: the code is a HCPCS code | S1 Table 35; S2 Figure 3 |
 | `SV101-2` | The code | S1 Table 35; S2 Figure 3 |
@@ -118,20 +123,22 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | `SV102` | The line charge, at most 99,999.99, with at most two decimal places. S1 requires more than 0; a zero charge is read anyway, so its charge review flags it | S1 Table 35 and section 7.2 |
 | `SV103` | `UN` units or `MJ` anesthesia minutes | S1 Table 35 |
 | `SV104` | The units or minutes, at most 9,999.9 | S1 Table 35 |
-| `SV105` | The line's place of service | S1, the note before Table 21 |
-| `DTP01` `472`, `DTP02` `D8`, `DTP03` | The line's date of service, as `CCYYMMDD` | S1 Table 40; S2 Figure 3 |
-
-Open questions the sources read do not settle are in [open items](open-items.md#decisions): the facility address loop, provider taxonomy, date ranges, claim against line place of service, and the ambulance pickup point.
+| `SV105` | The line's place of service, which takes precedence over the claim's | S1, the note before Table 21; S11 edit 2400.SV105; S12 item 24B; S13 |
+| `DTP01` `472`, `DTP02` `D8`, `DTP03` | The line's date of service, as `CCYYMMDD` | S1 Table 40; S2 Figure 3; S11 |
+| `DTP02` `RD8`, `DTP03` | A range, as `CCYYMMDD-CCYYMMDD`, whose first date is not after the second. Priced on the first date, which Medicare takes as the line's date of service, with `SV104` counting the services in it | S11 edits 2400.DTP03; S8 section 70.1; S6 section 210; S12 item 24A |
+| `PRV01` `PE`, `PRV02` `PXC`, `PRV03` | The rendering provider's taxonomy, for the claim (2310B) or a line (2420A). Read from release R2, which prices by provider type | S11 edits 2310B and 2420A; S13 |
 
 ## Which ZIP code prices a line
 
-Medicare prices most services by where they were performed, equipment by the patient's permanent residence and ambulance by the pickup point ([ADR 0027](adr/0027-claim-locations.md)). From an 837P:
+Medicare prices most services by where they were performed, equipment by the patient's permanent residence and ambulance by the pickup point ([ADR 0027](adr/0027-claim-locations.md)). An 837P claim keeps each of these ZIP codes, and each line takes the one its payment system needs:
 
-- **Where the service was performed.** A separate service facility address is sent only when the service was performed somewhere other than the billing provider's address (S7). So a claim with no other address after `CLM` is priced at the billing provider's ZIP code when the line's place of service (`SV105`) is absent or the same as the claim's (`CLM05-1`) and neither is the patient's home (`12`), which always needs the facility's address (S7). Which place wins when the two differ is in no source read, so such a line, and a claim with another address, takes no ZIP code from the file: the line is flagged for the user to enter it.
-- **Equipment.** Priced in the patient's state, from the subscriber's address (S2, S6). Without it the line is flagged, and so is a line in a state where the item has a rural amount or a former bidding area, for the ZIP code where the patient lives. The billing provider's ZIP code is never used.
-- **Ambulance.** No source read places the pickup point in an 837P (S5), so the line is flagged for its ZIP code.
-- **Other lines**, such as drugs, are not priced by location, so no ZIP code is kept for them.
-- **Lines whose payment system is not known yet**: lines flagged while the file is read, such as a date range, lines whose code or modifier waits for review, Level I lines while CPT content is off, and lines that could not be checked. They take no ZIP code from the file, and keep the patient's state, so a line fixed in review is never priced at a ZIP code meant for another party.
+- **Where the service was performed.** The line's own service facility (2420C), else the claim's (2310C), else the billing provider's address, since the service facility address is sent only where the service was performed elsewhere (S7, S8). For the 5010 claim, CMS prices by the service location on the claim whatever the place of service, so a service in the patient's home (`12`) takes the home address the claim gives (S8 section 10.1.1). A home service whose claim gives no service facility address is never priced at the billing provider's office: it gets the patient's state, which prices it only where every ZIP code in the state has the same amount; otherwise it is flagged.
+- **Equipment.** Where the patient lives: the subscriber's ZIP code and state (S2, S6), whatever the place of service. With the ZIP code, the rural amount and former bidding areas apply. Without it, the state prices the line only where the item has neither there; otherwise the line is flagged.
+- **Ambulance.** The line's own pickup point (2420G), else the claim's (2310E) (S11). Without one the line is flagged.
+- **Other lines**, such as drugs, are not priced by location, so no ZIP code is used for them.
+- **Lines whose payment system is not known yet**: lines whose code or modifier waits for review, Level I lines while CPT content is off, and lines that could not be checked. They keep only the patient's state until review fixes them.
+
+A line priced on a state alone carries the label that the exact location was not confirmed. Nine-digit ZIP codes are kept, except a `9998` extension, which means unknown; ZIP codes are looked up in CMS's ZIP code files for the date of service. The ZIP codes are kept with the job's other inputs for as long ([ADR 0009](adr/0009-upload-privacy.md)), so a line corrected in review is located again (see [Review](#review)).
 
 In a CSV, the ZIP code column is the one that prices the line.
 
@@ -139,7 +146,7 @@ In a CSV, the ZIP code column is the one that prices the line.
 
 ![The Review section of a bulk job: Price all, and claim 1 flagged because its cane line needs a ZIP code, with Edit claim.](screenshots/job-review.png)
 
-Flagged claims are listed first, each line with its reason. **Edit claim** opens the claim's lines for editing, on the job page rather than in a worksheet ([ADR 0028](adr/0028-job-review.md)). It asks for the rental month, or the number of patients on a shared ambulance trip, only where a line needs one, since no file carries them. **Save edits** checks the lines again and keeps a line's original values beside the new ones while they differ; the place of service stays as read, and a value outside the worksheet's rules is refused field by field. Whether a line still needs a value is the pricing engine's decision: a month modifier gives the rental month, and a state alone prices equipment only where the state has no rural amount and no former bidding area. **Price all** prices every claim. Lines still flagged are listed with their reason in the results, and nothing that depends on them is estimated.
+Flagged claims are listed first, each line with its reason. **Edit claim** opens the claim's lines for editing, on the job page rather than in a worksheet ([ADR 0028](adr/0028-job-review.md)). It asks for the rental month, or the number of patients on a shared ambulance trip, only where a line needs one, since no file carries them. **Save edits** checks the lines again and keeps a line's original values beside the new ones while they differ; the place of service stays as read. An 837P line is located again for its payment system and date from the ZIP codes its claim kept, so correcting a code from equipment to ambulance, or the reverse, needs no ZIP code; a ZIP code or state the reviewer types instead is kept, and a value outside the worksheet's rules is refused field by field. Whether a line still needs a value is the pricing engine's decision: a month modifier gives the rental month, and a state alone prices equipment only where the state has no rural amount and no former bidding area. **Price all** prices every claim. Lines still flagged are listed with their reason in the results, and nothing that depends on them is estimated.
 
 Skipped claims are listed with their position and reason, a page at a time, in review and once the job is complete; **Skipped claims (CSV)** downloads them all. When every claim is skipped, the file is refused, and the message names the first five positions and reasons, since a refused job keeps nothing.
 

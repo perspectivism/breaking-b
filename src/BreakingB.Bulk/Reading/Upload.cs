@@ -30,7 +30,7 @@ public sealed record LineFields
     /// <summary>How many patients shared the trip, a pricing choice entered in review (ADR 0009); never read from a file.</summary>
     public int? Patients { get; init; }
 
-    /// <summary>The place of service code, as the file gives it; shown, not used by R1 pricing.</summary>
+    /// <summary>The place of service code: the line's, else the claim's (S12 item 24B, S13); decides where a home service is priced.</summary>
     public string? PlaceOfService { get; init; }
 }
 
@@ -39,7 +39,31 @@ public sealed record LineFields
 public sealed record LineFlag(string Reason, string Text, string? Input = null);
 
 /// <summary>A service line as read, before any check against the catalogs.</summary>
-public sealed record ReadLine(int Number, LineFields Fields, LineFlag? Flag = null);
+/// <param name="Places">For 837P: the line's own service facility and pickup ZIP codes, which take precedence over the claim's.</param>
+public sealed record ReadLine(int Number, LineFields Fields, LineFlag? Flag = null, LinePlaces? Places = null);
+
+/// <summary>
+/// Where an 837P claim's lines can be priced (ADR 0027): kept for the claim, so a line whose code changes in review is
+/// located again for its new payment system. Nothing else from the addresses is kept (ADR 0009).
+/// </summary>
+/// <param name="PatientState">The subscriber's state, which is the patient's (S1 Table 6, S2 section 6).</param>
+/// <param name="PatientZip">The subscriber's ZIP code, five or nine digits, which prices equipment (S6).</param>
+/// <param name="ServiceZip">The claim's service facility ZIP code, or the billing provider's when the claim has none.</param>
+/// <param name="ServiceAtBilling">Whether <paramref name="ServiceZip"/> is the billing provider's, for want of a service facility address.</param>
+/// <param name="PickupZip">The claim's ambulance pickup ZIP code (S11).</param>
+public sealed record ClaimPlaces(string? PatientState, string? PatientZip, string? ServiceZip, bool ServiceAtBilling, string? PickupZip)
+{
+    /// <summary>Where a line can be priced: its own service facility and pickup ZIP codes, else the claim's (S8, S11).</summary>
+    public ClaimPlaces For(LinePlaces? line) => this with
+    {
+        ServiceZip = line?.ServiceZip ?? ServiceZip,
+        ServiceAtBilling = line?.ServiceZip is null && ServiceAtBilling,
+        PickupZip = line?.PickupZip ?? PickupZip,
+    };
+}
+
+/// <summary>A line's own service facility (2420C) and ambulance pickup (2420G) ZIP codes, when it has them (S11).</summary>
+public sealed record LinePlaces(string? ServiceZip, string? PickupZip);
 
 /// <summary>Something read from an upload, in file order: a usable claim, or one skipped with its position.</summary>
 public abstract record ReadItem(int Claim, string Position);
@@ -47,9 +71,8 @@ public abstract record ReadItem(int Claim, string Position);
 /// <summary>
 /// A claim with its lines. The control number only matches results to claims and is treated as PHI (BULK-05).
 /// </summary>
-/// <param name="ResidenceState">For 837P: the subscriber's state, which is the patient's (S1 Table 6, S2 section 6).</param>
-/// <param name="Professional">Read from an 837P, whose ZIP code is where the service was performed (EDI-12).</param>
-public sealed record ReadClaim(int Claim, string Position, string? ControlNumber, IReadOnlyList<ReadLine> Lines, string? ResidenceState = null, bool Professional = false)
+/// <param name="Places">For 837P: where its lines can be priced (ADR 0027); null for a CSV, whose ZIP code column prices the line.</param>
+public sealed record ReadClaim(int Claim, string Position, string? ControlNumber, IReadOnlyList<ReadLine> Lines, ClaimPlaces? Places = null)
     : ReadItem(Claim, Position);
 
 /// <summary>A claim that cannot be used: its position and why, with no value from it (BULK-02, EDI-07).</summary>

@@ -442,6 +442,13 @@ public sealed class EquipmentSystem : PaymentSystem
             return Take(inState, rural, "base_fee", Location, facts);
         }
 
+        // Without a ZIP code, the state priced the line only because every ZIP code in it has the same amount
+        // (StateSuffices): the result says the exact location was not confirmed.
+        if (zip is null && prices.Uniform is null)
+        {
+            draft.Label(new Reason(ReasonCodes.StateAmount, ("location", state!), ("field", "zip")));
+        }
+
         return Take(inState, inState.Fee, "fee", Location, facts);
 
         RowSource Row(FileRow row, string field) => line.Data.Equipment.Source(release, row, field, line.Day);

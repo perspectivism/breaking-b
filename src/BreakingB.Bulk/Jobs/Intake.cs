@@ -101,6 +101,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
 
         var items = format == "837p" ? ProfessionalClaims.ReadAsync(reader, limits, cancellationToken) : CsvClaims.ReadAsync(reader, limits, cancellationToken);
         var inputs = new List<InputRow>();
+        var places = new List<(int Claim, ClaimPlaces Places)>();
         var skips = new List<SkippedRow>();
         var firstSkips = new List<SkippedRow>();
         int claims = 0, lines = 0, skipped = 0, flagged = 0;
@@ -119,10 +120,15 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
 
                     break;
                 case ReadClaim claim:
-                    var checkedLines = await JobLines.CheckAsync(pricing, claim.Lines, claim.ResidenceState, levelOneServed, claim.Professional);
+                    var checkedLines = await JobLines.CheckAsync(pricing, claim.Lines, claim.Places, levelOneServed);
                     flagged += checkedLines.Any(l => l.Flag is not null) ? 1 : 0;
                     lines += claim.Lines.Count;
-                    inputs.AddRange(claim.Lines.Select((l, i) => new InputRow(claim.Claim, l.Number, claim.ControlNumber, checkedLines[i].Fields, null, checkedLines[i].Flag)));
+                    inputs.AddRange(claim.Lines.Select((l, i) => new InputRow(claim.Claim, l.Number, claim.ControlNumber, checkedLines[i].Fields, null, checkedLines[i].Flag, l.Places)));
+                    if (claim.Places is { } at)
+                    {
+                        places.Add((claim.Claim, at));
+                    }
+
                     break;
             }
 
@@ -150,6 +156,12 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
             {
                 await JobStore.AddInputsAsync(connection, job, inputs, cancellationToken);
                 inputs.Clear();
+            }
+
+            if (places.Count > 0)
+            {
+                await JobStore.AddClaimsAsync(connection, job, places);
+                places.Clear();
             }
 
             if (skips.Count > 0)

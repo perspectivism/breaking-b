@@ -32,7 +32,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0024: Charts drawn by the web app's own templates](0024-charts.md) | Accepted | DSN-08, EXP-07, SEC-07, RESP-01; B7, B9 |
 | [0025: A nonce for each page load in the Content Security Policy](0025-csp-nonce.md) | Accepted | SEC-07, DSN-01; B7 |
 | [0026: Administration: setup gate, CPT permissions and uploads](0026-administration.md) | Accepted | ADM-01 to ADM-10, CPT-01 to CPT-06, CPT-09, CPT-10, IAM-06, ING-07, ING-17, ING-21, SEC-06; B8, B9, B10, B11, C1, C3 |
-| [0027: Where an 837P line is priced](0027-claim-locations.md) | Accepted | EDI-01, EDI-04, EDI-12, BULK-05; B9 |
+| [0027: Where an 837P line is priced](0027-claim-locations.md) | Accepted | EDI-01, EDI-04, EDI-12, BULK-01, BULK-05; B9, C1 |
 | [0028: Reviewing flagged claims on the job page](0028-job-review.md) | Accepted | BULK-01, EDI-01, EDI-07, EXP-09, WS-05; B9 |
 
 ## Related

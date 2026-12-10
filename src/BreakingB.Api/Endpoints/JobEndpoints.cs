@@ -302,8 +302,17 @@ public static class JobEndpoints
         var levelOne = await gates.ServesLevelOneAsync(caller, context.RequestAborted);
         foreach (var claim in claims)
         {
-            var lines = claim.Lines.Select(l => new ReadLine(l.Line, l.Fields)).ToList();
-            var checkedLines = await JobLines.CheckAsync(pricing, lines, residenceState: null, levelOne);
+            // An 837P line is located again for its payment system from the ZIP codes kept for its claim (ADR 0027),
+            // unless the reviewer typed a ZIP code or state other than the line's.
+            var kept = job.Format == "837p" ? await JobStore.PlacesAsync(connection, id, claim.Claim) : null;
+            var lines = claim.Lines.Select(l => kept?.Lines.TryGetValue(l.Line, out var stored) == true
+                ? new ReadLine(l.Line, l.Fields with { PlaceOfService = stored.Fields.PlaceOfService }, Places: stored.Places)
+                : new ReadLine(l.Line, l.Fields)).ToList();
+            var entered = kept is { } k
+                ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)
+                    && (l.Fields.Zip != stored.Fields.Zip || l.Fields.State != stored.Fields.State)).Select(l => l.Number).ToHashSet()
+                : null;
+            var checkedLines = await JobLines.CheckAsync(pricing, lines, kept?.Claim, levelOne, entered);
             var edits = lines.Select((l, i) => (l.Number, checkedLines[i].Fields, checkedLines[i].Flag)).ToList();
             if (!await JobStore.EditAsync(connection, id, caller.Id, claim.Claim, edits, clock.GetUtcNow()))
             {

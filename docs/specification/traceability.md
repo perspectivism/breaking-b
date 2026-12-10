@@ -241,7 +241,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | BULK-09 | B9 | Bulk, Identity | API, MCP | `docs/bulk-and-edi.md` |
 | BULK-10 | B9 | Bulk | bulk, integration | `docs/bulk-and-edi.md` |
 | BULK-11 | B9 | Bulk, Web | bulk, browser | `docs/bulk-and-edi.md` |
-| EDI-01 | B9, C1 | Bulk | bulk, browser | `docs/bulk-and-edi.md`, `docs/open-items.md` (item 33: rendering provider taxonomy) |
+| EDI-01 | B9, C1 | Bulk | bulk, browser | `docs/bulk-and-edi.md` (the rendering provider's taxonomy is read in C1), `docs/adr/0027-claim-locations.md` |
 | EDI-02 | E2 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | EDI-03 | B9 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | EDI-04 | B9, E2, G1 | Bulk | gate review | `docs/bulk-and-edi.md` |
@@ -252,7 +252,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | EDI-09 | B9 | docs | gate review | `docs/bulk-and-edi.md` |
 | EDI-10 | B9, G1 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | EDI-11 | B9, G1 | tests | bulk | `docs/development.md` |
-| EDI-12 | B9, E2 | Bulk | bulk | `docs/bulk-and-edi.md` |
+| EDI-12 | B9, C1, E2 | Bulk | bulk, integration | `docs/bulk-and-edi.md`, `docs/adr/0027-claim-locations.md` (C1: a home service without a service facility address priced on the state only where every ZIP code has the same amount, and nine-digit ZIP codes that span localities) |
 | EDI-13 | B9, E2, G1 | Bulk | gate review | `docs/bulk-and-edi.md` |
 | EDI-14 | C3 | Bulk, Engine | bulk | `docs/bulk-and-edi.md` |
 | RCN-01 | G1 | Bulk | bulk, browser | `docs/bulk-and-edi.md` |

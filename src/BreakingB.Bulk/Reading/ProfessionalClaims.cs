@@ -25,6 +25,7 @@ public static class ProfessionalClaims
         var envelope = new Envelope(x12.Header);
         var claim = 0;
         string? residenceState = null;
+        string? patientZip = null;
         string? billingZip = null;
         string? entity = null;
         ClaimDraft? draft = null;
@@ -60,7 +61,8 @@ public static class ProfessionalClaims
                     break;
                 case "HL":
                     // A new level: the claims that follow belong to it (EDI-12). The patient's level is never sent to
-                    // Medicare, so the subscriber's state is the patient's (S1 Table 6).
+                    // Medicare, so the subscriber's address is the patient's (S1 Table 6). Should a file hold a patient
+                    // level anyway, its claims take no patient address at all, never the subscriber's.
                     if (draft is not null)
                     {
                         yield return draft.Finish(limits);
@@ -68,6 +70,7 @@ public static class ProfessionalClaims
                     }
 
                     residenceState = null;
+                    patientZip = null;
                     entity = null;
                     break;
                 case "NM1":
@@ -80,17 +83,19 @@ public static class ProfessionalClaims
 
                     break;
                 case "N4" when entity == "IL" && draft is null:
-                    // The subscriber's state (S2 section 6, Table 3 and Table 9; S6 section 10 and section 160.1).
+                    // The subscriber's state and ZIP code, where the patient lives (S2 section 6, Table 3 and Table 9;
+                    // S6 section 10 and section 160.1).
                     residenceState = segment[2];
+                    patientZip = PostalCode(segment[3]);
                     break;
                 case "N4" when entity == "85" && draft is null:
                     // The billing provider's postal code (S1 Table 12; S2 Figure 3).
                     billingZip = PostalCode(segment[3]);
                     break;
                 case "N4" when draft is not null:
-                    // Another address in the claim, which may be where the service was performed. The sources read do
-                    // not say how to tell that loop apart, so the claim's lines take no ZIP code from the file (S7).
-                    draft.OtherAddress = true;
+                    // An address in the claim: of the service facility (NM101 77) or the ambulance pickup point
+                    // (NM101 PW), for the claim before its first line and for the line after it (S11). Others are skipped.
+                    draft.Address(entity, segment);
                     break;
                 case "CLM":
                     if (draft is not null)
@@ -103,7 +108,7 @@ public static class ProfessionalClaims
                         throw new UploadRejectedException($"The file has more than {limits.MostClaims} claims.");
                     }
 
-                    draft = new ClaimDraft(claim, segment, residenceState, billingZip);
+                    draft = new ClaimDraft(claim, segment, residenceState, patientZip, billingZip);
                     entity = null;
                     break;
                 case "LX":
@@ -244,13 +249,50 @@ public static class ProfessionalClaims
     }
 
     /// <summary>One claim while its segments are read.</summary>
-    private sealed class ClaimDraft(int number, Segment clm, string? residenceState, string? billingZip)
+    private sealed class ClaimDraft(int number, Segment clm, string? residenceState, string? patientZip, string? billingZip)
     {
-        /// <summary>Whether the claim holds an address after its CLM segment.</summary>
-        public bool OtherAddress { get; set; }
-
         private readonly List<LineDraft> _lines = [];
         private string? _skip;
+        private bool _serviceGiven;
+        private string? _serviceZip;
+        private string? _pickupZip;
+
+        /// <summary>
+        /// An address after CLM: before the first line it is the claim's (2310C, 2310E), after it the line's (2420C,
+        /// 2420G). Its ZIP code must be valid (S11), so a claim whose service facility or pickup ZIP code is unusable is
+        /// skipped rather than priced somewhere else.
+        /// </summary>
+        public void Address(string? entity, Segment n4)
+        {
+            if (entity is not ("77" or "PW"))
+            {
+                return;
+            }
+
+            var zip = PostalCode(n4[3]);
+            if (zip is null)
+            {
+                Skip(entity == "77" ? "A service facility address has no usable ZIP code." : "An ambulance pickup address has no usable ZIP code.");
+                return;
+            }
+
+            if (_lines.Count == 0 && entity == "77")
+            {
+                (_serviceGiven, _serviceZip) = (true, zip);
+            }
+            else if (_lines.Count == 0)
+            {
+                _pickupZip = zip;
+            }
+            else if (entity == "77")
+            {
+                _lines[^1].ServiceZip = zip;
+            }
+            else
+            {
+                _lines[^1].PickupZip = zip;
+            }
+        }
 
         private string Position => $"claim {number}, segment {clm.Number}";
 
@@ -326,13 +368,9 @@ public static class ProfessionalClaims
 
             line.Minutes = sv1[3] == "MJ";
 
-            // SV105 is the line's place of service (S1 Table 21 keys a claim rule on its values). Without one, the
-            // claim's facility code is shown (CLM05-1; only an example in S2 Figure 3 places it, open items).
+            // A place of service is given for each service (S12 item 24B), in SV105 for the line or CLM05-1 for the
+            // claim (S11, S13): the line's, else the claim's.
             var place = sv1[5].Length > 0 ? sv1[5] : clm.Part(5, 1);
-
-            // Which place wins when the two differ is in no source read, so a line whose places differ, or either is
-            // the patient's home, never takes the billing provider's ZIP code (EDI-12).
-            line.PlacesAgree = (sv1[5].Length == 0 || sv1[5] == clm.Part(5, 1)) && place != "12" && clm.Part(5, 1) != "12";
             line.Fields = new LineFields
             {
                 Code = code,
@@ -351,20 +389,24 @@ public static class ProfessionalClaims
                 return;
             }
 
+            // D8 is one date, CCYYMMDD; RD8 a range, CCYYMMDD-CCYYMMDD, whose first date is not after the second (S11).
+            // A range is priced on its first date, the line's date of service for Medicare (S8 section 70.1; S6
+            // section 210), with the units counting the services in it (S12 item 24A).
             var line = _lines[^1];
-            if (dtp[2] == "D8" && DateOnly.TryParseExact(dtp[3], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            var dates = dtp[2] switch
             {
-                line.Day = day;
-            }
-            else if (dtp[2] == "D8")
+                "D8" => [dtp[3]],
+                "RD8" => dtp[3].Split('-'),
+                _ => [],
+            };
+            var days = dates.Select(d => DateOnly.TryParseExact(d, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : (DateOnly?)null).ToList();
+            if (days.Count != (dtp[2] == "RD8" ? 2 : 1) || days.Any(d => d is null) || days[0] > days[^1])
             {
                 Skip($"Service line {_lines.Count} has a malformed date of service.");
+                return;
             }
-            else
-            {
-                // A range's format is in no source read (docs/bulk-and-edi.md, open items): the user enters the date.
-                line.Range = true;
-            }
+
+            line.Day = days[0];
         }
 
         public ReadItem Finish(UploadLimits limits)
@@ -385,7 +427,7 @@ public static class ProfessionalClaims
                 {
                     Skip($"Service line {i} has no professional service (SV1).");
                 }
-                else if (_skip is null && line.Day is null && !line.Range)
+                else if (_skip is null && line.Day is null)
                 {
                     Skip($"Service line {i} has no date of service.");
                 }
@@ -397,16 +439,16 @@ public static class ProfessionalClaims
             }
 
             var controlNumber = clm[1].Length == 0 ? null : clm[1][..Math.Min(clm[1].Length, 38)];
-            // The service facility is sent only where the service was performed somewhere other than the billing
-            // provider's address (S7), so without one the billing provider's ZIP code prices the line; never for a
-            // service in the patient's home (place of service 12), nor where the claim's and line's places differ.
-            return new ReadClaim(
-                number,
-                Position,
-                controlNumber,
-                [.. _lines.Select((l, i) => l.Read(i + 1)).Select(l => OtherAddress || !_lines[l.Number - 1].PlacesAgree ? l : l with { Fields = l.Fields with { Zip = billingZip } })],
+            // The service facility address is sent where the service was performed somewhere other than the billing
+            // provider's address (S7), so without one the billing provider's ZIP code is where it was performed
+            // (ADR 0027). Which ZIP code prices each line is decided once its payment system is known (JobLines).
+            var places = new ClaimPlaces(
                 residenceState is { } state && InputShapes.State.Matches(state) ? InputShapes.State.Normalize(state) : null,
-                Professional: true);
+                patientZip,
+                _serviceGiven ? _serviceZip : billingZip,
+                !_serviceGiven,
+                _pickupZip);
+            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => l.Read(i + 1))], places);
         }
 
         private void Skip(string reason) => _skip ??= reason;
@@ -423,20 +465,20 @@ public static class ProfessionalClaims
 
         public DateOnly? Day { get; set; }
 
-        public bool Range { get; set; }
-
         public bool Minutes { get; set; }
 
-        /// <summary>Whether the line's and the claim's places of service agree, and neither is the patient's home.</summary>
-        public bool PlacesAgree { get; set; }
+        /// <summary>The line's own service facility ZIP code (2420C).</summary>
+        public string? ServiceZip { get; set; }
+
+        /// <summary>The line's own ambulance pickup ZIP code (2420G).</summary>
+        public string? PickupZip { get; set; }
 
         public ReadLine Read(int number)
         {
             var fields = Fields! with { DateOfService = Day };
-            var flag = Range ? new LineFlag(ReasonCodes.MissingInput, "The date of service is a range, which Breaking B does not read. Enter the date of service.")
-                : Minutes ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts anesthesia minutes, which this version does not price.")
-                : null;
-            return new ReadLine(number, Minutes ? fields with { Units = null } : fields, flag);
+            var flag = Minutes ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts anesthesia minutes, which this version does not price.") : null;
+            var places = ServiceZip is null && PickupZip is null ? null : new LinePlaces(ServiceZip, PickupZip);
+            return new ReadLine(number, Minutes ? fields with { Units = null } : fields, flag, places);
         }
     }
 }

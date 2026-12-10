@@ -20,21 +20,23 @@ public sealed class BulkReaderTests
     [Fact]
     [Trait("Req", "EDI-01")]
     [Trait("Req", "EDI-12")]
-    public async Task An_837P_line_carries_its_code_units_charge_date_place_and_the_billing_providers_ZIP()
+    public async Task An_837P_line_carries_its_code_units_charge_date_and_place_and_its_claim_where_it_can_be_priced()
     {
         var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(Synthetic837.OneDrugClaim()))));
         var line = Assert.Single(claim.Lines);
         Assert.Equal("TESTCLAIM1", claim.ControlNumber);
-        Assert.Equal(TestWorld.State, claim.ResidenceState);
-        Assert.True(claim.Professional);
+        Assert.Equal(new ClaimPlaces(TestWorld.State, Synthetic837.BillingZip, Synthetic837.BillingZip, ServiceAtBilling: true, PickupZip: null), claim.Places);
         Assert.Equal(TestWorld.Drug, line.Fields.Code);
         Assert.Equal("3", line.Fields.Units);
         Assert.Equal("45", line.Fields.Charge);
         Assert.Equal(new DateOnly(2026, 8, 1), line.Fields.DateOfService);
 
-        // The line gives no place of service, so the claim's facility code applies (S2 Figure 3).
+        // The line gives no place of service, so the claim's applies (S12 item 24B, S13).
         Assert.Equal("11", line.Fields.PlaceOfService);
-        Assert.Equal(Synthetic837.BillingZip, line.Fields.Zip);
+
+        // Which ZIP code prices the line waits until its payment system is known (JobLines.Locate).
+        Assert.Null(line.Fields.Zip);
+        Assert.Null(line.Places);
         Assert.Null(line.Flag);
     }
 
@@ -89,7 +91,7 @@ public sealed class BulkReaderTests
         var claims = (await ReadAsync(Synthetic837.File(body))).Cast<ReadClaim>().ToList();
         Assert.Equal(["TESTCLAIM1", "TESTCLAIM2", "TESTCLAIM3"], claims.Select(c => c.ControlNumber));
         Assert.Equal([2, 1, 1], claims.Select(c => c.Lines.Count));
-        Assert.Equal([TestWorld.State, TestWorld.State, "YY"], claims.Select(c => c.ResidenceState));
+        Assert.Equal([TestWorld.State, TestWorld.State, "YY"], claims.Select(c => c.Places!.PatientState));
         Assert.Equal([1, 2, 3], claims.Select(c => c.Claim));
     }
 
@@ -101,47 +103,71 @@ public sealed class BulkReaderTests
         Assert.Equal("22", Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines).Fields.PlaceOfService);
     }
 
-    [Theory]
-    [InlineData("11", "", true)]
-    [InlineData("11", "11", true)]
-    [InlineData("11", "22", false)]
-    [InlineData("12", "11", false)]
-    [InlineData("11", "12", false)]
+    [Fact]
     [Trait("Req", "EDI-12")]
-    public async Task The_billing_providers_ZIP_applies_only_where_the_claims_and_lines_places_agree(string claimPlace, string linePlace, bool billingZip)
+    public void Each_payment_system_is_located_where_Medicare_prices_it_and_a_home_service_without_its_address_only_in_the_patients_state()
     {
-        // Which place wins when they differ is in no source read (open items), so neither is guessed.
-        var body = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", claimPlace), .. Synthetic837.Line(1, TestWorld.Drug, place: linePlace)];
-        var line = Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines);
-        Assert.Equal(billingZip ? Synthetic837.BillingZip : null, line.Fields.Zip);
+        var places = new ClaimPlaces(TestWorld.State, TestWorld.Zip, Synthetic837.FacilityZip, ServiceAtBilling: false, Synthetic837.PickupZip);
+        var atBilling = places with { ServiceZip = Synthetic837.BillingZip, ServiceAtBilling = true };
+        var office = new LineFields { Code = TestWorld.Drug, PlaceOfService = "11" };
+        var home = office with { PlaceOfService = "12" };
+        (string?, string?) Where(LineFields fields, LineInputs? needs, ClaimPlaces at) => JobLines.Locate(fields, needs, at) is var l ? (l.Zip, l.State) : default;
+
+        Assert.Equal((TestWorld.Zip, TestWorld.State), Where(office, Needs("dmepos"), places));
+        Assert.Equal((Synthetic837.PickupZip, null), Where(office, Needs("ambulance"), places));
+        Assert.Equal((null, null), Where(office, Needs("drugs", zip: false), places));
+
+        // "service location" stands for a payment system priced where the service was performed (synthetic name).
+        Assert.Equal((Synthetic837.FacilityZip, null), Where(office, Needs("service location"), places));
+        Assert.Equal((Synthetic837.BillingZip, null), Where(office, Needs("service location"), atBilling));
+
+        // In the patient's home: the service facility address the claim gives, which for 5010 is the home (S8); without
+        // one, never the billing provider's office, only the patient's state, which the engine accepts only where every
+        // ZIP code in it has the same amount.
+        Assert.Equal((Synthetic837.FacilityZip, null), Where(home, Needs("service location"), places));
+        Assert.Equal((null, TestWorld.State), Where(home, Needs("service location"), atBilling));
+
+        // Equipment is priced where the patient lives, whatever the place of service.
+        Assert.Equal((TestWorld.Zip, TestWorld.State), Where(home, Needs("dmepos"), places));
+
+        // A line whose payment system is not known yet keeps only the patient's state.
+        Assert.Equal((null, TestWorld.State), Where(office, null, places));
     }
 
     [Fact]
     [Trait("Req", "EDI-11")]
     [Trait("Req", "EDI-12")]
     [Trait("Req", "BULK-05")]
-    public async Task From_an_837_an_ambulance_line_waits_for_its_pickup_ZIP_and_a_drug_line_keeps_no_ZIP()
+    public async Task From_an_837_ambulance_lines_take_the_pickup_point_equipment_the_patients_ZIP_and_drugs_none()
     {
         await using var database = NpgsqlDataSource.Create("Host=unused.invalid");
         using var snapshots = new Snapshots(database, TimeProvider.System);
-        snapshots.Use(TestWorld.WithAmbulance);
+        snapshots.Use(TestWorld.ForLocations);
+        var lines = (IEnumerable<string>)
+        [
+            .. Synthetic837.Line(1, TestWorld.Ambulance, units: "1", date: "20260501"), .. Synthetic837.Line(2, TestWorld.Drug),
+            .. Synthetic837.Line(3, TestWorld.Cane, units: "1", modifiers: "NU", date: "20260501"),
+        ];
         var body = (IEnumerable<string>)
         [
-            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Ambulance, units: "1"), .. Synthetic837.Line(2, TestWorld.Drug),
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Address("PW", Synthetic837.PickupZip), .. lines,
+            Synthetic837.Claim("TESTCLAIM2"), .. lines,
         ];
-        var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body))));
-        Assert.All(claim.Lines, l => Assert.Equal(Synthetic837.BillingZip, l.Fields.Zip));
+        var claims = (await ReadAsync(Synthetic837.File(body))).Cast<ReadClaim>().ToList();
+        var pricing = new PricingService(snapshots);
+        var picked = await JobLines.CheckAsync(pricing, claims[0].Lines, claims[0].Places, levelOneServed: true);
+        Assert.Equal((Synthetic837.PickupZip, null), (picked[0].Fields.Zip, picked[0].Flag));
+        Assert.Equal((null, null), (picked[1].Fields.Zip, picked[1].Flag));
+        Assert.Equal((TestWorld.Zip, TestWorld.State, null), (picked[2].Fields.Zip, picked[2].Fields.State, picked[2].Flag));
 
-        var lines = await JobLines.CheckAsync(new PricingService(snapshots), claim.Lines, claim.ResidenceState, levelOneServed: true, professional: true);
-
-        // The pickup point is in no source read (S5): the line waits for it, and the billing provider's ZIP never stands in.
-        Assert.Null(lines[0].Fields.Zip);
-        Assert.StartsWith("Needs the ZIP code of the pickup point", lines[0].Flag?.Text, StringComparison.Ordinal);
-
-        // A drug is not priced by location, so no ZIP code is kept for it (ADR 0009, ADR 0027).
-        Assert.Null(lines[1].Fields.Zip);
-        Assert.Null(lines[1].Flag);
+        // Without a pickup point the line waits for it: the billing provider's ZIP code never stands in.
+        var unpicked = await JobLines.CheckAsync(pricing, claims[1].Lines, claims[1].Places, levelOneServed: true);
+        Assert.Null(unpicked[0].Fields.Zip);
+        Assert.StartsWith("Needs the ZIP code of the pickup point", unpicked[0].Flag?.Text, StringComparison.Ordinal);
     }
+
+    private static LineInputs Needs(string system, bool zip = true) =>
+        new(system, [system], zip ? [new InputBody("zip", "Where it is priced.", [])] : [], [], null, []);
 
     [Theory]
     [InlineData("=1+1", "'=1+1")]
@@ -158,18 +184,29 @@ public sealed class BulkReaderTests
 
     [Fact]
     [Trait("Req", "EDI-12")]
-    public async Task A_claim_with_another_address_or_a_home_service_takes_no_ZIP_from_the_file()
+    public async Task Service_facility_and_pickup_addresses_are_read_for_the_claim_and_each_line_and_a_lines_own_take_precedence()
     {
-        // An address after CLM may be where the service was performed; the sources read do not say how to tell (S7).
-        var other = (IEnumerable<string>)
+        // NM1 77 is the service facility and PW the pickup point: before the first line the claim's (2310C, 2310E),
+        // within a line the line's (2420C, 2420G) (S11). Any other address, such as the drop-off point (45), is skipped.
+        var body = (IEnumerable<string>)
         [
-            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), "NM1*ZZ*2*SYNTHETIC PLACE", "N3*3 SYNTHETIC WAY", "N4*TESTTOWN*XX*" + Synthetic837.BillingZip,
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"),
+            .. Synthetic837.Address("77", Synthetic837.FacilityZip), .. Synthetic837.Address("PW", Synthetic837.PickupZip), .. Synthetic837.Address("45", Synthetic837.LinePickupZip),
             .. Synthetic837.Line(1, TestWorld.Drug),
+            .. Synthetic837.Line(2, TestWorld.Drug), .. Synthetic837.Address("77", Synthetic837.LineFacilityZip), .. Synthetic837.Address("PW", Synthetic837.LinePickupZip),
         ];
-        Assert.Null(Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(other)))).Lines).Fields.Zip);
+        var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body))));
+        var places = new ClaimPlaces(TestWorld.State, TestWorld.Zip, Synthetic837.FacilityZip, ServiceAtBilling: false, Synthetic837.PickupZip);
+        Assert.Equal(places, claim.Places);
+        Assert.Null(claim.Lines[0].Places);
+        Assert.Equal(new LinePlaces(Synthetic837.LineFacilityZip, Synthetic837.LinePickupZip), claim.Lines[1].Places);
+        Assert.Equal(places, places.For(claim.Lines[0].Places));
+        Assert.Equal(places with { ServiceZip = Synthetic837.LineFacilityZip, PickupZip = Synthetic837.LinePickupZip }, places.For(claim.Lines[1].Places));
 
-        var home = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", placeOfService: "12"), .. Synthetic837.Line(1, TestWorld.Drug)];
-        Assert.Null(Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(home)))).Lines).Fields.Zip);
+        // A line's own service facility also stands in for the billing provider's address.
+        var atBilling = places with { ServiceZip = Synthetic837.BillingZip, ServiceAtBilling = true };
+        Assert.False(atBilling.For(new LinePlaces(Synthetic837.LineFacilityZip, null)).ServiceAtBilling);
+        Assert.True(atBilling.For(new LinePlaces(null, Synthetic837.LinePickupZip)).ServiceAtBilling);
     }
 
     [Fact]
@@ -186,7 +223,7 @@ public sealed class BulkReaderTests
 
     [Fact]
     [Trait("Req", "EDI-12")]
-    public async Task A_billing_provider_without_an_address_never_takes_the_last_ones_ZIP()
+    public async Task Without_a_service_facility_address_the_billing_providers_is_where_the_service_was_performed_and_a_missing_one_is_never_the_last_ones()
     {
         var body = (IEnumerable<string>)
         [
@@ -196,22 +233,32 @@ public sealed class BulkReaderTests
             Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug),
         ];
         var claims = (await ReadAsync(Synthetic837.File(body))).Cast<ReadClaim>().ToList();
-        Assert.Equal(Synthetic837.BillingZip, Assert.Single(claims[0].Lines).Fields.Zip);
-        Assert.Null(Assert.Single(claims[1].Lines).Fields.Zip);
+        Assert.Equal((Synthetic837.BillingZip, true), (claims[0].Places!.ServiceZip, claims[0].Places!.ServiceAtBilling));
+        Assert.Equal((null, true), (claims[1].Places!.ServiceZip, claims[1].Places!.ServiceAtBilling));
     }
 
     [Fact]
     [Trait("Req", "EDI-12")]
-    public async Task A_plus_four_of_9998_means_unknown_and_keeps_the_five_digits()
+    public async Task A_plus_four_of_9998_means_unknown_and_any_other_is_kept()
     {
-        var body = (IEnumerable<string>)[.. Synthetic837.Parties(billingZip: Synthetic837.BillingZip + "9998"), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug)];
-        Assert.Equal(Synthetic837.BillingZip, Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines).Fields.Zip);
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(billingZip: Synthetic837.BillingZip + "9998", patientZip: TestWorld.Zip + "1234"), Synthetic837.Claim("TESTCLAIM1"),
+            .. Synthetic837.Address("77", Synthetic837.FacilityZip + "4321"), .. Synthetic837.Line(1, TestWorld.Drug),
+        ];
+        var places = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Places!;
+        Assert.Equal((TestWorld.Zip + "1234", Synthetic837.FacilityZip + "4321"), (places.PatientZip, places.ServiceZip));
+
+        body = [.. Synthetic837.Parties(billingZip: Synthetic837.BillingZip + "9998"), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug)];
+        Assert.Equal(Synthetic837.BillingZip, Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Places!.ServiceZip);
     }
 
     [Fact]
+    [Trait("Req", "EDI-01")]
     [Trait("Req", "EDI-12")]
-    public async Task A_date_range_and_anesthesia_minutes_are_flagged_for_review()
+    public async Task A_date_range_is_priced_on_its_first_date_and_anesthesia_minutes_are_flagged()
     {
+        // RD8 gives two dates, CCYYMMDD-CCYYMMDD (S11); Medicare takes a range's first date as the line's (S8 section 70.1).
         var body = (IEnumerable<string>)
         [
             .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"),
@@ -219,10 +266,26 @@ public sealed class BulkReaderTests
             .. Synthetic837.Line(2, TestWorld.Drug, unitBasis: "MJ"),
         ];
         var lines = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines;
-        Assert.Equal("missing_input", lines[0].Flag?.Reason);
-        Assert.Null(lines[0].Fields.DateOfService);
+        Assert.Null(lines[0].Flag);
+        Assert.Equal((new DateOnly(2026, 8, 1), "3"), (lines[0].Fields.DateOfService, lines[0].Fields.Units));
         Assert.Equal("not_implemented_in_release", lines[1].Flag?.Reason);
         Assert.Null(lines[1].Fields.Units);
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    public async Task A_patient_level_never_lends_its_claims_the_subscribers_address()
+    {
+        // Medicare sends no patient level (S1 Table 6); should a file hold one, its claims get no patient address at all.
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
+            "HL*3*2*23*0", "PAT*01", "NM1*QC*1*TESTPATIENT*GAMMA", "N3*4 SYNTHETIC WAY", $"N4*TESTTOWN*{TestWorld.RuralState}*{TestWorld.RuralStateZip}",
+            Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug),
+        ];
+        var claims = (await ReadAsync(Synthetic837.File(body))).Cast<ReadClaim>().ToList();
+        Assert.Equal((TestWorld.State, TestWorld.Zip), (claims[0].Places!.PatientState, claims[0].Places!.PatientZip));
+        Assert.Equal((null, null), (claims[1].Places!.PatientState, claims[1].Places!.PatientZip));
     }
 
     public static TheoryData<string, string[], string> Unusable_claims => new()
@@ -236,6 +299,10 @@ public sealed class BulkReaderTests
         { "negative charge", [.. Synthetic837.Line(1, TestWorld.Drug, charge: "-5")], "malformed charge" },
         { "not HCPCS", ["LX*1", "SV1*ZZ:" + TestWorld.Drug + "*10*UN*3***1", "DTP*472*D8*20260801"], "qualifier is not HC" },
         { "unknown unit basis", [.. Synthetic837.Line(1, TestWorld.Drug, unitBasis: "XX")], "counts its units" },
+        { "reversed date range", ["LX*1", "SV1*HC:" + TestWorld.Drug + "*10*UN*3***1", "DTP*472*RD8*20260803-20260801"], "malformed date" },
+        { "range of one date", ["LX*1", "SV1*HC:" + TestWorld.Drug + "*10*UN*3***1", "DTP*472*RD8*20260801"], "malformed date" },
+        { "facility without a ZIP code", [.. Synthetic837.Address("77", string.Empty), .. Synthetic837.Line(1, TestWorld.Drug)], "service facility address has no usable ZIP code" },
+        { "pickup point without a ZIP code", [.. Synthetic837.Line(1, TestWorld.Ambulance), .. Synthetic837.Address("PW", "0000")], "pickup address has no usable ZIP code" },
     };
 
     [Theory]
@@ -385,7 +452,7 @@ public sealed class BulkReaderTests
         Assert.Equal("1200.50", first.Lines[0].Fields.Charge);
         Assert.Equal(TestWorld.Zip + "0000", first.Lines[1].Fields.Zip);
         Assert.Equal(new DateOnly(2026, 5, 2), first.Lines[1].Fields.DateOfService);
-        Assert.False(first.Professional);
+        Assert.Null(first.Places);
         Assert.Equal("row 4", Assert.IsType<ReadClaim>(items[1]).Position);
     }
 

@@ -116,8 +116,10 @@ public sealed class EquipmentTests
         Assert.Equal(ReasonCodes.MissingInput, Fee(Item(Cane, "NU") with { Zip = null }));
         Assert.Equal([new NextStep(NextAction.EnterInput, "zip")], Estimate(Item(Cane, "NU") with { Zip = null }).Attention[0].NextSteps);
 
-        // A state will do where nothing in it depends on the ZIP code.
+        // A state will do where nothing in it depends on the ZIP code, and the result says the location was not confirmed.
         Assert.Equal("8.00", Fee(Item(Cane, "UE") with { Zip = null, State = "XX" }));
+        Assert.Contains(ReasonCodes.StateAmount, Estimate(Item(Cane, "UE") with { Zip = null, State = "XX" }).Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.StateAmount, Estimate(Item(Cane, "UE")).Facts.Labels.Codes());
         Assert.Equal(ReasonCodes.MissingInput, Fee(Item(Cane, "NU") with { Zip = null, State = "XX" }));
 
         // A state without amounts might have a former bidding area with one.

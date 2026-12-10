@@ -125,6 +125,7 @@ public static class ReasonCodes
     public const string RequiresClaimHistory = "requires_claim_history";
     public const string SourceAuthorizationMissing = "source_authorization_missing";
     public const string SourceHeld = "source_held";
+    public const string StateAmount = "state_amount";
     public const string SuppliedRate = "supplied_rate";
     public const string SuppliedRateTotal = "supplied_rate_total";
     public const string UnverifiedOnDate = "unverified_on_date";

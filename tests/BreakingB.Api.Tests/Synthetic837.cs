@@ -19,11 +19,23 @@ public static class Synthetic837
     /// <summary>A billing provider ZIP code, made up, in the test world's state.</summary>
     public static readonly string BillingZip = TestWorld.Zip;
 
+    /// <summary>Made-up ZIP codes for a claim's service facility and pickup point, and for a line's own.</summary>
+    public static readonly string FacilityZip = 21.ToString("D5", CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="FacilityZip"/>
+    public static readonly string LineFacilityZip = 22.ToString("D5", CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="FacilityZip"/>
+    public static readonly string PickupZip = TestWorld.PickupZip;
+
+    /// <inheritdoc cref="FacilityZip"/>
+    public static readonly string LinePickupZip = 32.ToString("D5", CultureInfo.InvariantCulture);
+
     /// <summary>A ten-digit provider number whose last digit is deliberately not its check digit, so it is no one's.</summary>
     public static readonly string FakeNpi = FailingNpi("123456789");
 
     /// <summary>The provider levels before the first claim: submitter, billing provider with its address, subscriber in state XX.</summary>
-    public static IEnumerable<string> Parties(string billingZip = "", string subscriberState = TestWorld.State) =>
+    public static IEnumerable<string> Parties(string billingZip = "", string subscriberState = TestWorld.State, string? patientZip = null) =>
     [
         "BHT*0019*00*TEST0001*20261210*1200*CH",
         "NM1*41*2*SYNTHETIC SUBMITTER*****46*TEST01",
@@ -35,7 +47,25 @@ public static class Synthetic837
         "SBR*P*18*******MB",
         "NM1*IL*1*TESTPATIENT*ALPHA****MI*TEST0000001",
         "N3*2 SYNTHETIC WAY",
-        $"N4*TESTTOWN*{subscriberState}*{BillingZip}",
+        $"N4*TESTTOWN*{subscriberState}*{patientZip ?? BillingZip}",
+    ];
+
+    /// <summary>A subscriber level for the claims after it: a made-up patient living at the ZIP code given, which may be empty.</summary>
+    public static IEnumerable<string> Subscriber(int level, string state, string zip) =>
+    [
+        $"HL*{level}*1*22*0",
+        "SBR*P*18*******MB",
+        $"NM1*IL*1*TESTPATIENT*LEVEL{level}****MI*TEST{level:D7}",
+        "N3*2 SYNTHETIC WAY",
+        $"N4*TESTTOWN*{state}*{zip}",
+    ];
+
+    /// <summary>An address loop after CLM: its entity code (77 service facility, PW pickup point, 45 drop-off point) and ZIP code.</summary>
+    public static IEnumerable<string> Address(string entity, string zip) =>
+    [
+        $"NM1*{entity}*2*SYNTHETIC PLACE",
+        "N3*3 SYNTHETIC WAY",
+        $"N4*TESTTOWN*{TestWorld.State}*{zip}",
     ];
 
     /// <summary>A claim's CLM segment, with a control number and the facility code in CLM05.</summary>

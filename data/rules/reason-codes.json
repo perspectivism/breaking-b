@@ -481,6 +481,13 @@
       "anotherDate": true
     },
     {
+      "code": "state_amount",
+      "text": "Priced for {location} as a whole: no ZIP code was given, and every ZIP code there has the same amount, so the exact location was not confirmed.",
+      "summary": "Priced for the state as a whole: no ZIP code was given, so the exact location was not confirmed.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "supplied_rate",
       "text": "Estimate using your supplied rate.",
       "appliesTo": ["label"],

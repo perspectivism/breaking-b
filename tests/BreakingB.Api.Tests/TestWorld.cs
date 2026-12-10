@@ -109,6 +109,28 @@ public static class TestWorld
             Always),
     };
 
+    /// <summary>A made-up ZIP code in <see cref="RuralState"/> that the equipment data lists as rural.</summary>
+    public static readonly string RuralZip = 12.ToString("D5", CultureInfo.InvariantCulture);
+
+    /// <summary>A made-up ZIP code in state XX, in payment locality 0 to June 30, 2026 and locality 1 after.</summary>
+    public static readonly string PickupZip = 31.ToString("D5", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// <see cref="ForReview"/> with where 837P claims are located (ADR 0027): a rural ZIP code in <see cref="RuralState"/>,
+    /// where the cane costs $110.00 (synthetic), and a ZIP code CMS's ZIP code file moves to another locality on July 1,
+    /// 2026, where the ambulance base rate is $500.00 instead of $400.00 (synthetic).
+    /// </summary>
+    public static readonly Snapshot ForLocations = ForReview with
+    {
+        Equipment = Dataset("dmepos", Equipment(100, rural: true, ruralZips: [RuralZip]), Span("2026-01-01", "2026-07-01")),
+        Ambulance = Dataset("ambulance", new AmbulanceRates([
+            ("0", "0", Ambulance, new AmbulanceRate(400, 400, 400, null, Row("rate_ambulance", 1))),
+            ("0", "1", Ambulance, new AmbulanceRate(500, 500, 500, null, Row("rate_ambulance", 2)))]), Always),
+        Places = new("zip-locality", "Synthetic zip-locality data", [
+            new(Guid.Empty, "Synthetic ZIP codes January 2026", [Span("2025-01-01", "2026-07-01")], ZipCodes(pickupLocality: "0")),
+            new(new Guid("00000000-0000-7000-8000-000000000033"), "Synthetic ZIP codes July 2026", [Span("2026-07-01", "2028-01-01")], ZipCodes(pickupLocality: "1"))]),
+    };
+
     public static DateOnly On(string day) => DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public static DateRange Span(string from, string until) => new(On(from), On(until));
@@ -129,7 +151,16 @@ public static class TestWorld
             .Select(p => new PolicyParameter(p.Item1, Always.From, Always.Until, null, p.Item2, Source))]),
     };
 
-    private static EquipmentRelease Equipment(decimal cane, bool rural = false) =>
+    private static Places ZipCodes(string pickupLocality) => new(
+        [
+            (Zip, new Place(State, "0", "0", string.Empty), false, Row("zip_locality", 1)),
+            (RuralStateZip, new Place(RuralState, "0", "0", string.Empty), false, Row("zip_locality", 2)),
+            (RuralZip, new Place(RuralState, "0", "0", string.Empty), false, Row("zip_locality", 3)),
+            (PickupZip, new Place(State, "0", pickupLocality, string.Empty), false, Row("zip_locality", 4)),
+        ],
+        []);
+
+    private static EquipmentRelease Equipment(decimal cane, bool rural = false, string[]? ruralZips = null) =>
             new EquipmentRelease(
                 new EquipmentRates(new Dictionary<string, FrozenDictionary<string, EquipmentPrices>>
                 {
@@ -153,7 +184,7 @@ public static class TestWorld
                         },
                     }.ToFrozenDictionary(),
                 }.ToFrozenDictionary()),
-                new EquipmentAreas([], []));
+                new EquipmentAreas([.. (ruralZips ?? []).Select((z, i) => (z, Row("dmepos_rural_zip", i + 1)))], []));
 
     private static Dataset<T> Dataset<T>(string id, T data, DateRange serves) => new(id, $"Synthetic {id} data", [new(Guid.Empty, "Synthetic release", [serves], data)]);
 

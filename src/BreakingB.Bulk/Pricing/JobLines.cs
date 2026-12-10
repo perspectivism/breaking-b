@@ -54,21 +54,21 @@ public static class JobLines
     public static readonly LineFlag LevelOneOff = new(ReasonCodes.CptContentDisabled, "CPT codes and modifiers are not enabled for bulk results. An Admin can enable them on the CPT content page.");
 
     /// <summary>
-    /// Checks a claim against the catalogs the way a worksheet would, and returns each line's flag, or null. From an
-    /// 837, an equipment line is priced in the patient's state, which the subscriber's address gives (S2, S6), and an
-    /// ambulance line needs its pickup point, which no source read places (S5): neither takes the ZIP code where the
-    /// service was performed (EDI-12). Nor does a line whose payment systems are not priced by location. A line needs
-    /// the patient's ZIP code too where the state has a rural amount or a former bidding area (EquipmentSystem).
+    /// Checks a claim against the catalogs the way a worksheet would, and returns each line's fields and flag, or null.
+    /// From an 837 (<paramref name="places"/> given), each line is first located by its payment system (ADR 0027):
+    /// except the lines in <paramref name="entered"/>, whose location a reviewer typed and which keep it.
     /// </summary>
     public static async Task<IReadOnlyList<(LineFields Fields, LineFlag? Flag)>> CheckAsync(
-        PricingService pricing, IReadOnlyList<ReadLine> lines, string? residenceState, bool levelOneServed, bool professional = false)
+        PricingService pricing, IReadOnlyList<ReadLine> lines, ClaimPlaces? places, bool levelOneServed, IReadOnlySet<int>? entered = null)
     {
+        var professional = places is not null;
         var checkable = lines.Where(l => l.Flag is null && (levelOneServed || !IsLevelOne(l.Fields))).ToList();
         var byLine = await NeedsAsync(pricing, checkable.Select(l => (l.Number, l.Fields)));
 
-        // From an 837, a line's location depends on its payment systems, so a line whose location changes is checked
-        // again: the engine then decides whether the patient's state alone prices it.
-        var located = professional ? lines.ToDictionary(l => l.Number, l => Located(l.Fields, byLine.GetValueOrDefault(Key(l.Number)), residenceState)) : [];
+        // A line's location depends on its payment systems, so a line whose location changes is checked again: the
+        // engine then decides whether what it has prices it.
+        var located = places is null ? [] : lines.Where(l => entered?.Contains(l.Number) != true)
+            .ToDictionary(l => l.Number, l => Locate(l.Fields, byLine.GetValueOrDefault(Key(l.Number)), places.For(l.Places)));
         var moved = checkable.Where(l => located.TryGetValue(l.Number, out var f) && f != l.Fields).Select(l => (l.Number, located[l.Number])).ToList();
         foreach (var (key, needs) in await NeedsAsync(pricing, moved))
         {
@@ -123,18 +123,32 @@ public static class JobLines
             : (await pricing.InputsAsync(new PriceRequestBody { Lines = bodies }, dates: false)).Result?.Lines.ToDictionary(l => l.Line, StringComparer.Ordinal) ?? [];
     }
 
-    // An 837 line's location: the patient's state for equipment (S2, S6), none for ambulance (S5) or for a line no
-    // ZIP code prices (ADR 0009, ADR 0027), and else the ZIP code where the service was performed. A line whose
-    // payment system is not known yet (flagged, not checked, or a code or modifier waiting for review) takes no ZIP code from the file, so a
-    // code fixed in review can never be priced at a ZIP code meant for another party; it keeps the patient's state.
-    private static LineFields Located(LineFields fields, LineInputs? needs, string? residenceState) =>
-        needs is null || needs.PaymentSystems.Count == 0 || needs.Unavailable is { } held && ReviewReasons.Contains(held.Reason) || needs.PaymentSystems.Contains("dmepos")
-            ? fields with { Zip = null, State = residenceState }
-        : needs.PaymentSystems.Contains("ambulance") || !needs.Required.Concat(needs.Optional).Any(n => n.Input == "zip") ? fields with { Zip = null }
-        : fields;
+    /// <summary>
+    /// An 837P line's location for its payment systems (ADR 0027): where the patient lives for equipment (S6), the
+    /// pickup point for ambulance (S5, S11), none for a line no ZIP code prices, and else where the service was
+    /// performed (S8): the service facility, or the billing provider's address when the claim names none. A service in
+    /// the patient's home with no service facility address gets the patient's state instead, which the engine accepts
+    /// only where every ZIP code in it has the same amount. A line whose payment system is not known yet (flagged, not
+    /// checked, or a code or modifier waiting for review) keeps only the patient's state until review fixes it and
+    /// locates it again, so it is never priced at a ZIP code meant for another party.
+    /// </summary>
+    public static LineFields Locate(LineFields fields, LineInputs? needs, ClaimPlaces at) =>
+        needs is null || needs.PaymentSystems.Count == 0 || needs.Unavailable is { } held && ReviewReasons.Contains(held.Reason)
+            ? fields with { Zip = null, State = at.PatientState }
+        : needs.PaymentSystems.Contains("dmepos") ? fields with { Zip = at.PatientZip, State = at.PatientState }
+        : needs.PaymentSystems.Contains("ambulance") ? fields with { Zip = at.PickupZip, State = null }
+        : !needs.Required.Concat(needs.Optional).Any(n => n.Input == "zip") ? fields with { Zip = null, State = null }
+        : fields.PlaceOfService == Home && at.ServiceAtBilling ? fields with { Zip = null, State = at.PatientState }
+        : fields with { Zip = at.ServiceZip, State = null };
+
+    /// <summary>The place of service code for the patient's home (S8 section 10.1.1).</summary>
+    private const string Home = "12";
 
     private static string Where(IReadOnlyList<string> systems, LineFields fields) =>
-        systems.Contains("dmepos") ? fields.State is null ? "the patient's state" : "the ZIP code where the patient lives" : systems.Contains("ambulance") ? "the ZIP code of the pickup point" : "the ZIP code where the service was performed";
+        systems.Contains("dmepos") ? fields.State is null ? "the patient's state" : "the ZIP code where the patient lives"
+        : systems.Contains("ambulance") ? "the ZIP code of the pickup point"
+        : fields.PlaceOfService == Home ? "the ZIP code of the patient's home, where the service was performed"
+        : "the ZIP code where the service was performed";
 
     private static string Needed(string input) => input switch
     {

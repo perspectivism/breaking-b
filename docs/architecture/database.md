@@ -37,6 +37,7 @@ Each line is a foreign key; tables without one are left out.
 
 ```mermaid
 erDiagram
+  "job.job" ||--o{ "job.job_claim" : job_id
   "job.job" ||--o{ "job.job_input" : job_id
   "job.job" ||--o{ "job.job_result" : job_id
   "job.job" ||--o{ "job.job_skipped" : job_id
