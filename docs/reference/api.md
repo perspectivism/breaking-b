@@ -6537,7 +6537,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `code` | string | yes |  |
 | `description` | string | yes | The primary description: the long one, or the short one when there is no long one (DESC-01). |
 | `shortDescription` | string | yes |  |
-| `matched` | string | yes | exact, prefix, words or similar. |
+| `matched` | string | yes | exact, prefix, words, similar or meaning (semantic, when AI is available). |
 | `descriptions` | [DescriptionItem](#descriptionitem)[] |  | Every distinct description, the primary first, each once (DESC-02, DESC-05). |
 | `matchedDescription` | string |  | The description that matched, when it is not the primary one (DESC-03). |
 

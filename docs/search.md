@@ -1,12 +1,13 @@
 # Search
 
-One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its code or words from its descriptions. You never choose a fee schedule first. Abbreviations and everyday words that no description uses are not matched yet ([known limitations](known-limitations.md)).
+One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its code, words from its descriptions or, when artificial intelligence (AI) is on, what you mean. You never choose a fee schedule first.
 
 ## Searching
 
 ![The search box with "synthetic" typed and three ranked codes below it, each with its description.](screenshots/search.png)
 
-- Results update as you type, ranked: the exact code first, then codes that start with what you typed, then descriptions with your words, then near spellings.
+- Results update as you type, ranked: the exact code first, then codes that start with what you typed, then descriptions with your words or near spellings.
+- When an Admin has turned AI on and the descriptions are indexed, a search with a word of three or more letters also finds descriptions close in meaning, such as _stick_ for a cane. Results found both ways rank higher. A code or part of one is searched as text only, and so is any search when AI is unavailable.
 - Search covers only the codes this instance has loaded from the Centers for Medicare & Medicaid Services (CMS), in effect on the worksheet's first date of service. A code that is not loaded is not found.
 - When no code set is loaded for that date but CMS lists one your account may load, the last row is **Load data for `<date>`**. Choosing it loads the code set with the same checks as scheduled loading, and the worksheet says when it is ready ([loading on demand](data-pipeline.md#loading-on-demand)).
 - Up and Down move through the results, Enter adds the code as a line, and Escape closes the list. <kbd>/</kbd> moves to the box from anywhere.
@@ -17,10 +18,19 @@ One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its co
 - Each code shows one description: the most complete, the long one, unless you chose to show short ones first under **Advanced pricing**. The choice is saved in this browser.
 - When your words matched another description, the result shows it on a second line, for example _matched: "folding walker with wheels"_.
 - In a line, **Other descriptions** opens each distinct description of the code once, with its source and type. Descriptions that differ only in case, spacing or punctuation, or a short one that only cuts a long one off, count as one. Text longer than three lines is cut, with **Show more**.
-- The Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server return the same list in `descriptions`, with `matchedDescription`: see [REST API](api.md#requests).
+- The Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server return the same list in `descriptions`, with `matchedDescription`, and say how each code matched in `matched` (`meaning` for a match by meaning): see [REST API](api.md#requests).
+
+## By meaning
+
+Meaning search compares your words with an embedding, a list of numbers a Microsoft Foundry model computes for each description. Your search text goes to Foundry; nothing else about you or your worksheet does, and text shaped like a Current Procedural Terminology (CPT) code stays local unless the Admin recorded that AI may receive CPT content.
+
+- `BreakingB.Worker ai embed` indexes the descriptions in use and the CMS manual passages without CPT content, and is safe to run again: it sends only what is missing ([commands](data-pipeline.md#commands)).
+- A changed embedding model, or a new version of it, gets a new index built beside the old one. Searches keep using the old index, and the model that built it, until the new one is complete; the old one is kept 7 days, and `ai embed rollback` puts it back.
+- A result counts only when it is close enough: a cosine distance of at most 0.6, a proposed value the AI evaluations will set.
 
 ## Related
 
 - [Pricing explanations](pricing-explanations.md#the-worksheet)
 - [REST API](api.md)
+- [AI design](specification/ai.md#model-roles)
 - [Known limitations](known-limitations.md)

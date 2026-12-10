@@ -139,9 +139,9 @@ public static class ApiEndpoints
 
     // Code search also says when the date's code set can be loaded, by the one load rule (ING-23, SRCH-02).
     private static async Task<Results<Ok<SearchResponse>, ProblemHttpResult>> CodesAsync(
-        SearchBody body, SearchService search, Snapshots snapshots, TimeProvider clock, HttpContext context)
+        SearchBody body, BreakingB.Ai.SemanticSearch search, Snapshots snapshots, TimeProvider clock, HttpContext context)
     {
-        var found = await SearchAsync(body, clock, search.CodesAsync);
+        var found = await SearchAsync(body, clock, (q, date) => search.CodesAsync(q, date, context.RequestAborted));
         if (found.Result is not Ok<SearchResponse> { Value: { } response } || snapshots.Catalog is not { } catalog)
         {
             return found;

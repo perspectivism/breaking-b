@@ -6410,7 +6410,7 @@ export interface components {
       description: null | string;
       /** @description Every distinct description, the primary first, each once (DESC-02, DESC-05). */
       descriptions?: components['schemas']['DescriptionItem'][];
-      /** @description exact, prefix, words or similar. */
+      /** @description exact, prefix, words, similar or meaning (semantic, when AI is available). */
       matched: string;
       /** @description The description that matched, when it is not the primary one (DESC-03). */
       matchedDescription?: null | string;

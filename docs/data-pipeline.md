@@ -57,7 +57,7 @@ A problem holds one release. The releases in use keep serving, and the other dat
 
 ## Commands
 
-The application image runs these as `BreakingB.Worker <command>`. Each needs `ConnectionStrings__Database`; the `ingest` commands also need `Archive__Directory`, where original files are kept.
+The application image runs these as `BreakingB.Worker <command>`. Each needs `ConnectionStrings__Database`; the `ingest` commands also need `Archive__Directory`, where original files are kept, and the `ai` commands need `Foundry__Endpoint` and, on a workstation, a sign-in ([ADR 0029](adr/0029-local-foundry-sign-in.md)).
 
 | Command | Does |
 | --- | --- |
@@ -65,6 +65,8 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | `ingest check` | Removes Current Procedural Terminology (CPT) content if an Admin asked, carries out waiting requests, looks for a mapping pack, checks every dataset and document that is due, and sends new notices to webhooks |
 | `ingest commands` | Removes CPT content if an Admin asked, carries out waiting requests (load, approve, reject, retry, roll back), and sends new notices to webhooks |
 | `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
+| `ai embed` | Indexes code descriptions and CMS passages for search by meaning, sending Microsoft Foundry only what is missing ([search by meaning](search.md#by-meaning)) |
+| `ai embed rollback` | Puts back the embedding index replaced in the last 7 days |
 
 One process works on a dataset at a time, under a database lock that ends with its connection. Running any command again does nothing twice, and a check resumes a release left half done.
 

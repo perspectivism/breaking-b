@@ -71,7 +71,7 @@ All calls leave through one gate in the `Ai` module. Each feature has its own pa
 
 From [Phase A questions](phase-a-questions.md#artificial-intelligence), where availability is cited. All are _provisional_ until they pass the evaluations in P4. Evaluation criteria, in order: no uncited claim presented as fact, citations that resolve, correct refusals, then latency and cost.
 
-Changing the embedding model builds a second index, checks it, then switches queries and index together. The old one is kept for 7 days for rollback (proposed). If versions ever disagree, search falls back to text.
+Changing the embedding model builds a second index, checks it, then switches queries and index together. The old one is kept for 7 days for rollback (proposed). If versions ever disagree, search falls back to text. When nothing is missing, `ai embed` sends one fixed text to learn whether the deployment now runs another version. Text and meaning results are fused by reciprocal rank (k = 60) behind exact and prefix matches; a meaning result needs a cosine distance of at most 0.6 (proposed, set by the P4 evaluation). Vectors are scanned exactly until a measured plan justifies an index (DB-03).
 
 ## Asking about a price
 

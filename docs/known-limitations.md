@@ -12,7 +12,7 @@ What Breaking B does not do. Each [payment system](payment-systems/README.md) li
 - One contractor's schedule at first; other contractor-priced services stay unpriced.
 - Uploaded files are read for pricing, not checked for conformance.
 - A ZIP code CMS does not list is reported and never replaced by another one. You can price by state, typed as its two-letter abbreviation; counties and nearby ZIP codes are not offered yet.
-- Search matches codes and the words of their descriptions; abbreviations and everyday words that no description uses are not matched yet.
+- Without AI, search matches codes and the words of their descriptions; abbreviations and everyday words that no description uses are not matched. With AI, they are matched by meaning only as well as the embedding model allows ([search by meaning](search.md#by-meaning)).
 - A request of more than 50 lines, over the Representational State Transfer (REST) application programming interface (API) or the Model Context Protocol (MCP), is refused; price more as a [bulk job](bulk-and-edi.md), which the MCP server does not offer.
 - In a bulk job's 837 professional claim file, a claim with a separate service facility address, a line whose place of service differs from the claim's, and every ambulance line need their ZIP code entered in review, and date ranges, provider taxonomy and drug quantities are not read ([which ZIP code prices a line](bulk-and-edi.md#which-zip-code-prices-a-line)).
 - A bulk job file holds at most 100 megabytes and 50,000 claims, and a file that large stays in Reading for minutes ([limits](bulk-and-edi.md#limits)).

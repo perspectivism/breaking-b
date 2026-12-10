@@ -49,15 +49,17 @@ public sealed class Foundry
     /// name, or the device-code sign-in kept in <c>Foundry:SignIn:Directory</c>) and the role overrides. Never a chain
     /// of credentials, and never a key.
     /// </summary>
-    public static Foundry From(IConfiguration configuration, PipelineTransport? transport = null)
+    public static Foundry From(IConfiguration configuration, PipelineTransport? transport = null) => From(key => configuration[key], transport);
+
+    /// <summary>The same, from settings read by their full key, such as <c>Foundry:Endpoint</c>.</summary>
+    public static Foundry From(Func<string, string?> setting, PipelineTransport? transport = null)
     {
-        var section = configuration.GetSection(Section);
-        var endpoint = section["Endpoint"] is { Length: > 0 } e ? new Uri(e) : null;
-        var models = ModelSet.From(configuration);
-        Func<TokenCredential?> credential = section["Credential"] switch
+        var endpoint = setting($"{Section}:Endpoint") is { Length: > 0 } e ? new Uri(e) : null;
+        var models = ModelSet.From(setting);
+        Func<TokenCredential?> credential = setting($"{Section}:Credential") switch
         {
             null or "" or WorkloadIdentity => WorkloadCredential(),
-            DeviceCode => SignIn(configuration) is { } signIn ? signIn.Credential : () => null,
+            DeviceCode => SignIn(key => setting($"{Section}:{key}")) is { } signIn ? signIn.Credential : () => null,
             var other => throw new InvalidOperationException($"{Section}:Credential is {WorkloadIdentity} or {DeviceCode}, not {other}."),
         };
         return new Foundry(endpoint, models, credential, transport);
@@ -81,8 +83,8 @@ public sealed class Foundry
     public ResponsesClient Responses() =>
         new(Policy(), new ResponsesClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries });
 
-    public EmbeddingClient Embeddings() =>
-        new(Models[ModelRoles.Embeddings].Deployment, Policy(), new OpenAIClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries });
+    public EmbeddingClient Embeddings(string deployment) =>
+        new(deployment, Policy(), new OpenAIClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries });
 
     // Retries are the gate's: each attempt takes its own place in the ledger (AI-08).
     private static readonly ClientRetryPolicy NoRetries = new(maxRetries: 0);

@@ -65,17 +65,20 @@ public sealed class ModelSet
     /// Each role's deployment: <c>Foundry:Roles:{role}:Deployment</c> and <c>:Model</c> when set, otherwise a deployment
     /// named after the default model. An override that names another model is <see cref="ModelStatus.Compatible"/>.
     /// </summary>
-    public static ModelSet From(IConfiguration configuration) => From(Defaults(), configuration);
+    public static ModelSet From(IConfiguration configuration) => From(Defaults(), key => configuration[key]);
 
-    public static ModelSet From(IReadOnlyDictionary<string, RoleDefault> defaults, IConfiguration configuration) =>
+    /// <summary>The same, from settings read by their full key, such as <c>Foundry:Roles:embeddings:Model</c>.</summary>
+    public static ModelSet From(Func<string, string?> setting) => From(Defaults(), setting);
+
+    public static ModelSet From(IReadOnlyDictionary<string, RoleDefault> defaults, Func<string, string?> setting) =>
         new(ModelRoles.All.ToDictionary(r => r, r =>
         {
             var fallback = defaults[r];
-            var section = configuration.GetSection($"{Section}:{r}");
-            var model = section["Model"] is { Length: > 0 } m ? m : fallback.Model;
-            var deployment = section["Deployment"] is { Length: > 0 } d ? d : model;
+            string? Read(string name) => setting($"{Section}:{r}:{name}");
+            var model = Read("Model") is { Length: > 0 } m ? m : fallback.Model;
+            var deployment = Read("Deployment") is { Length: > 0 } d ? d : model;
             var status = model == fallback.Model ? fallback.Status : ModelStatus.Compatible;
-            var dimensions = model == fallback.Model ? fallback.Dimensions : (int.TryParse(section["Dimensions"], out var n) ? n : (int?)null);
+            var dimensions = model == fallback.Model ? fallback.Dimensions : (int.TryParse(Read("Dimensions"), out var n) ? n : (int?)null);
             return new RoleModel(r, deployment, model, status, fallback.Needs, dimensions);
         }));
 

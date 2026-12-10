@@ -9375,7 +9375,7 @@
           },
           "matched": {
             "type": "string",
-            "description": "exact, prefix, words or similar."
+            "description": "exact, prefix, words, similar or meaning (semantic, when AI is available)."
           },
           "descriptions": {
             "type": "array",

@@ -24,7 +24,7 @@ public sealed record SearchItem(
     string Code,
     [property: Description("The primary description: the long one, or the short one when there is no long one (DESC-01).")] string? Description,
     string? ShortDescription,
-    [property: Description("exact, prefix, words or similar.")] string Matched)
+    [property: Description("exact, prefix, words, similar or meaning (semantic, when AI is available).")] string Matched)
 {
     [Description("Every distinct description, the primary first, each once (DESC-02, DESC-05).")]
     public IReadOnlyList<DescriptionItem> Descriptions { get; init; } = [];
@@ -68,7 +68,7 @@ public static partial class Descriptions
 
 /// <summary>
 /// Search of the codes and modifiers loaded for a date (SRCH-01, SRCH-03): exact and prefix matches of the
-/// code, then full-text and trigram matches of its descriptions. Semantic matching arrives in B10.
+/// code, then full-text and trigram matches of its descriptions. Semantic matching joins them in the Ai module.
 /// </summary>
 public sealed class SearchService(NpgsqlDataSource database)
 {
@@ -77,7 +77,8 @@ public sealed class SearchService(NpgsqlDataSource database)
     /// <summary>The dataset code search reads.</summary>
     public const string CodeDataset = "hcpcs";
 
-    private const int Most = 20;
+    /// <summary>The most results one search returns.</summary>
+    public const int Most = 20;
 
     public Task<SearchResponse> CodesAsync(string q, DateOnly date) => SearchAsync("ref.hcpcs_code", "code", q, date);
 
@@ -115,8 +116,12 @@ public sealed class SearchService(NpgsqlDataSource database)
     }
 
     // CMS publishes a long and a short description; the long one leads (DESC-01).
-    private static SearchItem Item(Found row)
+    private static SearchItem Item(Found row) => Item(row.Code, row.Long, row.Short, row.Matched, row.LongMatched);
+
+    /// <summary>A result from a code's descriptions; <paramref name="longMatched"/> says whether the long one matched.</summary>
+    public static SearchItem Item(string code, string? longDescription, string? shortDescription, string matched, bool longMatched)
     {
+        var row = new Found(code, longDescription, shortDescription, matched, longMatched);
         var descriptions = Descriptions.Distinct([new(row.Long ?? string.Empty, "long", "CMS"), new(row.Short ?? string.Empty, "short", "CMS")]);
         var matchedOther = row.Matched is "words" or "similar" && row.Long is not null && !row.LongMatched && descriptions.Count > 1;
         return new SearchItem(row.Code, row.Long ?? row.Short, row.Short, row.Matched)

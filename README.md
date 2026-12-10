@@ -151,7 +151,7 @@ AI agents get the same sourced estimates as the web app and REST API, through 10
 - `list_catalog`: Every release the publisher lists, and whether it is ready to price, loading or available to load.
 - `price`: Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data.
 - `request_load`: Ask to load releases from the catalog, such as the ones a price result's load step names.
-- `search_codes`: Find codes loaded for a date of service, by code, part of one, or words from the description.
+- `search_codes`: Find codes loaded for a date of service, by code, part of one, words from the description or, when AI is available, their meaning.
 - `search_modifiers`: Find modifiers loaded for a date of service, by modifier or words from the description.
 
 Add it to Claude Code, replacing the address with your own:

@@ -1,0 +1,118 @@
+using System.Text.RegularExpressions;
+using BreakingB.Catalog;
+using BreakingB.Engine;
+using Dapper;
+using Npgsql;
+
+namespace BreakingB.Ai;
+
+/// <summary>
+/// Code search with meaning (SRCH-03, AI-02): exact and prefix code matches first, then text and semantic matches
+/// combined by reciprocal rank fusion. Search always works: without AI, without an index, or when the embedding model's
+/// version no longer matches the index, it is text search alone (SRCH-05, AI-13).
+/// </summary>
+public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchService text, Gate gate)
+{
+    public const string Feature = "search";
+
+    /// <summary>
+    /// The farthest cosine distance a semantic match may be. Proposed, not measured: the evaluation on a real model
+    /// (P4) sets it.
+    /// </summary>
+    public const double Farthest = 0.6;
+
+    // Recent query vectors, in memory only and never logged, so a search typed again is not sent again.
+    private const int Remembered = 1000;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Index, string Q), ReadOnlyMemory<float>> _vectors = new();
+
+    // The usual constant of reciprocal rank fusion: a lower rank still counts, without one list dominating.
+    private const int FusionK = 60;
+
+    public async Task<SearchResponse> CodesAsync(string q, DateOnly date, CancellationToken cancellationToken)
+    {
+        var found = await text.CodesAsync(q, date);
+        if (!HasWords(q))
+        {
+            return found;
+        }
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        if (await EmbeddingIndex.ActiveAsync(connection) is not { ModelVersion: { } version } index)
+        {
+            return found;
+        }
+
+        var key = (index.Id, q.Trim().ToLowerInvariant());
+        if (!_vectors.TryGetValue(key, out var vector))
+        {
+            // A typed CPT-shaped string goes to Foundry only under the attestation (CPT-05); otherwise the gate refuses.
+            var outcome = await gate.EmbedAsync(new EmbedRequest(Feature, [q.Trim()]) { Deployment = index.Deployment, LevelOne = HasLevelOneShape(q) }, cancellationToken);
+            if (outcome.Result is not { } embedded || embedded.Model != version)
+            {
+                return found;
+            }
+
+            vector = embedded.Vectors[0];
+            if (_vectors.Count >= Remembered)
+            {
+                _vectors.Clear();
+            }
+
+            _vectors[key] = vector;
+        }
+
+        var near = (await connection.QueryAsync<Near>(
+            """
+            WITH release AS (
+              SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
+            codes AS (
+              SELECT c.code, c.long_description, c.short_description,
+                encode(sha256(convert_to(coalesce(c.long_description, c.short_description), 'UTF8')), 'hex') AS hash
+              FROM ref.hcpcs_code c JOIN release r ON r.id = c.release_id
+              WHERE c.service_dates @> @date::date AND coalesce(c.long_description, c.short_description) IS NOT NULL)
+            SELECT codes.code AS Code, codes.long_description AS Long, codes.short_description AS Short
+            FROM codes JOIN search.code_embedding e ON e.index_id = @index AND e.text_sha256 = codes.hash
+            WHERE e.embedding <=> @vector::vector <= @Farthest
+            ORDER BY e.embedding <=> @vector::vector, codes.code
+            LIMIT @Most
+            """,
+            new { date, index = index.Id, vector = EmbeddingIndex.Text(vector), Farthest, SearchService.Most })).ToList();
+        return found with { Items = Fuse(found.Items, near) };
+    }
+
+    /// <summary>Exact and prefix matches keep the lead; the rest are ranked by both lists, each code once.</summary>
+    internal static IReadOnlyList<SearchItem> Fuse(IReadOnlyList<SearchItem> text, IReadOnlyList<Near> near)
+    {
+        var lead = text.Where(i => i.Matched is "exact" or "prefix").ToList();
+        var scores = new Dictionary<string, (double Score, SearchItem Item)>();
+        void Add(SearchItem item, int rank) =>
+            scores[item.Code] = scores.TryGetValue(item.Code, out var seen) ? (seen.Score + Score(rank), seen.Item) : (Score(rank), item);
+
+        foreach (var (item, rank) in text.Except(lead).Select((item, rank) => (item, rank)))
+        {
+            Add(item, rank);
+        }
+
+        foreach (var (row, rank) in near.Where(n => lead.All(l => l.Code != n.Code)).Select((row, rank) => (row, rank)))
+        {
+            Add(SearchService.Item(row.Code, row.Long, row.Short, "meaning", longMatched: true), rank);
+        }
+
+        return [.. lead.Concat(scores.Values.OrderByDescending(s => s.Score).ThenBy(s => s.Item.Code, StringComparer.Ordinal).Select(s => s.Item)).Take(SearchService.Most)];
+    }
+
+    private static double Score(int rank) => 1.0 / (FusionK + rank + 1);
+
+    /// <summary>Whether the search has a word to find by meaning, rather than a code or part of one.</summary>
+    private static bool HasWords(string q) => Word().IsMatch(q);
+
+    private static bool HasLevelOneShape(string q) => Token().Matches(q).Any(t => CodeShape.IsLevelOne(t.Value.ToUpperInvariant()));
+
+    [GeneratedRegex(@"\p{L}{3,}")]
+    private static partial Regex Word();
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    private static partial Regex Token();
+
+    internal sealed record Near(string Code, string? Long, string? Short);
+}

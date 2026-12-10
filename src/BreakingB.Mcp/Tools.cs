@@ -41,14 +41,14 @@ public sealed record McpPriceResult(
 [McpServerToolType]
 /// <param name="levelOne">Whether the MCP channel serves Level I content now (CPT-10).</param>
 public sealed class Tools(
-    PricingService pricing, CatalogService catalog, SearchService search, Snapshots snapshots, TimeProvider clock, Func<Caller, LoadRights> rights, Func<CancellationToken, Task<bool>> levelOne)
+    PricingService pricing, CatalogService catalog, SearchService search, BreakingB.Ai.SemanticSearch semantic, Snapshots snapshots, TimeProvider clock, Func<Caller, LoadRights> rights, Func<CancellationToken, Task<bool>> levelOne)
 {
     [McpServerTool(Name = "search_codes", Title = "Search codes", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Find codes loaded for a date of service, by code, part of one, or words from the description. Returns up to 20.")]
+    [Description("Find codes loaded for a date of service, by code, part of one, words from the description or, when AI is available, their meaning. Returns up to 20.")]
     public Task<McpSearchResult> SearchCodesAsync(
         [Description("A code, part of one, or words; at most 100 characters.")] string q,
         [Description("The date of service; today when omitted.")] DateOnly? date = null,
-        CancellationToken cancellationToken = default) => SearchAsync(q, date, search.CodesAsync, cancellationToken);
+        CancellationToken cancellationToken = default) => SearchAsync(q, date, (text, day) => semantic.CodesAsync(text, day, cancellationToken), cancellationToken);
 
     [McpServerTool(Name = "search_modifiers", Title = "Search modifiers", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Find modifiers loaded for a date of service, by modifier or words from the description. Returns up to 20.")]

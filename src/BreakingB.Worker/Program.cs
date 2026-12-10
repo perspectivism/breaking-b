@@ -19,6 +19,8 @@ const string Usage = """
       jobs run                     Price waiting bulk jobs until none waits
       ai sign-in                   Sign in to Foundry with a device code (local instances)
       ai sign-out                  Remove the Foundry sign-in
+      ai embed                     Embed CMS passages and code descriptions for semantic search
+      ai embed rollback            Go back to the embedding index replaced last
     """;
 
 using var stop = new CancellationTokenSource();
@@ -35,15 +37,15 @@ using var terminated = System.Runtime.InteropServices.PosixSignalRegistration.Cr
         stop.Cancel();
     });
 
-if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"]))
+if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "embed"] or ["ai", "embed", "rollback"]))
 {
     await Console.Error.WriteLineAsync(Usage);
     return 2;
 }
 
-if (args is ["ai", var action])
+if (args is ["ai", "sign-in" or "sign-out"])
 {
-    return await SignInAsync(action == "sign-in", stop.Token);
+    return await SignInAsync(args[1] == "sign-in", stop.Token);
 }
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Database");
@@ -62,6 +64,11 @@ if (args is ["migrate"])
 if (args is ["jobs", "run"])
 {
     return await RunJobsAsync(connectionString, stop.Token);
+}
+
+if (args is ["ai", "embed", ..])
+{
+    return await EmbedAsync(connectionString, args is [_, _, "rollback"], stop.Token);
 }
 
 var directory = Environment.GetEnvironmentVariable("Archive__Directory");
@@ -155,4 +162,28 @@ static async Task<int> SignInAsync(bool signIn, CancellationToken stop)
         await Console.Error.WriteLineAsync($"Sign-in failed: {e.Message}");
         return 1;
     }
+}
+
+// Run by the ingest schedule after a load (AI-02, DOC-01): embeds what is missing, then switches to a finished index.
+static async Task<int> EmbedAsync(string connectionString, bool rollBack, CancellationToken stop)
+{
+    await using var database = NpgsqlDataSource.Create(connectionString);
+    var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
+    var index = new BreakingB.Ai.EmbeddingIndex(database, new BreakingB.Ai.Gate(database, foundry, TimeProvider.System), foundry, TimeProvider.System);
+    if (rollBack)
+    {
+        var done = await index.RollBackAsync();
+        Console.WriteLine(done ? "Queries use the embedding index replaced last." : "No replaced embedding index is kept.");
+        return done ? 0 : 1;
+    }
+
+    var report = await index.RunAsync(stop);
+    Console.WriteLine($"Embedded {report.Passages} passages and {report.Descriptions} descriptions; index {report.Index} is {report.State ?? "not started"}.");
+    if ((report.Problem?.Message ?? report.Note) is { } why)
+    {
+        await Console.Error.WriteLineAsync(why);
+        return 1;
+    }
+
+    return 0;
 }

@@ -94,6 +94,9 @@ erDiagram
   "release.release_event" ||--o{ "ops.release_command" : reviewed_event
   "release.terms" ||--o{ "release.artifact" : terms_id
   "release.terms" ||--o{ "release.document_version" : terms_id
+  "search.document_chunk" ||--o{ "search.chunk_embedding" : version_id
+  "search.embedding_index" ||--o{ "search.chunk_embedding" : index_id
+  "search.embedding_index" ||--o{ "search.code_embedding" : index_id
 ```
 
 <!-- end -->

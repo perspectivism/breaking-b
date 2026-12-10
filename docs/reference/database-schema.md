@@ -980,6 +980,31 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 ## search
 
+### search.chunk_embedding
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `index_id` | uuid | yes |  |
+| `version_id` | uuid | yes |  |
+| `ordinal` | integer | yes |  |
+| `embedding` | vector(1536) | yes |  |
+
+- `PRIMARY KEY (index_id, version_id, ordinal)`
+- `FOREIGN KEY (index_id) REFERENCES search.embedding_index(id) ON DELETE CASCADE`
+- `FOREIGN KEY (version_id, ordinal) REFERENCES search.document_chunk(version_id, ordinal) ON DELETE CASCADE`
+
+### search.code_embedding
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `index_id` | uuid | yes |  |
+| `text_sha256` | text | yes |  |
+| `embedding` | vector(1536) | yes |  |
+
+- `PRIMARY KEY (index_id, text_sha256)`
+- `FOREIGN KEY (index_id) REFERENCES search.embedding_index(id) ON DELETE CASCADE`
+- `CHECK ((text_sha256 ~ '^[0-9a-f]{64}$'::text))`
+
 ### search.cpt_description
 
 | Column | Type | Required | Default |
@@ -1014,6 +1039,28 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((level_one = 'unknown'::text) OR (text IS NOT NULL)))`
 - `CHECK ((last_page >= first_page))`
 - `CHECK ((level_one = ANY (ARRAY['absent'::text, 'unknown'::text])))`
+
+### search.embedding_index
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `deployment` | text | yes |  |
+| `model` | text | yes |  |
+| `model_version` | text |  |  |
+| `dimensions` | integer | yes |  |
+| `state` | text | yes |  |
+| `created_at` | timestamp with time zone | yes |  |
+| `activated_at` | timestamp with time zone |  |  |
+| `retired_at` | timestamp with time zone |  |  |
+
+- `PRIMARY KEY (id)`
+- `CHECK (((length(deployment) >= 1) AND (length(deployment) <= 200)))`
+- `CHECK (((length(model) >= 1) AND (length(model) <= 200)))`
+- `CHECK ((dimensions = 1536))`
+- `CHECK ((length(model_version) <= 200))`
+- `CHECK ((state = ANY (ARRAY['building'::text, 'active'::text, 'retired'::text])))`
+- `UNIQUE INDEX btree (state) WHERE (state = ANY (ARRAY['active'::text, 'building'::text]))`
 
 ## Related
 

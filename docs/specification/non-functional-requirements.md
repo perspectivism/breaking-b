@@ -44,6 +44,7 @@ Spec 2 leaves these to Phase A. **All are targets or starting values, not measur
 | Lookup approval (MCP-01) | Expires after 10 minutes | Long enough to sign in |
 | API deprecation period (API-05) | 6 months | Two quarterly CMS cycles |
 | AI defaults (ADM-11) | 1,500 output tokens a request; web lookup 20 requests a batch and 100 a day; thresholds of 60 and 300 billable searches | Bounded cost; see [Costs](costs.md#ai) |
+| Meaning search cutoff (AI-02) | Cosine distance 0.6 | Placeholder until P4 measures it |
 | Search reservation (AI-08) | 3 a request, with the tool calls capped at 3 | Placeholder until P4 measures it |
 | Cached findings (AI-16) | Codes and descriptions 90 days; rates and price references 30 | CMS updates quarterly |
 | Deductible drawdown (ADJ-07) | Date of service, then line order as entered, labeled as assumed | Medicare applies it in the order it processes claims ([42 CFR 410.160(c)(2)](https://www.ecfr.gov/current/title-42/section-410.160)), which an estimate cannot know, so this is a convention |

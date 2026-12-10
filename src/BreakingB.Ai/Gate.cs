@@ -3,6 +3,7 @@ using System.Text.Json;
 using BreakingB.Admin;
 using Dapper;
 using Npgsql;
+using OpenAI.Embeddings;
 using OpenAI.Responses;
 
 namespace BreakingB.Ai;
@@ -52,6 +53,26 @@ public sealed record AiRequest(string Feature, string Role, string PromptVersion
 /// <summary>The model's reply, with the model that gave it and its ledger entry (AI-08).</summary>
 public sealed record AiReply(string Text, string? Model, Guid Usage);
 
+/// <summary>Texts to embed (AI-02). Search text is the only free text; everything else is loaded data.</summary>
+public sealed record EmbedRequest(string Feature, IReadOnlyList<string> Texts)
+{
+    /// <summary>Embeddings have no prompt; the ledger names this version for them.</summary>
+    public const string PromptVersion = "none";
+
+    public bool UploadMarked { get; init; }
+
+    public bool LevelOne { get; init; }
+
+    /// <summary>The deployment to use instead of the role's: queries use the one that built the active index (AI-13).</summary>
+    public string? Deployment { get; init; }
+}
+
+/// <summary>One vector per text, in order, with the model that made them.</summary>
+public sealed record Embedded(IReadOnlyList<ReadOnlyMemory<float>> Vectors, string? Model, Guid Usage);
+
+/// <summary>Vectors, or why there are none.</summary>
+public sealed record EmbedOutcome(Embedded? Result, Unavailable? Problem);
+
 /// <summary>A reply, or why there is none.</summary>
 public sealed record AiOutcome(AiReply? Reply, Unavailable? Problem)
 {
@@ -69,50 +90,96 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
     public async Task<AiOutcome> AskAsync(AiRequest request, CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        if (await RefusalAsync(connection, request) is { } refused)
+        var call = new Call(request.Feature, request.Role, request.PromptVersion, request.UploadMarked, request.LevelOne, request.Destination);
+        var (reply, problem) = await SendAsync(call, async (deployment, settings, usage) =>
         {
-            return refused;
+            ResponseResult result = await foundry.Responses().CreateResponseAsync(Options(request, deployment, settings.MaxOutputTokens), cancellationToken);
+            return (new AiReply(result.GetOutputText() ?? "", result.Model, usage), result.Model, result.Usage?.InputTokenCount, result.Usage?.OutputTokenCount);
+        }, cancellationToken);
+        return new AiOutcome(reply, problem);
+    }
+
+    /// <summary>Embeds texts with the embeddings role (AI-02), at most <see cref="MostTexts"/> in one call.</summary>
+    public async Task<EmbedOutcome> EmbedAsync(EmbedRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Texts.Count is 0 or > MostTexts)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request), $"Embed 1 to {MostTexts} texts at a time.");
+        }
+
+        var call = new Call(request.Feature, ModelRoles.Embeddings, EmbedRequest.PromptVersion, request.UploadMarked, request.LevelOne, Destinations.Foundry, request.Deployment);
+        var (embedded, problem) = await SendAsync(call, async (deployment, _, usage) =>
+        {
+            var options = new EmbeddingGenerationOptions { Dimensions = foundry.Models[ModelRoles.Embeddings].Dimensions };
+            OpenAIEmbeddingCollection result = await foundry.Embeddings(deployment).GenerateEmbeddingsAsync(request.Texts, options, cancellationToken);
+            var vectors = result.OrderBy(e => e.Index).Select(e => e.ToFloats()).ToList();
+            if (vectors.Count != request.Texts.Count)
+            {
+                throw new InvalidDataException($"Foundry returned {vectors.Count} embeddings for {request.Texts.Count} texts.");
+            }
+
+            return (new Embedded(vectors, result.Model, usage), result.Model, result.Usage?.InputTokenCount, (int?)0);
+        }, cancellationToken);
+        return new EmbedOutcome(embedded, problem);
+    }
+
+    /// <summary>The most texts one embedding call takes; Foundry accepts up to 2,048.</summary>
+    public const int MostTexts = 256;
+
+    private sealed record Call(string Feature, string Role, string PromptVersion, bool UploadMarked, bool LevelOne, string Destination, string? Deployment = null);
+
+    /// <summary>
+    /// Checks a call, records it, sends it once and records how it ended. A refusal before sending records nothing;
+    /// after the attempt is recorded, only a reply clears it from <c>pending</c>.
+    /// </summary>
+    private async Task<(T? Value, Unavailable? Problem)> SendAsync<T>(
+        Call call, Func<string, AiSettings, Guid, Task<(T Value, string? Model, int? Input, int? Output)>> send, CancellationToken cancellationToken)
+        where T : class
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        if (await RefusalAsync(connection, call) is { } refused)
+        {
+            return (null, refused);
         }
 
         var settings = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
-        var model = foundry.Models[request.Role];
-        var usage = await StartAsync(connection, request, model.Deployment, cancellationToken);
+        var deployment = call.Deployment ?? foundry.Models[call.Role].Deployment;
+        var usage = await StartAsync(connection, call, deployment, cancellationToken);
         try
         {
-            ResponseResult result = await foundry.Responses().CreateResponseAsync(Options(request, model.Deployment, settings.MaxOutputTokens), cancellationToken);
-            await FinishAsync(connection, usage, "ok", result.Model, result.Usage?.InputTokenCount, result.Usage?.OutputTokenCount);
-            return new AiOutcome(new AiReply(result.GetOutputText() ?? "", result.Model, usage), null);
+            var (value, model, input, output) = await send(deployment, settings, usage);
+            await FinishAsync(connection, usage, "ok", model, input, output);
+            return (value, null);
         }
         catch (ClientResultException e) when (e.Status == 429)
         {
             await FinishAsync(connection, usage, "throttled", null, null, null);
-            return Unavailable.Busy;
+            return (null, Unavailable.Busy);
         }
         catch (ClientResultException e) when (e.Status is 400 or 401 or 403 or 404)
         {
             // Refused before any work: nothing was used.
             await FinishAsync(connection, usage, "refused", null, null, null);
-            return e.Status is 401 or 403 ? Unavailable.SignedOut : Unavailable.Failed;
+            return (null, e.Status is 401 or 403 ? Unavailable.SignedOut : Unavailable.Failed);
         }
         catch (Azure.Identity.AuthenticationFailedException)
         {
             // No token, so nothing was sent.
             await FinishAsync(connection, usage, "refused", null, null, null);
-            return Unavailable.SignedOut;
+            return (null, Unavailable.SignedOut);
         }
-        catch (Exception e) when (e is ClientResultException or HttpRequestException or TaskCanceledException or TimeoutException)
+        catch (Exception e) when (e is ClientResultException or HttpRequestException or TaskCanceledException or TimeoutException or InvalidDataException)
         {
-            // Sent, but the reply never came: its usage is not known.
+            // Sent, but no usable reply came: its usage is not known.
             await FinishAsync(connection, usage, "unknown", null, null, null);
-            return Unavailable.Failed;
+            return (null, Unavailable.Failed);
         }
     }
 
-    /// <summary>Why the request may not be sent, checked before anything else.</summary>
-    private async Task<Unavailable?> RefusalAsync(NpgsqlConnection connection, AiRequest request)
+    /// <summary>Why the call may not be sent, checked before anything else.</summary>
+    private async Task<Unavailable?> RefusalAsync(NpgsqlConnection connection, Call call)
     {
-        if (request.UploadMarked)
+        if (call.UploadMarked)
         {
             return Unavailable.Upload;
         }
@@ -127,7 +194,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             return problem;
         }
 
-        return request.LevelOne && !(await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(request.Destination)
+        return call.LevelOne && !(await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(call.Destination)
             ? Unavailable.Cpt
             : null;
     }
@@ -157,7 +224,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         return options;
     }
 
-    private async Task<Guid> StartAsync(NpgsqlConnection connection, AiRequest request, string deployment, CancellationToken cancellationToken)
+    private async Task<Guid> StartAsync(NpgsqlConnection connection, Call request, string deployment, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(

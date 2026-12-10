@@ -727,7 +727,7 @@ Structured result:
 
 ## search_codes
 
-**Search codes.** Find codes loaded for a date of service, by code, part of one, or words from the description. Returns up to 20.
+**Search codes.** Find codes loaded for a date of service, by code, part of one, words from the description or, when AI is available, their meaning. Returns up to 20.
 
 Reads only. Repeating a call has no further effect.
 

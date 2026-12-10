@@ -1,0 +1,218 @@
+using BreakingB.Admin;
+using BreakingB.Ai;
+using BreakingB.Catalog;
+using BreakingB.Database.Tests;
+using Dapper;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>
+/// Embeddings and semantic search (AI-02, AI-13, DOC-01, DOC-02, SRCH-03, SRCH-05), with synthetic codes, passages and
+/// vectors from <see cref="RecordedFoundry.Meaning"/>.
+/// </summary>
+public sealed class AiSearchTests : IAsyncLifetime
+{
+    private static readonly DateOnly Date = new(2026, 5, 1);
+
+    private readonly ShiftingClock _clock = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+    private readonly RecordedFoundry _foundry = new();
+    private TestDatabase _database = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        _database = await TestDatabase.CreateMigratedAsync();
+        await TestCatalog.CodesAsync(_database.Source);
+        await using var connection = await _database.Source.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.document (id, title) VALUES ('synthetic-manual', 'Synthetic manual');
+            INSERT INTO release.document_version (id, document_id, url, sha256, byte_length, retrieved_at, terms_id, list_version, level_one)
+            VALUES ('00000000-0000-7000-8000-000000000091', 'synthetic-manual', 'https://www.cms.gov/synthetic.pdf', repeat('c', 64), 10, now(),
+              '00000000-0000-7000-8000-000000000010', 1, 'unknown');
+            INSERT INTO search.document_chunk (version_id, ordinal, first_page, last_page, level_one, text) VALUES
+              ('00000000-0000-7000-8000-000000000091', 1, 1, 1, 'absent', 'Synthetic passage about oxygen rental'),
+              ('00000000-0000-7000-8000-000000000091', 2, 2, 2, 'absent', 'Synthetic passage about how payment works'),
+              ('00000000-0000-7000-8000-000000000091', 3, 3, 3, 'unknown', NULL);
+            """);
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true }, "test-admin");
+    }
+
+    public async ValueTask DisposeAsync() => await _database.DisposeAsync();
+
+    private Gate Gate(Foundry foundry) => new(_database.Source, foundry, _clock);
+
+    private EmbeddingIndex Index(Foundry? foundry = null)
+    {
+        foundry ??= _foundry.Connect();
+        return new EmbeddingIndex(_database.Source, Gate(foundry), foundry, _clock);
+    }
+
+    private SemanticSearch Search(Foundry? foundry = null) => new(_database.Source, new SearchService(_database.Source), Gate(foundry ?? _foundry.Connect()));
+
+    private async Task<T> ScalarAsync<T>(string sql)
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync();
+        return await connection.ExecuteScalarAsync<T>(sql) ?? throw new InvalidOperationException(sql);
+    }
+
+    [Fact]
+    public async Task Passages_without_Level_I_content_and_each_description_are_embedded_once()
+    {
+        var first = await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((2, 3, "active"), (first.Passages, first.Descriptions, first.State));
+        Assert.Equal("text-embedding-3-small-1", await ScalarAsync<string>("SELECT model_version FROM search.embedding_index WHERE state = 'active'"));
+        Assert.Equal(0, await ScalarAsync<int>("SELECT count(*) FROM search.chunk_embedding WHERE ordinal = 3"));
+        Assert.Equal(2, await ScalarAsync<int>("SELECT count(*) FROM ops.ai_usage WHERE feature = 'embed_index' AND outcome = 'ok'"));
+
+        var requests = _foundry.Requests.Count;
+        var again = await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        // Only the one-text check of the model version is sent.
+        Assert.Equal((0, 0, first.Index), (again.Passages, again.Descriptions, again.Index));
+        Assert.Equal(requests + 1, _foundry.Requests.Count);
+        Assert.Contains("version check", _foundry.Requests[^1].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Nothing_is_embedded_while_AI_is_off()
+    {
+        await using (var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings(), "test-admin");
+        }
+
+        var report = await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(Unavailable.Off, report.Problem);
+        Assert.Empty(_foundry.Requests);
+        Assert.Equal(0, await ScalarAsync<int>("SELECT count(*) FROM search.embedding_index WHERE state = 'active'"));
+    }
+
+    [Fact]
+    public async Task A_search_finds_a_code_by_meaning_that_text_misses()
+    {
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        var textOnly = await new SearchService(_database.Source).CodesAsync("stick", Date);
+        var found = await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken);
+
+        Assert.Empty(textOnly.Items);
+        var cane = Assert.Single(found.Items);
+        Assert.Equal(("E0100", "meaning"), (cane.Code, cane.Matched));
+        Assert.Equal("Synthetic cane, any material", cane.Description);
+    }
+
+    [Fact]
+    public async Task A_code_keeps_its_exact_match_first_and_sends_nothing()
+    {
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        var embedded = _foundry.Embeddings;
+
+        var found = await Search().CodesAsync("E0100", Date, TestContext.Current.CancellationToken);
+
+        Assert.Equal(("E0100", "exact"), (found.Items[0].Code, found.Items[0].Matched));
+        Assert.Equal(embedded, _foundry.Embeddings);
+    }
+
+    [Fact]
+    public async Task Search_falls_back_to_text_without_AI_without_an_index_or_when_the_model_version_changes()
+    {
+        Assert.Empty((await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items);
+
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Empty((await Search(_foundry.Connect(signedIn: false)).CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items);
+
+        _foundry.EmbeddingModel = "text-embedding-3-small-2";
+        Assert.Empty((await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items);
+    }
+
+    [Fact]
+    public async Task A_typed_CPT_shaped_search_stays_local_without_the_attestation()
+    {
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        var embedded = _foundry.Embeddings;
+
+        // Built at runtime, so no file holds a CPT-shaped string (AGENTS.md).
+        var shaped = new string('7', 5) + " stick";
+        var found = await Search().CodesAsync(shaped, Date, TestContext.Current.CancellationToken);
+
+        Assert.Empty(found.Items);
+        Assert.Equal(embedded, _foundry.Embeddings);
+    }
+
+    [Fact]
+    public async Task A_new_model_version_builds_a_new_index_beside_the_old_one_which_is_kept_for_rollback()
+    {
+        var old = await Index().RunAsync(TestContext.Current.CancellationToken);
+        _foundry.EmbeddingModel = "text-embedding-3-small-2";
+
+        var next = await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(old.Index, next.Index);
+        Assert.Equal(("active", 2, 3), (next.State, next.Passages, next.Descriptions));
+        Assert.Equal("text-embedding-3-small-2", await ScalarAsync<string>("SELECT model_version FROM search.embedding_index WHERE state = 'active'"));
+        Assert.Equal("meaning", (await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items.Single().Matched);
+
+        Assert.True(await Index().RollBackAsync());
+        Assert.Equal(old.Index, await ScalarAsync<Guid>("SELECT id FROM search.embedding_index WHERE state = 'active'"));
+
+        _clock.Advance(EmbeddingIndex.RollbackWindow + TimeSpan.FromMinutes(1));
+        _foundry.EmbeddingModel = "text-embedding-3-small-1";
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await ScalarAsync<int>("SELECT count(*) FROM search.embedding_index"));
+    }
+
+    [Fact]
+    public async Task Another_embedding_model_is_built_in_full_before_queries_move_to_it()
+    {
+        var old = await Index().RunAsync(TestContext.Current.CancellationToken);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Foundry:Roles:embeddings:Model"] = "synthetic-embedding",
+            ["Foundry:Roles:embeddings:Dimensions"] = "1536",
+        }).Build();
+        var other = _foundry.Connect(configuration: configuration);
+        _foundry.Reply("error-throttled.json", System.Net.HttpStatusCode.TooManyRequests);
+
+        var interrupted = await Index(other).RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((Unavailable.Busy, "building"), (interrupted.Problem, interrupted.State));
+        Assert.Equal(old.Index, await ScalarAsync<Guid>("SELECT id FROM search.embedding_index WHERE state = 'active'"));
+        Assert.Equal("text-embedding-3-small", Assert.Single(await DeploymentsQueriedAsync()));
+
+        var finished = await Index(other).RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((interrupted.Index, "active"), (finished.Index, finished.State));
+        Assert.Equal("synthetic-embedding", await ScalarAsync<string>("SELECT deployment FROM search.embedding_index WHERE state = 'active'"));
+    }
+
+    [Fact]
+    public void Fusion_keeps_code_matches_first_and_shows_each_code_once()
+    {
+        SearchItem Item(string code, string matched) => SearchService.Item(code, $"Synthetic {code}", null, matched, true);
+        var fused = SemanticSearch.Fuse(
+            [Item("E0100", "prefix"), Item("E0135", "similar")],
+            [new("E0135", "Synthetic E0135", null), new("A0428", "Synthetic A0428", null), new("E0100", "Synthetic E0100", null)]);
+
+        Assert.Equal(["E0100", "E0135", "A0428"], fused.Select(i => i.Code));
+        Assert.Equal(["prefix", "similar", "meaning"], fused.Select(i => i.Matched));
+    }
+
+    // The deployments the active index's queries go to: the model that built it.
+    private async Task<IReadOnlyList<string>> DeploymentsQueriedAsync()
+    {
+        await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken);
+        await using var connection = await _database.Source.OpenConnectionAsync();
+        return [.. await connection.QueryAsync<string>("SELECT DISTINCT deployment FROM ops.ai_usage WHERE feature = 'search'")];
+    }
+
+    private sealed class ShiftingClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public void Advance(TimeSpan by) => now += by;
+    }
+}
