@@ -6446,7 +6446,7 @@ export interface components {
       /** Format: int32 */
       firstPage?: null | number | string;
       id: string;
-      /** @description step, document or source. */
+      /** @description step, document, source or finding: a web lookup finding, with the page Breaking B fetched for it. */
       kind: string;
       /** Format: int32 */
       lastPage?: null | number | string;
@@ -6461,7 +6461,7 @@ export interface components {
       /** Format: int32 */
       step?: null | number | string;
       title: string;
-      /** @description For document: the CMS address Breaking B downloaded, with the page where known. Never an address a model wrote. */
+      /** @description For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote. */
       url?: null | string;
     };
     CommandBody: {
@@ -6778,6 +6778,8 @@ export interface components {
       /** @description Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13). */
       mayUse: boolean;
       modifiers: string[];
+      /** @description How it is shown for its line, when not as a finding to use: a dated reference, or the link alone (AI-04). */
+      note?: null | string;
       /** @description For a price reference: the provider that publishes it. */
       provider: null | string;
       /** @description The words on the page that state it, at most 200 characters; null for a link only. */
@@ -7517,6 +7519,11 @@ export interface components {
     QuestionBody: {
       /** @description The bundleId the result returned, so the answer explains that result. */
       bundleId?: null | string;
+      /**
+       * Format: uuid
+       * @description A web lookup finding to ask about, besides those the request's lines use as their supplied rate: the page Breaking B fetched for it and the details that matched become context (AI-04).
+       */
+      findingId?: null | string;
       /** @description The line to ask about; needed when the request is too large to send whole. */
       line?: null | string;
       /** @description Up to 500 characters, about the estimate in request. Send question or questionId, not both. */

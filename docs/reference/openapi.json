@@ -7114,7 +7114,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "step, document or source."
+            "description": "step, document, source or finding: a web lookup finding, with the page Breaking B fetched for it."
           },
           "title": {
             "type": "string"
@@ -7124,7 +7124,7 @@
               "null",
               "string"
             ],
-            "description": "For document: the CMS address Breaking B downloaded, with the page where known. Never an address a model wrote."
+            "description": "For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote."
           },
           "section": {
             "type": [
@@ -8290,6 +8290,13 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "How it is shown for its line, when not as a finding to use: a dated reference, or the link alone (AI-04)."
           }
         }
       },
@@ -10946,6 +10953,14 @@
               "string"
             ],
             "description": "The line to ask about; needed when the request is too large to send whole."
+          },
+          "findingId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A web lookup finding to ask about, besides those the request\u0027s lines use as their supplied rate: the page Breaking B fetched for it and the details that matched become context (AI-04).",
+            "format": "uuid"
           }
         }
       },

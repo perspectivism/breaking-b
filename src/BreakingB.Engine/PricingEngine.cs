@@ -210,6 +210,11 @@ public sealed class PricingEngine
             return new Reason(ReasonCodes.RateNotTraceable);
         }
 
+        if (rate is { Finding: not null, Mismatch: { } what })
+        {
+            return new Reason(ReasonCodes.RateMismatch, ("what", what));
+        }
+
         if (_systems.FirstOrDefault(s => s.Id == rate.System) is not { } system)
         {
             return new Reason(ReasonCodes.RateMismatch, ("what", "payment system"));

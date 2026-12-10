@@ -35,15 +35,17 @@ public sealed record PriceRequestBody
     public DateRangeBody? DateRange { get; init; }
 
     /// <summary>
-    /// The web findings that <c>web_lookup</c> supplied rates name, read by the server from the finding records for this
-    /// caller (ENG-13). Never read from the request.
+    /// The web findings that <c>web_lookup</c> supplied rates name, by line ID, read by the server from the finding records
+    /// for this caller and checked against each line (ENG-13). Never read from the request.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, WebFindingRate> Findings { get; init; } = new Dictionary<string, WebFindingRate>();
 }
 
 /// <summary>A web finding's rate and qualifiers, from its record (ENG-13).</summary>
-public sealed record WebFindingRate(decimal Amount, string PaymentSystem, string? Setting, string? State, bool Traceable, bool Verified);
+/// <param name="FindingId">The finding the line names.</param>
+/// <param name="Mismatch">Which of its qualifiers does not match the line, as the server found; null when they match.</param>
+public sealed record WebFindingRate(string FindingId, decimal Amount, string PaymentSystem, string? Setting, string? State, bool Traceable, bool Verified, string? Mismatch);
 
 public sealed record SettingsBody
 {
@@ -340,7 +342,7 @@ public static partial class RequestReader
             errors.Add(new($"{at}.setting", $"Keep the setting to {LongestText} characters."));
         }
 
-        var rate = Supplied(line.SuppliedRate, $"{at}.suppliedRate", errors, findings);
+        var rate = Supplied(line.SuppliedRate, $"{at}.suppliedRate", errors, findings.GetValueOrDefault(line.Id));
         if (errors.Count > before)
         {
             return null;
@@ -364,7 +366,7 @@ public static partial class RequestReader
         };
     }
 
-    private static SuppliedRate? Supplied(SuppliedRateBody? rate, string at, List<FieldError> errors, IReadOnlyDictionary<string, WebFindingRate> findings)
+    private static SuppliedRate? Supplied(SuppliedRateBody? rate, string at, List<FieldError> errors, WebFindingRate? found)
     {
         if (rate is null)
         {
@@ -380,7 +382,7 @@ public static partial class RequestReader
                 return null;
             }
 
-            if (rate.FindingId is not { } id || !findings.TryGetValue(id, out var found))
+            if (rate.FindingId is not { } id || found is null || found.FindingId != id)
             {
                 errors.Add(new($"{at}.findingId", "This web finding is no longer available. Run the lookup again."));
                 return null;
@@ -396,6 +398,7 @@ public static partial class RequestReader
                 Finding = id,
                 Traceable = found.Traceable,
                 Verified = found.Verified,
+                Mismatch = found.Mismatch,
             };
         }
 

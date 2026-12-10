@@ -41,7 +41,7 @@ public sealed class AiSearchTests : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await _database.DisposeAsync();
 
-    private Gate Gate(Foundry foundry) => new(_database.Source, foundry, _clock);
+    private Gate Gate(Foundry foundry) => new(_database.Source, foundry, _clock) { Backoff = TimeSpan.Zero };
 
     private EmbeddingIndex Index(Foundry? foundry = null)
     {
@@ -187,7 +187,7 @@ public sealed class AiSearchTests : IAsyncLifetime
             ["Foundry:Roles:embeddings:Dimensions"] = "1536",
         }).Build();
         var other = _foundry.Connect(configuration: configuration);
-        _foundry.Reply("error-throttled.json", System.Net.HttpStatusCode.TooManyRequests);
+        _foundry.Throttled();
 
         var interrupted = await Index(other).RunAsync(TestContext.Current.CancellationToken);
 

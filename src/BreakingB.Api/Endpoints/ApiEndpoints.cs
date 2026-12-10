@@ -263,7 +263,7 @@ public static class ApiEndpoints
             return (ProblemHttpResult)Problems.Invalid(refused);
         }
 
-        var outcome = await questions.AskAsync(body, Rights(context), context.RequestAborted);
+        var outcome = await questions.AskAsync(body, Rights(context), Caller.From(context.User).Id, context.RequestAborted);
         return outcome switch
         {
             { Answer: { } answer } => TypedResults.Ok(answer),
@@ -313,15 +313,29 @@ public static class ApiEndpoints
         }
 
         var outcome = await lookup.RunAsync(plan, caller.Id, context.RequestAborted);
-        return TypedResults.Ok(levelOne ? outcome : outcome with { ExternalFindings = [.. outcome.ExternalFindings.Where(f => !CodeShape.IsLevelOne(f.Code))] });
+        return TypedResults.Ok(levelOne ? outcome : BreakingB.Ai.WebLookup.WithoutLevelOne(outcome));
     }
 
-    private static async Task<Results<Ok<BreakingB.Ai.LookupApprovalBody>, NotFound>> LookupApprovalAsync(Guid id, BreakingB.Ai.WebLookup lookup, HttpContext context) =>
-        await lookup.ApprovalAsync(id, Caller.From(context.User).Id, context.RequestAborted) is { } approval ? TypedResults.Ok(approval) : TypedResults.NotFound();
-
-    private static async Task<Results<Ok<BreakingB.Ai.LookupResponse>, NotFound, ProblemHttpResult>> ConfirmLookupAsync(Guid id, BreakingB.Ai.WebLookup lookup, HttpContext context)
+    // An agent's lookup, as its person sees it in the web app: Level I findings only where the web app serves them (CPT-10).
+    private static async Task<Results<Ok<BreakingB.Ai.LookupApprovalBody>, NotFound>> LookupApprovalAsync(
+        Guid id, BreakingB.Ai.WebLookup lookup, InstanceGates gates, HttpContext context)
     {
-        var owner = Caller.From(context.User).Id;
+        var caller = Caller.From(context.User);
+        if (await lookup.ApprovalAsync(id, caller.Id, context.RequestAborted) is not { } approval)
+        {
+            return TypedResults.NotFound();
+        }
+
+        return TypedResults.Ok(approval.Outcome is { } outcome && !await gates.ServesLevelOneAsync(caller, context.RequestAborted)
+            ? approval with { Outcome = BreakingB.Ai.WebLookup.WithoutLevelOne(outcome) }
+            : approval);
+    }
+
+    private static async Task<Results<Ok<BreakingB.Ai.LookupResponse>, NotFound, ProblemHttpResult>> ConfirmLookupAsync(
+        Guid id, BreakingB.Ai.WebLookup lookup, InstanceGates gates, HttpContext context)
+    {
+        var caller = Caller.From(context.User);
+        var owner = caller.Id;
         if (await lookup.ApprovalAsync(id, owner, context.RequestAborted) is null)
         {
             return TypedResults.NotFound();
@@ -333,7 +347,7 @@ public static class ApiEndpoints
         }
 
         var (outcome, problem) = await lookup.ConfirmAsync(id, owner, context.RequestAborted);
-        return outcome is not null ? TypedResults.Ok(outcome)
+        return outcome is not null ? TypedResults.Ok(await gates.ServesLevelOneAsync(caller, context.RequestAborted) ? outcome : BreakingB.Ai.WebLookup.WithoutLevelOne(outcome))
             : TypedResults.Problem(title: "Not waiting for confirmation", detail: problem, statusCode: StatusCodes.Status409Conflict, type: "/problems/lookup-not-pending");
     }
 

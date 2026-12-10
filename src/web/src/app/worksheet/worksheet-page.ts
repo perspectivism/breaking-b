@@ -25,6 +25,7 @@ import {
   removeLine,
   setCode,
   setLine,
+  setPlace,
   today,
   type WorksheetField,
   years,
@@ -200,8 +201,10 @@ export class WorksheetPage {
     this.store.edit(
       (ws) =>
         field === 'zip'
-          ? { ...ws, zip: value, state: '' }
-          : { ...ws, [field]: field === 'state' ? value.toUpperCase() : value },
+          ? setPlace(ws, { zip: value, state: '' })
+          : field === 'state'
+            ? setPlace(ws, { state: value.toUpperCase() })
+            : { ...ws, [field]: value },
       `ws:${field}`,
     );
   }

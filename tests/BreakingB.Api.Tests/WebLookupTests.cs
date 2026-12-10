@@ -1,9 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using BreakingB.Admin;
 using BreakingB.Ai;
+using BreakingB.Api.Hosting;
 using BreakingB.Identity;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit;
@@ -35,6 +38,7 @@ public sealed class WebLookupTests : IAsyncLifetime
     private static readonly string[] DescriptionField = ["description"];
     private static readonly string[] RateField = ["rate"];
     private static readonly string[] CodeField = ["code"];
+    private static readonly string[] FirstFinding = ["G1"];
 
     // The cane after the test world's equipment data ends on June 30, 2026: Breaking B has no rate and no release to load.
     private static readonly object LateCane = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-08-01", location = new { zip = Zip } };
@@ -234,15 +238,106 @@ public sealed class WebLookupTests : IAsyncLifetime
         Assert.DoesNotContain("123.45", await plain.Content.ReadAsStringAsync(Http.Cancel));
     }
 
-    private static object Supplied(string? findingId, string? amount = null) => new
+    private static object Supplied(string? findingId, string? amount = null, string code = Cane, string[]? modifiers = null, string date = "2026-08-01") => new
     {
         id = "1",
-        code = Cane,
-        modifiers = NewEquipment,
-        dateOfService = "2026-08-01",
+        code,
+        modifiers = modifiers ?? NewEquipment,
+        dateOfService = date,
         location = new { zip = Zip },
         suppliedRate = new { source = "web_lookup", findingId, amount },
     };
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-07")]
+    public async Task A_question_about_an_estimate_using_a_web_rate_gets_its_page_as_context_and_cites_it()
+    {
+        var id = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
+        Foundry.Answer(new
+        {
+            answer = new[] { new { text = "The contractor's page lists this rate.", kind = "fact", citations = FirstFinding } },
+            noSource = false,
+            priceAgain = (object?)null,
+        });
+
+        var answer = await (await _client.Post("/api/v1/questions", new
+        {
+            question = "Where does this rate come from?",
+            request = new { lines = new[] { Supplied(id) } },
+        })).JsonAsync();
+
+        // The page is fetched again for the question, and only its passages about the code are sent, as a document.
+        var (_, input) = Foundry.LastSent();
+        Assert.Contains("123.45 per unit", input, StringComparison.Ordinal);
+        Assert.InRange(input.IndexOf("Other rows follow", StringComparison.Ordinal), input.IndexOf("<documents>", StringComparison.Ordinal) + 1, input.Length);
+        var citation = Assert.Single(answer.GetProperty("citations").EnumerateArray());
+        Assert.Equal(("finding", ContractorPage), (citation.GetProperty("kind").GetString(), citation.GetProperty("url").GetString()));
+        Assert.Equal("fact", answer.GetProperty("answer")[0].GetProperty("kind").GetString());
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-13")]
+    [Trait("Req", "AI-04")]
+    [InlineData("code")]
+    [InlineData("modifiers")]
+    [InlineData("date")]
+    public async Task A_web_rate_is_refused_on_a_line_it_was_not_looked_up_for(string what)
+    {
+        var id = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
+
+        // The finding is for the cane with NU from July 1 to December 31, 2026; each line differs in one qualifier.
+        var line = what switch
+        {
+            "code" => Supplied(id, code: Drug, modifiers: []),
+            "modifiers" => Supplied(id, modifiers: []),
+            _ => Supplied(id, date: "2026-06-15"),
+        };
+        var priced = await (await _client.Post("/api/v1/price", new { lines = new[] { line, PricedCane } })).JsonAsync();
+
+        var refused = Assert.Single(priced.GetProperty("refusedRates").EnumerateArray());
+        Assert.Equal("rate_mismatch", refused.GetProperty("reason").GetString());
+        Assert.Contains($"its {what} does not match the line", refused.GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [InlineData(ContractorPage)]
+    [InlineData(OtherPage)]
+    public async Task A_rate_for_a_code_not_in_the_code_set_is_a_dated_reference_when_verified_and_otherwise_the_link_alone(string page)
+    {
+        const string Quote = Missing + " XX 2026-01-01 to 2026-12-31 $45.00 per unit";
+        _api.Web.Page(page, $"Synthetic fee schedule for state XX. {Quote}. Other rows follow.");
+        Foundry.Searched([page]).Answer(new
+        {
+            findings = new[]
+            {
+                new
+                {
+                    passage = "P1", code = Missing, description = (string?)null, amount = "45.00", amountType = "feeSchedule", unit = "per unit",
+                    effectiveFrom = "2026-01-01", effectiveTo = "2026-12-31", state = State, locality = (string?)null, setting = "notApplicable",
+                    modifiers = Array.Empty<string>(), quote = Quote,
+                },
+            },
+        });
+
+        var finding = Finding(await (await _client.Post(Path, Lookup(true, [MissingCode], Item("3", RateField)))).JsonAsync());
+
+        Assert.False(finding.GetProperty("mayUse").GetBoolean());
+        if (page == ContractorPage)
+        {
+            Assert.Equal(("verified", "45.00"), (finding.GetProperty("status").GetString(), finding.GetProperty("amount").GetString()));
+            Assert.Equal($"Reference as of January 1, 2026: Breaking B's code set has no {Missing} for this date, so this rate cannot price the line.",
+                finding.GetProperty("note").GetString());
+        }
+        else
+        {
+            Assert.Equal(JsonValueKind.Null, finding.GetProperty("amount").ValueKind);
+            Assert.Equal(JsonValueKind.Null, finding.GetProperty("quote").ValueKind);
+            Assert.StartsWith("Link only", finding.GetProperty("note").GetString(), StringComparison.Ordinal);
+            Assert.Equal(page, finding.GetProperty("source").GetProperty("url").GetString());
+        }
+    }
 
     [Fact]
     [Trait("Req", "AI-04")]
@@ -326,6 +421,93 @@ public sealed class WebLookupTests : IAsyncLifetime
         Assert.Equal(2, Responses);
         Assert.Equal(Field(found, "1", "rate").GetProperty("findings").GetRawText(), Field(found, "5", "rate").GetProperty("findings").GetRawText());
         Assert.Equal("found", Field(found, "5", "rate").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "AI-16")]
+    public async Task Rate_lookups_that_differ_in_one_qualifier_are_not_merged()
+    {
+        var other = new { id = "5", code = Cane, modifiers = Array.Empty<string>(), dateOfService = "2026-08-01", location = new { zip = Zip } };
+        Foundry.Searched([ContractorPage]).Answer(Fee()).Searched([ContractorPage]).Answer(Fee());
+
+        await _client.Post(Path, Lookup(true, [LateCane, other], Item("1", RateField), Item("5", RateField)));
+
+        Assert.Equal(4, Responses);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "AI-16")]
+    public async Task A_retry_sends_only_the_field_still_missing()
+    {
+        Foundry.Searched([CmsPage]).Answer(Description()).Lost();
+        var first = await (await _client.Post(Path, Lookup(true, [MissingCode], Item("3", ["description", "rate"])))).JsonAsync();
+        Assert.Equal(("found", "failed"), (Field(first, "3", "description").GetProperty("status").GetString(), Field(first, "3", "rate").GetProperty("status").GetString()));
+        var before = Responses;
+
+        // The page names no such code, so nothing is sent to read it: the search is the only request.
+        Foundry.Searched([ContractorPage]);
+        var retry = await (await _client.Post(Path, Lookup(true, [MissingCode], Item("3", ["description", "rate"])))).JsonAsync();
+
+        // The description found before is served from the cache; only the rate is searched for, and paid for, again.
+        Assert.True(Field(retry, "3", "description").GetProperty("cached").GetBoolean());
+        Assert.Equal("noMatch", Field(retry, "3", "rate").GetProperty("status").GetString());
+        Assert.Equal(before + 1, Responses);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-16")]
+    [Trait("Req", "ING-20")]
+    public async Task A_finding_from_a_page_whose_terms_are_not_recorded_is_neither_reused_nor_shared()
+    {
+        var first = await RateFoundAsync(_client);
+        Assert.False(Finding(first).GetProperty("shared").GetBoolean());
+
+        var again = await RateFoundAsync(_client);
+        Assert.False(Field(again, "1", "rate").GetProperty("cached").GetBoolean());
+        Assert.Equal(4, Responses);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-16")]
+    public async Task A_finding_retires_once_a_loaded_release_prices_its_line()
+    {
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO search.fetched_page (id, url, publisher_kind, publisher, content_type, sha256, byte_length, level_one, retrieved_at)
+            VALUES ('00000000-0000-7000-8000-0000000000f1', @ContractorPage, 'contractor', 'CGS', 'text/html', repeat('a', 64), 10, 'absent', now());
+            INSERT INTO search.lookup_finding (kind, owner, status, code, date_of_service, amount, amount_type, payment_system, setting, modifiers, quote,
+              unverified_because, page_id, prompt_version, created_at, expires_at)
+            VALUES ('rate', 'lookup-tester', 'verified', @Cane, DATE '2026-05-01', 1.00, 'feeSchedule', 'dmepos', 'notApplicable', ARRAY['NU'],
+              'Synthetic quote', '{}', '00000000-0000-7000-8000-0000000000f1', 'web-lookup-1', now(), now() + interval '1 day');
+            """,
+            new { ContractorPage, Cane });
+
+        // Planning a lookup for the line, which loaded data now prices, retires the finding.
+        await _client.Post(Path, Lookup(false, [PricedCane], Item("2", RateField)));
+
+        Assert.Equal("release_loaded", await connection.ExecuteScalarAsync<string>("SELECT retired_reason FROM search.lookup_finding"));
+    }
+
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    public async Task An_expired_approval_is_refused_and_says_so()
+    {
+        var http = _api.As("lookup-tester");
+        var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
+        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        var id = (await CallAsync(agent, new { items = new[] { Item("1", RateField) }, lines = new[] { LateCane } })).GetProperty("approvalId").GetString();
+
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync("UPDATE ops.lookup_approval SET created_at = created_at - interval '1 hour', expires_at = expires_at - interval '1 hour'");
+        }
+
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.Post($"/api/v1/lookup-approvals/{id}", new { })).StatusCode);
+        Assert.Equal("expired", (await CallAsync(agent, new { approvalId = id })).GetProperty("status").GetString());
+        Assert.Equal(0, Responses);
     }
 
     [Fact]
@@ -435,6 +617,7 @@ public sealed class WebLookupTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "MCP-01")]
+    [Trait("Req", "MCP-02")]
     [Trait("Req", "AI-04")]
     public async Task An_agent_asks_and_its_person_confirms_in_the_web_app()
     {
@@ -458,6 +641,84 @@ public sealed class WebLookupTests : IAsyncLifetime
         var outcome = await CallAsync(agent, new { approvalId = id });
         Assert.Equal("confirmed", outcome.GetProperty("status").GetString());
         Assert.Equal("found", outcome.GetProperty("outcome").GetProperty("lines")[0].GetProperty("fields")[0].GetProperty("status").GetString());
+        // The page's words come apart from Breaking B's record, as data (MCP-02).
+        var finding = outcome.GetProperty("outcome").GetProperty("externalFindings")[0];
+        Assert.Equal("123.45", finding.GetProperty("finding").GetProperty("amount").GetString());
+        Assert.Equal(JsonValueKind.Null, finding.GetProperty("finding").GetProperty("quote").ValueKind);
+        Assert.Equal("E0100 NU XX 2026-07-01 to 2026-12-31 $123.45 per unit", finding.GetProperty("sourceText").GetProperty("quote").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-05")]
+    [Trait("Req", "CPT-06")]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "TST-03")]
+    [Trait("Req", "AI-04")]
+    public async Task A_Level_I_finding_needs_the_web_search_attestation_its_channel_and_goes_with_CPT_removal()
+    {
+        // Synthetic, built at runtime so no file holds a CPT-shaped string (AGENTS.md): only its shape matters here.
+        var levelOne = new string('9', 5);
+        const string Words = "Synthetic service in words";
+        _api.Web.Page(CmsPage, $"Synthetic code list. {Words}, with its parts.");
+        object Phrase() => new { approved = true, items = new[] { Item("p", CodeField, "synthetic service in words") } };
+        object Named() => new
+        {
+            findings = new[]
+            {
+                new
+                {
+                    passage = "P1", code = levelOne, description = Words, amount = (string?)null, amountType = (string?)null, unit = (string?)null,
+                    effectiveFrom = (string?)null, effectiveTo = (string?)null, state = (string?)null, locality = (string?)null, setting = (string?)null,
+                    modifiers = Array.Empty<string>(), quote = Words,
+                },
+            },
+        };
+
+        // Without the web search line of the AI use of CPT attestation, a Level I code a model names is never kept.
+        Foundry.Searched([CmsPage]).Answer(Named());
+        var refused = await (await _client.Post(Path, Phrase())).JsonAsync();
+        Assert.Equal("noMatch", Field(refused, "p", "code").GetProperty("status").GetString());
+        Assert.Empty(refused.GetProperty("externalFindings").EnumerateArray());
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM search.lookup_finding"));
+
+        // With the license, the web app channel and both AI lines, it is kept and shown in the web app.
+        using var admin = _api.As("test-admin", Roles.Admin);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
+            VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'Synthetic license text.', now(), now())
+            """);
+        var page = await (await admin.Get("/api/v1/admin/cpt")).JsonAsync();
+        string[] statements = [.. page.GetProperty("statements").GetProperty("download").EnumerateArray().Select(s => s.GetString()!)];
+        Assert.Equal(HttpStatusCode.OK, (await admin.Post("/api/v1/admin/cpt/acceptance", new { mode = "download", textSha256 = new string('1', 64), confirmed = statements })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(new Uri("/api/v1/admin/cpt/channels", UriKind.Relative), new { web = true }, ApiFactory.Json, Http.Cancel)).StatusCode);
+        foreach (var destination in new[] { "foundry", "web_search" })
+        {
+            var confirmed = page.GetProperty("aiStatements").GetProperty(destination).GetString();
+            Assert.Equal(HttpStatusCode.OK, (await admin.Post("/api/v1/admin/cpt/ai", new { destination, confirmed })).StatusCode);
+        }
+
+        await _api.Services.GetRequiredService<InstanceGates>().RefreshAsync(Http.Cancel);
+
+        // An agent asks; its person confirms in the web app and sees the finding; MCP, without its own line, never does.
+        var http = _api.As("lookup-tester");
+        var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
+        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        var id = (await CallAsync(agent, new { items = new[] { Item("p", CodeField, "synthetic service in words") } })).GetProperty("approvalId").GetString();
+        Foundry.Searched([CmsPage]).Answer(Named());
+        var shown = await (await _client.Post($"/api/v1/lookup-approvals/{id}", new { })).JsonAsync();
+        Assert.Equal(levelOne, Finding(shown).GetProperty("code").GetString());
+        Assert.Empty((await CallAsync(agent, new { approvalId = id })).GetProperty("outcome").GetProperty("externalFindings").EnumerateArray());
+
+        // Withdrawing the web search line hides it at once; removing CPT content deletes it, and the agents' lookups.
+        Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync(new Uri("/api/v1/admin/cpt/ai/web_search", UriKind.Relative), Http.Cancel)).StatusCode);
+        var approval = await (await _client.Get($"/api/v1/lookup-approvals/{id}")).JsonAsync();
+        Assert.Empty(approval.GetProperty("outcome").GetProperty("externalFindings").EnumerateArray());
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM search.lookup_finding WHERE level_one"));
+        Assert.Equal(HttpStatusCode.OK, (await admin.Post("/api/v1/admin/cpt/removal", new { confirmation = BreakingB.Api.Endpoints.AdminEndpoints.RemovalConfirmation })).StatusCode);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM search.lookup_finding WHERE level_one"));
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.Get($"/api/v1/lookup-approvals/{id}")).StatusCode);
     }
 
     [Fact]

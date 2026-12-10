@@ -1204,6 +1204,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `retired_at` | timestamp with time zone |  |  |
 | `retired_reason` | text |  |  |
 | `provider` | text |  |  |
+| `level_one` | boolean | yes | `false` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (page_id) REFERENCES search.fetched_page(id)`

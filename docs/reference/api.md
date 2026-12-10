@@ -3544,7 +3544,9 @@ Response `200`:
       "subject": "cpt",
       "oldValue": null,
       "newValue": {
-        "uploads": 0
+        "uploads": 0,
+        "findings": 0,
+        "approvals": 0
       }
     },
     {
@@ -6310,9 +6312,9 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | string | yes |  |
-| `kind` | string | yes | step, document or source. |
+| `kind` | string | yes | step, document, source or finding: a web lookup finding, with the page Breaking B fetched for it. |
 | `title` | string | yes |  |
-| `url` | string |  | For document: the CMS address Breaking B downloaded, with the page where known. Never an address a model wrote. |
+| `url` | string |  | For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote. |
 | `section` | string |  |  |
 | `firstPage` | integer |  |  |
 | `lastPage` | integer |  |  |
@@ -6622,6 +6624,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `mayUse` | boolean | yes | Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13). |
 | `shared` | boolean | yes | Whether it is shared with other users of this instance (AI-16). |
 | `expiresAt` | string (date-time) | yes |  |
+| `note` | string |  | How it is shown for its line, when not as a finding to use: a dated reference, or the link alone (AI-04). |
 
 ### FindingSourceBody
 
@@ -7308,6 +7311,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `request` | [PriceRequestBody](#pricerequestbody) |  |  |
 | `bundleId` | string |  | The bundleId the result returned, so the answer explains that result. |
 | `line` | string |  | The line to ask about; needed when the request is too large to send whole. |
+| `findingId` | string (uuid) |  | A web lookup finding to ask about, besides those the request's lines use as their supplied rate: the page Breaking B fetched for it and the details that matched become context (AI-04). |
 
 ### RateSourceBody
 

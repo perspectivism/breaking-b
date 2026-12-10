@@ -175,6 +175,8 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
               [bundleId]="r.bundleId ?? null"
               [lineIds]="a.lineIds"
               [uploadMarked]="a.uploadMarked"
+              [lookups]="bulkLookup()"
+              (lookup)="store.openLookup($event)"
             />
           }
           <details class="below">

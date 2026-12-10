@@ -132,6 +132,25 @@ else
 fi
 
 world
+jq '[.[] | if .model.name == "gpt-6-sol" then .model.lifecycleStatus = "Deprecated" else . end]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "proposals: gpt-6-sol is deprecated in synthetic-region" "$FAKE/out"; then
+  pass "a deprecated model is refused before anything is created"
+else
+  fail "a deprecated model is refused before anything is created"
+fi
+
+world
+jq '. + [{model: {name: "synthetic-model", version: "2", format: "SyntheticPublisher", isDefaultVersion: true,
+  skus: [{name: "DataZoneStandard", usageName: "OpenAI.DataZoneStandard.gpt-6-sol"}]}}]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
+if run --runtime-object-id "$RUNTIME" --proposals-model synthetic-model &&
+  grep -q "explanations: deploy gpt-6-luna .*; status: provisional; billing: sold by Azure; needs structuredOutput,toolCalls" "$FAKE/out" &&
+  grep -q "proposals: deploy synthetic-model .*; status: compatible once the check in step 7 passes; billing: see the model card" "$FAKE/out"; then
+  pass "the plan shows each role's model status, billing route and needed capabilities before anything is created"
+else
+  fail "the plan shows each role's model status, billing route and needed capabilities before anything is created"
+fi
+
+world
 echo '{"value": [{"actions": ["Microsoft.CognitiveServices/*"], "notActions": []}]}' >"$FAKE/permissions.json"
 if ! run --runtime-object-id "$RUNTIME" && grep -q "may not assign roles" "$FAKE/out" &&
   grep -q "^group delete -n rg-synthetic --yes$" "$FAKE/az.log" && [[ $(created) == 1 ]] && ! grep -qs BREAKINGB_AI_CREATED "$CONFIG"; then

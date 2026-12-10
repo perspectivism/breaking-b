@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.Globalization;
 using System.Text.Json;
 using BreakingB.Admin;
 using Dapper;
@@ -333,24 +334,60 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     /// <summary>What a reply reported using.</summary>
     private sealed record Used(string? Model, int? Input, int? Output, int? Searches);
 
+    /// <summary>The most attempts a call makes: a throttled one is tried again, with backoff (AI-08).</summary>
+    public const int MostAttempts = 3;
+
+    /// <summary>The wait before the first retry, doubling after it; Foundry's Retry-After, up to <see cref="LongestWait"/>, wins.</summary>
+    public TimeSpan Backoff { get; init; } = TimeSpan.FromSeconds(1);
+
+    public static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// Sends a call, trying a throttled one again after a backoff (AI-08). Throttling means Foundry did no work, so a
+    /// retry cannot pay twice; each attempt passes the refusals and limits again and has its own ledger row, so retries
+    /// count toward the request limits (ADM-11). A reply that never came is not retried: it may have been paid for.
+    /// </summary>
+    private async Task<(T? Value, Unavailable? Problem)> SendAsync<T>(
+        Call call, Func<string, AiSettings, Guid, Task<(T Value, Used Used)>> send, CancellationToken cancellationToken)
+        where T : class
+    {
+        var wait = Backoff;
+        for (var attempt = 1; ; attempt++)
+        {
+            var (value, problem, retryAfter) = await AttemptAsync(call, send, cancellationToken);
+            if (problem != Unavailable.Busy || attempt == MostAttempts)
+            {
+                return (value, problem);
+            }
+
+            var delay = retryAfter is { } after ? (after < LongestWait ? after : LongestWait) : wait;
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, clock, cancellationToken);
+            }
+
+            wait += wait;
+        }
+    }
+
     /// <summary>
     /// Checks a call, records it, sends it once and records how it ended. A refusal before sending records nothing;
     /// after the attempt is recorded, only a reply clears it from <c>pending</c>.
     /// </summary>
-    private async Task<(T? Value, Unavailable? Problem)> SendAsync<T>(
+    private async Task<(T? Value, Unavailable? Problem, TimeSpan? RetryAfter)> AttemptAsync<T>(
         Call call, Func<string, AiSettings, Guid, Task<(T Value, Used Used)>> send, CancellationToken cancellationToken)
         where T : class
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         if (await RefusalAsync(connection, call) is { } refused)
         {
-            return (null, refused);
+            return (null, refused, null);
         }
 
         var settings = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
         if (call.Admit is { } admit && await admit(connection, settings) is { } limited)
         {
-            return (null, limited);
+            return (null, limited, null);
         }
 
         var deployment = call.Deployment ?? foundry.Models[call.Role].Deployment;
@@ -360,32 +397,37 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         {
             var (value, used) = await send(deployment, settings, usage);
             await FinishAsync(connection, usage, "ok", used);
-            return (value, null);
+            return (value, null, null);
         }
         catch (ClientResultException e) when (e.Status == 429)
         {
             await FinishAsync(connection, usage, "throttled", nothing with { Searches = call.Reserved is null ? null : 0 });
-            return (null, Unavailable.Busy);
+            return (null, Unavailable.Busy, RetryAfter(e));
         }
         catch (ClientResultException e) when (e.Status is 400 or 401 or 403 or 404)
         {
             // Refused before any work: nothing was used.
             await FinishAsync(connection, usage, "refused", nothing with { Searches = call.Reserved is null ? null : 0 });
-            return (null, e.Status is 401 or 403 ? Unavailable.SignedOut : BlockedInput(e) ? Unavailable.Blocked : Unavailable.Failed);
+            return (null, e.Status is 401 or 403 ? Unavailable.SignedOut : BlockedInput(e) ? Unavailable.Blocked : Unavailable.Failed, null);
         }
         catch (Azure.Identity.AuthenticationFailedException)
         {
             // No token, so nothing was sent.
             await FinishAsync(connection, usage, "refused", nothing with { Searches = call.Reserved is null ? null : 0 });
-            return (null, Unavailable.SignedOut);
+            return (null, Unavailable.SignedOut, null);
         }
         catch (Exception e) when (e is ClientResultException or HttpRequestException or TaskCanceledException or TimeoutException or InvalidDataException or JsonException)
         {
             // Sent, but no usable reply came: its usage is not known, and any reservation stands.
             await FinishAsync(connection, usage, "unknown", nothing);
-            return (null, Unavailable.Failed);
+            return (null, Unavailable.Failed, null);
         }
     }
+
+    // Foundry's Retry-After on a throttled reply, in seconds, when it sends one.
+    private static TimeSpan? RetryAfter(ClientResultException e) =>
+        e.GetRawResponse()?.Headers.TryGetValue("Retry-After", out var value) == true
+            && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) ? TimeSpan.FromSeconds(seconds) : null;
 
     /// <summary>Why web lookup cannot run now, before any lookup is planned: AI off, not connected, or lookup off.</summary>
     public async Task<Unavailable?> LookupAvailableAsync(CancellationToken cancellationToken)

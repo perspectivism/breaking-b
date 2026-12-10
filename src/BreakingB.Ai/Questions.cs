@@ -25,6 +25,9 @@ public sealed record QuestionBody
 
     [Description("The line to ask about; needed when the request is too large to send whole.")]
     public string? Line { get; init; }
+
+    [Description("A web lookup finding to ask about, besides those the request's lines use as their supplied rate: the page Breaking B fetched for it and the details that matched become context (AI-04).")]
+    public Guid? FindingId { get; init; }
 }
 
 /// <summary>An answer: each sentence a cited fact or labeled interpretation (AI-01, AI-07).</summary>
@@ -59,12 +62,12 @@ public sealed record CitationBody
 {
     public required string Id { get; init; }
 
-    [Description("step, document or source.")]
+    [Description("step, document, source or finding: a web lookup finding, with the page Breaking B fetched for it.")]
     public required string Kind { get; init; }
 
     public required string Title { get; init; }
 
-    [Description("For document: the CMS address Breaking B downloaded, with the page where known. Never an address a model wrote.")]
+    [Description("For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote.")]
     public string? Url { get; init; }
 
     public string? Section { get; init; }
@@ -107,7 +110,7 @@ public sealed record AnswerReview(int Sentences, int Dropped, int UnknownAmounts
 /// it and the model is asked once more with that result. Breaking B then keeps only sentences it can check: citations
 /// must be IDs it sent, a fact needs one, dollar amounts must be ones the engine produced, and addresses are removed.
 /// </summary>
-public sealed partial class Questions(Gate gate, DocumentSearch documents, PricingService pricing, TimeProvider clock)
+public sealed partial class Questions(Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, TimeProvider clock)
 {
     public const string Feature = "question";
     public const string PromptVersion = "question-1";
@@ -135,6 +138,8 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         read (IDs starting with F), and CMS passages (IDs starting with P). Write short sentences in plain language.
         Mark a sentence "fact" only when a step, file or passage you cite states it, and cite those IDs. Mark anything else
         "interpretation". Never write a web address. Never write a dollar amount that is not in a step. Never calculate.
+        Web lookup findings (IDs starting with G) are what Breaking B read from a web page it fetched, with passages of that
+        page; cite one only for what its page states, and say whether Breaking B verified it.
         If the data does not support an answer, set noSource to true and leave answer empty.
         If answering needs the estimate with changed inputs, such as other units, modifiers, setting or rental month, set
         priceAgain to the line and the changes, leave answer empty, and you will be sent the new result. Otherwise set
@@ -187,7 +192,10 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         }
         """));
 
-    public async Task<QuestionOutcome> AskAsync(QuestionBody body, LoadRights rights, CancellationToken cancellationToken)
+    /// <summary>The most web lookup findings one question sends as context.</summary>
+    public const int MostFindings = 3;
+
+    public async Task<QuestionOutcome> AskAsync(QuestionBody body, LoadRights rights, string owner, CancellationToken cancellationToken)
     {
         var (question, errors) = Read(body);
         if (question is null)
@@ -221,6 +229,19 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             if (data.TraceLength > LongestTrace)
             {
                 return new QuestionOutcome(null, [new FieldError("line", "The request is too large to ask about whole. Name the line to ask about.")], null);
+            }
+        }
+
+        // A web finding's context is its record and the page Breaking B fetched for it, never the search (AI-01, AI-04).
+        var findings = (request?.Lines ?? []).Where(l => body.Line is null || l.Id == body.Line)
+            .Select(l => l.SuppliedRate is { Source: "web_lookup", FindingId: { } text } && Guid.TryParse(text, out var id) ? id : (Guid?)null)
+            .Append(body.FindingId).OfType<Guid>().Distinct().Take(MostFindings);
+        foreach (var id in findings)
+        {
+            if (await lookup.ContextAsync(id, owner, cancellationToken) is { } context)
+            {
+                data.AddFinding(context.Finding, context.Passages);
+                levelOne |= WebLookup.LevelOne(context.Finding) || context.Passages.Any(WebFindings.MayHoldLevelOne);
             }
         }
 
@@ -283,6 +304,11 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     private static AiRequest Ask(string question, Data data, bool levelOne, WhatIfBody? again)
     {
         var parts = new List<AiPart> { new("question", question), new("steps", data.StepsJson()), new("files", data.FilesJson()), new("passages", data.PassagesJson()) { Document = true } };
+        if (data.HasFindings)
+        {
+            parts.Add(new AiPart("findings", data.FindingsJson()) { Document = true });
+        }
+
         if (again is not null)
         {
             parts.Add(new AiPart("priceAgain", JsonSerializer.Serialize(new { again.Line, again.Changes, again.Problem }, Json)));
@@ -484,6 +510,52 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                 }
             }
         }
+
+        private readonly List<object> _findings = [];
+
+        public bool HasFindings => _findings.Count > 0;
+
+        /// <summary>A web lookup finding, citable as G1, G2 and so on, with its page's link from the provenance records.</summary>
+        public void AddFinding(FindingBody finding, IReadOnlyList<string> passages)
+        {
+            var id = $"G{_findings.Count + 1}";
+            Citations[id] = new CitationBody
+            {
+                Id = id,
+                Kind = "finding",
+                Title = $"{finding.Source.Publisher}, found by web lookup ({finding.Status}), retrieved {finding.Source.RetrievedAt:yyyy-MM-dd}",
+                Url = finding.Source.Url.AbsoluteUri,
+                Line = finding.Line,
+            };
+            if (finding.Amount is { } amount)
+            {
+                Remember(amount);
+            }
+
+            _findings.Add(new
+            {
+                id,
+                finding.Kind,
+                finding.Status,
+                finding.Code,
+                finding.Description,
+                finding.Amount,
+                finding.AmountType,
+                finding.Unit,
+                finding.EffectiveFrom,
+                finding.EffectiveTo,
+                finding.State,
+                finding.Locality,
+                finding.Setting,
+                finding.Modifiers,
+                finding.UnverifiedBecause,
+                finding.Quote,
+                publisher = finding.Source.Publisher,
+                passages,
+            });
+        }
+
+        public string FindingsJson() => JsonSerializer.Serialize(_findings, Json);
 
         public void AddPassages(IReadOnlyList<Passage> passages)
         {

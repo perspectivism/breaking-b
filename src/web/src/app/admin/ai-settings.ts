@@ -1,6 +1,7 @@
 import { Component, input, model } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
+import { nextUtcDay, when } from '../shared/when';
 
 type Ai = Schemas['AiSettings'];
 type Limit =
@@ -136,8 +137,8 @@ const limits: readonly {
       </div>
     }
     <p class="hint">
-      Billable-search thresholds are soft: requests already sent can pass them. The day starts at
-      00:00 Coordinated Universal Time (UTC).
+      Billable-search thresholds are soft: requests already sent can pass them. The daily limits
+      reset at 00:00 Coordinated Universal Time (UTC); the next reset is {{ reset }}.
     </p>
     <div class="field">
       <label [for]="prefix() + '-apps'">
@@ -159,6 +160,8 @@ export class AiSettingsForm {
   /** Makes the element IDs unique where two forms could share a page. */
   readonly prefix = input('ai');
   protected readonly limits = limits;
+  /** The next daily reset, in the Admin's time zone (ADM-11). */
+  protected readonly reset = when(nextUtcDay(new Date()));
 
   protected set(change: Partial<Ai>): void {
     this.value.set({ ...this.value(), ...change });

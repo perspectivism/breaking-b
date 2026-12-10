@@ -176,7 +176,7 @@ public sealed partial class Evaluations(
         foreach (var c in set.Cases)
         {
             var body = new QuestionBody { Question = Text(c, "question"), QuestionId = Text(c, "questionId"), Request = Get<PriceRequestBody>(c, "request") };
-            var outcome = await questions.AskAsync(body, NoLoads, cancellationToken);
+            var outcome = await questions.AskAsync(body, NoLoads, Owner, cancellationToken);
             if (outcome.Problem is { } problem)
             {
                 run.Skip(name, c, problem.Reason);

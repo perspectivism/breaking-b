@@ -89,4 +89,10 @@ public sealed record SuppliedRate
 
     /// <summary>For a web finding, whether Breaking B verified it.</summary>
     public bool Verified { get; init; }
+
+    /// <summary>
+    /// For a web finding, which qualifier it was looked up for does not match the line: its code, modifiers, date,
+    /// contractor or locality. The server decides from the finding record, never the caller.
+    /// </summary>
+    public string? Mismatch { get; init; }
 }

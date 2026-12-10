@@ -23,12 +23,76 @@ public sealed class AiGateTests : IAsyncLifetime
     private static AiRequest Question(params AiPart[] data) =>
         new("ask_price", ModelRoles.Explanations, "ask-1", "Answer from the data.", data.Length == 0 ? [new AiPart("question", "Why this amount?")] : data);
 
-    private Gate Gate(Foundry foundry) => new(_database.Source, foundry, new FixedClock(Now));
+    private Gate Gate(Foundry foundry, TimeProvider? clock = null) => new(_database.Source, foundry, clock ?? new FixedClock(Now)) { Backoff = TimeSpan.Zero };
 
-    private async Task TurnOnAsync(int maxOutputTokens = 1500)
+    private async Task TurnOnAsync(int maxOutputTokens = 1500, int dailyRequests = 100, int batchSearches = 60)
     {
         await using var connection = await _database.Source.OpenConnectionAsync();
-        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true, MaxOutputTokens = maxOutputTokens }, "test-admin");
+        await Settings.SaveAsync(
+            connection, AiSettings.Key,
+            new AiSettings { Enabled = true, MaxOutputTokens = maxOutputTokens, DailyRequests = dailyRequests, BatchSearches = batchSearches, WebLookup = true, WebLookupTerms = LookupTerms.Id }, "test-admin");
+    }
+
+    private static WebSearchRequest Search(Guid batch, int batchSearches = 60) =>
+        new("web_lookup", "web-lookup-1", "Search.", [new AiPart("lookup", "{\"code\":\"E0100\"}")], batch) { BatchRequests = 20, BatchSearches = batchSearches };
+
+    private static readonly string[] SyntheticPage = ["https://www.cms.gov/synthetic.html"];
+
+    [Fact]
+    [Trait("Req", "ADM-11")]
+    [Trait("Req", "AI-08")]
+    public async Task Two_batches_racing_for_the_last_daily_slot_get_one_between_them()
+    {
+        await TurnOnAsync(dailyRequests: 1);
+        var foundry = new RecordedFoundry().Searched(SyntheticPage).Searched(SyntheticPage);
+        var gate = Gate(foundry.Connect());
+
+        var outcomes = await Task.WhenAll(
+            gate.SearchAsync(Search(Guid.CreateVersion7()), TestContext.Current.CancellationToken),
+            gate.SearchAsync(Search(Guid.CreateVersion7()), TestContext.Current.CancellationToken));
+
+        Assert.Equal([null, Unavailable.DailyLimit], outcomes.Select(o => o.Problem).OrderBy(p => p is not null));
+        Assert.Single(foundry.Requests);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-11")]
+    [Trait("Req", "AI-08")]
+    public async Task A_reply_after_midnight_is_settled_against_the_day_it_started()
+    {
+        await TurnOnAsync(dailyRequests: 1);
+        var clock = new MovingClock(Now);
+        var foundry = new RecordedFoundry().Searched(SyntheticPage, searches: 3).Searched(SyntheticPage);
+        foundry.Arriving = () => clock.Now = Now.AddMinutes(2);
+        var gate = Gate(foundry.Connect(), clock);
+
+        Assert.Null((await gate.SearchAsync(Search(Guid.CreateVersion7()), TestContext.Current.CancellationToken)).Problem);
+
+        var ledger = Assert.Single(await LedgerAsync());
+        Assert.Equal((new DateOnly(2026, 12, 10), 3), ((DateOnly)ledger.window_day, (int)ledger.billable_searches));
+
+        // The new day has its own counter: its one request is still free.
+        foundry.Arriving = null;
+        Assert.Null((await gate.SearchAsync(Search(Guid.CreateVersion7()), TestContext.Current.CancellationToken)).Problem);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-11")]
+    [Trait("Req", "AI-04")]
+    public async Task Requests_in_flight_can_pass_the_search_threshold_which_then_stops_the_batch()
+    {
+        await TurnOnAsync(batchSearches: 4);
+        var foundry = new RecordedFoundry().Searched(SyntheticPage, searches: 3).Searched(SyntheticPage, searches: 3);
+        var gate = Gate(foundry.Connect());
+        var batch = Guid.CreateVersion7();
+
+        var first = await gate.SearchAsync(Search(batch, 4), TestContext.Current.CancellationToken);
+        var second = await gate.SearchAsync(Search(batch, 4), TestContext.Current.CancellationToken);
+        var third = await gate.SearchAsync(Search(batch, 4), TestContext.Current.CancellationToken);
+
+        // Admitted under the threshold, the second request's searches take the batch past it: the threshold is soft.
+        Assert.Equal((null, null, Unavailable.BatchLimit), (first.Problem, second.Problem, third.Problem));
+        Assert.Equal(6, (await LedgerAsync()).Sum(e => (int)e.billable_searches));
     }
 
     private async Task<IReadOnlyList<dynamic>> LedgerAsync()
@@ -38,6 +102,7 @@ public sealed class AiGateTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-08")]
     public async Task Nothing_is_sent_while_AI_is_off()
     {
         var foundry = new RecordedFoundry();
@@ -50,6 +115,7 @@ public sealed class AiGateTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-10")]
     public async Task Without_a_resource_or_a_sign_in_AI_says_which()
     {
         await TurnOnAsync();
@@ -62,6 +128,8 @@ public sealed class AiGateTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "BULK-08")]
+    [Trait("Req", "CPT-05")]
     public async Task Upload_data_and_unattested_Level_I_content_never_leave()
     {
         await TurnOnAsync();
@@ -78,6 +146,8 @@ public sealed class AiGateTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-08")]
+    [Trait("Req", "AI-11")]
     public async Task A_reply_is_recorded_with_its_model_and_usage_and_nothing_is_kept_in_Foundry()
     {
         await TurnOnAsync(maxOutputTokens: 800);
@@ -107,6 +177,7 @@ public sealed class AiGateTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "SEC-02")]
     public async Task Data_goes_as_one_JSON_document_apart_from_the_instructions()
     {
         await TurnOnAsync();
@@ -126,11 +197,12 @@ public sealed class AiGateTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-08")]
     [Trait("Req", "SCL-13")]
     public async Task Throttling_says_busy_and_a_lost_reply_is_unknown_never_zero()
     {
         await TurnOnAsync();
-        var foundry = new RecordedFoundry().Reply("error-throttled.json", HttpStatusCode.TooManyRequests).Lost();
+        var foundry = new RecordedFoundry().Throttled().Lost();
         var gate = Gate(foundry.Connect());
 
         var busy = await gate.AskAsync(Question(), TestContext.Current.CancellationToken);
@@ -138,14 +210,35 @@ public sealed class AiGateTests : IAsyncLifetime
 
         Assert.Equal(Unavailable.Busy, busy.Problem);
         Assert.Equal(Unavailable.Failed, lost.Problem);
-        Assert.Equal(2, foundry.Requests.Count);
+        Assert.Equal(BreakingB.Ai.Gate.MostAttempts + 1, foundry.Requests.Count);
         var ledger = await LedgerAsync();
-        Assert.Equal(["throttled", "unknown"], ledger.Select(e => (string)e.outcome).Order());
+        Assert.Equal([.. Enumerable.Repeat("throttled", BreakingB.Ai.Gate.MostAttempts), "unknown"], ledger.Select(e => (string)e.outcome).Order());
         Assert.All(ledger, e => Assert.Null((int?)e.output_tokens));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-08")]
+    public async Task A_throttled_call_is_tried_again_after_the_wait_Foundry_asks_for_and_each_try_is_recorded()
+    {
+        await TurnOnAsync();
+        var foundry = new RecordedFoundry().Throttled(times: 1, retryAfterSeconds: 0).Reply("response-text.json");
+
+        var outcome = await Gate(foundry.Connect()).AskAsync(Question(), TestContext.Current.CancellationToken);
+
+        Assert.Null(outcome.Problem);
+        Assert.Equal(2, foundry.Requests.Count);
+        Assert.Equal(["ok", "throttled"], (await LedgerAsync()).Select(e => (string)e.outcome).Order());
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class MovingClock(DateTimeOffset start) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = start;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

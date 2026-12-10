@@ -20,6 +20,9 @@ public sealed class FoundryApiFactory(string token = "synthetic-token", string? 
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton(Foundry.Connect(token: token, runtimeObjectId: runtimeObjectId));
+            services.AddSingleton(sp => new BreakingB.Ai.Gate(
+                sp.GetRequiredService<Npgsql.NpgsqlDataSource>(), sp.GetRequiredService<BreakingB.Ai.Foundry>(), sp.GetRequiredService<TimeProvider>())
+            { Backoff = TimeSpan.Zero });
             services.AddSingleton(sp => new BreakingB.Ai.PageFetcher(new HttpClient(Web), sp.GetRequiredService<TimeProvider>()));
         });
     }

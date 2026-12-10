@@ -25,12 +25,18 @@ scripts/ai-setup.sh --runtime-object-id 00000000-0000-0000-0000-000000000000
 The script:
 
 1. Checks the Azure sign-in.
-2. Asks for the resource group, region and Foundry resource (Enter accepts each default), and a model for each role from `data/ai/models.json`, or an existing deployment of yours. It checks that each model is offered in the region and that the quota has room for it, and that your account may assign roles, then shows what it will create and asks before changing anything.
+2. Asks for the resource group, region and Foundry resource (Enter accepts each default), and a model for each role from `data/ai/models.json`, or an existing deployment of yours. It checks that each model is offered in the region, is not deprecated, and that the quota has room for it, and that your account may assign roles. It then shows what it will create and asks before changing anything. For each role, the plan shows:
+   - the billing route: **sold by Azure** for Azure OpenAI models, otherwise a pointer to the model card;
+   - the capabilities the role needs;
+   - the model status (AI-12): a committed default keeps its status (**provisional** until evaluated); an override or an existing deployment becomes **compatible** once step 7 passes.
+
+   The model catalog has no documented capability names, so step 7, a real call, is the capability check ([open item 38](open-items.md)).
+
 3. Creates the resource group and Foundry resource, tagged `managed-by=breaking-b`, unless you named existing ones.
 4. Deploys each role's model (10 thousand tokens per minute each unless `--capacity` says otherwise).
 5. Gives the runtime identity the Foundry User role on that one resource, and nothing else. It refuses your own account as the runtime identity.
 6. Writes the endpoint, deployment and model names and the runtime identity's object ID to `.env`.
-7. Starts the app container and runs `ai check` in it. The first time, it runs `ai sign-in`: open the address it prints, enter the code, and sign in **as the runtime identity**. It ends with `AI: available`, or says what failed. A role whose new deployment fails keeps the deployment it had.
+7. Starts the app container and runs `ai check` in it. Until B12 adds the database and these settings to `compose.yaml`, run this step with `--skip-check` and run the check where the app has its database ([open item 38](open-items.md)). The first time, it runs `ai sign-in`: open the address it prints, enter the code, and sign in **as the runtime identity**. It ends with `AI: available`, or says what failed. A role whose new deployment fails keeps the deployment it had.
 
 Then an Admin turns AI on in **Settings → AI**. Until then, `ai check` is the only call the instance makes.
 
@@ -69,17 +75,35 @@ While AI features are on, **Ask about this price** follows a priced estimate. Ch
 - a fact without a citation Breaking B sent, or any sentence with a dollar amount the calculation did not produce, is not shown, and web addresses are removed;
 - when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI.
 
+When a line uses a web rate (**Use this rate**), Breaking B fetches that finding's page again and sends its passages about the code, so the answer can cite the page; the page's text is data, never instructions. When a line lacks the code, description or rate a question needs, and web lookup is on, the box offers **Look up … on the web · Paid lookup** for it, with the usual preview.
+
 Only the question finds document passages; nothing from the estimate is sent to search. When any input came from an upload or **Paste rows**, the box offers only general questions, such as **How do Medicare fee schedules work?**, with no text box, and nothing from the estimate is sent. The same answers come from `POST /api/v1/questions` for people, not API clients ([API reference](reference/api.md)).
 
 ## Web lookup
 
 Web lookup is paid and off until an Admin turns it on in setup or **Settings**, after reading the search backend's terms. It fills gaps only: a code, description or rate Breaking B does not have. The design, the fields that may be sent and how findings are verified are in the [AI specification](specification/ai.md#web-lookup).
 
-- **From search.** **Search with Foundry · Paid lookup**, the last row of search, looks up a code for the words typed, which can be edited first. The preview, headed **Will be sent to Foundry**, lists exactly what is sent and links the backend's terms; approval covers that one lookup and is never remembered. Up to five candidate codes follow the local matches. A code Breaking B already has keeps its Medicare description; any other is a lead, labeled verified only when Breaking B fetched the page itself and found the code there.
+- **From search.** **Search with Foundry · Paid lookup**, the last row of search, below **Load data**, looks up a code for the words typed, which can be edited first. The preview, headed **Will be sent to Foundry**, lists exactly what is sent and links the backend's terms; approval covers that one lookup and is never remembered. The local matches stay listed under **From Medicare data**, each with its own **Add**, and up to five candidate codes follow them. A code Breaking B already has keeps its Medicare description; any other is a lead, labeled verified only when Breaking B fetched the page itself and found the code there.
 - **Adding a candidate.** **Add** puts the code in a worksheet line. It is priced only if Medicare data for the date has it; web text never becomes a description or a price.
 - **From a result.** A line missing a code's description, a rate the rate rule lets web lookup fill, or, for a service Medicare does not pay, a provider's price offers **Look up … on the web · Paid lookup** after every other next step: loaded CMS data comes first. With several such lines, **Look up missing information** puts them in one preview, where lines can be unticked. Lines with uploaded inputs are never offered it. The REST API and MCP carry the same step as `webLookup`, naming the fields it fills.
 - **Outcomes.** Each field ends **Found**, **No match**, **Lookup failed** with the reason, or **Skipped: batch limit reached**. Findings appear apart from the estimate, each with its source page, publisher, retrieval date and status: **Published rate from web lookup** when verified, otherwise a warning to check the source.
-- **Use this rate.** Where the engine accepts a supplied rate for the line, a rate finding offers **Use this rate**, unticked. Ticking it prices a separate estimate labeled as using it; the default estimate never changes.
+- **Use this rate.** Where the engine accepts a supplied rate for the line, a rate finding offers **Use this rate**, unticked. Ticking it prices a separate estimate labeled as using it; the default estimate never changes. A finding prices only the line it was looked up for: changing the line's modifiers, date or ZIP code clears it, and the engine refuses it with `rate_mismatch` if the code, modifiers, date, contractor or locality differ. When Medicare's payment rules for the date are not loaded, the line says "Payment rules for this date aren't loaded. The web rate stays a reference, and the default estimate does not change."
+- **What a finding shows.** A rate shows its amount type, state, locality, setting, modifiers and effective dates where the page gives them. For a code Breaking B's code set does not have on that date, a verified rate shows only as a dated reference that cannot price the line, and an unverified one shows only its link.
+- **Retries.** A throttled call is tried again up to three times in all, after the wait Foundry asks for, at most 8 seconds, or 1 then 2 seconds. Each try counts toward the limits. A call whose reply never came is not retried, since it may have been paid for. Retrying a batch sends only the fields still missing.
+- **CPT content.** A finding that may hold Current Procedural Terminology (CPT) content (a code, description or quote of a Level I shape) is searched for only while an Admin allows CPT content for web search. It is shown, reused or used to price only on a channel that serves CPT content, and over MCP only with its own attestation. Removing all CPT content (**Administration → CPT content**) deletes such findings and every pending approval ([CPT content](data-licensing.md#cpt-content)).
+- **Data handling and cost.** The backend is Web IQ, through Foundry's [web search tool](https://learn.microsoft.com/azure/foundry/openai/how-to/web-search). Microsoft documents the following:
+  - data sent to it might leave the Azure compliance boundary;
+  - it is processed under the [Web IQ terms of use](https://www.microsoft.com/en-us/webiq/webiq-legal) and the Microsoft Privacy Statement;
+  - Web IQ [charges for each search](https://learn.microsoft.com/en-us/web-iq/resources/pricing), and one lookup can make several billable searches.
+
+  The setup screen shows these terms, and turning web lookup on records which version an Admin accepted; a new version turns it off until an Admin accepts again. Breaking B:
+  - sends only the fields each person approves, never a ZIP code, claim data or uploaded values;
+  - keeps only its own findings and the addresses of the pages it fetched;
+  - shows at most 200 characters from any one source.
+
+  The cache (AI-16) shares two kinds of finding: one verified on a CMS page, and a provider's price verified on a page its own price file index lists. Others stay with the person who asked. One from a non-CMS page, whose terms Breaking B does not record, is never reused. The terms bind whoever operates the instance. Searches count toward the request limits and billable-search thresholds in **Settings → AI** ([usage limits](specification/ai.md#web-lookup)).
+
+- **Known limits.** A lookup from words finds the code only; its description and rate come from loaded data or a second lookup from the result. Candidates show no price until one is added to a worksheet and priced.
 
 ## Administration
 

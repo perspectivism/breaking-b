@@ -70,7 +70,7 @@ Download and Upload need the license text CMS shows, whose terms are between the
 - **AI use.** Foundry models, MCP clients and web search each need their own confirmed line.
 - **Archive.** With a license, the original file is archived beside the filtered copy, and pricing reads the original.
 - **Uploads.** UTF-8 comma-separated values with the header `code,type,description`, one description a row, `type` being `long`, `medium` or `short`: at most 50 megabytes (MB) and 200,000 rows. The operator converts their AMA file to it; a problem names the line only, never its content. Search of uploaded descriptions arrives with Level I pricing (architecture decision record [ADR 0026](adr/0026-administration.md)).
-- **Removal.** One action, after the Admin types `remove all CPT content`, deletes uploaded descriptions at once and withdraws the license. Ingestion then deletes CPT rows from every reference table and the archived originals, keeping filtered copies and checksums, and publishes a new pricing bundle so every instance reloads without them. Results priced with that content can no longer be replayed exactly.
+- **Removal.** One action, after the Admin types `remove all CPT content`, deletes uploaded descriptions, web lookup findings that may hold CPT content and pending lookup approvals at once, and withdraws the license. Ingestion then deletes CPT rows from every reference table and the archived originals, keeping filtered copies and checksums, and publishes a new pricing bundle so every instance reloads without them. Results priced with that content can no longer be replayed exactly.
 
 ## Where CPT content never goes
 

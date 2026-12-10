@@ -178,18 +178,23 @@ public static class CptActions
     }
 
     /// <summary>
-    /// Removes all CPT content (CPT-06): uploaded descriptions here, at once; reference rows, embeddings and unfiltered
-    /// archives by ingestion, which this records the request for. The license records stay, as the audit needs them.
+    /// Removes all CPT content (CPT-06): uploaded descriptions, Level I web lookup findings and agents' pending lookups
+    /// here, at once; reference rows, embeddings and unfiltered archives by ingestion, which this records the request
+    /// for. The license records stay, as the audit needs them.
     /// </summary>
     public static async Task RemoveAllAsync(NpgsqlConnection connection, string actor, DateOnly today)
     {
         var state = await CptState.ReadAsync(connection, today);
         await using var transaction = await connection.BeginTransactionAsync();
         var uploads = await connection.ExecuteAsync("DELETE FROM ops.cpt_upload", transaction: transaction);
+
+        // Web lookup findings that are or may quote Level I content, and the lookups agents asked for, which may name it.
+        var findings = await connection.ExecuteAsync("DELETE FROM search.lookup_finding WHERE level_one", transaction: transaction);
+        var approvals = await connection.ExecuteAsync("DELETE FROM ops.lookup_approval", transaction: transaction);
         await WithdrawAllAsync(connection, actor, transaction);
         await SaveAsync(connection, actor, state.Settings, new CptSettings(), transaction);
         await connection.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by) VALUES (@actor)", new { actor }, transaction);
-        await Audit.AddAsync(connection, actor, "remove all CPT content", "cpt", null, new { uploads }, transaction);
+        await Audit.AddAsync(connection, actor, "remove all CPT content", "cpt", null, new { uploads, findings, approvals }, transaction);
         await transaction.CommitAsync();
     }
 

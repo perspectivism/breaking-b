@@ -97,16 +97,16 @@ export class WorksheetStore {
   readonly priced = signal<Priced | null>(null);
   /** Lines a result offered a typed rate for, by key, with its payment system (ENG-13). Page memory only. */
   readonly rateOffers = signal<ReadonlyMap<string, string>>(new Map());
-  /** Why the last priced estimate did not use a line's rate, by key. */
+  /** Why the last priced estimate did not use a line's rate, by key: its reason code and text. */
   readonly refusedRates = computed(() => {
     const priced = this.priced();
-    const refused = new Map<string, string>();
+    const refused = new Map<string, Schemas['LineReason']>();
     if (priced?.outcome.kind === 'priced') {
       const keys = new Map([...priced.ids].map(([key, id]) => [id, key]));
       for (const r of priced.outcome.result.refusedRates) {
         const key = keys.get(r.line);
         if (key) {
-          refused.set(key, r.text);
+          refused.set(key, r);
         }
       }
     }

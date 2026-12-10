@@ -91,7 +91,8 @@ public sealed record FindingBody(
     FindingSourceBody Source,
     [property: Description("Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13).")] bool MayUse,
     [property: Description("Whether it is shared with other users of this instance (AI-16).")] bool Shared,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    [property: Description("How it is shown for its line, when not as a finding to use: a dated reference, or the link alone (AI-04).")] string? Note = null);
 
 /// <summary>The page Breaking B fetched itself, from its provenance records (AI-07).</summary>
 public sealed record FindingSourceBody(Uri Url, string Publisher, DateTimeOffset RetrievedAt);
@@ -322,7 +323,7 @@ public sealed class WebLookup(
         }
 
         var bodies = await FindingsAsync([.. findings.Keys], owner, cancellationToken);
-        var shown = bodies.Select(f => f with { Line = findings[f.Id], MayUse = f.MayUse && Usable(plan, findings[f.Id], f) }).ToList();
+        var shown = bodies.Select(f => Shown(f with { Line = findings[f.Id], MayUse = f.MayUse && Usable(plan, findings[f.Id], f) }, CodeUnknown(plan, findings[f.Id]))).ToList();
         return new LookupResponse(true, Group(results), await LimitsAsync(cancellationToken), Backend, shown);
     }
 
@@ -340,8 +341,9 @@ public sealed class WebLookup(
             SELECT {FindingColumns}
             FROM search.lookup_finding f JOIN search.fetched_page p ON p.id = f.page_id
             WHERE f.id = ANY(@ids) AND (f.owner = @owner OR f.shared) AND f.retired_at IS NULL AND f.expires_at > @now
+              AND (NOT f.level_one OR @levelOne)
             """,
-            new { ids = ids.ToArray(), owner, now = clock.GetUtcNow() },
+            new { ids = ids.ToArray(), owner, now = clock.GetUtcNow(), levelOne = await LevelOneKeptAsync(connection) },
             cancellationToken: cancellationToken));
         var byId = rows.ToDictionary(r => r.Id);
         return [.. ids.Where(byId.ContainsKey).Select(id => byId[id].Body())];
@@ -350,7 +352,8 @@ public sealed class WebLookup(
     /// <summary>
     /// Fills in the rates of the request's <c>web_lookup</c> supplied rates from their finding records (ENG-13): only
     /// the caller's own findings and shared verified ones, while they last. A finding that is not found is left out, so
-    /// the request reader refuses it with its reason.
+    /// the request reader refuses it with its reason. Each line's code, modifiers, date of service and place are checked
+    /// against what the finding was looked up for, so a rate for one line is refused on another.
     /// </summary>
     public async Task<PriceRequestBody> ResolveAsync(PriceRequestBody body, string owner, CancellationToken cancellationToken)
     {
@@ -367,23 +370,90 @@ public sealed class WebLookup(
             SELECT {FindingColumns}
             FROM search.lookup_finding f JOIN search.fetched_page p ON p.id = f.page_id
             WHERE f.id = ANY(@wanted) AND f.kind = 'rate' AND (f.owner = @owner OR f.shared) AND f.retired_at IS NULL AND f.expires_at > @now
-              AND f.payment_system IS NOT NULL
+              AND f.payment_system IS NOT NULL AND (NOT f.level_one OR @levelOne)
             """,
-            new { wanted, owner, now = clock.GetUtcNow() },
+            new { wanted, owner, now = clock.GetUtcNow(), levelOne = await LevelOneKeptAsync(connection) },
             cancellationToken: cancellationToken));
 
         // A finding stands only when its quote, with the amount, is on the page Breaking B fetched, so it is traceable.
         var byId = rows.ToDictionary(r => r.Id);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var findings = new Dictionary<string, WebFindingRate>();
-        foreach (var text in body.Lines.Select(l => l.SuppliedRate?.FindingId).OfType<string>().Distinct())
+        foreach (var line in body.Lines)
         {
-            if (Guid.TryParse(text, out var id) && byId.TryGetValue(id, out var r))
+            if (line.SuppliedRate is { Source: "web_lookup", FindingId: { } text } && Guid.TryParse(text, out var id) && byId.TryGetValue(id, out var r))
             {
-                findings[text] = new WebFindingRate(r.Amount!.Value, r.PaymentSystem!, r.Setting is Wanted.Settings.NotApplicable ? null : r.Setting, r.State, true, r.Status == "verified");
+                findings[line.Id] = new WebFindingRate(text, r.Amount!.Value, r.PaymentSystem!, r.Setting is Wanted.Settings.NotApplicable ? null : r.Setting, r.State,
+                    true, r.Status == "verified", Mismatch(line, r, today));
             }
         }
 
         return body with { Findings = findings };
+    }
+
+    /// <summary>
+    /// Which qualifier of a rate finding does not match the line it is used on (ENG-13 condition 3), or null: the code,
+    /// the modifiers, the date of service (inside the effective dates the page states, or the date it was looked up for
+    /// when it states none), and the contractor and locality the line's ZIP code resolves to. The engine checks the
+    /// setting, state and payment system.
+    /// </summary>
+    private string? Mismatch(LineBody line, FindingRow finding, DateOnly today)
+    {
+        if (!string.Equals(line.Code.Trim(), finding.Code, StringComparison.OrdinalIgnoreCase))
+        {
+            return "code";
+        }
+
+        var modifiers = line.Modifiers.Select(m => m.Trim().ToUpperInvariant()).Where(m => m.Length > 0).Order(StringComparer.Ordinal);
+        if (!modifiers.SequenceEqual(finding.Modifiers.Order(StringComparer.Ordinal)))
+        {
+            return "modifiers";
+        }
+
+        if (line.DateOfService is not { } date)
+        {
+            return null;
+        }
+
+        var from = finding.EffectiveFrom is { } f ? DateOnly.FromDateTime(f) : (DateOnly?)null;
+        var to = finding.EffectiveTo is { } e ? DateOnly.FromDateTime(e) : (DateOnly?)null;
+        if (from is null && to is null ? date != DateOnly.FromDateTime(finding.DateOfService) : date < (from ?? DateOnly.MinValue) || date > (to ?? DateOnly.MaxValue))
+        {
+            return "date";
+        }
+
+        var (_, contractor, locality) = Place(line, date, today);
+        return finding.Contractor is not null && finding.Contractor != contractor ? "contractor"
+            : finding.Locality is not null && finding.Locality != locality ? "locality"
+            : null;
+    }
+
+    /// <summary>
+    /// A finding as the context of a question about it (AI-01): its record, and the passages about its code on its page,
+    /// which Breaking B fetches again with the same protections; the page's words are never kept. No passages when the
+    /// page cannot be fetched or no longer shows the quote. Null when the caller may not see the finding.
+    /// </summary>
+    public async Task<(FindingBody Finding, IReadOnlyList<string> Passages)?> ContextAsync(Guid id, string owner, CancellationToken cancellationToken)
+    {
+        if (await FindingsAsync([id], owner, cancellationToken) is not [var finding])
+        {
+            return null;
+        }
+
+        bool allowed;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            allowed = (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(Destinations.Foundry);
+        }
+
+        var page = await TryFetchAsync(finding.Source.Url, cancellationToken);
+        if (page is null || (finding.Quote is { } quote && !WebFindings.Clean(page.Page.Text).Contains(WebFindings.Clean(quote), StringComparison.OrdinalIgnoreCase)))
+        {
+            return (finding, []);
+        }
+
+        var date = finding.EffectiveFrom ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        return (finding, WebFindings.Passages(page.Page.Text, new Wanted(finding.Kind, finding.Code, null, date), allowed));
     }
 
     /// <summary>How long a lookup an agent asked for waits for its person (MCP-01).</summary>
@@ -420,7 +490,17 @@ public sealed class WebLookup(
         var expires = new DateTimeOffset(DateTime.SpecifyKind(row.ExpiresAt, DateTimeKind.Utc));
         var plan = new LookupPlan(JsonSerializer.Deserialize<List<PlannedField>>(row.Items, Json) ?? [], [], false);
         var status = row.ConfirmedAt is not null ? "confirmed" : expires <= clock.GetUtcNow() ? "expired" : "pending";
-        var outcome = row.Outcome is { } text ? JsonSerializer.Deserialize<LookupResponse>(text, Json) : null;
+        LookupResponse? outcome = null;
+        if (row.Outcome is { } text && JsonSerializer.Deserialize<StoredOutcome>(text, Json) is { } stored)
+        {
+            var found = (await FindingsAsync([.. stored.Findings.Select(f => f.Id)], owner, cancellationToken)).ToDictionary(f => f.Id);
+            outcome = stored.Outcome with
+            {
+                ExternalFindings = [.. stored.Findings.Where(f => found.ContainsKey(f.Id))
+                    .Select(f => Shown(found[f.Id] with { Line = f.Line, MayUse = f.MayUse && found[f.Id].MayUse }, f.CodeUnknown))],
+            };
+        }
+
         return new LookupApprovalBody(id, status, expires, await PreviewAsync(plan, cancellationToken), outcome);
     }
 
@@ -454,13 +534,19 @@ public sealed class WebLookup(
         {
             await connection.ExecuteAsync(
                 "UPDATE ops.lookup_approval SET outcome = @outcome::jsonb WHERE id = @id",
-                new { id, outcome = JsonSerializer.Serialize(outcome, Json) });
+                new { id, outcome = JsonSerializer.Serialize(new StoredOutcome(outcome with { ExternalFindings = [] }, [.. outcome.ExternalFindings.Select(f => new StoredFinding(f.Id, f.Line, f.MayUse, CodeUnknown(plan, f.Line)))]), Json) });
         }
 
         return (outcome, null);
     }
 
     private sealed record ApprovalRow(string Items, DateTime ExpiresAt, DateTime? ConfirmedAt, string? Outcome);
+
+    // A confirmed outcome keeps its findings' IDs, never their words: they are read again when shown, so expiry,
+    // retirement, a withdrawn attestation and CPT removal apply to it as to any finding (CPT-06, CPT-10).
+    private sealed record StoredOutcome(LookupResponse Outcome, IReadOnlyList<StoredFinding> Findings);
+
+    private sealed record StoredFinding(Guid Id, string? Line, bool MayUse, bool CodeUnknown);
 
     /// <summary>Whether web lookup can run now: AI on, connected, and web lookup enabled.</summary>
     public Task<Unavailable?> AvailableAsync(CancellationToken cancellationToken) => gate.LookupAvailableAsync(cancellationToken);
@@ -574,7 +660,7 @@ public sealed class WebLookup(
         f.amount AS Amount, f.amount_type AS AmountType, f.unit AS Unit, f.effective_from AS EffectiveFrom, f.effective_to AS EffectiveTo,
         f.payment_system AS PaymentSystem, f.state AS State, f.locality AS Locality, f.setting AS Setting, f.modifiers AS Modifiers,
         f.provider AS Provider, f.quote AS Quote, f.unverified_because AS UnverifiedBecause, f.expires_at AS ExpiresAt,
-        p.url AS Url, p.publisher AS Publisher, p.retrieved_at AS RetrievedAt
+        f.contractor AS Contractor, f.date_of_service AS DateOfService, f.level_one AS LevelOne, p.url AS Url, p.publisher AS Publisher, p.retrieved_at AS RetrievedAt
         """;
 
     private sealed record FindingRow
@@ -606,6 +692,12 @@ public sealed class WebLookup(
         public string? State { get; init; }
 
         public string? Locality { get; init; }
+
+        public string? Contractor { get; init; }
+
+        public DateTime DateOfService { get; init; }
+
+        public bool LevelOne { get; init; }
 
         public string? Setting { get; init; }
 
@@ -760,6 +852,34 @@ public sealed class WebLookup(
         }, null);
     }
 
+    // A rate is looked up without the engine offering a supplied rate only for a code the code set lacks (see Rate).
+    private static bool CodeUnknown(LookupPlan plan, string? line) =>
+        plan.Fields.Any(p => p.Line == line && p.Field == LookupFields.Rate && p.Wanted is { RateUsable: false });
+
+    /// <summary>
+    /// The display rule for a rate found for a code Breaking B does not have for the date (AI-04): a verified rate is a
+    /// dated reference that says what the code set lacks; an unverified one is the link alone, without its amount.
+    /// </summary>
+    public static FindingBody Shown(FindingBody finding, bool codeUnknown)
+    {
+        if (!codeUnknown || finding.Kind != LookupFields.Rate)
+        {
+            return finding;
+        }
+
+        var asOf = (finding.EffectiveFrom ?? DateOnly.FromDateTime(finding.Source.RetrievedAt.UtcDateTime)).ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
+        return finding.Status == "verified"
+            ? finding with { MayUse = false, Note = $"Reference as of {asOf}: Breaking B's code set has no {finding.Code} for this date, so this rate cannot price the line." }
+            : finding with
+            {
+                MayUse = false,
+                Amount = null,
+                Unit = null,
+                Quote = null,
+                Note = "Link only: a rate for a code Breaking B does not have is shown only when Breaking B verified it.",
+            };
+    }
+
     // Use this rate is offered only where the engine offered a supplied rate for the line (ENG-13).
     private static bool Usable(LookupPlan plan, string? line, FindingBody finding) =>
         plan.Fields.Any(p => p.Line == line && p.Field == LookupFields.Rate && p.Wanted is { RateUsable: true } w && w.Code == finding.Code);
@@ -860,9 +980,11 @@ public sealed class WebLookup(
             return new LookupFieldBody(wanted.Field, "failed", failed.Message, sent, [], false);
         }
 
+        // A Level I finding, such as a code a model wrote for a phrase, stands only under the web search attestation (CPT-10).
+        var keepLevelOne = await LevelOneKeptAsync(cancellationToken);
         var checkedFindings = extracted.Findings
             .Select(x => (x.Page, Checked: WebFindings.Check(x.Found, wanted, x.Page.Page.Text, x.Page.Publisher)))
-            .Where(x => x.Checked is not null)
+            .Where(x => x.Checked is not null && (keepLevelOne || !LevelOne(x.Checked)))
             .OrderByDescending(x => x.Checked!.Verified && x.Page.Publisher.MayVerify)
             .DistinctBy(x => (x.Checked!.Found.Code, x.Checked.Amount))
             .Take(WebFindings.MostCandidates)
@@ -919,9 +1041,10 @@ public sealed class WebLookup(
             return new LookupFieldBody(wanted.Field, "failed", failed.Message, sent, [], false);
         }
 
+        var keepLevelOne = await LevelOneKeptAsync(cancellationToken);
         var prices = extracted.Findings
             .Select(x => (x.Page, Checked: WebFindings.CheckPrice(x.Found, wanted, x.Page.Page.Text)))
-            .Where(x => x.Checked is not null)
+            .Where(x => x.Checked is not null && (keepLevelOne || !LevelOne(x.Checked)))
             .Select(x => (x.Page, Checked: x.Checked!, Own: x.Checked!.Found.Provider is { } provider
                 && PriceIndex.Listing(indexes.GetValueOrDefault(x.Page.Page.Address.Host) ?? [], x.Page.Page.Address, provider) is not null))
             .ToList();
@@ -1110,10 +1233,10 @@ public sealed class WebLookup(
             """
             INSERT INTO search.lookup_finding (kind, owner, status, shared, code, date_of_service, description, amount, amount_type, unit,
               effective_from, effective_to, payment_system, state, contractor, locality, setting, modifiers, provider, quote, unverified_because,
-              page_id, model_version, prompt_version, created_at, expires_at)
+              page_id, model_version, prompt_version, created_at, expires_at, level_one)
             VALUES (@kind, @owner, @Status, @Shared, @Code, @DateOfService, @description, @Amount, @AmountType, @Unit,
               @From, @To, @PaymentSystem, @State, @Contractor, @Locality, @Setting, @Modifiers, @Provider, @Quote, @Failed,
-              @Page, @model, @PromptVersion, @now, @expires)
+              @Page, @model, @PromptVersion, @now, @expires, @levelOne)
             RETURNING id
             """,
             new
@@ -1144,6 +1267,7 @@ public sealed class WebLookup(
                 PromptVersion,
                 now,
                 expires = now + Kept[kind],
+                levelOne = LevelOne(found),
             },
             cancellationToken: cancellationToken));
     }
@@ -1151,7 +1275,10 @@ public sealed class WebLookup(
     /// <summary>
     /// Findings already kept for the same key (AI-16): a code and a date its effective dates cover, and for a rate the
     /// same state, contractor, locality, setting and modifiers; for a price reference the same state and setting, and the
-    /// provider named, if any. The caller's own, or shared ones.
+    /// provider named, if any. The caller's own, or shared ones; and only what the source's terms permit keeping: a
+    /// shared finding, or one from a CMS page (works of the United States government). Other publishers' terms are not
+    /// recorded, so their unshared findings serve the lookup that found them, and Use this rate on its line, and are
+    /// never reused (ING-20).
     /// </summary>
     private async Task<List<Guid>> CachedAsync(Wanted wanted, string owner, CancellationToken cancellationToken)
     {
@@ -1160,6 +1287,8 @@ public sealed class WebLookup(
             """
             SELECT id FROM search.lookup_finding
             WHERE retired_at IS NULL AND expires_at > @now AND kind = @Field AND code = @Code AND (owner = @owner OR shared)
+              AND (shared OR EXISTS (SELECT FROM search.fetched_page p WHERE p.id = page_id AND p.publisher_kind = 'cms'))
+              AND (NOT level_one OR @levelOne)
               AND CASE WHEN effective_from IS NULL AND effective_to IS NULL THEN date_of_service = @DateOfService
                        ELSE coalesce(effective_from, '-infinity'::date) <= @DateOfService AND coalesce(effective_to, 'infinity'::date) >= @DateOfService END
               AND (kind <> 'rate' OR (state IS NOT DISTINCT FROM @State AND contractor IS NOT DISTINCT FROM @Contractor
@@ -1182,6 +1311,7 @@ public sealed class WebLookup(
                 wanted.Setting,
                 Modifiers = wanted.Modifiers.Order(StringComparer.Ordinal).ToArray(),
                 wanted.Provider,
+                levelOne = await LevelOneKeptAsync(connection),
             },
             cancellationToken: cancellationToken));
         return [.. ids];
@@ -1200,6 +1330,31 @@ public sealed class WebLookup(
             """,
             new { now = clock.GetUtcNow(), code, date, priced },
             cancellationToken: cancellationToken));
+
+    /// <summary>Whether a finding is Level I content or its words may hold some: its code, quote or description (CPT-07).</summary>
+    public static bool LevelOne(Checked found) =>
+        CodeShape.IsLevelOne(found.Found.Code) || WebFindings.MayHoldLevelOne(found.Quote) || WebFindings.MayHoldLevelOne(found.Found.Description ?? "");
+
+    /// <summary>Whether a finding as served is Level I content or its words may hold some.</summary>
+    public static bool LevelOne(FindingBody finding) =>
+        CodeShape.IsLevelOne(finding.Code) || WebFindings.MayHoldLevelOne(finding.Quote ?? "") || WebFindings.MayHoldLevelOne(finding.Description ?? "");
+
+    /// <summary>The outcome without Level I findings, for a caller whose channel does not serve them (CPT-10).</summary>
+    public static LookupResponse WithoutLevelOne(LookupResponse outcome) =>
+        outcome with { ExternalFindings = [.. outcome.ExternalFindings.Where(f => !LevelOne(f))] };
+
+    /// <summary>
+    /// Whether Level I findings are kept and used: only while the web search line of the AI use of CPT attestation
+    /// stands (CPT-05, CPT-10). Withdrawing it hides them at once; removing CPT content deletes them (CPT-06).
+    /// </summary>
+    private async Task<bool> LevelOneKeptAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        return await LevelOneKeptAsync(connection);
+    }
+
+    private async Task<bool> LevelOneKeptAsync(NpgsqlConnection connection) =>
+        (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(Destinations.WebSearch);
 
     private async Task<AiSettings> ReadSettingsAsync(CancellationToken cancellationToken)
     {

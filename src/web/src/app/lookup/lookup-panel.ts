@@ -6,6 +6,16 @@ import { dollars } from '../results/view';
 
 let panels = 0;
 
+/** A date as people read it, without a time zone shift. */
+function day(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 type Item = Schemas['LookupItemBody'];
 type Response = Schemas['LookupResponse'];
 
@@ -14,6 +24,19 @@ const fieldNames: Readonly<Record<string, string>> = {
   description: 'description',
   rate: 'rate',
   priceReference: 'price reference',
+};
+
+/** What an amount is, as the finding's record says (AI-04, PS-11). */
+const amountTypes: Readonly<Record<string, string>> = {
+  contractorFee: 'Contractor fee',
+  feeSchedule: 'Fee schedule amount',
+  paymentLimit: 'Payment limit',
+  selfPayPrice: 'Self-pay price',
+};
+
+const settings: Readonly<Record<string, string>> = {
+  facility: 'facility',
+  nonFacility: 'non-facility',
 };
 
 const outcomeNames: Readonly<Record<string, string>> = {
@@ -102,6 +125,12 @@ const outcomeNames: Readonly<Record<string, string>> = {
                 }
               }
             </p>
+            @if (qualifiers(x); as q) {
+              <p class="hint">{{ q }}</p>
+            }
+            @if (x.note) {
+              <p class="hint">{{ x.note }}</p>
+            }
             @if (x.quote) {
               <blockquote>{{ x.quote }}</blockquote>
             }
@@ -134,7 +163,6 @@ const outcomeNames: Readonly<Record<string, string>> = {
         <h3 [id]="id">Will be sent to Foundry</h3>
         <p>Foundry may search the web using these details.</p>
         <p class="hint">
-          {{ p.backend.note }}
           <a [href]="p.backend.terms" target="_blank" rel="noopener noreferrer"
             >{{ p.backend.name }} terms</a
           >
@@ -264,6 +292,31 @@ export class LookupPanel {
 
   protected fieldName(field: string): string {
     return fieldNames[field] ?? field;
+  }
+
+  /** What an amount is and where and when it applies: its type, place, setting, modifiers and effective dates. */
+  protected qualifiers(x: Schemas['FindingBody']): string {
+    if (!x.amount) {
+      return '';
+    }
+    const from = x.effectiveFrom ? day(x.effectiveFrom) : null;
+    const to = x.effectiveTo ? day(x.effectiveTo) : null;
+    return [
+      x.amountType ? (amountTypes[x.amountType] ?? x.amountType) : null,
+      x.state ? `in ${x.state}` : null,
+      x.locality ? `locality ${x.locality}` : null,
+      x.setting ? (settings[x.setting] ?? null) : null,
+      x.modifiers.length > 0 ? `modifiers ${x.modifiers.join(' ')}` : null,
+      from && to
+        ? `effective ${from} to ${to}`
+        : from
+          ? `effective from ${from}`
+          : to
+            ? `effective to ${to}`
+            : null,
+    ]
+      .filter((part) => part !== null)
+      .join(' · ');
   }
 
   protected outcomeName(status: string): string {

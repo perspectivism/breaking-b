@@ -14,6 +14,7 @@ public sealed class PageFetcherTests
     private static readonly Uri Page = new("https://www.example.com/fees/page.html");
 
     [Theory]
+    [Trait("Req", "SEC-06")]
     [InlineData("http://www.example.com/", "Only HTTPS")]
     [InlineData("https://www.example.com:8443/", "standard HTTPS port")]
     [InlineData("https://someone@www.example.com/", "standard HTTPS port")]
@@ -32,9 +33,11 @@ public sealed class PageFetcherTests
         Assert.Contains(problem, PageFetcher.Problem(new Uri(address)));
 
     [Fact]
+    [Trait("Req", "SEC-06")]
     public void A_public_HTTPS_name_is_allowed() => Assert.Null(PageFetcher.Problem(Page));
 
     [Theory]
+    [Trait("Req", "SEC-06")]
     [InlineData("0.0.0.0")]
     [InlineData("10.0.0.1")]
     [InlineData("100.64.0.1")]
@@ -60,6 +63,7 @@ public sealed class PageFetcherTests
         Assert.False(PageFetcher.IsPublic(IPAddress.Parse(address)));
 
     [Fact]
+    [Trait("Req", "SEC-06")]
     public void Reserved_ranges_inside_public_looking_space_are_not_public()
     {
         // Built from bytes, as written they look like public addresses: protocol assignments, benchmarking, Teredo and 6to4.
@@ -71,6 +75,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-06")]
     public void Global_unicast_addresses_are_public()
     {
         // Built from bytes: any address outside the reserved ranges will do.
@@ -80,6 +85,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-06")]
     public async Task A_name_that_resolves_to_any_internal_address_is_not_connected()
     {
         var endPoint = new DnsEndPoint("www.example.com", 443);
@@ -93,6 +99,7 @@ public sealed class PageFetcherTests
     }
 
     [Theory]
+    [Trait("Req", "SEC-06")]
     [InlineData("https://10.0.0.1/inside", FetchFailure.NotAllowed)]
     [InlineData("http://www.example.com/plain", FetchFailure.NotAllowed)]
     [InlineData("https://localhost/admin", FetchFailure.NotAllowed)]
@@ -104,6 +111,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-06")]
     public async Task A_redirect_to_a_public_page_is_followed()
     {
         var site = new Site
@@ -119,6 +127,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-06")]
     public async Task Redirect_loops_stop()
     {
         var site = new Site { [Page.AbsolutePath] = _ => Redirect(Page.AbsolutePath) };
@@ -128,6 +137,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "SEC-06")]
     public async Task Pages_over_the_size_limit_are_not_read()
     {
         var big = new string('a', PageFetcher.MostBytes + 1);
@@ -139,6 +149,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "AI-04")]
     public async Task Only_pages_text_price_files_and_PDFs_are_read()
     {
         var site = new Site { [Page.AbsolutePath] = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) { Headers = { ContentType = new("application/zip") } } } };
@@ -147,6 +158,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "AI-04")]
     public async Task A_page_gives_its_words_without_scripts_and_its_HTTPS_links()
     {
         var site = new Site
@@ -168,6 +180,7 @@ public sealed class PageFetcherTests
     }
 
     [Theory]
+    [Trait("Req", "AI-04")]
     [InlineData("User-agent: *\nDisallow: /fees/", false)]
     [InlineData("User-agent: *\nDisallow: /fees/\nAllow: /fees/page.html", true)]
     [InlineData("User-agent: *\nDisallow: /\n\nUser-agent: BreakingB\nAllow: /fees/", true)]
@@ -198,6 +211,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "AI-04")]
     public async Task A_robots_file_the_server_cannot_give_disallows_everything()
     {
         var site = new Site
@@ -212,6 +226,7 @@ public sealed class PageFetcherTests
     }
 
     [Fact]
+    [Trait("Req", "AI-04")]
     public async Task Robots_files_are_read_once_a_day_for_each_host()
     {
         var clock = new ShiftingClock(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
@@ -227,6 +242,7 @@ public sealed class PageFetcherTests
     }
 
     [Theory]
+    [Trait("Req", "AI-04")]
     [InlineData("https://www.cms.gov/files/fees.pdf", Publisher.Cms, "CMS")]
     [InlineData("https://cms.gov/", Publisher.Cms, "CMS")]
     [InlineData("https://www.cgsmedicare.com/jc/fees.html", Publisher.Contractor, "CGS")]

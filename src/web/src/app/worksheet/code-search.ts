@@ -71,19 +71,6 @@ type Found =
             }
           </li>
         }
-        @if (offersLookup()) {
-          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
-          <li
-            role="option"
-            class="lookup"
-            [id]="'code-option-' + lookupIndex()"
-            [attr.aria-selected]="active() === lookupIndex()"
-            (mousedown)="$event.preventDefault()"
-            (click)="lookUp()"
-          >
-            Search with Foundry · Paid lookup
-          </li>
-        }
         @if (load().length > 0) {
           <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
           <li
@@ -95,6 +82,19 @@ type Found =
             (click)="loadData()"
           >
             Load data for {{ date() }}
+          </li>
+        }
+        @if (offersLookup()) {
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+          <li
+            role="option"
+            class="lookup"
+            [id]="'code-option-' + lookupIndex()"
+            [attr.aria-selected]="active() === lookupIndex()"
+            (mousedown)="$event.preventDefault()"
+            (click)="lookUp()"
+          >
+            Search with Foundry · Paid lookup
           </li>
         }
       </ul>
@@ -141,11 +141,11 @@ export class CodeSearch {
     const kind = this.found().kind;
     return this.webLookup() && this.query().trim() !== '' && (kind === 'done' || kind === 'failed');
   });
-  protected readonly lookupIndex = computed(() => this.items().length);
-  protected readonly loadIndex = computed(
-    () => this.items().length + (this.offersLookup() ? 1 : 0),
+  protected readonly loadIndex = computed(() => this.items().length);
+  protected readonly lookupIndex = computed(
+    () => this.items().length + (this.load().length > 0 ? 1 : 0),
   );
-  /** Options in the list: the codes, Search with Foundry, then Load data for the date when they are offered. */
+  /** Options in the list: the codes, Load data for the date, then Search with Foundry last (SRCH-02), when offered. */
   protected readonly count = computed(
     () => this.items().length + (this.offersLookup() ? 1 : 0) + (this.load().length > 0 ? 1 : 0),
   );
@@ -231,10 +231,10 @@ export class CodeSearch {
           event.preventDefault();
           if (this.active() < this.items().length) {
             this.choose(this.items()[this.active()]);
-          } else if (this.offersLookup() && this.active() === this.lookupIndex()) {
-            this.lookUp();
-          } else {
+          } else if (this.load().length > 0 && this.active() === this.loadIndex()) {
             this.loadData();
+          } else {
+            this.lookUp();
           }
         }
         break;

@@ -28,6 +28,27 @@ public sealed class RecordedFoundry : HttpMessageHandler
         return this;
     }
 
+    /// <summary>Answers the next requests with throttled replies, as many as the gate tries by default.</summary>
+    public RecordedFoundry Throttled(int times = BreakingB.Ai.Gate.MostAttempts, int? retryAfterSeconds = null)
+    {
+        var body = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Recorded", "error-throttled.json"));
+        for (var i = 0; i < times; i++)
+        {
+            _replies.Enqueue(() =>
+            {
+                var message = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+                if (retryAfterSeconds is { } seconds)
+                {
+                    message.Headers.Add("Retry-After", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                return message;
+            });
+        }
+
+        return this;
+    }
+
     /// <summary>Answers the next request with the recorded text reply, its text replaced by this object as JSON.</summary>
     public RecordedFoundry Answer(object reply)
     {
@@ -171,10 +192,14 @@ public sealed class RecordedFoundry : HttpMessageHandler
     /// <summary>Embedding requests made, by path.</summary>
     public int Embeddings => Requests.Count(r => r.Uri.AbsolutePath.EndsWith("/embeddings", StringComparison.Ordinal));
 
+    /// <summary>Runs as each request arrives, before its reply: a test moves its clock here, as time passes in flight.</summary>
+    public Action? Arriving { get; set; }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Add((request.RequestUri!, request.Headers.Authorization?.ToString(), body));
+        Arriving?.Invoke();
         if (_replies.Count > 0)
         {
             return _replies.Dequeue()();

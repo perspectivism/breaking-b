@@ -209,7 +209,7 @@ public sealed class QuestionTests : IAsyncLifetime
     [Trait("Req", "AI-01")]
     public async Task A_busy_model_says_when_to_try_again()
     {
-        Foundry.Reply("error-throttled.json", HttpStatusCode.TooManyRequests);
+        Foundry.Throttled();
 
         var busy = await _client.Post(Path, new { questionId = "how-fee-schedules-work" });
 

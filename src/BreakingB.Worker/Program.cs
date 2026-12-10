@@ -245,14 +245,15 @@ static async Task<int> EvaluateAsync(string connectionString, bool lookups, Canc
     var gate = new BreakingB.Ai.Gate(database, foundry, clock);
     var pricing = new PricingService(snapshots);
     using var fetcher = BreakingB.Ai.PageFetcher.CreateClient();
+    var lookup = new BreakingB.Ai.WebLookup(database, gate, new BreakingB.Ai.PageFetcher(fetcher, clock), pricing, new LocationService(snapshots), clock);
     var evaluations = new BreakingB.Ai.Evaluations(
         database,
         foundry,
-        new BreakingB.Ai.Questions(gate, new BreakingB.Ai.DocumentSearch(database, gate), pricing, clock),
+        new BreakingB.Ai.Questions(gate, new BreakingB.Ai.DocumentSearch(database, gate), pricing, lookup, clock),
         new BreakingB.Ai.CodeExplanations(database, gate, foundry, clock),
         new BreakingB.Ai.MappingProposals(gate),
         new BreakingB.Ai.SemanticSearch(database, new BreakingB.Catalog.SearchService(database), gate),
-        new BreakingB.Ai.WebLookup(database, gate, new BreakingB.Ai.PageFetcher(fetcher, clock), pricing, new LocationService(snapshots), clock),
+        lookup,
         clock);
     Dictionary<string, string> definitions;
     await using (var connection = await database.OpenConnectionAsync(stop))

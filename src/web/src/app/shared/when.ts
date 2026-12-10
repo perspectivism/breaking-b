@@ -21,3 +21,10 @@ export function when(iso: string | null | undefined, timeZone?: string): string 
   if (Number.isNaN(moment.getTime())) return '';
   return (timeZone === undefined ? local : format(timeZone)).format(moment);
 }
+
+/** The next 00:00 Coordinated Universal Time (UTC) after a moment, when the AI usage day resets (ADM-11). */
+export function nextUtcDay(now: Date): string {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
+  ).toISOString();
+}

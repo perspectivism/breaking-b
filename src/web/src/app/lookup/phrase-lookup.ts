@@ -30,6 +30,20 @@ import { LookupPanel } from './lookup-panel';
         A paid lookup. Codes found on the web are leads: a code is priced only when Medicare data
         for the date has it.
       </p>
+      @if (local().length > 0) {
+        <h3 id="phrase-local">From Medicare data</h3>
+        <ul class="local" aria-labelledby="phrase-local">
+          @for (item of local(); track item.code) {
+            <li>
+              <span class="code">{{ item.code }}</span>
+              {{ descriptions.primary(item) }}
+              <button type="button" (click)="addLocal(item)">
+                Add {{ item.code }} to the worksheet
+              </button>
+            </li>
+          }
+        </ul>
+      }
       <label for="phrase-text">The service, in words</label>
       <input
         id="phrase-text"
@@ -72,7 +86,7 @@ export class PhraseLookup {
   readonly done = output();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly worksheet = inject(WorksheetStore);
-  private readonly descriptions = inject(DescriptionPreference);
+  protected readonly descriptions = inject(DescriptionPreference);
   private readonly router = inject(Router);
   protected readonly phrase = signal('');
   protected readonly date = signal('');
@@ -80,7 +94,8 @@ export class PhraseLookup {
   protected readonly items = signal<readonly Schemas['LookupItemBody'][] | null>(null);
   /** The local matches, by code: a candidate with a known code keeps its local data. */
   protected readonly known = signal<ReadonlyMap<string, string>>(new Map());
-  private local: readonly Schemas['SearchItem'][] = [];
+  /** The local matches from search, shown first and kept visible (AI-04). */
+  protected readonly local = signal<readonly Schemas['SearchItem'][]>([]);
 
   constructor() {
     // Loaded only when Search with Foundry is chosen: it opens as soon as it is shown.
@@ -88,7 +103,7 @@ export class PhraseLookup {
       const { phrase, date, items } = this.start();
       this.phrase.set(phrase.slice(0, 200));
       this.date.set(date);
-      this.local = items;
+      this.local.set(items);
       this.known.set(new Map(items.map((i) => [i.code, this.descriptions.primary(i)])));
       this.dialog().nativeElement.showModal();
     });
@@ -111,12 +126,21 @@ export class PhraseLookup {
   }
 
   protected add(finding: Schemas['FindingBody']): void {
-    const item = this.local.find((i) => i.code === finding.code);
+    const item = this.local().find((i) => i.code === finding.code);
     if (item) {
-      this.worksheet.addFromSearch(item);
-    } else {
-      this.worksheet.addCode(finding.code);
+      this.addLocal(item);
+      return;
     }
+    this.worksheet.addCode(finding.code);
+    this.finish();
+  }
+
+  protected addLocal(item: Schemas['SearchItem']): void {
+    this.worksheet.addFromSearch(item);
+    this.finish();
+  }
+
+  private finish(): void {
     this.dialog().nativeElement.close();
     if (this.router.url !== '/') {
       void this.router.navigateByUrl('/');

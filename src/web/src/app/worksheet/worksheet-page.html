@@ -543,6 +543,17 @@
                       Stop using it
                     </button>
                   </p>
+                  @if (store.refusedRates().get(line.key); as why) {
+                    <p>
+                      <app-status kind="caution">Web rate not used</app-status>
+                      @if (why.reason === "rate_rules_missing") {
+                        Payment rules for this date aren't loaded. The web rate stays a reference,
+                        and the default estimate does not change.
+                      } @else {
+                        {{ why.text }}
+                      }
+                    </p>
+                  }
                 }
                 @if (showsRate(line)) {
                   <div class="field rate">
@@ -589,9 +600,10 @@
                         }
                       </select>
                     }
-                    @if (store.refusedRates().get(line.key); as why) {
+                    @if (!line.rateFinding && store.refusedRates().get(line.key); as why) {
                       <p>
-                        <app-status kind="caution">Your rate was not used</app-status> {{ why }}
+                        <app-status kind="caution">Your rate was not used</app-status>
+                        {{ why.text }}
                       </p>
                     }
                     @if (problem("suppliedRate", line.key); as message) {

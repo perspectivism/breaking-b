@@ -251,7 +251,7 @@ for role in "${ROLES[@]}"; do
       --query properties.model.name -o tsv)
     printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$existing"
     printf -v "DEPLOYED_$ROLE_KEY" '%s' "$deployed"
-    PLAN+=("$role: use the existing deployment $existing ($deployed)")
+    PLAN+=("$role: use the existing deployment $existing ($deployed); status: compatible once the check in step 7 passes; needs $(bb_model_default "$role" needs)")
     continue
   fi
   wanted=$(bb_value "AI_MODEL_$ROLE_KEY" "$(bb_model_default "$role" model)" "Model for $role")
@@ -270,10 +270,27 @@ for role in "${ROLES[@]}"; do
     bb_die "$role: $wanted needs $CAPACITY thousand tokens per minute of $usage_name quota in $LOCATION; $free are free. Lower --capacity, or request quota in the Foundry portal."
   version=$(jq -r .version <<<"$found")
   format=$(jq -r .format <<<"$found")
+  lifecycle=$(jq -r '.lifecycleStatus // empty' <<<"$found")
+  [[ $lifecycle != Deprecated ]] ||
+    bb_die "$role: $wanted is deprecated in $LOCATION. Choose another version. The active deployment, if any, is kept."
+  # Model status (AI-12): the committed default keeps its status; an override
+  # is compatible once the check in step 7 passes.
+  if [[ $wanted == "$(bb_model_default "$role" model)" ]]; then
+    status=$(bb_model_default "$role" status)
+  else
+    status="compatible once the check in step 7 passes"
+  fi
+  # Billing route (AI-11): Microsoft sells every Azure OpenAI model; the
+  # catalog has no documented field for other models' route.
+  if [[ $format == OpenAI ]]; then
+    billing="sold by Azure"
+  else
+    billing="see the model card in the Foundry portal: sold by Azure, or a partner model through Azure Marketplace"
+  fi
   printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$role-$model"
   printf -v "MODEL_$ROLE_KEY" '%s' "$model|$version|$format"
   printf -v "DEPLOYED_$ROLE_KEY" '%s' "$model"
-  PLAN+=("$role: deploy $model version $version ($format, $SKU, $CAPACITY thousand tokens per minute) as $role-$model")
+  PLAN+=("$role: deploy $model version $version ($format, $SKU, $CAPACITY thousand tokens per minute) as $role-$model; status: $status; billing: $billing; needs $(bb_model_default "$role" needs)")
 done
 
 # First-install usage limits (ADM-11), only those given.

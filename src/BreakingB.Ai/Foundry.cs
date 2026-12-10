@@ -168,7 +168,7 @@ public sealed class Foundry
     public EmbeddingClient Embeddings(string deployment) =>
         new(deployment, Policy(), new OpenAIClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries });
 
-    // Retries are the gate's: each attempt takes its own place in the ledger (AI-08).
+    // Retries are the gate's, after a throttled reply only: each attempt takes its own place in the ledger (AI-08).
     private static readonly ClientRetryPolicy NoRetries = new(maxRetries: 0);
 
     private static Func<TokenCredential?> WorkloadCredential()

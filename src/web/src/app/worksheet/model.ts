@@ -115,8 +115,44 @@ export function today(now = new Date()): string {
 
 // Edits. Each returns a new worksheet; the caller records it in the history.
 
+/** What a web rate was looked up for, besides the code: changing one stops using it (ENG-13). */
+const rateQualifiers = ['modifiers', 'dateOfService', 'zip'] as const;
+
 export function setLine(ws: Worksheet, key: string, change: Partial<LineDraft>): Worksheet {
-  return { ...ws, lines: ws.lines.map((l) => (l.key === key ? { ...l, ...change, key } : l)) };
+  return {
+    ...ws,
+    lines: ws.lines.map((l) => {
+      if (l.key !== key) {
+        return l;
+      }
+      const next = { ...l, ...change, key };
+      const moved =
+        l.rateFinding !== '' &&
+        change.rateFinding === undefined &&
+        rateQualifiers.some((f) => String(l[f]) !== String(next[f]));
+      return moved ? { ...next, rateFinding: '' } : next;
+    }),
+  };
+}
+
+/**
+ * Sets the worksheet's ZIP code or state. A web rate chosen on a line that uses the worksheet's place was looked up for
+ * the old one, so it stops being used (ENG-13).
+ */
+export function setPlace(
+  ws: Worksheet,
+  change: { readonly zip?: string; readonly state?: string },
+): Worksheet {
+  const next = { ...ws, ...change };
+  if (next.zip === ws.zip && next.state === ws.state) {
+    return ws;
+  }
+  return {
+    ...next,
+    lines: ws.lines.map((l) =>
+      l.zip === '' && l.rateFinding !== '' ? { ...l, rateFinding: '' } : l,
+    ),
+  };
 }
 
 /** A new code clears the inputs tied to the old one, unless the code is unchanged. */

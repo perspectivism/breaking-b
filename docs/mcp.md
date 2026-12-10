@@ -77,7 +77,7 @@ There are no batch, upload or administration tools: more than 50 lines go in sev
 3. `otherDate` or `suppliedRate`: ask the person for a date in `availablePricingDates`, or for their own rate.
 4. `webLookup`, offered last while web lookup is on: call `web_lookup` for the line and the fields it `fills`, as below.
 
-With web lookup on, an agent can also call `web_lookup` with the same `lines` and the `items` to look up, as in `POST /api/v1/lookups` ([Web lookup](api.md#web-lookup)). The tool never searches by itself: it returns the preview and an `approvalUrl` for the person to open and confirm within 10 minutes, since each search costs money. Call it again with `approvalId` to read the `outcome`; a finding whose `mayUse` is true prices with `suppliedRate: {"source": "web_lookup", "findingId": "<id>"}`. Applications cannot use it.
+With web lookup on, an agent can also call `web_lookup` with the same `lines` and the `items` to look up, as in `POST /api/v1/lookups` ([Web lookup](api.md#web-lookup)). The tool never searches by itself: it returns the preview and an `approvalUrl` for the person to open and confirm within 10 minutes, since each search costs money. Call it again with `approvalId` to read the `outcome`; Each of the outcome's `externalFindings` holds the `finding` (its code, rate, source and verification status) and, in `sourceText`, the page's words: the `description`, the `quote` the finding was verified against and the `provider`. A finding whose `mayUse` is true prices with `suppliedRate: {"source": "web_lookup", "findingId": "<id>"}` on the line it was looked up for; on any other code, modifiers, date or place it is refused with `rate_mismatch`. Applications cannot use it.
 
 `price` also takes `compareDates` or `dateRange`, as the REST API does, and returns the lines priced on those dates in `comparison`.
 
@@ -133,6 +133,14 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | **Download archived copy** | `GET /api/v1/sources/{id}/file` | none: files are not served to agents |
 | **Show provisional estimate(s)** | `offer`, `referenceDates` | `offer`, `referenceDates` |
 | **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |
+| **Explain in plain language** | `POST /api/v1/codes/explain` | none: agents read the descriptions themselves |
+| **Ask about this price** | `POST /api/v1/questions` | none: agents ask their own model |
+| **Search with Foundry · Paid lookup**, **Look up missing information**, Will be sent to Foundry | `POST /api/v1/lookups`, `lines`, `fields` | `web_lookup` |
+| **Approve and look up** | `GET /api/v1/lookup-approvals/{id}`, `POST /api/v1/lookup-approvals/{id}` | `web_lookup` returns the approval; a person confirms it on the web app |
+| **Use this rate** | `suppliedRate.source`: `web_lookup`, `findingId` | `suppliedRate.source`: `web_lookup`, `findingId` |
+| Releases: **Propose a mapping** | `POST /api/v1/admin/releases/{id}/proposal` | none |
+| Documents: **Analyze changes**, Analyses, **Set aside** | `POST /api/v1/admin/documents/{id}/analysis`, `GET /api/v1/admin/policy-analyses`, `POST /api/v1/admin/policy-analyses/{id}/dismiss` | none |
+| Sources: **Search the web for the new page · Paid lookup**, **Approve and search** | `POST /api/v1/admin/sources/{dataset}/location-search` | none |
 | **Compare dates** | `compareDates`, `dateRange`, `comparison` | `compareDates`, `dateRange`, `comparison` |
 | **Load data for** a date, **Load data and reprice** | `POST /api/v1/catalog/loads` | `request_load`, `get_load_status` |
 | Medicare data | `GET /api/v1/catalog`, `GET /api/v1/datasets` | `list_catalog`, `get_dataset_status` |

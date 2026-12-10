@@ -7015,7 +7015,9 @@
             "subject": "cpt",
             "oldValue": null,
             "newValue": {
-              "uploads": 0
+              "uploads": 0,
+              "findings": 0,
+              "approvals": 0
             }
           },
           {

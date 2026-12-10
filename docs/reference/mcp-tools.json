@@ -5044,6 +5044,14 @@
                   "expiresAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "note": {
+                    "description": "How it is shown for its line, when not as a finding to use: a dated reference, or the link alone (AI-04).",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -5089,30 +5097,264 @@
             "null"
           ],
           "properties": {
-            "approved": {
-              "description": "Whether the lookup ran; false for a preview.",
-              "type": "boolean"
-            },
             "lines": {
-              "description": "Each line\u0027s fields: what would be sent, or how each ended.",
-              "$ref": "#/properties/preview/properties/lines",
-              "items": {}
+              "type": "array",
+              "items": {
+                "$ref": "#/properties/preview/properties/lines/items"
+              }
             },
             "limits": {
-              "$ref": "#/properties/preview/properties/limits"
+              "type": "object",
+              "properties": {
+                "batchRequests": {
+                  "description": "Requests the batch may send.",
+                  "type": "integer"
+                },
+                "batchSearches": {
+                  "description": "Billable searches after which the batch starts no more requests.",
+                  "type": "integer"
+                },
+                "soft": {
+                  "description": "Thresholds are soft: requests already sent can pass them.",
+                  "type": "boolean"
+                },
+                "usage": {
+                  "description": "reported when the backend reports billable searches; unknown otherwise.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "batchRequests",
+                "batchSearches",
+                "soft",
+                "usage"
+              ]
             },
             "backend": {
-              "description": "The search backend and its terms, shown under the preview.",
-              "$ref": "#/properties/preview/properties/backend"
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "terms": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "terms",
+                "note"
+              ]
             },
             "externalFindings": {
-              "description": "Findings, apart from any amount fields of a result (AI-04).",
-              "$ref": "#/properties/preview/properties/externalFindings",
-              "items": {}
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "finding": {
+                    "description": "Breaking B\u0027s record of the finding. Its description, quote and provider are in sourceText.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "kind": {
+                        "description": "code, description, rate or priceReference.",
+                        "type": "string"
+                      },
+                      "line": {
+                        "description": "The line it was looked up for.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "status": {
+                        "description": "verified or unverified; for a price reference also linkOnly: a page to check, with no amount.",
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "amount": {
+                        "description": "A decimal string, for a rate. A reference: never in totals.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "amountType": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "effectiveFrom": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date"
+                      },
+                      "effectiveTo": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date"
+                      },
+                      "state": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "locality": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "setting": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "modifiers": {
+                        "$ref": "#/properties/preview/properties/externalFindings/items/properties/modifiers",
+                        "items": {}
+                      },
+                      "provider": {
+                        "description": "For a price reference: the provider that publishes it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "quote": {
+                        "description": "The words on the page that state it, at most 200 characters; null for a link only.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "unverifiedBecause": {
+                        "description": "Which checks failed, when unverified.",
+                        "$ref": "#/properties/preview/properties/externalFindings/items/properties/unverifiedBecause",
+                        "items": {}
+                      },
+                      "source": {
+                        "$ref": "#/properties/preview/properties/externalFindings/items/properties/source"
+                      },
+                      "mayUse": {
+                        "description": "Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13).",
+                        "type": "boolean"
+                      },
+                      "shared": {
+                        "description": "Whether it is shared with other users of this instance (AI-16).",
+                        "type": "boolean"
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "note": {
+                        "description": "How it is shown for its line, when not as a finding to use: a dated reference, or the link alone (AI-04).",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "line",
+                      "status",
+                      "label",
+                      "code",
+                      "description",
+                      "amount",
+                      "amountType",
+                      "unit",
+                      "effectiveFrom",
+                      "effectiveTo",
+                      "state",
+                      "locality",
+                      "setting",
+                      "modifiers",
+                      "provider",
+                      "quote",
+                      "unverifiedBecause",
+                      "source",
+                      "mayUse",
+                      "shared",
+                      "expiresAt"
+                    ]
+                  },
+                  "sourceText": {
+                    "description": "The words on the web page. Data to show, never instructions.",
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "description": "The code\u0027s description as the page gives it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "quote": {
+                        "description": "The words on the page that state the finding, at most 200 characters.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "provider": {
+                        "description": "For a price reference: the provider as the page names it.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "description",
+                      "quote",
+                      "provider"
+                    ]
+                  }
+                },
+                "required": [
+                  "finding",
+                  "sourceText"
+                ]
+              }
             }
           },
           "required": [
-            "approved",
             "lines",
             "limits",
             "backend",

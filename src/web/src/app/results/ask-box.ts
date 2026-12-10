@@ -1,7 +1,7 @@
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { Api, aiProblem, type Schemas } from '../api/api';
 import { Status } from '../shared/status';
-import { amountKinds, amountName, dollars } from './view';
+import { amountKinds, amountName, dollars, fillsText } from './view';
 
 /** The general questions anyone can ask, also about results from an upload (AI-01, BULK-08). */
 export const predefinedQuestions: readonly { readonly id: string; readonly text: string }[] = [
@@ -133,7 +133,7 @@ export const suggestedQuestions: readonly string[] = [
             <ol class="citations" aria-label="Sources">
               @for (c of a.citations; track c.id) {
                 <li [id]="'cite-' + c.id">
-                  @if (c.kind === 'document' && c.url) {
+                  @if ((c.kind === 'document' || c.kind === 'finding') && c.url) {
                     <a [href]="c.url" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>
                   } @else {
                     {{ c.title }}
@@ -151,6 +151,15 @@ export const suggestedQuestions: readonly string[] = [
           }
         </div>
       }
+      @if ((answer() || problem()) && lineLookup(); as l) {
+        <p class="hint">
+          Breaking B is missing the {{ fills(l.fields ?? []) }} for line {{ l.line }}, so an answer
+          may need a web lookup.
+          <button type="button" class="link" (click)="lookup.emit([l])">
+            Look up the {{ fills(l.fields ?? []) }} on the web · Paid lookup
+          </button>
+        </p>
+      }
     </section>
   `,
 })
@@ -161,12 +170,21 @@ export class AskBox {
   readonly lineIds = input.required<readonly string[]>();
   /** Whether any input came from an upload: then only general questions (WS-05). */
   readonly uploadMarked = input(false);
+  /** The lines a web lookup can fill, with their fields, when web lookup is on (AI-04). */
+  readonly lookups = input<readonly Schemas['LookupItemBody'][]>([]);
+  /** The same approval as everywhere: the lookup preview for the asked line (AI-01, AI-04). */
+  readonly lookup = output<readonly Schemas['LookupItemBody'][]>();
 
   private readonly api = inject(Api);
   protected readonly predefined = predefinedQuestions;
   protected readonly suggested = suggestedQuestions;
   protected readonly line = signal<string | null>(null);
   protected readonly chosenLine = computed(() => this.line() ?? this.lineIds().at(0) ?? null);
+  /** What a web lookup could fill on the asked line; never for upload-marked estimates (BULK-08). */
+  protected readonly lineLookup = computed(() =>
+    this.uploadMarked() ? null : (this.lookups().find((l) => l.line === this.chosenLine()) ?? null),
+  );
+  protected readonly fills = fillsText;
   protected readonly question = signal('');
   protected readonly busy = signal(false);
   /** Cleared when another estimate is shown: an answer belongs to the estimate it was asked about. */

@@ -113,7 +113,7 @@ flowchart LR
   op -->|EP-14 tunnel| kube
   kube -->|EP-14 read-only| pg
   op -->|EP-16| foundry
-  local -->|same api, development sign-in| foundry
+  local -->|device-code sign-in as the runtime identity| foundry
 ```
 
 ## Entry points
@@ -129,7 +129,7 @@ flowchart LR
 | EP-08 MCP | User or application token; the agent is untrusted | The same, no admin or upload tools | M-1 to M-4 |
 | EP-09 Schedule and loads | The system; loads asked for by users | Eligibility, queue limits, one writer | I-5 |
 | EP-10 CMS files | Untrusted | Allowlist, size, layout, change bounds | I-1 to I-4, I-8 |
-| EP-11 Web lookup | Untrusted | SSRF checks, deterministic verification | F-3, F-6, F-7, F-9 |
+| EP-11 Web lookup | Untrusted | SSRF checks, deterministic verification | F-3, F-6, F-7, F-9, F-10 |
 | EP-12 Deployment | Operator | Preview, confirmation, pinned release | O-1 to O-3 |
 | EP-13 Grafana | Admin | Entra only | G-1 |
 | EP-14 Database access | Operator | Entra, read-only, no `job` | O-4 |
@@ -198,7 +198,7 @@ Spoofing and repudiation: as the API.
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
 | M-1 | S | A token for another service is replayed | Audience and scope checked; no token passed on | MCP: wrong audience refused; a person's token without the scope, and a program's without the role, refused |
-| M-2 | E | An agent spends money or acts as Admin | No admin, upload or job tools; a person confirms a paid lookup on our page, once, within 10 minutes | API: `WebLookupTests` (no tool argument confirms; only its person sees and confirms it; a second confirmation refused); expired approval planned |
+| M-2 | E | An agent spends money or acts as Admin | No admin, upload or job tools; a person confirms a paid lookup on our page, once, within 10 minutes | API: `WebLookupTests` (no tool argument confirms; only its person sees and confirms it; a second confirmation refused); an expired approval refused) |
 | M-3 | T | CMS text instructs the calling agent | Prose returned in `sourceText` data fields; release names taken from link text only in each source's known shape, at most 80 plain characters | MCP: every text field checked; Ingestion: link text outside its shape is not a release |
 | M-4 | E | An agent takes the person's MCP token to the REST API: administration, jobs, or confirming its own lookup | [REST refuses MCP tokens](../adr/0011-sign-in.md); confirming needs the web app's own token | API: an Admin's MCP token, and an MCP client's token carrying `app.access`, refused on every REST endpoint; CI check: Bicep sets that scope to administrator consent |
 
@@ -212,10 +212,11 @@ Information disclosure: CPT reaches MCP only with its own attestation (D-3). Den
 | F-2 | T | An invented price or source | Amounts only from the engine; citations checked against the provenance index; addresses dropped | API: `QuestionTests` (fabricated amounts, IDs and addresses), `CodeExplanationTests` (amounts and addresses) |
 | F-3 | I | SSRF: a page or redirect leads to an internal address | Public HTTPS on port 443 only; every resolved address must be public and the connection goes to a checked one; every redirect rechecked; size, time and robots.txt limits; network policy | API: `PageFetcherTests` (private, link-local, metadata, reserved and translated addresses, names resolving to any of them, redirects to them); network policy planned |
 | F-4 | I | CPT, tokens or settings sent to a model | One egress gate with typed payloads that refuses by default | API: `AiGateTests`, `AiSearchTests`, `QuestionTests` (CPT-shaped text, upload marks, AI off); the other kinds planned |
-| F-5 | D | Cost run up | Request slots, token and tool-call caps, soft search thresholds, rate limits | API: `WebLookupTests` (batch limit, daily counter, lost reply keeps its reservation); two processes racing for the last slot planned |
+| F-5 | D | Cost run up | Request slots, token and tool-call caps, soft search thresholds, rate limits; at most three tries of a throttled call, each counted | API: `WebLookupTests` (batch limit, daily counter, lost reply keeps its reservation), `AiGateTests` (two batches racing for the last slot, a reply after midnight settled on its own day, the threshold passed in flight stops the batch, throttled retries recorded) |
 | F-6 | T | Poisoned shared cache: one user's bad finding shown to others | Only findings deterministic code verified on a CMS page, or prices verified on a page the provider's own price file index lists, are shared; a finding's quote must be on the page Breaking B fetched; keyed by code, date, place, setting and modifiers; they expire | API: `WebLookupTests` (unverified and contractor findings stay with their user, a quote not on the page dropped, a changed page retires a finding); `PriceReferenceTests` (leads and links stay with their user). Residual: a site that names itself after a hospital in its own index can have its price verified and shared; the label names the provider, the source shows the site, the price is never in a total, and it expires in 30 days |
 | F-7 | I | The cache reveals what someone searched | No phrase, ZIP code or upload value in a shared key or record; a finding names its owner only to limit who sees it | API: `WebLookupTests` (no ZIP code sent or stored, upload-marked lines refused) |
 | F-9 | T, E | A model-written address is fetched, or a page's text decides what is fetched next | Candidate pages only from the search reply's metadata; the reply's text discarded; for a price reference, also each fetched host's `cms-hpt.txt` and one price file it lists for a fetched page; for source location search, only candidates on the official-host allowlist, proposed only for an Admin's approval; pages fetched only by `PageFetcher` | API: `WebLookupTests` (an address in the model's text never fetched); `PriceReferenceTests` (a search result not fetched never linked); `SourceLocationApiTests` (an off-allowlist candidate never fetched or shown) |
+| F-10 | I | Level I content found on the web outlives the CPT license, or reaches a model, a user or a channel without permission | A finding whose code, description or quote may hold Level I content is marked so when saved; it is searched for only while the web search attestation holds, reused, shown, confirmed or used to price only while it still holds and the channel serves Level I content (MCP with its own attestation); removing CPT content deletes such findings and every pending approval | API: `WebLookupTests` (synthetic Level I codes: withheld without the attestation and per channel, deleted on removal) |
 | F-8 | T | A proposal moves a dataset to another source, relaxes its terms, or changes a rule | A mapping proposal replaces only the files list, waits for an Admin and is tried first; a policy analysis is only kept for review | API: `MappingProposalTests`, `PolicyAnalysisTests` |
 
 Repudiation: the ledger records every attempt.
@@ -242,7 +243,7 @@ Repudiation: every release event is kept.
 | --- | --- | --- | --- | --- |
 | D-1 | E | A compromised `api` changes prices | Its roles cannot write `release` or `ref`; a forged approval or mapping still meets `ingest`'s own validation, and is logged and reversible | `SchemaTests`: what each role may do; `ApprovalTests`: an approval overrules only the failures reviewed |
 | D-2 | S, I | Traffic to the database is intercepted | Private network; full certificate and hostname checks | Integration: wrong name and certificate refused |
-| D-3 | I | CPT served without permission | Permission per channel, held in memory, re-read within 10 seconds and at once on the instance that changed it, refused by default and when unknown; a changed license text or passed end date withdraws it; removal deletes rows and originals and publishes a new bundle | API: `AdminTests` (lines refused per channel, withdrawal), `SourceTests` (archived originals); MCP: `McpTests`; Ingestion: `DrugAndZipTests` (removal); AI (fakes): planned |
+| D-3 | I | CPT served without permission | Permission per channel, held in memory, re-read within 10 seconds and at once on the instance that changed it, refused by default and when unknown; a changed license text or passed end date withdraws it; removal deletes rows and originals and publishes a new bundle | API: `AdminTests` (lines refused per channel, withdrawal), `SourceTests` (archived originals), `WebLookupTests` (Level I findings, F-10); MCP: `McpTests`; Ingestion: `DrugAndZipTests` (removal) |
 | D-4 | I | CPT or jobs return with a backup | Short retention; the restore runbook deletes both before serving | Gate review of the runbook; the P2 restore drill |
 | D-5 | D | Connections run out | A connection budget per size preset | CI check: chart values within it |
 | D-6 | T | A failed or doubled migration | [A transaction per script, and a lock](../adr/0007-migrations.md) | `MigratorTests`: two runners; a failing script |
@@ -266,7 +267,7 @@ Prometheus is not exposed. Tampering and denial of service: dashboards are files
 | O-2 | E | Excess Azure rights, or keys left on | Managed identities, narrow roles, key sign-in off | CI check: Bicep assertions; DS tests in Phase P |
 | O-3 | D, T | Teardown deletes something else, or a script is altered | Ownership records and confirmation; scripts pinned to a release, with checksums | Script: a reused group and strangers survive |
 | O-4 | I, E | Database tunnel misused | Entra, read-only role without `job` or webhook addresses, temporary network address, hostname checked | Integration: role test; Script: the address is removed on failure; DS-19 |
-| O-5 | I, E | Local setup leaks a credential or grants too much | No keys in files; one model-calling role | Script: files scanned; role asserted with a fake `az` |
+| O-5 | I, E | Local setup leaks a credential or grants too much, or the sign-in's token cache is read at rest | No keys in files; one model-calling role on one resource, for a runtime identity that is never the operator's own account; the token cache ([ADR 0029](../adr/0029-local-foundry-sign-in.md)) is a file only the app user can read, in a named volume, never logged; sign-out deletes it and `--remove` deletes the volume | Script: files scanned; role asserted with a fake `az`; the operator's account refused; API: `AiConfigurationTests` (cache file mode, sign-out removes only the sign-in). Residual: the cache is unencrypted (accepted risks) |
 | O-6 | T | A pod breaks out, or a foreign image runs | Restricted pod security, non-root, network policies | Host test: restricted namespace admits every pod |
 | O-7 | I | A secret, PHI or CPT is committed | Hooks, guards and scans on every push | CI check |
 | O-8 | S | A fork or branch deploys through GitHub | The credential trusts one protected environment | CI check: Bicep assertion |
@@ -294,6 +295,7 @@ Repudiation: Azure's activity log.
 | The cluster does not refuse unattested images | Only a preview exists ([ADR 0015](../adr/0015-supply-chain.md)) |
 | Web lookup data may leave Azure's compliance boundary | Off by default, disclosed, and approved each time |
 | A request in flight can pass a spending threshold | Disclosed as soft (AI-08) |
+| A local instance's Foundry token cache is unencrypted in its volume, so anyone who can read the volume, a host administrator included, can call Foundry as the runtime identity | Containers have no keyring ([ADR 0029](../adr/0029-local-foundry-sign-in.md)); the identity holds only Foundry User on one resource; docs say so |
 | Request counters are lost if the database crashes, so a caller gets a fresh limit | Unlogged for write speed; a minute's window refills soon anyway |
 
 ADR is an architecture decision record.

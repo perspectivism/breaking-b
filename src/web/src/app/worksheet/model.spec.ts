@@ -12,6 +12,7 @@ import {
   request,
   setCode,
   setLine,
+  setPlace,
   today,
 } from './model';
 
@@ -53,6 +54,29 @@ describe('Worksheet edits (WS-04)', () => {
 
   it('defaults the date of service to today', () => {
     expect(newLine().dateOfService).toBe(today());
+  });
+});
+
+describe('A web rate chosen with Use this rate [ENG-13]', () => {
+  const chosen = { ...cane, rateFinding: '00000000-0000-0000-0000-000000000001' };
+
+  it('stops being used when the modifiers, date or ZIP code it was looked up for change', () => {
+    for (const change of [{ modifiers: [] }, { dateOfService: '2026-06-01' }, { zip: '0' }]) {
+      expect(setLine(sheet(chosen), chosen.key, change).lines[0].rateFinding).toBe('');
+    }
+    expect(setCode(sheet(chosen), chosen.key, 'E0105').lines[0].rateFinding).toBe('');
+  });
+
+  it('stays through other edits', () => {
+    expect(setLine(sheet(chosen), chosen.key, { units: '3' }).lines[0].rateFinding).toBe(
+      chosen.rateFinding,
+    );
+  });
+
+  it("stops being used when the worksheet's place changes for a line that uses it", () => {
+    const own = { ...chosen, key: 'own', zip: '1' };
+    const lines = setPlace(sheet(chosen, own), { state: 'XX' }).lines;
+    expect(lines.map((l) => l.rateFinding)).toEqual(['', chosen.rateFinding]);
   });
 });
 
