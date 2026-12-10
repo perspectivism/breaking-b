@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { when } from '../shared/when';
@@ -96,6 +97,66 @@ const origins: Readonly<Partial<Record<string, string>>> = {
         <p class="hint">
           Terms checked at <span class="mono">{{ s.termsSource }}</span>
         </p>
+        @if (s.pageProblem; as problem) {
+          <p><app-status kind="caution">Landing pages cannot be read</app-status> {{ problem }}</p>
+          @if (account.webLookupOn()) {
+            @if (located().get(s.dataset); as found) {
+              <div
+                class="locate"
+                role="region"
+                [attr.aria-label]="
+                  (found.approved ? 'Pages checked for ' : 'Will be sent to Foundry for ') + s.title
+                "
+              >
+                @if (found.approved) {
+                  <ul>
+                    @for (c of found.candidates; track $index) {
+                      <li>
+                        <app-status [kind]="c.status === 'proposed' ? 'info' : 'muted'">{{
+                          candidateNames[c.status] ?? c.status
+                        }}</app-status>
+                        @if (c.url) {
+                          <span class="mono">{{ c.url }}</span>
+                        }
+                        {{ c.reason }}
+                      </li>
+                    } @empty {
+                      <li>No page was found.</li>
+                    }
+                  </ul>
+                  @if (found.candidates.some(proposed)) {
+                    <p class="hint">The proposal waits above, under Waiting for a decision.</p>
+                  }
+                } @else {
+                  <p>Foundry may search the web using these details:</p>
+                  <ul>
+                    @for (item of sentItems(found); track item[0]) {
+                      <li>{{ item[0] }}: “{{ item[1] }}”</li>
+                    }
+                  </ul>
+                  <p class="hint">
+                    {{ found.backend.note }}
+                    <a [href]="found.backend.terms" target="_blank" rel="noopener noreferrer"
+                      >{{ found.backend.name }} terms</a
+                    >
+                  </p>
+                  <div class="actions">
+                    <button type="button" class="primary" (click)="locate(s, true)">
+                      Approve and search
+                    </button>
+                    <button type="button" (click)="forget(s)">Cancel</button>
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="actions">
+                <button type="button" (click)="locate(s, false)">
+                  Search the web for the new page · Paid lookup
+                </button>
+              </div>
+            }
+          }
+        }
         @if (editing() === s.dataset) {
           @if (mode() === 'move') {
             <div class="field">
@@ -138,6 +199,16 @@ const origins: Readonly<Partial<Record<string, string>>> = {
 })
 export class SourcesPage {
   protected readonly when = when;
+  protected readonly account = inject(AccountService);
+  /** Web searches for moved landing pages (AI-15): the preview, then what was checked. */
+  protected readonly located = signal<ReadonlyMap<string, Schemas['LocateSourceResponse']>>(
+    new Map(),
+  );
+  protected readonly candidateNames: Readonly<Record<string, string>> = {
+    held: 'Not proposed',
+    proposed: 'Proposed',
+    rejected: 'Rejected',
+  };
   private readonly api = inject(AdminApi);
   protected readonly sources = signal<readonly Source[]>([]);
   protected readonly waiting = signal<readonly Schemas['WaitingDefinition'][] | null>(null);
@@ -279,6 +350,37 @@ export class SourcesPage {
       error: (error: unknown) => {
         this.notice.set(refusal(error));
       },
+    });
+  }
+
+  protected sentItems(found: Schemas['LocateSourceResponse']): [string, string][] {
+    return Object.entries(found.sent);
+  }
+
+  protected proposed(candidate: Schemas['LocateCandidate']): boolean {
+    return candidate.status === 'proposed';
+  }
+
+  /** Preview, then, once approved, the search; a proposal is listed with the waiting changes. */
+  protected locate(source: Schemas['SourceItem'], approved: boolean): void {
+    this.api.locateSource(source.dataset, approved).subscribe({
+      next: (found) => {
+        this.located.update((all) => new Map(all).set(source.dataset, found));
+        if (approved) {
+          this.read();
+        }
+      },
+      error: (error: unknown) => {
+        this.notice.set(`${source.title}: ${refusal(error)}`);
+      },
+    });
+  }
+
+  protected forget(source: Schemas['SourceItem']): void {
+    this.located.update((all) => {
+      const next = new Map(all);
+      next.delete(source.dataset);
+      return next;
     });
   }
 }

@@ -1,0 +1,200 @@
+import { Component, inject, signal } from '@angular/core';
+import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
+import { Status, type StatusKind } from '../shared/status';
+import { when } from '../shared/when';
+import { AdminApi, refusal } from './admin-api';
+
+const effects: Readonly<Record<string, { readonly text: string; readonly kind: StatusKind }>> = {
+  mayAffect: { text: 'May affect', kind: 'caution' },
+  noEffect: { text: 'No effect', kind: 'neutral' },
+  unclear: { text: 'Unclear', kind: 'muted' },
+};
+
+/**
+ * The Documents screen (AI-06): the CMS documents Breaking B keeps, with how many passages changed in each newest
+ * version, and Foundry's analyses of those changes for review. An analysis proposes; it never changes a rule, a
+ * test or a price, and its suggested tests take expected values from CMS sources only.
+ */
+@Component({
+  selector: 'app-documents-page',
+  imports: [Status],
+  styleUrl: './admin.scss',
+  template: `
+    <h1>Documents</h1>
+    <p class="hint">
+      When a CMS document changes, Foundry can say which rules the changed passages may affect. Its
+      analysis is for review: nothing changes until a rule and its tests are changed by hand.
+    </p>
+    <p role="status" class="hint">{{ notice() }}</p>
+
+    <h2>Analyses</h2>
+    @for (a of open(); track a.id) {
+      <section class="card" [attr.aria-labelledby]="'analysis-' + a.id">
+        <h3 [id]="'analysis-' + a.id">{{ a.title }}</h3>
+        <p><app-status kind="info">AI analysis</app-status> {{ a.summary }}</p>
+        <p class="hint">
+          {{ a.passages }} changed passages sent{{
+            asNumber(a.passagesLeftOut) > 0 ? ', ' + a.passagesLeftOut + ' left out' : ''
+          }}. Asked by {{ a.createdBy }}, {{ when(a.createdAt) }}.
+        </p>
+        <ul>
+          @for (f of a.findings; track $index) {
+            <li>
+              <app-status [kind]="effect(f.effect).kind">{{ effect(f.effect).text }}</app-status>
+              {{ f.change }}
+              @if (f.rule) {
+                <span class="hint"
+                  >Rule: <span class="mono">{{ f.rule }}</span></span
+                >
+              }
+              @if (f.test) {
+                <span class="hint">Test to write: {{ f.test }}</span>
+              }
+              <a [href]="f.passage.url" target="_blank" rel="noopener noreferrer">{{
+                passageName(f.passage)
+              }}</a>
+            </li>
+          }
+        </ul>
+        <div class="actions">
+          <button type="button" (click)="dismiss(a)">Set aside</button>
+        </div>
+      </section>
+    } @empty {
+      <p class="hint">No analyses wait for review.</p>
+    }
+
+    <h2>Kept documents</h2>
+    @if (documents(); as docs) {
+      <div class="scroll" tabindex="0" role="region" aria-label="Kept documents">
+        <table>
+          <caption class="visually-hidden">
+            Kept documents
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Document</th>
+              <th scope="col">Retrieved</th>
+              <th scope="col">Changed passages</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (d of docs; track d.id) {
+              <tr>
+                <td>{{ d.title }}</td>
+                <td>{{ d.retrievedAt ? when(d.retrievedAt) : 'Never' }}</td>
+                <td>{{ d.hasPrevious ? d.changedPassages : 'First version' }}</td>
+                <td>
+                  @if (account.aiOn() && asNumber(d.changedPassages) > 0) {
+                    <button
+                      type="button"
+                      [disabled]="analyzing() === d.id"
+                      [attr.aria-label]="
+                        (analyzing() === d.id ? 'Analyzing changes to ' : 'Analyze changes to ') +
+                        d.title
+                      "
+                      (click)="analyze(d)"
+                    >
+                      {{ analyzing() === d.id ? 'Analyzing changes…' : 'Analyze changes' }}
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (failed()) {
+      <p role="alert">
+        <app-status kind="critical">The documents could not be read.</app-status>
+        <button type="button" (click)="read()">Try again</button>
+      </p>
+    } @else {
+      <p class="hint">Reading documents…</p>
+    }
+  `,
+})
+export class DocumentsPage {
+  private readonly api = inject(AdminApi);
+  protected readonly account = inject(AccountService);
+  protected readonly when = when;
+  protected readonly documents = signal<readonly Schemas['DocumentBody'][] | null>(null);
+  protected readonly open = signal<readonly Schemas['PolicyAnalysisBody'][]>([]);
+  protected readonly failed = signal(false);
+  protected readonly analyzing = signal<string | null>(null);
+  protected readonly notice = signal('');
+
+  constructor() {
+    this.read();
+  }
+
+  read(): void {
+    this.failed.set(false);
+    this.api.documents().subscribe({
+      next: (r) => {
+        this.documents.set(r.documents);
+      },
+      error: () => {
+        this.failed.set(true);
+      },
+    });
+    this.api.policyAnalyses().subscribe({
+      next: (r) => {
+        this.show(r.analyses);
+      },
+      error: () => {
+        this.failed.set(true);
+      },
+    });
+  }
+
+  protected asNumber(value: number | string): number {
+    return Number(value);
+  }
+
+  protected effect(name: string): { readonly text: string; readonly kind: StatusKind } {
+    return effects[name] ?? { text: name, kind: 'muted' };
+  }
+
+  protected passageName(p: Schemas['PolicyPassage']): string {
+    const pages =
+      String(p.firstPage) === String(p.lastPage)
+        ? `page ${String(p.firstPage)}`
+        : `pages ${String(p.firstPage)}–${String(p.lastPage)}`;
+    return [p.section ?? p.heading, pages].filter(Boolean).join(', ');
+  }
+
+  protected analyze(document: Schemas['DocumentBody']): void {
+    this.analyzing.set(document.id);
+    this.notice.set('');
+    this.api.analyze(document.id).subscribe({
+      next: (analysis) => {
+        this.analyzing.set(null);
+        this.open.update((all) => [analysis, ...all.filter((a) => a.id !== analysis.id)]);
+        this.notice.set(`${document.title}: analyzed.`);
+      },
+      error: (error: unknown) => {
+        this.analyzing.set(null);
+        this.notice.set(`${document.title}: ${refusal(error)}`);
+      },
+    });
+  }
+
+  protected dismiss(analysis: Schemas['PolicyAnalysisBody']): void {
+    this.api.dismissAnalysis(analysis.id).subscribe({
+      next: (r) => {
+        this.show(r.analyses);
+        this.notice.set(`${analysis.title}: set aside.`);
+      },
+      error: (error: unknown) => {
+        this.notice.set(refusal(error));
+      },
+    });
+  }
+
+  private show(analyses: readonly Schemas['PolicyAnalysisBody'][]): void {
+    this.open.set(analyses.filter((a) => a.dismissedAt === null));
+  }
+}

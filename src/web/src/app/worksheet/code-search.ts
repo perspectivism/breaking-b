@@ -71,13 +71,26 @@ type Found =
             }
           </li>
         }
+        @if (offersLookup()) {
+          <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+          <li
+            role="option"
+            class="lookup"
+            [id]="'code-option-' + lookupIndex()"
+            [attr.aria-selected]="active() === lookupIndex()"
+            (mousedown)="$event.preventDefault()"
+            (click)="lookUp()"
+          >
+            Search with Foundry · Paid lookup
+          </li>
+        }
         @if (load().length > 0) {
           <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
           <li
             role="option"
             class="load"
-            [id]="'code-option-' + items().length"
-            [attr.aria-selected]="active() === items().length"
+            [id]="'code-option-' + loadIndex()"
+            [attr.aria-selected]="active() === loadIndex()"
             (mousedown)="$event.preventDefault()"
             (click)="loadData()"
           >
@@ -100,7 +113,14 @@ export class CodeSearch {
 
   /** The date to search as of: codes not in effect then are left out. */
   readonly date = input.required<string>();
+  /** Whether web lookup is on, so the last row offers Search with Foundry (AI-04). */
+  readonly webLookup = input(false);
   readonly chosen = output<Schemas['SearchItem']>();
+  /** Search with Foundry was chosen: the phrase and the local matches, which stay first (AI-04). */
+  readonly lookupRequested = output<{
+    readonly phrase: string;
+    readonly items: readonly Schemas['SearchItem'][];
+  }>();
   /** Load data for the date was chosen: the releases to load (SRCH-02, ING-23). */
   readonly loadRequested = output<readonly string[]>();
 
@@ -116,8 +136,19 @@ export class CodeSearch {
     const found = this.found();
     return found.kind === 'done' ? found.load : [];
   });
-  /** Options in the list: the codes, then Load data for the date when it is offered. */
-  protected readonly count = computed(() => this.items().length + (this.load().length > 0 ? 1 : 0));
+  /** Search with Foundry, after the local matches, once a search has finished (AI-04). */
+  protected readonly offersLookup = computed(() => {
+    const kind = this.found().kind;
+    return this.webLookup() && this.query().trim() !== '' && (kind === 'done' || kind === 'failed');
+  });
+  protected readonly lookupIndex = computed(() => this.items().length);
+  protected readonly loadIndex = computed(
+    () => this.items().length + (this.offersLookup() ? 1 : 0),
+  );
+  /** Options in the list: the codes, Search with Foundry, then Load data for the date when they are offered. */
+  protected readonly count = computed(
+    () => this.items().length + (this.offersLookup() ? 1 : 0) + (this.load().length > 0 ? 1 : 0),
+  );
   /** Shown in the drop-down when there is nothing to choose. */
   protected readonly message = computed(() => {
     const found = this.found();
@@ -127,7 +158,7 @@ export class CodeSearch {
     if (found.kind === 'failed') {
       return 'Search is unavailable. Enter the code in a line instead.';
     }
-    return found.kind === 'done' && found.items.length === 0 && found.load.length === 0
+    return found.kind === 'done' && this.count() === 0
       ? 'No codes match. Check the spelling, or enter the code in a line.'
       : null;
   });
@@ -200,6 +231,8 @@ export class CodeSearch {
           event.preventDefault();
           if (this.active() < this.items().length) {
             this.choose(this.items()[this.active()]);
+          } else if (this.offersLookup() && this.active() === this.lookupIndex()) {
+            this.lookUp();
           } else {
             this.loadData();
           }
@@ -214,6 +247,11 @@ export class CodeSearch {
         }
         break;
     }
+  }
+
+  protected lookUp(): void {
+    this.lookupRequested.emit({ phrase: this.query().trim(), items: this.items() });
+    this.open.set(false);
   }
 
   protected loadData(): void {

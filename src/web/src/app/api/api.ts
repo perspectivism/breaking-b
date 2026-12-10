@@ -1,10 +1,24 @@
-import { HttpClient, type HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, type HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { components } from './contract';
 
 /** The REST API's types (API-01), generated from its OpenAPI document. */
 export type Schemas = components['schemas'];
+
+/** What to tell the user when AI could not answer: the server's reason when it gave one (ai.md). */
+export function aiProblem(error: unknown): string {
+  if (error instanceof HttpErrorResponse) {
+    const body = error.error as { detail?: unknown } | null;
+    if (typeof body?.detail === 'string') {
+      return body.detail;
+    }
+    if (error.status === 0) {
+      return 'Breaking B could not be reached. Check your connection, then try again.';
+    }
+  }
+  return 'AI could not answer. Try again later.';
+}
 
 /** The REST API, as this application calls it. */
 @Injectable({ providedIn: 'root' })
@@ -46,6 +60,14 @@ export class Api {
 
   glossary(): Observable<Schemas['GlossaryResponse']> {
     return this.http.get<Schemas['GlossaryResponse']>('/api/v1/glossary');
+  }
+
+  /**
+   * Web lookup (AI-04, PS-11): without approved, the preview of what would be sent; with it, one approved batch and
+   * its per-field outcomes and findings. 503 with the reason when AI or web lookup is off.
+   */
+  lookup(body: Schemas['LookupBody']): Observable<Schemas['LookupResponse']> {
+    return this.http.post<Schemas['LookupResponse']>('/api/v1/lookups', body);
   }
 
   /** Asks to load releases; the answer carries Retry-After (ING-23). */

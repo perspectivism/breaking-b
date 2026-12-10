@@ -12,7 +12,8 @@ export type LineField =
   | 'rentalMonth'
   | 'patients'
   | 'session'
-  | 'suppliedRate';
+  | 'suppliedRate'
+  | 'rateFinding';
 
 /** The worksheet's own fields, which apply to every line. */
 export type WorksheetField = 'zip' | 'state' | 'deductible' | 'publishedAsOf';
@@ -41,6 +42,8 @@ export interface LineDraft {
   readonly suppliedRate: string;
   /** The payment system that rate is for, from the result that offered it. */
   readonly rateSystem: string;
+  /** A web lookup finding chosen with Use this rate (AI-04, ENG-13); the server reads its amount. */
+  readonly rateFinding: string;
   /** Fields that came from an upload (WS-05). Edits keep the mark; duplicates inherit it. */
   readonly uploadMarked: readonly LineField[];
 }
@@ -73,6 +76,7 @@ export const codeFields: readonly LineField[] = [
   'patients',
   'charge',
   'suppliedRate',
+  'rateFinding',
 ];
 
 let keys = 0;
@@ -97,6 +101,7 @@ export function newLine(fields: Partial<LineDraft> = {}): LineDraft {
     session: '',
     suppliedRate: '',
     rateSystem: '',
+    rateFinding: '',
     uploadMarked: [],
     ...fields,
   };
@@ -129,6 +134,7 @@ export function setCode(ws: Worksheet, key: string, code: string): Worksheet {
     charge: '',
     suppliedRate: '',
     rateSystem: '',
+    rateFinding: '',
   };
   return setLine(ws, key, cleared);
 }
@@ -197,6 +203,7 @@ const lineFields: readonly LineField[] = [
   'patients',
   'session',
   'suppliedRate',
+  'rateFinding',
 ];
 
 export function markers(current: Worksheet, priced: Worksheet | null): Markers {
@@ -358,8 +365,9 @@ export function request(ws: Worksheet): Priceable {
       rentalMonth: optional(l.rentalMonth),
       patients: optional(l.patients),
       session: optional(l.session),
-      suppliedRate:
-        optional(l.suppliedRate) && l.rateSystem
+      suppliedRate: l.rateFinding
+        ? { source: 'web_lookup', findingId: l.rateFinding }
+        : optional(l.suppliedRate) && l.rateSystem
           ? { amount: money(l.suppliedRate), paymentSystem: l.rateSystem, source: 'user' }
           : undefined,
       uploadMarked: l.uploadMarked.map((f) => (f === 'zip' ? 'location.zip' : f)),

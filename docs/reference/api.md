@@ -3871,7 +3871,8 @@ Response `200`:
       "landingPages": [
         "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files"
       ],
-      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+      "pageProblem": null
     },
     {
       "dataset": "dmepos",
@@ -3882,7 +3883,8 @@ Response `200`:
       "landingPages": [
         "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
       ],
-      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+      "pageProblem": null
     },
     "… 5 more"
   ]
@@ -3925,7 +3927,8 @@ Response `200`:
       "landingPages": [
         "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"
       ],
-      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+      "pageProblem": null
     },
     {
       "dataset": "dmepos",
@@ -3936,7 +3939,8 @@ Response `200`:
       "landingPages": [
         "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
       ],
-      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+      "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+      "pageProblem": null
     },
     "… 5 more"
   ]
@@ -7101,8 +7105,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `action` | string | yes | load, referenceDate, otherDate, enterInput or suppliedRate. |
-| `fills` | string[] | yes | What it fills: rate, code or description. |
+| `action` | string | yes | load, referenceDate, otherDate, enterInput, suppliedRate or webLookup: POST /api/v1/lookups with the line and the fields it fills, or the MCP web_lookup tool. |
+| `fills` | string[] | yes | What it fills: rate, code, description or, for webLookup, priceReference. |
 | `parameter` | string |  | The request member to set. |
 | `value` | string |  | The value to set: the date, for referenceDate; the payment system the rate is for, for suppliedRate. |
 | `request` | [RequestBody](#requestbody) |  |  |
@@ -7523,6 +7527,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `approvedBy` | string | yes |  |
 | `landingPages` | string[] | yes |  |
 | `termsSource` | string | yes | The page whose terms are checked before each download (ING-20). |
+| `pageProblem` | string |  | Why the landing pages cannot be read now (ING-14); null when they can. Then a web search for the moved page can be offered (AI-15). |
 
 ### SourceResponse
 

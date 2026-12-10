@@ -1,5 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
 import { Status, type StatusKind } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 
@@ -62,7 +64,7 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-releases-page',
-  imports: [Status],
+  imports: [RouterLink, Status],
   styleUrl: './admin.scss',
   template: `
     <h1>Releases</h1>
@@ -137,6 +139,40 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
               </button>
             </div>
           }
+          @if (r.status === 'held' && r.heldReason === 'layout' && account.aiOn()) {
+            <h3>Propose a mapping</h3>
+            <p class="hint">
+              Foundry reads the old and new layouts and proposes how to read the new one. The
+              proposal only changes how files are read; it waits under Sources for you to approve or
+              reject, after a trial on this release.
+            </p>
+            <div class="actions">
+              <button type="button" [disabled]="proposing() === r.id" (click)="propose(r)">
+                {{ proposing() === r.id ? 'Asking Foundry…' : 'Ask Foundry to propose a mapping' }}
+              </button>
+            </div>
+            @if (proposals().get(r.id); as p) {
+              <div
+                class="proposal"
+                role="region"
+                [attr.aria-label]="'Proposed mapping for ' + r.name"
+              >
+                <p>
+                  <app-status kind="info">AI proposal</app-status> Saved as a waiting source
+                  definition and being tried on this release.
+                  <a routerLink="/admin/sources">Review it under Sources</a>
+                </p>
+                @if (p.notes.length > 0) {
+                  <p>Foundry was unsure of:</p>
+                  <ul>
+                    @for (note of p.notes; track $index) {
+                      <li>{{ note }}</li>
+                    }
+                  </ul>
+                }
+              </div>
+            }
+          }
           <div class="actions">
             @if (r.status === 'held') {
               <button type="button" class="primary" (click)="act(r, 'approve')">Approve</button>
@@ -168,6 +204,12 @@ export class ReleasesPage {
   protected readonly filter = signal('held');
   protected readonly notice = signal('');
   protected readonly statusKinds = statusKinds;
+  protected readonly account = inject(AccountService);
+  /** The release a mapping proposal is being asked for (AI-05). */
+  protected readonly proposing = signal<string | null>(null);
+  protected readonly proposals = signal<ReadonlyMap<string, Schemas['MappingProposalResponse']>>(
+    new Map(),
+  );
   protected readonly reasons = reasons;
   /** Holds that come before the file is retrieved: an Admin may supply it (ING-21). */
   protected readonly beforeFile: ReadonlySet<string> = new Set(['file', 'link']);
@@ -216,6 +258,20 @@ export class ReleasesPage {
       },
       error: (error: unknown) => {
         this.notice.set(refusal(error));
+      },
+    });
+  }
+
+  protected propose(release: Release): void {
+    this.proposing.set(release.id);
+    this.api.proposeMapping(release.id).subscribe({
+      next: (proposal) => {
+        this.proposing.set(null);
+        this.proposals.update((all) => new Map(all).set(release.id, proposal));
+      },
+      error: (error: unknown) => {
+        this.proposing.set(null);
+        this.notice.set(`${release.name}: ${refusal(error)}`);
       },
     });
   }

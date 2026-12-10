@@ -365,9 +365,11 @@ public static class AdminEndpoints
     private static async Task<Ok<SourcesResponse>> SourcesAsync(NpgsqlDataSource database)
     {
         await using var connection = await database.OpenConnectionAsync();
+        var problems = await DefinitionStore.PageProblemsAsync(connection);
         return TypedResults.Ok(new SourcesResponse([.. (await DefinitionStore.ActiveAsync(connection))
             .OrderBy(a => a.Definition.Dataset, StringComparer.Ordinal)
-            .Select(a => new SourceItem(a.Definition.Dataset, a.Definition.Title, a.Definition.Version, a.Origin ?? "built_in", a.ApprovedBy, a.Definition.LandingPages, a.Definition.Terms.Source))]));
+            .Select(a => new SourceItem(a.Definition.Dataset, a.Definition.Title, a.Definition.Version, a.Origin ?? "built_in", a.ApprovedBy, a.Definition.LandingPages,
+                a.Definition.Terms.Source, problems.GetValueOrDefault(a.Definition.Dataset)))]));
     }
 
     private static async Task<Ok<SourcesResponse>> MoveAsync(string dataset, LandingPagesBody body, NpgsqlDataSource database, HttpContext context)
@@ -774,7 +776,8 @@ public sealed record SourceItem(
     [property: Description("built_in, manual, mapping_pack or foundry.")] string Origin,
     string? ApprovedBy,
     IReadOnlyList<string> LandingPages,
-    [property: Description("The page whose terms are checked before each download (ING-20).")] string TermsSource);
+    [property: Description("The page whose terms are checked before each download (ING-20).")] string TermsSource,
+    [property: Description("Why the landing pages cannot be read now (ING-14); null when they can. Then a web search for the moved page can be offered (AI-15).")] string? PageProblem = null);
 
 public sealed record LandingPagesBody([property: Description("The new landing pages, each an https:// address on an official site.")] IReadOnlyList<string> LandingPages);
 

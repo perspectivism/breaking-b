@@ -16,13 +16,14 @@ import type { Priced } from '../worksheet/worksheet-store';
 import { exportCsv } from '../worksheet/rows';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { hasUploadMarks, request } from '../worksheet/model';
+import { LookupPanel } from '../lookup/lookup-panel';
 import { AskBox } from './ask-box';
 import { CompareDates } from './compare-dates';
 import { Coverage } from './coverage';
 import { EstimateSet } from './estimate-set';
 import { Offer } from './offer';
 import { RuleNames } from './sources';
-import { checkWord, dataText, dollars, systemName } from './view';
+import { checkWord, dataText, dollars, fillsText, systemName } from './view';
 
 /**
  * The result (RES-06): amounts and the attention list first, the math one click away on each line, then the full
@@ -32,7 +33,7 @@ import { checkWord, dataText, dollars, systemName } from './view';
  */
 @Component({
   selector: 'app-results',
-  imports: [AskBox, CompareDates, Coverage, EstimateSet, Offer, Status],
+  imports: [AskBox, CompareDates, Coverage, EstimateSet, LookupPanel, Offer, Status],
   styleUrl: './results.scss',
   template: `
     <section aria-labelledby="estimate-heading">
@@ -56,6 +57,14 @@ import { checkWord, dataText, dollars, systemName } from './view';
               Reprice
             </button>
           </div>
+        }
+        @if (store.lookup(); as items) {
+          <app-lookup-panel
+            [request]="lookupRequest()"
+            [items]="items"
+            (closed)="store.closeLookup()"
+            (rate)="useFinding($event.finding, $event.use)"
+          />
         }
         @if (p.outcome.kind === 'unpriced') {
           @let u = p.outcome.result;
@@ -92,6 +101,14 @@ import { checkWord, dataText, dollars, systemName } from './view';
                 Use your own rate
               </button>
             }
+            @if (lookupStep(u.nextSteps); as step) {
+              <button
+                type="button"
+                (click)="store.openLookup([{ line: u.line ?? '1', fields: [...step.fills] }])"
+              >
+                Look up the {{ fillsText(step.fills) }} on the web · Paid lookup
+              </button>
+            }
           </div>
         } @else {
           @let r = p.outcome.result;
@@ -102,6 +119,11 @@ import { checkWord, dataText, dollars, systemName } from './view';
           }
           @if (r.offer; as offer) {
             <app-offer [offer]="offer" />
+          }
+          @if (bulkLookup().length > 1) {
+            <button type="button" (click)="store.openLookup(bulkLookup())">
+              Look up missing information · Paid lookup
+            </button>
           }
           <app-estimate-set [lines]="r.lines" [totals]="r.totals" [note]="r.note" prefix="" />
           <div class="export">
@@ -271,6 +293,46 @@ export class Results {
     const outcome = this.priced()?.outcome;
     return outcome?.kind === 'priced' ? outcome.result : null;
   });
+
+  protected readonly fillsText = fillsText;
+
+  /** The inputs last priced, which a web lookup's lines refer to (AI-04). */
+  protected readonly lookupRequest = computed(() => {
+    const priced = this.priced();
+    return priced ? request(priced.worksheet).body : null;
+  });
+
+  /**
+   * **Look up missing information** (AI-04): every line whose result offers a web lookup, with the fields each fills,
+   * for one preview. Offered when more than one line has something to look up.
+   */
+  protected readonly bulkLookup = computed(() =>
+    this.account.webLookupOn()
+      ? (this.result()?.lines ?? []).flatMap((line) => {
+          const fills = new Set(
+            [...line.attention, ...line.estimates.flatMap((e) => e.attention)]
+              .flatMap((a) => a.nextSteps)
+              .filter((s) => s.action === 'webLookup')
+              .flatMap((s) => s.fills),
+          );
+          return fills.size > 0 ? [{ line: line.id, fields: [...fills] }] : [];
+        })
+      : [],
+  );
+
+  protected lookupStep(steps: readonly Schemas['NextStepBody'][]): Schemas['NextStepBody'] | null {
+    return this.account.webLookupOn()
+      ? (steps.find((s) => s.action === 'webLookup') ?? null)
+      : null;
+  }
+
+  /** Use this rate, or stop using it (ENG-13): the line prices again with the finding's rate. */
+  protected useFinding(finding: Schemas['FindingBody'], use: boolean): void {
+    const key = finding.line ? this.store.keyOf(finding.line) : null;
+    if (key) {
+      this.store.useFinding(key, use ? finding.id : '');
+    }
+  }
 
   /** What Ask about this price is about: the inputs last priced, whatever was edited since (WS-07, WS-05). */
   protected readonly ask = computed(() => {

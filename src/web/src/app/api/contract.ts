@@ -7336,9 +7336,9 @@ export interface components {
       paused: boolean;
     };
     NextStepBody: {
-      /** @description load, referenceDate, otherDate, enterInput or suppliedRate. */
+      /** @description load, referenceDate, otherDate, enterInput, suppliedRate or webLookup: POST /api/v1/lookups with the line and the fields it fills, or the MCP web_lookup tool. */
       action: string;
-      /** @description What it fills: rate, code or description. */
+      /** @description What it fills: rate, code, description or, for webLookup, priceReference. */
       fills: string[];
       /** @description The request member to set. */
       parameter?: null | string;
@@ -7781,6 +7781,8 @@ export interface components {
       landingPages: string[];
       /** @description built_in, manual, mapping_pack or foundry. */
       origin: string;
+      /** @description Why the landing pages cannot be read now (ING-14); null when they can. Then a web search for the moved page can be offered (AI-15). */
+      pageProblem?: null | string;
       /** @description The page whose terms are checked before each download (ING-20). */
       termsSource: string;
       title: string;

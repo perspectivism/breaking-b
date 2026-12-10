@@ -156,9 +156,15 @@ public static class ApiEndpoints
         context.RequestServices.GetRequiredService<LoadPermissions>().For(Caller.From(context.User));
 
     private static async Task<Results<Ok<PriceResponse>, ProblemHttpResult>> PriceAsync(
-        PriceRequestBody body, PricingService pricing, TimeProvider clock, HttpContext context)
+        PriceRequestBody body, PricingService pricing, BreakingB.Ai.WebLookup lookup, TimeProvider clock, HttpContext context)
     {
         var outcome = await pricing.PriceAsync(body, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        var caller = Caller.From(context.User);
+        if (outcome.Errors.Count == 0 && await lookup.OffersAsync(caller.IsApplication, caller.Id, context.RequestAborted))
+        {
+            outcome = BreakingB.Ai.WebLookup.Offer(outcome, body);
+        }
+
         return outcome switch
         {
             { Result: { } result } => TypedResults.Ok(result),

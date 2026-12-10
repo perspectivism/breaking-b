@@ -528,6 +528,22 @@
                     }
                   </div>
                 }
+                @if (line.rateFinding) {
+                  <p class="hint">
+                    <app-status kind="info">Rate from web lookup</app-status>
+                    Prices a separate estimate labeled as using it; the default estimate does not
+                    change.
+                    <button
+                      type="button"
+                      class="link"
+                      [attr.aria-disabled]="locked()"
+                      [attr.aria-label]="'Stop using the web rate on line ' + n"
+                      (click)="!locked() && store.useFinding(line.key, '')"
+                    >
+                      Stop using it
+                    </button>
+                  </p>
+                }
                 @if (showsRate(line)) {
                   <div class="field rate">
                     <label [for]="id('suppliedRate', line.key)">

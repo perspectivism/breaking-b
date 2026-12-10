@@ -1,10 +1,11 @@
-import { Component, computed, inject, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { catchError, filter, map, of, switchMap, take } from 'rxjs';
 import { SetupWizard } from './admin/setup-wizard';
 import { Api, type Schemas } from './api/api';
 import { AccountService } from './core/account';
+import { PhraseLookup } from './lookup/phrase-lookup';
 import { Status } from './shared/status';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
@@ -14,7 +15,16 @@ import { WorksheetStore } from './worksheet/worksheet-store';
 
 /** Every screen's header (name, theme, help) and footer (About, version). */
 @Component({
-  imports: [CodeSearch, HelpPanel, RouterLink, RouterOutlet, SetupWizard, Status, ThemeSwitch],
+  imports: [
+    CodeSearch,
+    HelpPanel,
+    PhraseLookup,
+    RouterLink,
+    RouterOutlet,
+    SetupWizard,
+    Status,
+    ThemeSwitch,
+  ],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -68,6 +78,12 @@ export class App {
     ),
   );
   private readonly help = viewChild.required(HelpPanel);
+  /** Search with Foundry, once chosen: its dialog is loaded only then (AI-04). */
+  protected readonly lookupStart = signal<{
+    readonly phrase: string;
+    readonly date: string;
+    readonly items: readonly Schemas['SearchItem'][];
+  } | null>(null);
 
   protected openHelp(): void {
     this.help().open();
@@ -79,6 +95,11 @@ export class App {
     if (this.router.url !== '/') {
       void this.router.navigateByUrl('/');
     }
+  }
+
+  /** Search with Foundry, chosen in search: the phrase, editable, then the preview (AI-04). */
+  protected lookUp(phrase: string, items: readonly Schemas['SearchItem'][]): void {
+    this.lookupStart.set({ phrase, date: this.worksheet.searchDate(), items });
   }
 
   /** Load data for the date, chosen in search: the worksheet says how the load goes (SRCH-02). */

@@ -1,6 +1,6 @@
 # Threat model
 
-What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 5 (milestone B9):** ingestion, the database, the REST API, the MCP server, the web app, administration and bulk jobs are built (EP-01 to EP-04, EP-06 to EP-10, EP-15 and EP-17); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
+What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 6 (milestone B10):** ingestion, the database, the REST API, the MCP server, the web app, administration, bulk jobs, AI features, web lookup and local AI setup are built (EP-01 to EP-11 and EP-15 to EP-17); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
 
 Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), megabytes (MB), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
 
@@ -153,6 +153,7 @@ Type is STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation di
 | W-6 | I | Pasted or imported rows carry patient details, such as a name column, to the server | Rows are read in the browser; only pricing columns are kept, every other column is dropped before anything is sent, and a cell that fails its check is never sent | Unit: `rows.spec.ts`; Browser: `ImportTests`, no request carries a dropped column |
 | W-7 | T | An exported CSV runs a formula when opened in a spreadsheet | Values that start a formula are escaped with a leading apostrophe | Unit: `rows.spec.ts`, an exported description |
 | W-8 | I | Compressed responses leak a secret through their size (CRIME, BREACH) | Only the built scripts and styles are compressed: they hold no secret and nothing from the request; pages and API answers never are | Browser: `BudgetTests`, which responses are compressed |
+| W-9 | T, I | A paid lookup runs, or a web rate enters an estimate, without the user choosing it | Every lookup shows its preview, headed **Will be sent to Foundry**, and sends nothing until approved, once; results offer it only while web lookup is on for the account and never for upload-marked lines; **Use this rate** starts unticked, and the server reads the amount from the caller's own finding | Browser: `AiTests` (nothing sent before approval, the ZIP code not in the preview, Use this rate unticked); API: `WebLookupTests` (no step for upload-marked lines or with lookup off) |
 
 Denial of service and repudiation: see the API.
 

@@ -102,6 +102,49 @@ public sealed class WebLookupTests : IAsyncLifetime
 
     private static JsonElement Finding(JsonElement response, int index = 0) => response.GetProperty("externalFindings")[index];
 
+    /// <summary>Each line's next steps, in order, across its own and its estimates' attention items.</summary>
+    private static Dictionary<string, List<(string Action, string Fills)>> Steps(JsonElement priced) =>
+        priced.GetProperty("lines").EnumerateArray().ToDictionary(
+            l => l.GetProperty("id").GetString()!,
+            l => l.GetProperty("attention").EnumerateArray()
+                .Concat(l.GetProperty("estimates").EnumerateArray().SelectMany(e => e.GetProperty("attention").EnumerateArray()))
+                .SelectMany(a => a.GetProperty("nextSteps").EnumerateArray())
+                .Select(s => (s.GetProperty("action").GetString()!, string.Join(" ", s.GetProperty("fills").EnumerateArray().Select(f => f.GetString()))))
+                .ToList());
+
+    /// <summary>The next steps of a request that could not be priced, from its problem details.</summary>
+    private static List<string> Actions(JsonElement problem) =>
+        [.. problem.GetProperty("nextSteps").EnumerateArray().Select(s => s.GetProperty("action").GetString()!)];
+
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "RES-04")]
+    [Trait("Req", "RES-06")]
+    public async Task A_result_offers_web_lookup_last_and_only_for_what_it_can_fill()
+    {
+        var priced = await (await _client.Post("/api/v1/price", new { lines = new[] { LateCane, PricedCane, MissingCode } })).JsonAsync();
+
+        var steps = Steps(priced);
+        Assert.Equal(("webLookup", "rate"), steps["1"][^1]);
+        Assert.Contains(steps["1"], s => s.Action == "suppliedRate");
+        Assert.DoesNotContain(steps["2"], s => s.Action == "webLookup");
+        Assert.Equal(("webLookup", "description rate"), steps["3"].Single(s => s.Action == "webLookup"));
+
+        // One line that cannot be priced: the problem details carry the steps, web lookup last.
+        var alone = await (await _client.Post("/api/v1/price", new { lines = new[] { LateCane } })).JsonAsync();
+        Assert.Equal("webLookup", Actions(alone)[^1]);
+
+        // Never for upload-marked lines (BULK-08), nor when web lookup is off.
+        var marked = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-08-01", location = new { zip = Zip }, uploadMarked = new[] { "code" } };
+        var upload = await (await _client.Post("/api/v1/price", new { lines = new[] { marked } })).JsonAsync();
+        Assert.Contains("suppliedRate", Actions(upload));
+        Assert.DoesNotContain("webLookup", Actions(upload));
+        await SaveAsync(new AiSettings { Enabled = true });
+        var off = await (await _client.Post("/api/v1/price", new { lines = new[] { LateCane } })).JsonAsync();
+        Assert.Contains("suppliedRate", Actions(off));
+        Assert.DoesNotContain("webLookup", Actions(off));
+    }
+
     private async Task<JsonElement> RateFoundAsync(HttpClient client, string page = ContractorPage)
     {
         Foundry.Searched([page]).Answer(Fee());

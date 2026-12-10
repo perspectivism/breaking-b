@@ -75,6 +75,7 @@ There are no batch, upload or administration tools: more than 50 lines go in sev
 1. `load`: call `request_load` with the release identifiers (IDs), then `get_load_status` until it is complete, then price again.
 2. `referenceDate`: price again with `referenceDates: [{ "lines": ["1"], "date": "<value>" }]`. The result's `provisional` group holds an estimate as of that date, labeled as such; show the label.
 3. `otherDate` or `suppliedRate`: ask the person for a date in `availablePricingDates`, or for their own rate.
+4. `webLookup`, offered last while web lookup is on: call `web_lookup` for the line and the fields it `fills`, as below.
 
 With web lookup on, an agent can also call `web_lookup` with the same `lines` and the `items` to look up, as in `POST /api/v1/lookups` ([Web lookup](api.md#web-lookup)). The tool never searches by itself: it returns the preview and an `approvalUrl` for the person to open and confirm within 10 minutes, since each search costs money. Call it again with `approvalId` to read the `outcome`; a finding whose `mayUse` is true prices with `suppliedRate: {"source": "web_lookup", "findingId": "<id>"}`. Applications cannot use it.
 

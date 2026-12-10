@@ -5,7 +5,9 @@
     <app-code-search
       class="search"
       [date]="worksheet.searchDate()"
+      [webLookup]="account.webLookupOn()"
       (chosen)="chosen($event)"
+      (lookupRequested)="lookUp($event.phrase, $event.items)"
       (loadRequested)="loadData($event)"
     />
   } @else if (checking()) {
@@ -88,3 +90,8 @@
   }
 </footer>
 <app-help-panel />
+@if (lookupStart(); as start) {
+  @defer (on immediate) {
+    <app-phrase-lookup [start]="start" (done)="lookupStart.set(null)" />
+  }
+}

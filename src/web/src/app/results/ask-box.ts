@@ -1,6 +1,5 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { Api, type Schemas } from '../api/api';
-import { aiProblem } from '../shared/explain';
+import { Api, aiProblem, type Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { amountKinds, amountName, dollars } from './view';
 

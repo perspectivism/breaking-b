@@ -196,10 +196,10 @@ public sealed record AttentionBody(string Reason, string Text, IReadOnlyList<str
 /// <summary>An action the caller can take, in priority order, official data first (RES-04).</summary>
 public sealed record NextStepBody
 {
-    [Description("load, referenceDate, otherDate, enterInput or suppliedRate.")]
+    [Description("load, referenceDate, otherDate, enterInput, suppliedRate or webLookup: POST /api/v1/lookups with the line and the fields it fills, or the MCP web_lookup tool.")]
     public required string Action { get; init; }
 
-    [Description("What it fills: rate, code or description.")]
+    [Description("What it fills: rate, code, description or, for webLookup, priceReference.")]
     public required IReadOnlyList<string> Fills { get; init; }
 
     [Description("The request member to set.")]

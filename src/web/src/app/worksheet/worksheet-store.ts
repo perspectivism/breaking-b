@@ -232,12 +232,17 @@ export class WorksheetStore {
   /** Adds a code chosen in search: into an empty line if there is one, else as a new line. */
   addFromSearch(item: Schemas['SearchItem']): void {
     this.found.update((f) => new Map(f).set(item.code, item));
+    this.addCode(item.code);
+  }
+
+  /** Adds a code, such as one web lookup found (AI-04): priced only if Medicare data for the date has it. */
+  addCode(code: string): void {
     const empty = this.worksheet().lines.find((l) => l.code.trim() === '');
     const date = this.worksheet().lines.at(-1)?.dateOfService ?? today();
     this.edit((ws) =>
       empty
-        ? setCode(ws, empty.key, item.code)
-        : { ...ws, lines: [...ws.lines, newLine({ code: item.code, dateOfService: date })] },
+        ? setCode(ws, empty.key, code)
+        : { ...ws, lines: [...ws.lines, newLine({ code, dateOfService: date })] },
     );
   }
 
@@ -309,6 +314,26 @@ export class WorksheetStore {
   /** Sets the payment system a line's rate is for, when the result could not name one. */
   setRateSystem(key: string, system: string): void {
     this.edit((ws) => setLine(ws, key, { rateSystem: system }));
+  }
+
+  /** A web lookup the results asked for: the lines and fields, previewed before anything is sent (AI-04). */
+  readonly lookup = signal<readonly Schemas['LookupItemBody'][] | null>(null);
+
+  openLookup(items: readonly Schemas['LookupItemBody'][]): void {
+    this.lookup.set(items);
+  }
+
+  closeLookup(): void {
+    this.lookup.set(null);
+  }
+
+  /**
+   * **Use this rate** (ENG-13): a web lookup finding's rate prices a separate, labeled estimate; an empty ID stops
+   * using it. A typed rate on the line gives way to it. Prices again, without a new lookup (WS-07).
+   */
+  useFinding(key: string, id: string): void {
+    this.edit((ws) => setLine(ws, key, { rateFinding: id, suppliedRate: '', rateSystem: '' }));
+    this.price();
   }
 
   /** Removes a line's rate and its field. */

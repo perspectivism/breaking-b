@@ -1,5 +1,6 @@
 using BreakingB.Admin;
 using BreakingB.Api.Tests;
+using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ namespace BreakingB.Web.Tests;
 public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
 {
     private static readonly string[] FirstStep = ["S1"];
+    private static readonly string[] NewEquipment = ["NU"];
 
     [Fact]
     [Trait("Req", "AI-04")]
@@ -168,6 +170,194 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         }
     }
 
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "SRCH-02")]
+    public async Task Search_with_Foundry_previews_what_is_sent_and_adds_a_candidate_to_the_worksheet()
+    {
+        const string CmsPage = "https://www.cms.gov/synthetic/hcpcs-codes.html";
+        const string Phrase = "synthetic underarm crutches";
+        // A real HCPCS Level II code the test catalog does not have; the page and the description are synthetic.
+        const string Found = "E0114";
+        web.Web.Page(CmsPage, $"Synthetic code list for 2026. {Found} Synthetic crutches, underarm, pair.");
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var sentBefore = web.Foundry.Requests.Count;
+            var page = await WorksheetAsync(TestWorld.Cane, 320);
+            var search = page.GetByLabel("Search for a code or a service");
+            await search.FillAsync(Phrase);
+            var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
+            await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
+            await options.Last.ClickAsync();
+
+            // The phrase, editable; nothing is sent until the preview is approved.
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
+            await Expect(dialog.GetByLabel("The service, in words")).ToHaveValueAsync(Phrase);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Preview what is sent" }).ClickAsync();
+            var preview = dialog.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
+            await Expect(preview).ToContainTextAsync("Foundry may search the web using these details.");
+            await Expect(preview).ToContainTextAsync($"phrase “{Phrase}”");
+            await Expect(preview.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
+            Assert.Equal(sentBefore, web.Foundry.Requests.Count);
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+
+            web.Foundry.Searched([CmsPage]).Answer(new
+            {
+                findings = new[]
+                {
+                    new
+                    {
+                        passage = "P1", code = Found, description = "Synthetic crutches, underarm, pair", amount = (string?)null, amountType = (string?)null,
+                        unit = (string?)null, effectiveFrom = (string?)null, effectiveTo = (string?)null, state = (string?)null, locality = (string?)null,
+                        setting = (string?)null, modifiers = Array.Empty<string>(), quote = $"{Found} Synthetic crutches, underarm, pair",
+                    },
+                },
+            });
+            await preview.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" }).ClickAsync();
+
+            var candidates = dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" });
+            await Expect(candidates).ToContainTextAsync("Synthetic crutches, underarm, pair");
+            await Expect(candidates).ToContainTextAsync("Verified lead from web lookup");
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
+            violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+
+            await candidates.GetByRole(AriaRole.Button, new() { Name = $"Add {Found} to the worksheet" }).ClickAsync();
+            await Expect(dialog).ToBeHiddenAsync();
+            await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync(Found);
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "ENG-13")]
+    [Trait("Req", "EXP-09")]
+    public async Task A_missing_rate_is_looked_up_from_the_result_and_used_only_when_chosen()
+    {
+        // Synthetic: a contractor page with a fee for the cane after the test data ends.
+        const string ContractorPage = "https://www.cgsmedicare.com/jc/synthetic-fees.html";
+        const string Quote = "E0100 NU XX 2026-07-01 to 2026-12-31 $123.45 per unit";
+        web.Web.Page(ContractorPage, $"Synthetic fee schedule for state XX. {Quote}. Other rows follow.");
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var page = await WorksheetAsync(TestWorld.Cane);
+            await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
+            await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByLabel("Line 1 date of service").FillAsync("2026-08-01");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
+
+            // Web lookup comes last, and nothing is sent before the preview is approved.
+            var sentBefore = web.Foundry.Requests.Count;
+            await page.GetByRole(AriaRole.Button, new() { Name = "Look up the rate on the web · Paid lookup" }).ClickAsync();
+            var preview = page.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
+            await Expect(preview).ToContainTextAsync("Line 1");
+            await Expect(preview).ToContainTextAsync("rate: sends");
+            await Expect(preview).Not.ToContainTextAsync(TestWorld.Zip);
+            Assert.Equal(sentBefore, web.Foundry.Requests.Count);
+
+            web.Foundry.Searched([ContractorPage]).Answer(new
+            {
+                findings = new[]
+                {
+                    new
+                    {
+                        passage = "P1", code = TestWorld.Cane, description = (string?)null, amount = "123.45", amountType = "feeSchedule", unit = "per unit",
+                        effectiveFrom = "2026-07-01", effectiveTo = "2026-12-31", state = TestWorld.State, locality = (string?)null, setting = "notApplicable",
+                        modifiers = NewEquipment, quote = Quote,
+                    },
+                },
+            });
+            await preview.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" }).ClickAsync();
+
+            // Apart from the estimate, with its source; unchecked until chosen.
+            var results = page.GetByRole(AriaRole.Region, new() { Name = "Web lookup results" });
+            await Expect(results).ToContainTextAsync("Published rate from web lookup");
+            await Expect(results).ToContainTextAsync("$123.45");
+            await Expect(results.GetByRole(AriaRole.Link, new() { Name = "CGS" })).ToHaveAttributeAsync("href", ContractorPage);
+            await Expect(results).ToContainTextAsync("E0100 · $123.45 per unit");
+            var use = results.GetByLabel("Use this rate");
+            await Expect(use).Not.ToBeCheckedAsync();
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+
+            await use.CheckAsync();
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate using your supplied rate" })).ToBeVisibleAsync();
+            await Expect(page.GetByText("Rate from web lookup", new() { Exact = true })).ToBeVisibleAsync();
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "AI-06")]
+    public async Task Documents_page_analyzes_a_changed_document_for_review()
+    {
+        await using (var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken))
+        {
+            // Synthetic: one manual whose passage changed between two versions.
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+                VALUES ('00000000-0000-7000-8000-0000000000a0', 'https://www.cms.gov/m', '2026-12-01', 'test', true, true, true, false, false);
+                INSERT INTO release.document (id, title) VALUES ('synthetic-manual', 'Synthetic manual');
+                INSERT INTO release.document_version (id, document_id, url, sha256, byte_length, retrieved_at, terms_id, list_version, level_one, replaced_at) VALUES
+                  ('00000000-0000-7000-8000-0000000000a1', 'synthetic-manual', 'https://www.cms.gov/synthetic.pdf', repeat('a', 64), 10, '2026-11-01', '00000000-0000-7000-8000-0000000000a0', 1, 'unknown', '2026-12-01'),
+                  ('00000000-0000-7000-8000-0000000000a2', 'synthetic-manual', 'https://www.cms.gov/synthetic.pdf', repeat('b', 64), 10, '2026-12-01', '00000000-0000-7000-8000-0000000000a0', 1, 'unknown', NULL);
+                INSERT INTO search.document_chunk (version_id, ordinal, section, first_page, last_page, level_one, text) VALUES
+                  ('00000000-0000-7000-8000-0000000000a1', 1, 'Synthetic 20', 2, 2, 'absent', 'Synthetic: rentals end after 13 months.'),
+                  ('00000000-0000-7000-8000-0000000000a2', 1, 'Synthetic 20', 2, 2, 'absent', 'Synthetic: rentals end after 15 months.');
+                """);
+        }
+
+        await web.AiAsync(true);
+        try
+        {
+            var page = await AdminAsync("/admin/documents", 375);
+            var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Synthetic manual" });
+            await Expect(row).ToContainTextAsync("1");
+            web.Foundry.Answer(new
+            {
+                summary = "A synthetic rental period changed.",
+                findings = new[]
+                {
+                    new
+                    {
+                        passage = "P1", rule = BreakingB.Engine.RuleCatalog.All.Keys.Order(StringComparer.Ordinal).First(), effect = "mayAffect",
+                        change = "The synthetic rental period is now 15 months.", test = "Price month 14 of a synthetic rental.",
+                    },
+                },
+            });
+            await row.GetByRole(AriaRole.Button, new() { Name = "Analyze changes to Synthetic manual" }).ClickAsync();
+
+            // For review: labeled, with the passage it rests on; nothing is applied.
+            var analysis = page.GetByRole(AriaRole.Region, new() { Name = "Synthetic manual" });
+            await Expect(analysis).ToContainTextAsync("AI analysis");
+            await Expect(analysis).ToContainTextAsync("May affect");
+            await Expect(analysis).ToContainTextAsync("Test to write: Price month 14 of a synthetic rental.");
+            await Expect(analysis.GetByRole(AriaRole.Link, new() { Name = "Synthetic 20, page 2" })).ToHaveAttributeAsync("href", "https://www.cms.gov/synthetic.pdf#page=2");
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 375 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+
+            await analysis.GetByRole(AriaRole.Button, new() { Name = "Set aside" }).ClickAsync();
+            await Expect(page.GetByText("No analyses wait for review.")).ToBeVisibleAsync();
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
     private async Task<IPage> WorksheetAsync(string code, int width = 1280)
     {
         var page = await web.OpenAsync(width, identity: $"user-{Guid.NewGuid():N}");
@@ -191,6 +381,8 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
     {
         public RecordedFoundry Foundry { get; } = new();
 
+        public FakeWeb Web { get; } = new();
+
         public override async ValueTask InitializeAsync()
         {
             await base.InitializeAsync();
@@ -198,17 +390,22 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         }
 
         /// <summary>Turns AI on or off as an Admin's saved settings would.</summary>
-        public async Task AiAsync(bool enabled)
+        public async Task AiAsync(bool enabled, bool webLookup = false)
         {
             await using var connection = await Database.Source.OpenConnectionAsync();
-            await BreakingB.Admin.Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = enabled }, "test-admin");
+            var settings = new AiSettings { Enabled = enabled, WebLookup = webLookup, WebLookupTerms = webLookup ? LookupTerms.Id : null };
+            await BreakingB.Admin.Settings.SaveAsync(connection, AiSettings.Key, settings, "test-admin");
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.UseSetting("Foundry:Endpoint", RecordedFoundry.Endpoint.ToString());
-            builder.ConfigureTestServices(services => services.AddSingleton(Foundry.Connect()));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(Foundry.Connect());
+                services.AddSingleton(sp => new BreakingB.Ai.PageFetcher(new HttpClient(Web), sp.GetRequiredService<TimeProvider>()));
+            });
         }
     }
 }

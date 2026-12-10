@@ -465,6 +465,107 @@ public sealed class WebLookup(
     /// <summary>Whether web lookup can run now: AI on, connected, and web lookup enabled.</summary>
     public Task<Unavailable?> AvailableAsync(CancellationToken cancellationToken) => gate.LookupAvailableAsync(cancellationToken);
 
+    /// <summary>
+    /// Adds the web lookup next step (AI-04, RES-04) where a line lacks a code's description, a rate the rate rule lets
+    /// web lookup fill, or, for a service Medicare does not pay, a price reference (PS-11). It comes after every other
+    /// step, since loaded CMS data is confirmed, and names only the fields it fills. Lines with upload-marked inputs get
+    /// none (BULK-08). Whether lookup is on for the caller is the caller's to check.
+    /// </summary>
+    public static PricingOutcome Offer(PricingOutcome outcome, PriceRequestBody request)
+    {
+        if (request.Settings?.UploadMarked.Count > 0)
+        {
+            return outcome;
+        }
+
+        var marked = request.Lines.Where(l => l.UploadMarked.Count > 0).Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+        if (outcome.Unpriced is { } unpriced)
+        {
+            if (unpriced.Line is { } id && marked.Contains(id))
+            {
+                return outcome;
+            }
+
+            var attention = new AttentionBody(unpriced.Reason, unpriced.Detail, [], unpriced.NextSteps);
+            return Step(Fact([attention], false, unpriced.Coverage?.NotCovered == true)) is { } step
+                ? outcome with { Unpriced = unpriced with { NextSteps = [.. unpriced.NextSteps, step] } }
+                : outcome;
+        }
+
+        if (outcome.Result is not { } result)
+        {
+            return outcome;
+        }
+
+        var lines = result.Lines.Select(line =>
+        {
+            var attention = line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)).ToList();
+            var priced = line.Estimates.Any(e => e.Amounts.TryGetValue("feeSchedule", out var fee) && fee.Status == "available");
+            if (marked.Contains(line.Id) || Step(Fact(attention, priced, line.Coverage?.NotCovered == true)) is not { } step)
+            {
+                return line;
+            }
+
+            // On the item the step answers: the unknown code, the missing rate or the service Medicare does not pay.
+            var target = attention.FirstOrDefault(a => a.Reason == ReasonCodes.CodeUnknown)
+                ?? attention.FirstOrDefault(a => a.NextSteps.Any(s => s.Action == "suppliedRate"))
+                ?? attention.FirstOrDefault(a => NotPaidReasons.Contains(a.Reason));
+            if (target is null)
+            {
+                return line;
+            }
+
+            AttentionBody With(AttentionBody a) => ReferenceEquals(a, target) ? a with { NextSteps = [.. a.NextSteps, step] } : a;
+            return line with
+            {
+                Attention = [.. line.Attention.Select(With)],
+                Estimates = [.. line.Estimates.Select(e => e with { Attention = [.. e.Attention.Select(With)] })],
+            };
+        }).ToList();
+        return outcome with { Result = result with { Lines = lines } };
+    }
+
+    private static NextStepBody? Step(LineFacts fact)
+    {
+        var fills = new List<string>();
+        if (fact.CodeUnknown)
+        {
+            fills.Add(LookupFields.Description);
+        }
+
+        if (fact.Load is null && (fact.CodeUnknown || fact.RateOffered))
+        {
+            fills.Add(LookupFields.Rate);
+        }
+
+        if (fact.Load is null && fact.NotPaid)
+        {
+            fills.Add(LookupFields.PriceReference);
+        }
+
+        return fills.Count == 0 ? null : new NextStepBody { Action = "webLookup", Fills = fills };
+    }
+
+    /// <summary>
+    /// Whether results for this caller offer web lookup: it is on, and the caller is a person or an API client an Admin
+    /// enabled for paid lookups (IAM-02).
+    /// </summary>
+    public async Task<bool> OffersAsync(bool application, string callerId, CancellationToken cancellationToken)
+    {
+        if (await AvailableAsync(cancellationToken) is not null)
+        {
+            return false;
+        }
+
+        if (!application)
+        {
+            return true;
+        }
+
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        return (await BreakingB.Admin.Settings.ReadAsync<BreakingB.Admin.AiSettings>(connection, BreakingB.Admin.AiSettings.Key)).LookupApplications.Contains(callerId);
+    }
+
     private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
 
     private const string FindingColumns =

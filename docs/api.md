@@ -69,6 +69,7 @@ A single-line request with no amount at all gets `422` problem details with the 
 | `referenceDate` | Price again with `referenceDates: [{ "lines": ["1"], "date": "<value>" }]` for a separately labeled estimate as of that date |
 | `otherDate` | Price a date in `availablePricingDates` |
 | `suppliedRate` | Send your own rate as `suppliedRate`, with `paymentSystem` set to `<value>`, for a separately labeled estimate |
+| `webLookup` | Last, and only while web lookup is on for you: send the line and the fields it `fills` to `POST /api/v1/lookups` ([web lookup](#web-lookup)) |
 
 In a request of several lines the same members sit on each line, and the response is `200`. Before any data is published, every line is `no_data_for_date`, with the loads the catalog offers.
 

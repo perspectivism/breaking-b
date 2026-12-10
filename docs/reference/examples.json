@@ -6152,7 +6152,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "dmepos",
@@ -6163,7 +6164,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "hcpcs",
@@ -6174,7 +6176,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "hpsa-mental-health",
@@ -6185,7 +6188,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "hpsa-primary-care",
@@ -6196,7 +6200,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "part-b-drugs",
@@ -6207,7 +6212,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "zip-locality",
@@ -6218,7 +6224,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/fee-schedules"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           }
         ]
       }
@@ -6250,7 +6257,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "dmepos",
@@ -6261,7 +6269,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "hcpcs",
@@ -6272,7 +6281,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "hpsa-mental-health",
@@ -6283,7 +6293,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "hpsa-primary-care",
@@ -6294,7 +6305,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "part-b-drugs",
@@ -6305,7 +6317,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           },
           {
             "dataset": "zip-locality",
@@ -6316,7 +6329,8 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/fee-schedules"
             ],
-            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us"
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
           }
         ]
       }

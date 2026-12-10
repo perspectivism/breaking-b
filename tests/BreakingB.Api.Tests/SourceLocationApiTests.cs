@@ -60,6 +60,11 @@ public sealed class SourceLocationApiTests : IAsyncLifetime
             """);
     }
 
+    // The Sources screen offers the search only where the landing pages cannot be read.
+    private async Task<JsonElement> PageProblemAsync() =>
+        (await (await _admin.GetAsync("/api/v1/admin/sources", Http.Cancel)).JsonAsync()).GetProperty("sources").EnumerateArray()
+            .Single(s => s.GetProperty("dataset").GetString() == "ambulance").GetProperty("pageProblem");
+
     [Fact]
     [Trait("Req", "AI-15")]
     public async Task It_runs_only_for_a_dataset_whose_pages_moved_and_the_preview_sends_nothing()
@@ -67,8 +72,10 @@ public sealed class SourceLocationApiTests : IAsyncLifetime
         var unmoved = await _admin.Post(Path, new { approved = false });
         Assert.Equal(HttpStatusCode.BadRequest, unmoved.StatusCode);
         Assert.Contains("nothing to search for", await unmoved.Content.ReadAsStringAsync(Http.Cancel));
+        Assert.Equal(JsonValueKind.Null, (await PageProblemAsync()).ValueKind);
 
         await MovedAsync();
+        Assert.Equal("Synthetic: the page lists no releases.", (await PageProblemAsync()).GetString());
         var preview = await (await _admin.Post(Path, new { approved = false })).JsonAsync();
 
         var title = Definitions.BuiltIn.Single(d => d.Dataset == "ambulance").Title;

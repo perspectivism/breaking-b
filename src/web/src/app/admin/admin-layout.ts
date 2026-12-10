@@ -44,6 +44,7 @@ export class AdminLayout {
     { path: '/admin/status', text: 'Status' },
     { path: '/admin/releases', text: 'Releases' },
     { path: '/admin/sources', text: 'Sources' },
+    { path: '/admin/documents', text: 'Documents' },
     { path: '/admin/cpt', text: 'CPT content' },
     { path: '/admin/settings', text: 'Settings' },
     { path: '/admin/webhooks', text: 'Webhooks' },

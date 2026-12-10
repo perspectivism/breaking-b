@@ -2567,11 +2567,11 @@
                             "type": "object",
                             "properties": {
                               "action": {
-                                "description": "load, referenceDate, otherDate, enterInput or suppliedRate.",
+                                "description": "load, referenceDate, otherDate, enterInput, suppliedRate or webLookup: POST /api/v1/lookups with the line and the fields it fills, or the MCP web_lookup tool.",
                                 "type": "string"
                               },
                               "fills": {
-                                "description": "What it fills: rate, code or description.",
+                                "description": "What it fills: rate, code, description or, for webLookup, priceReference.",
                                 "type": "array",
                                 "items": {
                                   "type": "string"

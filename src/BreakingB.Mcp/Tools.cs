@@ -99,6 +99,12 @@ public sealed class Tools(
         var body = Body(lines, settings, include, publishedAsOf, referenceDates, bundleId) with { CompareDates = compareDates ?? [], DateRange = dateRange };
         body = await lookup.ResolveAsync(body, CallerOf(context).Id, cancellationToken);
         var outcome = await pricing.PriceAsync(body, rights(CallerOf(context)), Today);
+        var caller = CallerOf(context);
+        if (outcome.Errors.Count == 0 && await lookup.OffersAsync(caller.IsApplication, caller.Id, cancellationToken))
+        {
+            outcome = BreakingB.Ai.WebLookup.Offer(outcome, body);
+        }
+
         return outcome switch
         {
             { Result: { } result } => new McpPriceResult("priced", result, null),

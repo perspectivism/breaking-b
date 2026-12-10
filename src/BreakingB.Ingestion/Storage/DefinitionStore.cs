@@ -109,6 +109,12 @@ public static class DefinitionStore
             "SELECT message FROM release.notice WHERE dataset_id = @dataset AND kind = 'landing_page' AND resolved_at IS NULL ORDER BY at DESC",
             new { dataset });
 
+    /// <summary>Every dataset whose landing pages cannot be read now, with the newest open notice's message (ING-14).</summary>
+    public static async Task<IReadOnlyDictionary<string, string>> PageProblemsAsync(NpgsqlConnection connection) =>
+        (await connection.QueryAsync<(string Dataset, string Message)>(
+            "SELECT DISTINCT ON (dataset_id) dataset_id, message FROM release.notice WHERE kind = 'landing_page' AND resolved_at IS NULL ORDER BY dataset_id, at DESC"))
+            .ToDictionary(r => r.Dataset, r => r.Message, StringComparer.Ordinal);
+
     /// <summary>Puts a saved definition in use.</summary>
     public static async Task ApproveAsync(NpgsqlConnection connection, Guid id, string actor, NpgsqlTransaction? transaction = null)
     {

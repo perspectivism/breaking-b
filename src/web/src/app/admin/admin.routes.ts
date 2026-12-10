@@ -29,6 +29,11 @@ export const adminRoutes: Routes = [
         loadComponent: () => import('./cpt-page').then((m) => m.CptPage),
       },
       {
+        path: 'documents',
+        title: 'Documents · Administration · Breaking B',
+        loadComponent: () => import('./documents-page').then((m) => m.DocumentsPage),
+      },
+      {
         path: 'settings',
         title: 'Settings · Administration · Breaking B',
         loadComponent: () => import('./settings-page').then((m) => m.SettingsPage),

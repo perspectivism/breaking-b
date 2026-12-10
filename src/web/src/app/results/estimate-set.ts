@@ -11,6 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import type { Schemas } from '../api/api';
+import { AccountService } from '../core/account';
 import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
 import { WorksheetStore } from '../worksheet/worksheet-store';
@@ -26,6 +27,7 @@ import {
   dataText,
   dollars,
   facts,
+  fillsText,
   groups,
   lineNames,
   linesOf,
@@ -250,6 +252,7 @@ export class EstimateSet {
   );
 
   private readonly store = inject(WorksheetStore);
+  private readonly account = inject(AccountService);
   private readonly preference = inject(DescriptionPreference);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
@@ -295,7 +298,8 @@ export class EstimateSet {
         s.action === 'load' ||
         s.action === 'enterInput' ||
         s.action === 'otherDate' ||
-        s.action === 'suppliedRate',
+        s.action === 'suppliedRate' ||
+        (s.action === 'webLookup' && this.account.webLookupOn()),
     );
   }
 
@@ -306,13 +310,19 @@ export class EstimateSet {
         ? 'Choose another date'
         : step.action === 'suppliedRate'
           ? 'Use your own rate'
-          : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
+          : step.action === 'webLookup'
+            ? `Look up the ${fillsText(step.fills)} on the web · Paid lookup`
+            : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
   }
 
   /** Moves focus to the worksheet field the step fills. */
   protected act(step: Schemas['NextStepBody'], lineId: string | undefined): void {
     if (step.action === 'load') {
       void this.store.loadAndReprice(step);
+      return;
+    }
+    if (step.action === 'webLookup' && lineId) {
+      this.store.openLookup([{ line: lineId, fields: [...step.fills] }]);
       return;
     }
     const key = lineId ? this.store.keyOf(lineId) : null;

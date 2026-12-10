@@ -1,0 +1,325 @@
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Api, aiProblem, type Schemas } from '../api/api';
+import { Status } from '../shared/status';
+import { when } from '../shared/when';
+import { dollars } from '../results/view';
+
+let panels = 0;
+
+type Item = Schemas['LookupItemBody'];
+type Response = Schemas['LookupResponse'];
+
+const fieldNames: Readonly<Record<string, string>> = {
+  code: 'code',
+  description: 'description',
+  rate: 'rate',
+  priceReference: 'price reference',
+};
+
+const outcomeNames: Readonly<Record<string, string>> = {
+  found: 'Found',
+  noMatch: 'No match',
+  failed: 'Lookup failed',
+  skipped: 'Skipped: batch limit reached',
+  notEligible: 'Not looked up',
+};
+
+/**
+ * Web lookup (AI-04, PS-11): first the preview headed **Will be sent to Foundry**, listing exactly what each line
+ * sends, with the backend's terms and the batch limits; nothing is sent until the user approves, and approval covers
+ * only the lines still ticked, once. Then each field's outcome and the findings, apart from the estimate, each with
+ * its source page, publisher, retrieval date and verification status. A rate that may enter the estimate offers
+ * **Use this rate** (ENG-13), unchecked.
+ */
+@Component({
+  selector: 'app-lookup-panel',
+  imports: [Status],
+  styleUrl: './lookup-panel.scss',
+  template: `
+    <section class="lookup" [attr.aria-labelledby]="id">
+      @if (outcome(); as o) {
+        <h3 [id]="id">Web lookup results</h3>
+        @for (l of o.lines; track l.line) {
+          <h4>Line {{ l.line }}</h4>
+          <ul>
+            @for (f of l.fields; track f.field) {
+              <li>
+                {{ fieldName(f.field) }}: {{ outcomeName(f.status)
+                }}{{ f.reason ? ': ' + f.reason : '' }}
+                @if (f.cached) {
+                  <span class="hint">(from earlier lookups, at no cost)</span>
+                }
+              </li>
+            }
+          </ul>
+        }
+        @if (candidates().length > 0) {
+          <h4>Codes found</h4>
+          <ul class="candidates" aria-label="Codes found">
+            @for (x of candidates(); track x.id) {
+              <li>
+                <span class="code">{{ x.code }}</span>
+                @if (known().get(x.code); as local) {
+                  {{ local }}
+                  <span class="hint">(from Medicare data)</span>
+                } @else {
+                  @if (x.description) {
+                    {{ x.description }}
+                  }
+                  <app-status [kind]="x.status === 'verified' ? 'info' : 'caution'">{{
+                    x.label
+                  }}</app-status>
+                  <span class="hint">
+                    <a [href]="x.source.url" target="_blank" rel="noopener noreferrer">{{
+                      x.source.publisher
+                    }}</a>
+                    · retrieved {{ when(x.source.retrievedAt) }}
+                  </span>
+                }
+                <button type="button" (click)="candidate.emit(x)">
+                  Add {{ x.code }} to the worksheet
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        @for (x of others(); track x.id) {
+          <div class="finding" [class.unverified]="x.status !== 'verified'">
+            <p>
+              <app-status [kind]="x.status === 'verified' ? 'info' : 'caution'">{{
+                x.label
+              }}</app-status>
+            </p>
+            <p>
+              <span class="code">{{ x.code }}</span>
+              @if (x.description) {
+                · {{ x.description }}
+              }
+              @if (x.amount) {
+                · <span class="amount">{{ dollars(x.amount) }}</span>
+                @if (x.unit) {
+                  {{ x.unit }}
+                }
+              }
+            </p>
+            @if (x.quote) {
+              <blockquote>{{ x.quote }}</blockquote>
+            }
+            @if (x.unverifiedBecause.length > 0) {
+              <p class="hint">Not confirmed on the page: {{ x.unverifiedBecause.join('; ') }}.</p>
+            }
+            <p class="hint">
+              <a [href]="x.source.url" target="_blank" rel="noopener noreferrer">{{
+                x.source.publisher
+              }}</a>
+              · retrieved {{ when(x.source.retrievedAt) }}
+            </p>
+            @if (x.mayUse && x.line) {
+              <div class="check">
+                <input
+                  [id]="'use-' + x.id"
+                  type="checkbox"
+                  [checked]="used().has(x.id)"
+                  (change)="use(x, $any($event.target).checked)"
+                />
+                <label [for]="'use-' + x.id">Use this rate</label>
+              </div>
+            }
+          </div>
+        }
+        @if (o.externalFindings.length === 0) {
+          <p class="hint">Nothing was found.</p>
+        }
+      } @else if (preview(); as p) {
+        <h3 [id]="id">Will be sent to Foundry</h3>
+        <p>Foundry may search the web using these details.</p>
+        <p class="hint">
+          {{ p.backend.note }}
+          <a [href]="p.backend.terms" target="_blank" rel="noopener noreferrer"
+            >{{ p.backend.name }} terms</a
+          >
+        </p>
+        @for (l of p.lines; track l.line) {
+          <fieldset>
+            <legend>
+              <span class="check">
+                <input
+                  [id]="'send-' + l.line"
+                  type="checkbox"
+                  [checked]="!unticked().has(l.line)"
+                  [disabled]="!eligible(l)"
+                  (change)="tick(l.line, $any($event.target).checked)"
+                />
+                <label [for]="'send-' + l.line">Line {{ l.line }}</label>
+              </span>
+            </legend>
+            <ul>
+              @for (f of l.fields; track f.field) {
+                <li>
+                  {{ fieldName(f.field) }}:
+                  @if (f.status === 'eligible') {
+                    @if (f.cached) {
+                      found earlier, nothing is sent
+                    } @else {
+                      sends
+                      @for (s of sent(f); track s[0]; let last = $last) {
+                        {{ s[0] }} “{{ s[1] }}”{{ last ? '' : ',' }}
+                      }
+                    }
+                  } @else {
+                    not looked up{{ f.reason ? ': ' + f.reason : '' }}
+                  }
+                </li>
+              }
+            </ul>
+          </fieldset>
+        }
+        <p class="hint">
+          This lookup may send up to {{ p.limits.batchRequests }} requests.
+          @if (p.limits.usage === 'reported') {
+            It stops starting requests after {{ p.limits.batchSearches }} billable searches;
+            requests already sent can pass that.
+          } @else {
+            Usage unknown.
+          }
+        </p>
+        <div class="actions">
+          <button
+            type="button"
+            class="primary"
+            [disabled]="busy() || chosen().length === 0"
+            (click)="approve()"
+          >
+            Approve and look up
+          </button>
+          <button type="button" (click)="closed.emit()">Cancel</button>
+        </div>
+      }
+      <div role="status">
+        @if (busy()) {
+          <p class="hint">{{ preview() ? 'Looking up…' : 'Preparing the preview…' }}</p>
+        }
+        @if (problem()) {
+          <p>
+            <app-status kind="muted">{{ problem() }}</app-status>
+          </p>
+        }
+      </div>
+    </section>
+  `,
+})
+export class LookupPanel {
+  /** The priced request, for description and rate lookups. */
+  readonly request = input<Schemas['PriceRequestBody'] | null>(null);
+  readonly items = input.required<readonly Item[]>();
+  /** Local descriptions by code: a candidate Breaking B already knows shows its local data (AI-04). */
+  readonly known = input<ReadonlyMap<string, string>>(new Map());
+  readonly closed = output();
+  /** A candidate code chosen to add to the worksheet. */
+  readonly candidate = output<Schemas['FindingBody']>();
+  /** A finding chosen with Use this rate, or set aside (ENG-13). */
+  readonly rate = output<{ readonly finding: Schemas['FindingBody']; readonly use: boolean }>();
+
+  private readonly api = inject(Api);
+  protected readonly id = `lookup-heading-${String(++panels)}`;
+  protected readonly preview = signal<Response | null>(null);
+  protected readonly outcome = signal<Response | null>(null);
+  protected readonly unticked = signal<ReadonlySet<string>>(new Set());
+  protected readonly used = signal<ReadonlySet<string>>(new Set());
+  protected readonly busy = signal(false);
+  protected readonly problem = signal('');
+  protected readonly dollars = dollars;
+  protected readonly when = when;
+
+  /** Code findings for a phrase: candidates, at most five, distinct (AI-04). */
+  protected readonly candidates = computed(() =>
+    (this.outcome()?.externalFindings ?? []).filter((x) => x.kind === 'code').slice(0, 5),
+  );
+  protected readonly others = computed(() =>
+    (this.outcome()?.externalFindings ?? []).filter((x) => x.kind !== 'code'),
+  );
+
+  /** The items approval covers: the lines still ticked, with only their eligible fields. */
+  protected readonly chosen = computed(() => {
+    const p = this.preview();
+    if (!p) {
+      return [];
+    }
+    return this.items().flatMap((item) => {
+      const line = p.lines.find((l) => l.line === item.line);
+      const fields = (line?.fields ?? [])
+        .filter((f) => f.status === 'eligible')
+        .map((f) => f.field);
+      return this.unticked().has(item.line ?? '') || fields.length === 0
+        ? []
+        : [{ ...item, fields }];
+    });
+  });
+
+  constructor() {
+    queueMicrotask(() => {
+      this.ask(false);
+    });
+  }
+
+  protected fieldName(field: string): string {
+    return fieldNames[field] ?? field;
+  }
+
+  protected outcomeName(status: string): string {
+    return outcomeNames[status] ?? status;
+  }
+
+  protected eligible(line: Schemas['LookupLineBody']): boolean {
+    return line.fields.some((f) => f.status === 'eligible');
+  }
+
+  protected sent(field: Schemas['LookupFieldBody']): [string, string][] {
+    return Object.entries(field.sent);
+  }
+
+  protected tick(line: string, on: boolean): void {
+    const next = new Set(this.unticked());
+    if (on) {
+      next.delete(line);
+    } else {
+      next.add(line);
+    }
+    this.unticked.set(next);
+  }
+
+  protected use(finding: Schemas['FindingBody'], on: boolean): void {
+    const next = new Set(this.used());
+    if (on) {
+      next.add(finding.id);
+    } else {
+      next.delete(finding.id);
+    }
+    this.used.set(next);
+    this.rate.emit({ finding, use: on });
+  }
+
+  protected approve(): void {
+    this.ask(true);
+  }
+
+  private ask(approved: boolean): void {
+    this.busy.set(true);
+    this.problem.set('');
+    const items = approved ? this.chosen() : [...this.items()];
+    this.api.lookup({ approved, request: this.request(), items }).subscribe({
+      next: (response) => {
+        this.busy.set(false);
+        if (approved) {
+          this.outcome.set(response);
+        } else {
+          this.preview.set(response);
+        }
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.problem.set(aiProblem(error));
+      },
+    });
+  }
+}

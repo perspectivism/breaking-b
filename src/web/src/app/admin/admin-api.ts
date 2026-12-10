@@ -108,6 +108,49 @@ export class AdminApi {
     );
   }
 
+  /**
+   * Search the web for a dataset's moved landing page (AI-15): without approved, what would be sent; with it, the
+   * candidates checked and the proposal, which waits under mappings.
+   */
+  locateSource(dataset: string, approved: boolean): Observable<Schemas['LocateSourceResponse']> {
+    return this.http.post<Schemas['LocateSourceResponse']>(
+      `${admin}/sources/${encodeURIComponent(dataset)}/location-search`,
+      { approved },
+    );
+  }
+
+  /** Ask Foundry to propose a mapping for a release held by a layout change (AI-05). */
+  proposeMapping(releaseId: string): Observable<Schemas['MappingProposalResponse']> {
+    return this.http.post<Schemas['MappingProposalResponse']>(
+      `${admin}/releases/${releaseId}/proposal`,
+      {},
+    );
+  }
+
+  /** CMS documents kept, with how many passages of each newest version changed (AI-06). */
+  documents(): Observable<Schemas['DocumentsResponse']> {
+    return this.http.get<Schemas['DocumentsResponse']>(`${admin}/documents`);
+  }
+
+  analyze(documentId: string): Observable<Schemas['PolicyAnalysisBody']> {
+    return this.http.post<Schemas['PolicyAnalysisBody']>(
+      `${admin}/documents/${encodeURIComponent(documentId)}/analysis`,
+      {},
+    );
+  }
+
+  policyAnalyses(): Observable<Schemas['PolicyAnalysesResponse']> {
+    return this.http.get<Schemas['PolicyAnalysesResponse']>(`${admin}/policy-analyses`);
+  }
+
+  /** Sets a reviewed analysis aside; answers with the analyses. */
+  dismissAnalysis(id: string): Observable<Schemas['PolicyAnalysesResponse']> {
+    return this.http.post<Schemas['PolicyAnalysesResponse']>(
+      `${admin}/policy-analyses/${id}/dismiss`,
+      {},
+    );
+  }
+
   definition(dataset: string): Observable<string> {
     return this.http.get(`${admin}/sources/${encodeURIComponent(dataset)}/definition`, {
       responseType: 'text',

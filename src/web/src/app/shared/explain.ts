@@ -1,6 +1,5 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
-import { Api, type Schemas } from '../api/api';
+import { Api, aiProblem, type Schemas } from '../api/api';
 import { sourceText } from './source-text';
 import { Status } from './status';
 
@@ -61,18 +60,4 @@ export class Explain {
       },
     });
   }
-}
-
-/** What to tell the user when AI could not answer: the server's reason when it gave one (ai.md). */
-export function aiProblem(error: unknown): string {
-  if (error instanceof HttpErrorResponse) {
-    const body = error.error as { detail?: unknown } | null;
-    if (typeof body?.detail === 'string') {
-      return body.detail;
-    }
-    if (error.status === 0) {
-      return 'Breaking B could not be reached. Check your connection, then try again.';
-    }
-  }
-  return 'AI could not answer. Try again later.';
 }

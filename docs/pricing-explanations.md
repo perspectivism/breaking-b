@@ -126,6 +126,8 @@ The dates that can be priced are worked out from the releases loaded. A gap betw
 
 When CMS lists a release that covers the date and your account may load it, the result offers **Load data and reprice**: the release loads with the same checks as scheduled loading, and the worksheet prices again once it is ready. Otherwise the result says whether the data is loading, needs an Admin's review, or must be loaded by an Admin. The **Medicare data** page lists every release and which dates are ready to price ([data pipeline](data-pipeline.md#loading-on-demand)).
 
+When an Admin has turned web lookup on, a line missing a code's description, a rate that loaded data cannot give, or, for a service Medicare does not pay, a provider's price also offers **Look up … on the web · Paid lookup**, after every other step. With several such lines, **Look up missing information** covers them in one preview. See [web lookup](ai-features.md#web-lookup).
+
 ## Estimates as of an earlier date
 
 If data is missing for the date of service, Breaking B can offer an estimate with everything as of an earlier one: the latest that supports the full result, or else the fee schedule amount. It names the date first, and you choose. Newer data is never used for an older date.
@@ -154,6 +156,8 @@ In the web app, **Compare dates** under the result compares the inputs last pric
 Where a rate is all that is missing, you can supply one. It replaces only the rate, every other rule still applies, and the result appears beside the default one, labeled. It is refused, with the reason, if the code is not valid on the date, if something else is missing too, such as a modifier or ZIP code, if its payment system, type, setting or state does not match the line, if rules it needs are missing, or if a rate found on the web cannot be traced to its page.
 
 In the worksheet, choose **Use your own rate** where the result offers it, and enter the fee schedule amount for one unit, such as your Medicare contractor's published rate. If no fee schedule Breaking B prices lists the code, also choose the payment system the rate is for. After **Reprice**, the estimate using your rate appears under **Estimate using your supplied rate**, marked **Your supplied rate**; a rate that was refused says **Your rate was not used**, with the reason. The rate is saved with the draft in this browser tab and never on the server; **Remove your rate** takes it off the line, and changing the code clears it.
+
+A rate found by [web lookup](ai-features.md#web-lookup) can be used the same way: tick **Use this rate** under the finding. The line then shows **Rate from web lookup**, with **Stop using it**, and the server reads the amount from the finding itself.
 
 ## Charge review
 

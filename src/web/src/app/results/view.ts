@@ -44,6 +44,21 @@ const amountNames: Readonly<Record<string, string>> = {
   patientResponsibility: 'Estimated patient responsibility',
 };
 
+const fillNames: Readonly<Record<string, string>> = {
+  code: 'code',
+  description: 'description',
+  priceReference: 'provider price',
+  rate: 'rate',
+};
+
+/** What a web lookup fills, in words: "description and rate" (AI-04). */
+export function fillsText(fills: readonly string[]): string {
+  const names = fills.map((f) => fillNames[f] ?? f);
+  return names.length > 1
+    ? `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
+    : (names[0] ?? '');
+}
+
 export function amountName(kind: string): string {
   return amountNames[kind] ?? kind;
 }

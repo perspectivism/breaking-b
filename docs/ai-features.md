@@ -7,6 +7,8 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 - [Local setup](#local-setup)
 - [Plain-language explanations](#plain-language-explanations)
 - [Ask about this price](#ask-about-this-price)
+- [Web lookup](#web-lookup)
+- [Administration](#administration)
 - [Related](#related)
 
 ## Local setup
@@ -68,6 +70,24 @@ While AI features are on, **Ask about this price** follows a priced estimate. Ch
 - when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI.
 
 Only the question finds document passages; nothing from the estimate is sent to search. When any input came from an upload or **Paste rows**, the box offers only general questions, such as **How do Medicare fee schedules work?**, with no text box, and nothing from the estimate is sent. The same answers come from `POST /api/v1/questions` for people, not API clients ([API reference](reference/api.md)).
+
+## Web lookup
+
+Web lookup is paid and off until an Admin turns it on in setup or **Settings**, after reading the search backend's terms. It fills gaps only: a code, description or rate Breaking B does not have. The design, the fields that may be sent and how findings are verified are in the [AI specification](specification/ai.md#web-lookup).
+
+- **From search.** **Search with Foundry · Paid lookup**, the last row of search, looks up a code for the words typed, which can be edited first. The preview, headed **Will be sent to Foundry**, lists exactly what is sent and links the backend's terms; approval covers that one lookup and is never remembered. Up to five candidate codes follow the local matches. A code Breaking B already has keeps its Medicare description; any other is a lead, labeled verified only when Breaking B fetched the page itself and found the code there.
+- **Adding a candidate.** **Add** puts the code in a worksheet line. It is priced only if Medicare data for the date has it; web text never becomes a description or a price.
+- **From a result.** A line missing a code's description, a rate the rate rule lets web lookup fill, or, for a service Medicare does not pay, a provider's price offers **Look up … on the web · Paid lookup** after every other next step: loaded CMS data comes first. With several such lines, **Look up missing information** puts them in one preview, where lines can be unticked. Lines with uploaded inputs are never offered it. The REST API and MCP carry the same step as `webLookup`, naming the fields it fills.
+- **Outcomes.** Each field ends **Found**, **No match**, **Lookup failed** with the reason, or **Skipped: batch limit reached**. Findings appear apart from the estimate, each with its source page, publisher, retrieval date and status: **Published rate from web lookup** when verified, otherwise a warning to check the source.
+- **Use this rate.** Where the engine accepts a supplied rate for the line, a rate finding offers **Use this rate**, unticked. Ticking it prices a separate estimate labeled as using it; the default estimate never changes.
+
+## Administration
+
+Each of these runs only when an Admin asks, while AI is on, and only proposes:
+
+- **Mapping proposals.** On the Releases screen, a release held because its file layout changed offers **Ask Foundry to propose a mapping**. The proposal waits on the Sources screen, already tried on that release, for an Admin to approve or reject ([data pipeline](data-pipeline.md#when-cms-changes-something)).
+- **Policy changes.** The Documents screen analyzes the changed passages of a CMS document and says which rules they may affect, for review ([data pipeline](data-pipeline.md#cms-documents)).
+- **Moved landing pages.** With web lookup on, the Sources screen offers a paid web search for a dataset whose landing pages cannot be read. It previews what is sent, fetches only official pages, and proposes a page for approval ([data pipeline](data-pipeline.md#recovery)).
 
 ## Related
 

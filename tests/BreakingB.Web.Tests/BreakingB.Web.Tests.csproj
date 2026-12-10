@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../BreakingB.Api.Tests/ApiFactory.cs" Link="ApiFactory.cs" />
+    <Compile Include="../BreakingB.Api.Tests/FakeWeb.cs" Link="FakeWeb.cs" />
     <Compile Include="../BreakingB.Api.Tests/RecordedFoundry.cs" Link="RecordedFoundry.cs" />
     <Compile Include="../BreakingB.Api.Tests/TestCatalog.cs" Link="TestCatalog.cs" />
     <Compile Include="../BreakingB.Api.Tests/TestWorld.cs" Link="TestWorld.cs" />
