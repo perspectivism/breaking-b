@@ -198,7 +198,7 @@ Spoofing and repudiation: as the API.
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
 | M-1 | S | A token for another service is replayed | Audience and scope checked; no token passed on | MCP: wrong audience refused; a person's token without the scope, and a program's without the role, refused |
-| M-2 | E | An agent spends money or acts as Admin | No admin, upload or job tools; a person confirms a paid lookup on our page, once, within 10 minutes | API: `WebLookupTests` (no tool argument confirms; only its person sees and confirms it; a second confirmation refused; an expired approval refused) |
+| M-2 | E | An agent spends money or acts as Admin | No admin, upload or job tools; a person confirms a paid lookup on our page, once, within 10 minutes | API: `WebLookupTests` (no tool argument confirms; only its person sees and confirms it; a second confirmation refused; an expired approval refused); Browser: `AiTests.A_person_approves_their_agents_lookup_on_its_page_and_no_one_else_can` (another account is told nothing is waiting; the owner approves once) |
 | M-3 | T | CMS text instructs the calling agent | Prose returned in `sourceText` data fields; release names taken from link text only in each source's known shape, at most 80 plain characters | MCP: every text field checked; Ingestion: link text outside its shape is not a release |
 | M-4 | E | An agent takes the person's MCP token to the REST API: administration, jobs, or confirming its own lookup | [REST refuses MCP tokens](../adr/0011-sign-in.md); confirming needs the web app's own token | API: an Admin's MCP token, and an MCP client's token carrying `app.access`, refused on every REST endpoint; CI check: Bicep sets that scope to administrator consent |
 

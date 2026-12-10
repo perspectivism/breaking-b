@@ -180,7 +180,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         // A real HCPCS Level II code the test catalog does not have; the page and the description are synthetic.
         const string Found = "E0110";
         var cancel = TestContext.Current.CancellationToken;
-        web.Web.Page(CmsPage, $"Synthetic code list for 2026. {Found} Synthetic crutches, forearm, pair.");
+        web.Web.Page(CmsPage, $"Synthetic code list for 2026. {Found} Synthetic crutches, forearm, pair. {TestWorld.Cane} Synthetic web words for a cane.");
         await web.AiAsync(true, webLookup: true);
         try
         {
@@ -199,6 +199,8 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
 
             var sentBefore = web.Foundry.Requests.Count;
             var page = await web.OpenAsync(320, identity: person);
+            // A day the synthetic code set covers: the page looks up the candidates Breaking B has for today.
+            await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
             await page.GotoAsync($"/approve/{approval.Id}");
             await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Approve a web lookup", Level = 1 })).ToBeVisibleAsync();
             var preview = page.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
@@ -219,6 +221,12 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
                         unit = (string?)null, effectiveFrom = (string?)null, effectiveTo = (string?)null, state = (string?)null, locality = (string?)null,
                         setting = (string?)null, modifiers = Array.Empty<string>(), quote = $"{Found} Synthetic crutches, forearm, pair",
                     },
+                    new
+                    {
+                        passage = "P1", code = TestWorld.Cane, description = "Synthetic web words for a cane", amount = (string?)null, amountType = (string?)null,
+                        unit = (string?)null, effectiveFrom = (string?)null, effectiveTo = (string?)null, state = (string?)null, locality = (string?)null,
+                        setting = (string?)null, modifiers = Array.Empty<string>(), quote = $"{TestWorld.Cane} Synthetic web words for a cane",
+                    },
                 },
             });
             await preview.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" }).ClickAsync();
@@ -226,6 +234,12 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             var results = page.GetByRole(AriaRole.Region, new() { Name = "Web lookup results" });
             await Expect(results).ToContainTextAsync("Synthetic crutches, forearm, pair");
             Assert.Equal("confirmed", (await lookup.ApprovalAsync(approval.Id, person, cancel))!.Status);
+
+            // A code Breaking B has keeps its Medicare description; the agent reads the results, so nothing is added here.
+            var candidates = results.GetByRole(AriaRole.List, new() { Name = "Codes found" });
+            await Expect(candidates).ToContainTextAsync("Synthetic cane, any material");
+            await Expect(candidates).Not.ToContainTextAsync("Synthetic web words for a cane");
+            await Expect(candidates.GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
 
             // Opened again, the page shows what was found and cannot run it twice.
             await page.ReloadAsync();
@@ -236,6 +250,94 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         {
             await web.AiAsync(false);
         }
+    }
+
+    [Theory]
+    [Trait("Req", "MCP-01")]
+    [Trait("Req", "RESP-03")]
+    [MemberData(nameof(Screens))]
+    public async Task The_approval_page_passes_accessibility_checks_in_each_state(int width, ColorScheme scheme)
+    {
+        const string CmsPage = "https://www.cms.gov/synthetic/hcpcs-codes-screens.html";
+        const string Phrase = "synthetic wheeled walker";
+        // A real HCPCS Level II code the test catalog does not have; the page and the description are synthetic.
+        const string Found = "E0141";
+        var cancel = TestContext.Current.CancellationToken;
+        web.Web.Page(CmsPage, $"Synthetic code list for 2026. {Found} Synthetic walker, wheeled.");
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var person = $"user-{Guid.NewGuid():N}";
+            var lookup = web.Services.GetRequiredService<BreakingB.Ai.WebLookup>();
+            async Task<Guid> RequestAsync()
+            {
+                var plan = await lookup.PlanAsync(
+                    new BreakingB.Ai.LookupBody { Items = [new BreakingB.Ai.LookupItemBody { Line = "p", Fields = ["code"], Phrase = Phrase }] },
+                    new BreakingB.Catalog.LoadRights(false, false, null), cancel);
+                return (await lookup.RequestApprovalAsync(plan, person, cancel)).Id;
+            }
+
+            var page = await web.OpenAsync(width, scheme, identity: person);
+            await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+            async Task CheckAsync(string state)
+            {
+                Assert.False(await page.OverflowsAsync(), $"{state}: scrolls sideways at {width} px.");
+                var violations = await page.AccessibilityAsync();
+                Assert.True(violations.Length == 0, $"{state}: {violations.Describe()}");
+            }
+
+            await page.GotoAsync($"/approve/{await RequestAsync()}");
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" })).ToBeVisibleAsync();
+            await CheckAsync("preview");
+
+            var done = await RequestAsync();
+            web.Foundry.Searched([CmsPage]).Answer(new
+            {
+                findings = new[]
+                {
+                    new
+                    {
+                        passage = "P1", code = Found, description = "Synthetic walker, wheeled", amount = (string?)null, amountType = (string?)null,
+                        unit = (string?)null, effectiveFrom = (string?)null, effectiveTo = (string?)null, state = (string?)null, locality = (string?)null,
+                        setting = (string?)null, modifiers = Array.Empty<string>(), quote = $"{Found} Synthetic walker, wheeled",
+                    },
+                },
+            });
+            Assert.Null((await lookup.ConfirmAsync(done, person, cancel)).Problem);
+            await page.GotoAsync($"/approve/{done}");
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Web lookup results" })).ToContainTextAsync("Synthetic walker, wheeled");
+            await CheckAsync("results");
+
+            var expired = await RequestAsync();
+            await using (var connection = await web.Database.Source.OpenConnectionAsync(cancel))
+            {
+                await connection.ExecuteAsync("UPDATE ops.lookup_approval SET created_at = now() - interval '20 minutes', expires_at = now() - interval '10 minutes' WHERE id = @expired", new { expired });
+            }
+
+            await page.GotoAsync($"/approve/{expired}");
+            await Expect(page.GetByText("This lookup expired before it was approved.")).ToBeVisibleAsync();
+            await CheckAsync("expired");
+
+            await page.GotoAsync($"/approve/{Guid.NewGuid()}");
+            await Expect(page.GetByText("There is no lookup waiting for you at this address.")).ToBeVisibleAsync();
+            await CheckAsync("no lookup");
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    public static TheoryData<int, ColorScheme> Screens()
+    {
+        var data = new TheoryData<int, ColorScheme>();
+        foreach (var width in Pages.Widths)
+        {
+            data.Add(width, ColorScheme.Light);
+            data.Add(width, ColorScheme.Dark);
+        }
+
+        return data;
     }
 
     [Fact]

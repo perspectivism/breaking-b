@@ -1,6 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal, type OnInit } from '@angular/core';
+import { catchError, forkJoin, of } from 'rxjs';
 import { Api, aiProblem, type Schemas } from '../api/api';
+import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 import { dollars } from '../results/view';
@@ -83,7 +85,7 @@ const outcomeNames: Readonly<Record<string, string>> = {
             @for (x of candidates(); track x.id) {
               <li>
                 <span class="code">{{ x.code }}</span>
-                @if (known().get(x.code); as local) {
+                @if (knownCodes().get(x.code); as local) {
                   {{ local }}
                   <span class="hint">(from Medicare data)</span>
                 } @else {
@@ -100,9 +102,11 @@ const outcomeNames: Readonly<Record<string, string>> = {
                     · retrieved {{ when(x.source.retrievedAt) }}
                   </span>
                 }
-                <button type="button" (click)="candidate.emit(x)">
-                  Add {{ x.code }} to the worksheet
-                </button>
+                @if (approval() === null) {
+                  <button type="button" (click)="candidate.emit(x)">
+                    Add {{ x.code }} to the worksheet
+                  </button>
+                }
               </li>
             }
           </ul>
@@ -230,7 +234,9 @@ const outcomeNames: Readonly<Record<string, string>> = {
             >
               Approve and look up
             </button>
-            <button type="button" (click)="closed.emit()">Cancel</button>
+            <button type="button" (click)="closed.emit()">
+              {{ approval() === null ? 'Cancel' : 'Not now' }}
+            </button>
           </div>
         }
       }
@@ -265,6 +271,7 @@ export class LookupPanel implements OnInit {
   readonly rate = output<{ readonly finding: Schemas['FindingBody']; readonly use: boolean }>();
 
   private readonly api = inject(Api);
+  private readonly descriptions = inject(DescriptionPreference);
   protected readonly id = `lookup-heading-${String(++panels)}`;
   protected readonly preview = signal<Response | null>(null);
   protected readonly outcome = signal<Response | null>(null);
@@ -274,6 +281,11 @@ export class LookupPanel implements OnInit {
   /** An agent's lookup: pending, confirmed or expired. */
   protected readonly status = signal<string | null>(null);
   protected readonly problem = signal('');
+  /** For an agent's lookup, the candidates Breaking B has in its Medicare data, by code (AI-04). */
+  private readonly local = signal<ReadonlyMap<string, string>>(new Map());
+  protected readonly knownCodes = computed(
+    () => new Map([...this.known().entries(), ...this.local().entries()]),
+  );
   protected readonly dollars = dollars;
   protected readonly when = when;
 
@@ -411,9 +423,15 @@ export class LookupPanel implements OnInit {
           this.busy.set(false);
           this.status.set('confirmed');
           this.outcome.set(outcome);
+          this.learn(outcome);
         },
         error: (error: unknown) => {
           this.busy.set(false);
+          if (error instanceof HttpErrorResponse && error.status === 409) {
+            // Expired while open, or approved in another tab: show where it stands now.
+            this.askApproval(id, false);
+            return;
+          }
           this.problem.set(aiProblem(error));
         },
       });
@@ -425,6 +443,9 @@ export class LookupPanel implements OnInit {
         this.status.set(approval.status);
         this.preview.set(approval.preview);
         this.outcome.set(approval.outcome);
+        if (approval.outcome) {
+          this.learn(approval.outcome);
+        }
       },
       error: (error: unknown) => {
         this.busy.set(false);
@@ -434,6 +455,34 @@ export class LookupPanel implements OnInit {
             : aiProblem(error),
         );
       },
+    });
+  }
+
+  /**
+   * An agent's lookup has no search behind it, so the panel finds which candidate codes Breaking B already has, for
+   * today, the date a phrase lookup uses when none is given; those show their Medicare description, not the web's.
+   */
+  private learn(outcome: Response): void {
+    const codes = [
+      ...new Set(outcome.externalFindings.filter((x) => x.kind === 'code').map((x) => x.code)),
+    ].slice(0, 5);
+    if (codes.length === 0) {
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    forkJoin(
+      codes.map((code) =>
+        this.api.searchCodes(code, today).pipe(catchError(() => of({ items: [] }))),
+      ),
+    ).subscribe((results) => {
+      const found = new Map<string, string>();
+      for (const [i, code] of codes.entries()) {
+        const item = results[i]?.items.find((x) => x.code === code);
+        if (item) {
+          found.set(code, this.descriptions.primary(item));
+        }
+      }
+      this.local.set(found);
     });
   }
 }

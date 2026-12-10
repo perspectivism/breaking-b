@@ -18,6 +18,7 @@ import { LookupPanel } from './lookup-panel';
       sent until you approve it, and your approval covers this lookup once. Your agent then reads
       the results.
     </p>
+    <h2>Your agent's lookup</h2>
     <app-lookup-panel [items]="none" [approval]="id()" (closed)="leave()" />
     <p><a routerLink="/">Go to the worksheet</a></p>
   `,

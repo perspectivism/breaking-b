@@ -25,7 +25,7 @@ Until the manual review is recorded here, the README lists accessibility as **Pl
 
 ## Automated checks
 
-The browser tests in `tests/BreakingB.Web.Tests` run [axe](https://github.com/dequelabs/axe-core) with the WCAG 2.0, 2.1 and 2.2 A and AA rules on every screen: the worksheet empty and priced, the result with the math, evidence, checks and charge review open, Compare dates with its step chart, **Paste rows**, the Medicare data page, the bulk jobs list and a job in review and complete, About, the glossary and the not-found page. Each runs at 320, 375, 768 and 1280 Cascading Style Sheets (CSS) pixels, most in both the light and the dark theme, and fails on any violation or on sideways scrolling. `scripts/build/contrast.test.mjs` checks every color token pair for WCAG contrast in both themes.
+The browser tests in `tests/BreakingB.Web.Tests` run [axe](https://github.com/dequelabs/axe-core) with the WCAG 2.0, 2.1 and 2.2 A and AA rules on every screen: the worksheet empty and priced, the result with the math, evidence, checks and charge review open, Compare dates with its step chart, **Paste rows**, the Medicare data page, the bulk jobs list and a job in review and complete, approving an agent's web lookup, About, the glossary and the not-found page. Each runs at 320, 375, 768 and 1280 Cascading Style Sheets (CSS) pixels, most in both the light and the dark theme, and fails on any violation or on sideways scrolling. `scripts/build/contrast.test.mjs` checks every color token pair for WCAG contrast in both themes.
 
 ## Keyboard
 
