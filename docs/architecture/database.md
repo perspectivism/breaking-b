@@ -100,6 +100,7 @@ erDiagram
   "search.document_chunk" ||--o{ "search.chunk_embedding" : version_id
   "search.embedding_index" ||--o{ "search.chunk_embedding" : index_id
   "search.embedding_index" ||--o{ "search.code_embedding" : index_id
+  "search.fetched_page" ||--o{ "search.lookup_finding" : page_id
 ```
 
 <!-- end -->

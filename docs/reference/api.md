@@ -2375,6 +2375,34 @@ Response `503`:
 }
 ```
 
+### POST `/api/v1/lookups`
+
+Web lookup: preview, then an approved lookup of missing codes, descriptions and rates (paid) Without approved: true, returns the preview: per line and field, whether it is eligible and exactly what would be sent. With it, runs one batch and returns per-field outcomes and externalFindings. Upload-marked lines are refused. API clients only where an Admin enabled paid lookups for them. 503 with reason when AI or web lookup is off.
+
+**Body:** [LookupBody](#lookupbody)
+
+**Responses:** 200 [LookupResponse](#lookupresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/v1/lookup-approvals/{id}`
+
+Show a lookup an agent asked for (web app only)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [LookupApprovalBody](#lookupapprovalbody) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### POST `/api/v1/lookup-approvals/{id}`
+
+Confirm and run a lookup an agent asked for (web app only, paid)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [LookupResponse](#lookupresponse) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
 ### GET `/api/v1/glossary`
 
 Terms and their sources.
@@ -2892,6 +2920,8 @@ Response `200`:
   "ai": {
     "enabled": false,
     "webLookup": false,
+    "webLookupTerms": null,
+    "lookupOn": false,
     "maxOutputTokens": 1500,
     "batchRequests": 20,
     "dailyRequests": 100,
@@ -2899,7 +2929,17 @@ Response `200`:
     "dailySearches": 300,
     "lookupApplications": []
   },
-  "foundryConnected": false
+  "foundryConnected": false,
+  "webLookupTerms": {
+    "id": "web-iq-2026-12-10",
+    "backend": "Web IQ, through Foundry's web search tool",
+    "text": "Web lookup uses Foundry's web search tool, which is powered by Web IQ. Microsoft documents that data sent to it might leave the Azure compliance boundary and is processed under the Web IQ terms of use and the Microsoft Privacy Statement. Web IQ charges for each search, and one lookup can make several billable searches. Breaking B sends only the fields each user approves, keeps only its own findings and the addresses of the pages it fetched, and shows at most 200 characters from any one source. The terms bind whoever operates this instance.",
+    "links": [
+      "https://learn.microsoft.com/azure/foundry/openai/how-to/web-search",
+      "https://learn.microsoft.com/en-us/web-iq/resources/pricing",
+      "… 2 more"
+    ]
+  }
 }
 ```
 
@@ -3080,6 +3120,8 @@ Response `200`:
     "ai": {
       "enabled": false,
       "webLookup": false,
+      "webLookupTerms": null,
+      "lookupOn": false,
       "maxOutputTokens": 1500,
       "batchRequests": 20,
       "dailyRequests": 100,
@@ -3097,6 +3139,16 @@ Response `200`:
         "mcp": false
       }
     }
+  },
+  "webLookupTerms": {
+    "id": "web-iq-2026-12-10",
+    "backend": "Web IQ, through Foundry's web search tool",
+    "text": "Web lookup uses Foundry's web search tool, which is powered by Web IQ. Microsoft documents that data sent to it might leave the Azure compliance boundary and is processed under the Web IQ terms of use and the Microsoft Privacy Statement. Web IQ charges for each search, and one lookup can make several billable searches. Breaking B sends only the fields each user approves, keeps only its own findings and the addresses of the pages it fetched, and shows at most 200 characters from any one source. The terms bind whoever operates this instance.",
+    "links": [
+      "https://learn.microsoft.com/azure/foundry/openai/how-to/web-search",
+      "https://learn.microsoft.com/en-us/web-iq/resources/pricing",
+      "… 2 more"
+    ]
   }
 }
 ```
@@ -3155,6 +3207,8 @@ Response `200`:
     "ai": {
       "enabled": false,
       "webLookup": false,
+      "webLookupTerms": null,
+      "lookupOn": false,
       "maxOutputTokens": 1500,
       "batchRequests": 20,
       "dailyRequests": 100,
@@ -3172,6 +3226,16 @@ Response `200`:
         "mcp": false
       }
     }
+  },
+  "webLookupTerms": {
+    "id": "web-iq-2026-12-10",
+    "backend": "Web IQ, through Foundry's web search tool",
+    "text": "Web lookup uses Foundry's web search tool, which is powered by Web IQ. Microsoft documents that data sent to it might leave the Azure compliance boundary and is processed under the Web IQ terms of use and the Microsoft Privacy Statement. Web IQ charges for each search, and one lookup can make several billable searches. Breaking B sends only the fields each user approves, keeps only its own findings and the addresses of the pages it fetched, and shows at most 200 characters from any one source. The terms bind whoever operates this instance.",
+    "links": [
+      "https://learn.microsoft.com/azure/foundry/openai/how-to/web-search",
+      "https://learn.microsoft.com/en-us/web-iq/resources/pricing",
+      "… 2 more"
+    ]
   }
 }
 ```
@@ -3216,6 +3280,8 @@ Response `200`:
     "ai": {
       "enabled": false,
       "webLookup": false,
+      "webLookupTerms": null,
+      "lookupOn": false,
       "maxOutputTokens": 1500,
       "batchRequests": 20,
       "dailyRequests": 100,
@@ -3277,6 +3343,8 @@ Apply settings from an exported file (ADM-01)
     "ai": {
       "enabled": false,
       "webLookup": false,
+      "webLookupTerms": null,
+      "lookupOn": false,
       "maxOutputTokens": 1500,
       "batchRequests": 20,
       "dailyRequests": 100,
@@ -5889,7 +5957,9 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean |  | Whether AI features are on. Needs a Foundry endpoint. |
-| `webLookup` | boolean |  | Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04). |
+| `webLookup` | boolean |  | Whether AI may look up missing codes, descriptions and published rates on the web (AI-04). Needs webLookupTerms. |
+| `webLookupTerms` | string |  | The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend's terms change until an Admin confirms the new ones. |
+| `lookupOn` | boolean |  |  |
 | `maxOutputTokens` | integer |  | The most output tokens one AI request may use, from 100 to 16,000 (ADM-11). |
 | `batchRequests` | integer |  | Web lookup requests one batch may send, from 1 to 500. |
 | `dailyRequests` | integer |  | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
@@ -5902,7 +5972,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean | yes |  |
-| `webLookup` | boolean | yes |  |
+| `webLookup` | boolean | yes | Whether web lookup is on, under the current search terms. |
 | `connected` | boolean | yes | Whether a Foundry resource is connected. |
 
 ### AiUseBody
@@ -6337,6 +6407,41 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `chargeReview` | [ChargeReviewBody](#chargereviewbody) | yes |  |
 | `rateSource` | [RateSourceBody](#ratesourcebody) |  |  |
 
+### FindingBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `kind` | string | yes | code, description or rate. |
+| `line` | string | yes | The line it was looked up for. |
+| `status` | string | yes | verified or unverified. |
+| `label` | string | yes |  |
+| `code` | string | yes |  |
+| `description` | string | yes |  |
+| `amount` | string | yes | A decimal string, for a rate. A reference: never in totals. |
+| `amountType` | string | yes |  |
+| `unit` | string | yes |  |
+| `effectiveFrom` | string (date) | yes |  |
+| `effectiveTo` | string (date) | yes |  |
+| `state` | string | yes |  |
+| `locality` | string | yes |  |
+| `setting` | string | yes |  |
+| `modifiers` | string[] | yes |  |
+| `quote` | string | yes | The words on the page that state it, at most 200 characters. |
+| `unverifiedBecause` | string[] | yes | Which checks failed, when unverified. |
+| `source` | [FindingSourceBody](#findingsourcebody) | yes |  |
+| `mayUse` | boolean | yes | Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13). |
+| `shared` | boolean | yes | Whether it is shared with other users of this instance (AI-16). |
+| `expiresAt` | string (date-time) | yes |  |
+
+### FindingSourceBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `url` | string (uri) | yes |  |
+| `publisher` | string | yes |  |
+| `retrievedAt` | string (date-time) | yes |  |
+
 ### GlossaryResponse
 
 | Field | Type | Required | Description |
@@ -6695,6 +6800,78 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `reason` | [ReasonBody](#reasonbody) | yes |  |
 | `nearby` | [NearbyZip](#nearbyzip)[] | yes | Nearby ZIP codes with their localities; always empty in this version, since no ZIP area source is loaded. |
 
+### LookupApprovalBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string (uuid) | yes |  |
+| `status` | string | yes | pending, confirmed or expired. |
+| `expiresAt` | string (date-time) | yes |  |
+| `preview` | [LookupResponse](#lookupresponse) | yes | What would be sent, as the person sees it before confirming. |
+| `outcome` | [LookupResponse](#lookupresponse) | yes |  |
+
+### LookupBackendBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `name` | string | yes |  |
+| `terms` | string (uri) | yes |  |
+| `note` | string | yes |  |
+
+### LookupBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `approved` | boolean |  | Send true only after showing the preview to the user and getting their approval for exactly these lines and fields. Without it, the response is the preview and nothing is sent. |
+| `request` | [PriceRequestBody](#pricerequestbody) |  |  |
+| `items` | [LookupItemBody](#lookupitembody)[] |  | The lines and fields to look up, at most 50. |
+
+### LookupFieldBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `field` | string | yes |  |
+| `status` | string | yes | Preview: eligible or notEligible. After: found, noMatch, failed, skipped or notEligible. |
+| `reason` | string | yes | Why it is not eligible, failed or skipped. |
+| `sent` | map of string | yes | Exactly what is or was sent to Foundry; empty when nothing is. |
+| `findings` | string (uuid)[] | yes | The findings for this field. |
+| `cached` | boolean | yes | Whether the findings came from the lookup cache, at no cost. |
+
+### LookupItemBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `line` | string |  | The line's ID in the request, or a new label for a phrase. |
+| `fields` | string[] |  | code, description or rate. |
+| `phrase` | string |  | For a code: the service in words, at most 200 characters. |
+| `dateOfService` | string (date) |  | For a code: the date of service; today when omitted. |
+
+### LookupLimitsBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `batchRequests` | integer | yes | Requests the batch may send. |
+| `batchSearches` | integer | yes | Billable searches after which the batch starts no more requests. |
+| `soft` | boolean | yes | Thresholds are soft: requests already sent can pass them. |
+| `usage` | string | yes | reported when the backend reports billable searches; unknown otherwise. |
+
+### LookupLineBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `line` | string | yes |  |
+| `fields` | [LookupFieldBody](#lookupfieldbody)[] | yes |  |
+
+### LookupResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `approved` | boolean | yes | Whether the lookup ran; false for a preview. |
+| `lines` | [LookupLineBody](#lookuplinebody)[] | yes | Each line's fields: what would be sent, or how each ended. |
+| `limits` | [LookupLimitsBody](#lookuplimitsbody) | yes |  |
+| `backend` | [LookupBackendBody](#lookupbackendbody) | yes | The search backend and its terms, shown under the preview. |
+| `externalFindings` | [FindingBody](#findingbody)[] | yes | Findings, apart from any amount fields of a result (AI-04). |
+
 ### MappingDecisionBody
 
 | Field | Type | Required | Description |
@@ -6874,7 +7051,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `refusedRates` | [LineReason](#linereason)[] | yes | Why a line's supplied rate was not used. |
 | `offer` | [OfferBody](#offerbody) |  |  |
 | `comparison` | [ComparisonBody](#comparisonbody) |  |  |
-| `externalFindings` | value[] | yes | Web lookup findings, apart from amounts (AI-04). Empty in this version. |
+| `externalFindings` | value[] | yes | Always empty here: web lookup findings come from POST /api/v1/lookups (AI-04). |
 
 ### ProblemDetails
 
@@ -7083,6 +7260,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `order` | string[] | yes |  |
 | `sections` | object | yes |  |
+| `webLookupTerms` | [WebLookupTermsBody](#weblookuptermsbody) | yes |  |
 
 ### SetupBody
 
@@ -7107,6 +7285,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `ingestion` | [IngestionSettings](#ingestionsettings) | yes |  |
 | `ai` | [AiSettings](#aisettings) | yes |  |
 | `foundryConnected` | boolean | yes | Whether a Foundry resource is connected, which AI features need. |
+| `webLookupTerms` | [WebLookupTermsBody](#weblookuptermsbody) | yes |  |
 
 ### SkippedRow
 
@@ -7345,6 +7524,15 @@ string (binary)
 | --- | --- | --- | --- |
 | `delivered` | boolean | yes |  |
 | `outcome` | string | yes | How the address answered, such as Answered 204. |
+
+### WebLookupTermsBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `backend` | string | yes |  |
+| `text` | string | yes |  |
+| `links` | string (uri)[] | yes |  |
 
 ### WhatIfBody
 

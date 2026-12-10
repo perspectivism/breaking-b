@@ -114,7 +114,7 @@ public sealed record AdminStatus(
 
         warnings.AddRange(notices.Select(n => new Warning("notice", n, "releases")));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
-        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.WebLookup, foundry), roles.HasAdmin, warnings);
+        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry), roles.HasAdmin, warnings);
     }
 
     private static string Releases(int count) => count == 1 ? "1 release is" : $"{count} releases are";
@@ -128,4 +128,4 @@ public sealed record SystemPricingDates(string System, IReadOnlyList<string> Dat
 
 public sealed record JobCounts(int Queued, int Running);
 
-public sealed record AiState(bool Enabled, bool WebLookup, [property: Description("Whether a Foundry resource is connected.")] bool Connected);
+public sealed record AiState(bool Enabled, [property: Description("Whether web lookup is on, under the current search terms.")] bool WebLookup, [property: Description("Whether a Foundry resource is connected.")] bool Connected);

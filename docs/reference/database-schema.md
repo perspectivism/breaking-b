@@ -170,6 +170,8 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `output_tokens` | integer |  |  |
 | `billable_searches` | integer |  |  |
 | `finished_at` | timestamp with time zone |  |  |
+| `batch_id` | uuid |  |  |
+| `reserved_searches` | integer |  |  |
 
 - `PRIMARY KEY (id)`
 - `CHECK (((length(deployment) >= 1) AND (length(deployment) <= 200)))`
@@ -180,7 +182,9 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length(model_version) <= 200))`
 - `CHECK ((outcome = ANY (ARRAY['pending'::text, 'ok'::text, 'refused'::text, 'throttled'::text, 'failed'::text, 'unknown'::text])))`
 - `CHECK ((output_tokens >= 0))`
+- `CHECK ((reserved_searches >= 0))`
 - `CHECK ((role = ANY (ARRAY['embeddings'::text, 'explanations'::text, 'proposals'::text])))`
+- `INDEX btree (batch_id) WHERE (batch_id IS NOT NULL)`
 - `INDEX btree (window_day)`
 
 ### ops.ai_window
@@ -308,6 +312,22 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `releases` | jsonb | yes |  |
 
 - `PRIMARY KEY (id)`
+
+### ops.lookup_approval
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `owner` | text | yes |  |
+| `items` | jsonb | yes |  |
+| `created_at` | timestamp with time zone | yes |  |
+| `expires_at` | timestamp with time zone | yes |  |
+| `confirmed_at` | timestamp with time zone |  |  |
+| `outcome` | jsonb |  |  |
+
+- `PRIMARY KEY (id)`
+- `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
+- `CHECK ((expires_at > created_at))`
 
 ### ops.policy_analysis
 
@@ -1104,6 +1124,89 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length(model_version) <= 200))`
 - `CHECK ((state = ANY (ARRAY['building'::text, 'active'::text, 'retired'::text])))`
 - `UNIQUE INDEX btree (state) WHERE (state = ANY (ARRAY['active'::text, 'building'::text]))`
+
+### search.fetched_page
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `url` | text | yes |  |
+| `publisher_kind` | text | yes |  |
+| `publisher` | text | yes |  |
+| `content_type` | text | yes |  |
+| `sha256` | text | yes |  |
+| `byte_length` | integer | yes |  |
+| `level_one` | text | yes |  |
+| `retrieved_at` | timestamp with time zone | yes |  |
+
+- `PRIMARY KEY (id)`
+- `CHECK (((length(content_type) >= 1) AND (length(content_type) <= 100)))`
+- `CHECK (((length(publisher) >= 1) AND (length(publisher) <= 253)))`
+- `CHECK (((url ~ '^https://'::text) AND (length(url) <= 2048)))`
+- `CHECK ((byte_length >= 0))`
+- `CHECK ((level_one = ANY (ARRAY['absent'::text, 'unknown'::text])))`
+- `CHECK ((publisher_kind = ANY (ARRAY['cms'::text, 'contractor'::text, 'other'::text])))`
+- `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
+- `INDEX btree (url, retrieved_at DESC)`
+
+### search.lookup_finding
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `kind` | text | yes |  |
+| `owner` | text | yes |  |
+| `status` | text | yes |  |
+| `shared` | boolean | yes | `false` |
+| `code` | text | yes |  |
+| `date_of_service` | date | yes |  |
+| `description` | text |  |  |
+| `amount` | numeric(12,2) |  |  |
+| `amount_type` | text |  |  |
+| `unit` | text |  |  |
+| `effective_from` | date |  |  |
+| `effective_to` | date |  |  |
+| `payment_system` | text |  |  |
+| `state` | text |  |  |
+| `contractor` | text |  |  |
+| `locality` | text |  |  |
+| `setting` | text |  |  |
+| `modifiers` | text[] | yes | `'{}'::text[]` |
+| `quote` | text | yes |  |
+| `unverified_because` | text[] | yes | `'{}'::text[]` |
+| `page_id` | uuid | yes |  |
+| `model_version` | text |  |  |
+| `prompt_version` | text | yes |  |
+| `created_at` | timestamp with time zone | yes |  |
+| `expires_at` | timestamp with time zone | yes |  |
+| `retired_at` | timestamp with time zone |  |  |
+| `retired_reason` | text |  |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (page_id) REFERENCES search.fetched_page(id)`
+- `CHECK (((NOT shared) OR (status = 'verified'::text)))`
+- `CHECK (((kind <> 'rate'::text) OR ((amount IS NOT NULL) AND (amount_type IS NOT NULL))))`
+- `CHECK (((length(description) >= 1) AND (length(description) <= 1000)))`
+- `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
+- `CHECK (((length(prompt_version) >= 1) AND (length(prompt_version) <= 40)))`
+- `CHECK (((length(quote) >= 1) AND (length(quote) <= 200)))`
+- `CHECK (((retired_at IS NULL) = (retired_reason IS NULL)))`
+- `CHECK ((amount > (0)::numeric))`
+- `CHECK ((amount_type = ANY (ARRAY['feeSchedule'::text, 'paymentLimit'::text, 'contractorFee'::text])))`
+- `CHECK ((code ~ '^[A-Z0-9]{5}$'::text))`
+- `CHECK ((contractor ~ '^[0-9A-Z]{1,10}$'::text))`
+- `CHECK ((effective_to >= effective_from))`
+- `CHECK ((expires_at > created_at))`
+- `CHECK ((kind = ANY (ARRAY['code'::text, 'description'::text, 'rate'::text])))`
+- `CHECK ((length(model_version) <= 200))`
+- `CHECK ((length(unit) <= 100))`
+- `CHECK ((locality ~ '^[0-9A-Z]{1,10}$'::text))`
+- `CHECK ((payment_system ~ '^[a-z_]{1,40}$'::text))`
+- `CHECK ((retired_reason = ANY (ARRAY['release_loaded'::text, 'page_changed'::text, 'cpt_removed'::text, 'cpt_withdrawn'::text])))`
+- `CHECK ((setting = ANY (ARRAY['facility'::text, 'nonFacility'::text, 'notApplicable'::text])))`
+- `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+- `CHECK ((status = ANY (ARRAY['verified'::text, 'unverified'::text])))`
+- `INDEX btree (code, kind) WHERE (retired_at IS NULL)`
 
 ## Related
 

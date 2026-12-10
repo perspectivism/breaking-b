@@ -2,7 +2,7 @@
 
 How Breaking B uses Microsoft Foundry: what is sent, what never is, and how output is checked. Artificial intelligence (AI) explains, searches and proposes; it has no tool that writes.
 
-Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST).
+Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), HyperText Markup Language (HTML), Hypertext Transfer Protocol Secure (HTTPS), mebibyte (MiB), Model Context Protocol (MCP), Portable Document Format (PDF), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF).
 
 ## Contents
 
@@ -124,7 +124,20 @@ Optional, paid, off by default, and never for uploaded data.
 5. Deterministic code confirms the code, amount, date, place, setting and modifiers against that page.
 6. All match on a CMS or contractor page: _verified_. Anything else: _unverified_.
 
-**Tool, proposed:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls. It reports queries and cited addresses. Its terms forbid storing what the search returns, so Breaking B keeps only its own verified findings and fetch records ([open item 36](../open-items.md)).
+**Tool:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls ([ADR 0012](../adr/0012-foundry.md)). It reports queries and cited addresses. Its terms forbid storing what the search returns, so Breaking B keeps only its own findings and fetch records ([open item 36](../open-items.md)).
+
+As built in B10:
+
+- **Turning it on.** Setup and Settings show the backend's terms; an Admin turns web lookup on by confirming their ID (`ai.webLookupTerms`). A release with another backend has another ID, so web lookup turns off until an Admin confirms again.
+- **Eligibility** comes from pricing the request: a description when the loaded code set lacks the code; a rate where the engine offers a supplied rate and no load, or the code is not loaded; a code from a phrase. Everything else is _not eligible_ with the line's own reason, such as "Load data" or "Medicare does not pay".
+- **Fields sent:** the phrase, or the code and year; for a rate also the state, contractor and locality resolved from the ZIP code, the setting and the modifiers. Never the ZIP code.
+- **Search.** One call with only those fields. Candidate pages are the `url_citation` annotations and `action.sources` of the reply; its text is discarded. The reply's `tool_usage.web_search.num_requests` goes in the ledger.
+- **Fetching** with the SSRF protections of SEC-06: HTTPS on port 443 only; the host must resolve only to public addresses and the connection goes to a checked one; each of up to 5 redirects is checked again; robots.txt is respected; at most 5 MiB in 20 seconds; HTML, plain text or PDF. CMS and contractor pages first, at most 3 pages a lookup.
+- **Extraction** sends at most 8 passages around the code, or those sharing the most words with the phrase. A passage that may hold Level I content is sent only where the AI use of CPT attestation covers Foundry.
+- **Checks.** A finding stands only when its quote, at most 200 characters, is on the page, it names the code asked for, and for a rate the amount is in the quote. It is _verified_ when the page is CMS's or a contractor's (hosts in `data/ai/publishers.json`, from CMS's list of Medicare Administrative Contractors) and the code, dates, state, locality, setting and modifiers all match; otherwise each failed check is listed.
+- **Records.** `search.fetched_page` keeps each fetch (address, publisher, checksum, never the words); `search.lookup_finding` keeps the finding, its owner, status and expiry. Verified findings from CMS pages are shared with every user; contractor terms are not recorded, so other findings stay with their user. A re-fetch that finds a page changed retires its findings; so does loaded data that now answers the line.
+- **Use this rate** sends `suppliedRate` with source `web_lookup` and the finding ID only; the server reads the amount and qualifiers from the record of the caller's own finding or a shared one, and refuses an expired or retired one with "This web finding is no longer available. Run the lookup again."
+- **MCP.** `web_lookup` stores what would be sent for 10 minutes and returns a page address where the person confirms it in the web app; the agent reads the outcome with the approval ID.
 
 **Extraction schema:**
 

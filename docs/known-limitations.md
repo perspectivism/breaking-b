@@ -18,6 +18,7 @@ What Breaking B does not do. Each [payment system](payment-systems/README.md) li
 - A bulk job file holds at most 100 megabytes and 50,000 claims, and a file that large stays in Reading for minutes ([limits](bulk-and-edi.md#limits)).
 - The web app builds a bulk job download in the browser's memory before saving it; the REST API streams it.
 - A bulk job totals allowed amounts only; the Medicare and patient shares are per line, because nothing identifying a patient is kept to draw a deductible down across claims ([results](bulk-and-edi.md#results-and-downloads)).
+- Web lookup, where an Admin turns it on, reads web pages (HyperText Markup Language, HTML), plain text and the text layer of Portable Document Format (PDF) files only; a page that `robots.txt` closes to Breaking B, or that is published only as a scan, yields no finding. Only findings checked on a CMS page are shared with other users; contractor findings stay with whoever ran the lookup ([web lookup](specification/ai.md#web-lookup)).
 - Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act.
 - One Current Procedural Terminology (CPT) license text is in force at a time: the one CMS showed most recently. If two CMS license pages ever showed different texts, accepting one would withdraw the other, and files behind the other page would wait.
 

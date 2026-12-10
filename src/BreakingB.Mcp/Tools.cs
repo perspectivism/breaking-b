@@ -29,6 +29,15 @@ public sealed record McpSearchItem(
 public sealed record McpSearchResult(IReadOnlyList<McpSearchItem> Items);
 
 /// <summary>A price tool result: an estimate, or why there is none and what to do next (RES-04).</summary>
+/// <summary>A web lookup an agent asked for: the approval its person gives in the web app, then the outcomes (MCP-01, AI-04).</summary>
+public sealed record McpLookupResult(
+    [property: Description("pending until the person confirms it, then confirmed; expired when nobody confirmed it in time.")] string Status,
+    Guid ApprovalId,
+    [property: Description("The Breaking B page where the person you act for sees exactly what is sent and confirms it. You cannot confirm it.")] Uri ApprovalUrl,
+    DateTimeOffset ExpiresAt,
+    BreakingB.Ai.LookupResponse Preview,
+    [property: Description("Per-field outcomes and findings, once confirmed. Findings are references, never amounts in a result.")] BreakingB.Ai.LookupResponse? Outcome);
+
 public sealed record McpPriceResult(
     [property: Description("priced, or unpriced when no amount at all is known.")] string Outcome,
     PriceResponse? Estimate,
@@ -41,7 +50,8 @@ public sealed record McpPriceResult(
 [McpServerToolType]
 /// <param name="levelOne">Whether the MCP channel serves Level I content now (CPT-10).</param>
 public sealed class Tools(
-    PricingService pricing, CatalogService catalog, SearchService search, BreakingB.Ai.SemanticSearch semantic, Snapshots snapshots, TimeProvider clock, Func<Caller, LoadRights> rights, Func<CancellationToken, Task<bool>> levelOne)
+    PricingService pricing, CatalogService catalog, SearchService search, BreakingB.Ai.SemanticSearch semantic, BreakingB.Ai.WebLookup lookup, Snapshots snapshots, TimeProvider clock,
+    Func<Caller, LoadRights> rights, Func<CancellationToken, Task<bool>> levelOne)
 {
     [McpServerTool(Name = "search_codes", Title = "Search codes", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Find codes loaded for a date of service, by code, part of one, words from the description or, when AI is available, their meaning. Returns up to 20.")]
@@ -87,6 +97,7 @@ public sealed class Tools(
     {
         await RefuseLevelOneAsync(lines, cancellationToken);
         var body = Body(lines, settings, include, publishedAsOf, referenceDates, bundleId) with { CompareDates = compareDates ?? [], DateRange = dateRange };
+        body = await lookup.ResolveAsync(body, CallerOf(context).Id, cancellationToken);
         var outcome = await pricing.PriceAsync(body, rights(CallerOf(context)), Today);
         return outcome switch
         {
@@ -99,6 +110,7 @@ public sealed class Tools(
     [McpServerTool(Name = "explain_price", Title = "Explain a price", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("The step-by-step math for a price result. Send the same lines and settings as to price, with the bundleId it returned.")]
     public async Task<ExplanationResponse> ExplainAsync(
+        RequestContext<CallToolRequestParams> context,
         IReadOnlyList<LineBody> lines,
         [Description("The bundleId the price result returned.")] string bundleId,
         SettingsBody? settings = null,
@@ -107,8 +119,58 @@ public sealed class Tools(
         CancellationToken cancellationToken = default)
     {
         await RefuseLevelOneAsync(lines, cancellationToken);
-        var (result, errors) = await pricing.ExplainAsync(Body(lines, settings, null, publishedAsOf, referenceDates, bundleId));
+        var body = await lookup.ResolveAsync(Body(lines, settings, null, publishedAsOf, referenceDates, bundleId), CallerOf(context).Id, cancellationToken);
+        var (result, errors) = await pricing.ExplainAsync(body);
         return result ?? throw Invalid(errors);
+    }
+
+    [McpServerTool(Name = "web_lookup", Title = "Web lookup (paid)", ReadOnly = false, Idempotent = false, OpenWorld = true, UseStructuredContent = true)]
+    [Description(
+        "Ask to look up a missing code, description or rate on the web, when the instance has web lookup on. It is paid, so the person you act for "
+        + "must confirm it on the Breaking B page at approvalUrl, where they see exactly what is sent; you cannot confirm it. Call again with "
+        + "approvalId to read the outcomes. Findings are references with their source and verification status, never amounts in a result.")]
+    public async Task<McpLookupResult> WebLookupAsync(
+        RequestContext<CallToolRequestParams> context,
+        [Description("The lines and fields to look up: a code from a phrase, or a line's description or rate.")] IReadOnlyList<BreakingB.Ai.LookupItemBody>? items = null,
+        [Description("The lines the items name, as for price.")] IReadOnlyList<LineBody>? lines = null,
+        SettingsBody? settings = null,
+        [Description("The approvalId an earlier call returned, to read its status and outcomes.")] Guid? approvalId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var caller = CallerOf(context);
+        if (caller.IsApplication)
+        {
+            throw new McpException("A web lookup over MCP needs a person to confirm it. API clients use POST /api/v1/lookups where an Admin allows it.");
+        }
+
+        if (approvalId is { } id)
+        {
+            var approval = await lookup.ApprovalAsync(id, caller.Id, cancellationToken) ?? throw new McpException("No lookup with that approvalId was asked for by you.");
+            return Result(context, approval);
+        }
+
+        if (await lookup.AvailableAsync(cancellationToken) is { } off)
+        {
+            throw new McpException(off.Message);
+        }
+
+        await RefuseLevelOneAsync(lines ?? [], cancellationToken);
+        var body = new BreakingB.Ai.LookupBody { Items = items ?? [], Request = lines is null ? null : Body(lines, settings, null, null, null, null) };
+        var plan = await lookup.PlanAsync(body, rights(caller), cancellationToken);
+        if (plan.Errors.Count > 0)
+        {
+            throw Invalid(plan.Errors);
+        }
+
+        return Result(context, await lookup.RequestApprovalAsync(plan, caller.Id, cancellationToken));
+    }
+
+    // The approval page is in the web app at this server's own address.
+    private static McpLookupResult Result(RequestContext<CallToolRequestParams> context, BreakingB.Ai.LookupApprovalBody approval)
+    {
+        var request = (context.Services?.GetService(typeof(Microsoft.AspNetCore.Http.IHttpContextAccessor)) as Microsoft.AspNetCore.Http.IHttpContextAccessor)?.HttpContext?.Request;
+        var site = request is null ? new Uri("https://localhost/") : new Uri($"{request.Scheme}://{request.Host}/");
+        return new McpLookupResult(approval.Status, approval.Id, new Uri(site, $"lookups/approve/{approval.Id}"), approval.ExpiresAt, approval.Preview, approval.Outcome);
     }
 
     [McpServerTool(Name = "get_glossary", Title = "Glossary", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]

@@ -41,7 +41,7 @@ public sealed record PriceResponse
     [Description("The lines priced on the dates or range the request asked to compare (EXP-07).")]
     public ComparisonBody? Comparison { get; init; }
 
-    [Description("Web lookup findings, apart from amounts (AI-04). Empty in this version.")]
+    [Description("Always empty here: web lookup findings come from POST /api/v1/lookups (AI-04).")]
     public required IReadOnlyList<object> ExternalFindings { get; init; }
 }
 

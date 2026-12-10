@@ -14,6 +14,7 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 - [CPT content](#cpt-content)
 - [Bulk jobs](#bulk-jobs)
 - [Questions and explanations](#questions-and-explanations)
+- [Web lookup](#web-lookup)
 - [Administration](#administration)
 - [Errors and limits](#errors-and-limits)
 - [Compatibility](#compatibility)
@@ -111,6 +112,21 @@ Codes, modifiers and ZIP codes are strings in every format. Job URLs carry only 
 
 What is sent, and the safeguards: [AI design](specification/ai.md#asking-about-a-price).
 
+## Web lookup
+
+When an Admin has turned it on, `POST /api/v1/lookups` looks up a missing code, description or rate on the web. It is paid, so it runs only with `approved: true`, sent after the user approved exactly the preview the same body returns without it.
+
+- Send `request`, the body sent to `/price`, and `items`: a `line` with `fields` (`description`, `rate`), or a new `line` label with `fields: ["code"]` and a `phrase`. Upload-marked lines are `400`.
+- The preview lists each field as `eligible`, with `sent`, exactly the values that go to Foundry, or `notEligible` with the line's reason (for example, data to load first). A ZIP code is never sent; the state, contractor and locality it resolves to are.
+- After approval, each field ends `found`, `noMatch`, `failed` or `skipped` (at the batch or daily limit), with a `reason`; `cached` means the findings were reused at no cost. A failed field never stops the others; send only what is still missing again, as a new approval.
+- `externalFindings` hold each finding with its `source` (the page Breaking B fetched, its publisher and retrieval time), `status` `verified` or `unverified`, `unverifiedBecause`, a quote of at most 200 characters, and `expiresAt`. They are references, never amounts in a result.
+- **Use this rate:** where `mayUse` is true, price again with `suppliedRate: {"source": "web_lookup", "findingId": "<id>"}` and no amount; Breaking B reads the amount from the finding. The estimate is a separate `supplied` result beside the default one. Another user's unverified finding, or an expired one, is `400`: "This web finding is no longer available. Run the lookup again."
+- An application needs an Admin to list it under `ai.lookupApplications`, or gets `403`. With AI or web lookup off, `503` with `reason` `off`, `not_connected` or `lookup_off`.
+
+An MCP agent's `web_lookup` call only asks: the person it acts for confirms on the page at `approvalUrl` within 10 minutes. The web app shows it with `GET /api/v1/lookup-approvals/{id}` and runs it with `POST`, which only its own token may call; a second confirmation is `409` with type `/problems/lookup-not-pending`.
+
+How findings are checked, kept and shared: [AI design](specification/ai.md#web-lookup).
+
 ## Administration
 
 `/api/v1/admin` is the web app's administration: setup, status, settings with export and import, the audit log, releases, source definitions and their edits, webhooks, role holders and CPT content. Its paths answer only the web app's own token with the Admin role, and each change is written to the audit log with the Admin's object ID. A refused change is `400` with type `/problems/admin-refused` and the reason. Every endpoint, with an example: [REST API reference](reference/api.md).
@@ -131,12 +147,12 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | `401`, `403` | Not signed in; a role without access |
 | `403` | Also: an archived copy whose terms do not permit serving it, with `reason` |
 | `404` | Unknown, or another identity's load or job; an archived copy this instance does not hold; a job deleted or expired (`/problems/job-gone`) |
-| `409` | The first request with this idempotency key is still running; a job edited outside review (`/problems/job-not-in-review`), downloaded before it is complete (`/problems/job-not-complete`), or whose skipped claims are asked for while the file is read (`/problems/job-not-read`) |
+| `409` | The first request with this idempotency key is still running; a job edited outside review (`/problems/job-not-in-review`), downloaded before it is complete (`/problems/job-not-complete`), or whose skipped claims are asked for while the file is read (`/problems/job-not-read`); a lookup approval already confirmed or expired (`/problems/lookup-not-pending`) |
 | `413` | A body over 1 mebibyte (MiB); a CPT description upload over 50 megabytes (MB); a bulk job file declaring more than 100 MB |
 | `415` | A bulk job file of another media type, or compressed (`/problems/unsupported-media-type`) |
 | `422` | Nothing can be priced; an idempotency key reused with a different request (`/problems/key-reused`); a bulk job file that cannot be read, including one that declares no length and passes 100 MB (`/problems/upload-rejected`) |
 | `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads and bulk jobs together an hour. Wait for `Retry-After` |
-| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, until first-run setup is finished (`/problems/setup-required`), and when AI cannot answer (`/problems/ai-unavailable`, [Questions and explanations](#questions-and-explanations)) |
+| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, until first-run setup is finished (`/problems/setup-required`), and when AI cannot answer (`/problems/ai-unavailable`, [Questions and explanations](#questions-and-explanations), [Web lookup](#web-lookup)) |
 
 ## Compatibility
 

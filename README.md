@@ -141,7 +141,7 @@ The web addresses print on startup. [Details](docs/deployment/docker-compose.md)
 
 <!-- Generated from docs/reference/mcp-tools.json by scripts/build/api-reference.mjs. -->
 
-AI agents get the same sourced estimates as the web app and REST API, through 10 tools:
+AI agents get the same sourced estimates as the web app and REST API, through 11 tools:
 
 - `explain_price`: The step-by-step math for a price result.
 - `get_dataset_status`: The CMS releases being priced with, and the dates of service each prices.
@@ -153,6 +153,7 @@ AI agents get the same sourced estimates as the web app and REST API, through 10
 - `request_load`: Ask to load releases from the catalog, such as the ones a price result's load step names.
 - `search_codes`: Find codes loaded for a date of service, by code, part of one, words from the description or, when AI is available, their meaning.
 - `search_modifiers`: Find modifiers loaded for a date of service, by modifier or words from the description.
+- `web_lookup`: Ask to look up a missing code, description or rate on the web, when the instance has web lookup on.
 
 Add it to Claude Code, replacing the address with your own:
 

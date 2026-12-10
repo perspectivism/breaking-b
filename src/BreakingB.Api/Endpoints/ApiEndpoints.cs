@@ -24,6 +24,7 @@ public static class ApiEndpoints
             .RequireAuthorization(Policies.Read)
             .AddEndpointFilter(Guard)
             .AddEndpointFilter(LevelOneAsync)
+            .AddEndpointFilter(FindingsAsync)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
@@ -55,6 +56,21 @@ public static class ApiEndpoints
             .WithDescription(
                 "Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. " +
                 "Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.");
+        v1.MapPost("/lookups", LookupAsync)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("Web lookup: preview, then an approved lookup of missing codes, descriptions and rates (paid)")
+            .WithDescription(
+                "Without approved: true, returns the preview: per line and field, whether it is eligible and exactly what would be sent. " +
+                "With it, runs one batch and returns per-field outcomes and externalFindings. Upload-marked lines are refused. " +
+                "API clients only where an Admin enabled paid lookups for them. 503 with reason when AI or web lookup is off.");
+        v1.MapGet("/lookup-approvals/{id:guid}", LookupApprovalAsync)
+            .WithMetadata(new ChannelMetadata(Channel.WebApp))
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("Show a lookup an agent asked for (web app only)");
+        v1.MapPost("/lookup-approvals/{id:guid}", ConfirmLookupAsync)
+            .WithMetadata(new ChannelMetadata(Channel.WebApp))
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Confirm and run a lookup an agent asked for (web app only, paid)");
         v1.MapGet("/glossary", ([FromQuery] string? term) => TypedResults.Ok(CatalogService.Glossary(term))).WithSummary("Terms and their sources");
         v1.MapGet("/datasets", DatasetsAsync).WithSummary("The releases being priced with, and their pricing dates");
         v1.MapGet("/catalog", ([FromQuery] string? dataset, [FromQuery] int? year, CatalogService catalog) => ListAsync(catalog, dataset, year))
@@ -249,6 +265,68 @@ public static class ApiEndpoints
         };
     }
 
+    // Web lookup (AI-04): a person, or an API client an Admin enabled for paid lookups (IAM-02); never upload data.
+    private static async Task<Results<Ok<BreakingB.Ai.LookupResponse>, ProblemHttpResult, ForbidHttpResult>> LookupAsync(
+        BreakingB.Ai.LookupBody body, BreakingB.Ai.WebLookup lookup, InstanceGates gates, NpgsqlDataSource database, HttpContext context)
+    {
+        var caller = Caller.From(context.User);
+        if (caller.IsApplication)
+        {
+            await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
+            if (!(await BreakingB.Admin.Settings.ReadAsync<BreakingB.Admin.AiSettings>(connection, BreakingB.Admin.AiSettings.Key)).LookupApplications.Contains(caller.Id))
+            {
+                return TypedResults.Forbid();
+            }
+        }
+
+        if (await lookup.AvailableAsync(context.RequestAborted) is { } off)
+        {
+            return (ProblemHttpResult)Problems.AiUnavailable(context, off.Reason, off.Message, false);
+        }
+
+        // Level I lines and findings only where this caller is served them (CPT-10).
+        var levelOne = await gates.ServesLevelOneAsync(caller, context.RequestAborted);
+        if (!levelOne && body.Request is { } request && LevelOneGate.Refusals(request.Lines) is { Count: > 0 } refused)
+        {
+            return (ProblemHttpResult)Problems.Invalid([.. refused.Select(e => e with { Field = "request." + e.Field })]);
+        }
+
+        var plan = await lookup.PlanAsync(body, Rights(context), context.RequestAborted);
+        if (plan.Errors.Count > 0)
+        {
+            return (ProblemHttpResult)Problems.Invalid(plan.Errors);
+        }
+
+        if (!body.Approved)
+        {
+            return TypedResults.Ok(await lookup.PreviewAsync(plan, context.RequestAborted));
+        }
+
+        var outcome = await lookup.RunAsync(plan, caller.Id, context.RequestAborted);
+        return TypedResults.Ok(levelOne ? outcome : outcome with { ExternalFindings = [.. outcome.ExternalFindings.Where(f => !CodeShape.IsLevelOne(f.Code))] });
+    }
+
+    private static async Task<Results<Ok<BreakingB.Ai.LookupApprovalBody>, NotFound>> LookupApprovalAsync(Guid id, BreakingB.Ai.WebLookup lookup, HttpContext context) =>
+        await lookup.ApprovalAsync(id, Caller.From(context.User).Id, context.RequestAborted) is { } approval ? TypedResults.Ok(approval) : TypedResults.NotFound();
+
+    private static async Task<Results<Ok<BreakingB.Ai.LookupResponse>, NotFound, ProblemHttpResult>> ConfirmLookupAsync(Guid id, BreakingB.Ai.WebLookup lookup, HttpContext context)
+    {
+        var owner = Caller.From(context.User).Id;
+        if (await lookup.ApprovalAsync(id, owner, context.RequestAborted) is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (await lookup.AvailableAsync(context.RequestAborted) is { } off)
+        {
+            return (ProblemHttpResult)Problems.AiUnavailable(context, off.Reason, off.Message, false);
+        }
+
+        var (outcome, problem) = await lookup.ConfirmAsync(id, owner, context.RequestAborted);
+        return outcome is not null ? TypedResults.Ok(outcome)
+            : TypedResults.Problem(title: "Not waiting for confirmation", detail: problem, statusCode: StatusCodes.Status409Conflict, type: "/problems/lookup-not-pending");
+    }
+
     private static async Task<Ok<DatasetsResponse>> DatasetsAsync(CatalogService catalog, Snapshots snapshots) =>
         TypedResults.Ok(snapshots.Empty ? new DatasetsResponse(null, []) : await catalog.DatasetsAsync(snapshots.Require()));
 
@@ -372,6 +450,31 @@ public static class ApiEndpoints
             return Problems.Unavailable(context.HttpContext, "The database is unavailable.");
         }
     }
+
+    /// <summary>
+    /// Reads each <c>web_lookup</c> supplied rate's amount and qualifiers from the caller's finding records before the
+    /// request is priced (ENG-13), so no amount for a web finding is ever taken from a request.
+    /// </summary>
+    private static async ValueTask<object?> FindingsAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        for (var i = 0; i < context.Arguments.Count; i++)
+        {
+            var lookup = context.HttpContext.RequestServices.GetRequiredService<BreakingB.Ai.WebLookup>();
+            var owner = Caller.From(context.HttpContext.User).Id;
+            if (context.Arguments[i] is PriceRequestBody body && HasFindings(body))
+            {
+                context.Arguments[i] = await lookup.ResolveAsync(body, owner, context.HttpContext.RequestAborted);
+            }
+            else if (context.Arguments[i] is BreakingB.Ai.QuestionBody { Request: { } request } question && HasFindings(request))
+            {
+                context.Arguments[i] = question with { Request = await lookup.ResolveAsync(request, owner, context.HttpContext.RequestAborted) };
+            }
+        }
+
+        return await next(context);
+    }
+
+    private static bool HasFindings(PriceRequestBody body) => body.Lines.Any(l => l.SuppliedRate?.Source == "web_lookup");
 
     /// <summary>Level I content only where the caller's channel serves it (CPT-10): lines are refused, search leaves it out.</summary>
     private static async ValueTask<object?> LevelOneAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)

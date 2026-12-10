@@ -33,7 +33,17 @@ public sealed record PriceRequestBody
 
     [Description("Price every line on each day in the range where its estimate can change, returned as comparison (EXP-07). At most ten years.")]
     public DateRangeBody? DateRange { get; init; }
+
+    /// <summary>
+    /// The web findings that <c>web_lookup</c> supplied rates name, read by the server from the finding records for this
+    /// caller (ENG-13). Never read from the request.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, WebFindingRate> Findings { get; init; } = new Dictionary<string, WebFindingRate>();
 }
+
+/// <summary>A web finding's rate and qualifiers, from its record (ENG-13).</summary>
+public sealed record WebFindingRate(decimal Amount, string PaymentSystem, string? Setting, string? State, bool Traceable, bool Verified);
 
 public sealed record SettingsBody
 {
@@ -173,7 +183,7 @@ public static partial class RequestReader
         }
 
         var deductibles = Deductibles(body.Settings, errors);
-        var lines = body.Lines.Select((l, i) => Line(l, $"lines[{i}]", errors)).ToList();
+        var lines = body.Lines.Select((l, i) => Line(l, $"lines[{i}]", errors, body.Findings)).ToList();
         if (lines.OfType<LineRequest>().GroupBy(l => l.Id).Any(g => g.Count() > 1))
         {
             errors.Add(new("lines", "Give each line its own ID."));
@@ -271,7 +281,7 @@ public static partial class RequestReader
         return deductibles;
     }
 
-    private static LineRequest? Line(LineBody line, string at, List<FieldError> errors)
+    private static LineRequest? Line(LineBody line, string at, List<FieldError> errors, IReadOnlyDictionary<string, WebFindingRate> findings)
     {
         var before = errors.Count;
         if (line.Id.Length is 0 or > LongestText)
@@ -330,7 +340,7 @@ public static partial class RequestReader
             errors.Add(new($"{at}.setting", $"Keep the setting to {LongestText} characters."));
         }
 
-        var rate = Supplied(line.SuppliedRate, $"{at}.suppliedRate", errors);
+        var rate = Supplied(line.SuppliedRate, $"{at}.suppliedRate", errors, findings);
         if (errors.Count > before)
         {
             return null;
@@ -354,17 +364,39 @@ public static partial class RequestReader
         };
     }
 
-    private static SuppliedRate? Supplied(SuppliedRateBody? rate, string at, List<FieldError> errors)
+    private static SuppliedRate? Supplied(SuppliedRateBody? rate, string at, List<FieldError> errors, IReadOnlyDictionary<string, WebFindingRate> findings)
     {
         if (rate is null)
         {
             return null;
         }
 
+        // A web finding's amount and qualifiers come from its record, never from the request (ENG-13).
         if (rate.Source == "web_lookup")
         {
-            errors.Add(new($"{at}.source", "Web lookup is not available in this version, so a rate can only be typed."));
-            return null;
+            if (rate.Amount is not null)
+            {
+                errors.Add(new($"{at}.amount", "Leave the amount out: Breaking B reads it from the finding."));
+                return null;
+            }
+
+            if (rate.FindingId is not { } id || !findings.TryGetValue(id, out var found))
+            {
+                errors.Add(new($"{at}.findingId", "This web finding is no longer available. Run the lookup again."));
+                return null;
+            }
+
+            return new SuppliedRate
+            {
+                Amount = found.Amount,
+                System = found.PaymentSystem,
+                Represents = SuppliedRate.PerUnit,
+                Setting = found.Setting,
+                State = found.State,
+                Finding = id,
+                Traceable = found.Traceable,
+                Verified = found.Verified,
+            };
         }
 
         if (rate.Source != "user")

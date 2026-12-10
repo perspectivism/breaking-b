@@ -3989,7 +3989,7 @@
               ]
             },
             "externalFindings": {
-              "description": "Web lookup findings, apart from amounts (AI-04). Empty in this version.",
+              "description": "Always empty here: web lookup findings come from POST /api/v1/lookups (AI-04).",
               "type": "array",
               "items": {}
             }
@@ -4448,6 +4448,674 @@
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": true
+    }
+  },
+  {
+    "name": "web_lookup",
+    "title": "Web lookup (paid)",
+    "description": "Ask to look up a missing code, description or rate on the web, when the instance has web lookup on. It is paid, so the person you act for must confirm it on the Breaking B page at approvalUrl, where they see exactly what is sent; you cannot confirm it. Call again with approvalId to read the outcomes. Findings are references with their source and verification status, never amounts in a result.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "description": "The lines and fields to look up: a code from a phrase, or a line\u0027s description or rate.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "line": {
+                "description": "The line\u0027s ID in the request, or a new label for a phrase.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fields": {
+                "description": "code, description or rate.",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "phrase": {
+                "description": "For a code: the service in words, at most 200 characters.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dateOfService": {
+                "description": "For a code: the date of service; today when omitted.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              }
+            }
+          },
+          "default": null
+        },
+        "lines": {
+          "description": "The lines the items name, as for price.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "code": {
+                "description": "An HCPCS code.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "modifiers": {
+                "description": "In the order entered.",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "dateOfService": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "units": {
+                "description": "1 when none is given. Miles for ambulance mileage.",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "location": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "zip": {
+                    "description": "Five digits, or nine.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "state": {
+                    "description": "The postal abbreviation, for a place without a ZIP code.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "charge": {
+                "description": "The submitted charge for the whole line, as a decimal string.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rentalMonth": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "patients": {
+                "description": "How many patients were in the ambulance.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "session": {
+                "description": "A label; lines that share one were in the same session.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "setting": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "suppliedRate": {
+                "description": "A rate to use where Breaking B has none (ENG-13).",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "amount": {
+                    "description": "A decimal string. Omitted for a web finding, whose amount the server reads.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "represents": {
+                    "description": "What the amount is. Only fee_schedule_amount_per_unit is accepted.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "description": "user, or web_lookup with a findingId.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "findingId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "paymentSystem": {
+                    "description": "The payment system the rate belongs to, such as dmepos.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "setting": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "state": {
+                    "description": "The state it is for; omitted when it is for any.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "uploadMarked": {
+                "description": "The fields that came from an upload (WS-05).",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "default": null
+        },
+        "settings": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "deductible": {
+              "description": "By calendar year, such as \u00222026\u0022. A year that is not listed is unknown.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "status": {
+                    "description": "unknown, met, notMet or partlyMet.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "remaining": {
+                    "description": "What is left of it, as a decimal string, when partly met.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            },
+            "uploadMarked": {
+              "description": "The settings that came from an upload (WS-05). The web app always sends it.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "default": null
+        },
+        "approvalId": {
+          "description": "The approvalId an earlier call returned, to read its status and outcomes.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid",
+          "default": null
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "description": "pending until the person confirms it, then confirmed; expired when nobody confirmed it in time.",
+          "type": "string"
+        },
+        "approvalId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "approvalUrl": {
+          "description": "The Breaking B page where the person you act for sees exactly what is sent and confirms it. You cannot confirm it.",
+          "type": "string",
+          "format": "uri"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "preview": {
+          "type": "object",
+          "properties": {
+            "approved": {
+              "description": "Whether the lookup ran; false for a preview.",
+              "type": "boolean"
+            },
+            "lines": {
+              "description": "Each line\u0027s fields: what would be sent, or how each ended.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "string"
+                  },
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "Preview: eligible or notEligible. After: found, noMatch, failed, skipped or notEligible.",
+                          "type": "string"
+                        },
+                        "reason": {
+                          "description": "Why it is not eligible, failed or skipped.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "sent": {
+                          "description": "Exactly what is or was sent to Foundry; empty when nothing is.",
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "findings": {
+                          "description": "The findings for this field.",
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "cached": {
+                          "description": "Whether the findings came from the lookup cache, at no cost.",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "status",
+                        "reason",
+                        "sent",
+                        "findings",
+                        "cached"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "line",
+                  "fields"
+                ]
+              }
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "batchRequests": {
+                  "description": "Requests the batch may send.",
+                  "type": "integer"
+                },
+                "batchSearches": {
+                  "description": "Billable searches after which the batch starts no more requests.",
+                  "type": "integer"
+                },
+                "soft": {
+                  "description": "Thresholds are soft: requests already sent can pass them.",
+                  "type": "boolean"
+                },
+                "usage": {
+                  "description": "reported when the backend reports billable searches; unknown otherwise.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "batchRequests",
+                "batchSearches",
+                "soft",
+                "usage"
+              ]
+            },
+            "backend": {
+              "description": "The search backend and its terms, shown under the preview.",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "terms": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "terms",
+                "note"
+              ]
+            },
+            "externalFindings": {
+              "description": "Findings, apart from any amount fields of a result (AI-04).",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "description": "code, description or rate.",
+                    "type": "string"
+                  },
+                  "line": {
+                    "description": "The line it was looked up for.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "description": "verified or unverified.",
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "amount": {
+                    "description": "A decimal string, for a rate. A reference: never in totals.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "amountType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "effectiveFrom": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "effectiveTo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "state": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "locality": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "setting": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "modifiers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "quote": {
+                    "description": "The words on the page that state it, at most 200 characters.",
+                    "type": "string"
+                  },
+                  "unverifiedBecause": {
+                    "description": "Which checks failed, when unverified.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "publisher": {
+                        "type": "string"
+                      },
+                      "retrievedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "url",
+                      "publisher",
+                      "retrievedAt"
+                    ]
+                  },
+                  "mayUse": {
+                    "description": "Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13).",
+                    "type": "boolean"
+                  },
+                  "shared": {
+                    "description": "Whether it is shared with other users of this instance (AI-16).",
+                    "type": "boolean"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "line",
+                  "status",
+                  "label",
+                  "code",
+                  "description",
+                  "amount",
+                  "amountType",
+                  "unit",
+                  "effectiveFrom",
+                  "effectiveTo",
+                  "state",
+                  "locality",
+                  "setting",
+                  "modifiers",
+                  "quote",
+                  "unverifiedBecause",
+                  "source",
+                  "mayUse",
+                  "shared",
+                  "expiresAt"
+                ]
+              }
+            }
+          },
+          "required": [
+            "approved",
+            "lines",
+            "limits",
+            "backend",
+            "externalFindings"
+          ]
+        },
+        "outcome": {
+          "description": "Per-field outcomes and findings, once confirmed. Findings are references, never amounts in a result.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "approved": {
+              "description": "Whether the lookup ran; false for a preview.",
+              "type": "boolean"
+            },
+            "lines": {
+              "description": "Each line\u0027s fields: what would be sent, or how each ended.",
+              "$ref": "#/properties/preview/properties/lines",
+              "items": {}
+            },
+            "limits": {
+              "$ref": "#/properties/preview/properties/limits"
+            },
+            "backend": {
+              "description": "The search backend and its terms, shown under the preview.",
+              "$ref": "#/properties/preview/properties/backend"
+            },
+            "externalFindings": {
+              "description": "Findings, apart from any amount fields of a result (AI-04).",
+              "$ref": "#/properties/preview/properties/externalFindings",
+              "items": {}
+            }
+          },
+          "required": [
+            "approved",
+            "lines",
+            "limits",
+            "backend",
+            "externalFindings"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "approvalId",
+        "approvalUrl",
+        "expiresAt",
+        "preview",
+        "outcome"
+      ]
+    },
+    "annotations": {
+      "title": "Web lookup (paid)",
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
     }
   }
 ]

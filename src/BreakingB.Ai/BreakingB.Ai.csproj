@@ -5,11 +5,14 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../data/ai/models.json" LogicalName="models.json" />
+    <EmbeddedResource Include="../../data/ai/publishers.json" LogicalName="publishers.json" />
     <InternalsVisibleTo Include="BreakingB.Api.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="AngleSharp" />
     <PackageReference Include="Azure.Identity" />
     <PackageReference Include="OpenAI" />
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../BreakingB.Admin/BreakingB.Admin.csproj" />

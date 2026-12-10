@@ -875,6 +875,257 @@
         }
       }
     },
+    "/api/v1/lookups": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Web lookup: preview, then an approved lookup of missing codes, descriptions and rates (paid)",
+        "description": "Without approved: true, returns the preview: per line and field, whether it is eligible and exactly what would be sent. With it, runs one batch and returns per-field outcomes and externalFindings. Upload-marked lines are refused. API clients only where an Admin enabled paid lookups for them. 503 with reason when AI or web lookup is off.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lookup-approvals/{id}": {
+      "get": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Show a lookup an agent asked for (web app only)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupApprovalBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Confirm and run a lookup an agent asked for (web app only, paid)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/glossary": {
       "get": {
         "tags": [
@@ -6098,7 +6349,17 @@
           },
           "webLookup": {
             "type": "boolean",
-            "description": "Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool\u0027s data-handling and cost terms (AI-04)."
+            "description": "Whether AI may look up missing codes, descriptions and published rates on the web (AI-04). Needs webLookupTerms."
+          },
+          "webLookupTerms": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend\u0027s terms change until an Admin confirms the new ones."
+          },
+          "lookupOn": {
+            "type": "boolean"
           },
           "maxOutputTokens": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -6167,7 +6428,8 @@
             "type": "boolean"
           },
           "webLookup": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether web lookup is on, under the current search terms."
           },
           "connected": {
             "type": "boolean",
@@ -7755,6 +8017,170 @@
           }
         }
       },
+      "FindingBody": {
+        "required": [
+          "id",
+          "kind",
+          "line",
+          "status",
+          "label",
+          "code",
+          "description",
+          "amount",
+          "amountType",
+          "unit",
+          "effectiveFrom",
+          "effectiveTo",
+          "state",
+          "locality",
+          "setting",
+          "modifiers",
+          "quote",
+          "unverifiedBecause",
+          "source",
+          "mayUse",
+          "shared",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "code, description or rate."
+          },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The line it was looked up for."
+          },
+          "status": {
+            "type": "string",
+            "description": "verified or unverified."
+          },
+          "label": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A decimal string, for a rate. A reference: never in totals."
+          },
+          "amountType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effectiveFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "effectiveTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "locality": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "modifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "quote": {
+            "type": "string",
+            "description": "The words on the page that state it, at most 200 characters."
+          },
+          "unverifiedBecause": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Which checks failed, when unverified."
+          },
+          "source": {
+            "$ref": "#/components/schemas/FindingSourceBody"
+          },
+          "mayUse": {
+            "type": "boolean",
+            "description": "Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13)."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether it is shared with other users of this instance (AI-16)."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FindingSourceBody": {
+        "required": [
+          "url",
+          "publisher",
+          "retrievedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "retrievedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "GlossaryResponse": {
         "required": [
           "items"
@@ -9157,6 +9583,261 @@
           }
         }
       },
+      "LookupApprovalBody": {
+        "required": [
+          "id",
+          "status",
+          "expiresAt",
+          "preview",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "description": "pending, confirmed or expired."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "preview": {
+            "description": "What would be sent, as the person sees it before confirming.",
+            "$ref": "#/components/schemas/LookupResponse"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The outcomes, once confirmed and run.",
+                "$ref": "#/components/schemas/LookupResponse"
+              }
+            ]
+          }
+        }
+      },
+      "LookupBackendBody": {
+        "required": [
+          "name",
+          "terms",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "terms": {
+            "type": "string",
+            "format": "uri"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "LookupBody": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean",
+            "description": "Send true only after showing the preview to the user and getting their approval for exactly these lines and fields. Without it, the response is the preview and nothing is sent."
+          },
+          "request": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The lines, as sent to /price. Needed for description and rate lookups.",
+                "$ref": "#/components/schemas/PriceRequestBody"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LookupItemBody"
+            },
+            "description": "The lines and fields to look up, at most 50."
+          }
+        }
+      },
+      "LookupFieldBody": {
+        "required": [
+          "field",
+          "status",
+          "reason",
+          "sent",
+          "findings",
+          "cached"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "Preview: eligible or notEligible. After: found, noMatch, failed, skipped or notEligible."
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it is not eligible, failed or skipped."
+          },
+          "sent": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Exactly what is or was sent to Foundry; empty when nothing is."
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The findings for this field."
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "Whether the findings came from the lookup cache, at no cost."
+          }
+        }
+      },
+      "LookupItemBody": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "The line\u0027s ID in the request, or a new label for a phrase."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "code, description or rate."
+          },
+          "phrase": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a code: the service in words, at most 200 characters."
+          },
+          "dateOfService": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a code: the date of service; today when omitted.",
+            "format": "date"
+          }
+        }
+      },
+      "LookupLimitsBody": {
+        "required": [
+          "batchRequests",
+          "batchSearches",
+          "soft",
+          "usage"
+        ],
+        "type": "object",
+        "properties": {
+          "batchRequests": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Requests the batch may send.",
+            "format": "int32"
+          },
+          "batchSearches": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Billable searches after which the batch starts no more requests.",
+            "format": "int32"
+          },
+          "soft": {
+            "type": "boolean",
+            "description": "Thresholds are soft: requests already sent can pass them."
+          },
+          "usage": {
+            "type": "string",
+            "description": "reported when the backend reports billable searches; unknown otherwise."
+          }
+        }
+      },
+      "LookupLineBody": {
+        "required": [
+          "line",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LookupFieldBody"
+            }
+          }
+        }
+      },
+      "LookupResponse": {
+        "required": [
+          "approved",
+          "lines",
+          "limits",
+          "backend",
+          "externalFindings"
+        ],
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean",
+            "description": "Whether the lookup ran; false for a preview."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LookupLineBody"
+            },
+            "description": "Each line\u0027s fields: what would be sent, or how each ended."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/LookupLimitsBody"
+          },
+          "backend": {
+            "description": "The search backend and its terms, shown under the preview.",
+            "$ref": "#/components/schemas/LookupBackendBody"
+          },
+          "externalFindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FindingBody"
+            },
+            "description": "Findings, apart from any amount fields of a result (AI-04)."
+          }
+        }
+      },
       "MappingDecisionBody": {
         "required": [
           "action"
@@ -9867,7 +10548,7 @@
           },
           "externalFindings": {
             "type": "array",
-            "description": "Web lookup findings, apart from amounts (AI-04). Empty in this version."
+            "description": "Always empty here: web lookup findings come from POST /api/v1/lookups (AI-04)."
           }
         }
       },
@@ -10527,7 +11208,8 @@
       "SettingsResponse": {
         "required": [
           "order",
-          "sections"
+          "sections",
+          "webLookupTerms"
         ],
         "type": "object",
         "properties": {
@@ -10539,6 +11221,9 @@
           },
           "sections": {
             "type": "object"
+          },
+          "webLookupTerms": {
+            "$ref": "#/components/schemas/WebLookupTermsBody"
           }
         }
       },
@@ -10623,7 +11308,8 @@
           "cpt",
           "ingestion",
           "ai",
-          "foundryConnected"
+          "foundryConnected",
+          "webLookupTerms"
         ],
         "type": "object",
         "properties": {
@@ -10655,6 +11341,9 @@
           "foundryConnected": {
             "type": "boolean",
             "description": "Whether a Foundry resource is connected, which AI features need."
+          },
+          "webLookupTerms": {
+            "$ref": "#/components/schemas/WebLookupTermsBody"
           }
         }
       },
@@ -11515,6 +12204,33 @@
               "string"
             ],
             "description": "The admin screen to open, such as releases."
+          }
+        }
+      },
+      "WebLookupTermsBody": {
+        "required": [
+          "id",
+          "backend",
+          "text",
+          "links"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
           }
         }
       },

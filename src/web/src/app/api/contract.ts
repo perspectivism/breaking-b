@@ -5114,6 +5114,253 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/lookup-approvals/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Show a lookup an agent asked for (web app only) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LookupApprovalBody'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** Confirm and run a lookup an agent asked for (web app only, paid) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LookupResponse'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/lookups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Web lookup: preview, then an approved lookup of missing codes, descriptions and rates (paid)
+     * @description Without approved: true, returns the preview: per line and field, whether it is eligible and exactly what would be sent. With it, runs one batch and returns per-field outcomes and externalFindings. Upload-marked lines are refused. API clients only where an Admin enabled paid lookups for them. 503 with reason when AI or web lookup is off.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['LookupBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LookupResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/modifiers/search': {
     parameters: {
       query?: never;
@@ -5943,18 +6190,22 @@ export interface components {
       enabled?: boolean;
       /** @description Object IDs of application identities that may run paid web lookups (IAM-02). */
       lookupApplications?: string[];
+      lookupOn?: boolean;
       /**
        * Format: int32
        * @description The most output tokens one AI request may use, from 100 to 16,000 (ADM-11).
        */
       maxOutputTokens?: number | string;
-      /** @description Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04). */
+      /** @description Whether AI may look up missing codes, descriptions and published rates on the web (AI-04). Needs webLookupTerms. */
       webLookup?: boolean;
+      /** @description The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend's terms change until an Admin confirms the new ones. */
+      webLookupTerms?: null | string;
     };
     AiState: {
       /** @description Whether a Foundry resource is connected. */
       connected: boolean;
       enabled: boolean;
+      /** @description Whether web lookup is on, under the current search terms. */
       webLookup: boolean;
     };
     AiUseBody: {
@@ -6412,6 +6663,49 @@ export interface components {
       geographicBasis: string;
       rateSource?: null | components['schemas']['RateSourceBody'];
     };
+    FindingBody: {
+      /** @description A decimal string, for a rate. A reference: never in totals. */
+      amount: null | string;
+      amountType: null | string;
+      code: string;
+      description: null | string;
+      /** Format: date */
+      effectiveFrom: null | string;
+      /** Format: date */
+      effectiveTo: null | string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** @description code, description or rate. */
+      kind: string;
+      label: string;
+      /** @description The line it was looked up for. */
+      line: null | string;
+      locality: null | string;
+      /** @description Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13). */
+      mayUse: boolean;
+      modifiers: string[];
+      /** @description The words on the page that state it, at most 200 characters. */
+      quote: string;
+      setting: null | string;
+      /** @description Whether it is shared with other users of this instance (AI-16). */
+      shared: boolean;
+      source: components['schemas']['FindingSourceBody'];
+      state: null | string;
+      /** @description verified or unverified. */
+      status: string;
+      unit: null | string;
+      /** @description Which checks failed, when unverified. */
+      unverifiedBecause: string[];
+    };
+    FindingSourceBody: {
+      publisher: string;
+      /** Format: date-time */
+      retrievedAt: string;
+      /** Format: uri */
+      url: string;
+    };
     GlossaryResponse: {
       items: components['schemas']['GlossaryTerm'][];
     };
@@ -6770,6 +7064,89 @@ export interface components {
       /** @description The five digits looked up. */
       zip: string;
     };
+    LookupApprovalBody: {
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      outcome: null | components['schemas']['LookupResponse'];
+      /** @description What would be sent, as the person sees it before confirming. */
+      preview: components['schemas']['LookupResponse'];
+      /** @description pending, confirmed or expired. */
+      status: string;
+    };
+    LookupBackendBody: {
+      name: string;
+      note: string;
+      /** Format: uri */
+      terms: string;
+    };
+    LookupBody: {
+      /** @description Send true only after showing the preview to the user and getting their approval for exactly these lines and fields. Without it, the response is the preview and nothing is sent. */
+      approved?: boolean;
+      /** @description The lines and fields to look up, at most 50. */
+      items?: components['schemas']['LookupItemBody'][];
+      request?: null | components['schemas']['PriceRequestBody'];
+    };
+    LookupFieldBody: {
+      /** @description Whether the findings came from the lookup cache, at no cost. */
+      cached: boolean;
+      field: string;
+      /** @description The findings for this field. */
+      findings: string[];
+      /** @description Why it is not eligible, failed or skipped. */
+      reason: null | string;
+      /** @description Exactly what is or was sent to Foundry; empty when nothing is. */
+      sent: {
+        [key: string]: string;
+      };
+      /** @description Preview: eligible or notEligible. After: found, noMatch, failed, skipped or notEligible. */
+      status: string;
+    };
+    LookupItemBody: {
+      /**
+       * Format: date
+       * @description For a code: the date of service; today when omitted.
+       */
+      dateOfService?: null | string;
+      /** @description code, description or rate. */
+      fields?: string[];
+      /** @description The line's ID in the request, or a new label for a phrase. */
+      line?: string;
+      /** @description For a code: the service in words, at most 200 characters. */
+      phrase?: null | string;
+    };
+    LookupLimitsBody: {
+      /**
+       * Format: int32
+       * @description Requests the batch may send.
+       */
+      batchRequests: number | string;
+      /**
+       * Format: int32
+       * @description Billable searches after which the batch starts no more requests.
+       */
+      batchSearches: number | string;
+      /** @description Thresholds are soft: requests already sent can pass them. */
+      soft: boolean;
+      /** @description reported when the backend reports billable searches; unknown otherwise. */
+      usage: string;
+    };
+    LookupLineBody: {
+      fields: components['schemas']['LookupFieldBody'][];
+      line: string;
+    };
+    LookupResponse: {
+      /** @description Whether the lookup ran; false for a preview. */
+      approved: boolean;
+      /** @description The search backend and its terms, shown under the preview. */
+      backend: components['schemas']['LookupBackendBody'];
+      /** @description Findings, apart from any amount fields of a result (AI-04). */
+      externalFindings: components['schemas']['FindingBody'][];
+      limits: components['schemas']['LookupLimitsBody'];
+      /** @description Each line's fields: what would be sent, or how each ended. */
+      lines: components['schemas']['LookupLineBody'][];
+    };
     MappingDecisionBody: {
       /** @description approve or reject. Ingestion's next check reads a held release with an approved definition. */
       action: string;
@@ -6940,7 +7317,7 @@ export interface components {
       bundleId?: null | string;
       comparison?: null | components['schemas']['ComparisonBody'];
       engineVersion: string;
-      /** @description Web lookup findings, apart from amounts (AI-04). Empty in this version. */
+      /** @description Always empty here: web lookup findings come from POST /api/v1/lookups (AI-04). */
       externalFindings: unknown[];
       /** @description About the whole encounter, such as "For priced lines only". */
       labels: components['schemas']['ReasonBody'][];
@@ -7154,6 +7531,7 @@ export interface components {
     SettingsResponse: {
       order: string[];
       sections: Record<string, never>;
+      webLookupTerms: components['schemas']['WebLookupTermsBody'];
     };
     SetupBody: {
       acceptance: null | components['schemas']['AcceptanceBody'];
@@ -7176,6 +7554,7 @@ export interface components {
       /** @description Whether a Foundry resource is connected, which AI features need. */
       foundryConnected: boolean;
       ingestion: components['schemas']['IngestionSettings'];
+      webLookupTerms: components['schemas']['WebLookupTermsBody'];
     };
     SkippedRow: {
       /** Format: int32 */
@@ -7429,6 +7808,12 @@ export interface components {
       delivered: boolean;
       /** @description How the address answered, such as Answered 204. */
       outcome: string;
+    };
+    WebLookupTermsBody: {
+      backend: string;
+      id: string;
+      links: string[];
+      text: string;
     };
     WhatIfBody: {
       changes: components['schemas']['WhatIfChanges'];

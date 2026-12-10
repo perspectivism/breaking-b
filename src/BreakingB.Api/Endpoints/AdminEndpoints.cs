@@ -103,7 +103,7 @@ public static class AdminEndpoints
         var all = await SettingsSections.ReadAllAsync(connection);
         return new SetupResponse(
             setup.Complete, setup.CompletedAt, setup.CompletedBy, await CptBodyAsync(connection, Today(clock), configuration),
-            (IngestionSettings)all[IngestionSettings.Key], (AiSettings)all[AiSettings.Key], FoundryConnected(configuration));
+            (IngestionSettings)all[IngestionSettings.Key], (AiSettings)all[AiSettings.Key], FoundryConnected(configuration), WebLookupTermsBody.Current);
     }
 
     private static async Task<Results<Ok<SetupResponse>, ProblemHttpResult>> FinishSetupAsync(
@@ -197,7 +197,7 @@ public static class AdminEndpoints
     private static async Task<Ok<SettingsResponse>> SettingsAsync(NpgsqlDataSource database)
     {
         await using var connection = await database.OpenConnectionAsync();
-        return TypedResults.Ok(new SettingsResponse(SettingsSections.Names, await SettingsSections.ReadAllAsync(connection)));
+        return TypedResults.Ok(new SettingsResponse(SettingsSections.Names, await SettingsSections.ReadAllAsync(connection), WebLookupTermsBody.Current));
     }
 
     private static async Task<Results<Ok<SettingsResponse>, ProblemHttpResult>> SaveSettingsAsync(
@@ -636,7 +636,13 @@ public sealed record SettingsFile(string Format, int Version, DateTimeOffset Exp
     public const int CurrentVersion = 1;
 }
 
-public sealed record SettingsResponse(IReadOnlyList<string> Order, IReadOnlyDictionary<string, object> Sections);
+public sealed record SettingsResponse(IReadOnlyList<string> Order, IReadOnlyDictionary<string, object> Sections, WebLookupTermsBody WebLookupTerms);
+
+/// <summary>The terms shown before web lookup is turned on (AI-04): confirm them by saving their id as ai.webLookupTerms.</summary>
+public sealed record WebLookupTermsBody(string Id, string Backend, string Text, IReadOnlyList<Uri> Links)
+{
+    public static readonly WebLookupTermsBody Current = new(LookupTerms.Id, LookupTerms.Backend, LookupTerms.Text, LookupTerms.Links);
+}
 
 public sealed record ImportResponse(
     [property: Description("The sections saved.")] IReadOnlyList<string> Applied,
@@ -720,4 +726,5 @@ public sealed record SetupResponse(
     CptBody Cpt,
     IngestionSettings Ingestion,
     AiSettings Ai,
-    [property: Description("Whether a Foundry resource is connected, which AI features need.")] bool FoundryConnected);
+    [property: Description("Whether a Foundry resource is connected, which AI features need.")] bool FoundryConnected,
+    WebLookupTermsBody WebLookupTerms);

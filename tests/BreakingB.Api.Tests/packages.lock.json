@@ -758,12 +758,14 @@
       "breakingb.ai": {
         "type": "Project",
         "dependencies": {
+          "AngleSharp": "[1.11.1, )",
           "Azure.Identity": "[1.21.0, )",
           "BreakingB.Admin": "[0.1.0, )",
           "BreakingB.Catalog": "[0.1.0, )",
           "BreakingB.Database": "[0.1.0, )",
           "BreakingB.Pricing": "[0.1.0, )",
-          "OpenAI": "[2.15.0, )"
+          "OpenAI": "[2.15.0, )",
+          "PdfPig": "[0.1.16, )"
         }
       },
       "breakingb.api": {

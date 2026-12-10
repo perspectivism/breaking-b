@@ -139,6 +139,18 @@ public sealed class EntraTests(EntraTests.Factory api) : IClassFixture<EntraTest
         Assert.Equal(expected, response.StatusCode);
     }
 
+    [Theory]
+    [Trait("Req", "MCP-01")]
+    [InlineData(EntraSignIn.AppScope, Application, HttpStatusCode.NotFound)]
+    [InlineData(EntraSignIn.AppScope, RestProgram, HttpStatusCode.Forbidden)]
+    [InlineData(EntraSignIn.McpScope, McpClient, HttpStatusCode.Forbidden)]
+    public async Task Only_the_web_app_confirms_a_lookup_an_agent_asked_for(string scope, string client, HttpStatusCode expected)
+    {
+        // No approval has this ID, so the web app's own token gets as far as finding none.
+        var response = await Send(HttpMethod.Post, $"/api/v1/lookup-approvals/{Guid.CreateVersion7()}", api.Person(scope, client, Roles.User));
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     [Trait("Req", "IAM-01")]
     public async Task Administration_needs_sign_in()

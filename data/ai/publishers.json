@@ -1,0 +1,15 @@
+{
+  "$comment": "Who may publish a verified web lookup finding (AI-04): CMS, and the Medicare Administrative Contractors (MACs) on the hosts CMS lists for them. Each host covers its subdomains. Change only from the source page, and record when it was read.",
+  "source": "https://www.cms.gov/mac-info",
+  "retrieved": "2026-12-10",
+  "cms": ["cms.gov"],
+  "contractors": [
+    { "name": "CGS", "host": "cgsmedicare.com" },
+    { "name": "First Coast", "host": "fcso.com" },
+    { "name": "National Government Services", "host": "ngsmedicare.com" },
+    { "name": "Noridian", "host": "noridianmedicare.com" },
+    { "name": "Novitas", "host": "novitas-solutions.com" },
+    { "name": "Palmetto GBA", "host": "palmettogba.com" },
+    { "name": "WPS", "host": "wpsgha.com" }
+  ]
+}

@@ -96,12 +96,6 @@ public static class CptActions
             throw new AdminException("Choose Foundry models, MCP clients or web search.");
         }
 
-        // Web lookup arrives with its search service's terms and cost (B10); until then its line is not taken.
-        if (destination == "web_search")
-        {
-            throw new AdminException("Web lookup is not available in this version.");
-        }
-
         if (!state.Licensed || state.Accepted is not { } accepted)
         {
             throw new AdminException("Accept the license first.");

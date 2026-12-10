@@ -5449,6 +5449,8 @@
         "ai": {
           "enabled": false,
           "webLookup": false,
+          "webLookupTerms": null,
+          "lookupOn": false,
           "maxOutputTokens": 1500,
           "batchRequests": 20,
           "dailyRequests": 100,
@@ -5456,7 +5458,18 @@
           "dailySearches": 300,
           "lookupApplications": []
         },
-        "foundryConnected": false
+        "foundryConnected": false,
+        "webLookupTerms": {
+          "id": "web-iq-2026-12-10",
+          "backend": "Web IQ, through Foundry\u0027s web search tool",
+          "text": "Web lookup uses Foundry\u0027s web search tool, which is powered by Web IQ. Microsoft documents that data sent to it might leave the Azure compliance boundary and is processed under the Web IQ terms of use and the Microsoft Privacy Statement. Web IQ charges for each search, and one lookup can make several billable searches. Breaking B sends only the fields each user approves, keeps only its own findings and the addresses of the pages it fetched, and shows at most 200 characters from any one source. The terms bind whoever operates this instance.",
+          "links": [
+            "https://learn.microsoft.com/azure/foundry/openai/how-to/web-search",
+            "https://learn.microsoft.com/en-us/web-iq/resources/pricing",
+            "https://www.microsoft.com/en-us/privacy/privacystatement",
+            "https://www.microsoft.com/en-us/webiq/webiq-legal"
+          ]
+        }
       }
     }
   },
@@ -5736,6 +5749,8 @@
           "ai": {
             "enabled": false,
             "webLookup": false,
+            "webLookupTerms": null,
+            "lookupOn": false,
             "maxOutputTokens": 1500,
             "batchRequests": 20,
             "dailyRequests": 100,
@@ -5753,6 +5768,17 @@
               "mcp": false
             }
           }
+        },
+        "webLookupTerms": {
+          "id": "web-iq-2026-12-10",
+          "backend": "Web IQ, through Foundry\u0027s web search tool",
+          "text": "Web lookup uses Foundry\u0027s web search tool, which is powered by Web IQ. Microsoft documents that data sent to it might leave the Azure compliance boundary and is processed under the Web IQ terms of use and the Microsoft Privacy Statement. Web IQ charges for each search, and one lookup can make several billable searches. Breaking B sends only the fields each user approves, keeps only its own findings and the addresses of the pages it fetched, and shows at most 200 characters from any one source. The terms bind whoever operates this instance.",
+          "links": [
+            "https://learn.microsoft.com/azure/foundry/openai/how-to/web-search",
+            "https://learn.microsoft.com/en-us/web-iq/resources/pricing",
+            "https://www.microsoft.com/en-us/privacy/privacystatement",
+            "https://www.microsoft.com/en-us/webiq/webiq-legal"
+          ]
         }
       }
     }
@@ -5802,6 +5828,8 @@
           "ai": {
             "enabled": false,
             "webLookup": false,
+            "webLookupTerms": null,
+            "lookupOn": false,
             "maxOutputTokens": 1500,
             "batchRequests": 20,
             "dailyRequests": 100,
@@ -5819,6 +5847,17 @@
               "mcp": false
             }
           }
+        },
+        "webLookupTerms": {
+          "id": "web-iq-2026-12-10",
+          "backend": "Web IQ, through Foundry\u0027s web search tool",
+          "text": "Web lookup uses Foundry\u0027s web search tool, which is powered by Web IQ. Microsoft documents that data sent to it might leave the Azure compliance boundary and is processed under the Web IQ terms of use and the Microsoft Privacy Statement. Web IQ charges for each search, and one lookup can make several billable searches. Breaking B sends only the fields each user approves, keeps only its own findings and the addresses of the pages it fetched, and shows at most 200 characters from any one source. The terms bind whoever operates this instance.",
+          "links": [
+            "https://learn.microsoft.com/azure/foundry/openai/how-to/web-search",
+            "https://learn.microsoft.com/en-us/web-iq/resources/pricing",
+            "https://www.microsoft.com/en-us/privacy/privacystatement",
+            "https://www.microsoft.com/en-us/webiq/webiq-legal"
+          ]
         }
       }
     }
@@ -5863,6 +5902,8 @@
           "ai": {
             "enabled": false,
             "webLookup": false,
+            "webLookupTerms": null,
+            "lookupOn": false,
             "maxOutputTokens": 1500,
             "batchRequests": 20,
             "dailyRequests": 100,
@@ -5919,6 +5960,8 @@
           "ai": {
             "enabled": false,
             "webLookup": false,
+            "webLookupTerms": null,
+            "lookupOn": false,
             "maxOutputTokens": 1500,
             "batchRequests": 20,
             "dailyRequests": 100,
@@ -7156,11 +7199,13 @@
             "oldValue": null,
             "newValue": {
               "enabled": false,
+              "lookupOn": false,
               "webLookup": false,
               "batchRequests": 20,
               "batchSearches": 60,
               "dailyRequests": 100,
               "dailySearches": 300,
+              "webLookupTerms": null,
               "maxOutputTokens": 1500,
               "lookupApplications": []
             }

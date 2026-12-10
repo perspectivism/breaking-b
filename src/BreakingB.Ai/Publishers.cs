@@ -1,0 +1,55 @@
+using System.Reflection;
+using System.Text.Json;
+
+namespace BreakingB.Ai;
+
+/// <summary>Who published a page: CMS, a Medicare contractor, or anyone else.</summary>
+public sealed record Publisher(string Kind, string Name)
+{
+    public const string Cms = "cms";
+    public const string Contractor = "contractor";
+    public const string Other = "other";
+
+    /// <summary>Only CMS and Medicare contractors can publish a verified finding (AI-04).</summary>
+    public bool MayVerify => Kind is Cms or Contractor;
+}
+
+/// <summary>The publishers in <c>data/ai/publishers.json</c>, matched by host and its subdomains.</summary>
+public static class Publishers
+{
+    private sealed record Entry(string Name, string Host);
+
+    private sealed record PublisherFile(IReadOnlyList<string> Cms, IReadOnlyList<Entry> Contractors);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static readonly PublisherFile File = Load();
+
+    public static Publisher Of(Uri address)
+    {
+        var host = address.IdnHost.TrimEnd('.');
+        if (address.Scheme != Uri.UriSchemeHttps)
+        {
+            return new Publisher(Publisher.Other, host);
+        }
+
+        if (File.Cms.Any(h => Covers(h, host)))
+        {
+            return new Publisher(Publisher.Cms, "CMS");
+        }
+
+        return File.Contractors.FirstOrDefault(c => Covers(c.Host, host)) is { } contractor
+            ? new Publisher(Publisher.Contractor, contractor.Name)
+            : new Publisher(Publisher.Other, host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host);
+    }
+
+    private static bool Covers(string listed, string host) =>
+        host.Equals(listed, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + listed, StringComparison.OrdinalIgnoreCase);
+
+    private static PublisherFile Load()
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("publishers.json")!;
+        return JsonSerializer.Deserialize<PublisherFile>(stream, Json)
+            ?? throw new InvalidOperationException("publishers.json is empty.");
+    }
+}

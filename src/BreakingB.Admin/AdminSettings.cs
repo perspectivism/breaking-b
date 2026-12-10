@@ -65,8 +65,14 @@ public sealed record AiSettings
     [Description("Whether AI features are on. Needs a Foundry endpoint.")]
     public bool Enabled { get; init; }
 
-    [Description("Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04).")]
+    [Description("Whether AI may look up missing codes, descriptions and published rates on the web (AI-04). Needs webLookupTerms.")]
     public bool WebLookup { get; init; }
+
+    [Description("The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend's terms change until an Admin confirms the new ones.")]
+    public string? WebLookupTerms { get; init; }
+
+    /// <summary>Whether web lookup is on under the terms of the backend this release uses.</summary>
+    public bool LookupOn => Enabled && WebLookup && WebLookupTerms == LookupTerms.Id;
 
     [Description("The most output tokens one AI request may use, from 100 to 16,000 (ADM-11).")]
     public int MaxOutputTokens { get; init; } = 1500;
@@ -87,13 +93,40 @@ public sealed record AiSettings
     public IReadOnlyList<string> LookupApplications { get; init; } = [];
 
     public string? Problem() =>
-        WebLookup ? "Web lookup is not available in this version."
+        WebLookup && !Enabled ? "Web lookup needs AI features on."
+        : WebLookup && WebLookupTerms != LookupTerms.Id ? $"Read the web lookup terms, then confirm them: send webLookupTerms \"{LookupTerms.Id}\"."
         : MaxOutputTokens is < 100 or > 16_000 ? "Allow from 100 to 16,000 output tokens a request."
         : BatchRequests is < 1 or > 500 ? "Allow from 1 to 500 web lookup requests a batch."
         : DailyRequests is < 1 or > 100_000 ? "Allow from 1 to 100,000 web lookup requests a day."
         : BatchSearches < 1 || DailySearches < 1 ? "Search thresholds must be at least 1."
         : BatchRequests > DailyRequests || BatchSearches > DailySearches ? "A batch cannot be allowed more than a day."
         : null;
+}
+
+/// <summary>
+/// What the setup screen states before an Admin turns web lookup on (AI-04): the data-handling, display and cost terms
+/// Microsoft documents for the search backend this release uses (ADR 0012). A new backend gets a new ID.
+/// </summary>
+public static class LookupTerms
+{
+    public const string Id = "web-iq-2026-12-10";
+
+    public const string Backend = "Web IQ, through Foundry's web search tool";
+
+    public const string Text =
+        "Web lookup uses Foundry's web search tool, which is powered by Web IQ. Microsoft documents that data sent to it might " +
+        "leave the Azure compliance boundary and is processed under the Web IQ terms of use and the Microsoft Privacy Statement. " +
+        "Web IQ charges for each search, and one lookup can make several billable searches. Breaking B sends only the fields " +
+        "each user approves, keeps only its own findings and the addresses of the pages it fetched, and shows at most 200 " +
+        "characters from any one source. The terms bind whoever operates this instance.";
+
+    public static readonly IReadOnlyList<Uri> Links =
+    [
+        new("https://learn.microsoft.com/azure/foundry/openai/how-to/web-search"),
+        new("https://learn.microsoft.com/en-us/web-iq/resources/pricing"),
+        new("https://www.microsoft.com/en-us/privacy/privacystatement"),
+        new("https://www.microsoft.com/en-us/webiq/webiq-legal"),
+    ];
 }
 
 /// <summary>Whether an Admin has finished first-run setup (ADM-10). Until then, the application shows only the wizard.</summary>

@@ -64,6 +64,7 @@ A client discovers where to sign in from the challenge on a `401`, which names t
 | `get_glossary` | Define a billing term, with its source |
 | `get_dataset_status` | See the CMS releases in use and the dates each prices |
 | `list_catalog`, `request_load`, `get_load_status` | Find, load and follow CMS releases the caller may load |
+| `web_lookup` | Ask to look up a missing code, description or rate on the web, where an Admin turned web lookup on |
 
 There are no batch, upload or administration tools: more than 50 lines go in several calls, or in a bulk job through the web app or the Representational State Transfer (REST) API ([Bulk jobs](api.md#bulk-jobs)), and approvals, held releases and licenses stay with an Admin in the web app.
 
@@ -74,6 +75,8 @@ There are no batch, upload or administration tools: more than 50 lines go in sev
 1. `load`: call `request_load` with the release identifiers (IDs), then `get_load_status` until it is complete, then price again.
 2. `referenceDate`: price again with `referenceDates: [{ "lines": ["1"], "date": "<value>" }]`. The result's `provisional` group holds an estimate as of that date, labeled as such; show the label.
 3. `otherDate` or `suppliedRate`: ask the person for a date in `availablePricingDates`, or for their own rate.
+
+With web lookup on, an agent can also call `web_lookup` with the same `lines` and the `items` to look up, as in `POST /api/v1/lookups` ([Web lookup](api.md#web-lookup)). The tool never searches by itself: it returns the preview and an `approvalUrl` for the person to open and confirm within 10 minutes, since each search costs money. Call it again with `approvalId` to read the `outcome`; a finding whose `mayUse` is true prices with `suppliedRate: {"source": "web_lookup", "findingId": "<id>"}`. Applications cannot use it.
 
 `price` also takes `compareDates` or `dateRange`, as the REST API does, and returns the lines priced on those dates in `comparison`.
 

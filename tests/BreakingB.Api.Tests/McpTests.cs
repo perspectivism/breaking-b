@@ -27,10 +27,14 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         await using var client = await ConnectAsync("mcp-lister");
         var tools = await client.ListToolsAsync(cancellationToken: Http.Cancel);
         Assert.Equal(
-            ["explain_price", "get_dataset_status", "get_glossary", "get_load_status", "get_required_inputs", "list_catalog", "price", "request_load", "search_codes", "search_modifiers"],
+            ["explain_price", "get_dataset_status", "get_glossary", "get_load_status", "get_required_inputs", "list_catalog", "price", "request_load", "search_codes", "search_modifiers", "web_lookup"],
             tools.Select(t => t.Name).Order());
         Assert.All(tools, t => Assert.NotNull(t.ProtocolTool.OutputSchema));
-        Assert.All(tools.Where(t => t.Name != "request_load"), t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
+        Assert.All(tools.Where(t => t.Name is not ("request_load" or "web_lookup")), t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
+
+        // Web lookup asks for an approval; nothing in it lets the agent confirm one (MCP-01).
+        var lookup = tools.Single(t => t.Name == "web_lookup").ProtocolTool.InputSchema;
+        Assert.Equal(["approvalId", "items", "lines", "settings"], lookup.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
 
         // Who is asking comes from the sign-in, never from the arguments.
         var price = tools.Single(t => t.Name == "price").ProtocolTool.InputSchema;

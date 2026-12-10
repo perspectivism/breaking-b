@@ -38,6 +38,62 @@ public sealed class RecordedFoundry : HttpMessageHandler
         return this;
     }
 
+    /// <summary>
+    /// Answers the next request as a web search reply, in the shape Microsoft Learn documents for the web search tool:
+    /// a <c>web_search_call</c> with its query and consulted sources, a message citing <paramref name="cited"/>, and
+    /// <c>tool_usage.web_search.num_requests</c> unless <paramref name="searches"/> is null. The message text may name
+    /// other addresses, which Breaking B must never follow (AI-07).
+    /// </summary>
+    public RecordedFoundry Searched(IReadOnlyList<string> cited, IReadOnlyList<string>? consulted = null, int? searches = 2, string text = "Synthetic search summary.")
+    {
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["id"] = "resp_synthetic_search",
+            ["object"] = "response",
+            ["created_at"] = 1797465600,
+            ["status"] = "completed",
+            ["model"] = "gpt-6-luna-2026-01-01",
+            ["output"] = new System.Text.Json.Nodes.JsonArray(
+                new System.Text.Json.Nodes.JsonObject
+                {
+                    ["type"] = "web_search_call",
+                    ["id"] = "ws_synthetic",
+                    ["status"] = "completed",
+                    ["action"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["type"] = "search",
+                        ["query"] = "synthetic query",
+                        ["sources"] = new System.Text.Json.Nodes.JsonArray([.. (consulted ?? []).Select(u => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject { ["type"] = "url", ["url"] = u })]),
+                    },
+                },
+                new System.Text.Json.Nodes.JsonObject
+                {
+                    ["type"] = "message",
+                    ["id"] = "msg_synthetic_search",
+                    ["status"] = "completed",
+                    ["role"] = "assistant",
+                    ["content"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["type"] = "output_text",
+                        ["text"] = text,
+                        ["annotations"] = new System.Text.Json.Nodes.JsonArray([.. cited.Select(u => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["type"] = "url_citation", ["start_index"] = 0, ["end_index"] = 1, ["url"] = u, ["title"] = "Synthetic title",
+                        })]),
+                    }),
+                }),
+            ["usage"] = new System.Text.Json.Nodes.JsonObject { ["input_tokens"] = 50, ["output_tokens"] = 10, ["total_tokens"] = 60 },
+        };
+        if (searches is { } n)
+        {
+            body["tool_usage"] = new System.Text.Json.Nodes.JsonObject { ["web_search"] = new System.Text.Json.Nodes.JsonObject { ["num_requests"] = n } };
+        }
+
+        var json = body.ToJsonString();
+        _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+        return this;
+    }
+
     /// <summary>The next request never hears back.</summary>
     public RecordedFoundry Lost()
     {

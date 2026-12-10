@@ -212,11 +212,4 @@ public sealed class AiSearchTests : IAsyncLifetime
         await using var connection = await _database.Source.OpenConnectionAsync();
         return [.. await connection.QueryAsync<string>("SELECT DISTINCT deployment FROM ops.ai_usage WHERE feature = 'search'")];
     }
-
-    private sealed class ShiftingClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-
-        public void Advance(TimeSpan by) => now += by;
-    }
 }

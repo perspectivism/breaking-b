@@ -18,6 +18,7 @@ The examples ran against synthetic test data, so their amounts and descriptions 
 - [request_load](#request_load)
 - [search_codes](#search_codes)
 - [search_modifiers](#search_modifiers)
+- [web_lookup](#web_lookup)
 - [Related](#related)
 
 ## explain_price
@@ -822,6 +823,28 @@ Structured result:
   ]
 }
 ```
+
+## web_lookup
+
+**Web lookup (paid).** Ask to look up a missing code, description or rate on the web, when the instance has web lookup on. It is paid, so the person you act for must confirm it on the Breaking B page at approvalUrl, where they see exactly what is sent; you cannot confirm it. Call again with approvalId to read the outcomes. Findings are references with their source and verification status, never amounts in a result.
+
+Changes data: starts a load.
+
+| Argument | Type | Required | Description |
+| --- | --- | --- | --- |
+| `items` | object[] | no | The lines and fields to look up: a code from a phrase, or a line's description or rate. |
+| `lines` | object[] | no | The lines the items name, as for price. |
+| `settings` | object | no |  |
+| `approvalId` | string (uuid) | no | The approvalId an earlier call returned, to read its status and outcomes. |
+
+| Result field | Type | Description |
+| --- | --- | --- |
+| `status` | string | pending until the person confirms it, then confirmed; expired when nobody confirmed it in time. |
+| `approvalId` | string (uuid) |  |
+| `approvalUrl` | string (uri) | The Breaking B page where the person you act for sees exactly what is sent and confirms it. You cannot confirm it. |
+| `expiresAt` | string (date-time) |  |
+| `preview` | object |  |
+| `outcome` | object | Per-field outcomes and findings, once confirmed. Findings are references, never amounts in a result. |
 
 ## Related
 

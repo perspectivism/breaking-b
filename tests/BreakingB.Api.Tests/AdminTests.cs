@@ -177,10 +177,9 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         status = await Ok(await api.As("someone").Get("/api/v1/cpt-status"));
         Assert.Equal(["mcp", "rest", "web"], status.GetProperty("channels").EnumerateArray().Select(c => c.GetString()));
 
-        // Web lookup, and so its line, waits for its search service (B10).
-        await Refused(
-            await _admin.Post(Admin + "/cpt/ai", new { destination = "web_search", confirmed = page.GetProperty("aiStatements").GetProperty("web_search").GetString() }),
-            "not available in this version");
+        // Web lookup's line is recorded like the others (CPT-05).
+        var attested = await Ok(await _admin.Post(Admin + "/cpt/ai", new { destination = "web_search", confirmed = page.GetProperty("aiStatements").GetProperty("web_search").GetString() }));
+        Assert.Contains("web_search", attested.GetProperty("ai").EnumerateArray().Select(l => l.GetProperty("destination").GetString()));
         Assert.False(page.GetProperty("foundryConnected").GetBoolean());
 
         var withdrawn = await Ok(await _admin.DeleteAsync(new Uri(Admin + "/cpt/acceptance", UriKind.Relative), Http.Cancel));

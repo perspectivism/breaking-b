@@ -129,7 +129,7 @@ flowchart LR
 | EP-08 MCP | User or application token; the agent is untrusted | The same, no admin or upload tools | M-1 to M-4 |
 | EP-09 Schedule and loads | The system; loads asked for by users | Eligibility, queue limits, one writer | I-5 |
 | EP-10 CMS files | Untrusted | Allowlist, size, layout, change bounds | I-1 to I-4, I-8 |
-| EP-11 Web lookup | Untrusted | SSRF checks, deterministic verification | F-3, F-6, F-7 |
+| EP-11 Web lookup | Untrusted | SSRF checks, deterministic verification | F-3, F-6, F-7, F-9 |
 | EP-12 Deployment | Operator | Preview, confirmation, pinned release | O-1 to O-3 |
 | EP-13 Grafana | Admin | Entra only | G-1 |
 | EP-14 Database access | Operator | Entra, read-only, no `job` | O-4 |
@@ -197,7 +197,7 @@ Spoofing and repudiation: as the API.
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
 | M-1 | S | A token for another service is replayed | Audience and scope checked; no token passed on | MCP: wrong audience refused; a person's token without the scope, and a program's without the role, refused |
-| M-2 | E | An agent spends money or acts as Admin | No admin, upload or job tools; a person confirms a paid lookup on our page, once | MCP: an agent's own, reused, altered or expired approval refused |
+| M-2 | E | An agent spends money or acts as Admin | No admin, upload or job tools; a person confirms a paid lookup on our page, once, within 10 minutes | API: `WebLookupTests` (no tool argument confirms; only its person sees and confirms it; a second confirmation refused); expired approval planned |
 | M-3 | T | CMS text instructs the calling agent | Prose returned in `sourceText` data fields; release names taken from link text only in each source's known shape, at most 80 plain characters | MCP: every text field checked; Ingestion: link text outside its shape is not a release |
 | M-4 | E | An agent takes the person's MCP token to the REST API: administration, jobs, or confirming its own lookup | [REST refuses MCP tokens](../adr/0011-sign-in.md); confirming needs the web app's own token | API: an Admin's MCP token, and an MCP client's token carrying `app.access`, refused on every REST endpoint; CI check: Bicep sets that scope to administrator consent |
 
@@ -209,11 +209,12 @@ Information disclosure: CPT reaches MCP only with its own attestation (D-3). Den
 | --- | --- | --- | --- | --- |
 | F-1 | T, E | Instructions hidden in a question, document or page | Marked as data; read-only tools; Prompt Shields | AI (fakes): the injection suite; every attack fails |
 | F-2 | T | An invented price or source | Amounts only from the engine; citations checked against the provenance index; addresses dropped | API: `QuestionTests` (fabricated amounts, IDs and addresses), `CodeExplanationTests` (amounts and addresses) |
-| F-3 | I | SSRF: a page or redirect leads to an internal address | Public HTTPS only; the address checked after name resolution and used for the connection; every redirect rechecked; network policy | AI (fakes): private, link-local, metadata and rebinding addresses refused |
+| F-3 | I | SSRF: a page or redirect leads to an internal address | Public HTTPS on port 443 only; every resolved address must be public and the connection goes to a checked one; every redirect rechecked; size, time and robots.txt limits; network policy | API: `PageFetcherTests` (private, link-local, metadata, reserved and translated addresses, names resolving to any of them, redirects to them); network policy planned |
 | F-4 | I | CPT, tokens or settings sent to a model | One egress gate with typed payloads that refuses by default | API: `AiGateTests`, `AiSearchTests`, `QuestionTests` (CPT-shaped text, upload marks, AI off); the other kinds planned |
-| F-5 | D | Cost run up | Request slots, token and tool-call caps, rate limits | AI (fakes): limits, two processes racing for the last slot |
-| F-6 | T | Poisoned shared cache: one user's bad finding shown to others | Only findings deterministic code verified against an allowlisted publisher are shared; keyed by code, date, place, setting and modifiers; they expire | AI (fakes): an unverified finding never crosses users; a changed page retires it |
-| F-7 | I | The cache reveals what someone searched | No phrase, ZIP code, user or upload value in a shared key or record | AI (fakes): stored keys inspected |
+| F-5 | D | Cost run up | Request slots, token and tool-call caps, soft search thresholds, rate limits | API: `WebLookupTests` (batch limit, daily counter, lost reply keeps its reservation); two processes racing for the last slot planned |
+| F-6 | T | Poisoned shared cache: one user's bad finding shown to others | Only findings deterministic code verified on a CMS page are shared; a finding's quote must be on the page Breaking B fetched; keyed by code, date, place, setting and modifiers; they expire | API: `WebLookupTests` (unverified and contractor findings stay with their user, a quote not on the page dropped, a changed page retires a finding) |
+| F-7 | I | The cache reveals what someone searched | No phrase, ZIP code or upload value in a shared key or record; a finding names its owner only to limit who sees it | API: `WebLookupTests` (no ZIP code sent or stored, upload-marked lines refused) |
+| F-9 | T, E | A model-written address is fetched, or a page's text decides what is fetched next | Candidate pages only from the search reply's metadata; the reply's text discarded; pages fetched only by `PageFetcher` | API: `WebLookupTests` (an address in the model's text never fetched) |
 | F-8 | T | A proposal moves a dataset to another source, relaxes its terms, or changes a rule | A mapping proposal replaces only the files list, waits for an Admin and is tried first; a policy analysis is only kept for review | API: `MappingProposalTests`, `PolicyAnalysisTests` |
 
 Repudiation: the ledger records every attempt.
