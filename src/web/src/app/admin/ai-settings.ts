@@ -160,8 +160,10 @@ export class AiSettingsForm {
   /** Makes the element IDs unique where two forms could share a page. */
   readonly prefix = input('ai');
   protected readonly limits = limits;
-  /** The next daily reset, in the Admin's time zone (ADM-11). */
-  protected readonly reset = when(nextUtcDay(new Date()));
+  /** The next daily reset, in the Admin's time zone (ADM-11); read on each render, so an open page never shows a past one. */
+  protected get reset(): string {
+    return when(nextUtcDay(new Date()));
+  }
 
   protected set(change: Partial<Ai>): void {
     this.value.set({ ...this.value(), ...change });

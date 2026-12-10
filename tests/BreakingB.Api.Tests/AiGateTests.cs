@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using BreakingB.Admin;
@@ -43,13 +44,32 @@ public sealed class AiGateTests : IAsyncLifetime
     [Trait("Req", "AI-08")]
     public async Task Two_batches_racing_for_the_last_daily_slot_get_one_between_them()
     {
-        await TurnOnAsync(dailyRequests: 1);
+        await TurnOnAsync(dailyRequests: 2);
         var foundry = new RecordedFoundry().Searched(SyntheticPage).Searched(SyntheticPage);
         var gate = Gate(foundry.Connect());
 
-        var outcomes = await Task.WhenAll(
-            gate.SearchAsync(Search(Guid.CreateVersion7()), TestContext.Current.CancellationToken),
-            gate.SearchAsync(Search(Guid.CreateVersion7()), TestContext.Current.CancellationToken));
+        // One slot of two is used, in a transaction still open, so both batches reach the slot statement and wait there
+        // together for the last one; then they are let go.
+        var cancel = TestContext.Current.CancellationToken;
+        await using var holder = await _database.Source.OpenConnectionAsync(cancel);
+        await using var hold = await holder.BeginTransactionAsync(cancel);
+        await holder.ExecuteAsync("INSERT INTO ops.ai_window (day, used) VALUES (@day, 1)", new { day = DateOnly.FromDateTime(Now.UtcDateTime) }, hold);
+        var racing = Task.WhenAll(
+            gate.SearchAsync(Search(Guid.CreateVersion7()), cancel),
+            gate.SearchAsync(Search(Guid.CreateVersion7()), cancel));
+        await using (var watcher = await _database.Source.OpenConnectionAsync(cancel))
+        {
+            var waited = Stopwatch.StartNew();
+            while (await watcher.ExecuteScalarAsync<long>(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%ops.ai_window%'") < 2)
+            {
+                Assert.True(waited.Elapsed < TimeSpan.FromSeconds(10), "Both batches should be waiting for the daily slot.");
+                await Task.Delay(20, cancel);
+            }
+        }
+
+        await hold.CommitAsync(cancel);
+        var outcomes = await racing;
 
         Assert.Equal([null, Unavailable.DailyLimit], outcomes.Select(o => o.Problem).OrderBy(p => p is not null));
         Assert.Single(foundry.Requests);

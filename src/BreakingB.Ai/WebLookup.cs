@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BreakingB.Admin;
 using BreakingB.Catalog;
 using BreakingB.Engine;
@@ -92,7 +93,12 @@ public sealed record FindingBody(
     [property: Description("Whether Use this rate is offered: send it as suppliedRate with source web_lookup and this ID (ENG-13).")] bool MayUse,
     [property: Description("Whether it is shared with other users of this instance (AI-16).")] bool Shared,
     DateTimeOffset ExpiresAt,
-    [property: Description("How it is shown for its line, when not as a finding to use: a dated reference, or the link alone (AI-04).")] string? Note = null);
+    [property: Description("How it is shown for its line, when not as a finding to use: a dated reference, or the link alone (AI-04).")] string? Note = null)
+{
+    /// <summary>Whether its record is marked as possibly holding Level I content (CPT-10); never sent to callers.</summary>
+    [JsonIgnore]
+    public bool HoldsLevelOne { get; init; }
+}
 
 /// <summary>The page Breaking B fetched itself, from its provenance records (AI-07).</summary>
 public sealed record FindingSourceBody(Uri Url, string Publisher, DateTimeOffset RetrievedAt);
@@ -299,7 +305,8 @@ public sealed class WebLookup(
         var batch = Guid.CreateVersion7();
         var done = new Dictionary<string, LookupFieldBody>();
         var results = new List<(PlannedField Planned, LookupFieldBody Body)>();
-        var findings = new Dictionary<Guid, string?>();
+        // A merged lookup's finding serves each line it was looked up for, so each gets its own entry (ENG-13).
+        var findings = new List<(Guid Id, string? Line)>();
         foreach (var planned in plan.Fields)
         {
             if (planned.Wanted is not { } wanted)
@@ -316,14 +323,19 @@ public sealed class WebLookup(
 
             foreach (var id in body.Findings)
             {
-                findings.TryAdd(id, planned.Line);
+                if (!findings.Contains((id, planned.Line)))
+                {
+                    findings.Add((id, planned.Line));
+                }
             }
 
             results.Add((planned, body));
         }
 
-        var bodies = await FindingsAsync([.. findings.Keys], owner, cancellationToken);
-        var shown = bodies.Select(f => Shown(f with { Line = findings[f.Id], MayUse = f.MayUse && Usable(plan, findings[f.Id], f) }, CodeUnknown(plan, findings[f.Id]))).ToList();
+        var bodies = (await FindingsAsync([.. findings.Select(f => f.Id).Distinct()], owner, cancellationToken)).ToDictionary(f => f.Id);
+        var shown = findings.Where(f => bodies.ContainsKey(f.Id))
+            .Select(f => Shown(bodies[f.Id] with { Line = f.Line, MayUse = bodies[f.Id].MayUse && Usable(plan, f.Line, bodies[f.Id]) }, CodeUnknown(plan, f.Line)))
+            .ToList();
         return new LookupResponse(true, Group(results), await LimitsAsync(cancellationToken), Backend, shown);
     }
 
@@ -433,9 +445,11 @@ public sealed class WebLookup(
     /// which Breaking B fetches again with the same protections; the page's words are never kept. No passages when the
     /// page cannot be fetched or no longer shows the quote. Null when the caller may not see the finding.
     /// </summary>
-    public async Task<(FindingBody Finding, IReadOnlyList<string> Passages)?> ContextAsync(Guid id, string owner, CancellationToken cancellationToken)
+    public async Task<(FindingBody Finding, IReadOnlyList<string> Passages)?> ContextAsync(
+        Guid id, string owner, bool servesLevelOne, CancellationToken cancellationToken)
     {
-        if (await FindingsAsync([id], owner, cancellationToken) is not [var finding])
+        // A Level I finding is context only where the caller's channel serves Level I content (CPT-10).
+        if (await FindingsAsync([id], owner, cancellationToken) is not [var finding] || (!servesLevelOne && LevelOne(finding)))
         {
             return null;
         }
@@ -735,7 +749,10 @@ public sealed class WebLookup(
                 EffectiveFrom is { } from ? DateOnly.FromDateTime(from) : null, EffectiveTo is { } to ? DateOnly.FromDateTime(to) : null,
                 State, Locality, Setting, Modifiers, Provider, Quote, UnverifiedBecause,
                 new FindingSourceBody(new Uri(Url), Publisher, new DateTimeOffset(DateTime.SpecifyKind(RetrievedAt, DateTimeKind.Utc))),
-                Kind == LookupFields.Rate && PaymentSystem is not null, Shared, new DateTimeOffset(DateTime.SpecifyKind(ExpiresAt, DateTimeKind.Utc)));
+                Kind == LookupFields.Rate && PaymentSystem is not null, Shared, new DateTimeOffset(DateTime.SpecifyKind(ExpiresAt, DateTimeKind.Utc)))
+            {
+                HoldsLevelOne = LevelOne,
+            };
         }
     }
 
@@ -1335,13 +1352,24 @@ public sealed class WebLookup(
     public static bool LevelOne(Checked found) =>
         CodeShape.IsLevelOne(found.Found.Code) || WebFindings.MayHoldLevelOne(found.Quote) || WebFindings.MayHoldLevelOne(found.Found.Description ?? "");
 
-    /// <summary>Whether a finding as served is Level I content or its words may hold some.</summary>
+    /// <summary>
+    /// Whether a finding is Level I content or its words may hold some: its record's mark, which still counts after
+    /// <see cref="Shown"/> drops a quote, or what it shows.
+    /// </summary>
     public static bool LevelOne(FindingBody finding) =>
-        CodeShape.IsLevelOne(finding.Code) || WebFindings.MayHoldLevelOne(finding.Quote ?? "") || WebFindings.MayHoldLevelOne(finding.Description ?? "");
+        finding.HoldsLevelOne || CodeShape.IsLevelOne(finding.Code) || WebFindings.MayHoldLevelOne(finding.Quote ?? "")
+        || WebFindings.MayHoldLevelOne(finding.Description ?? "");
 
-    /// <summary>The outcome without Level I findings, for a caller whose channel does not serve them (CPT-10).</summary>
-    public static LookupResponse WithoutLevelOne(LookupResponse outcome) =>
-        outcome with { ExternalFindings = [.. outcome.ExternalFindings.Where(f => !LevelOne(f))] };
+    /// <summary>The outcome without Level I findings or their IDs, for a caller whose channel does not serve them (CPT-10).</summary>
+    public static LookupResponse WithoutLevelOne(LookupResponse outcome)
+    {
+        var withheld = outcome.ExternalFindings.Where(LevelOne).Select(f => f.Id).ToHashSet();
+        return outcome with
+        {
+            ExternalFindings = [.. outcome.ExternalFindings.Where(f => !withheld.Contains(f.Id))],
+            Lines = [.. outcome.Lines.Select(l => l with { Fields = [.. l.Fields.Select(f => f with { Findings = [.. f.Findings.Where(id => !withheld.Contains(id))] })] })],
+        };
+    }
 
     /// <summary>
     /// Whether Level I findings are kept and used: only while the web search line of the AI use of CPT attestation

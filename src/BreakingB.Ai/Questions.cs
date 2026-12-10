@@ -195,7 +195,8 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     /// <summary>The most web lookup findings one question sends as context.</summary>
     public const int MostFindings = 3;
 
-    public async Task<QuestionOutcome> AskAsync(QuestionBody body, LoadRights rights, string owner, CancellationToken cancellationToken)
+    /// <param name="servesLevelOne">Whether the caller's channel serves Level I content (CPT-10); a Level I finding is left out otherwise.</param>
+    public async Task<QuestionOutcome> AskAsync(QuestionBody body, LoadRights rights, string owner, bool servesLevelOne, CancellationToken cancellationToken)
     {
         var (question, errors) = Read(body);
         if (question is null)
@@ -238,7 +239,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             .Append(body.FindingId).OfType<Guid>().Distinct().Take(MostFindings);
         foreach (var id in findings)
         {
-            if (await lookup.ContextAsync(id, owner, cancellationToken) is { } context)
+            if (await lookup.ContextAsync(id, owner, servesLevelOne, cancellationToken) is { } context)
             {
                 data.AddFinding(context.Finding, context.Passages);
                 levelOne |= WebLookup.LevelOne(context.Finding) || context.Passages.Any(WebFindings.MayHoldLevelOne);

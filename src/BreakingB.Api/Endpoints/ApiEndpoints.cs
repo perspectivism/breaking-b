@@ -257,13 +257,13 @@ public static class ApiEndpoints
             return TypedResults.Forbid();
         }
 
-        if (body.Request is { } request && LevelOneGate.Refusals(request.Lines) is { Count: > 0 } refused
-            && !await gates.ServesLevelOneAsync(caller, context.RequestAborted))
+        var serves = await gates.ServesLevelOneAsync(caller, context.RequestAborted);
+        if (body.Request is { } request && LevelOneGate.Refusals(request.Lines) is { Count: > 0 } refused && !serves)
         {
             return (ProblemHttpResult)Problems.Invalid(refused);
         }
 
-        var outcome = await questions.AskAsync(body, Rights(context), Caller.From(context.User).Id, context.RequestAborted);
+        var outcome = await questions.AskAsync(body, Rights(context), caller.Id, serves, context.RequestAborted);
         return outcome switch
         {
             { Answer: { } answer } => TypedResults.Ok(answer),

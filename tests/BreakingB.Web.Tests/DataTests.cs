@@ -1,7 +1,10 @@
+using BreakingB.Admin;
 using BreakingB.Api.Tests;
 using BreakingB.Catalog;
 using BreakingB.Pricing;
 using Dapper;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
@@ -105,6 +108,30 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
     }
 
     [Fact]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "AI-04")]
+    public async Task With_web_lookup_on_search_offers_loading_data_before_the_paid_lookup()
+    {
+        await web.WebLookupAsync(true);
+        try
+        {
+            var page = await OpenAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+            await page.GetByLabel("Line 1 date of service").FillAsync("2025-02-03");
+            await page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" }).FillAsync(Cane);
+
+            var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
+            await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
+            var texts = await options.AllInnerTextsAsync();
+            Assert.Equal("Load data for 2025-02-03", texts[^2].Trim());
+        }
+        finally
+        {
+            await web.WebLookupAsync(false);
+        }
+    }
+
+    [Fact]
     [Trait("Req", "ING-23")]
     [Trait("Req", "RES-04")]
     public async Task Load_data_and_reprice_loads_the_missing_release_then_prices_again()
@@ -145,6 +172,14 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         public static readonly Guid CodesJanuary2025 = new("00000000-0000-7000-8000-000000000051");
 
         public DataCatalog Catalog { get; private set; } = null!;
+
+        /// <summary>Turns AI and web lookup on or off as an Admin's saved settings would; Foundry is a recording here.</summary>
+        public async Task WebLookupAsync(bool enabled)
+        {
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            var settings = new AiSettings { Enabled = enabled, WebLookup = enabled, WebLookupTerms = enabled ? LookupTerms.Id : null };
+            await BreakingB.Admin.Settings.SaveAsync(connection, AiSettings.Key, settings, "test-admin");
+        }
 
         public override async ValueTask InitializeAsync()
         {
@@ -188,6 +223,13 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         {
             await using var connection = await Database.Source.OpenConnectionAsync();
             return await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.release_command WHERE release_id = @release AND action = 'load'", new { release });
+        }
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.UseSetting("Foundry:Endpoint", RecordedFoundry.Endpoint.ToString());
+            builder.ConfigureTestServices(services => services.AddSingleton(new RecordedFoundry().Connect()));
         }
     }
 }

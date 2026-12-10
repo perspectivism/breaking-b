@@ -25,7 +25,7 @@ scripts/ai-setup.sh --runtime-object-id 00000000-0000-0000-0000-000000000000
 The script:
 
 1. Checks the Azure sign-in.
-2. Asks for the resource group, region and Foundry resource (Enter accepts each default), and a model for each role from `data/ai/models.json`, or an existing deployment of yours. It checks that each model is offered in the region, is not deprecated, and that the quota has room for it, and that your account may assign roles. It then shows what it will create and asks before changing anything. For each role, the plan shows:
+2. Asks for the resource group, region and Foundry resource (Enter accepts each default), and a model for each role from `data/ai/models.json`, or an existing deployment of yours. It checks that each model is offered in the region and not retired, and that the quota has room for it. It also checks that your account may assign roles. A deprecated model is planned with a warning, since Microsoft lets only subscriptions that deployed that version before deploy it again. It then shows what it will create and asks before changing anything. For each role, the plan shows:
    - the billing route: **sold by Azure** for Azure OpenAI models, otherwise a pointer to the model card;
    - the capabilities the role needs;
    - the model status (AI-12): a committed default keeps its status (**provisional** until evaluated); an override or an existing deployment becomes **compatible** once step 7 passes.
@@ -90,7 +90,7 @@ Web lookup is paid and off until an Admin turns it on in setup or **Settings**, 
 - **Use this rate.** Where the engine accepts a supplied rate for the line, a rate finding offers **Use this rate**, unticked. Ticking it prices a separate estimate labeled as using it; the default estimate never changes. A finding prices only the line it was looked up for: changing the line's modifiers, date or ZIP code clears it, and the engine refuses it with `rate_mismatch` if the code, modifiers, date, contractor or locality differ. When Medicare's payment rules for the date are not loaded, the line says "Payment rules for this date aren't loaded. The web rate stays a reference, and the default estimate does not change."
 - **What a finding shows.** A rate shows its amount type, state, locality, setting, modifiers and effective dates where the page gives them. For a code Breaking B's code set does not have on that date, a verified rate shows only as a dated reference that cannot price the line, and an unverified one shows only its link.
 - **Retries.** A throttled call is tried again up to three times in all, after the wait Foundry asks for, at most 8 seconds, or 1 then 2 seconds. Each try counts toward the limits. A call whose reply never came is not retried, since it may have been paid for. Retrying a batch sends only the fields still missing.
-- **CPT content.** A finding that may hold Current Procedural Terminology (CPT) content (a code, description or quote of a Level I shape) is searched for only while an Admin allows CPT content for web search. It is shown, reused or used to price only on a channel that serves CPT content, and over MCP only with its own attestation. Removing all CPT content (**Administration → CPT content**) deletes such findings and every pending approval ([CPT content](data-licensing.md#cpt-content)).
+- **CPT content.** A finding that may hold Current Procedural Terminology (CPT) content (a code, description or quote of a Level I shape) is searched for only while an Admin allows CPT content for web search. It is shown, reused or used to price only on a channel that serves CPT content, and over MCP only with its own attestation. Removing all CPT content (**Administration → CPT content**) deletes such findings and every lookup approval, confirmed or not ([CPT content](data-licensing.md#cpt-content)).
 - **Data handling and cost.** The backend is Web IQ, through Foundry's [web search tool](https://learn.microsoft.com/azure/foundry/openai/how-to/web-search). Microsoft documents the following:
   - data sent to it might leave the Azure compliance boundary;
   - it is processed under the [Web IQ terms of use](https://www.microsoft.com/en-us/webiq/webiq-legal) and the Microsoft Privacy Statement;
@@ -103,7 +103,7 @@ Web lookup is paid and off until an Admin turns it on in setup or **Settings**, 
 
   The cache (AI-16) shares two kinds of finding: one verified on a CMS page, and a provider's price verified on a page its own price file index lists. Others stay with the person who asked. One from a non-CMS page, whose terms Breaking B does not record, is never reused. The terms bind whoever operates the instance. Searches count toward the request limits and billable-search thresholds in **Settings → AI** ([usage limits](specification/ai.md#web-lookup)).
 
-- **Known limits.** A lookup from words finds the code only; its description and rate come from loaded data or a second lookup from the result. Candidates show no price until one is added to a worksheet and priced.
+- **Known limits** ([open item 40](open-items.md)). A lookup from words finds the code only; its description and rate come from loaded data or a second lookup from the result. Candidates show no price until one is added to a worksheet and priced.
 
 ## Administration
 

@@ -282,16 +282,31 @@ public sealed class WebLookupTests : IAsyncLifetime
     [InlineData("code")]
     [InlineData("modifiers")]
     [InlineData("date")]
+    [InlineData("contractor")]
+    [InlineData("locality")]
     public async Task A_web_rate_is_refused_on_a_line_it_was_not_looked_up_for(string what)
     {
         var id = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
+        if (what is "contractor" or "locality")
+        {
+            // As if found for a ZIP code in another contractor's jurisdiction or locality: the line's ZIP code resolves elsewhere.
+            await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+            await connection.ExecuteAsync(
+                """
+                UPDATE search.lookup_finding SET contractor = CASE WHEN @what = 'contractor' THEN '99' ELSE contractor END,
+                  locality = CASE WHEN @what = 'locality' THEN '99' ELSE locality END
+                WHERE id = @id::uuid
+                """,
+                new { what, id });
+        }
 
         // The finding is for the cane with NU from July 1 to December 31, 2026; each line differs in one qualifier.
         var line = what switch
         {
             "code" => Supplied(id, code: Drug, modifiers: []),
             "modifiers" => Supplied(id, modifiers: []),
-            _ => Supplied(id, date: "2026-06-15"),
+            "date" => Supplied(id, date: "2026-06-15"),
+            _ => Supplied(id),
         };
         var priced = await (await _client.Post("/api/v1/price", new { lines = new[] { line, PricedCane } })).JsonAsync();
 
@@ -421,6 +436,12 @@ public sealed class WebLookupTests : IAsyncLifetime
         Assert.Equal(2, Responses);
         Assert.Equal(Field(found, "1", "rate").GetProperty("findings").GetRawText(), Field(found, "5", "rate").GetProperty("findings").GetRawText());
         Assert.Equal("found", Field(found, "5", "rate").GetProperty("status").GetString());
+
+        // The one finding serves both lines, and each may use it (ENG-13).
+        var entries = found.GetProperty("externalFindings").EnumerateArray().ToList();
+        Assert.Equal(["1", "5"], entries.Select(f => f.GetProperty("line").GetString()).Order());
+        Assert.Single(entries.Select(f => f.GetProperty("id").GetString()).Distinct());
+        Assert.All(entries, f => Assert.True(f.GetProperty("mayUse").GetBoolean()));
     }
 
     [Fact]
@@ -710,6 +731,19 @@ public sealed class WebLookupTests : IAsyncLifetime
         var shown = await (await _client.Post($"/api/v1/lookup-approvals/{id}", new { })).JsonAsync();
         Assert.Equal(levelOne, Finding(shown).GetProperty("code").GetString());
         Assert.Empty((await CallAsync(agent, new { approvalId = id })).GetProperty("outcome").GetProperty("externalFindings").EnumerateArray());
+
+        // With the web app channel closed, the finding and its ID are withheld, and naming it in a question sends nothing of it.
+        var findingId = Finding(shown).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(new Uri("/api/v1/admin/cpt/channels", UriKind.Relative), new { web = false }, ApiFactory.Json, Http.Cancel)).StatusCode);
+        await _api.Services.GetRequiredService<InstanceGates>().RefreshAsync(Http.Cancel);
+        var closed = await (await _client.Get($"/api/v1/lookup-approvals/{id}")).JsonAsync();
+        Assert.Empty(closed.GetProperty("outcome").GetProperty("externalFindings").EnumerateArray());
+        Assert.Empty(Field(closed.GetProperty("outcome"), "p", "code").GetProperty("findings").EnumerateArray());
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/questions", new { question = "What does this service cover?", findingId, request = new { lines = new[] { PricedCane } } })).StatusCode);
+        var (_, asked) = Foundry.LastSent();
+        Assert.DoesNotContain(levelOne, asked, StringComparison.Ordinal);
+        Assert.DoesNotContain(Words, asked, StringComparison.Ordinal);
 
         // Withdrawing the web search line hides it at once; removing CPT content deletes it, and the agents' lookups.
         Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync(new Uri("/api/v1/admin/cpt/ai/web_search", UriKind.Relative), Http.Cancel)).StatusCode);

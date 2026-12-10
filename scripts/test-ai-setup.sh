@@ -133,10 +133,26 @@ fi
 
 world
 jq '[.[] | if .model.name == "gpt-6-sol" then .model.lifecycleStatus = "Deprecated" else . end]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
-if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "proposals: gpt-6-sol is deprecated in synthetic-region" "$FAKE/out"; then
-  pass "a deprecated model is refused before anything is created"
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "proposals: gpt-6-sol is retired in synthetic-region" "$FAKE/out"; then
+  pass "a retired model is refused before anything is created"
 else
-  fail "a deprecated model is refused before anything is created"
+  fail "a retired model is refused before anything is created"
+fi
+
+world
+jq '[.[] | if .model.name == "gpt-6-sol" then .model.deprecation.inference = "2000-01-01T00:00:00Z" else . end]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
+if ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "proposals: gpt-6-sol is retired in synthetic-region" "$FAKE/out"; then
+  pass "a model past its retirement date is refused before anything is created"
+else
+  fail "a model past its retirement date is refused before anything is created"
+fi
+
+world
+jq '[.[] | if .model.name == "gpt-6-sol" then .model.lifecycleStatus = "Deprecating" | .model.deprecation.inference = "2999-01-01T00:00:00Z" else . end]' "$FAKE/models.json" >"$FAKE/m" && mv "$FAKE/m" "$FAKE/models.json"
+if run --runtime-object-id "$RUNTIME" && grep -q "proposals: deploy gpt-6-sol .*; deprecated: only a subscription that deployed this version before can deploy it, and it retires on 2999-01-01" "$FAKE/out"; then
+  pass "a deprecated model is planned with a warning that only earlier customers can deploy it"
+else
+  fail "a deprecated model is planned with a warning that only earlier customers can deploy it"
 fi
 
 world

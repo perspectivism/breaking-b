@@ -106,7 +106,7 @@ const outcomeNames: Readonly<Record<string, string>> = {
             }
           </ul>
         }
-        @for (x of others(); track x.id) {
+        @for (x of others(); track x.id + ' ' + x.line) {
           <div class="finding" [class.unverified]="x.status !== 'verified'">
             <p>
               <app-status [kind]="x.status === 'verified' ? 'info' : 'caution'">{{
@@ -146,12 +146,12 @@ const outcomeNames: Readonly<Record<string, string>> = {
             @if (x.mayUse && x.line) {
               <div class="check">
                 <input
-                  [id]="'use-' + x.id"
+                  [id]="'use-' + x.id + '-' + x.line"
                   type="checkbox"
-                  [checked]="used().has(x.id)"
+                  [checked]="used().has(x.id + ' ' + x.line)"
                   (change)="use(x, $any($event.target).checked)"
                 />
-                <label [for]="'use-' + x.id">Use this rate</label>
+                <label [for]="'use-' + x.id + '-' + x.line">Use this rate</label>
               </div>
             }
           </div>
@@ -343,10 +343,12 @@ export class LookupPanel {
 
   protected use(finding: Schemas['FindingBody'], on: boolean): void {
     const next = new Set(this.used());
+    // One finding can serve several lines of a merged lookup; each line chooses it on its own.
+    const key = `${finding.id} ${finding.line ?? ''}`;
     if (on) {
-      next.add(finding.id);
+      next.add(key);
     } else {
-      next.delete(finding.id);
+      next.delete(key);
     }
     this.used.set(next);
     this.rate.emit({ finding, use: on });

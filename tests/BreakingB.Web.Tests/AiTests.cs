@@ -186,14 +186,17 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             var sentBefore = web.Foundry.Requests.Count;
             var page = await WorksheetAsync(TestWorld.Cane, 320);
             var search = page.GetByLabel("Search for a code or a service");
-            await search.FillAsync(Phrase);
+            // Words that match a loaded description, so local matches are listed too.
+            await search.FillAsync("synthetic cane");
             var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
             await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
             await options.Last.ClickAsync();
 
             // The phrase, editable; nothing is sent until the preview is approved.
             var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
-            await Expect(dialog.GetByLabel("The service, in words")).ToHaveValueAsync(Phrase);
+            var words = dialog.GetByLabel("The service, in words");
+            await Expect(words).ToHaveValueAsync("synthetic cane");
+            await words.FillAsync(Phrase);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Preview what is sent" }).ClickAsync();
             var preview = dialog.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
             await Expect(preview).ToContainTextAsync("Foundry may search the web using these details.");
@@ -219,6 +222,11 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
 
             var candidates = dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" });
             await Expect(candidates).ToContainTextAsync("Synthetic crutches, underarm, pair");
+
+            // The local matches stay listed above the codes found on the web, each with its own Add.
+            var local = dialog.GetByRole(AriaRole.List, new() { Name = "From Medicare data" });
+            await Expect(local).ToBeVisibleAsync();
+            await Expect(local.GetByRole(AriaRole.Button, new() { Name = $"Add {TestWorld.Cane} to the worksheet" })).ToBeVisibleAsync();
             await Expect(candidates).ToContainTextAsync("Verified lead from web lookup");
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
             violations = await page.AccessibilityAsync();

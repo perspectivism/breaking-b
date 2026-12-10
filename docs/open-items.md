@@ -72,6 +72,12 @@ Decisions and actions that wait for the maintainer. Agents add items here instea
     At the host test, read a real catalog listing. If its capability names are documented by then, check them before deploying.
 
 39. **Azure Cost Management reconciliation (Spec 2 ADM-11, 2026-12-10).** ADM-11 makes reconciling the usage ledger with Azure Cost Management optional. B10 does not build it: Microsoft reports [usage within minutes and cost in 8 to 24 hours](https://learn.microsoft.com/azure/foundry/concepts/optimize-costs), and reading project cost needs [Cost Management Reader](https://learn.microsoft.com/azure/foundry/concepts/cost-management-permissions) on the resource group, which exposes all spending there (both retrieved 2026-12-08). Breaking B enforces its limits from its own ledger either way. Decide at deployment (B12) whether the API identity should get that role; until then Settings → AI shows only the ledger.
+40. **Web lookup and Ask built short of the spec (Spec 2 B10, 2026-12-10).** Three parts were not built in B10. Each departs from a settled spec decision, so the maintainer decides whether to build it later or amend the spec:
+    - **AI-04, one lookup for every missing field.** The spec says **Search with Foundry · Paid lookup** "looks for whatever is missing in one action: a code, its description and, when a ZIP is known, a rate", and "a single clear match gets every missing field in one lookup". As built, a lookup from words finds the code only. Its description and rate come from loaded data, or from a second lookup offered on the result.
+    - **AI-04, prices on candidates.** The spec says each candidate shows "a price where local data or a verified finding supports one". As built, a candidate shows its code, description, source and status, and is priced once added to a worksheet.
+    - **RES-03, the box on each result.** The spec puts **Ask about this price** "on each result". As built, it follows priced estimates only. An unavailable estimate has no calculation to cite, and it already shows its reason and next steps.
+
+    Building the first two means pricing candidates before they are added, and planning a rate lookup inside a phrase lookup. Building the third means a question grounded only in the reason code and documents.
 
 ## Manual steps
 

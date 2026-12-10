@@ -270,9 +270,18 @@ for role in "${ROLES[@]}"; do
     bb_die "$role: $wanted needs $CAPACITY thousand tokens per minute of $usage_name quota in $LOCATION; $free are free. Lower --capacity, or request quota in the Foundry portal."
   version=$(jq -r .version <<<"$found")
   format=$(jq -r .format <<<"$found")
+  # Lifecycle, as the Models API names it: Deprecated, or a past
+  # deprecation.inference date, is retired; Deprecating takes new
+  # deployments only from subscriptions that deployed that version before.
   lifecycle=$(jq -r '.lifecycleStatus // empty' <<<"$found")
-  [[ $lifecycle != Deprecated ]] ||
-    bb_die "$role: $wanted is deprecated in $LOCATION. Choose another version. The active deployment, if any, is kept."
+  retires=$(jq -r '.deprecation.inference // empty' <<<"$found")
+  if [[ $lifecycle == Deprecated || (-n $retires && ${retires:0:10} < $(date -u +%F)) ]]; then
+    bb_die "$role: $wanted is retired in $LOCATION. Choose another version. The active deployment, if any, is kept."
+  fi
+  notice=""
+  if [[ $lifecycle == Deprecating ]]; then
+    notice="; deprecated: only a subscription that deployed this version before can deploy it${retires:+, and it retires on ${retires:0:10}}"
+  fi
   # Model status (AI-12): the committed default keeps its status; an override
   # is compatible once the check in step 7 passes.
   if [[ $wanted == "$(bb_model_default "$role" model)" ]]; then
@@ -290,7 +299,7 @@ for role in "${ROLES[@]}"; do
   printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$role-$model"
   printf -v "MODEL_$ROLE_KEY" '%s' "$model|$version|$format"
   printf -v "DEPLOYED_$ROLE_KEY" '%s' "$model"
-  PLAN+=("$role: deploy $model version $version ($format, $SKU, $CAPACITY thousand tokens per minute) as $role-$model; status: $status; billing: $billing; needs $(bb_model_default "$role" needs)")
+  PLAN+=("$role: deploy $model version $version ($format, $SKU, $CAPACITY thousand tokens per minute) as $role-$model; status: $status; billing: $billing; needs $(bb_model_default "$role" needs)$notice")
 done
 
 # First-install usage limits (ADM-11), only those given.
