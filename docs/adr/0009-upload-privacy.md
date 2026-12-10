@@ -1,6 +1,6 @@
 # 0009: What is kept from uploads
 
-- **Status:** Accepted
+- **Status:** Accepted; partly superseded by [ADR 0027](0027-claim-locations.md)
 - **Date:** 2026-12-08
 - **Affected scope:** BULK-01, BULK-05, BULK-08, EDI-14, RCN-04, API-03, OBS-07, SEC-04; B7, B9, C3, E2, G1
 
@@ -31,14 +31,14 @@ Option 1. The raw file is read as a stream in `api` memory and never written. Of
 | Provider taxonomy | 837P | Provider type |
 | Type of bill, revenue code | 837I | Accepts 13x only; packaging |
 | Hospital National Provider Identifier, then the certification number the user confirms | 837I | Wage index; identifies an organization |
-| Pricing choices the user adds (participation, deductible, session) | Review | Pricing |
+| Pricing choices the user adds (such as rental month, patients, participation, deductible, session) | Review ([ADR 0028](0028-job-review.md)) | Pricing |
 | Patient, provider and provider group numbers within the job | Calculated | [Linking claims](#linking-claims) |
 
 CSV is comma-separated values. Never stored: names, birth dates, member numbers, street addresses, diagnoses, individual provider identifiers, or any field not listed. The 835 list is added before G1, once its [sources are settled](../open-items.md#decisions).
 
 ### Which ZIP code
 
-A claim can hold several. Only the one Medicare prices by is used, and no other is kept:
+Superseded by [ADR 0027](0027-claim-locations.md), which settles the 837 sources this section left open. A claim can hold several. Only the one Medicare prices by is used, and no other is kept:
 
 | Payment system | Priced by | In an 837 |
 | --- | --- | --- |
@@ -57,6 +57,8 @@ Some rules span claims for one patient (EDI-14), but workers price later, from s
 ### Other handling
 
 **Repeat uploads (API-03).** To tell a retry from different inputs, the job keeps a keyed digest of the upload; its key is random, per job, and deleted with it.
+
+**End of retention.** BULK-01 names an `expired` state. Instead, a job past retention is deleted, inputs and results together, so no state remains to show: from that moment its URLs answer 404, as for a job the caller does not own, and cleanup removes its rows within minutes.
 
 **Elsewhere:** nothing from an upload reaches logs, telemetry, artificial intelligence, web lookup, notices or URLs. `Bulk` cannot reference `Ai`. Retries use stored inputs. Backups can hold job rows until they expire ([operations](../specification/operations.md#backup-and-restore)); the restore runbook deletes all jobs.
 

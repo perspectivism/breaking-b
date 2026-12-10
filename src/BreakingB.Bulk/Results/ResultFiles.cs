@@ -1,0 +1,233 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using BreakingB.Bulk.Data;
+using BreakingB.Bulk.Jobs;
+using BreakingB.Pricing.Contract;
+
+namespace BreakingB.Bulk.Results;
+
+/// <summary>
+/// A job's results as files (BULK-11): line items as CSV with a companion summary CSV, the full result as JSON, and
+/// NDJSON for streaming. The CSV columns are named as the job screen's table names them. CSV cells that a spreadsheet
+/// would run as a formula are escaped (BULK-07).
+/// </summary>
+public static class ResultFiles
+{
+    /// <summary>The line-items columns, in order: the same names as the results table.</summary>
+    public static readonly IReadOnlyList<string> Columns =
+    [
+        "Claim", "Line", "Claim control number", "Code", "Modifiers", "Units", "Date of service", "ZIP code", "State", "Charge",
+        "Status", "Reason code", "Reason", "Flagged", "Edited before pricing", "Payment system", "Priced as of",
+        "Allowed", "Medicare payment, deductible met", "Medicare payment, deductible not met",
+        "Patient responsibility, deductible met", "Patient responsibility, deductible not met", "Charge review", "Charge review reason", "Bundle",
+    ];
+
+    /// <summary>
+    /// Escapes a cell for CSV, and keeps a spreadsheet from running it: a value starting with =, +, -, @, a tab or a
+    /// carriage return gets a leading apostrophe. A plain number, such as -5.00, is left as it is.
+    /// </summary>
+    public static string Cell(string? value)
+    {
+        var text = value ?? string.Empty;
+        if (text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r' && !IsNumber(text))
+        {
+            text = "'" + text;
+        }
+
+        return text.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : text;
+    }
+
+    public static string Row(IEnumerable<string?> cells) => string.Join(',', cells.Select(Cell)) + "\r\n";
+
+    /// <summary>One CSV row for a stored line result.</summary>
+    public static string LineRow(JobLineResult line)
+    {
+        var used = line.Status == "provisional" ? line.Provisional : line.Requested;
+        var estimate = used?.Estimates is [var first, ..] ? first : null;
+        string? Amount(string kind, string? deductible = null)
+        {
+            if (estimate?.Amounts.TryGetValue(kind, out var amount) != true)
+            {
+                return null;
+            }
+
+            return deductible is null ? amount!.Value : amount!.Scenarios?.FirstOrDefault(s => s.Deductible == deductible)?.Value ?? amount.Value;
+        }
+
+        return Row(
+        [
+            line.Claim.ToString(CultureInfo.InvariantCulture),
+            line.Line.ToString(CultureInfo.InvariantCulture),
+            line.ControlNumber,
+            line.Input.Code,
+            string.Join(' ', line.Input.Modifiers),
+            line.Input.Units,
+            line.Input.DateOfService?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            line.Input.Zip,
+            line.Input.State,
+            line.Input.Charge,
+            line.Status,
+            line.Reason?.Reason,
+            line.Reason?.Text,
+            line.Flag is null ? "no" : "yes",
+            line.EditedBeforePricing ? "yes" : "no",
+            estimate?.PaymentSystem,
+            line.Status == "provisional" ? used?.DateBasis.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+            Amount("allowed"),
+            Amount("medicarePayment", "met"),
+            Amount("medicarePayment", "notMet"),
+            Amount("patientResponsibility", "met"),
+            Amount("patientResponsibility", "notMet"),
+            estimate?.Facts.ChargeReview.Status,
+            estimate?.Facts.ChargeReview.Reason.Text,
+            line.BundleId,
+        ]);
+    }
+
+    /// <summary>The line items, streamed.</summary>
+    public static async Task WriteCsvAsync(IAsyncEnumerable<string> results, Stream output, CancellationToken cancellationToken)
+    {
+        await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
+        await writer.WriteAsync(Row(Columns));
+        await foreach (var json in results.WithCancellation(cancellationToken))
+        {
+            await writer.WriteAsync(LineRow(Read(json)));
+        }
+    }
+
+    /// <summary>Every skipped claim as CSV, by position and reason, read a page at a time (BULK-02).</summary>
+    public static async Task WriteSkippedCsvAsync(Func<int, Task<IReadOnlyList<SkippedRow>>> after, Stream output, CancellationToken cancellationToken)
+    {
+        await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
+        await writer.WriteAsync(Row(["Claim", "Where", "Why"]));
+        for (var last = 0; ;)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var page = await after(last);
+            foreach (var row in page)
+            {
+                await writer.WriteAsync(Row([Number(row.Claim), row.Position, row.Reason]));
+            }
+
+            if (page.Count == 0)
+            {
+                return;
+            }
+
+            last = page[^1].Claim;
+        }
+    }
+
+    /// <summary>One JSON object a line, without traces unless asked for (NDJSON).</summary>
+    public static async Task WriteNdjsonAsync(IAsyncEnumerable<string> results, Stream output, bool traces, CancellationToken cancellationToken)
+    {
+        await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
+        await foreach (var json in results.WithCancellation(cancellationToken))
+        {
+            await writer.WriteAsync(traces ? json : JsonSerializer.Serialize(WithoutTraces(Read(json)), JobStore.Json));
+            await writer.WriteAsync('\n');
+        }
+    }
+
+    /// <summary>The full structured result: the summary, then every line, with traces when asked for.</summary>
+    public static async Task WriteJsonAsync(JobSummary summary, IAsyncEnumerable<string> results, Stream output, bool traces, CancellationToken cancellationToken)
+    {
+        await using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
+        await writer.WriteAsync("{\"summary\":");
+        await writer.WriteAsync(JsonSerializer.Serialize(summary, JobStore.Json));
+        await writer.WriteAsync(",\"lines\":[");
+        var first = true;
+        await foreach (var json in results.WithCancellation(cancellationToken))
+        {
+            await writer.WriteAsync(first ? string.Empty : ",");
+            await writer.WriteAsync(traces ? json : JsonSerializer.Serialize(WithoutTraces(Read(json)), JobStore.Json));
+            first = false;
+        }
+
+        await writer.WriteAsync("]}");
+    }
+
+    /// <summary>The summary as CSV: one row per count or total, each labeled with what it counts (BULK-11).</summary>
+    public static string SummaryCsv(JobSummary summary)
+    {
+        var text = new StringBuilder(Row(["Measure", "Group", "Unit", "Value", "Lines included", "Lines excluded", "Complete"]));
+        foreach (var count in summary.Counts)
+        {
+            text.Append(Row(["Status", count.Status, count.Of, Number(count.Count), null, null, null]));
+        }
+
+        foreach (var total in summary.Totals)
+        {
+            var basis = total.ReferenceDate is { } day ? $"as of {day:yyyy-MM-dd}" : "requested date";
+            text.Append(Row(["Allowed total", $"{total.PaymentSystem}, {basis}", "dollars", total.Allowed, Number(total.Included), Number(total.Excluded), total.Complete ? "yes" : "no"]));
+        }
+
+        foreach (var reason in summary.Reasons)
+        {
+            text.Append(Row(["Reason code", $"{reason.Reason}: {reason.Text}", "lines", Number(reason.Lines), null, null, null]));
+        }
+
+        foreach (var review in summary.ChargeReviews)
+        {
+            text.Append(Row(["Charge review", review.Status, "lines", Number(review.Lines), null, null, null]));
+        }
+
+        return text.ToString();
+    }
+
+    private static string Number(int count) => count.ToString(CultureInfo.InvariantCulture);
+
+    public static JobLineResult Read(string json) => JsonSerializer.Deserialize<JobLineResult>(json, JobStore.Json)!;
+
+    /// <summary>A line without its traces, as pages and downloads show it unless traces are asked for.</summary>
+    public static JobLineResult WithoutTraces(JobLineResult line) => line with
+    {
+        Requested = Strip(line.Requested),
+        Provisional = Strip(line.Provisional),
+    };
+
+    private static LineBodyResult? Strip(LineBodyResult? line) =>
+        line is null ? null : line with { Estimates = [.. line.Estimates.Select(e => e with { Trace = null })] };
+
+    private static bool IsNumber(string text) => decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _);
+}
+
+/// <summary>A count in the summary, labeled as claims or lines (BULK-11).</summary>
+public sealed record SummaryCount(string Status, string Of, int Count);
+
+/// <summary>
+/// A total of allowed amounts for a payment system and date basis, marked complete or not (ENG-09). Provisional
+/// estimates are totaled apart for each reference date, as the engine's subtotals are.
+/// </summary>
+/// <param name="ReferenceDate">The day a provisional total is priced as of; null for the requested date.</param>
+/// <param name="Included">Lines whose allowed amounts the total adds.</param>
+/// <param name="Excluded">Lines the total leaves out: its own without an allowed amount, and every unpriced line whose payment system is not known.</param>
+public sealed record SummaryTotal(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, string Allowed, int Included, int Excluded, bool Complete);
+
+/// <summary>A job's summary (BULK-11): counts by status, totals, and counts by reason code and charge review.</summary>
+public sealed record JobSummary(
+    int ClaimsRead,
+    int LinesRead,
+    int ClaimsSkipped,
+    IReadOnlyList<SummaryCount> Counts,
+    IReadOnlyList<SummaryTotal> Totals,
+    IReadOnlyList<ReasonCount> Reasons,
+    IReadOnlyList<ChargeReviewCount> ChargeReviews)
+{
+    public static JobSummary Of(JobRow job, SummaryRows rows) => new(
+        job.ClaimsRead,
+        job.LinesRead,
+        job.ClaimsSkipped,
+        [
+            .. rows.Statuses.GroupBy(s => s.Status).Select(g => new SummaryCount(g.Key, "lines", g.Sum(s => s.Lines))),
+            new SummaryCount("flagged", "claims", rows.FlaggedClaims),
+            new SummaryCount("skipped", "claims", job.ClaimsSkipped),
+        ],
+        // A total leaving out an unavailable line is not complete (ENG-09); a line whose payment system is not known
+        // could belong to any of them, so it counts against each.
+        [.. rows.Totals.Select(t => new SummaryTotal(
+            t.PaymentSystem, t.DateBasis, t.ReferenceDate, ResultWriter.Money(t.Allowed), t.Included, t.Excluded + rows.Unplaced, t.Excluded + rows.Unplaced == 0))],
+        rows.Reasons,
+        rows.ChargeReviews);
+}

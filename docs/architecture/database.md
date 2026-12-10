@@ -24,7 +24,7 @@ How Breaking B uses PostgreSQL. Every column: [Database schema](../reference/dat
 | `ref` | The data that prices: rates and places |
 | `staging` | The release being loaded; empty otherwise |
 | `ops` | Settings, audit, people's requests, source definitions, accepted licenses |
-| `job` | Bulk jobs; no tables yet |
+| `job` | Bulk jobs: their pricing inputs, skipped claims and results, until deleted or expired |
 | `search` | Search data; no tables yet |
 
 Nobody's individual pricing requests are stored.
@@ -37,6 +37,9 @@ Each line is a foreign key; tables without one are left out.
 
 ```mermaid
 erDiagram
+  "job.job" ||--o{ "job.job_input" : job_id
+  "job.job" ||--o{ "job.job_result" : job_id
+  "job.job" ||--o{ "job.job_skipped" : job_id
   "ops.cpt_removal" ||--o{ "release.cpt_removal_outcome" : removal_id
   "ops.cpt_upload" ||--o{ "search.cpt_description" : upload_id
   "ops.definition_version" ||--o{ "ops.release_command" : definition_id
@@ -58,6 +61,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.zip_locality" : artifact_id
   "release.artifact" ||--o{ "ref.zip_plus_four" : artifact_id
   "release.artifact" ||--o{ "release.source_field" : artifact_id
+  "release.bundle" ||--o{ "job.job" : bundle_id
   "release.bundle" ||--o{ "release.bundle_release" : bundle_id
   "release.dataset" ||--o{ "release.notice" : dataset_id
   "release.dataset" ||--o{ "release.release" : dataset_id

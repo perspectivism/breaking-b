@@ -1,0 +1,547 @@
+<p><a routerLink="/jobs">All jobs</a></p>
+@if (missing()) {
+  <h1>Job not found</h1>
+  <p>
+    It was deleted, or it expired. Jobs are kept for a set time, then deleted with their results.
+  </p>
+} @else if (failed()) {
+  <h1>Bulk job</h1>
+  <p role="alert">
+    <app-status kind="critical">The job could not be read.</app-status>
+    <button type="button" (click)="read()">Try again</button>
+  </p>
+} @else if (job(); as j) {
+  <h1>Bulk job</h1>
+  <p class="state">
+    <app-status [kind]="stateKind(j.state)">{{ stateName(j.state) }}</app-status>
+    <span class="hint"
+      >{{ j.format === "837p" ? "837P file" : "CSV batch" }} added {{ when(j.createdAt) }}; kept
+      until {{ when(j.expiresAt) }}.</span
+    >
+  </p>
+  @if (j.provisional) {
+    <p class="hint">Includes provisional estimates when requested-date pricing is incomplete.</p>
+  }
+
+  <dl class="progress">
+    <div>
+      <dt>Claims read</dt>
+      <dd class="amount">{{ j.progress.claimsRead }}</dd>
+    </div>
+    <div>
+      <dt>Lines read</dt>
+      <dd class="amount">{{ j.progress.linesRead }}</dd>
+    </div>
+    <div>
+      <dt>Claims skipped</dt>
+      <dd class="amount">{{ j.progress.claimsSkipped }}</dd>
+    </div>
+    <div>
+      <dt>Claims flagged</dt>
+      <dd class="amount">{{ j.progress.claimsFlagged }}</dd>
+    </div>
+    <div>
+      <dt>Lines priced</dt>
+      <dd class="amount">{{ j.progress.linesPriced }}</dd>
+    </div>
+  </dl>
+
+  @if (notice(); as text) {
+    <p role="status" class="notice">{{ text }}</p>
+  }
+
+  @switch (j.state) {
+    @case ("rejected") {
+      <p role="alert">
+        <app-status kind="critical">{{ j.rejection }}</app-status>
+      </p>
+      <p>Nothing from the file was kept. Fix it, then add it again.</p>
+    }
+    @case ("failed") {
+      <p role="alert">
+        <app-status kind="critical">{{ j.failure }}</app-status>
+      </p>
+    }
+    @case ("review") {
+      <section aria-labelledby="job-review">
+        <h2 id="job-review">Review</h2>
+        <p>
+          Price all now, or first edit the flagged claims. Lines still flagged are listed with their
+          reason in the results, and nothing that depends on them is estimated.
+        </p>
+        <div class="actions">
+          <button type="button" class="primary" [disabled]="busy()" (click)="priceAll()">
+            Price all
+          </button>
+        </div>
+
+        <h3>Flagged claims</h3>
+        @if (flagged().length === 0) {
+          <p class="hint">No claim needs review.</p>
+        }
+        @for (c of flagged(); track c.claim) {
+          <section class="claim" [attr.aria-labelledby]="'claim-' + c.claim">
+            <h4 [id]="'claim-' + c.claim">
+              Claim {{ c.claim }}
+              @if (c.controlNumber) {
+                <span class="hint">· {{ c.controlNumber }}</span>
+              }
+            </h4>
+            @if (editing()?.claim === Number(c.claim)) {
+              <div
+                class="scroll"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'Edit claim ' + c.claim"
+              >
+                <table class="edit">
+                  <thead>
+                    <tr>
+                      <th scope="col">Line</th>
+                      <th scope="col">Code</th>
+                      <th scope="col">Modifiers</th>
+                      <th scope="col">Units</th>
+                      <th scope="col">Date of service</th>
+                      <th scope="col">ZIP code</th>
+                      <th scope="col">State</th>
+                      <th scope="col">Charge</th>
+                      @for (choice of editing()!.choices; track choice) {
+                        <th scope="col">{{ choiceNames[choice] }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (l of editing()!.lines; track l.line) {
+                      <tr>
+                        <th scope="row">{{ l.line }}</th>
+                        <td>
+                          <input
+                            [attr.aria-label]="'Line ' + l.line + ' code'"
+                            [value]="l.code"
+                            (input)="type(l, 'code', $event)"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            [attr.aria-label]="'Line ' + l.line + ' modifiers'"
+                            [value]="l.modifiers"
+                            (input)="type(l, 'modifiers', $event)"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            [attr.aria-label]="'Line ' + l.line + ' units'"
+                            inputmode="decimal"
+                            [value]="l.units"
+                            (input)="type(l, 'units', $event)"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            [attr.aria-label]="'Line ' + l.line + ' date of service'"
+                            type="date"
+                            [value]="l.dateOfService"
+                            (input)="type(l, 'dateOfService', $event)"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            [attr.aria-label]="'Line ' + l.line + ' ZIP code'"
+                            inputmode="numeric"
+                            [value]="l.zip"
+                            (input)="type(l, 'zip', $event)"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            [attr.aria-label]="'Line ' + l.line + ' state'"
+                            [value]="l.state"
+                            (input)="type(l, 'state', $event)"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            [attr.aria-label]="'Line ' + l.line + ' charge'"
+                            inputmode="decimal"
+                            [value]="l.charge"
+                            (input)="type(l, 'charge', $event)"
+                          />
+                        </td>
+                        @for (choice of editing()!.choices; track choice) {
+                          <td>
+                            <input
+                              [attr.aria-label]="
+                                'Line ' + l.line + ' ' + choiceNames[choice].toLowerCase()
+                              "
+                              inputmode="numeric"
+                              [value]="l[choice]"
+                              (input)="type(l, choice, $event)"
+                            />
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="actions">
+                <button type="button" class="primary" [disabled]="busy()" (click)="save()">
+                  Save edits
+                </button>
+                <button type="button" (click)="editing.set(null)">Cancel</button>
+              </div>
+            } @else {
+              <ul>
+                @for (l of c.lines; track l.line) {
+                  <li>
+                    Line {{ l.line }}: {{ l.fields.code }}
+                    @if (l.flag; as flag) {
+                      <app-status kind="caution">{{ flag.text }}</app-status>
+                    }
+                    @if (l.original) {
+                      <span class="hint">Edited</span>
+                    }
+                  </li>
+                }
+              </ul>
+              <div class="actions">
+                <button type="button" (click)="edit(c)">Edit claim</button>
+              </div>
+            }
+          </section>
+        }
+        @if (moreFlagged() !== null) {
+          <button type="button" (click)="moreClaims()">Show more flagged claims</button>
+        }
+      </section>
+    }
+    @case ("complete") {
+      @if (summary(); as s) {
+        <section aria-labelledby="job-summary">
+          <h2 id="job-summary">Summary</h2>
+          <div class="bars" role="group" aria-label="Status counts; select one to filter the table">
+            @for (b of bars(); track b.status) {
+              @if (b.filters) {
+                <button
+                  type="button"
+                  class="bar"
+                  [attr.aria-pressed]="barPressed(b.status)"
+                  (click)="chooseBar(b.status)"
+                >
+                  <span class="label"
+                    ><app-status [kind]="statusKind(b.status)">{{
+                      statusName(b.status)
+                    }}</app-status></span
+                  >
+                  <span class="track" aria-hidden="true"
+                    ><span
+                      class="fill"
+                      [class]="statusKind(b.status)"
+                      [style.width.%]="b.share"
+                    ></span
+                  ></span>
+                  <span class="amount">{{ countOf(b.count, b.of) }}</span>
+                </button>
+              } @else {
+                <div class="bar">
+                  <span class="label"
+                    ><app-status [kind]="statusKind(b.status)">{{
+                      statusName(b.status)
+                    }}</app-status></span
+                  >
+                  <span class="track" aria-hidden="true"
+                    ><span
+                      class="fill"
+                      [class]="statusKind(b.status)"
+                      [style.width.%]="b.share"
+                    ></span
+                  ></span>
+                  <span class="amount">{{ countOf(b.count, b.of) }}</span>
+                </div>
+              }
+            }
+          </div>
+          <p class="hint">Flagged claims are also counted in the status of each of their lines.</p>
+
+          <h3>Allowed totals</h3>
+          @if (s.totals.length === 0) {
+            <p class="hint">No line has an allowed amount.</p>
+          } @else {
+            <div class="scroll" tabindex="0" role="region" aria-label="Allowed totals">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Payment system</th>
+                    <th scope="col">Priced</th>
+                    <th scope="col" class="amount">Allowed</th>
+                    <th scope="col">Lines included</th>
+                    <th scope="col">Complete</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (
+                    t of s.totals;
+                    track t.paymentSystem + t.dateBasis + (t.referenceDate ?? "")
+                  ) {
+                    <tr>
+                      <th scope="row">{{ systemName(t.paymentSystem) }}</th>
+                      <td>{{ dateBasis(t.dateBasis, t.referenceDate) }}</td>
+                      <td class="amount">{{ "$" + t.allowed }}</td>
+                      <td>
+                        {{ Number(t.included) }} of
+                        {{ countOf(Number(t.included) + Number(t.excluded), "lines") }}
+                      </td>
+                      <td>
+                        @if (t.complete) {
+                          Yes
+                        } @else {
+                          <app-status kind="caution"
+                            >No, a subtotal: {{ countOf(Number(t.excluded), "lines") }} without an
+                            allowed amount</app-status
+                          >
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          <p class="hint">
+            Totals add allowed amounts only. Filter the table by reason code to see the lines a
+            total leaves out.
+          </p>
+
+          <div class="split">
+            <div>
+              <h3>By reason code</h3>
+              @if (s.reasons.length === 0) {
+                <p class="hint">No line has a reason code.</p>
+              } @else {
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Reason code</th>
+                      <th scope="col" class="amount">Lines</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of s.reasons; track r.reason) {
+                      <tr>
+                        <th scope="row">
+                          <span class="mono">{{ r.reason }}</span>
+                          <span class="reason-text">{{ r.text }}</span>
+                        </th>
+                        <td class="amount">{{ r.lines }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+            </div>
+            <div>
+              <h3>By charge review</h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Charge review</th>
+                    <th scope="col" class="amount">Lines</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (c of s.chargeReviews; track c.status) {
+                    <tr>
+                      <th scope="row">{{ chargeReviewName(c.status) }}</th>
+                      <td class="amount">{{ c.lines }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <h2>Downloads</h2>
+        <p class="hint">
+          Downloads leave the job as it is. In a spreadsheet, import the code, modifier and ZIP code
+          columns as text to keep leading zeros.
+        </p>
+        <div class="actions">
+          <button type="button" (click)="download('results.csv')">Lines (CSV)</button>
+          <button type="button" (click)="download('summary.csv')">Summary (CSV)</button>
+          <button type="button" (click)="download('results.json')">Full result (JSON)</button>
+          <button type="button" (click)="download('results.ndjson')">Lines (NDJSON)</button>
+          <label class="check">
+            <input type="checkbox" [checked]="traces()" (change)="toggleTraces($event)" />
+            Include each line's steps in JSON and NDJSON
+          </label>
+        </div>
+
+        <h2>Lines</h2>
+        <div class="filters">
+          <label class="field"
+            >Status
+            <select (change)="filterBy($event, 'status')">
+              <option value="" [selected]="!filter().status">All</option>
+              @for (st of ["priced", "provisional", "unavailable"]; track st) {
+                <option [value]="st" [selected]="filter().status === st">
+                  {{ statusName(st) }}
+                </option>
+              }
+            </select>
+          </label>
+          <label class="field"
+            >Flagged
+            <select (change)="filterBy($event, 'flagged')">
+              <option value="" [selected]="filter().flagged === undefined">All</option>
+              <option value="true" [selected]="filter().flagged === true">Flagged only</option>
+              <option value="false" [selected]="filter().flagged === false">Not flagged</option>
+            </select>
+          </label>
+          <label class="field"
+            >Reason code
+            <select (change)="filterBy($event, 'reason')">
+              <option value="" [selected]="!filter().reason">All</option>
+              @for (r of s.reasons; track r.reason) {
+                <option [value]="r.reason" [selected]="filter().reason === r.reason">
+                  {{ r.reason }}
+                </option>
+              }
+            </select>
+          </label>
+        </div>
+        <div
+          class="scroll results"
+          tabindex="0"
+          role="region"
+          aria-label="Lines, flagged claims first"
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Claim</th>
+                <th scope="col">Line</th>
+                <th scope="col">Claim control number</th>
+                <th scope="col">Code</th>
+                <th scope="col">Modifiers</th>
+                <th scope="col" class="amount">Units</th>
+                <th scope="col">Date of service</th>
+                <th scope="col">ZIP code</th>
+                <th scope="col">State</th>
+                <th scope="col" class="amount">Charge</th>
+                <th scope="col">Status</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Edited before pricing</th>
+                <th scope="col">Payment system</th>
+                <th scope="col">Priced as of</th>
+                <th scope="col" class="amount">Allowed</th>
+                <th scope="col">Charge review</th>
+                <th scope="col"><span class="visually-hidden">Worksheet</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of rows(); track r.key; let i = $index) {
+                <tr>
+                  <th scope="row" class="amount">{{ r.claim }}</th>
+                  <td class="amount">{{ r.line }}</td>
+                  <td class="mono">{{ r.controlNumber }}</td>
+                  <td class="mono">{{ r.code }}</td>
+                  <td class="mono">{{ r.modifiers }}</td>
+                  <td class="amount">{{ r.units }}</td>
+                  <td>{{ r.dateOfService }}</td>
+                  <td class="mono">{{ r.zip }}</td>
+                  <td class="mono">{{ r.state }}</td>
+                  <td class="amount">{{ r.charge }}</td>
+                  <td>
+                    <app-status [kind]="r.flagged ? 'caution' : statusKind(r.status)"
+                      >{{ statusName(r.status) }}{{ r.flagged ? ", flagged" : "" }}</app-status
+                    >
+                  </td>
+                  <td>{{ r.reason }}</td>
+                  <td>{{ r.edited ? "Yes" : "" }}</td>
+                  <td>{{ r.paymentSystem }}</td>
+                  <td>{{ r.pricedAsOf }}</td>
+                  <td class="amount">{{ r.allowed }}</td>
+                  <td>{{ r.chargeReview }}</td>
+                  <td>
+                    <!-- On the first row of each claim the page shows. -->
+                    @if (i === 0 || rows()[i - 1].claim !== r.claim) {
+                      <button type="button" (click)="open(r.claim)">
+                        Open claim {{ r.claim }} in the worksheet
+                      </button>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="18" class="hint">No line matches.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button type="button" [disabled]="pageNumber() === 1" (click)="previousPage()">
+            Previous page
+          </button>
+          <span>Page {{ pageNumber() }}</span>
+          <button type="button" [disabled]="!next()" (click)="nextPage()">Next page</button>
+        </div>
+      }
+    }
+    @default {
+      <p role="status">
+        @if (j.state === "validating") {
+          Reading the file…
+        } @else if (j.state === "queued") {
+          Waiting to price. This page updates by itself.
+        } @else {
+          Pricing: {{ j.progress.linesPriced }} of {{ j.progress.linesRead }} lines. This page
+          updates by itself.
+        }
+      </p>
+    }
+  }
+
+  @if (skipped().length > 0) {
+    <section aria-labelledby="job-skipped">
+      <h2 id="job-skipped">Claims skipped</h2>
+      <p class="hint">Nothing from these claims was kept or priced.</p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Claims skipped">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Where</th>
+              <th scope="col">Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of skipped(); track s.claim) {
+              <tr>
+                <th scope="row">{{ s.position }}</th>
+                <td>{{ s.reason }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="actions">
+        @if (moreSkipped() !== null) {
+          <button type="button" (click)="readSkipped(moreSkipped()!)">More skipped claims</button>
+        }
+        <button type="button" (click)="download('skipped.csv')">Skipped claims (CSV)</button>
+      </div>
+    </section>
+  }
+
+  @if (j.state !== "validating") {
+    <h2>Delete job</h2>
+    <p class="hint">
+      Deletes the job's inputs and results now. Downloads you saved are not affected.
+    </p>
+    <button type="button" (click)="remove()">Delete job</button>
+  }
+} @else {
+  <p role="status">Reading the job…</p>
+}

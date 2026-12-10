@@ -373,7 +373,7 @@ Example arguments:
 
 ```json
 {
-  "id": "00000000-0000-4000-8000-000000000013"
+  "id": "00000000-0000-4000-8000-000000000015"
 }
 ```
 
@@ -381,7 +381,7 @@ Structured result:
 
 ```json
 {
-  "id": "00000000-0000-4000-8000-000000000013",
+  "id": "00000000-0000-4000-8000-000000000015",
   "status": "loading",
   "releases": [
     {
@@ -556,7 +556,7 @@ Structured result:
 
 ## price
 
-**Price.** Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. More than 50 lines go in several calls; batch jobs are not built yet.
+**Price.** Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. More than 50 lines go in several calls, or in a batch job over the REST API (POST /api/v1/jobs).
 
 Reads only. Repeating a call has no further effect.
 
@@ -713,7 +713,7 @@ Structured result:
 
 ```json
 {
-  "id": "00000000-0000-4000-8000-000000000013",
+  "id": "00000000-0000-4000-8000-000000000015",
   "status": "loading",
   "releases": [
     {

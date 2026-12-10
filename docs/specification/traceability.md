@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, ADM-01 to ADM-04, ADM-07, ADM-08, API-02, API-05, ARC-01, ARC-04, ARC-05, CODE-01 to CODE-04, CODE-06, CPT-01, CPT-04, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, DESC-02 to DESC-05, DOCS-06, DSN-01 to DSN-07, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, EXP-01, EXP-02, EXP-04, EXP-06, EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01, IAM-07, ING-01, ING-03 to ING-09, ING-11 to ING-15, ING-17 to ING-23, LIC-05, LIC-06, MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, PS-01, PS-02, PS-05, QUAL-01, RES-02, RES-05, RES-06, RESP-01, RESP-04, RESP-05, SEC-03, SEC-07, SRCH-04, SRCH-06, TST-02, TST-03, TST-06, TST-09, TST-10, UI-00, WS-02, WS-04 and WS-06; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, ADM-01 to ADM-04, ADM-06 to ADM-09, API-02 to API-05, ARC-01, ARC-04, ARC-05, BULK-01 to BULK-03, BULK-06, BULK-07, BULK-09 to BULK-11, CHG-02, CODE-01 to CODE-04, CODE-06, CPT-01, CPT-04, CPT-08, DB-02, DB-04, DB-07, DB-08, DB-10, DESC-02 to DESC-05, DOCS-06, DSN-01 to DSN-07, EDI-03, EDI-05, EDI-08, EDI-09, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, ENG-12, EXP-01, EXP-02, EXP-04 to EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01, IAM-07, ING-01, ING-03 to ING-09, ING-11 to ING-15, ING-17 to ING-23, LIC-05, LIC-06, MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, PS-01, PS-02, PS-05, QUAL-01, RES-02, RES-05, RES-06, RESP-01, RESP-04, RESP-05, SEC-03, SEC-04, SEC-07, SRCH-04, SRCH-06, TST-02, TST-03, TST-06, TST-09, TST-10, UI-00, WS-02 and WS-04 to WS-06; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -49,7 +49,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | OBJ-04 | B4, C3 | Engine | engine | `docs/payment-systems/README.md` |
 | OBJ-05 | B4 | Engine | engine | `docs/pricing-explanations.md` |
 | OBJ-06 | B10 | Ai | AI (fakes), architecture | `docs/ai-features.md` |
-| OBJ-07 | B9 | Api, Mcp, Web | browser, API, MCP | `README.md` |
+| OBJ-07 | B9, B10, C1, G1 | Api, Mcp, Web | browser, API, MCP | `README.md` |
 | OBJ-08 | F1 | deploy | host test, deployment (Phase P) | `docs/deployment/README.md` |
 
 ## Payment systems
@@ -84,7 +84,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ADJ-10 | C1, G1 | Engine, Ingestion | engine, ingestion, accuracy | `docs/payment-systems/physician-fee-schedule.md` |
 | CHG-01 | B4, B5, B7, C1 | Engine | engine, browser | `docs/pricing-explanations.md` |
 | CHG-02 | B4, B9 | Engine | engine, bulk | `docs/pricing-explanations.md` |
-| CHG-03 | B6, B9 | Api, Mcp, Bulk | API, MCP, bulk | `docs/api.md` |
+| CHG-03 | B6, B9, C1 | Api, Mcp, Bulk | API, MCP, bulk | `docs/api.md` |
 
 ## Code sets and reference data
 
@@ -206,7 +206,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | RES-01 | B7, C1, E2 | Web | browser | `docs/pricing-explanations.md` |
 | RES-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | RES-03 | B10 | Web, Ai | browser, AI (fakes) | `docs/ai-features.md` |
-| RES-04 | B4, B6, B7, B9 | Engine, Api, Mcp, Web | engine, API, MCP, browser | `docs/reference/reason-codes.md` |
+| RES-04 | B4, B6, B7, B9, B10 | Engine, Api, Mcp, Web | engine, API, MCP, browser | `docs/reference/reason-codes.md` |
 | RES-05 | B4, B7 | Engine, Web | API, browser | `docs/pricing-explanations.md` |
 | RES-06 | B4, B6, B7 | Engine, Web | API, MCP, browser | `docs/pricing-explanations.md` |
 
@@ -241,12 +241,12 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | BULK-09 | B9 | Bulk, Identity | API, MCP | `docs/bulk-and-edi.md` |
 | BULK-10 | B9 | Bulk | bulk, integration | `docs/bulk-and-edi.md` |
 | BULK-11 | B9 | Bulk, Web | bulk, browser | `docs/bulk-and-edi.md` |
-| EDI-01 | B9 | Bulk | bulk, browser | `docs/bulk-and-edi.md` |
+| EDI-01 | B9, C1 | Bulk | bulk, browser | `docs/bulk-and-edi.md`, `docs/open-items.md` (item 33: rendering provider taxonomy) |
 | EDI-02 | E2 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | EDI-03 | B9 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | EDI-04 | B9, E2, G1 | Bulk | gate review | `docs/bulk-and-edi.md` |
 | EDI-05 | B9 | tests | gate review, CI check | `docs/development.md` |
-| EDI-06 | B9 | Bulk | bulk, architecture | `docs/bulk-and-edi.md` |
+| EDI-06 | B9, C1 | Bulk | bulk, architecture | `docs/bulk-and-edi.md`, `docs/open-items.md` (item 33: taxonomy) |
 | EDI-07 | B9, E2, G1 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | EDI-08 | B9 | docs | gate review | `docs/bulk-and-edi.md` |
 | EDI-09 | B9 | docs | gate review | `docs/bulk-and-edi.md` |

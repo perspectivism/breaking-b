@@ -12,6 +12,7 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 - [When nothing can be priced](#when-nothing-can-be-priced)
 - [Loading data](#loading-data)
 - [CPT content](#cpt-content)
+- [Bulk jobs](#bulk-jobs)
 - [Administration](#administration)
 - [Errors and limits](#errors-and-limits)
 - [Compatibility](#compatibility)
@@ -37,7 +38,7 @@ Until an Admin finishes first-run setup, everything under `/api/v1` but `/api/v1
 - JavaScript Object Notation (JSON) bodies; the search text and other inputs go in the body, never the Uniform Resource Locator (URL).
 - Dates are `YYYY-MM-DD`. Money is a decimal string, such as `"80.00"`.
 - A code is five letters or digits and a modifier two; surrounding spaces are trimmed and both are read in uppercase. Each field's rule and message are in `data/rules/input-shapes.json`, which the web app shares.
-- One request prices up to 50 lines of one patient. Send more lines in several requests; batch jobs are not built yet.
+- One request prices up to 50 lines of one patient. Price more as a [bulk job](#bulk-jobs).
 - `POST /api/v1/required-inputs` takes the same lines and says which inputs each needs, and why, before you price.
 - `POST /api/v1/locations/resolve` with `{"zip": "<zip>", "date": "<date>"}` says where a ZIP code is as pricing reads it: `found`, with its state, contractor and locality; `notFound` when the Centers for Medicare & Medicaid Services (CMS) file does not list it, which Breaking B never replaces with another ZIP code; or `noData` for a date without ZIP code data.
 - Search results carry `descriptions`, every distinct description of the code with its type and source, the primary one first, and `matchedDescription` when the search matched another one.
@@ -85,6 +86,17 @@ A key belongs to the identity that sent it and is kept for a day.
 
 Current Procedural Terminology (CPT, HCPCS Level I) codes and modifiers are licensed by the American Medical Association. A line with one is refused with `400`, naming the field, unless an Admin accepted the license and enabled CPT content for the caller's channel: the web app's token counts as the web channel, any other client as the REST API. Search leaves Level I results out on a channel that does not serve them. `GET /api/v1/cpt-status` gives the mode in force (`none`, `download` or `upload`) and the channels serving Level I content now, named as in [Names](#names). How the license and its permissions work: [Data licensing](data-licensing.md#cpt-content).
 
+## Bulk jobs
+
+A bulk job prices a comma-separated values (CSV) file or an 837 professional claim file ([Bulk pricing and electronic data interchange (EDI)](bulk-and-edi.md)). It needs the User or Admin role, or the Batch client application role; each identity sees only its own jobs.
+
+1. `POST /api/v1/jobs` with the file as the body (`application/octet-stream`, `text/csv`, `text/plain` or `application/edi-x12`; the format is read from the content; other types and compressed bodies are `415`). Send an `Idempotency-Key` header so a retry after a lost response returns the same job. `priceAll=true` queues the job at once; `provisional=true` adds estimates as of a reference date. The answer is `202` with `Location`, once the whole file is read; a file that cannot be read, or whose every claim is skipped, is `422` with type `/problems/upload-rejected` and `job`, the refused job, which says why.
+2. In `review`, `GET /api/v1/jobs/{id}/claims?flagged=true` lists the flagged claims; a line's `flag.input` names the input it still needs, such as `rentalMonth` or `patients`. `PATCH /api/v1/jobs/{id}` with `claims` saves edits, keeping a line's original values while they differ (a value outside the worksheet's rules is `400`, field by field; the place of service stays as read), and with `priceAll: true` queues the job ([ADR 0028](adr/0028-job-review.md)). `/skipped`, paged with `after`, and `/skipped.csv` list the skipped claims from review on.
+3. `GET /api/v1/jobs/{id}` while `queued` or `running` carries `Retry-After`. Once `complete`: `/summary`; `/results`, paged with `after` and filtered by `status`, `flagged` and `reason`; and the downloads `/results.csv`, `/summary.csv`, `/results.json` and `/results.ndjson` (in both JSON formats, `trace=true` adds each line's steps).
+4. `DELETE /api/v1/jobs/{id}` deletes the job, its inputs and its results at once; otherwise they are deleted at the end of retention.
+
+Codes, modifiers and ZIP codes are strings in every format. Job URLs carry only the job's opaque ID. Admins see every job's state, timing and counts at `GET /api/v1/admin/jobs`, never inputs or results.
+
 ## Administration
 
 `/api/v1/admin` is the web app's administration: setup, status, settings with export and import, the audit log, releases, source definitions and their edits, webhooks, role holders and CPT content. Its paths answer only the web app's own token with the Admin role, and each change is written to the audit log with the Admin's object ID. A refused change is `400` with type `/problems/admin-refused` and the reason. Every endpoint, with an example: [REST API reference](reference/api.md).
@@ -102,11 +114,12 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | `400` | Invalid input; `errors[]` names each field, up to 20. Also a Level I code or modifier on a channel that does not serve CPT content, and a refused administration change |
 | `401`, `403` | Not signed in; a role without access |
 | `403` | Also: an archived copy whose terms do not permit serving it, with `reason` |
-| `404` | Unknown, or another identity's load; an archived copy this instance does not hold |
-| `409` | The first request with this idempotency key is still running |
-| `413` | A body over 1 mebibyte (MiB); a CPT description upload over 50 megabytes (MB) |
-| `422` | Nothing can be priced; an idempotency key reused with a different request |
-| `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads an hour. Wait for `Retry-After` |
+| `404` | Unknown, or another identity's load or job; an archived copy this instance does not hold; a job deleted or expired (`/problems/job-gone`) |
+| `409` | The first request with this idempotency key is still running; a job edited outside review (`/problems/job-not-in-review`), downloaded before it is complete (`/problems/job-not-complete`), or whose skipped claims are asked for while the file is read (`/problems/job-not-read`) |
+| `413` | A body over 1 mebibyte (MiB); a CPT description upload over 50 megabytes (MB); a bulk job file declaring more than 100 MB |
+| `415` | A bulk job file of another media type, or compressed (`/problems/unsupported-media-type`) |
+| `422` | Nothing can be priced; an idempotency key reused with a different request (`/problems/key-reused`); a bulk job file that cannot be read, including one that declares no length and passes 100 MB (`/problems/upload-rejected`) |
+| `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads and bulk jobs together an hour. Wait for `Retry-After` |
 | `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, and until first-run setup is finished (`/problems/setup-required`) |
 
 ## Compatibility
@@ -152,7 +165,13 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | **Load data for** a date, **Load data and reprice** | `POST /api/v1/catalog/loads` | `request_load`, `get_load_status` |
 | Medicare data | `GET /api/v1/catalog`, `GET /api/v1/datasets` | `list_catalog`, `get_dataset_status` |
 | Glossary | `GET /api/v1/glossary` | `get_glossary` |
-| Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs` | none: administration is not offered to agents |
+| Bulk jobs: **Choose file**, Include provisional estimates | `POST /api/v1/jobs`, `provisional` | none: batch jobs are not offered to agents |
+| Bulk job: **Edit claim**, Rental month, Patients on the trip, **Save edits**, **Price all** | `GET /api/v1/jobs/{id}/claims`, `flag.input`, `PATCH /api/v1/jobs/{id}`, `claims`, `rentalMonth`, `patients`, `priceAll` | none |
+| Bulk job: Claims skipped, **More skipped claims**, **Skipped claims (CSV)** | `GET /api/v1/jobs/{id}/skipped`, `after`, `GET /api/v1/jobs/{id}/skipped.csv` | none |
+| Bulk job: Summary, Lines, **Delete job** | `GET /api/v1/jobs/{id}/summary`, `GET /api/v1/jobs/{id}/results`, `DELETE /api/v1/jobs/{id}` | none |
+| Bulk job: Estimate unavailable, Priced as of a reference date, Lines included | `status` `unavailable`, `provisional`; `totals[].included`, `excluded`, `referenceDate` | none |
+| Bulk job: Downloads, Include each line's steps | `results.csv`, `summary.csv`, `results.json`, `results.ndjson`, `trace` | none |
+| Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs`; `GET /api/v1/admin/jobs` | none: administration is not offered to agents |
 | Releases, Sources, Waiting for a decision, Settings, Webhooks, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/cpt` | none |
 | Setup: **Finish setup** | `GET /api/v1/admin/setup`, `POST /api/v1/admin/setup` | none |
 | Settings: **Save data updates**, **Save bulk jobs**, **Save AI features** | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
@@ -173,6 +192,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 ## Related
 
 - [REST API reference](reference/api.md)
+- [Bulk pricing and EDI](bulk-and-edi.md)
 - [MCP server](mcp.md)
 - [Pricing explanations](pricing-explanations.md)
 - [Reason codes](reference/reason-codes.md)

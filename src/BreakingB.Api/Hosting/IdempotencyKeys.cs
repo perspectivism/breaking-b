@@ -89,6 +89,15 @@ public sealed class IdempotencyKeys(NpgsqlDataSource database, TimeProvider cloc
             new { identity, key, location });
     }
 
+    /// <summary>Keeps a reservation while an upload still arrives: it ends 5 minutes after the last byte (design values).</summary>
+    public async Task ExtendAsync(string identity, string key)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            "UPDATE ops.idempotency_key SET lease_until = @lease WHERE identity = @identity AND key = @key AND location IS NULL",
+            new { identity, key, lease = clock.GetUtcNow() + Lease });
+    }
+
     /// <summary>Frees the key when the request failed before it made anything, so the next attempt proceeds.</summary>
     public async Task ReleaseAsync(string identity, string key)
     {

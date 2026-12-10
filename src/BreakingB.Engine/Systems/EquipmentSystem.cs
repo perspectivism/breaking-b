@@ -199,12 +199,13 @@ public sealed class EquipmentSystem : PaymentSystem
         var prices = Match(line, rates).Prices;
         if (prices is null || prices.Uniform is null)
         {
-            yield return new InputNeed("zip", true, "The amount depends on where the patient lives.", []) { Rule = Location };
+            yield return new InputNeed("zip", !StateSuffices(line, prices), "The amount depends on where the patient lives.", []) { Rule = Location };
         }
 
         if (IsCappedRental(line) == true)
         {
-            yield return new InputNeed("rentalMonth", true, "Medicare pays less from the fourth month, and for at most 13 months.", [])
+            // A month modifier marks the month itself (Month).
+            yield return new InputNeed("rentalMonth", !line.Line.Modifiers.Any(MonthModifiers.ContainsKey), "Medicare pays less from the fourth month, and for at most 13 months.", [])
             {
                 Rule = CappedRental,
                 Indicator = Category(item.First(i => i.Value.Category == "CR" && EquipmentRates.Split(i.Key).Contains(Rental)).Value),
@@ -287,6 +288,10 @@ public sealed class EquipmentSystem : PaymentSystem
     private static string Rented(string bought) => Swap(bought, "NU", Rental);
 
     private static string Swap(string key, string from, string to) => EquipmentRates.Key(EquipmentRates.Split(key).Select(m => m == from ? to : m));
+
+    // Whether an entered state prices the line without a ZIP code: no rural amount in the state and no former bidding area (Locate).
+    private static bool StateSuffices(LineContext line, EquipmentPrices? prices) =>
+        prices is not null && line.Line is { Zip: null, State: { } state } && prices.Areas.Count == 0 && prices.States.GetValueOrDefault(state) is { RuralFee: null };
 
     // Whether capped rental rules apply; null when the item's category is unknown.
     private static bool? IsCappedRental(LineContext line) =>

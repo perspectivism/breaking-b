@@ -565,6 +565,13 @@ public sealed class EquipmentTests
         string[] Inputs(LineRequest line) => [.. PricingEngine.Standard.Inputs(line, World).Inputs.Select(i => i.Required ? i.Input + "!" : i.Input)];
         Assert.Equal(["modifiers!", "zip!", "units", "charge", "deductible"], Inputs(Item(Cane)));
         Assert.Equal(["modifiers!", "zip!", "rentalMonth!", "units", "charge", "deductible"], Inputs(Item(Bed, "RR")));
+
+        // A month modifier gives the rental month (KH is the first month).
+        Assert.Equal(["modifiers!", "zip!", "rentalMonth", "units", "charge", "deductible"], Inputs(Item(Bed, "RR", "KH")));
+
+        // A state alone prices an item only where the state has no rural amount and no former bidding area.
+        Assert.Equal(["modifiers!", "zip", "units", "charge", "deductible"], Inputs(Item(Cane, "UE") with { Zip = null, State = "XX" }));
+        Assert.Equal(["modifiers!", "zip!", "units", "charge", "deductible"], Inputs(Item(Cane, "NU") with { Zip = null, State = "XX" }));
         Assert.Equal(["units", "charge", "deductible"], Inputs(Item(Lens)));
         Assert.Equal(["NU", "RR"], PricingEngine.Standard.Inputs(Item(ComplexChair), World).Inputs[0].Choices);
         Assert.Equal(ReasonCodes.InputInvalid, PricingEngine.Standard.Inputs(Item(Cane) with { Zip = "12" }, World).Unavailable!.Code);

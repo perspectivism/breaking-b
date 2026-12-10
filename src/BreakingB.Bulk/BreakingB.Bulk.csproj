@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="CsvHelper" />
     <ProjectReference Include="../BreakingB.Admin/BreakingB.Admin.csproj" />
     <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
     <ProjectReference Include="../BreakingB.Pricing/BreakingB.Pricing.csproj" />

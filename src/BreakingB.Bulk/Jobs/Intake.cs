@@ -1,0 +1,285 @@
+using System.Security.Cryptography;
+using System.Text;
+using BreakingB.Bulk.Data;
+using BreakingB.Bulk.Pricing;
+using BreakingB.Bulk.Reading;
+using BreakingB.Pricing;
+using BreakingB.Pricing.Contract;
+using Npgsql;
+
+namespace BreakingB.Bulk.Jobs;
+
+/// <summary>What the caller chose when uploading (BULK-01, ENG-12).</summary>
+public sealed record UploadOptions(bool PriceAll, bool Provisional);
+
+/// <summary>How an upload ended: its job, or that the upload stopped before the job was made.</summary>
+public sealed record IntakeResult(Guid Job, string State);
+
+/// <summary>
+/// Reads an upload into a job while it streams (BULK-01, BULK-05): the raw bytes pass through memory once, only the
+/// approved fields are kept, and a keyed digest of the bytes lets a retry be told from other inputs (API-03).
+/// </summary>
+public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Snapshots snapshots, TimeProvider clock)
+{
+    /// <summary>Lines written to the database at a time.</summary>
+    private const int Batch = 1_000;
+
+    /// <summary>How many skipped claims a refused file's message names.</summary>
+    private const int ShownSkips = 5;
+
+    public static byte[] NewUploadKey() => RandomNumberGenerator.GetBytes(32);
+
+    /// <summary>The digest a retry's bytes must match: HMAC-SHA256 with the job's own random key.</summary>
+    public static async Task<byte[]> DigestAsync(Stream body, byte[] key, long most, CancellationToken cancellationToken)
+    {
+        using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key);
+        var buffer = new byte[81_920];
+        var limited = new LimitedStream(body, most);
+        while (await limited.ReadAsync(buffer, cancellationToken) is var read and > 0)
+        {
+            hmac.AppendData(buffer, 0, read);
+        }
+
+        return hmac.GetHashAndReset();
+    }
+
+    /// <summary>
+    /// Creates the job and reads the upload into it. A file that cannot be read is rejected and nothing from it kept;
+    /// an upload that stops part way leaves no job (BULK-01).
+    /// </summary>
+    /// <param name="heartbeat">Called now and then while bytes arrive, to keep an idempotency reservation alive.</param>
+    public async Task<IntakeResult> ReadAsync(
+        Stream body, string owner, UploadOptions options, bool levelOneServed, TimeSpan retention,
+        Func<Task>? heartbeat, UploadLimits limits, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var key = NewUploadKey();
+        Guid job;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            job = await JobStore.CreateAsync(connection, owner, "csv", options.Provisional, key, now, now + retention);
+        }
+
+        using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key);
+        var hashed = new HashingStream(new LimitedStream(body, limits.MostBytes), hmac, heartbeat, clock);
+        try
+        {
+            var (claims, lines, skipped, flagged) = await ReadIntoAsync(job, hashed, levelOneServed, limits, cancellationToken);
+
+            // Bytes after the last record count toward the digest, so a retry must match all of them.
+            await hashed.DrainAsync(cancellationToken);
+            await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+            await JobStore.FinishReadingAsync(
+                connection, job, hmac.GetHashAndReset(), claims, lines, skipped, flagged, options.PriceAll, snapshots.Current?.Bundle, clock.GetUtcNow());
+            return new IntakeResult(job, options.PriceAll ? "queued" : "review");
+        }
+        catch (UploadRejectedException e)
+        {
+            await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+            await JobStore.RejectAsync(connection, job, e.Message);
+            return new IntakeResult(job, "rejected");
+        }
+        catch
+        {
+            // The upload stopped, or reading failed: no job is left half made.
+            await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+            await JobStore.AbandonAsync(connection, job);
+            throw;
+        }
+    }
+
+    private async Task<(int Claims, int Lines, int Skipped, int Flagged)> ReadIntoAsync(
+        Guid job, Stream bytes, bool levelOneServed, UploadLimits limits, CancellationToken cancellationToken)
+    {
+        var (format, all) = await FormatAsync(bytes, cancellationToken);
+        using var reader = new StreamReader(all, new UTF8Encoding(false, false), detectEncodingFromByteOrderMarks: true, bufferSize: 16_384, leaveOpen: true);
+        if (format != "csv")
+        {
+            await using var connection = await database.OpenConnectionAsync(cancellationToken);
+            await JobStore.SetFormatAsync(connection, job, format);
+        }
+
+        var items = format == "837p" ? ProfessionalClaims.ReadAsync(reader, limits, cancellationToken) : CsvClaims.ReadAsync(reader, limits, cancellationToken);
+        var inputs = new List<InputRow>();
+        var skips = new List<SkippedRow>();
+        var firstSkips = new List<SkippedRow>();
+        int claims = 0, lines = 0, skipped = 0, flagged = 0;
+        await foreach (var item in items)
+        {
+            claims++;
+            switch (item)
+            {
+                case SkippedClaim skip:
+                    skipped++;
+                    skips.Add(new SkippedRow(skip.Claim, skip.Position, skip.Reason));
+                    if (firstSkips.Count < ShownSkips)
+                    {
+                        firstSkips.Add(skips[^1]);
+                    }
+
+                    break;
+                case ReadClaim claim:
+                    var checkedLines = await JobLines.CheckAsync(pricing, claim.Lines, claim.ResidenceState, levelOneServed, claim.Professional);
+                    flagged += checkedLines.Any(l => l.Flag is not null) ? 1 : 0;
+                    lines += claim.Lines.Count;
+                    inputs.AddRange(claim.Lines.Select((l, i) => new InputRow(claim.Claim, l.Number, claim.ControlNumber, checkedLines[i].Fields, null, checkedLines[i].Flag)));
+                    break;
+            }
+
+            if (inputs.Count >= Batch || skips.Count >= Batch)
+            {
+                await FlushAsync();
+            }
+        }
+
+        await FlushAsync();
+        if (claims == skipped)
+        {
+            // A refused job keeps nothing from the file, so the first positions and reasons go in the message (BULK-02).
+            throw new UploadRejectedException(claims == 0 ? "The file holds no claims."
+                : $"No claim in the file can be used. {string.Join(" ", firstSkips.Select(s => $"At {s.Position}: {s.Reason}"))}"
+                    + (skipped > firstSkips.Count ? $" {skipped - firstSkips.Count:N0} more claims are skipped." : string.Empty));
+        }
+
+        return (claims, lines, skipped, flagged);
+
+        async Task FlushAsync()
+        {
+            await using var connection = await database.OpenConnectionAsync(cancellationToken);
+            if (inputs.Count > 0)
+            {
+                await JobStore.AddInputsAsync(connection, job, inputs, cancellationToken);
+                inputs.Clear();
+            }
+
+            if (skips.Count > 0)
+            {
+                await JobStore.AddSkippedAsync(connection, job, skips);
+                skips.Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the first bytes to tell the format: an 837 starts with its interchange header (ISA), after any byte order
+    /// mark; anything else is read as CSV. The bytes read stay in front of the rest.
+    /// </summary>
+    private static async Task<(string Format, Stream Bytes)> FormatAsync(Stream bytes, CancellationToken cancellationToken)
+    {
+        var start = new byte[6];
+        var read = 0;
+        while (read < start.Length && await bytes.ReadAsync(start.AsMemory(read), cancellationToken) is var n and > 0)
+        {
+            read += n;
+        }
+
+        if (read == 0)
+        {
+            throw new UploadRejectedException("The file is empty.");
+        }
+
+        var text = start.AsSpan(0, read);
+        if (text.StartsWith("\uFEFF"u8))
+        {
+            text = text[3..];
+        }
+
+        return (text.StartsWith("ISA"u8) ? "837p" : "csv", new PrefixStream(start[..read], bytes));
+    }
+
+    /// <summary>A few bytes already read, then the rest of the stream.</summary>
+    private sealed class PrefixStream(byte[] prefix, Stream rest) : Stream
+    {
+        private int _at;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException("Uploads are read asynchronously.");
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_at < prefix.Length)
+            {
+                var n = Math.Min(buffer.Length, prefix.Length - _at);
+                prefix.AsSpan(_at, n).CopyTo(buffer.Span);
+                _at += n;
+                return n;
+            }
+
+            return await rest.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>Feeds every byte read to the digest, and calls the heartbeat at most once a minute.</summary>
+    private sealed class HashingStream(Stream inner, IncrementalHash hash, Func<Task>? heartbeat, TimeProvider clock) : Stream
+    {
+        private DateTimeOffset _beat = clock.GetUtcNow();
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException("Uploads are read asynchronously.");
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await inner.ReadAsync(buffer, cancellationToken);
+            hash.AppendData(buffer.Span[..read]);
+            if (heartbeat is not null && clock.GetUtcNow() - _beat > TimeSpan.FromMinutes(1))
+            {
+                _beat = clock.GetUtcNow();
+                await heartbeat();
+            }
+
+            return read;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public async Task DrainAsync(CancellationToken cancellationToken)
+        {
+            var buffer = new byte[81_920];
+            while (await ReadAsync(buffer, cancellationToken) > 0)
+            {
+            }
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}

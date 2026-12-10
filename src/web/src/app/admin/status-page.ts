@@ -140,11 +140,7 @@ import { gaps, spansText } from './spans';
         </li>
         <li>
           Bulk jobs:
-          {{
-            s.jobs
-              ? s.jobs.queued + ' queued, ' + s.jobs.running + ' running'
-              : 'not available yet'
-          }}.
+          {{ s.jobs.queued }} queued, {{ s.jobs.running }} running.
         </li>
         <li>
           Admin role:

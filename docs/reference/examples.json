@@ -4168,6 +4168,1206 @@
     }
   },
   {
+    "name": "Upload a CSV batch and price all",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/jobs?priceAll=true",
+      "body": "claim,code,modifier,units,date,zip,charge\nTESTCLAIM1,J0739,,3,2026-08-01,,45\nTESTCLAIM2,E0100,NU,1,2026-05-01,00010,80\n"
+    },
+    "response": {
+      "status": 202,
+      "headers": {
+        "Location": "/api/v1/jobs/00000000-0000-4000-8000-000000000007",
+        "Retry-After": "5"
+      },
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "format": "csv",
+        "state": "queued",
+        "provisional": false,
+        "bundleId": "1",
+        "createdAt": "2026-12-09T12:00:00\u002B00:00",
+        "queuedAt": "2026-12-09T12:00:00\u002B00:00",
+        "startedAt": null,
+        "finishedAt": null,
+        "expiresAt": "2026-12-10T12:00:00\u002B00:00",
+        "attempts": 0,
+        "rejection": null,
+        "failure": null,
+        "progress": {
+          "claimsRead": 2,
+          "linesRead": 2,
+          "claimsSkipped": 0,
+          "claimsFlagged": 0,
+          "linesPriced": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "Follow a job",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000007",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Retry-After": "5"
+      },
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "format": "csv",
+        "state": "queued",
+        "provisional": false,
+        "bundleId": "1",
+        "createdAt": "2026-12-09T12:00:00\u002B00:00",
+        "queuedAt": "2026-12-09T12:00:00\u002B00:00",
+        "startedAt": null,
+        "finishedAt": null,
+        "expiresAt": "2026-12-10T12:00:00\u002B00:00",
+        "attempts": 0,
+        "rejection": null,
+        "failure": null,
+        "progress": {
+          "claimsRead": 2,
+          "linesRead": 2,
+          "claimsSkipped": 0,
+          "claimsFlagged": 0,
+          "linesPriced": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "Your jobs",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "jobs": [
+          {
+            "id": "00000000-0000-4000-8000-000000000007",
+            "format": "csv",
+            "state": "complete",
+            "provisional": false,
+            "bundleId": "1",
+            "createdAt": "2026-12-09T12:00:00\u002B00:00",
+            "queuedAt": "2026-12-09T12:00:00\u002B00:00",
+            "startedAt": "2026-12-09T12:00:00\u002B00:00",
+            "finishedAt": "2026-12-09T12:00:00\u002B00:00",
+            "expiresAt": "2026-12-10T12:00:00\u002B00:00",
+            "attempts": 1,
+            "rejection": null,
+            "failure": null,
+            "progress": {
+              "claimsRead": 2,
+              "linesRead": 2,
+              "claimsSkipped": 0,
+              "claimsFlagged": 0,
+              "linesPriced": 2
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "A job\u0027s summary",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000007/summary",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "claimsRead": 2,
+        "linesRead": 2,
+        "claimsSkipped": 0,
+        "counts": [
+          {
+            "status": "priced",
+            "of": "lines",
+            "count": 2
+          },
+          {
+            "status": "flagged",
+            "of": "claims",
+            "count": 0
+          },
+          {
+            "status": "skipped",
+            "of": "claims",
+            "count": 0
+          }
+        ],
+        "totals": [
+          {
+            "paymentSystem": "dmepos",
+            "dateBasis": "requestedDate",
+            "referenceDate": null,
+            "allowed": "80.00",
+            "included": 1,
+            "excluded": 0,
+            "complete": true
+          },
+          {
+            "paymentSystem": "part-b-drugs",
+            "dateBasis": "requestedDate",
+            "referenceDate": null,
+            "allowed": "30.00",
+            "included": 1,
+            "excluded": 0,
+            "complete": true
+          }
+        ],
+        "reasons": [],
+        "chargeReviews": [
+          {
+            "status": "chargeAboveFeeSchedule",
+            "lines": 1
+          },
+          {
+            "status": "chargeBelowFeeSchedule",
+            "lines": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "A page of results",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000007/results?count=1",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "lines": [
+          {
+            "claim": 1,
+            "line": 1,
+            "controlNumber": "TESTCLAIM1",
+            "input": {
+              "code": "J0739",
+              "modifiers": [],
+              "units": "3",
+              "dateOfService": "2026-08-01",
+              "zip": null,
+              "state": null,
+              "charge": "45",
+              "rentalMonth": null,
+              "patients": null,
+              "placeOfService": null
+            },
+            "original": null,
+            "editedBeforePricing": false,
+            "flag": null,
+            "status": "priced",
+            "reason": null,
+            "requested": {
+              "id": "1",
+              "input": {
+                "id": "1",
+                "code": "J0739",
+                "modifiers": [],
+                "dateOfService": "2026-08-01",
+                "units": 3,
+                "location": null,
+                "charge": "45",
+                "rentalMonth": null,
+                "patients": null,
+                "session": null,
+                "setting": null,
+                "suppliedRate": null,
+                "uploadMarked": [
+                  "code",
+                  "units",
+                  "dateOfService",
+                  "charge"
+                ]
+              },
+              "unavailable": null,
+              "dateBasis": {
+                "kind": "requestedDate",
+                "date": "2026-08-01",
+                "reason": "requested_date",
+                "text": "Calculated for the requested date."
+              },
+              "coverage": {
+                "label": "Special coverage instructions apply",
+                "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+                "source": {
+                  "kind": "file",
+                  "sourceId": "00000000-0000-4000-8000-000000000001",
+                  "dataset": "hcpcs",
+                  "release": "Synthetic release",
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "file": "hcpcs_code.txt",
+                  "row": 1,
+                  "field": "coverage",
+                  "input": null,
+                  "step": null,
+                  "line": null,
+                  "name": null,
+                  "title": "Synthetic hcpcs data",
+                  "effective": {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  },
+                  "url": null,
+                  "retrieved": null
+                },
+                "notCovered": false
+              },
+              "codeSource": {
+                "kind": "file",
+                "sourceId": "00000000-0000-4000-8000-000000000001",
+                "dataset": "hcpcs",
+                "release": "Synthetic release",
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "file": "hcpcs_code.txt",
+                "row": 1,
+                "field": "code",
+                "input": null,
+                "step": null,
+                "line": null,
+                "name": null,
+                "title": "Synthetic hcpcs data",
+                "effective": {
+                  "from": "2025-01-01",
+                  "to": "2027-12-31"
+                },
+                "url": null,
+                "retrieved": null
+              },
+              "availablePricingDates": [],
+              "attention": [],
+              "data": null,
+              "estimates": [
+                {
+                  "paymentSystem": "part-b-drugs",
+                  "setting": null,
+                  "amounts": {
+                    "allowed": {
+                      "status": "available",
+                      "value": "30.00",
+                      "scenarios": null,
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "feeSchedule": {
+                      "status": "available",
+                      "value": "30.00",
+                      "scenarios": null,
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "medicarePayment": {
+                      "status": "scenarios",
+                      "value": null,
+                      "scenarios": [
+                        {
+                          "deductible": "met",
+                          "value": "23.52"
+                        },
+                        {
+                          "deductible": "notMet",
+                          "value": "0.00"
+                        }
+                      ],
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "patientResponsibility": {
+                      "status": "scenarios",
+                      "value": null,
+                      "scenarios": [
+                        {
+                          "deductible": "met",
+                          "value": "6.00"
+                        },
+                        {
+                          "deductible": "notMet",
+                          "value": "30.00"
+                        }
+                      ],
+                      "reason": null,
+                      "beforeEdits": []
+                    }
+                  },
+                  "facts": {
+                    "dateOfService": "2026-08-01",
+                    "dateBasis": {
+                      "kind": "requestedDate",
+                      "date": "2026-08-01",
+                      "reason": "requested_date",
+                      "text": "Calculated for the requested date."
+                    },
+                    "geographicBasis": "uniform",
+                    "defaults": [
+                      {
+                        "reason": "default_assignment",
+                        "text": "Assumes the supplier or provider accepts assignment."
+                      },
+                      {
+                        "reason": "default_deductible",
+                        "text": "Whether the deductible is met is unknown, so both are shown."
+                      }
+                    ],
+                    "chargeReview": {
+                      "status": "chargeAboveFeeSchedule",
+                      "reason": {
+                        "reason": "charge_above",
+                        "text": "The charge is above the fee schedule amount."
+                      },
+                      "charge": "45.00",
+                      "feeSchedule": "30.00",
+                      "allowed": "30.00",
+                      "difference": "15.00"
+                    },
+                    "rateSource": {
+                      "kind": "cmsDataset",
+                      "dataset": "part-b-drugs",
+                      "release": "Synthetic release",
+                      "verified": true,
+                      "title": "Synthetic part-b-drugs data",
+                      "effective": {
+                        "from": "2026-01-01",
+                        "to": "2026-09-30"
+                      }
+                    }
+                  },
+                  "attention": [
+                    {
+                      "reason": "not_implemented_in_release",
+                      "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs.",
+                      "affects": [
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ],
+                      "nextSteps": []
+                    }
+                  ],
+                  "references": [],
+                  "trace": null,
+                  "checks": [
+                    {
+                      "check": "common.validity",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    },
+                    {
+                      "check": "part-b-drugs.mue",
+                      "status": "skipped",
+                      "reasons": [
+                        {
+                          "reason": "not_implemented_in_release",
+                          "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs."
+                        }
+                      ],
+                      "affects": [
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ]
+                    },
+                    {
+                      "check": "part-b-drugs.modifiers",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    },
+                    {
+                      "check": "part-b-drugs.lesser-of",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "provisional": null,
+            "bundleId": "1"
+          }
+        ],
+        "next": "0.1.1"
+      }
+    }
+  },
+  {
+    "name": "Results as CSV",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000007/results.csv",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": "Claim,Line,Claim control number,Code,Modifiers,Units,Date of service,ZIP code,State,Charge,Status,Reason code,Reason,Flagged,Edited before pricing,Payment system,Priced as of,Allowed,\u0022Medicare payment, deductible met\u0022,\u0022Medicare payment, deductible not met\u0022,\u0022Patient responsibility, deductible met\u0022,\u0022Patient responsibility, deductible not met\u0022,Charge review,Charge review reason,Bundle\r\n1,1,TESTCLAIM1,J0739,,3,2026-08-01,,,45,priced,,,no,no,part-b-drugs,,30.00,23.52,0.00,6.00,30.00,chargeAboveFeeSchedule,The charge is above the fee schedule amount.,1\r\n2,1,TESTCLAIM2,E0100,NU,1,2026-05-01,00010,,80,priced,,,no,no,dmepos,,80.00,62.72,0.00,16.00,80.00,chargeBelowFeeSchedule,The charge is below the fee schedule amount. Medicare pays based on your charge.,1\r\n"
+    }
+  },
+  {
+    "name": "Summary as CSV",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000007/summary.csv",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": "Measure,Group,Unit,Value,Lines included,Lines excluded,Complete\r\nStatus,priced,lines,2,,,\r\nStatus,flagged,claims,0,,,\r\nStatus,skipped,claims,0,,,\r\nAllowed total,\u0022dmepos, requested date\u0022,dollars,80.00,1,0,yes\r\nAllowed total,\u0022part-b-drugs, requested date\u0022,dollars,30.00,1,0,yes\r\nCharge review,chargeAboveFeeSchedule,lines,1,,,\r\nCharge review,chargeBelowFeeSchedule,lines,1,,,\r\n"
+    }
+  },
+  {
+    "name": "Results as JSON",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000007/results.json",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "summary": {
+          "claimsRead": 2,
+          "linesRead": 2,
+          "claimsSkipped": 0,
+          "counts": [
+            {
+              "status": "priced",
+              "of": "lines",
+              "count": 2
+            },
+            {
+              "status": "flagged",
+              "of": "claims",
+              "count": 0
+            },
+            {
+              "status": "skipped",
+              "of": "claims",
+              "count": 0
+            }
+          ],
+          "totals": [
+            {
+              "paymentSystem": "dmepos",
+              "dateBasis": "requestedDate",
+              "referenceDate": null,
+              "allowed": "80.00",
+              "included": 1,
+              "excluded": 0,
+              "complete": true
+            },
+            {
+              "paymentSystem": "part-b-drugs",
+              "dateBasis": "requestedDate",
+              "referenceDate": null,
+              "allowed": "30.00",
+              "included": 1,
+              "excluded": 0,
+              "complete": true
+            }
+          ],
+          "reasons": [],
+          "chargeReviews": [
+            {
+              "status": "chargeAboveFeeSchedule",
+              "lines": 1
+            },
+            {
+              "status": "chargeBelowFeeSchedule",
+              "lines": 1
+            }
+          ]
+        },
+        "lines": [
+          {
+            "claim": 1,
+            "line": 1,
+            "controlNumber": "TESTCLAIM1",
+            "input": {
+              "code": "J0739",
+              "modifiers": [],
+              "units": "3",
+              "dateOfService": "2026-08-01",
+              "zip": null,
+              "state": null,
+              "charge": "45",
+              "rentalMonth": null,
+              "patients": null,
+              "placeOfService": null
+            },
+            "original": null,
+            "editedBeforePricing": false,
+            "flag": null,
+            "status": "priced",
+            "reason": null,
+            "requested": {
+              "id": "1",
+              "input": {
+                "id": "1",
+                "code": "J0739",
+                "modifiers": [],
+                "dateOfService": "2026-08-01",
+                "units": 3,
+                "location": null,
+                "charge": "45",
+                "rentalMonth": null,
+                "patients": null,
+                "session": null,
+                "setting": null,
+                "suppliedRate": null,
+                "uploadMarked": [
+                  "code",
+                  "units",
+                  "dateOfService",
+                  "charge"
+                ]
+              },
+              "unavailable": null,
+              "dateBasis": {
+                "kind": "requestedDate",
+                "date": "2026-08-01",
+                "reason": "requested_date",
+                "text": "Calculated for the requested date."
+              },
+              "coverage": {
+                "label": "Special coverage instructions apply",
+                "text": "CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.",
+                "source": {
+                  "kind": "file",
+                  "sourceId": "00000000-0000-4000-8000-000000000001",
+                  "dataset": "hcpcs",
+                  "release": "Synthetic release",
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "file": "hcpcs_code.txt",
+                  "row": 1,
+                  "field": "coverage",
+                  "input": null,
+                  "step": null,
+                  "line": null,
+                  "name": null,
+                  "title": "Synthetic hcpcs data",
+                  "effective": {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  },
+                  "url": null,
+                  "retrieved": null
+                },
+                "notCovered": false
+              },
+              "codeSource": {
+                "kind": "file",
+                "sourceId": "00000000-0000-4000-8000-000000000001",
+                "dataset": "hcpcs",
+                "release": "Synthetic release",
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "file": "hcpcs_code.txt",
+                "row": 1,
+                "field": "code",
+                "input": null,
+                "step": null,
+                "line": null,
+                "name": null,
+                "title": "Synthetic hcpcs data",
+                "effective": {
+                  "from": "2025-01-01",
+                  "to": "2027-12-31"
+                },
+                "url": null,
+                "retrieved": null
+              },
+              "availablePricingDates": [],
+              "attention": [],
+              "data": null,
+              "estimates": [
+                {
+                  "paymentSystem": "part-b-drugs",
+                  "setting": null,
+                  "amounts": {
+                    "allowed": {
+                      "status": "available",
+                      "value": "30.00",
+                      "scenarios": null,
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "feeSchedule": {
+                      "status": "available",
+                      "value": "30.00",
+                      "scenarios": null,
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "medicarePayment": {
+                      "status": "scenarios",
+                      "value": null,
+                      "scenarios": [
+                        {
+                          "deductible": "met",
+                          "value": "23.52"
+                        },
+                        {
+                          "deductible": "notMet",
+                          "value": "0.00"
+                        }
+                      ],
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "patientResponsibility": {
+                      "status": "scenarios",
+                      "value": null,
+                      "scenarios": [
+                        {
+                          "deductible": "met",
+                          "value": "6.00"
+                        },
+                        {
+                          "deductible": "notMet",
+                          "value": "30.00"
+                        }
+                      ],
+                      "reason": null,
+                      "beforeEdits": []
+                    }
+                  },
+                  "facts": {
+                    "dateOfService": "2026-08-01",
+                    "dateBasis": {
+                      "kind": "requestedDate",
+                      "date": "2026-08-01",
+                      "reason": "requested_date",
+                      "text": "Calculated for the requested date."
+                    },
+                    "geographicBasis": "uniform",
+                    "defaults": [
+                      {
+                        "reason": "default_assignment",
+                        "text": "Assumes the supplier or provider accepts assignment."
+                      },
+                      {
+                        "reason": "default_deductible",
+                        "text": "Whether the deductible is met is unknown, so both are shown."
+                      }
+                    ],
+                    "chargeReview": {
+                      "status": "chargeAboveFeeSchedule",
+                      "reason": {
+                        "reason": "charge_above",
+                        "text": "The charge is above the fee schedule amount."
+                      },
+                      "charge": "45.00",
+                      "feeSchedule": "30.00",
+                      "allowed": "30.00",
+                      "difference": "15.00"
+                    },
+                    "rateSource": {
+                      "kind": "cmsDataset",
+                      "dataset": "part-b-drugs",
+                      "release": "Synthetic release",
+                      "verified": true,
+                      "title": "Synthetic part-b-drugs data",
+                      "effective": {
+                        "from": "2026-01-01",
+                        "to": "2026-09-30"
+                      }
+                    }
+                  },
+                  "attention": [
+                    {
+                      "reason": "not_implemented_in_release",
+                      "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs.",
+                      "affects": [
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ],
+                      "nextSteps": []
+                    }
+                  ],
+                  "references": [],
+                  "trace": null,
+                  "checks": [
+                    {
+                      "check": "common.validity",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    },
+                    {
+                      "check": "part-b-drugs.mue",
+                      "status": "skipped",
+                      "reasons": [
+                        {
+                          "reason": "not_implemented_in_release",
+                          "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs."
+                        }
+                      ],
+                      "affects": [
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ]
+                    },
+                    {
+                      "check": "part-b-drugs.modifiers",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    },
+                    {
+                      "check": "part-b-drugs.lesser-of",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "provisional": null,
+            "bundleId": "1"
+          },
+          {
+            "claim": 2,
+            "line": 1,
+            "controlNumber": "TESTCLAIM2",
+            "input": {
+              "code": "E0100",
+              "modifiers": [
+                "NU"
+              ],
+              "units": "1",
+              "dateOfService": "2026-05-01",
+              "zip": "00010",
+              "state": null,
+              "charge": "80",
+              "rentalMonth": null,
+              "patients": null,
+              "placeOfService": null
+            },
+            "original": null,
+            "editedBeforePricing": false,
+            "flag": null,
+            "status": "priced",
+            "reason": null,
+            "requested": {
+              "id": "1",
+              "input": {
+                "id": "1",
+                "code": "E0100",
+                "modifiers": [
+                  "NU"
+                ],
+                "dateOfService": "2026-05-01",
+                "units": 1,
+                "location": {
+                  "zip": "00010",
+                  "state": null
+                },
+                "charge": "80",
+                "rentalMonth": null,
+                "patients": null,
+                "session": null,
+                "setting": null,
+                "suppliedRate": null,
+                "uploadMarked": [
+                  "code",
+                  "modifiers",
+                  "units",
+                  "dateOfService",
+                  "zip",
+                  "charge"
+                ]
+              },
+              "unavailable": null,
+              "dateBasis": {
+                "kind": "requestedDate",
+                "date": "2026-05-01",
+                "reason": "requested_date",
+                "text": "Calculated for the requested date."
+              },
+              "coverage": {
+                "label": null,
+                "text": "No CMS coverage indicator is published for this code.",
+                "source": null,
+                "notCovered": false
+              },
+              "codeSource": {
+                "kind": "file",
+                "sourceId": "00000000-0000-4000-8000-000000000001",
+                "dataset": "hcpcs",
+                "release": "Synthetic release",
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "file": "hcpcs_code.txt",
+                "row": 1,
+                "field": "code",
+                "input": null,
+                "step": null,
+                "line": null,
+                "name": null,
+                "title": "Synthetic hcpcs data",
+                "effective": {
+                  "from": "2025-01-01",
+                  "to": "2027-12-31"
+                },
+                "url": null,
+                "retrieved": null
+              },
+              "availablePricingDates": [],
+              "attention": [],
+              "data": null,
+              "estimates": [
+                {
+                  "paymentSystem": "dmepos",
+                  "setting": null,
+                  "amounts": {
+                    "allowed": {
+                      "status": "available",
+                      "value": "80.00",
+                      "scenarios": null,
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "feeSchedule": {
+                      "status": "available",
+                      "value": "100.00",
+                      "scenarios": null,
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "medicarePayment": {
+                      "status": "scenarios",
+                      "value": null,
+                      "scenarios": [
+                        {
+                          "deductible": "met",
+                          "value": "62.72"
+                        },
+                        {
+                          "deductible": "notMet",
+                          "value": "0.00"
+                        }
+                      ],
+                      "reason": null,
+                      "beforeEdits": []
+                    },
+                    "patientResponsibility": {
+                      "status": "scenarios",
+                      "value": null,
+                      "scenarios": [
+                        {
+                          "deductible": "met",
+                          "value": "16.00"
+                        },
+                        {
+                          "deductible": "notMet",
+                          "value": "80.00"
+                        }
+                      ],
+                      "reason": null,
+                      "beforeEdits": []
+                    }
+                  },
+                  "facts": {
+                    "dateOfService": "2026-05-01",
+                    "dateBasis": {
+                      "kind": "requestedDate",
+                      "date": "2026-05-01",
+                      "reason": "requested_date",
+                      "text": "Calculated for the requested date."
+                    },
+                    "geographicBasis": "local",
+                    "defaults": [
+                      {
+                        "reason": "default_assignment",
+                        "text": "Assumes the supplier or provider accepts assignment."
+                      },
+                      {
+                        "reason": "default_deductible",
+                        "text": "Whether the deductible is met is unknown, so both are shown."
+                      }
+                    ],
+                    "chargeReview": {
+                      "status": "chargeBelowFeeSchedule",
+                      "reason": {
+                        "reason": "charge_below",
+                        "text": "The charge is below the fee schedule amount. Medicare pays based on your charge."
+                      },
+                      "charge": "80.00",
+                      "feeSchedule": "100.00",
+                      "allowed": "80.00",
+                      "difference": "-20.00"
+                    },
+                    "rateSource": {
+                      "kind": "cmsDataset",
+                      "dataset": "dmepos",
+                      "release": "Synthetic release",
+                      "verified": true,
+                      "title": "Synthetic dmepos data",
+                      "effective": {
+                        "from": "2026-01-01",
+                        "to": "2026-06-30"
+                      }
+                    }
+                  },
+                  "attention": [
+                    {
+                      "reason": "not_implemented_in_release",
+                      "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
+                      "affects": [
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ],
+                      "nextSteps": []
+                    }
+                  ],
+                  "references": [],
+                  "trace": null,
+                  "checks": [
+                    {
+                      "check": "common.validity",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    },
+                    {
+                      "check": "dmepos.mue",
+                      "status": "skipped",
+                      "reasons": [
+                        {
+                          "reason": "not_implemented_in_release",
+                          "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
+                        }
+                      ],
+                      "affects": [
+                        "allowed",
+                        "medicarePayment",
+                        "patientResponsibility"
+                      ]
+                    },
+                    {
+                      "check": "dmepos.modifiers",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    },
+                    {
+                      "check": "dmepos.lesser-of",
+                      "status": "checked",
+                      "reasons": [],
+                      "affects": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "provisional": null,
+            "bundleId": "1"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Results as NDJSON",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000007/results.ndjson",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": "{\u0022claim\u0022:1,\u0022line\u0022:1,\u0022controlNumber\u0022:\u0022TESTCLAIM1\u0022,\u0022input\u0022:{\u0022code\u0022:\u0022J0739\u0022,\u0022modifiers\u0022:[],\u0022units\u0022:\u00223\u0022,\u0022dateOfService\u0022:\u00222026-08-01\u0022,\u0022zip\u0022:null,\u0022state\u0022:null,\u0022charge\u0022:\u002245\u0022,\u0022rentalMonth\u0022:null,\u0022patients\u0022:null,\u0022placeOfService\u0022:null},\u0022original\u0022:null,\u0022editedBeforePricing\u0022:false,\u0022flag\u0022:null,\u0022status\u0022:\u0022priced\u0022,\u0022reason\u0022:null,\u0022requested\u0022:{\u0022id\u0022:\u00221\u0022,\u0022input\u0022:{\u0022id\u0022:\u00221\u0022,\u0022code\u0022:\u0022J0739\u0022,\u0022modifiers\u0022:[],\u0022dateOfService\u0022:\u00222026-08-01\u0022,\u0022units\u0022:3,\u0022location\u0022:null,\u0022charge\u0022:\u002245\u0022,\u0022rentalMonth\u0022:null,\u0022patients\u0022:null,\u0022session\u0022:null,\u0022setting\u0022:null,\u0022suppliedRate\u0022:null,\u0022uploadMarked\u0022:[\u0022code\u0022,\u0022units\u0022,\u0022dateOfService\u0022,\u0022charge\u0022]},\u0022unavailable\u0022:null,\u0022dateBasis\u0022:{\u0022kind\u0022:\u0022requestedDate\u0022,\u0022date\u0022:\u00222026-08-01\u0022,\u0022reason\u0022:\u0022requested_date\u0022,\u0022text\u0022:\u0022Calculated for the requested date.\u0022},\u0022coverage\u0022:{\u0022label\u0022:\u0022Special coverage instructions apply\u0022,\u0022text\u0022:\u0022CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\u0022,\u0022source\u0022:{\u0022kind\u0022:\u0022file\u0022,\u0022sourceId\u0022:\u002200000000-0000-4000-8000-000000000001\u0022,\u0022dataset\u0022:\u0022hcpcs\u0022,\u0022release\u0022:\u0022Synthetic release\u0022,\u0022releaseId\u0022:\u002200000000-0000-4000-8000-000000000001\u0022,\u0022file\u0022:\u0022hcpcs_code.txt\u0022,\u0022row\u0022:1,\u0022field\u0022:\u0022coverage\u0022,\u0022input\u0022:null,\u0022step\u0022:null,\u0022line\u0022:null,\u0022name\u0022:null,\u0022title\u0022:\u0022Synthetic hcpcs data\u0022,\u0022effective\u0022:{\u0022from\u0022:\u00222025-01-01\u0022,\u0022to\u0022:\u00222027-12-31\u0022},\u0022url\u0022:null,\u0022retrieved\u0022:null},\u0022notCovered\u0022:false},\u0022codeSource\u0022:{\u0022kind\u0022:\u0022file\u0022,\u0022sourceId\u0022:\u002200000000-0000-4000-8000-000000000001\u0022,\u0022dataset\u0022:\u0022hcpcs\u0022,\u0022release\u0022:\u0022Synthetic release\u0022,\u0022releaseId\u0022:\u002200000000-0000-4000-8000-000000000001\u0022,\u0022file\u0022:\u0022hcpcs_code.txt\u0022,\u0022row\u0022:1,\u0022field\u0022:\u0022code\u0022,\u0022input\u0022:null,\u0022step\u0022:null,\u0022line\u0022:null,\u0022name\u0022:null,\u0022title\u0022:\u0022Synthetic hcpcs data\u0022,\u0022effective\u0022:{\u0022from\u0022:\u00222025-01-01\u0022,\u0022to\u0022:\u00222027-12-31\u0022},\u0022url\u0022:null,\u0022retrieved\u0022:null},\u0022availablePricingDates\u0022:[],\u0022attention\u0022:[],\u0022data\u0022:null,\u0022estimates\u0022:[{\u0022paymentSystem\u0022:\u0022part-b-drugs\u0022,\u0022setting\u0022:null,\u0022amounts\u0022:{\u0022allowed\u0022:{\u0022status\u0022:\u0022available\u0022,\u0022value\u0022:\u002230.00\u0022,\u0022scenarios\u0022:null,\u0022reason\u0022:null,\u0022beforeEdits\u0022:[]},\u0022feeSchedule\u0022:{\u0022status\u0022:\u0022available\u0022,\u0022value\u0022:\u002230.00\u0022,\u0022scenarios\u0022:null,\u0022reason\u0022:null,\u0022beforeEdits\u0022:[]},\u0022medicarePayment\u0022:{\u0022status\u0022:\u0022scenarios\u0022,\u0022value\u0022:null,\u0022scenarios\u0022:[{\u0022deductible\u0022:\u0022met\u0022,\u0022value\u0022:\u002223.52\u0022},{\u0022deductible\u0022:\u0022notMet\u0022,\u0022value\u0022:\u00220.00\u0022}],\u0022reason\u0022:null,\u0022beforeEdits\u0022:[]},\u0022patientResponsibility\u0022:{\u0022status\u0022:\u0022scenarios\u0022,\u0022value\u0022:null,\u0022scenarios\u0022:[{\u0022deductible\u0022:\u0022met\u0022,\u0022value\u0022:\u00226.00\u0022},{\u0022deductible\u0022:\u0022notMet\u0022,\u0022value\u0022:\u002230.00\u0022}],\u0022reason\u0022:null,\u0022beforeEdits\u0022:[]}},\u0022facts\u0022:{\u0022dateOfService\u0022:\u00222026-08-01\u0022,\u0022dateBasis\u0022:{\u0022kind\u0022:\u0022requestedDate\u0022,\u0022date\u0022:\u00222026-08-01\u0022,\u0022reason\u0022:\u0022requested_date\u0022,\u0022text\u0022:\u0022Calculated for the requested date.\u0022},\u0022geographicBasis\u0022:\u0022uniform\u0022,\u0022defaults\u0022:[{\u0022reason\u0022:\u0022default_assignment\u0022,\u0022text\u0022:\u0022Assumes the supplier or provider accepts assignment.\u0022},{\u0022reason\u0022:\u0022default_deductible\u0022,\u0022text\u0022:\u0022Whether the deductible is met is unknown, so both are shown.\u0022}],\u0022chargeReview\u0022:{\u0022status\u0022:\u0022chargeAboveFeeSchedule\u0022,\u0022reason\u0022:{\u0022reason\u0022:\u0022charge_above\u0022,\u0022text\u0022:\u0022The charge is above the fee schedule amount.\u0022},\u0022charge\u0022:\u002245.00\u0022,\u0022feeSchedule\u0022:\u002230.00\u0022,\u0022allowed\u0022:\u002230.00\u0022,\u0022difference\u0022:\u002215.00\u0022},\u0022rateSource\u0022:{\u0022kind\u0022:\u0022cmsDataset\u0022,\u0022dataset\u0022:\u0022part-b-drugs\u0022,\u0022release\u0022:\u0022Synthetic release\u0022,\u0022verified\u0022:true,\u0022title\u0022:\u0022Synthetic part-b-drugs data\u0022,\u0022effective\u0022:{\u0022from\u0022:\u00222026-01-01\u0022,\u0022to\u0022:\u00222026-09-30\u0022}}},\u0022attention\u0022:[{\u0022reason\u0022:\u0022not_implemented_in_release\u0022,\u0022text\u0022:\u0022This version of Breaking B does not do this yet: Medically unlikely edits for drugs.\u0022,\u0022affects\u0022:[\u0022allowed\u0022,\u0022medicarePayment\u0022,\u0022patientResponsibility\u0022],\u0022nextSteps\u0022:[]}],\u0022references\u0022:[],\u0022trace\u0022:null,\u0022checks\u0022:[{\u0022check\u0022:\u0022common.validity\u0022,\u0022status\u0022:\u0022checked\u0022,\u0022reasons\u0022:[],\u0022affects\u0022:[]},{\u0022check\u0022:\u0022part-b-drugs.mue\u0022,\u0022status\u0022:\u0022skipped\u0022,\u0022reasons\u0022:[{\u0022reason\u0022:\u0022not_implemented_in_release\u0022,\u0022text\u0022:\u0022This version of Breaking B does not do this yet: Medically unlikely edits for drugs.\u0022}],\u0022affects\u0022:[\u0022allowed\u0022,\u0022medicarePayment\u0022,\u0022patientResponsibility\u0022]},{\u0022check\u0022:\u0022part-b-drugs.modifiers\u0022,\u0022status\u0022:\u0022checked\u0022,\u0022reasons\u0022:[],\u0022affects\u0022:[]},{\u0022check\u0022:\u0022part-b-drugs.lesser-of\u0022,\u0022status\u0022:\u0022checked\u0022,\u0022reasons\u0022:[],\u0022affects\u0022:[]}]}]},\u0022provisional\u0022:null,\u0022bundleId\u0022:\u00221\u0022}\n{\u0022claim\u0022:2,\u0022line\u0022:1,\u0022controlNumber\u0022:\u0022TESTCLAIM2\u0022,\u0022input\u0022:{\u0022code\u0022:\u0022E0100\u0022,\u0022modifiers\u0022:[\u0022NU\u0022],\u0022units\u0022:\u00221\u0022,\u0022dateOfService\u0022:\u00222026-05-01\u0022,\u0022zip\u0022:\u002200010\u0022,\u0022state\u0022:null,\u0022charge\u0022:\u002280\u0022,\u0022rentalMonth\u0022:null,\u0022patients\u0022:null,\u0022placeOfService\u0022:null},\u0022original\u0022:null,\u0022editedBeforePricing\u0022:false,\u0022flag\u0022:null,\u0022status\u0022:\u0022priced\u0022,\u0022reason\u0022:null,\u0022requested\u0022:{\u0022id\u0022:\u00221\u0022,\u0022input\u0022:{\u0022id\u0022:\u00221\u0022,\u0022code\u0022:\u0022E0100\u0022,\u0022modifiers\u0022:[\u0022NU\u0022],\u0022dateOfService\u0022:\u00222026-05-01\u0022,\u0022units\u0022:1,\u0022location\u0022:{\u0022zip\u0022:\u002200010\u0022,\u0022state\u0022:null},\u0022charge\u0022:\u002280\u0022,\u0022rentalMonth\u0022:null,\u0022patients\u0022:null,\u0022session\u0022:null,\u0022setting\u0022:null,\u0022suppliedRate\u0022:null,\u0022uploadMarked\u0022:[\u0022code\u0022,\u0022modifiers\u0022,\u0022units\u0022,\u0022dateOfService\u0022,\u0022zip\u0022,\u0022charge\u0022]},\u0022unavailable\u0022:null,\u0022dateBasis\u0022:{\u0022kind\u0022:\u0022requestedDate\u0022,\u0022date\u0022:\u00222026-05-01\u0022,\u0022reason\u0022:\u0022requested_date\u0022,\u0022text\u0022:\u0022Calculated for the requested date.\u0022},\u0022coverage\u0022:{\u0022label\u0022:null,\u0022text\u0022:\u0022No CMS coverage indicator is published for this code.\u0022,\u0022source\u0022:null,\u0022notCovered\u0022:false},\u0022codeSource\u0022:{\u0022kind\u0022:\u0022file\u0022,\u0022sourceId\u0022:\u002200000000-0000-4000-8000-000000000001\u0022,\u0022dataset\u0022:\u0022hcpcs\u0022,\u0022release\u0022:\u0022Synthetic release\u0022,\u0022releaseId\u0022:\u002200000000-0000-4000-8000-000000000001\u0022,\u0022file\u0022:\u0022hcpcs_code.txt\u0022,\u0022row\u0022:1,\u0022field\u0022:\u0022code\u0022,\u0022input\u0022:null,\u0022step\u0022:null,\u0022line\u0022:null,\u0022name\u0022:null,\u0022title\u0022:\u0022Synthetic hcpcs data\u0022,\u0022effective\u0022:{\u0022from\u0022:\u00222025-01-01\u0022,\u0022to\u0022:\u00222027-12-31\u0022},\u0022url\u0022:null,\u0022retrieved\u0022:null},\u0022availablePricingDates\u0022:[],\u0022attention\u0022:[],\u0022data\u0022:null,\u0022estimates\u0022:[{\u0022paymentSystem\u0022:\u0022dmepos\u0022,\u0022setting\u0022:null,\u0022amounts\u0022:{\u0022allowed\u0022:{\u0022status\u0022:\u0022available\u0022,\u0022value\u0022:\u002280.00\u0022,\u0022scenarios\u0022:null,\u0022reason\u0022:null,\u0022beforeEdits\u0022:[]},\u0022feeSchedule\u0022:{\u0022status\u0022:\u0022available\u0022,\u0022value\u0022:\u0022100.00\u0022,\u0022scenarios\u0022:null,\u0022reason\u0022:null,\u0022beforeEdits\u0022:[]},\u0022medicarePayment\u0022:{\u0022status\u0022:\u0022scenarios\u0022,\u0022value\u0022:null,\u0022scenarios\u0022:[{\u0022deductible\u0022:\u0022met\u0022,\u0022value\u0022:\u002262.72\u0022},{\u0022deductible\u0022:\u0022notMet\u0022,\u0022value\u0022:\u00220.00\u0022}],\u0022reason\u0022:null,\u0022beforeEdits\u0022:[]},\u0022patientResponsibility\u0022:{\u0022status\u0022:\u0022scenarios\u0022,\u0022value\u0022:null,\u0022scenarios\u0022:[{\u0022deductible\u0022:\u0022met\u0022,\u0022value\u0022:\u002216.00\u0022},{\u0022deductible\u0022:\u0022notMet\u0022,\u0022value\u0022:\u002280.00\u0022}],\u0022reason\u0022:null,\u0022beforeEdits\u0022:[]}},\u0022facts\u0022:{\u0022dateOfService\u0022:\u00222026-05-01\u0022,\u0022dateBasis\u0022:{\u0022kind\u0022:\u0022requestedDate\u0022,\u0022date\u0022:\u00222026-05-01\u0022,\u0022reason\u0022:\u0022requested_date\u0022,\u0022text\u0022:\u0022Calculated for the requested date.\u0022},\u0022geographicBasis\u0022:\u0022local\u0022,\u0022defaults\u0022:[{\u0022reason\u0022:\u0022default_assignment\u0022,\u0022text\u0022:\u0022Assumes the supplier or provider accepts assignment.\u0022},{\u0022reason\u0022:\u0022default_deductible\u0022,\u0022text\u0022:\u0022Whether the deductible is met is unknown, so both are shown.\u0022}],\u0022chargeReview\u0022:{\u0022status\u0022:\u0022chargeBelowFeeSchedule\u0022,\u0022reason\u0022:{\u0022reason\u0022:\u0022charge_below\u0022,\u0022text\u0022:\u0022The charge is below the fee schedule amount. Medicare pays based on your charge.\u0022},\u0022charge\u0022:\u002280.00\u0022,\u0022feeSchedule\u0022:\u0022100.00\u0022,\u0022allowed\u0022:\u002280.00\u0022,\u0022difference\u0022:\u0022-20.00\u0022},\u0022rateSource\u0022:{\u0022kind\u0022:\u0022cmsDataset\u0022,\u0022dataset\u0022:\u0022dmepos\u0022,\u0022release\u0022:\u0022Synthetic release\u0022,\u0022verified\u0022:true,\u0022title\u0022:\u0022Synthetic dmepos data\u0022,\u0022effective\u0022:{\u0022from\u0022:\u00222026-01-01\u0022,\u0022to\u0022:\u00222026-06-30\u0022}}},\u0022attention\u0022:[{\u0022reason\u0022:\u0022not_implemented_in_release\u0022,\u0022text\u0022:\u0022This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.\u0022,\u0022affects\u0022:[\u0022allowed\u0022,\u0022medicarePayment\u0022,\u0022patientResponsibility\u0022],\u0022nextSteps\u0022:[]}],\u0022references\u0022:[],\u0022trace\u0022:null,\u0022checks\u0022:[{\u0022check\u0022:\u0022common.validity\u0022,\u0022status\u0022:\u0022checked\u0022,\u0022reasons\u0022:[],\u0022affects\u0022:[]},{\u0022check\u0022:\u0022dmepos.mue\u0022,\u0022status\u0022:\u0022skipped\u0022,\u0022reasons\u0022:[{\u0022reason\u0022:\u0022not_implemented_in_release\u0022,\u0022text\u0022:\u0022This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.\u0022}],\u0022affects\u0022:[\u0022allowed\u0022,\u0022medicarePayment\u0022,\u0022patientResponsibility\u0022]},{\u0022check\u0022:\u0022dmepos.modifiers\u0022,\u0022status\u0022:\u0022checked\u0022,\u0022reasons\u0022:[],\u0022affects\u0022:[]},{\u0022check\u0022:\u0022dmepos.lesser-of\u0022,\u0022status\u0022:\u0022checked\u0022,\u0022reasons\u0022:[],\u0022affects\u0022:[]}]}]},\u0022provisional\u0022:null,\u0022bundleId\u0022:\u00221\u0022}\n"
+    }
+  },
+  {
+    "name": "Upload for review",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/jobs",
+      "body": "claim,code,units,date\nTESTCLAIM3,E0100,1,2026-05-01\n"
+    },
+    "response": {
+      "status": 202,
+      "headers": {
+        "Location": "/api/v1/jobs/00000000-0000-4000-8000-000000000008"
+      },
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "format": "csv",
+        "state": "review",
+        "provisional": false,
+        "bundleId": null,
+        "createdAt": "2026-12-09T12:00:00\u002B00:00",
+        "queuedAt": null,
+        "startedAt": null,
+        "finishedAt": null,
+        "expiresAt": "2026-12-10T12:00:00\u002B00:00",
+        "attempts": 0,
+        "rejection": null,
+        "failure": null,
+        "progress": {
+          "claimsRead": 1,
+          "linesRead": 1,
+          "claimsSkipped": 0,
+          "claimsFlagged": 1,
+          "linesPriced": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "Claims waiting for review",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000008/claims?flagged=true",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "claims": [
+          {
+            "claim": 1,
+            "controlNumber": "TESTCLAIM3",
+            "lines": [
+              {
+                "line": 1,
+                "fields": {
+                  "code": "E0100",
+                  "modifiers": [],
+                  "units": "1",
+                  "dateOfService": "2026-05-01",
+                  "zip": null,
+                  "state": null,
+                  "charge": null,
+                  "rentalMonth": null,
+                  "patients": null,
+                  "placeOfService": null
+                },
+                "original": null,
+                "flag": {
+                  "reason": "missing_input",
+                  "text": "Needs modifiers: CMS publishes a separate amount for each of these.",
+                  "input": "modifiers"
+                }
+              }
+            ]
+          }
+        ],
+        "next": null
+      }
+    }
+  },
+  {
+    "name": "Save review edits and price all",
+    "channel": "rest",
+    "request": {
+      "method": "PATCH",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000008",
+      "body": {
+        "claims": [
+          {
+            "claim": 1,
+            "lines": [
+              {
+                "line": 1,
+                "fields": {
+                  "code": "E0100",
+                  "modifiers": [
+                    "NU"
+                  ],
+                  "units": "1",
+                  "dateOfService": "2026-05-01",
+                  "zip": "00010"
+                }
+              }
+            ]
+          }
+        ],
+        "priceAll": true
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "Retry-After": "5"
+      },
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "format": "csv",
+        "state": "queued",
+        "provisional": false,
+        "bundleId": "1",
+        "createdAt": "2026-12-09T12:00:00\u002B00:00",
+        "queuedAt": "2026-12-09T12:00:00\u002B00:00",
+        "startedAt": null,
+        "finishedAt": null,
+        "expiresAt": "2026-12-10T12:00:00\u002B00:00",
+        "attempts": 0,
+        "rejection": null,
+        "failure": null,
+        "progress": {
+          "claimsRead": 1,
+          "linesRead": 1,
+          "claimsSkipped": 0,
+          "claimsFlagged": 0,
+          "linesPriced": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "Delete a job",
+    "channel": "rest",
+    "request": {
+      "method": "DELETE",
+      "path": "/api/v1/jobs/00000000-0000-4000-8000-000000000008",
+      "body": null
+    },
+    "response": {
+      "status": 204,
+      "headers": {},
+      "body": null
+    }
+  },
+  {
     "name": "First-run setup",
     "channel": "rest",
     "request": {
@@ -4428,7 +5628,10 @@
             "paused": false
           }
         ],
-        "jobs": null,
+        "jobs": {
+          "queued": 0,
+          "running": 0
+        },
         "ai": {
           "enabled": false,
           "webLookup": false,
@@ -4440,6 +5643,45 @@
             "kind": "held",
             "text": "1 release is held for review.",
             "screen": "releases"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Job health",
+    "channel": "rest",
+    "request": {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs",
+      "body": null
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "jobs": [
+          {
+            "id": "00000000-0000-4000-8000-000000000007",
+            "format": "csv",
+            "state": "complete",
+            "provisional": false,
+            "bundleId": "1",
+            "createdAt": "2026-12-09T12:00:00\u002B00:00",
+            "queuedAt": "2026-12-09T12:00:00\u002B00:00",
+            "startedAt": "2026-12-09T12:00:00\u002B00:00",
+            "finishedAt": "2026-12-09T12:00:00\u002B00:00",
+            "expiresAt": "2026-12-10T12:00:00\u002B00:00",
+            "attempts": 1,
+            "rejection": null,
+            "failure": null,
+            "progress": {
+              "claimsRead": 2,
+              "linesRead": 2,
+              "claimsSkipped": 0,
+              "claimsFlagged": 0,
+              "linesPriced": 2
+            }
           }
         ]
       }
@@ -4749,7 +5991,7 @@
       "status": 202,
       "headers": {},
       "body": {
-        "id": "00000000-0000-4000-8000-000000000007",
+        "id": "00000000-0000-4000-8000-000000000009",
         "detail": "Ingestion carries this out when it next runs."
       }
     }
@@ -4996,11 +6238,11 @@
       "body": {
         "waiting": [
           {
-            "id": "00000000-0000-4000-8000-000000000008",
+            "id": "00000000-0000-4000-8000-000000000010",
             "dataset": "hpsa-primary-care",
             "version": 2,
             "origin": "manual",
-            "detail": "edit 00000000-0000-4000-8000-000000000009",
+            "detail": "edit 00000000-0000-4000-8000-000000000011",
             "createdBy": "example-admin",
             "createdAt": "2026-12-09T12:00:00Z",
             "yaml": "dataset: hpsa-primary-care\nversion: 2\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: \u0027(?\u003Cyear\u003E\\d{4}) Primary Care HPSA( \\(ZIP\\))?\u0027\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: \u0027FullyPriCare_HPSA\\w\u002B\\.xlsx\u0027\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n",
@@ -5026,11 +6268,11 @@
       "body": {
         "waiting": [
           {
-            "id": "00000000-0000-4000-8000-000000000008",
+            "id": "00000000-0000-4000-8000-000000000010",
             "dataset": "hpsa-primary-care",
             "version": 2,
             "origin": "manual",
-            "detail": "edit 00000000-0000-4000-8000-000000000009",
+            "detail": "edit 00000000-0000-4000-8000-000000000011",
             "createdBy": "example-admin",
             "createdAt": "2026-12-09T12:00:00Z",
             "yaml": "dataset: hpsa-primary-care\nversion: 2\ntitle: Primary care shortage area ZIP codes\nlandingPages:\n  - https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas\nlinks:\n  text: \u0027(?\u003Cyear\u003E\\d{4}) Primary Care HPSA( \\(ZIP\\))?\u0027\ndownload: { minimumBytes: 10000, maximumBytes: 10000000 }\nterms:\n  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us\n  quote: It is a public domain web site.\n  verifiedOn: 2026-12-08\n  mayRetrieve: true\n  mayStore: true\n  mayUse: true\n  mayServeFile: true\n  levelOne: absent\nfiles:\n  - table: hpsa_zip\n    member: \u0027FullyPriCare_HPSA\\w\u002B\\.xlsx\u0027\n    format: excel\n    dates: { linkYear: true }\n    fields:\n      state: { column: STATE, type: text }\n      zip: { column: ZIP, type: text }\n",
@@ -5047,7 +6289,7 @@
     "channel": "rest",
     "request": {
       "method": "POST",
-      "path": "/api/v1/admin/mappings/00000000-0000-4000-8000-000000000008/decision",
+      "path": "/api/v1/admin/mappings/00000000-0000-4000-8000-000000000010/decision",
       "body": {
         "action": "approve"
       }
@@ -5076,7 +6318,7 @@
       "body": {
         "webhooks": [
           {
-            "id": "00000000-0000-4000-8000-000000000010",
+            "id": "00000000-0000-4000-8000-000000000012",
             "address": "https://hooks.example.com/\u2026",
             "createdBy": "example-admin",
             "createdAt": "2026-12-09T12:00:00Z"
@@ -5099,7 +6341,7 @@
       "body": {
         "webhooks": [
           {
-            "id": "00000000-0000-4000-8000-000000000010",
+            "id": "00000000-0000-4000-8000-000000000012",
             "address": "https://hooks.example.com/\u2026",
             "createdBy": "example-admin",
             "createdAt": "2026-12-09T12:00:00Z"
@@ -5113,7 +6355,7 @@
     "channel": "rest",
     "request": {
       "method": "POST",
-      "path": "/api/v1/admin/webhooks/00000000-0000-4000-8000-000000000010/test",
+      "path": "/api/v1/admin/webhooks/00000000-0000-4000-8000-000000000012/test",
       "body": null
     },
     "response": {
@@ -5130,7 +6372,7 @@
     "channel": "rest",
     "request": {
       "method": "DELETE",
-      "path": "/api/v1/admin/webhooks/00000000-0000-4000-8000-000000000010",
+      "path": "/api/v1/admin/webhooks/00000000-0000-4000-8000-000000000012",
       "body": null
     },
     "response": {
@@ -5229,7 +6471,7 @@
           "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
         },
         "accepted": {
-          "id": "00000000-0000-4000-8000-000000000011",
+          "id": "00000000-0000-4000-8000-000000000013",
           "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
           "sourceUrl": "https://www.cms.gov/l",
           "purpose": "download",
@@ -5303,7 +6545,7 @@
           "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
         },
         "accepted": {
-          "id": "00000000-0000-4000-8000-000000000011",
+          "id": "00000000-0000-4000-8000-000000000013",
           "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
           "sourceUrl": "https://www.cms.gov/l",
           "purpose": "download",
@@ -5377,7 +6619,7 @@
           "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
         },
         "accepted": {
-          "id": "00000000-0000-4000-8000-000000000011",
+          "id": "00000000-0000-4000-8000-000000000013",
           "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
           "sourceUrl": "https://www.cms.gov/l",
           "purpose": "download",
@@ -5455,7 +6697,7 @@
           "lastReadAt": "2026-12-08T12:00:00\u002B00:00"
         },
         "accepted": {
-          "id": "00000000-0000-4000-8000-000000000011",
+          "id": "00000000-0000-4000-8000-000000000013",
           "textSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
           "sourceUrl": "https://www.cms.gov/l",
           "purpose": "download",
@@ -5772,7 +7014,7 @@
               "mode": "download",
               "endsOn": null,
               "license": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-              "acceptance": "00000000-0000-4000-8000-000000000011",
+              "acceptance": "00000000-0000-4000-8000-000000000013",
               "statements": [
                 "I have read and accept the license terms above, and I am authorized to accept them for myself or on behalf of my organization.",
                 "I confirm that my use of CPT content in this Breaking B instance, including access by its other users, is permitted under these terms or under a separate CPT license that I or my organization hold."
@@ -5820,7 +7062,7 @@
             "at": "2026-12-09T12:00:00Z",
             "actor": "example-admin",
             "action": "approve source definition",
-            "subject": "hpsa-primary-care 00000000-0000-4000-8000-000000000008",
+            "subject": "hpsa-primary-care 00000000-0000-4000-8000-000000000010",
             "oldValue": null,
             "newValue": null
           },
@@ -5829,7 +7071,7 @@
             "at": "2026-12-09T12:00:00Z",
             "actor": "example-admin",
             "action": "edit source definition",
-            "subject": "hpsa-primary-care 00000000-0000-4000-8000-000000000008",
+            "subject": "hpsa-primary-care 00000000-0000-4000-8000-000000000010",
             "oldValue": null,
             "newValue": null
           },
@@ -5838,7 +7080,7 @@
             "at": "2026-12-09T12:00:00Z",
             "actor": "example-admin",
             "action": "approve source definition",
-            "subject": "ambulance 00000000-0000-4000-8000-000000000012",
+            "subject": "ambulance 00000000-0000-4000-8000-000000000014",
             "oldValue": null,
             "newValue": null
           },
@@ -5847,7 +7089,7 @@
             "at": "2026-12-09T12:00:00Z",
             "actor": "example-admin",
             "action": "edit source definition",
-            "subject": "ambulance 00000000-0000-4000-8000-000000000012",
+            "subject": "ambulance 00000000-0000-4000-8000-000000000014",
             "oldValue": null,
             "newValue": null
           },
@@ -5862,7 +7104,7 @@
             },
             "newValue": {
               "sha256": null,
-              "command": "00000000-0000-4000-8000-000000000007",
+              "command": "00000000-0000-4000-8000-000000000009",
               "reviewedEvent": null
             }
           },
@@ -7744,7 +8986,7 @@
     },
     "response": {
       "structuredContent": {
-        "id": "00000000-0000-4000-8000-000000000013",
+        "id": "00000000-0000-4000-8000-000000000015",
         "status": "loading",
         "releases": [
           {
@@ -7762,12 +9004,12 @@
     "request": {
       "tool": "get_load_status",
       "arguments": {
-        "id": "00000000-0000-4000-8000-000000000013"
+        "id": "00000000-0000-4000-8000-000000000015"
       }
     },
     "response": {
       "structuredContent": {
-        "id": "00000000-0000-4000-8000-000000000013",
+        "id": "00000000-0000-4000-8000-000000000015",
         "status": "loading",
         "releases": [
           {

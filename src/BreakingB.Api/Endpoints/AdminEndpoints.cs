@@ -499,6 +499,9 @@ public static class AdminEndpoints
         }
 
         await using var connection = await database.OpenConnectionAsync();
+
+        // Bulk jobs with a Level I line go first, inputs and results together, so a failed removal is simply asked again.
+        await BreakingB.Bulk.Data.JobStore.DeleteLevelOneAsync(connection);
         await CptActions.RemoveAllAsync(connection, Caller.From(context.User).Id, Today(clock));
         await Refresh(context);
         return TypedResults.Ok(await CptBodyAsync(connection, Today(clock), context.RequestServices.GetRequiredService<IConfiguration>()));

@@ -287,7 +287,7 @@ public static class ApiEndpoints
         services.GetService<FileArchive>() is { } archive ? archive.Has : _ => false;
 
     // Data still loading, or the database unavailable, is 503 with a time to retry, never a wrong answer.
-    private static async ValueTask<object?> Guard(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    internal static async ValueTask<object?> Guard(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         try
         {
@@ -363,7 +363,7 @@ public static class ApiEndpoints
         await next(context);
     }
 
-    private static Func<EndpointFilterInvocationContext, EndpointFilterDelegate, ValueTask<object?>> Limit(LimitKind kind) => async (context, next) =>
+    internal static Func<EndpointFilterInvocationContext, EndpointFilterDelegate, ValueTask<object?>> Limit(LimitKind kind) => async (context, next) =>
     {
         var limits = context.HttpContext.RequestServices.GetRequiredService<RateLimits>();
         var throttle = await limits.TakeAsync(Caller.From(context.HttpContext.User), kind, context.HttpContext.RequestAborted);

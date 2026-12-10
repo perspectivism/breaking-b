@@ -17,8 +17,10 @@ The web app draws three kinds of chart (DSN-08): the Medicare and patient breakd
 
 **No library.** The charts are simple: one stacked bar, one step line, a few bars. Each is an Angular component:
 
-- **Breakdown bar:** a row of HTML elements whose widths are set through Angular style bindings. Angular sets them through the Cascading Style Sheets (CSS) Object Model, which the CSP permits; the browser tests check that no CSP violation is reported. The segments differ by fill pattern as well as color, and the amounts are written beside the bar, which is hidden from assistive technology.
-- **Step chart and status counts:** inline SVG whose geometry is element attributes (`x`, `y`, `width`, `points`), not styles, with colors from the design tokens.
+- **Breakdown bar and status counts:** rows of HTML elements whose widths are set through Angular style bindings. Angular sets them through the Cascading Style Sheets (CSS) Object Model, which the CSP permits; the browser tests check that no CSP violation is reported. The breakdown bar's segments differ by fill pattern as well as color, and its amounts are written beside it; each status count is labeled and written as text, and those that filter the results table are buttons. The bars are hidden from assistive technology.
+- **Step chart:** inline SVG whose geometry is element attributes (`x`, `y`, `width`, `points`), not styles, with colors from the design tokens.
+
+Amended 2026-12-10 (B9): status counts were first planned as SVG; they are bars like the breakdown bar, because each is a row with a label and a count that can also be a button.
 
 ### Consequences
 

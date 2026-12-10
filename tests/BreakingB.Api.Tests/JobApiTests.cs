@@ -1,0 +1,994 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using BreakingB.Api.Hosting;
+using BreakingB.Bulk.Jobs;
+using BreakingB.Engine;
+using BreakingB.Identity;
+using BreakingB.Pricing;
+using BreakingB.Pricing.Contract;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using Xunit;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>
+/// Bulk jobs over REST on SYNTHETIC files: upload, review, pricing by a worker, results, downloads, deletion, ownership
+/// and idempotency (BULK-01 to BULK-11). Amounts come from <see cref="TestWorld"/>, so they are arithmetic only.
+/// </summary>
+public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiTests.Factory>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>One drug line on August 1, 2026: 3 units at $10.00 (synthetic) is $30.00.</summary>
+    private static readonly string DrugCsv = $"claim,code,units,date,charge\nTESTCLAIM1,{TestWorld.Drug},3,2026-08-01,45\n";
+
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "BULK-11")]
+    [Trait("Req", "EDI-01")]
+    [Trait("Req", "EDI-03")]
+    public async Task An_837P_priced_at_once_reaches_complete_with_a_summary_and_results()
+    {
+        var client = api.As("owner-837");
+        var upload = await UploadAsync(client, Synthetic837.File(Synthetic837.OneDrugClaim()), "?priceAll=true");
+        Assert.Equal(HttpStatusCode.Accepted, upload.StatusCode);
+        Assert.Equal("no-store", upload.Headers.CacheControl?.ToString());
+        var job = await upload.JsonAsync();
+        Assert.Equal("837p", job.GetProperty("format").GetString());
+        Assert.Equal("queued", job.GetProperty("state").GetString());
+        Assert.Equal(upload.Headers.Location!.ToString(), $"/api/v1/jobs/{job.GetProperty("id").GetString()}");
+
+        await api.RunJobsAsync();
+        var done = await (await client.Get(upload.Headers.Location.ToString())).JsonAsync();
+        Assert.Equal("complete", done.GetProperty("state").GetString());
+        Assert.Equal(1, done.GetProperty("progress").GetProperty("linesPriced").GetInt32());
+
+        var summary = await (await client.Get(upload.Headers.Location + "/summary")).JsonAsync();
+        var total = Assert.Single(summary.GetProperty("totals").EnumerateArray());
+        Assert.Equal("30.00", total.GetProperty("allowed").GetString());
+        Assert.True(total.GetProperty("complete").GetBoolean());
+
+        // The submitted charge is reviewed against the allowed amount; the claim is never called underpaid or overpaid.
+        var review = Assert.Single(summary.GetProperty("chargeReviews").EnumerateArray());
+        Assert.Equal(1, review.GetProperty("lines").GetInt32());
+        Assert.False(string.IsNullOrEmpty(review.GetProperty("status").GetString()));
+        Assert.DoesNotMatch("(?i)underpaid|overpaid", summary.GetRawText());
+
+        var page = await (await client.Get(upload.Headers.Location + "/results")).JsonAsync();
+        var line = Assert.Single(page.GetProperty("lines").EnumerateArray());
+        Assert.Equal("priced", line.GetProperty("status").GetString());
+        Assert.Equal("TESTCLAIM1", line.GetProperty("controlNumber").GetString());
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("next").ValueKind);
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "EXP-09")]
+    public async Task A_flagged_claim_is_edited_in_review_keeps_its_original_and_is_then_priced()
+    {
+        var client = api.As("owner-review");
+        // A cane is priced in a state, so a line without a ZIP code waits for review.
+        var csv = $"claim,code,modifier,units,date\nTESTCLAIM1,{TestWorld.Cane},NU,1,2026-05-01\n";
+        var location = (await UploadAsync(client, csv)).Headers.Location!.ToString();
+        var job = await (await client.Get(location)).JsonAsync();
+        Assert.Equal("review", job.GetProperty("state").GetString());
+        Assert.Equal(1, job.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+
+        var claims = await (await client.Get(location + "/claims?flagged=true")).JsonAsync();
+        var line = Assert.Single(Assert.Single(claims.GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray());
+        Assert.Equal("missing_input", line.GetProperty("flag").GetProperty("reason").GetString());
+
+        var edit = new { claims = new[] { new { claim = 1, lines = new[] { new { line = 1, fields = new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", zip = TestWorld.Zip } } } } } };
+        var edited = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).JsonAsync();
+        Assert.Equal(0, edited.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+        var reviewed = Assert.Single(Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, reviewed.GetProperty("original").GetProperty("zip").ValueKind);
+        Assert.Equal(TestWorld.Zip, reviewed.GetProperty("fields").GetProperty("zip").GetString());
+
+        var queued = await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        Assert.Equal("queued", (await queued.JsonAsync()).GetProperty("state").GetString());
+        var again = await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+
+        await api.RunJobsAsync();
+        var result = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        Assert.True(result.GetProperty("editedBeforePricing").GetBoolean());
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    public async Task An_837_equipment_line_is_priced_in_the_patients_state_never_at_the_billing_providers_ZIP()
+    {
+        var client = api.As("owner-equipment");
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Cane, units: "1", modifiers: "NU", date: "20260501"),
+            "HL*3*1*22*0", "SBR*P*18*******MB", "NM1*IL*1*TESTPATIENT*BETA****MI*TEST0000002",
+            Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Cane, units: "1", modifiers: "NU", date: "20260501"),
+        ];
+        var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
+        var claims = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray().ToList();
+
+        var known = Assert.Single(claims[0].GetProperty("lines").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, known.GetProperty("fields").GetProperty("zip").ValueKind);
+        Assert.Equal(TestWorld.State, known.GetProperty("fields").GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, known.GetProperty("flag").ValueKind);
+
+        // The second patient's address gives no state: the line waits for one, and no other location stands in.
+        var unknown = Assert.Single(claims[1].GetProperty("lines").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, unknown.GetProperty("fields").GetProperty("zip").ValueKind);
+        Assert.StartsWith("Needs the patient's state", unknown.GetProperty("flag").GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-05")]
+    [Trait("Req", "BULK-07")]
+    [Trait("Req", "BULK-11")]
+    [Trait("Req", "EXP-05")]
+    public async Task Downloads_come_in_several_formats_escape_formulas_and_delete_nothing()
+    {
+        var client = api.As("owner-downloads");
+        var csv = $"claim,code,units,date,charge\n=HYPERLINK(1),{TestWorld.Drug},3,2026-08-01,45\n";
+        var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.Get(location + "/results.csv")).StatusCode);
+        await api.RunJobsAsync();
+
+        var lines = await client.Get(location + "/results.csv");
+        Assert.Equal("text/csv", lines.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", lines.Content.Headers.ContentDisposition?.DispositionType);
+        var text = await lines.Content.ReadAsStringAsync(Cancel);
+        Assert.StartsWith("Claim,Line,Claim control number,", text, StringComparison.Ordinal);
+        Assert.Contains(",'=HYPERLINK(1),", text, StringComparison.Ordinal);
+        Assert.Contains(",30.00,", text, StringComparison.Ordinal);
+
+        var summary = await (await client.Get(location + "/summary.csv")).Content.ReadAsStringAsync(Cancel);
+        Assert.Contains("Allowed total", summary, StringComparison.Ordinal);
+
+        var json = await (await client.Get(location + "/results.json?trace=true")).JsonAsync();
+        Assert.Contains("trace", Assert.Single(json.GetProperty("lines").EnumerateArray()).GetProperty("requested").GetProperty("estimates")[0].EnumerateObject().Select(p => p.Name));
+        var ndjson = await (await client.Get(location + "/results.ndjson")).Content.ReadAsStringAsync(Cancel);
+        var row = JsonDocument.Parse(Assert.Single(ndjson.Split('\n', StringSplitOptions.RemoveEmptyEntries))).RootElement;
+        Assert.Equal(JsonValueKind.String, row.GetProperty("input").GetProperty("code").ValueKind);
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("requested").GetProperty("estimates")[0].GetProperty("trace").ValueKind);
+
+        // Downloads delete nothing: the job and its results are all still there.
+        Assert.Equal(HttpStatusCode.OK, (await client.Get(location + "/results.csv")).StatusCode);
+        Assert.Equal(1, await api.CountAsync("job.job_result", location));
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-05")]
+    public async Task Delete_job_removes_inputs_and_results_at_once()
+    {
+        var client = api.As("owner-delete");
+        var location = (await UploadAsync(client, DrugCsv, "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        Assert.Equal(1, await api.CountAsync("job.job_input", location));
+        Assert.Equal(1, await api.CountAsync("job.job_result", location));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(new Uri(location, UriKind.Relative), Cancel)).StatusCode);
+        Assert.Equal(0, await api.CountAsync("job.job_input", location));
+        Assert.Equal(0, await api.CountAsync("job.job_result", location));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-06")]
+    [Trait("Req", "BULK-09")]
+    public async Task One_identity_never_reaches_anothers_job_and_Admins_see_health_only()
+    {
+        var batch = api.As("program-one", Roles.BatchClient);
+        var location = (await UploadAsync(batch, DrugCsv)).Headers.Location!.ToString();
+        Assert.Equal(HttpStatusCode.OK, (await batch.Get(location)).StatusCode);
+
+        var other = api.As("program-two", Roles.BatchClient);
+        foreach (var path in new[] { string.Empty, "/claims", "/summary", "/results", "/results.csv" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await other.Get(location + path)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync(new Uri(location, UriKind.Relative), Cancel)).StatusCode);
+        Assert.Empty((await (await other.Get("/api/v1/jobs")).JsonAsync()).GetProperty("jobs").EnumerateArray());
+
+        // API clients price lines; batch jobs are for people and Batch clients (BULK-09).
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadAsync(api.As("program-three", Roles.ApiClient), DrugCsv)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.As("program-three", Roles.ApiClient).Get("/api/v1/jobs")).StatusCode);
+
+        var admin = api.As("admin-health", Roles.Admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.Get(location)).StatusCode);
+        var health = await (await admin.Get("/api/v1/admin/jobs")).JsonAsync();
+        var seen = health.GetProperty("jobs").EnumerateArray().Single(j => location.EndsWith(j.GetProperty("id").GetString()!, StringComparison.Ordinal));
+        Assert.Equal("review", seen.GetProperty("state").GetString());
+        Assert.DoesNotContain("TESTCLAIM1", health.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "BULK-01")]
+    public async Task An_idempotency_key_returns_the_same_job_for_the_same_bytes_only()
+    {
+        var client = api.As("owner-keys");
+        var first = await UploadAsync(client, DrugCsv, key: "upload-1");
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+
+        var retry = await UploadAsync(client, DrugCsv, key: "upload-1");
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(first.Headers.Location, retry.Headers.Location);
+
+        var otherBytes = await UploadAsync(client, DrugCsv + $"TESTCLAIM2,{TestWorld.Drug},1,2026-08-01,\n", key: "upload-1");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, otherBytes.StatusCode);
+        Assert.Equal("/problems/key-reused", (await otherBytes.JsonAsync()).GetProperty("type").GetString());
+        var otherOptions = await UploadAsync(client, DrugCsv, "?priceAll=true", key: "upload-1");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, otherOptions.StatusCode);
+
+        // The key belongs to its identity: another identity's same key makes its own job.
+        Assert.Equal(HttpStatusCode.Accepted, (await UploadAsync(api.As("owner-keys-2"), DrugCsv, key: "upload-1")).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task A_second_identical_upload_waits_while_the_first_is_read_then_gets_its_job()
+    {
+        var client = api.Streaming("owner-together");
+        var bytes = Encoding.UTF8.GetBytes(DrugCsv);
+        var paused = new PausedContent(bytes, bytes.Length / 2);
+        using var first = KeyedUpload(paused);
+        var sending = client.SendAsync(first, Cancel);
+        for (var waited = 0; !await api.KeyHeldAsync("owner-together", "together-1"); waited++)
+        {
+            if (sending.IsCompleted)
+            {
+                using var ended = await sending;
+                Assert.Fail($"The first upload ended: {ended.StatusCode} {await ended.Content.ReadAsStringAsync(Cancel)}");
+            }
+
+            Assert.True(waited < 600, "The first upload never claimed its key.");
+            await Task.Delay(50, Cancel);
+        }
+
+        // The first upload holds the key until it is read: the same submission is told to wait.
+        using var during = await client.SendAsync(KeyedUpload(new ByteArrayContent(bytes)), Cancel);
+        Assert.Equal(HttpStatusCode.Conflict, during.StatusCode);
+        Assert.NotNull(during.Headers.RetryAfter);
+
+        paused.Resume.SetResult();
+        using var created = await sending;
+        Assert.Equal(HttpStatusCode.Accepted, created.StatusCode);
+        using var after = await client.SendAsync(KeyedUpload(new ByteArrayContent(bytes)), Cancel);
+        Assert.Equal(HttpStatusCode.OK, after.StatusCode);
+        Assert.Equal(created.Headers.Location, after.Headers.Location);
+        Assert.Equal(1, await api.CountJobsAsync("owner-together"));
+    }
+
+    private static HttpRequestMessage KeyedUpload(HttpContent content)
+    {
+        content.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/jobs", UriKind.Relative)) { Content = content };
+        request.Headers.Add("Idempotency-Key", "together-1");
+        return request;
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "BULK-01")]
+    public async Task An_upload_cut_off_leaves_no_job_and_frees_its_key()
+    {
+        var client = api.As("owner-cut");
+        var before = await api.CountJobsAsync("owner-cut");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/jobs", UriKind.Relative)) { Content = new StreamContent(new BreakingStream(Encoding.UTF8.GetBytes(DrugCsv + DrugCsv))) };
+        request.Headers.Add("Idempotency-Key", "cut-1");
+        await Assert.ThrowsAnyAsync<Exception>(() => client.SendAsync(request, Cancel));
+        Assert.Equal(before, await api.CountJobsAsync("owner-cut"));
+
+        Assert.Equal(HttpStatusCode.Accepted, (await UploadAsync(client, DrugCsv, key: "cut-1")).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "BULK-01")]
+    public async Task A_file_that_cannot_be_read_is_refused_and_keeps_nothing_from_it()
+    {
+        var client = api.As("owner-rejected");
+        var refused = await UploadAsync(client, "TESTPATIENT,TEST0000001\n1,2\n", key: "bad-1");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        var problem = await refused.JsonAsync();
+        Assert.Equal("/problems/upload-rejected", problem.GetProperty("type").GetString());
+        Assert.DoesNotContain("TESTPATIENT", problem.GetRawText(), StringComparison.Ordinal);
+        var job = await (await client.Get(refused.Headers.Location!.ToString())).JsonAsync();
+        Assert.Equal("rejected", job.GetProperty("state").GetString());
+        Assert.Equal(0, await api.CountAsync("job.job_input", refused.Headers.Location.ToString()));
+
+        // The key is free for the fixed file.
+        Assert.Equal(HttpStatusCode.Accepted, (await UploadAsync(client, DrugCsv, key: "bad-1")).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-03")]
+    public async Task A_declared_body_over_the_limit_is_refused_before_it_is_read()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/jobs", UriKind.Relative)) { Content = new ByteArrayContent([]) };
+        request.Content.Headers.ContentLength = 100_000_001;
+        var response = await api.As("owner-large").SendAsync(request, Cancel);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-05")]
+    [Trait("Req", "BULK-08")]
+    [Trait("Req", "RES-04")]
+    public async Task Nothing_from_an_upload_reaches_the_logs()
+    {
+        var client = api.As("owner-logs");
+        // A claim that prices, and one whose line has no amount, so the sentinel is stored, priced, unpriced and downloaded.
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTSENTINEL7"), .. Synthetic837.Line(1, TestWorld.Drug),
+            Synthetic837.Claim("TESTSENTINEL8"), .. Synthetic837.Line(1, TestWorld.Unpriced, units: "1", modifiers: "NU", date: "20260501"),
+        ];
+        var location = (await UploadAsync(client, Synthetic837.File(body), "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        var page = await (await client.Get(location + "/results")).JsonAsync();
+        Assert.Equal(["priced", "unavailable"], page.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("status").GetString()).Order());
+        foreach (var path in new[] { "/claims", "/summary", "/summary.csv", "/results.csv", "/results.json?trace=true", "/results.ndjson" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.Get(location + path)).StatusCode);
+        }
+
+        await UploadAsync(client, "TESTSENTINEL7\n");
+        Assert.DoesNotContain(api.Logs, l => l.Contains("TESTSENTINEL", StringComparison.Ordinal) || l.Contains("TESTPATIENT", StringComparison.Ordinal) || l.Contains(Synthetic837.FakeNpi, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-06")]
+    public async Task Removing_CPT_content_deletes_jobs_with_a_Level_I_line()
+    {
+        var client = api.As("owner-level-one");
+
+        // A CPT-shaped code, built here so no file holds one; synthetic, it names no real service.
+        var levelOne = string.Concat("9", "9", "9", "9", "9");
+        var location = (await UploadAsync(client, $"code,date\n{levelOne},2026-08-01\n")).Headers.Location!.ToString();
+        var kept = (await UploadAsync(client, DrugCsv)).Headers.Location!.ToString();
+
+        var removed = await api.As("admin-removal", Roles.Admin).Post("/api/v1/admin/cpt/removal", new { confirmation = "remove all CPT content" });
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.Get(kept)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "BULK-11")]
+    public async Task A_total_is_not_complete_while_a_line_whose_payment_system_is_unknown_has_no_amount()
+    {
+        var client = api.As("owner-subtotal");
+        // The drug line prices; the cane without a ZIP code is held, so its payment system is never reached.
+        var csv = $"claim,code,modifier,units,date\nTESTCLAIM1,{TestWorld.Drug},,3,2026-08-01\nTESTCLAIM2,{TestWorld.Cane},NU,1,2026-05-01\n";
+        var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        var total = Assert.Single((await (await client.Get(location + "/summary")).JsonAsync()).GetProperty("totals").EnumerateArray());
+        Assert.Equal("30.00", total.GetProperty("allowed").GetString());
+        Assert.Equal(1, total.GetProperty("excluded").GetInt32());
+        Assert.False(total.GetProperty("complete").GetBoolean());
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "MOD-03")]
+    public async Task An_837P_line_with_a_modifier_not_in_the_code_set_waits_for_review_and_the_rest_of_the_claim_is_priced()
+    {
+        var client = api.As("owner-modifier");
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug, modifiers: "KX"), .. Synthetic837.Line(2, TestWorld.Drug),
+        ];
+        var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
+        Assert.Equal("review", (await (await client.Get(location)).JsonAsync()).GetProperty("state").GetString());
+        var lines = Assert.Single((await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray().ToList();
+        Assert.Equal("modifier_unknown", lines[0].GetProperty("flag").GetProperty("reason").GetString());
+        Assert.Equal(JsonValueKind.Null, lines[1].GetProperty("flag").ValueKind);
+
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("line").GetInt32()).ToList();
+        Assert.Equal("unavailable", results[0].GetProperty("status").GetString());
+        Assert.Empty(results[0].GetProperty("requested").GetProperty("estimates").EnumerateArray());
+        Assert.Equal("priced", results[1].GetProperty("status").GetString());
+        Assert.Equal("30.00", results[1].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "CHG-02")]
+    [Trait("Req", "CHG-03")]
+    [Trait("Req", "EDI-03")]
+    public async Task A_missing_or_zero_charge_never_stops_pricing_and_its_review_is_the_same_in_every_download()
+    {
+        var client = api.As("owner-charges");
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug, charge: ""),
+            Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug, charge: "0"),
+        ];
+        var csv = $"claim,code,units,date,charge\nTESTCLAIM1,{TestWorld.Drug},3,2026-08-01,\nTESTCLAIM2,{TestWorld.Drug},3,2026-08-01,0\n";
+        foreach (var file in new[] { Synthetic837.File(body), csv })
+        {
+            var location = (await UploadAsync(client, file, "?priceAll=true")).Headers.Location!.ToString();
+            await api.RunJobsAsync();
+
+            var lines = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("claim").GetInt32()).ToList();
+            Assert.All(lines, l => Assert.Equal("priced", l.GetProperty("status").GetString()));
+            var reviews = lines.Select(l => l.GetProperty("requested").GetProperty("estimates")[0].GetProperty("facts").GetProperty("chargeReview")).ToList();
+            Assert.All(reviews, r => Assert.Equal("notCompared", r.GetProperty("status").GetString()));
+            Assert.Equal(["no_charge", "charge_zero"], reviews.Select(r => r.GetProperty("reason").GetProperty("reason").GetString()));
+
+            var text = await (await client.Get(location + "/results.csv")).Content.ReadAsStringAsync(Cancel);
+            Assert.Contains(",notCompared,Not compared: no charge supplied.,", text, StringComparison.Ordinal);
+            Assert.Contains(",notCompared,The charge is zero. Check it. The amounts do not use it.,", text, StringComparison.Ordinal);
+
+            var summary = await (await client.Get(location + "/summary")).JsonAsync();
+            var review = Assert.Single(summary.GetProperty("chargeReviews").EnumerateArray());
+            Assert.Equal(("notCompared", 2), (review.GetProperty("status").GetString(), review.GetProperty("lines").GetInt32()));
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "RES-04")]
+    [Trait("Req", "BULK-11")]
+    public async Task A_line_past_the_data_is_priced_as_of_a_reference_date_only_when_the_owner_asks()
+    {
+        var client = api.As("owner-provisional");
+        // The test world's drug data ends September 30, 2026.
+        var csv = $"claim,code,units,date,charge\nTESTCLAIM1,{TestWorld.Drug},3,2026-11-02,45\n";
+
+        var plain = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
+        Assert.False((await (await client.Get(plain)).JsonAsync()).GetProperty("provisional").GetBoolean());
+        await api.RunJobsAsync();
+        var unpriced = Assert.Single((await (await client.Get(plain + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        Assert.Equal("unavailable", unpriced.GetProperty("status").GetString());
+        var reason = unpriced.GetProperty("reason");
+        var text = await (await client.Get(plain + "/results.csv")).Content.ReadAsStringAsync(Cancel);
+        Assert.Contains($",unavailable,{reason.GetProperty("reason").GetString()},", text, StringComparison.Ordinal);
+        Assert.Contains(reason.GetProperty("text").GetString()!.Split(',')[0], text, StringComparison.Ordinal);
+        var unpricedSummary = await (await client.Get(plain + "/summary")).JsonAsync();
+        Assert.Empty(unpricedSummary.GetProperty("totals").EnumerateArray());
+
+        // The summary counts lines by reason with the catalog's general text, not one line's details.
+        var counted = Assert.Single(unpricedSummary.GetProperty("reasons").EnumerateArray());
+        Assert.Equal(ReasonCatalog.All[reason.GetProperty("reason").GetString()!].Summary, counted.GetProperty("text").GetString());
+
+        var asked = (await UploadAsync(client, csv, "?priceAll=true&provisional=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        var line = Assert.Single((await (await client.Get(asked + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        Assert.Equal("provisional", line.GetProperty("status").GetString());
+        var basis = line.GetProperty("provisional").GetProperty("dateBasis");
+        Assert.Equal("referenceDate", basis.GetProperty("kind").GetString());
+        var day = basis.GetProperty("date").GetString()!;
+        Assert.True(string.CompareOrdinal(day, "2026-10-01") < 0, $"Priced as of {day}, after the data.");
+
+        var row = (await (await client.Get(asked + "/results.csv")).Content.ReadAsStringAsync(Cancel)).Split("\r\n")[1];
+        Assert.Contains($",provisional,", row, StringComparison.Ordinal);
+        Assert.Contains($",{day},30.00,", row, StringComparison.Ordinal);
+        var total = Assert.Single((await (await client.Get(asked + "/summary")).JsonAsync()).GetProperty("totals").EnumerateArray());
+        Assert.Equal(("referenceDate", day), (total.GetProperty("dateBasis").GetString(), total.GetProperty("referenceDate").GetString()));
+        Assert.Contains($"as of {day}", await (await client.Get(asked + "/summary.csv")).Content.ReadAsStringAsync(Cancel), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task A_retry_after_the_response_is_lost_gets_the_job_the_first_upload_made()
+    {
+        // The first response never reaches the client, as when the connection drops after the job is made.
+        var lost = api.CreateDefaultClient(new LostResponse());
+        lost.DefaultRequestHeaders.Add(DevelopmentSignIn.IdentityHeader, "owner-lost");
+        lost.DefaultRequestHeaders.Add(DevelopmentSignIn.RolesHeader, Roles.User);
+        using (var first = KeyedUpload(new ByteArrayContent(Encoding.UTF8.GetBytes(DrugCsv))))
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() => lost.SendAsync(first, Cancel));
+        }
+
+        var retry = await UploadAsync(api.As("owner-lost"), DrugCsv, key: "together-1");
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        var only = Assert.Single((await (await api.As("owner-lost").Get("/api/v1/jobs")).JsonAsync()).GetProperty("jobs").EnumerateArray());
+        Assert.Equal($"/api/v1/jobs/{only.GetProperty("id").GetString()}", retry.Headers.Location!.ToString());
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_review_edit_with_a_value_pricing_would_refuse_is_refused_field_by_field()
+    {
+        var client = api.As("owner-bad-edit");
+        var csv = $"claim,code,modifier,units,date\nTESTCLAIM1,{TestWorld.Cane},NU,1,2026-05-01\n";
+        var location = (await UploadAsync(client, csv)).Headers.Location!.ToString();
+        var edit = new { claims = new[] { new { claim = 1, lines = new[] { new { line = 1, fields = new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "0", dateOfService = "2026-05-01", zip = "1234" } } } } } };
+        var refused = await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var fields = (await refused.JsonAsync()).GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("field").GetString()).Order().ToList();
+        Assert.Equal(["claims[0].lines[0].fields.units", "claims[0].lines[0].fields.zip"], fields);
+        Assert.Equal(1, (await (await client.Get(location)).JsonAsync()).GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-02")]
+    public async Task A_file_in_which_every_claim_is_skipped_names_their_positions_and_reasons()
+    {
+        var csv = string.Concat(Enumerable.Range(1, 7).Select(i => $"TESTCLAIM{i},{TestWorld.Drug},TESTVALUE,2026-05-01\n"));
+        var refused = await UploadAsync(api.As("owner-all-skipped"), "claim,code,units,date\n" + csv);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        var detail = (await refused.JsonAsync()).GetProperty("detail").GetString()!;
+        Assert.StartsWith("No claim in the file can be used. At row 2: Row 2 has malformed units.", detail, StringComparison.Ordinal);
+        Assert.Contains("At row 6:", detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("At row 7:", detail, StringComparison.Ordinal);
+        Assert.EndsWith("2 more claims are skipped.", detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("TESTVALUE", detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-03")]
+    [Trait("Req", "BULK-09")]
+    [Trait("Req", "API-03")]
+    public async Task Job_uploads_are_limited_per_identity_people_and_applications_alike()
+    {
+        foreach (var (identity, role) in new[] { ("owner-limited", Roles.User), ("program-limited", Roles.BatchClient) })
+        {
+            var client = api.As(identity, role);
+            Assert.Equal(HttpStatusCode.Accepted, (await UploadAsync(client, DrugCsv)).StatusCode);
+            await api.SpendCreationsAsync(identity);
+            var limited = await UploadAsync(client, DrugCsv);
+            Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+            Assert.NotNull(limited.Headers.RetryAfter);
+            Assert.Equal(HttpStatusCode.Accepted, (await UploadAsync(api.As(identity + "-other", role), DrugCsv)).StatusCode);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-09")]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "BULK-05")]
+    [Trait("Req", "API-04")]
+    public async Task At_the_end_of_retention_a_job_and_its_links_are_gone_and_a_stopped_upload_is_cleaned_up()
+    {
+        var client = api.As("owner-expiry");
+        var expired = (await UploadAsync(client, DrugCsv, "?priceAll=true")).Headers.Location!.ToString();
+        var kept = (await UploadAsync(client, DrugCsv)).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        var stopped = await api.StoppedUploadAsync("owner-expiry");
+        await api.ExpireAsync(expired);
+
+        foreach (var path in new[] { string.Empty, "/summary", "/results", "/results.csv" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await client.Get(expired + path)).StatusCode);
+        }
+
+        var cleanup = new JobCleanup(api.Services.GetRequiredService<NpgsqlDataSource>(), TimeProvider.System, NullLogger<JobCleanup>.Instance);
+        Assert.True(await cleanup.RunAsync(Cancel) >= 2);
+        Assert.Equal(0, await api.CountAsync("job.job_input", expired));
+        Assert.Equal(0, await api.CountAsync("job.job_result", expired));
+        Assert.Equal(0, await api.CountAsync("job.job_input", $"/api/v1/jobs/{stopped}"));
+        Assert.Equal(HttpStatusCode.OK, (await client.Get(kept)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "API-04")]
+    [Trait("Req", "BULK-11")]
+    public async Task Results_come_a_page_at_a_time_with_flagged_claims_first()
+    {
+        var client = api.As("owner-pages");
+        var csv = $"claim,code,modifier,units,date,zip\nTESTCLAIM1,{TestWorld.Drug},,3,2026-08-01,\nTESTCLAIM2,{TestWorld.Drug},,3,2026-08-01,\nTESTCLAIM3,{TestWorld.Cane},NU,1,2026-05-01,\n";
+        var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+
+        var seen = new List<int>();
+        var next = location + "/results?count=1";
+        while (next is not null)
+        {
+            var page = await (await client.Get(next)).JsonAsync();
+            seen.AddRange(page.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("claim").GetInt32()));
+            next = page.GetProperty("next").GetString() is { } after ? $"{location}/results?count=1&after={after}" : null;
+        }
+
+        Assert.Equal([3, 1, 2], seen);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.Get(location + "/results?after=TESTVALUE")).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task The_Status_page_counts_the_job_queue()
+    {
+        var admin = api.As("admin-queue", Roles.Admin);
+        async Task<int> QueuedAsync() => (await (await admin.Get("/api/v1/admin/status")).JsonAsync()).GetProperty("jobs").GetProperty("queued").GetInt32();
+        var before = await QueuedAsync();
+        await UploadAsync(api.As("owner-queue"), DrugCsv, "?priceAll=true");
+        Assert.Equal(before + 1, await QueuedAsync());
+        await api.RunJobsAsync();
+        Assert.Equal(0, await QueuedAsync());
+    }
+
+    [Theory]
+    [InlineData("application/json")]
+    [InlineData("application/zip")]
+    [InlineData("multipart/form-data")]
+    [Trait("Req", "SEC-04")]
+    public async Task An_upload_with_another_media_type_is_refused(string mediaType)
+    {
+        var response = await UploadAsync(api.As("owner-type"), DrugCsv, mediaType: mediaType);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal("/problems/unsupported-media-type", (await response.JsonAsync()).GetProperty("type").GetString());
+        Assert.Equal(0, await api.CountJobsAsync("owner-type"));
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-04")]
+    public async Task A_compressed_upload_is_refused_and_never_expanded()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/jobs", UriKind.Relative)) { Content = new StringContent(DrugCsv, Encoding.UTF8, "text/csv") };
+        request.Content.Headers.ContentEncoding.Add("gzip");
+        var response = await api.As("owner-gzip").SendAsync(request, Cancel);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        Assert.Equal(0, await api.CountJobsAsync("owner-gzip"));
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-03")]
+    [Trait("Req", "SEC-04")]
+    public async Task A_body_without_a_declared_length_is_stopped_at_the_byte_limit()
+    {
+        // Rows with no pricing column filled are passed over, so only the byte limit can stop this body.
+        var row = Encoding.ASCII.GetBytes(",," + new string('x', 4_000) + "\n");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/jobs", UriKind.Relative))
+        {
+            Content = new StreamContent(new EndlessStream(Encoding.ASCII.GetBytes("code,date,note\n"), row), 65_536),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
+        var response = await api.Streaming("owner-endless").SendAsync(request, Cancel);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("The file is larger than 100 MB.", (await response.JsonAsync()).GetProperty("detail").GetString());
+        Assert.Equal(0, await api.CountAsync("job.job_input", response.Headers.Location!.ToString()));
+    }
+
+    [Theory]
+    [InlineData("application/edi-x12")]
+    [InlineData("application/octet-stream")]
+    [InlineData("text/csv")]
+    [InlineData("text/plain")]
+    [Trait("Req", "BULK-01")]
+    public async Task A_file_is_read_by_its_content_under_any_upload_media_type(string mediaType)
+    {
+        var client = api.As("owner-media-" + mediaType.Replace('/', '-'));
+        var response = await UploadAsync(client, Synthetic837.File(Synthetic837.OneDrugClaim()), mediaType: mediaType);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal("837p", (await response.JsonAsync()).GetProperty("format").GetString());
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    [Trait("Req", "BULK-01")]
+    public async Task An_837_equipment_line_settled_only_in_review_is_priced_in_the_patients_state_or_at_their_ZIP_code_never_the_billing_providers()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForReview);
+        try
+        {
+            var client = api.As("owner-837-review");
+            var body = (IEnumerable<string>)
+            [
+                // A date range is flagged while the file is read, before the line's payment system is known.
+                .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"),
+                "LX*1", $"SV1*HC:{TestWorld.Cane}:NU*45*UN*1***1", "DTP*472*RD8*20260501-20260531",
+                // This patient lives in a state where the cane has a rural amount, so the state alone does not price it.
+                "HL*3*1*22*0", "SBR*P*18*******MB", "NM1*IL*1*TESTPATIENT*BETA****MI*TEST0000002", $"N4*TESTTOWN*{TestWorld.RuralState}*{TestWorld.RuralStateZip}",
+                Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Cane, units: "1", modifiers: "NU", date: "20260501"),
+            ];
+            var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
+            var claims = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()
+                .Select(c => Assert.Single(c.GetProperty("lines").EnumerateArray())).ToList();
+            Assert.All(claims, l => Assert.Equal(JsonValueKind.Null, l.GetProperty("fields").GetProperty("zip").ValueKind));
+            Assert.Equal(TestWorld.State, claims[0].GetProperty("fields").GetProperty("state").GetString());
+            Assert.Equal("zip", claims[1].GetProperty("flag").GetProperty("input").GetString());
+            Assert.StartsWith("Needs the ZIP code where the patient lives", claims[1].GetProperty("flag").GetProperty("text").GetString(), StringComparison.Ordinal);
+
+            var dated = new { line = 1, fields = new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", state = TestWorld.State } };
+            var zipped = new { line = 1, fields = new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", state = TestWorld.RuralState, zip = TestWorld.RuralStateZip } };
+            var edit = new { claims = new object[] { new { claim = 1, lines = new[] { dated } }, new { claim = 2, lines = new[] { zipped } } } };
+            var edited = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).JsonAsync();
+            Assert.Equal(0, edited.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToList();
+            Assert.All(results, l => Assert.Equal("priced", l.GetProperty("status").GetString()));
+            Assert.Equal(JsonValueKind.Null, results.Single(l => l.GetProperty("claim").GetInt32() == 1).GetProperty("input").GetProperty("zip").ValueKind);
+            Assert.Equal(TestWorld.RuralStateZip, results.Single(l => l.GetProperty("claim").GetInt32() == 2).GetProperty("input").GetProperty("zip").GetString());
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-02")]
+    [Trait("Req", "EDI-07")]
+    public async Task Every_skipped_claim_is_listed_a_page_at_a_time_and_downloads_in_review_and_once_complete()
+    {
+        var client = api.As("owner-skipped");
+        var rows = Enumerable.Range(2, 101).Select(i => $"TESTCLAIM{i},{TestWorld.Drug},1,not-a-date");
+        var csv = $"claim,code,units,date\nTESTCLAIM1,{TestWorld.Drug},1,2026-08-01\n" + string.Join('\n', rows) + "\n";
+        var location = (await UploadAsync(client, csv)).Headers.Location!.ToString();
+        Assert.Equal(101, (await (await client.Get(location)).JsonAsync()).GetProperty("progress").GetProperty("claimsSkipped").GetInt32());
+
+        async Task<List<string>> ListAsync()
+        {
+            var first = await (await client.Get(location + "/skipped")).JsonAsync();
+            var second = await (await client.Get($"{location}/skipped?after={first.GetProperty("next").GetInt32()}")).JsonAsync();
+            Assert.Equal(JsonValueKind.Null, second.GetProperty("next").ValueKind);
+            return [.. first.GetProperty("skipped").EnumerateArray().Concat(second.GetProperty("skipped").EnumerateArray()).Select(s => s.GetProperty("position").GetString()!)];
+        }
+
+        async Task<string[]> DownloadAsync() => (await (await client.Get(location + "/skipped.csv")).Content.ReadAsStringAsync(Cancel)).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        var listed = await ListAsync();
+        Assert.Equal(101, listed.Count);
+        Assert.Equal("row 3", listed[0]);
+        Assert.Equal("row 103", listed[^1]);
+        Assert.Equal(102, (await DownloadAsync()).Length);
+        Assert.Equal("Claim,Where,Why", (await DownloadAsync())[0]);
+
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        Assert.Equal(listed, await ListAsync());
+        Assert.Equal(102, (await DownloadAsync()).Length);
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "EXP-09")]
+    public async Task Review_asks_for_the_rental_month_patients_or_ZIP_code_only_where_pricing_needs_them_and_marks_only_edited_lines()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForReview);
+        try
+        {
+            var client = api.As("owner-choices");
+            var zip = TestWorld.Zip;
+            var csv = string.Join('\n',
+                "claim,code,modifiers,units,date,zip,state",
+                $"TESTCLAIM1,{TestWorld.Bed},RR,1,2026-05-01,{zip},", // a capped rental without its month
+                $"TESTCLAIM1,{TestWorld.Cane},NU,1,2026-05-01,{zip},",
+                $"TESTCLAIM2,{TestWorld.Bed},RR KH,1,2026-05-01,{zip},", // the month modifier gives the month
+                $"TESTCLAIM3,{TestWorld.Ambulance},GM,1,2026-05-01,{zip},", // a shared trip without its patients
+                $"TESTCLAIM4,{TestWorld.Cane},NU,1,2026-05-01,,{TestWorld.RuralState}", // the state has a rural amount
+                $"TESTCLAIM5,{TestWorld.Cane},NU,1,2026-05-01,,{TestWorld.State}", // the state alone prices it
+                string.Empty);
+            var location = (await UploadAsync(client, csv)).Headers.Location!.ToString();
+            var flagged = (await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray()
+                .ToDictionary(c => c.GetProperty("claim").GetInt32(), c => c.GetProperty("lines").EnumerateArray().First().GetProperty("flag").GetProperty("input").GetString());
+            Assert.Equal(new Dictionary<int, string?> { [1] = "rentalMonth", [3] = "patients", [4] = "zip" }, flagged);
+
+            // Both lines of claim 1 are sent back; only the first changes.
+            var bed = new { line = 1, fields = (object)new { code = TestWorld.Bed, modifiers = new[] { "RR" }, units = "1", dateOfService = "2026-05-01", zip, rentalMonth = 2 } };
+            var cane = new { line = 2, fields = (object)new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", zip } };
+            var trip = new { line = 1, fields = (object)new { code = TestWorld.Ambulance, modifiers = new[] { "GM" }, units = "1", dateOfService = "2026-05-01", zip, patients = 2 } };
+            var rural = new { line = 1, fields = (object)new { code = TestWorld.Cane, modifiers = new[] { "NU" }, units = "1", dateOfService = "2026-05-01", state = TestWorld.State } };
+            var edit = new { claims = new[] { new { claim = 1, lines = new[] { bed, cane } }, new { claim = 3, lines = new[] { trip } }, new { claim = 4, lines = new[] { rural } } } };
+            var edited = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).JsonAsync();
+            Assert.Equal(0, edited.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray()
+                .ToDictionary(l => (l.GetProperty("claim").GetInt32(), l.GetProperty("line").GetInt32()));
+            Assert.All(results.Values, l => Assert.Equal("priced", l.GetProperty("status").GetString()));
+            Assert.Equal(2, results[(1, 1)].GetProperty("input").GetProperty("rentalMonth").GetInt32());
+            Assert.True(results[(1, 1)].GetProperty("editedBeforePricing").GetBoolean());
+            Assert.False(results[(1, 2)].GetProperty("editedBeforePricing").GetBoolean());
+            Assert.False(results[(2, 1)].GetProperty("editedBeforePricing").GetBoolean());
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> UploadAsync(HttpClient client, string file, string query = "", string? key = null, string mediaType = "text/csv")
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/jobs" + query, UriKind.Relative))
+        {
+            Content = new StringContent(file, Encoding.UTF8, new MediaTypeHeaderValue(mediaType)),
+        };
+        if (key is not null)
+        {
+            request.Headers.Add("Idempotency-Key", key);
+        }
+
+        return await client.SendAsync(request, Cancel);
+    }
+
+    /// <summary>Sends and flushes the first part of the bytes, then waits for <see cref="Resume"/> before the rest.</summary>
+    private sealed class PausedContent(byte[] bytes, int half) : HttpContent
+    {
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            await stream.WriteAsync(bytes.AsMemory(0, half));
+            await stream.FlushAsync();
+            await Resume.Task;
+            await stream.WriteAsync(bytes.AsMemory(half));
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = bytes.Length;
+            return true;
+        }
+    }
+    /// <summary>A header, then one row again and again, never ending and never declaring its length.</summary>
+    private sealed class EndlessStream(byte[] header, byte[] row) : Stream
+    {
+        private long _position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            for (var i = 0; i < count; i++, _position++)
+            {
+                buffer[offset + i] = _position < header.Length ? header[_position] : row[(_position - header.Length) % row.Length];
+            }
+
+            return count;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>Drops every response, as a connection that closes after the request is sent does.</summary>
+    private sealed class LostResponse : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            (await base.SendAsync(request, cancellationToken)).Dispose();
+            throw new HttpRequestException("The connection closed before the response.");
+        }
+    }
+
+    /// <summary>A body that stops part way, as a dropped connection does.</summary>
+    private sealed class BreakingStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Position > 10 ? throw new IOException("The connection dropped.") : await base.ReadAsync(buffer[..Math.Min(buffer.Length, 8)], cancellationToken);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+    }
+
+    public sealed class Factory : ApiFactory
+    {
+        private readonly ConcurrentQueue<string> _logs = new();
+
+        public IEnumerable<string> Logs => _logs;
+
+        /// <summary>The identity that owns the jobs the lease tests make.</summary>
+        public const string Owner = "lease-owner";
+
+        protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>
+        {
+            ["Jobs:Cleanup"] = "false",
+            ["RateLimits:CreationsPerHour"] = "1000",
+        };
+
+        protected override bool Jobs => true;
+
+        public async Task<long> CountAsync(string table, string location)
+        {
+            await using var command = Database.Source.CreateCommand($"SELECT count(*) FROM {table} WHERE job_id = @id");
+            command.Parameters.AddWithValue("id", Guid.Parse(location.Split('/')[^1]));
+            return (long)(await command.ExecuteScalarAsync(Cancel))!;
+        }
+
+        /// <summary>Whether an upload holds the key now.</summary>
+        public async Task<bool> KeyHeldAsync(string identity, string key)
+        {
+            await using var command = Database.Source.CreateCommand("SELECT EXISTS (SELECT 1 FROM ops.idempotency_key WHERE identity = @identity AND key = @key)");
+            command.Parameters.AddWithValue("identity", identity);
+            command.Parameters.AddWithValue("key", key);
+            return (bool)(await command.ExecuteScalarAsync(Cancel))!;
+        }
+
+        /// <summary>A client that sends a body as it is written: without redirects, the test client does not buffer it first.</summary>
+        public HttpClient Streaming(string identity)
+        {
+            var client = CreateClient(new() { AllowAutoRedirect = false });
+            client.DefaultRequestHeaders.Add(DevelopmentSignIn.IdentityHeader, identity);
+            client.DefaultRequestHeaders.Add(DevelopmentSignIn.RolesHeader, Roles.User);
+            return client;
+        }
+
+        /// <summary>Uses up the identity's job uploads for this hour.</summary>
+        public async Task SpendCreationsAsync(string identity)
+        {
+            await using var command = Database.Source.CreateCommand("UPDATE ops.rate_window SET requests = 1000 WHERE identity = @identity AND kind = 'Creations'");
+            command.Parameters.AddWithValue("identity", identity);
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(Cancel));
+        }
+
+        /// <summary>Ends a job's retention now.</summary>
+        public async Task ExpireAsync(string location)
+        {
+            await using var command = Database.Source.CreateCommand("UPDATE job.job SET expires_at = now() - interval '1 second' WHERE id = @id");
+            command.Parameters.AddWithValue("id", Guid.Parse(location.Split('/')[^1]));
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(Cancel));
+        }
+
+        /// <summary>A job left being read by an instance that stopped, longer ago than any upload takes, with one input.</summary>
+        public async Task<Guid> StoppedUploadAsync(string owner)
+        {
+            await using var command = Database.Source.CreateCommand(
+                """
+                WITH j AS (
+                  INSERT INTO job.job (owner, format, state, created_at, expires_at, upload_key)
+                  VALUES (@owner, 'csv', 'validating', now() - interval '2 hours', now() + interval '1 day', decode(repeat('cd', 32), 'hex'))
+                  RETURNING id)
+                INSERT INTO job.job_input (job_id, claim, line, fields) SELECT id, 1, 1, '{"code": "TEST1"}' FROM j RETURNING job_id
+                """);
+            command.Parameters.AddWithValue("owner", owner);
+            return (Guid)(await command.ExecuteScalarAsync(Cancel))!;
+        }
+
+        public async Task<long> CountJobsAsync(string owner)
+        {
+            await using var command = Database.Source.CreateCommand("SELECT count(*) FROM job.job WHERE owner = @owner");
+            command.Parameters.AddWithValue("owner", owner);
+            return (long)(await command.ExecuteScalarAsync(Cancel))!;
+        }
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(new Capture(_logs)));
+        }
+
+        private sealed class Capture(ConcurrentQueue<string> logs) : ILoggerProvider, ILogger
+        {
+            public ILogger CreateLogger(string categoryName) => this;
+
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                logs.Enqueue(formatter(state, exception) + " " + exception);
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+}

@@ -1,9 +1,12 @@
 using System.Reflection;
 using BreakingB.Admin;
+using BreakingB.Bulk.Jobs;
 using BreakingB.Database;
 using BreakingB.Ingestion.Download;
 using BreakingB.Ingestion.Releases;
 using BreakingB.Ingestion.Sources;
+using BreakingB.Pricing;
+using BreakingB.Pricing.Contract;
 using Npgsql;
 
 // Runs one unit of the shared image by name (ARC-02).
@@ -13,6 +16,7 @@ const string Usage = """
       ingest check                 Check for new data, and load it
       ingest commands              Carry out people's requests about data
       ingest reprocess <release>   Load a release again from its archived file
+      jobs run                     Price waiting bulk jobs until none waits
     """;
 
 using var stop = new CancellationTokenSource();
@@ -29,7 +33,7 @@ using var terminated = System.Runtime.InteropServices.PosixSignalRegistration.Cr
         stop.Cancel();
     });
 
-if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _]))
+if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"]))
 {
     await Console.Error.WriteLineAsync(Usage);
     return 2;
@@ -46,6 +50,11 @@ if (args is ["migrate"])
 {
     await Migrator.MigrateAsync(connectionString, TimeSpan.FromMinutes(5), stop.Token);
     return 0;
+}
+
+if (args is ["jobs", "run"])
+{
+    return await RunJobsAsync(connectionString, stop.Token);
 }
 
 var directory = Environment.GetEnvironmentVariable("Archive__Directory");
@@ -88,4 +97,26 @@ async Task SendNoticesAsync()
     {
         await Console.Error.WriteLineAsync($"Webhook not delivered: {failure}");
     }
+}
+
+// Started by the autoscaler while jobs wait (BULK-04): prices them one at a time, then exits so the pool returns to zero.
+static async Task<int> RunJobsAsync(string connectionString, CancellationToken stop)
+{
+    await using var database = NpgsqlDataSource.Create(connectionString);
+    using var snapshots = new Snapshots(database, TimeProvider.System);
+    await snapshots.RefreshAsync(stop);
+    if (snapshots.Current is null)
+    {
+        await Console.Error.WriteLineAsync("No pricing data is loaded yet.");
+        return 1;
+    }
+
+    var runner = new JobRunner(database, new PricingService(snapshots), TimeProvider.System, new LeaseOptions());
+    while (!stop.IsCancellationRequested && await runner.RunOneAsync(stop))
+    {
+        // Each job pins its own data; the newest is read again for jobs queued before any was loaded.
+        await snapshots.RefreshAsync(stop);
+    }
+
+    return 0;
 }

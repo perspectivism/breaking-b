@@ -1,11 +1,14 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using BreakingB.Bulk.Jobs;
 using BreakingB.Database.Tests;
 using BreakingB.Identity;
 using BreakingB.Pricing;
+using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Xunit;
 
 namespace BreakingB.Api.Tests;
@@ -29,6 +32,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Whether an Admin has finished first-run setup (ADM-10), as every test but the setup tests needs.</summary>
     protected virtual bool SetUp => true;
 
+    /// <summary>Whether bulk jobs can be made: they pin the bundle a test world snapshot names, 1 to 4.</summary>
+    protected virtual bool Jobs => false;
+
     public virtual async ValueTask InitializeAsync()
     {
         _database = await TestDatabase.CreateMigratedAsync();
@@ -36,6 +42,12 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             await using var command = _database.Source.CreateCommand(
                 """INSERT INTO ops.setting (key, value, updated_by) VALUES ('setup', '{"completedAt": "2026-01-02T00:00:00Z", "completedBy": "test-admin"}', 'test-admin')""");
+            await command.ExecuteNonQueryAsync();
+        }
+
+        if (Jobs)
+        {
+            await using var command = _database.Source.CreateCommand("INSERT INTO release.bundle (cause) SELECT 'synthetic test world' FROM generate_series(1, 4)");
             await command.ExecuteNonQueryAsync();
         }
 
@@ -63,6 +75,16 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         client.DefaultRequestHeaders.Add(DevelopmentSignIn.IdentityHeader, identity);
         client.DefaultRequestHeaders.Add(DevelopmentSignIn.RolesHeader, string.Join(',', roles.Length == 0 ? [Roles.User] : roles));
         return client;
+    }
+
+    /// <summary>Prices every waiting job, as a worker would, on the application's clock.</summary>
+    public async Task RunJobsAsync()
+    {
+        var runner = new JobRunner(
+            Services.GetRequiredService<NpgsqlDataSource>(), Services.GetRequiredService<PricingService>(), Services.GetRequiredService<TimeProvider>(), new LeaseOptions());
+        while (await runner.RunOneAsync(TestContext.Current.CancellationToken))
+        {
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

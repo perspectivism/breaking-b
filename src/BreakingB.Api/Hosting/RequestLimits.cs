@@ -14,13 +14,18 @@ public static class RequestLimits
     /// <summary>A CMS file an Admin supplies for a held release (ING-21), with room for the form around it.</summary>
     public static readonly long MaxImport = Endpoints.AdminEndpoints.ImportMostBytes + (64 * 1024);
 
+    /// <summary>A bulk upload (BULK-03), the file itself as the body.</summary>
+    public static readonly long MaxJobUpload = BreakingB.Bulk.Reading.UploadLimits.Standard.MostBytes;
+
     /// <summary>Refuses a body over the limit before anything reads it; a body without a declared length is cut off at the limit.</summary>
     public static async Task LimitBodyAsync(HttpContext context, RequestDelegate next)
     {
         if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments(McpHosting.Path))
         {
+            var upload = Endpoints.JobEndpoints.IsUpload(context.Request);
             var limit = context.Request.Path.StartsWithSegments(Endpoints.AdminEndpoints.UploadPath) ? MaxUpload
                 : Endpoints.AdminEndpoints.IsImport(context.Request.Path) ? MaxImport
+                : upload ? MaxJobUpload
                 : MaxBody;
             if (context.Request.ContentLength > limit)
             {
@@ -30,7 +35,8 @@ public static class RequestLimits
 
             if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
             {
-                size.MaxRequestBodySize = limit;
+                // A job's reader stops a body without a declared length one byte past the limit itself, and rejects the job.
+                size.MaxRequestBodySize = upload ? limit + 1 : limit;
             }
 
             // The server stops a body without a declared length at the limit. Minimal APIs answer that with 413
@@ -54,6 +60,7 @@ public static class RequestLimits
         title: "The request is too large",
         detail: limit == MaxBody ? "Send at most 1 MiB; more lines go in several requests."
             : limit == MaxImport ? $"Supply a file of at most {Endpoints.AdminEndpoints.ImportMostBytes / 1_000_000} MB."
+            : limit == MaxJobUpload ? $"Upload at most {MaxJobUpload / 1_000_000} MB; split a larger file into several jobs."
             : $"Upload at most {BreakingB.Admin.UploadFormat.MostBytes / 1_000_000} MB.",
         statusCode: StatusCodes.Status413PayloadTooLarge,
         type: "/problems/too-large");

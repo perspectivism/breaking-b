@@ -349,6 +349,15 @@ export class WorksheetStore {
     }
   }
 
+  /**
+   * Opens a claim from a bulk job in place of the worksheet: a separate estimate, upload-marked, so it stays in page
+   * memory and is never saved in the browser (BULK-01, WS-05).
+   */
+  openUpload(worksheet: Worksheet): void {
+    this.cancel();
+    this.reset(worksheet);
+  }
+
   /** Empties the worksheet and deletes the draft. */
   clear(): void {
     this.cancel();

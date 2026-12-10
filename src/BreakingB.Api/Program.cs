@@ -54,6 +54,7 @@ builder.Services.AddSingleton<WebhookSender>();
 builder.Services.AddSingleton<RateLimits>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get<RateLimitOptions>() ?? new RateLimitOptions());
 builder.Services.AddSingleton<IdempotencyKeys>();
+builder.Services.AddSingleton<BreakingB.Bulk.Jobs.Intake>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
 
 // The archive of original files the workers keep (ING-02); without one, no archived copy is served.
@@ -66,6 +67,11 @@ builder.Services.AddMcp();
 if (builder.Configuration.GetValue("Pricing:Refresh", true))
 {
     builder.Services.AddHostedService<SnapshotRefresh>();
+}
+
+if (builder.Configuration.GetValue("Jobs:Cleanup", true))
+{
+    builder.Services.AddHostedService<JobCleanup>();
 }
 
 // Entra in deployments (IAM-01); development sign-in for Compose and the dev container (IAM-07); otherwise nobody.
@@ -103,6 +109,7 @@ builder.Services.AddAuthorizationBuilder()
     .SetDefaultPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().AddRequirements(new TokenRule()).Build())
     .AddPolicy(Policies.Read, p => p.RequireRole(Roles.User, Roles.Admin, Roles.ApiClient).AddRequirements(new TokenRule()))
     .AddPolicy(Policies.Load, p => p.RequireRole(Roles.User, Roles.Admin, Roles.ApiClient).AddRequirements(new TokenRule()))
+    .AddPolicy(Policies.Jobs, p => p.RequireRole(Roles.User, Roles.Admin, Roles.BatchClient).AddRequirements(new TokenRule()))
     .AddPolicy(Policies.Admin, p => p.RequireRole(Roles.Admin).AddRequirements(new TokenRule()));
 
 var app = builder.Build();
@@ -157,11 +164,13 @@ app.MapGet("/openapi", () => TypedResults.Redirect("/openapi/v1.json")).AllowAno
 
 app.MapApi();
 app.MapAdmin();
+app.MapJobs();
 app.MapMcp(McpHosting.Path).RequireAuthorization(Policies.Read).WithMetadata(new ChannelMetadata(Channel.Mcp));
 app.MapMcpMetadata();
 
 // Unknown API paths are errors, never the web app.
-app.Map("/api/{**path}", () => Results.NotFound());
+// An upload with a media type the jobs endpoint does not accept falls through routing to here (SEC-04).
+app.Map("/api/{**path}", (HttpContext context) => JobEndpoints.IsUpload(context.Request) ? JobEndpoints.UnsupportedType() : Results.NotFound());
 app.MapFallback((HttpContext context) => WebApp.Serve(context, page, webSignIn)).AllowAnonymous().ExcludeFromDescription();
 
 app.Run();

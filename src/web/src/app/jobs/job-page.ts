@@ -1,0 +1,412 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  Component,
+  DOCUMENT,
+  DestroyRef,
+  type OnInit,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import type { Schemas } from '../api/api';
+import { systemName } from '../results/view';
+import { Status } from '../shared/status';
+import { when } from '../shared/when';
+import { WorksheetStore } from '../worksheet/worksheet-store';
+import { type Download, JobsApi, type ResultFilter } from './jobs-api';
+import {
+  type ResultRow,
+  chargeReviewName,
+  type Choice,
+  choices,
+  claimWorksheet,
+  countOf,
+  resultRow,
+  stateKind,
+  stateName,
+  statusKind,
+  statusName,
+} from './job-view';
+
+/** A line being edited in review: its fields as typed. */
+interface EditLine {
+  readonly line: number;
+  code: string;
+  modifiers: string;
+  units: string;
+  dateOfService: string;
+  zip: string;
+  state: string;
+  charge: string;
+  rentalMonth: string;
+  patients: string;
+}
+
+const dateBasisNames: Readonly<Record<string, string>> = {
+  provisional: 'as of a reference date',
+  referenceDate: 'as of a reference date',
+  requestedDate: 'on the date of service',
+};
+
+/**
+ * One bulk job (BULK-01, BULK-11): its progress; in review, the claims that need attention, editable, and Price all;
+ * once complete, the summary with status charts that filter the table, the paged results and the downloads. Delete
+ * job removes its inputs and results at once (BULK-05).
+ */
+@Component({
+  selector: 'app-job-page',
+  imports: [RouterLink, Status],
+  styleUrl: './jobs.scss',
+  templateUrl: './job-page.html',
+})
+export class JobPage implements OnInit {
+  readonly id = input.required<string>();
+
+  private readonly api = inject(JobsApi);
+  private readonly router = inject(Router);
+  private readonly worksheet = inject(WorksheetStore);
+  private readonly document = inject(DOCUMENT);
+
+  protected readonly job = signal<Schemas['JobBody'] | null>(null);
+  protected readonly missing = signal(false);
+  protected readonly failed = signal(false);
+  protected readonly summary = signal<Schemas['JobSummary'] | null>(null);
+  protected readonly rows = signal<readonly ResultRow[]>([]);
+  protected readonly filter = signal<ResultFilter>({});
+  protected readonly flagged = signal<readonly Schemas['JobClaimBody'][]>([]);
+  protected readonly skipped = signal<readonly Schemas['SkippedRow'][]>([]);
+  protected readonly moreFlagged = signal<number | null>(null);
+  protected readonly moreSkipped = signal<number | null>(null);
+  protected readonly editing = signal<{
+    claim: number;
+    lines: EditLine[];
+    choices: readonly Choice[];
+  } | null>(null);
+  protected readonly notice = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly traces = signal(false);
+  /** The cursor of each page shown so far; the last is the current page's. */
+  private readonly cursors = signal<readonly (string | null)[]>([null]);
+  protected readonly next = signal<string | null>(null);
+  protected readonly pageNumber = computed(() => this.cursors().length);
+
+  protected readonly when = when;
+  protected readonly stateName = stateName;
+  protected readonly stateKind = stateKind;
+  protected readonly statusName = statusName;
+  protected readonly statusKind = statusKind;
+  protected readonly systemName = systemName;
+  protected readonly chargeReviewName = chargeReviewName;
+  protected readonly choiceNames: Readonly<Record<Choice, string>> = {
+    rentalMonth: 'Rental month',
+    patients: 'Patients on the trip',
+  };
+  protected readonly countOf = countOf;
+  protected readonly Number = Number;
+
+  /** The status bars (DSN-08): each count is labeled as claims or lines, and its bar is as long as its share. */
+  protected readonly bars = computed(() => {
+    const s = this.summary();
+    if (!s) {
+      return [];
+    }
+    const lines = Math.max(Number(s.linesRead), 1);
+    const claims = Math.max(Number(s.claimsRead), 1);
+    return s.counts.map((c) => ({
+      status: c.status,
+      of: c.of,
+      count: Number(c.count),
+      share: (100 * Number(c.count)) / (c.of === 'claims' ? claims : lines),
+      filters: c.status !== 'skipped',
+    }));
+  });
+
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.stopPolling();
+    });
+  }
+
+  ngOnInit(): void {
+    void this.read();
+  }
+
+  async read(): Promise<void> {
+    this.stopPolling();
+    this.failed.set(false);
+    let job: Schemas['JobBody'];
+    try {
+      job = await firstValueFrom(this.api.get(this.id()));
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        this.missing.set(true);
+      } else {
+        this.failed.set(true);
+      }
+      return;
+    }
+    this.job.set(job);
+    switch (job.state) {
+      case 'validating':
+      case 'queued':
+      case 'running':
+        // Progress, every 5 seconds while it changes.
+        this.timer = setTimeout(() => void this.read(), 5000);
+        break;
+      case 'review':
+        await Promise.all([this.readReview(0), this.readSkipped(0)]);
+        break;
+      case 'complete':
+        await Promise.all([this.readResults(), this.readSkipped(0)]);
+        break;
+    }
+  }
+
+  private stopPolling(): void {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+
+  private async readReview(after: number): Promise<void> {
+    const page = await firstValueFrom(this.api.claims(this.id(), after, true));
+    this.flagged.set(after === 0 ? page.claims : [...this.flagged(), ...page.claims]);
+    this.moreFlagged.set(page.next === null ? null : Number(page.next));
+  }
+
+  /** Skipped claims, a page at a time (BULK-02). */
+  protected async readSkipped(after: number): Promise<void> {
+    const page = await firstValueFrom(this.api.skipped(this.id(), after));
+    this.skipped.set(after === 0 ? page.skipped : [...this.skipped(), ...page.skipped]);
+    this.moreSkipped.set(page.next === null ? null : Number(page.next));
+  }
+
+  protected async moreClaims(): Promise<void> {
+    const after = this.moreFlagged();
+    if (after !== null) {
+      await this.readReview(after);
+    }
+  }
+
+  private async readResults(): Promise<void> {
+    this.summary.set(await firstValueFrom(this.api.summary(this.id())));
+    this.cursors.set([null]);
+    await this.readPage(null);
+  }
+
+  private async readPage(after: string | null): Promise<void> {
+    const page = await firstValueFrom(this.api.results(this.id(), after, this.filter()));
+    this.rows.set(page.lines.map(resultRow));
+    this.next.set(page.next);
+  }
+
+  /** Selecting a bar filters the table to its status; selecting it again shows every line (DSN-08). */
+  protected async chooseBar(status: string): Promise<void> {
+    const current = this.filter();
+    const chosen =
+      status === 'flagged'
+        ? current.flagged === true
+        : current.status === status && current.flagged === undefined;
+    await this.setFilter(chosen ? {} : status === 'flagged' ? { flagged: true } : { status });
+  }
+
+  protected barPressed(status: string): boolean {
+    const f = this.filter();
+    return status === 'flagged'
+      ? f.flagged === true
+      : f.status === status && f.flagged === undefined;
+  }
+
+  protected async filterBy(event: Event, part: 'status' | 'flagged' | 'reason'): Promise<void> {
+    const value = (event.target as HTMLSelectElement).value;
+    const next: Record<string, unknown> = { ...this.filter() };
+    if (part === 'flagged') {
+      next['flagged'] = value === '' ? undefined : value === 'true';
+    } else {
+      next[part] = value === '' ? undefined : value;
+    }
+    await this.setFilter(next);
+  }
+
+  private async setFilter(filter: ResultFilter): Promise<void> {
+    this.filter.set(filter);
+    this.cursors.set([null]);
+    await this.readPage(null);
+  }
+
+  protected async nextPage(): Promise<void> {
+    const next = this.next();
+    if (next) {
+      this.cursors.set([...this.cursors(), next]);
+      await this.readPage(next);
+    }
+  }
+
+  protected async previousPage(): Promise<void> {
+    const cursors = this.cursors().slice(0, -1);
+    if (cursors.length > 0) {
+      this.cursors.set(cursors);
+      await this.readPage(cursors[cursors.length - 1] ?? null);
+    }
+  }
+
+  protected edit(claim: Schemas['JobClaimBody']): void {
+    this.notice.set(null);
+    this.editing.set({
+      claim: Number(claim.claim),
+      lines: claim.lines.map((l) => ({
+        line: Number(l.line),
+        code: l.fields.code ?? '',
+        modifiers: (l.fields.modifiers ?? []).join(' '),
+        units: l.fields.units ?? '',
+        dateOfService: l.fields.dateOfService ?? '',
+        zip: l.fields.zip ?? '',
+        state: l.fields.state ?? '',
+        charge: l.fields.charge ?? '',
+        rentalMonth: l.fields.rentalMonth?.toString() ?? '',
+        patients: l.fields.patients?.toString() ?? '',
+      })),
+      choices: choices(claim),
+    });
+  }
+
+  protected type(line: EditLine, field: keyof Omit<EditLine, 'line'>, event: Event): void {
+    line[field] = (event.target as HTMLInputElement).value;
+  }
+
+  /** Saves the edits to the pending inputs; each changed field keeps the value first read (BULK-01, EXP-09). */
+  protected async save(): Promise<void> {
+    const editing = this.editing();
+    if (!editing) {
+      return;
+    }
+    const text = (v: string) => (v.trim() === '' ? null : v.trim());
+    const whole = (v: string) => (v.trim() === '' ? null : Number(v.trim()));
+    const notWhole = editing.lines.find((l) =>
+      [l.rentalMonth, l.patients].some((v) => !/^\s*\d*\s*$/.test(v)),
+    );
+    if (notWhole) {
+      this.notice.set(
+        `Line ${String(notWhole.line)}: enter the rental month and patients as whole numbers.`,
+      );
+      return;
+    }
+    const body: Schemas['JobReviewBody'] = {
+      priceAll: null,
+      claims: [
+        {
+          claim: editing.claim,
+          lines: editing.lines.map((l) => ({
+            line: l.line,
+            fields: {
+              code: l.code.trim().toUpperCase(),
+              modifiers: l.modifiers
+                .split(/[\s,]+/)
+                .filter((m) => m !== '')
+                .map((m) => m.toUpperCase()),
+              units: text(l.units),
+              dateOfService: text(l.dateOfService),
+              zip: text(l.zip),
+              state: text(l.state)?.toUpperCase() ?? null,
+              charge: text(l.charge),
+              rentalMonth: whole(l.rentalMonth),
+              patients: whole(l.patients),
+            },
+          })),
+        },
+      ],
+    };
+    if (await this.send(body, 'The edits could not be saved.')) {
+      this.editing.set(null);
+      this.notice.set(`Claim ${String(editing.claim)} saved.`);
+    }
+  }
+
+  protected async priceAll(): Promise<void> {
+    await this.send({ claims: null, priceAll: true }, 'The job could not be queued.');
+  }
+
+  private async send(body: Schemas['JobReviewBody'], failure: string): Promise<boolean> {
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.api.review(this.id(), body));
+      await this.read();
+      return true;
+    } catch (error) {
+      const problem =
+        error instanceof HttpErrorResponse
+          ? (error.error as { detail?: unknown; errors?: unknown } | null)
+          : null;
+      this.notice.set(typeof problem?.detail === 'string' ? problem.detail : failure);
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Opens a claim as a worksheet: a separate estimate in page memory, still upload-marked (BULK-01, WS-05). */
+  protected async open(claim: number): Promise<void> {
+    if (
+      this.worksheet.worksheet().lines.length > 0 &&
+      !this.document.defaultView?.confirm(`Replace the worksheet with claim ${String(claim)}?`)
+    ) {
+      return;
+    }
+    const page = await firstValueFrom(this.api.claims(this.id(), claim - 1, false, 1));
+    const found = page.claims.find((c) => Number(c.claim) === claim);
+    if (found) {
+      this.worksheet.openUpload(claimWorksheet(found));
+      await this.router.navigate(['/']);
+    }
+  }
+
+  protected async download(file: Download): Promise<void> {
+    this.notice.set(null);
+    try {
+      const response = await firstValueFrom(
+        this.api.download(this.id(), file, this.traces() && file.endsWith('json')),
+      );
+      const url = URL.createObjectURL(response.body ?? new Blob());
+      const link = this.document.createElement('a');
+      link.href = url;
+      link.download = `job-${this.id()}-${file}`;
+      link.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      });
+    } catch {
+      this.notice.set('The download failed. Try again.');
+    }
+  }
+
+  protected toggleTraces(event: Event): void {
+    this.traces.set((event.target as HTMLInputElement).checked);
+  }
+
+  /** Delete job: its inputs and results go at once, and pricing stops (BULK-05). */
+  protected async remove(): Promise<void> {
+    if (
+      !this.document.defaultView?.confirm(
+        'Delete this job, with its inputs and results? This cannot be undone.',
+      )
+    ) {
+      return;
+    }
+    try {
+      await firstValueFrom(this.api.delete(this.id()));
+      await this.router.navigate(['/jobs']);
+    } catch {
+      this.notice.set('The job could not be deleted. Try again.');
+    }
+  }
+
+  protected dateBasis(basis: string, referenceDate?: string | null): string {
+    return referenceDate ? `as of ${referenceDate}` : (dateBasisNames[basis] ?? basis);
+  }
+}

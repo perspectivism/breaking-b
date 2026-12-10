@@ -1,0 +1,186 @@
+import type { Schemas } from '../api/api';
+import { systemName } from '../results/view';
+import type { StatusKind } from '../shared/status';
+import {
+  type LineDraft,
+  type LineField,
+  type Worksheet,
+  emptyWorksheet,
+  newLine,
+} from '../worksheet/model';
+
+const stateNames: Readonly<Record<string, string>> = {
+  complete: 'Complete',
+  failed: 'Failed',
+  queued: 'Waiting to price',
+  rejected: 'Refused',
+  review: 'Ready for review',
+  running: 'Pricing',
+  validating: 'Reading',
+};
+
+/** A count with what it counts, "claims" or "lines", in the singular for one (BULK-11). */
+export function countOf(count: number, of: string): string {
+  return `${String(count)} ${count === 1 && of.endsWith('s') ? of.slice(0, -1) : of}`;
+}
+
+/** A job's state in plain words (BULK-01). */
+export function stateName(state: string): string {
+  return stateNames[state] ?? state;
+}
+
+export function stateKind(state: string): StatusKind {
+  switch (state) {
+    case 'complete':
+      return 'neutral';
+    case 'failed':
+    case 'rejected':
+      return 'critical';
+    case 'review':
+      return 'caution';
+    default:
+      return 'info';
+  }
+}
+
+const statusNames: Readonly<Record<string, string>> = {
+  flagged: 'Flagged',
+  priced: 'Priced',
+  provisional: 'Priced as of a reference date',
+  skipped: 'Skipped',
+  unavailable: 'Estimate unavailable',
+};
+
+/** A result status, as the summary and table name it. */
+export function statusName(status: string): string {
+  return statusNames[status] ?? status;
+}
+
+export function statusKind(status: string): StatusKind {
+  switch (status) {
+    case 'priced':
+      return 'neutral';
+    case 'provisional':
+      return 'info';
+    case 'flagged':
+      return 'caution';
+    default:
+      return 'critical';
+  }
+}
+
+const chargeReviewNames: Readonly<Record<string, string>> = {
+  chargeAboveFeeSchedule: 'Charge above fee schedule',
+  chargeBelowFeeSchedule: 'Charge below fee schedule',
+  chargeEqualsFeeSchedule: 'Charge equals fee schedule',
+  notCompared: 'Not compared',
+};
+
+export function chargeReviewName(status: string): string {
+  return status === ''
+    ? 'Not compared: estimate unavailable'
+    : (chargeReviewNames[status] ?? status);
+}
+
+/** The table's row for a result line: the CSV download's columns, by the same names (BULK-11). */
+export interface ResultRow {
+  readonly key: string;
+  readonly claim: number;
+  readonly line: number;
+  readonly controlNumber: string;
+  readonly code: string;
+  readonly modifiers: string;
+  readonly units: string;
+  readonly dateOfService: string;
+  readonly zip: string;
+  readonly state: string;
+  readonly charge: string;
+  readonly status: string;
+  readonly reason: string;
+  readonly flagged: boolean;
+  readonly edited: boolean;
+  readonly paymentSystem: string;
+  /** The reference date of a provisional estimate (ENG-12); empty on the requested date. */
+  readonly pricedAsOf: string;
+  readonly allowed: string;
+  readonly chargeReview: string;
+}
+
+export function resultRow(line: Schemas['JobLineResult']): ResultRow {
+  const used = line.status === 'provisional' ? line.provisional : line.requested;
+  const estimate = used?.estimates[0];
+  return {
+    key: `${String(line.claim)}.${String(line.line)}`,
+    claim: Number(line.claim),
+    line: Number(line.line),
+    controlNumber: line.controlNumber ?? '',
+    code: line.input.code ?? '',
+    modifiers: (line.input.modifiers ?? []).join(' '),
+    units: line.input.units ?? '',
+    dateOfService: line.input.dateOfService ?? '',
+    zip: line.input.zip ?? '',
+    state: line.input.state ?? '',
+    charge: line.input.charge ?? '',
+    status: line.status,
+    reason: line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text ?? '',
+    flagged: !!line.flag,
+    edited: line.editedBeforePricing ?? false,
+    paymentSystem: estimate ? systemName(estimate.paymentSystem) : '',
+    pricedAsOf: line.status === 'provisional' ? (used?.dateBasis.date ?? '') : '',
+    allowed: estimate?.amounts['allowed']?.value ?? '',
+    // Not compared says why, as the worksheet does: no charge, or a zero charge (CHG-02).
+    chargeReview: estimate
+      ? estimate.facts.chargeReview.status === 'notCompared'
+        ? estimate.facts.chargeReview.reason.text
+        : chargeReviewName(estimate.facts.chargeReview.status)
+      : '',
+  };
+}
+
+/** Pricing choices review offers: rental month and patients, which no file carries (ADR 0009). */
+export type Choice = 'rentalMonth' | 'patients';
+
+/** The choices a claim's review form shows: those a line is flagged for or already has, in a fixed order. */
+export function choices(claim: Schemas['JobClaimBody']): Choice[] {
+  return (['rentalMonth', 'patients'] as const).filter((choice) =>
+    claim.lines.some((l) => l.flag?.input === choice || (l.fields[choice] ?? null) !== null),
+  );
+}
+
+/**
+ * A claim as a worksheet (BULK-01, WS-05): a separate estimate, kept in page memory, with every value that came from
+ * the upload marked, so it is never saved in the browser and Ask offers only general questions.
+ */
+export function claimWorksheet(claim: Schemas['JobClaimBody']): Worksheet {
+  const lines: LineDraft[] = claim.lines.map(({ fields }) => {
+    const values: Partial<Record<LineField, string>> = {
+      code: fields.code ?? '',
+      dateOfService: fields.dateOfService ?? '',
+      units: fields.units ?? '',
+      zip: fields.zip ?? '',
+      charge: fields.charge ?? '',
+    };
+    const modifiers = fields.modifiers ?? [];
+    const marked = [
+      ...(Object.entries(values) as [LineField, string][])
+        .filter(([, v]) => v !== '')
+        .map(([k]) => k),
+      ...(modifiers.length > 0 ? (['modifiers'] as const) : []),
+    ];
+    // Review choices are the user's own, so they are not marked (ADR 0009).
+    return newLine({
+      ...values,
+      modifiers,
+      rentalMonth: fields.rentalMonth?.toString() ?? '',
+      patients: fields.patients?.toString() ?? '',
+      uploadMarked: marked,
+    });
+  });
+  const state = claim.lines.find((l) => !l.fields.zip && l.fields.state)?.fields.state ?? '';
+  return {
+    ...emptyWorksheet,
+    lines,
+    state,
+    uploadMarked: state === '' ? [] : ['state'],
+  };
+}

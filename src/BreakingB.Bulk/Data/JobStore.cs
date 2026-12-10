@@ -1,0 +1,429 @@
+using System.Text.Json;
+using BreakingB.Bulk.Reading;
+using BreakingB.Engine;
+using Dapper;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace BreakingB.Bulk.Data;
+
+/// <summary>A job as its owner and Admins see it. Never holds a value from the upload.</summary>
+public sealed record JobRow(
+    Guid Id,
+    string Owner,
+    string Format,
+    string State,
+    bool Provisional,
+    long? BundleId,
+    DateTime CreatedAt,
+    DateTime? QueuedAt,
+    DateTime? StartedAt,
+    DateTime? FinishedAt,
+    DateTime ExpiresAt,
+    int Attempts,
+    string? Rejection,
+    string? Failure,
+    int ClaimsRead,
+    int LinesRead,
+    int ClaimsSkipped,
+    int ClaimsFlagged,
+    int LinesDone);
+
+/// <summary>A worker's hold on a job (BULK-10): its writes count only while the lease number is current and unexpired.</summary>
+public sealed record Lease(Guid Job, int Number, long? BundleId, bool Provisional, DateTime Expires);
+
+/// <summary>A stored line: its position, inputs, any original values and why it waits for review.</summary>
+public sealed record InputRow(int Claim, int Line, string? ControlNumber, LineFields Fields, LineFields? Original, LineFlag? Flag);
+
+/// <summary>What a line priced to, ready to store.</summary>
+public sealed record ResultRow(
+    int Claim, int Line, string Status, bool Flagged, string? Reason, string? PaymentSystem, string? ChargeReview, string DateBasis, DateOnly? ReferenceDate, decimal? Allowed, string Result);
+
+/// <summary>A claim skipped while reading, by position and reason.</summary>
+public sealed record SkippedRow(int Claim, string Position, string Reason);
+
+/// <summary>
+/// Every query on the job schema. Time comes from the caller, so lease expiry is tested with a fake clock. Every
+/// owner-facing read and change names the owner, so one identity never reaches another's job (BULK-06, BULK-09).
+/// </summary>
+public static class JobStore
+{
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private const string Columns = """
+        id AS Id, owner AS Owner, format AS Format, state AS State, provisional AS Provisional, bundle_id AS BundleId,
+        created_at AS CreatedAt, queued_at AS QueuedAt, started_at AS StartedAt, finished_at AS FinishedAt, expires_at AS ExpiresAt,
+        attempts AS Attempts, rejection AS Rejection, failure AS Failure, claims_read AS ClaimsRead, lines_read AS LinesRead,
+        claims_skipped AS ClaimsSkipped, claims_flagged AS ClaimsFlagged, lines_done AS LinesDone
+        """;
+
+    public static async Task<Guid> CreateAsync(
+        NpgsqlConnection connection, string owner, string format, bool provisional, byte[] uploadKey, DateTimeOffset now, DateTimeOffset expires) =>
+        await connection.QuerySingleAsync<Guid>(
+            """
+            INSERT INTO job.job (owner, format, state, provisional, upload_key, created_at, expires_at)
+            VALUES (@owner, @format, 'validating', @provisional, @uploadKey, @now, @expires) RETURNING id
+            """,
+            new { owner, format, provisional, uploadKey, now, expires });
+
+    /// <summary>Adds lines read, many at once.</summary>
+    public static async Task AddInputsAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<InputRow> rows, CancellationToken cancellationToken)
+    {
+        await using var copy = await connection.BeginBinaryImportAsync(
+            "COPY job.job_input (job_id, claim, line, control_number, fields, flag) FROM STDIN (FORMAT BINARY)", cancellationToken);
+        foreach (var row in rows)
+        {
+            await copy.StartRowAsync(cancellationToken);
+            await copy.WriteAsync(job, NpgsqlDbType.Uuid, cancellationToken);
+            await copy.WriteAsync(row.Claim, NpgsqlDbType.Integer, cancellationToken);
+            await copy.WriteAsync(row.Line, NpgsqlDbType.Integer, cancellationToken);
+            await (row.ControlNumber is null ? copy.WriteNullAsync(cancellationToken) : copy.WriteAsync(row.ControlNumber, NpgsqlDbType.Text, cancellationToken));
+            await copy.WriteAsync(JsonSerializer.Serialize(row.Fields, Json), NpgsqlDbType.Jsonb, cancellationToken);
+            await (row.Flag is null ? copy.WriteNullAsync(cancellationToken) : copy.WriteAsync(JsonSerializer.Serialize(row.Flag, Json), NpgsqlDbType.Jsonb, cancellationToken));
+        }
+
+        await copy.CompleteAsync(cancellationToken);
+    }
+
+    public static async Task AddSkippedAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<SkippedRow> rows) =>
+        await connection.ExecuteAsync(
+            "INSERT INTO job.job_skipped (job_id, claim, position, reason) VALUES (@job, @Claim, @Position, @Reason)",
+            rows.Select(r => new { job, r.Claim, r.Position, r.Reason }));
+
+    public static async Task SetFormatAsync(NpgsqlConnection connection, Guid job, string format) =>
+        await connection.ExecuteAsync("UPDATE job.job SET format = @format WHERE id = @job", new { format, job });
+
+    /// <summary>The file was read: the job waits for review, or is queued at once with the data then in use pinned.</summary>
+    public static async Task FinishReadingAsync(
+        NpgsqlConnection connection, Guid job, byte[] digest, int claims, int lines, int skipped, int flagged, bool queue, long? bundle, DateTimeOffset now) =>
+        await connection.ExecuteAsync(
+            """
+            UPDATE job.job SET upload_digest = @digest, claims_read = @claims, lines_read = @lines, claims_skipped = @skipped,
+              claims_flagged = @flagged, state = CASE WHEN @queue THEN 'queued' ELSE 'review' END,
+              bundle_id = CASE WHEN @queue THEN @bundle END, queued_at = CASE WHEN @queue THEN @now END
+            WHERE id = @job AND state = 'validating'
+            """,
+            new { job, digest, claims, lines, skipped, flagged, queue, bundle, now });
+
+    /// <summary>The file was refused: nothing read from it stays (BULK-01).</summary>
+    public static async Task RejectAsync(NpgsqlConnection connection, Guid job, string rejection)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        await connection.ExecuteAsync("DELETE FROM job.job_input WHERE job_id = @job", new { job }, transaction);
+        await connection.ExecuteAsync("DELETE FROM job.job_skipped WHERE job_id = @job", new { job }, transaction);
+        await connection.ExecuteAsync("UPDATE job.job SET state = 'rejected', rejection = @rejection WHERE id = @job", new { job, rejection }, transaction);
+        await transaction.CommitAsync();
+    }
+
+    /// <summary>Removes a job that was still being read when its upload stopped (BULK-01).</summary>
+    public static async Task AbandonAsync(NpgsqlConnection connection, Guid job) =>
+        await connection.ExecuteAsync("DELETE FROM job.job WHERE id = @job AND state = 'validating'", new { job });
+
+    public static async Task<JobRow?> FindAsync(NpgsqlConnection connection, Guid id, string owner, DateTimeOffset now) =>
+        await connection.QuerySingleOrDefaultAsync<JobRow>(
+            $"SELECT {Columns} FROM job.job WHERE id = @id AND owner = @owner AND expires_at > @now", new { id, owner, now });
+
+    /// <summary>The upload's keyed digest and its key, to tell a retry from other inputs (API-03).</summary>
+    public static async Task<(byte[] Key, byte[]? Digest)?> UploadDigestAsync(NpgsqlConnection connection, Guid id, string owner) =>
+        await connection.QuerySingleOrDefaultAsync<(byte[], byte[]?)?>(
+            "SELECT upload_key, upload_digest FROM job.job WHERE id = @id AND owner = @owner", new { id, owner });
+
+    public static async Task<IReadOnlyList<JobRow>> ListAsync(NpgsqlConnection connection, string owner, DateTimeOffset now) =>
+        [.. await connection.QueryAsync<JobRow>(
+            $"SELECT {Columns} FROM job.job WHERE owner = @owner AND expires_at > @now ORDER BY created_at DESC LIMIT 100", new { owner, now })];
+
+    /// <summary>Job health for Admins (BULK-09): state, timing, counts and failure reasons, never inputs or results.</summary>
+    public static async Task<IReadOnlyList<JobRow>> HealthAsync(NpgsqlConnection connection, DateTimeOffset now) =>
+        [.. await connection.QueryAsync<JobRow>(
+            $"SELECT {Columns} FROM job.job WHERE expires_at > @now ORDER BY created_at DESC LIMIT 200", new { now })];
+
+    /// <summary>Jobs waiting and running, for the Status page (ADM-06).</summary>
+    public static async Task<(int Queued, int Running)> CountsAsync(NpgsqlConnection connection, DateTimeOffset now) =>
+        await connection.QuerySingleAsync<(int, int)>(
+            "SELECT count(*) FILTER (WHERE state = 'queued')::int, count(*) FILTER (WHERE state = 'running')::int FROM job.job WHERE expires_at > @now",
+            new { now });
+
+    /// <summary>Deletes the job and everything kept for it, in one statement (BULK-05).</summary>
+    public static async Task<bool> DeleteAsync(NpgsqlConnection connection, Guid id, string owner) =>
+        await connection.ExecuteAsync("DELETE FROM job.job WHERE id = @id AND owner = @owner", new { id, owner }) == 1;
+
+    /// <summary>
+    /// Deletes expired jobs (ADM-09), and uploads still being read after <paramref name="staleBefore"/>, which an
+    /// instance stopped while reading leaves behind (BULK-01); a batch at a time. Returns how many went.
+    /// </summary>
+    public static async Task<int> DeleteExpiredAsync(NpgsqlConnection connection, DateTimeOffset now, DateTimeOffset staleBefore) =>
+        await connection.ExecuteAsync(
+            """
+            DELETE FROM job.job WHERE id IN (
+              SELECT id FROM job.job WHERE expires_at <= @now OR (state = 'validating' AND created_at <= @staleBefore) LIMIT 100)
+            """,
+            new { now, staleBefore });
+
+    /// <summary>
+    /// Deletes every job with a Level I code or modifier in a line, as read or as edited (CPT-06): its results may
+    /// quote CPT content. The shapes are <see cref="BreakingB.Engine.CodeShape"/>'s.
+    /// </summary>
+    public static async Task<int> DeleteLevelOneAsync(NpgsqlConnection connection) =>
+        await connection.ExecuteAsync(
+            """
+            DELETE FROM job.job WHERE id IN (
+              SELECT DISTINCT i.job_id FROM job.job_input i, LATERAL (VALUES (i.fields), (i.original_fields)) AS f(line)
+              WHERE f.line IS NOT NULL AND (f.line->>'code' ~ '^[0-9].{4}$'
+                OR EXISTS (SELECT FROM jsonb_array_elements_text(f.line->'modifiers') m WHERE m ~ '^[0-9].$')))
+            """);
+
+    /// <summary>Lines in claim order, a page at a time, after a claim; for review and for pricing.</summary>
+    public static async Task<IReadOnlyList<InputRow>> InputsAsync(NpgsqlConnection connection, Guid job, int afterClaim, int claims, bool flaggedOnly = false) =>
+        [.. (await connection.QueryAsync<(int Claim, int Line, string? ControlNumber, string Fields, string? Original, string? Flag)>(
+            $"""
+            SELECT claim, line, control_number, fields::text, original_fields::text, flag::text FROM job.job_input
+            WHERE job_id = @job AND claim IN (
+              SELECT DISTINCT claim FROM job.job_input WHERE job_id = @job AND claim > @afterClaim {(flaggedOnly ? "AND flag IS NOT NULL" : string.Empty)}
+              ORDER BY claim LIMIT @claims)
+            ORDER BY claim, line
+            """,
+            new { job, afterClaim, claims })).Select(Input)];
+
+    /// <summary>Claims that could not be used, a page at a time in file order (BULK-02).</summary>
+    public static async Task<IReadOnlyList<SkippedRow>> SkippedAsync(NpgsqlConnection connection, Guid job, int afterClaim, int count) =>
+        [.. await connection.QueryAsync<SkippedRow>(
+            "SELECT claim AS Claim, position AS Position, reason AS Reason FROM job.job_skipped WHERE job_id = @job AND claim > @afterClaim ORDER BY claim LIMIT @count",
+            new { job, afterClaim, count })];
+
+    /// <summary>
+    /// Saves review edits to a claim's lines (BULK-01, EXP-09). The place of service stays as read. A line keeps the
+    /// values first read while its values differ from them, so a line sent back unchanged is not marked edited; the
+    /// line's flag is replaced. Only while the job is in review.
+    /// </summary>
+    public static async Task<bool> EditAsync(NpgsqlConnection connection, Guid job, string owner, int claim, IReadOnlyList<(int Line, LineFields Fields, LineFlag? Flag)> lines, DateTimeOffset now)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        var inReview = await connection.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT FROM job.job WHERE id = @job AND owner = @owner AND state = 'review' AND expires_at > @now FOR UPDATE)",
+            new { job, owner, now },
+            transaction);
+        if (!inReview)
+        {
+            return false;
+        }
+
+        foreach (var (line, fields, flag) in lines)
+        {
+            var updated = await connection.ExecuteAsync(
+                """
+                WITH edit AS (
+                    SELECT job_id, claim, line, @fields::jsonb || jsonb_build_object('placeOfService', fields -> 'placeOfService') AS fields
+                    FROM job.job_input WHERE job_id = @job AND claim = @claim AND line = @line)
+                UPDATE job.job_input i
+                SET original_fields = CASE WHEN edit.fields = coalesce(i.original_fields, i.fields) THEN NULL ELSE coalesce(i.original_fields, i.fields) END,
+                    fields = edit.fields, flag = @flag::jsonb
+                FROM edit WHERE i.job_id = edit.job_id AND i.claim = edit.claim AND i.line = edit.line
+                """,
+                new { job, claim, line, fields = JsonSerializer.Serialize(fields, Json), flag = flag is null ? null : JsonSerializer.Serialize(flag, Json) },
+                transaction);
+            if (updated != 1)
+            {
+                return false;
+            }
+        }
+
+        await connection.ExecuteAsync(
+            """
+            UPDATE job.job SET claims_flagged = (SELECT count(DISTINCT claim) FROM job.job_input WHERE job_id = @job AND flag IS NOT NULL)
+            WHERE id = @job
+            """,
+            new { job },
+            transaction);
+        await transaction.CommitAsync();
+        return true;
+    }
+
+    /// <summary>Queues a job in review: its inputs are frozen and the data then in use is pinned (BULK-01, ING-19).</summary>
+    public static async Task<bool> QueueAsync(NpgsqlConnection connection, Guid job, string owner, long? bundle, DateTimeOffset now) =>
+        await connection.ExecuteAsync(
+            """
+            UPDATE job.job SET state = 'queued', bundle_id = @bundle, queued_at = @now
+            WHERE id = @job AND owner = @owner AND state = 'review' AND expires_at > @now
+            """,
+            new { job, owner, bundle, now }) == 1;
+
+    /// <summary>
+    /// Takes the oldest job that waits, or whose lease expired with attempts left, with a new lease (BULK-10). A job
+    /// whose lease expired on its last attempt fails with a reason Admins see.
+    /// </summary>
+    public static async Task<Lease?> TakeAsync(NpgsqlConnection connection, DateTimeOffset now, TimeSpan length, int attempts)
+    {
+        await connection.ExecuteAsync(
+            """
+            UPDATE job.job SET state = 'failed', finished_at = @now, lease_expires = NULL,
+              failure = 'Pricing stopped before the job finished, ' || attempts || ' times. Upload the file again.'
+            WHERE state = 'running' AND lease_expires <= @now AND attempts >= @attempts
+            """,
+            new { now, attempts });
+        return await connection.QuerySingleOrDefaultAsync<Lease>(
+            """
+            UPDATE job.job SET state = 'running', lease_number = lease_number + 1, lease_expires = @expires, attempts = attempts + 1,
+              started_at = coalesce(started_at, @now)
+            WHERE id = (
+              SELECT id FROM job.job
+              WHERE expires_at > @now AND (state = 'queued' OR (state = 'running' AND lease_expires <= @now AND attempts < @attempts))
+              ORDER BY queued_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+            RETURNING id AS Job, lease_number AS Number, bundle_id AS BundleId, provisional AS Provisional, lease_expires AS Expires
+            """,
+            new { now, expires = now + length, attempts });
+    }
+
+    /// <summary>Extends a lease that still holds; false when it was lost, expired or the job ended.</summary>
+    public static async Task<bool> RenewAsync(NpgsqlConnection connection, Lease lease, DateTimeOffset now, TimeSpan length) =>
+        await connection.ExecuteAsync(
+            """
+            UPDATE job.job SET lease_expires = @expires
+            WHERE id = @Job AND lease_number = @Number AND state = 'running' AND lease_expires > @now
+            """,
+            new { lease.Job, lease.Number, now, expires = now + length }) == 1;
+
+    /// <summary>
+    /// Stores results under the lease, in one transaction that first locks the job row and checks that the lease is
+    /// current, unexpired and the job still running (BULK-10); otherwise nothing is written. A line priced again keeps
+    /// one row.
+    /// </summary>
+    public static async Task<bool> PublishAsync(NpgsqlConnection connection, Lease lease, IReadOnlyList<ResultRow> results, DateTimeOffset now, bool complete)
+    {
+        // A claim's results are written together, so its flag is known here.
+        var flaggedClaims = results.Where(r => r.Flagged).Select(r => r.Claim).ToHashSet();
+        await using var transaction = await connection.BeginTransactionAsync();
+        if (!await HoldsAsync(connection, transaction, lease, now))
+        {
+            return false;
+        }
+
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO job.job_result (job_id, claim, line, status, flagged, claim_flagged, reason, payment_system, charge_review, date_basis, reference_date, allowed, result)
+            VALUES (@job, @Claim, @Line, @Status, @Flagged, @ClaimFlagged, @Reason, @PaymentSystem, @ChargeReview, @DateBasis, @ReferenceDate, @Allowed, @Result::jsonb)
+            ON CONFLICT (job_id, claim, line) DO UPDATE SET status = excluded.status, flagged = excluded.flagged, claim_flagged = excluded.claim_flagged,
+              reason = excluded.reason,
+              payment_system = excluded.payment_system, charge_review = excluded.charge_review, date_basis = excluded.date_basis,
+              reference_date = excluded.reference_date, allowed = excluded.allowed, result = excluded.result
+            """,
+            results.Select(r => new { job = lease.Job, r.Claim, r.Line, r.Status, r.Flagged, ClaimFlagged = flaggedClaims.Contains(r.Claim), r.Reason, r.PaymentSystem, r.ChargeReview, r.DateBasis, r.ReferenceDate, r.Allowed, r.Result }),
+            transaction);
+        await connection.ExecuteAsync(
+            complete
+                ? "UPDATE job.job SET lines_done = (SELECT count(*) FROM job.job_result WHERE job_id = @Job), state = 'complete', finished_at = @now, lease_expires = NULL WHERE id = @Job"
+                : "UPDATE job.job SET lines_done = (SELECT count(*) FROM job.job_result WHERE job_id = @Job) WHERE id = @Job",
+            new { lease.Job, now },
+            transaction);
+        await transaction.CommitAsync();
+        return true;
+    }
+
+    /// <summary>The claim results are written after; pricing resumes from there on a retry.</summary>
+    public static async Task<int> LastPricedClaimAsync(NpgsqlConnection connection, Guid job) =>
+        await connection.ExecuteScalarAsync<int?>("SELECT max(claim) FROM job.job_result WHERE job_id = @job", new { job }) ?? 0;
+
+    /// <summary>Results in claim and line order, flagged claims first when asked, a page at a time after a cursor.</summary>
+    public static async Task<IReadOnlyList<(int Claim, int Line, bool Flagged, string Result)>> ResultsAsync(
+        NpgsqlConnection connection, Guid job, (bool Flagged, int Claim, int Line)? after, int count, string? status, bool? flagged, string? reason, bool flaggedFirst)
+    {
+        var order = flaggedFirst ? "NOT r.claim_flagged, r.claim, r.line" : "r.claim, r.line";
+        var cursor = after is null ? "true"
+            : flaggedFirst ? "(NOT r.claim_flagged, r.claim, r.line) > (NOT @afterFlagged, @afterClaim, @afterLine)"
+            : "(r.claim, r.line) > (@afterClaim, @afterLine)";
+        return [.. await connection.QueryAsync<(int, int, bool, string)>(
+            $"""
+            SELECT r.claim, r.line, r.claim_flagged, r.result::text FROM job.job_result r
+            WHERE r.job_id = @job AND {cursor} AND (@status::text IS NULL OR r.status = @status) AND (@flagged::boolean IS NULL OR r.flagged = @flagged)
+              AND (@reason::text IS NULL OR r.reason = @reason)
+            ORDER BY {order} LIMIT @count
+            """,
+            new { job, afterFlagged = after?.Flagged ?? false, afterClaim = after?.Claim ?? 0, afterLine = after?.Line ?? 0, count, status, flagged, reason })];
+    }
+
+    /// <summary>The counts and totals a job's summary shows (BULK-11), computed from the stored results.</summary>
+    public static async Task<SummaryRows> SummaryAsync(NpgsqlConnection connection, Guid job)
+    {
+        using var grid = await connection.QueryMultipleAsync(
+            """
+            SELECT status AS Status, flagged AS Flagged, count(*)::int AS Lines, count(DISTINCT claim)::int AS Claims
+            FROM job.job_result WHERE job_id = @job GROUP BY status, flagged ORDER BY status, flagged;
+            SELECT count(DISTINCT claim)::int FROM job.job_result WHERE job_id = @job AND flagged;
+            SELECT reason AS Reason, count(*)::int AS Lines
+            FROM job.job_result WHERE job_id = @job AND reason IS NOT NULL GROUP BY reason ORDER BY reason;
+            SELECT coalesce(charge_review, '') AS Status, count(*)::int AS Lines FROM job.job_result WHERE job_id = @job GROUP BY charge_review ORDER BY charge_review;
+            SELECT payment_system AS PaymentSystem, date_basis AS DateBasis, reference_date AS ReferenceDate, coalesce(sum(allowed), 0) AS Allowed,
+              count(allowed)::int AS Included, count(*) FILTER (WHERE allowed IS NULL)::int AS Excluded
+            FROM job.job_result WHERE job_id = @job AND payment_system IS NOT NULL
+            GROUP BY payment_system, date_basis, reference_date ORDER BY payment_system, date_basis, reference_date;
+            SELECT count(*)::int FROM job.job_result WHERE job_id = @job AND payment_system IS NULL AND allowed IS NULL;
+            """,
+            new { job });
+        return new SummaryRows(
+            [.. await grid.ReadAsync<StatusCount>()],
+            await grid.ReadSingleAsync<int>(),
+            [.. (await grid.ReadAsync<(string Reason, int Lines)>()).Select(r => new ReasonCount(r.Reason, ReasonCatalog.All.TryGetValue(r.Reason, out var known) ? known.Summary ?? known.Text : string.Empty, r.Lines))],
+            [.. await grid.ReadAsync<ChargeReviewCount>()],
+            [.. await grid.ReadAsync<TotalRow>()],
+            await grid.ReadSingleAsync<int>());
+    }
+
+    /// <summary>Every result, in claim and line order, for downloads; streamed a page at a time.</summary>
+    public static async IAsyncEnumerable<string> AllResultsAsync(NpgsqlConnection connection, Guid job)
+    {
+        var after = (Claim: 0, Line: 0);
+        while (true)
+        {
+            var page = (await connection.QueryAsync<(int Claim, int Line, string Result)>(
+                """
+                SELECT claim, line, result::text FROM job.job_result WHERE job_id = @job AND (claim, line) > (@claim, @line)
+                ORDER BY claim, line LIMIT 500
+                """,
+                new { job, claim = after.Claim, line = after.Line })).ToList();
+            foreach (var row in page)
+            {
+                yield return row.Result;
+            }
+
+            if (page.Count < 500)
+            {
+                yield break;
+            }
+
+            after = (page[^1].Claim, page[^1].Line);
+        }
+    }
+
+    private static async Task<bool> HoldsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Lease lease, DateTimeOffset now) =>
+        await connection.ExecuteScalarAsync<bool>(
+            """
+            SELECT EXISTS (
+              SELECT FROM job.job WHERE id = @Job AND lease_number = @Number AND state = 'running' AND lease_expires > @now FOR UPDATE)
+            """,
+            new { lease.Job, lease.Number, now },
+            transaction);
+
+    private static InputRow Input((int Claim, int Line, string? ControlNumber, string Fields, string? Original, string? Flag) row) => new(
+        row.Claim,
+        row.Line,
+        row.ControlNumber,
+        JsonSerializer.Deserialize<LineFields>(row.Fields, Json)!,
+        row.Original is null ? null : JsonSerializer.Deserialize<LineFields>(row.Original, Json),
+        row.Flag is null ? null : JsonSerializer.Deserialize<LineFlag>(row.Flag, Json));
+}
+
+public sealed record StatusCount(string Status, bool Flagged, int Lines, int Claims);
+
+/// <summary>Lines with a reason code (RES-04).</summary>
+/// <param name="Text">The text most of those lines carry, filled in from the catalog for them.</param>
+/// <param name="Text">The catalog's general text for the reason, since lines with one reason differ in detail (RES-04).</param>
+public sealed record ReasonCount(string Reason, string Text, int Lines);
+
+public sealed record ChargeReviewCount(string Status, int Lines);
+
+/// <summary>The allowed amounts of a payment system on a date basis; incomplete when some lines have none (ENG-09).</summary>
+public sealed record TotalRow(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, decimal Allowed, int Included, int Excluded);
+
+/// <param name="Unplaced">Lines with no allowed amount and no payment system: any total could need them (ENG-09).</param>
+public sealed record SummaryRows(
+    IReadOnlyList<StatusCount> Statuses, int FlaggedClaims, IReadOnlyList<ReasonCount> Reasons, IReadOnlyList<ChargeReviewCount> ChargeReviews, IReadOnlyList<TotalRow> Totals,
+    int Unplaced);

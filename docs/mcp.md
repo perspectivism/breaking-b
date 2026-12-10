@@ -65,11 +65,11 @@ A client discovers where to sign in from the challenge on a `401`, which names t
 | `get_dataset_status` | See the CMS releases in use and the dates each prices |
 | `list_catalog`, `request_load`, `get_load_status` | Find, load and follow CMS releases the caller may load |
 
-There are no batch, upload or administration tools: more than 50 lines go in several calls (batch jobs are not built yet), and approvals, held releases and licenses stay with an Admin in the web app.
+There are no batch, upload or administration tools: more than 50 lines go in several calls, or in a bulk job through the web app or the Representational State Transfer (REST) API ([Bulk jobs](api.md#bulk-jobs)), and approvals, held releases and licenses stay with an Admin in the web app.
 
 ## Pricing with an agent
 
-`price` takes the same lines as `POST /api/v1/price` and returns `{"outcome":"priced","estimate":...}`, with the same estimate as the Representational State Transfer (REST) API ([REST API](api.md#results)). When nothing can be priced, it returns `{"outcome":"unpriced","unpriced":...}` with the reason, the dates it can price, the code's CMS coverage indicator (`coverage`) and `nextSteps`. An agent follows the first step it can take:
+`price` takes the same lines as `POST /api/v1/price` and returns `{"outcome":"priced","estimate":...}`, with the same estimate as the REST API ([REST API](api.md#results)). When nothing can be priced, it returns `{"outcome":"unpriced","unpriced":...}` with the reason, the dates it can price, the code's CMS coverage indicator (`coverage`) and `nextSteps`. An agent follows the first step it can take:
 
 1. `load`: call `request_load` with the release identifiers (IDs), then `get_load_status` until it is complete, then price again.
 2. `referenceDate`: price again with `referenceDates: [{ "lines": ["1"], "date": "<value>" }]`. The result's `provisional` group holds an estimate as of that date, labeled as such; show the label.
@@ -133,7 +133,13 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | **Load data for** a date, **Load data and reprice** | `POST /api/v1/catalog/loads` | `request_load`, `get_load_status` |
 | Medicare data | `GET /api/v1/catalog`, `GET /api/v1/datasets` | `list_catalog`, `get_dataset_status` |
 | Glossary | `GET /api/v1/glossary` | `get_glossary` |
-| Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs` | none: administration is not offered to agents |
+| Bulk jobs: **Choose file**, Include provisional estimates | `POST /api/v1/jobs`, `provisional` | none: batch jobs are not offered to agents |
+| Bulk job: **Edit claim**, Rental month, Patients on the trip, **Save edits**, **Price all** | `GET /api/v1/jobs/{id}/claims`, `flag.input`, `PATCH /api/v1/jobs/{id}`, `claims`, `rentalMonth`, `patients`, `priceAll` | none |
+| Bulk job: Claims skipped, **More skipped claims**, **Skipped claims (CSV)** | `GET /api/v1/jobs/{id}/skipped`, `after`, `GET /api/v1/jobs/{id}/skipped.csv` | none |
+| Bulk job: Summary, Lines, **Delete job** | `GET /api/v1/jobs/{id}/summary`, `GET /api/v1/jobs/{id}/results`, `DELETE /api/v1/jobs/{id}` | none |
+| Bulk job: Estimate unavailable, Priced as of a reference date, Lines included | `status` `unavailable`, `provisional`; `totals[].included`, `excluded`, `referenceDate` | none |
+| Bulk job: Downloads, Include each line's steps | `results.csv`, `summary.csv`, `results.json`, `results.ndjson`, `trace` | none |
+| Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs`; `GET /api/v1/admin/jobs` | none: administration is not offered to agents |
 | Releases, Sources, Waiting for a decision, Settings, Webhooks, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/cpt` | none |
 | Setup: **Finish setup** | `GET /api/v1/admin/setup`, `POST /api/v1/admin/setup` | none |
 | Settings: **Save data updates**, **Save bulk jobs**, **Save AI features** | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |

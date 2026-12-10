@@ -2,90 +2,90 @@
 
 # Reason codes
 
-Every reason Breaking B gives for an amount, a check or a label. The codes are stable: programs can depend on them. Words in braces are filled in. To change one, edit `data/rules/reason-codes.json` and run `make docs`.
+Every reason Breaking B gives for an amount, a check or a label. The codes are stable: programs can depend on them. Words in braces are filled in. Where a text has them, a job summary, which counts lines by reason, shows the general text in the **In summaries** column instead. To change one, edit `data/rules/reason-codes.json` and run `make docs`.
 
 Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT).
 
-| Code | Text | Applies to | Next steps |
-| --- | --- | --- | --- |
-| `amount_unavailable` | Not compared: the fee schedule amount is unavailable. | charge |  |
-| `before_edits` | Before edits: {edits} could change this amount and could not be evaluated. | amount, charge |  |
-| `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | request | Enter |
-| `charge_above` | The charge is above the fee schedule amount. | charge |  |
-| `charge_below` | The charge is below the fee schedule amount. Medicare pays based on your charge. | charge |  |
-| `charge_below_uncapped` | The charge is below the fee schedule amount. | charge |  |
-| `charge_equal` | The charge equals the fee schedule amount. | charge |  |
-| `charge_zero` | The charge is zero. Check it. The amounts do not use it. | charge | Enter |
-| `code_ended` | {code} ended on {day}, before the date of service. | result | Other date |
-| `code_not_yet` | {code} starts on {day}, after the date of service. | result | Other date |
-| `code_unknown` | {code} is not in the code set for {date}. | result | Enter |
-| `contractor_dependent` | It depends on the Medicare contractor. | check |  |
-| `contractor_priced` | No national price; set by the Medicare contractor. | amount, charge, offer, result | Supply a rate |
-| `cpt_content_disabled` | CPT content is not enabled on this instance. | check |  |
-| `deductible_not_the_same` | How much of the deductible other lines leave to this one is not certain. | amount |  |
-| `deductible_too_large` | The remaining deductible for {year} cannot be more than the annual {maximum}. | request | Enter |
-| `default_assignment` | Assumes the supplier or provider accepts assignment. | label | Enter |
-| `default_charge` | Fee schedule amount; assumes the charge is at least this amount. | label | Enter |
-| `default_deductible` | Whether the deductible is met is unknown, so both are shown. | label | Enter |
-| `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. | label |  |
-| `default_units` | Assumes 1 unit. | label | Enter |
-| `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. | amount, charge |  |
-| `first_rental_months` | The amount for each of the first three rental months. | label | Enter |
-| `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. | label |  |
-| `input_invalid` | {input} is not valid: {problem}. | amount, request | Enter |
-| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. | check |  |
-| `line_unavailable` | Line {lines}: unavailable. | total |  |
-| `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | amount | Enter |
-| `linked_line_unavailable` | It depends on line {lines}, which is unavailable. | amount, check |  |
-| `location_not_published` | CMS publishes no amounts for {location}. | amount, result | Supply a rate |
-| `medicare_does_not_pay` | Medicare does not pay for this service: {status}. | amount, charge, result |  |
-| `missing_input` | Enter {input}. | amount, check, result | Enter |
-| `mixed_dates` | The lines are estimated as of different dates. | total |  |
-| `mixed_locations` | Some amounts are national and some are local. | total | Enter |
-| `modifier_ended` | Modifier {modifier} ended on {day}, before the date of service. | result | Enter |
-| `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | result | Enter |
-| `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | result | Enter |
-| `modifiers_conflict` | Modifiers {modifiers} cannot be used together. | amount, result | Enter |
-| `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | amount, result | Enter |
-| `national_amount` | National fee schedule amount. Add a service location for a local estimate. | label | Enter |
-| `nearest_prior_release` | The estimate uses data from before the date of service, as you asked. | check |  |
-| `no_amount_published` | CMS lists this item without an amount for {location}. | amount, result | Supply a rate |
-| `no_charge` | Not compared: no charge supplied. | charge | Enter |
-| `no_common_date` | It depends on lines estimated as of different dates. | amount, check |  |
-| `no_data_for_date` | Breaking B has no data for {date} from this source: {source}. | amount, result | Load data, Reference date, Other date, Supply a rate |
-| `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. | check | Load data |
-| `no_mileage_after_death` | Medicare pays no mileage when the patient is pronounced dead before being loaded. | amount, charge |  |
-| `no_payment_system` | No fee schedule that Breaking B prices from lists {code}. | result | Supply a rate, Look up |
-| `no_reference_date` | There is no earlier date that Breaking B can price this on. | offer |  |
-| `no_separate_payment` | Medicare makes no separate payment for this service: {status}. | amount, charge |  |
-| `not_covered_indicator` | CMS's code file says: {indicator}. This is general information, not a coverage decision. | label |  |
-| `not_implemented_in_release` | This version of Breaking B does not do this yet: {what}. | amount, check, offer, result |  |
-| `not_published_by_cms` | CMS does not publish what is needed. | check |  |
-| `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | label |  |
-| `patient_responsibility_unknown` | The facts given do not establish what the patient owes. | amount |  |
-| `priced_lines_only` | For priced lines only. Not included: line {lines}. | label |  |
-| `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | label |  |
-| `published_as_of` | Priced with what CMS had published by {cutoff}, as far as Breaking B has seen it: a version replaced before Breaking B first saw it is not included. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim. | label |  |
-| `rate_code_unknown` | The supplied rate was not used: the code is not valid on the date of service. | rate | Enter |
-| `rate_mismatch` | The supplied rate was not used: its {what} does not match the line. | rate | Enter |
-| `rate_not_needed` | The supplied rate was not used: Breaking B has a rate for this line. | rate |  |
-| `rate_not_traceable` | The supplied rate was not used: it cannot be traced to its source. | rate | Look up |
-| `rate_rules_missing` | The supplied rate was not used: {what} | rate | Enter |
-| `reference_amount` | CMS reference amount · Medicare does not pay for this service · Reference only, excluded from Medicare totals | reference |  |
-| `reference_date_not_eligible` | {reference} can no longer be used for this estimate. | amount, result | Reference date |
-| `reference_none_published` | CMS publishes no reference value for this service. | reference |  |
-| `reference_status_as_entered` | Deductible status as entered. | label |  |
-| `reference_unavailable` | CMS reference amount unavailable: {why} | reference |  |
-| `reference_year` | The estimate is as of another calendar year, so it does not reflect annual updates such as rates and the deductible. | label |  |
-| `rental_ended` | Medicare pays rent for at most {months} months. | amount, charge |  |
-| `requested_date` | Calculated for the requested date. | label |  |
-| `requires_claim_history` | It needs earlier claims that Breaking B cannot see. | check |  |
-| `source_authorization_missing` | The terms of the file it needs have not been accepted. | check |  |
-| `source_held` | The latest update of this source is held, since {since}: {source}. | amount, result | Load data, Reference date, Other date, Supply a rate |
-| `supplied_rate` | Estimate using your supplied rate. | label |  |
-| `supplied_rate_total` | Includes supplied rates. | label |  |
-| `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. | label |  |
-| `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it. | amount, result | Enter |
+| Code | Text | In summaries | Applies to | Next steps |
+| --- | --- | --- | --- | --- |
+| `amount_unavailable` | Not compared: the fee schedule amount is unavailable. |  | charge |  |
+| `before_edits` | Before edits: {edits} could change this amount and could not be evaluated. | Edits that could change the amount were not evaluated. | amount, charge |  |
+| `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | Breaking B has no release published by the date asked for. | request | Enter |
+| `charge_above` | The charge is above the fee schedule amount. |  | charge |  |
+| `charge_below` | The charge is below the fee schedule amount. Medicare pays based on your charge. |  | charge |  |
+| `charge_below_uncapped` | The charge is below the fee schedule amount. |  | charge |  |
+| `charge_equal` | The charge equals the fee schedule amount. |  | charge |  |
+| `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
+| `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |
+| `code_not_yet` | {code} starts on {day}, after the date of service. | The code starts after the date of service. | result | Other date |
+| `code_unknown` | {code} is not in the code set for {date}. | The code is not in the code set for the date of service. | result | Enter |
+| `contractor_dependent` | It depends on the Medicare contractor. |  | check |  |
+| `contractor_priced` | No national price; set by the Medicare contractor. |  | amount, charge, offer, result | Supply a rate |
+| `cpt_content_disabled` | CPT content is not enabled on this instance. |  | check |  |
+| `deductible_not_the_same` | How much of the deductible other lines leave to this one is not certain. |  | amount |  |
+| `deductible_too_large` | The remaining deductible for {year} cannot be more than the annual {maximum}. | The remaining deductible is more than the annual deductible. | request | Enter |
+| `default_assignment` | Assumes the supplier or provider accepts assignment. |  | label | Enter |
+| `default_charge` | Fee schedule amount; assumes the charge is at least this amount. |  | label | Enter |
+| `default_deductible` | Whether the deductible is met is unknown, so both are shown. |  | label | Enter |
+| `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. |  | label |  |
+| `default_units` | Assumes 1 unit. |  | label | Enter |
+| `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
+| `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
+| `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. |  | label |  |
+| `input_invalid` | {input} is not valid: {problem}. | An input is not valid. | amount, request | Enter |
+| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | check |  |
+| `line_unavailable` | Line {lines}: unavailable. | A line is unavailable. | total |  |
+| `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | Lines cannot be billed together as entered. | amount | Enter |
+| `linked_line_unavailable` | It depends on line {lines}, which is unavailable. | It depends on a line that is unavailable. | amount, check |  |
+| `location_not_published` | CMS publishes no amounts for {location}. | CMS publishes no amounts for the location. | amount, result | Supply a rate |
+| `medicare_does_not_pay` | Medicare does not pay for this service: {status}. | Medicare does not pay for the service. | amount, charge, result |  |
+| `missing_input` | Enter {input}. | An input that pricing needs is missing. | amount, check, result | Enter |
+| `mixed_dates` | The lines are estimated as of different dates. |  | total |  |
+| `mixed_locations` | Some amounts are national and some are local. |  | total | Enter |
+| `modifier_ended` | Modifier {modifier} ended on {day}, before the date of service. | A modifier ended before the date of service. | result | Enter |
+| `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | A modifier starts after the date of service. | result | Enter |
+| `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | A modifier is not in the code set for the date of service. | result | Enter |
+| `modifiers_conflict` | Modifiers {modifiers} cannot be used together. | The modifiers cannot be used together. | amount, result | Enter |
+| `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | CMS publishes no amount for the code with these modifiers. | amount, result | Enter |
+| `national_amount` | National fee schedule amount. Add a service location for a local estimate. |  | label | Enter |
+| `nearest_prior_release` | The estimate uses data from before the date of service, as you asked. |  | check |  |
+| `no_amount_published` | CMS lists this item without an amount for {location}. | CMS lists the item without an amount for the location. | amount, result | Supply a rate |
+| `no_charge` | Not compared: no charge supplied. |  | charge | Enter |
+| `no_common_date` | It depends on lines estimated as of different dates. |  | amount, check |  |
+| `no_data_for_date` | Breaking B has no data for {date} from this source: {source}. | Breaking B has no data for the date of service from a source. | amount, result | Load data, Reference date, Other date, Supply a rate |
+| `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. |  | check | Load data |
+| `no_mileage_after_death` | Medicare pays no mileage when the patient is pronounced dead before being loaded. |  | amount, charge |  |
+| `no_payment_system` | No fee schedule that Breaking B prices from lists {code}. | No fee schedule that Breaking B prices from lists the code. | result | Supply a rate, Look up |
+| `no_reference_date` | There is no earlier date that Breaking B can price this on. |  | offer |  |
+| `no_separate_payment` | Medicare makes no separate payment for this service: {status}. | Medicare makes no separate payment for the service. | amount, charge |  |
+| `not_covered_indicator` | CMS's code file says: {indicator}. This is general information, not a coverage decision. | CMS's code file has a coverage note. This is general information, not a coverage decision. | label |  |
+| `not_implemented_in_release` | This version of Breaking B does not do this yet: {what}. | This version of Breaking B does not do this yet. | amount, check, offer, result |  |
+| `not_published_by_cms` | CMS does not publish what is needed. |  | check |  |
+| `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | label |  |
+| `patient_responsibility_unknown` | The facts given do not establish what the patient owes. |  | amount |  |
+| `priced_lines_only` | For priced lines only. Not included: line {lines}. | For priced lines only. | label |  |
+| `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | Provisional estimate as of a reference date, not the date of service. | label |  |
+| `published_as_of` | Priced with what CMS had published by {cutoff}, as far as Breaking B has seen it: a version replaced before Breaking B first saw it is not included. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim. | Priced with what CMS had published by the date asked for. | label |  |
+| `rate_code_unknown` | The supplied rate was not used: the code is not valid on the date of service. |  | rate | Enter |
+| `rate_mismatch` | The supplied rate was not used: its {what} does not match the line. | The supplied rate was not used: it does not match the line. | rate | Enter |
+| `rate_not_needed` | The supplied rate was not used: Breaking B has a rate for this line. |  | rate |  |
+| `rate_not_traceable` | The supplied rate was not used: it cannot be traced to its source. |  | rate | Look up |
+| `rate_rules_missing` | The supplied rate was not used: {what} | The supplied rate was not used: the rules it needs are missing. | rate | Enter |
+| `reference_amount` | CMS reference amount · Medicare does not pay for this service · Reference only, excluded from Medicare totals |  | reference |  |
+| `reference_date_not_eligible` | {reference} can no longer be used for this estimate. | The reference date can no longer be used for this estimate. | amount, result | Reference date |
+| `reference_none_published` | CMS publishes no reference value for this service. |  | reference |  |
+| `reference_status_as_entered` | Deductible status as entered. |  | label |  |
+| `reference_unavailable` | CMS reference amount unavailable: {why} | CMS reference amount unavailable. | reference |  |
+| `reference_year` | The estimate is as of another calendar year, so it does not reflect annual updates such as rates and the deductible. |  | label |  |
+| `rental_ended` | Medicare pays rent for at most {months} months. | Medicare pays rent for a limited number of months. | amount, charge |  |
+| `requested_date` | Calculated for the requested date. |  | label |  |
+| `requires_claim_history` | It needs earlier claims that Breaking B cannot see. |  | check |  |
+| `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | check |  |
+| `source_held` | The latest update of this source is held, since {since}: {source}. | The latest update of a source is held. | amount, result | Load data, Reference date, Other date, Supply a rate |
+| `supplied_rate` | Estimate using your supplied rate. |  | label |  |
+| `supplied_rate_total` | Includes supplied rates. |  | label |  |
+| `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. |  | label |  |
+| `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it. | CMS's ZIP code file does not list the ZIP code. | amount, result | Enter |
 
 A next step is offered only where it is available:
 

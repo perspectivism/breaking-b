@@ -24,6 +24,23 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/glossary').then((m) => m.Glossary),
   },
   {
+    // Bulk jobs need a User or Admin account; the API refuses everyone else anyway (BULK-01).
+    path: 'jobs',
+    canMatch: [() => inject(AccountService).jobs$],
+    children: [
+      {
+        path: '',
+        title: 'Bulk jobs · Breaking B',
+        loadComponent: () => import('./jobs/jobs-page').then((m) => m.JobsPage),
+      },
+      {
+        path: ':id',
+        title: 'Bulk job · Breaking B',
+        loadComponent: () => import('./jobs/job-page').then((m) => m.JobPage),
+      },
+    ],
+  },
+  {
     // Hidden from everyone else; the API refuses them anyway (ADR 0011).
     path: 'admin',
     canMatch: [() => inject(AccountService).admin$],

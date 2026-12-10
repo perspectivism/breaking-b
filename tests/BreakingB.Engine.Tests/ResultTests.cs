@@ -165,6 +165,10 @@ public sealed class ResultTests
             Assert.All(r.AppliesTo, k => Assert.Contains(k, kinds));
             Assert.All(r.NextSteps, s => Assert.Contains(s, steps));
             Assert.Equal(r.AnotherDate, r.NextSteps.Contains("referenceDate") && r.Code != ReasonCodes.ReferenceDateNotEligible);
+
+            // A text with details has a general one for counts of many lines, which itself has none (RES-04).
+            Assert.Equal(r.Text.Contains('{', StringComparison.Ordinal), r.Summary is not null);
+            Assert.DoesNotContain('{', r.Summary ?? string.Empty);
         });
     }
 

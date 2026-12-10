@@ -71,14 +71,19 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         async Task<JsonNode> SendAsync(HttpClient client, string name, HttpMethod method, string path, object? body = null)
         {
             using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
-            if (body is not null)
+            if (body is string file)
+            {
+                // A file sent as the body itself, as a bulk upload is.
+                request.Content = new StringContent(file, System.Text.Encoding.UTF8, "text/csv");
+            }
+            else if (body is not null)
             {
                 request.Content = JsonContent.Create(body, options: ApiFactory.Json);
             }
 
             var response = await client.SendAsync(request, Http.Cancel);
             var text = await response.Content.ReadAsStringAsync(Http.Cancel);
-            var json = response.Content.Headers.ContentType?.MediaType?.EndsWith("json", StringComparison.Ordinal) == true;
+            var json = response.Content.Headers.ContentType?.MediaType is "application/json" or "application/problem+json";
             var result = text.Length == 0 ? null : json ? JsonNode.Parse(text) : JsonValue.Create(text);
             var headers = new JsonObject();
             foreach (var header in new[] { "Location", "Retry-After" })
@@ -124,12 +129,37 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await RestAsync("The signed-in account", HttpMethod.Get, "/api/v1/account");
         await RestAsync("About this build", HttpMethod.Get, "/api/about");
 
+        // Bulk jobs (BULK-01, BULK-11), on a SYNTHETIC CSV batch, priced by a worker in between.
+        const string Jobs = "/api/v1/jobs";
+        var batch = $"claim,code,modifier,units,date,zip,charge\nTESTCLAIM1,{Drug},,3,2026-08-01,,45\nTESTCLAIM2,{Cane},NU,1,2026-05-01,{Zip},80\n";
+        var priced = await RestAsync("Upload a CSV batch and price all", HttpMethod.Post, $"{Jobs}?priceAll=true", batch);
+        var job = $"{Jobs}/{priced["id"]}";
+        await RestAsync("Follow a job", HttpMethod.Get, job);
+        await api.RunJobsAsync();
+        await RestAsync("Your jobs", HttpMethod.Get, Jobs);
+        await RestAsync("A job's summary", HttpMethod.Get, $"{job}/summary");
+        await RestAsync("A page of results", HttpMethod.Get, $"{job}/results?count=1");
+        await RestAsync("Results as CSV", HttpMethod.Get, $"{job}/results.csv");
+        await RestAsync("Summary as CSV", HttpMethod.Get, $"{job}/summary.csv");
+        await RestAsync("Results as JSON", HttpMethod.Get, $"{job}/results.json");
+        await RestAsync("Results as NDJSON", HttpMethod.Get, $"{job}/results.ndjson");
+        var review = await RestAsync("Upload for review", HttpMethod.Post, Jobs, $"claim,code,units,date\nTESTCLAIM3,{Cane},1,2026-05-01\n");
+        var reviewed = $"{Jobs}/{review["id"]}";
+        await RestAsync("Claims waiting for review", HttpMethod.Get, $"{reviewed}/claims?flagged=true");
+        await RestAsync("Save review edits and price all", HttpMethod.Patch, reviewed, new
+        {
+            claims = new[] { new { claim = 1, lines = new[] { new { line = 1, fields = new { code = Cane, modifiers = NewEquipment, units = "1", dateOfService = "2026-05-01", zip = Zip } } } } },
+            priceAll = true,
+        });
+        await RestAsync("Delete a job", HttpMethod.Delete, reviewed);
+
         // Administration, with the web app's token (ADR 0011). The CPT upload has no example: a valid file holds CPT codes.
         Task<JsonNode> AdminAsync(string name, HttpMethod method, string path, object? body = null) => SendAsync(admin, name, method, path, body);
         const string Admin = "/api/v1/admin";
         await AdminAsync("First-run setup", HttpMethod.Get, $"{Admin}/setup");
         await AdminAsync("Finish setup when it is finished", HttpMethod.Post, $"{Admin}/setup", new { cptMode = "none" });
         await AdminAsync("Instance status", HttpMethod.Get, $"{Admin}/status");
+        await AdminAsync("Job health", HttpMethod.Get, $"{Admin}/jobs");
         await AdminAsync("Settings", HttpMethod.Get, $"{Admin}/settings");
         await AdminAsync("Save a settings section", HttpMethod.Put, $"{Admin}/settings/retention", new { bulkJobHours = 48 });
         var exported = await AdminAsync("Export settings", HttpMethod.Get, $"{Admin}/settings/export");
@@ -340,6 +370,8 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
 
     public sealed class Factory : ApiFactory
     {
+        protected override bool Jobs => true;
+
         public static readonly Guid Listed = new("00000000-0000-7000-8000-000000000021");
 
         public static readonly Guid Artifact = new("00000000-0000-7000-8000-000000000022");

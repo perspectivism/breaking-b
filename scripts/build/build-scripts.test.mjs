@@ -231,10 +231,19 @@ test("[DB-08] diagram: foreign keys, between the markers", () => {
   assert.throws(() => withDiagram("x", content), /markers/);
 });
 
-test("[RES-04] reason codes are listed with their next steps, and a faulty catalog is refused", () => {
-  const reason = { code: "a", text: "Because {why}.", appliesTo: ["amount"], nextSteps: ["load"] };
+test("[RES-04] reason codes are listed with their summaries and next steps, and a faulty catalog is refused", () => {
+  const reason = {
+    code: "a",
+    text: "Because {why}.",
+    summary: "Because.",
+    appliesTo: ["amount"],
+    nextSteps: ["load"],
+  };
   const listed = renderReasons({ reasons: [reason] });
-  assert.match(listed, /^\| `a` \| Because \{why\}\. \| amount \| Load data \|$/m);
+  assert.match(listed, /^\| `a` \| Because \{why\}\. \| Because\. \| amount \| Load data \|$/m);
+  // A text with details needs a general summary, and only such a text has one.
+  assert.throws(() => renderReasons({ reasons: [{ ...reason, summary: undefined }] }), /summary/);
+  assert.throws(() => renderReasons({ reasons: [{ ...reason, text: "Because." }] }), /summary/);
   assert.throws(() => renderReasons({ reasons: [{ ...reason, code: "b" }, reason] }), /order/);
   assert.throws(() => renderReasons({ reasons: [{ ...reason, nextSteps: ["x"] }] }), /unknown/);
 });

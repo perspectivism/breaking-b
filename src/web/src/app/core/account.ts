@@ -47,6 +47,19 @@ export class AccountService {
     take(1),
     map(() => this.isAdmin()),
   );
+  /** A User or Admin account, which can run bulk jobs (BULK-01). */
+  readonly canUseJobs = computed(() => {
+    const state = this.state();
+    return (
+      state.kind === 'signedIn' && (state.roles.includes('User') || state.roles.includes('Admin'))
+    );
+  });
+  /** Whether the account can run bulk jobs, once that is known. */
+  readonly jobs$: Observable<boolean> = toObservable(this.state).pipe(
+    filter((state) => state.kind !== 'checking'),
+    take(1),
+    map(() => this.canUseJobs()),
+  );
   /** Signed in, and the instance is set up, so its screens can be used. */
   readonly ready = computed(() => {
     const state = this.state();

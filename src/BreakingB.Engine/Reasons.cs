@@ -33,10 +33,11 @@ public sealed partial record Reason
 }
 
 /// <param name="Text">With the names of details in braces.</param>
+/// <param name="Summary">The text without details, where <paramref name="Text"/> has them: for counts of many lines.</param>
 /// <param name="AppliesTo">What can carry it.</param>
 /// <param name="NextSteps">The next steps that can help, when they are available.</param>
 /// <param name="AnotherDate">Whether data for another date could help (ENG-12).</param>
-public sealed record ReasonDefinition(string Code, string Text, IReadOnlyList<string> AppliesTo, IReadOnlyList<string> NextSteps, bool AnotherDate = false);
+public sealed record ReasonDefinition(string Code, string Text, IReadOnlyList<string> AppliesTo, IReadOnlyList<string> NextSteps, bool AnotherDate = false, string? Summary = null);
 
 /// <summary>Every reason, in one catalog (RES-04), built in from data/rules/reason-codes.json.</summary>
 public static class ReasonCatalog

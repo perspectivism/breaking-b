@@ -1,0 +1,118 @@
+import type { Schemas } from '../api/api';
+import {
+  chargeReviewName,
+  choices,
+  claimWorksheet,
+  countOf,
+  resultRow,
+  stateKind,
+  stateName,
+  statusName,
+} from './job-view';
+
+// HCPCS Level II only; the ZIP code and state are made up for the test.
+const cane: Schemas['LineFields'] = {
+  code: 'E0100',
+  modifiers: ['NU'],
+  units: '1',
+  dateOfService: '2026-03-02',
+  zip: null,
+  state: 'ZZ',
+  charge: '45',
+};
+
+describe('job view', () => {
+  it('names job states and result statuses in plain words [BULK-01]', () => {
+    expect(stateName('review')).toBe('Ready for review');
+    expect(stateKind('rejected')).toBe('critical');
+    expect(statusName('provisional')).toBe('Priced as of a reference date');
+    expect(chargeReviewName('')).toBe('Not compared: estimate unavailable');
+    expect(countOf(1, 'lines')).toBe('1 line');
+    expect(countOf(3, 'claims')).toBe('3 claims');
+  });
+
+  it('shows a flagged line with its flag text and the CSV columns [BULK-11]', () => {
+    const line = {
+      claim: 3,
+      line: 2,
+      controlNumber: 'ABC1',
+      editedBeforePricing: true,
+      flag: { reason: 'needs-input', text: 'Needs the ZIP code.' },
+      input: cane,
+      status: 'unavailable',
+    } satisfies Schemas['JobLineResult'];
+    expect(resultRow(line)).toEqual({
+      key: '3.2',
+      claim: 3,
+      line: 2,
+      controlNumber: 'ABC1',
+      code: 'E0100',
+      modifiers: 'NU',
+      units: '1',
+      dateOfService: '2026-03-02',
+      zip: '',
+      state: 'ZZ',
+      charge: '45',
+      status: 'unavailable',
+      reason: 'Needs the ZIP code.',
+      flagged: true,
+      edited: true,
+      paymentSystem: '',
+      pricedAsOf: '',
+      allowed: '',
+      chargeReview: '',
+    });
+  });
+
+  it('opens a claim as a worksheet with every uploaded value marked [BULK-01] [WS-05]', () => {
+    const claim = {
+      claim: 3,
+      controlNumber: null,
+      lines: [{ line: 1, fields: cane, flag: null, original: null }],
+    } satisfies Schemas['JobClaimBody'];
+    const worksheet = claimWorksheet(claim);
+    expect(worksheet.state).toBe('ZZ');
+    expect(worksheet.uploadMarked).toEqual(['state']);
+    expect(worksheet.lines).toHaveLength(1);
+    const first = worksheet.lines[0];
+    expect(first.code).toBe('E0100');
+    expect(first.modifiers).toEqual(['NU']);
+    expect([...first.uploadMarked].sort()).toEqual([
+      'charge',
+      'code',
+      'dateOfService',
+      'modifiers',
+      'units',
+    ]);
+  });
+
+  it('asks review for a rental month or patients only where a line needs or has one [BULK-01]', () => {
+    const bed = { ...cane, code: 'E0260', modifiers: ['RR'] };
+    const claim = (lines: Schemas['JobClaimBody']['lines']) =>
+      ({ claim: 1, controlNumber: null, lines }) satisfies Schemas['JobClaimBody'];
+    const needs = (input: string) => ({ reason: 'missing_input', text: 'Needs it.', input });
+    expect(choices(claim([{ line: 1, fields: cane, flag: null, original: null }]))).toEqual([]);
+    expect(
+      choices(claim([{ line: 1, fields: bed, flag: needs('rentalMonth'), original: null }])),
+    ).toEqual(['rentalMonth']);
+    expect(
+      choices(
+        claim([
+          { line: 1, fields: { ...cane, patients: 2 }, flag: null, original: null },
+          { line: 2, fields: bed, flag: needs('rentalMonth'), original: null },
+        ]),
+      ),
+    ).toEqual(['rentalMonth', 'patients']);
+  });
+
+  it('carries review choices into the worksheet unmarked [BULK-01] [WS-05]', () => {
+    const claim = {
+      claim: 1,
+      controlNumber: null,
+      lines: [{ line: 1, fields: { ...cane, rentalMonth: 2 }, flag: null, original: null }],
+    } satisfies Schemas['JobClaimBody'];
+    const first = claimWorksheet(claim).lines[0];
+    expect(first.rentalMonth).toBe('2');
+    expect(first.uploadMarked).not.toContain('rentalMonth');
+  });
+});

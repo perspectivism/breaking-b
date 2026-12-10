@@ -22,6 +22,7 @@ test: ## Run every test
 
 budgets: ## Check the performance budgets, alone (after build)
 	BREAKINGB_BUDGETS=1 scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Web.Tests -- -class "*BudgetTests"
+	BREAKINGB_BUDGETS=1 scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Api.Tests -- -class "*UploadLimitTests"
 
 lint: ## Check lint, formatting, generated docs and requirement IDs; change nothing
 	dotnet format --verify-no-changes

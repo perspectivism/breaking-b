@@ -133,39 +133,56 @@ erDiagram
   LICENSE_TEXT ||--o{ ATTESTATION : accepted
   MAPPING_VERSION ||--o{ PROPOSAL : "may come from"
   JOB ||--o{ JOB_INPUT : "prices"
+  JOB ||--o{ JOB_SKIPPED : "lists"
   JOB ||--o{ JOB_RESULT : produces
   BUNDLE ||--o{ JOB : pins
   JOB {
     uuid id PK
     text owner "user or application identity"
+    text format "csv or 837p"
     text state
-    uuid bundle_id FK
+    boolean provisional
+    bigint bundle_id FK
     int lease_number
     timestamptz lease_expires
     int attempts
-    text idempotency_key
-    bytea upload_digest "keyed, per job"
+    bytea upload_key "random, per job"
+    bytea upload_digest "keyed by upload_key"
     timestamptz expires_at
   }
   JOB_INPUT {
     uuid job_id FK
+    int claim
     int line
     text control_number "treated as PHI"
     jsonb fields "approved pricing inputs only"
-    int patient_number "within the job; null if uncertain"
-    int provider_number "within the job; null if uncertain"
-    int group_number "within the job; null if not needed"
     jsonb original_fields "where the user edited"
+    jsonb flag "why the line needs review"
+  }
+  JOB_SKIPPED {
+    uuid job_id FK
+    int claim
+    text position
+    text reason "no value from the claim"
   }
   JOB_RESULT {
     uuid job_id FK
+    int claim
     int line
+    text status
+    boolean flagged
+    boolean claim_flagged "any line of the claim"
+    text reason
+    text payment_system
+    text charge_review
+    text date_basis
+    date reference_date "provisional only"
+    numeric allowed
     jsonb result
-    text reason_code
   }
 ```
 
-A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key is unique for its owner.
+A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key, kept in `ops`, is unique for its owner. The view `job.waiting` counts queued jobs and running jobs whose lease expired, for the autoscaler (BULK-04). The patient, provider and group numbers that link claims (EDI-14) are added in C3.
 
 ## Publication
 

@@ -156,7 +156,7 @@ public static partial class RequestReader
         }
         else if (body.Lines.Count > PriceRequestBody.MostLines)
         {
-            errors.Add(new("lines", $"A request has at most {PriceRequestBody.MostLines} lines; send more in several requests. Batch jobs for larger sets are not built yet."));
+            errors.Add(new("lines", $"A request has at most {PriceRequestBody.MostLines} lines; send more in several requests, or upload them as a batch job (POST /api/v1/jobs)."));
         }
 
         for (var i = 0; i < body.Include.Count; i++)

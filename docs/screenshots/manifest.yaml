@@ -35,6 +35,22 @@ screenshots:
     alt: A held release of the ambulance fee schedule on the Releases screen, why it is held, its failed and passed checks, the column that went and the one that came with their types and sample values, and the Approve, Reject and Retry buttons.
     usedIn:
       - docs/data-pipeline.md
+  - file: job-review.png
+    page: Bulk job, Review
+    state: A CSV job in review with one claim whose cane with NU has no ZIP code.
+    viewport: 1280
+    theme: light
+    alt: "The Review section of a bulk job: Price all, and claim 1 flagged because its cane line needs a ZIP code, with Edit claim."
+    usedIn:
+      - docs/bulk-and-edi.md
+  - file: job-summary.png
+    page: Bulk job, Summary
+    state: "A complete CSV job, priced at once: a drug and a cane with NU, a code with no payment amount, and a cane with NU without its ZIP code."
+    viewport: 1280
+    theme: light
+    alt: "A complete bulk job's summary: status bars for priced lines, lines with no estimate, and flagged and skipped claims, allowed totals per payment system with the lines each includes, marked as subtotals because two lines have no allowed amount, and counts by reason code with its text and by charge review."
+    usedIn:
+      - docs/bulk-and-edi.md
   - file: results-phone.png
     page: Worksheet results
     state: The same as results.png, at phone width.

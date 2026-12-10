@@ -1,0 +1,118 @@
+import { HttpClient, type HttpResponse } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import type { Observable } from 'rxjs';
+import type { Schemas } from '../api/api';
+
+const jobs = '/api/v1/jobs';
+
+/** Which results a page shows (BULK-11). */
+export interface ResultFilter {
+  readonly status?: string;
+  readonly flagged?: boolean;
+  readonly reason?: string;
+}
+
+/** The download files of a complete job (BULK-11), and its skipped claims (BULK-02). */
+export type Download =
+  'results.csv' | 'summary.csv' | 'results.json' | 'results.ndjson' | 'skipped.csv';
+
+/** Bulk jobs over REST (BULK-01): each person reaches only their own. */
+@Injectable({ providedIn: 'root' })
+export class JobsApi {
+  private readonly http = inject(HttpClient);
+
+  list(): Observable<Schemas['JobListBody']> {
+    return this.http.get<Schemas['JobListBody']>(jobs);
+  }
+
+  get(id: string): Observable<Schemas['JobBody']> {
+    return this.http.get<Schemas['JobBody']>(`${jobs}/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * Streams the file as the body; it is never stored (BULK-05). The key makes a retry of the same file return the same
+   * job (API-03).
+   */
+  upload(file: Blob, provisional: boolean, key: string): Observable<Schemas['JobBody']> {
+    return this.http.post<Schemas['JobBody']>(
+      `${jobs}${provisional ? '?provisional=true' : ''}`,
+      file,
+      {
+        headers: {
+          // The server reads the format from the bytes; browsers name the same file differently.
+          'Content-Type': 'application/octet-stream',
+          'Idempotency-Key': key,
+        },
+      },
+    );
+  }
+
+  review(id: string, body: Schemas['JobReviewBody']): Observable<Schemas['JobBody']> {
+    return this.http.patch<Schemas['JobBody']>(`${jobs}/${encodeURIComponent(id)}`, body);
+  }
+
+  delete(id: string): Observable<unknown> {
+    return this.http.delete(`${jobs}/${encodeURIComponent(id)}`);
+  }
+
+  claims(
+    id: string,
+    after: number,
+    flagged: boolean,
+    count = 100,
+  ): Observable<Schemas['JobClaimsBody']> {
+    const query = new URLSearchParams({ after: String(after), count: String(count) });
+    if (flagged) {
+      query.set('flagged', 'true');
+    }
+    return this.http.get<Schemas['JobClaimsBody']>(
+      `${jobs}/${encodeURIComponent(id)}/claims?${query}`,
+    );
+  }
+
+  skipped(id: string, after: number, count = 100): Observable<Schemas['JobSkippedBody']> {
+    const query = new URLSearchParams({ after: String(after), count: String(count) });
+    return this.http.get<Schemas['JobSkippedBody']>(
+      `${jobs}/${encodeURIComponent(id)}/skipped?${query}`,
+    );
+  }
+
+  summary(id: string): Observable<Schemas['JobSummary']> {
+    return this.http.get<Schemas['JobSummary']>(`${jobs}/${encodeURIComponent(id)}/summary`);
+  }
+
+  results(
+    id: string,
+    after: string | null,
+    filter: ResultFilter,
+    count = 50,
+  ): Observable<Schemas['JobResultsBody']> {
+    const query = new URLSearchParams({ count: String(count) });
+    if (after) {
+      query.set('after', after);
+    }
+    if (filter.status) {
+      query.set('status', filter.status);
+    }
+    if (filter.flagged !== undefined) {
+      query.set('flagged', String(filter.flagged));
+    }
+    if (filter.reason) {
+      query.set('reason', filter.reason);
+    }
+    return this.http.get<Schemas['JobResultsBody']>(
+      `${jobs}/${encodeURIComponent(id)}/results?${query}`,
+    );
+  }
+
+  /** A download, read behind sign-in; it changes nothing on the server (BULK-05). */
+  download(id: string, file: Download, traces = false): Observable<HttpResponse<Blob>> {
+    return this.http.get(
+      `${jobs}/${encodeURIComponent(id)}/${file}${traces ? '?trace=true' : ''}`,
+      {
+        observe: 'response',
+        responseType: 'blob',
+      },
+    );
+  }
+}

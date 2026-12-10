@@ -70,7 +70,7 @@ public sealed record AdminStatus(
     DatasetsResponse Datasets,
     [property: Description("For each payment system, the dates of service its base datasets are all loaded for; a gap between two spans has none.")] IReadOnlyList<SystemPricingDates> AvailablePricingDates,
     IReadOnlyList<NextCheck> NextChecks,
-    [property: Description("Batch jobs queued and running; null until batch jobs exist (B9).")] JobCounts? Jobs,
+    [property: Description("Batch jobs queued and running.")] JobCounts Jobs,
     AiState Ai,
     [property: Description("Whether anyone holds the Admin role; null when Entra cannot be read (IAM-06).")] bool? HasAdmin,
     IReadOnlyList<Warning> Warnings)
@@ -113,7 +113,8 @@ public sealed record AdminStatus(
         }
 
         warnings.AddRange(notices.Select(n => new Warning("notice", n, "releases")));
-        return new AdminStatus(addresses, datasets, dates, [.. checks], null, new AiState(ai.Enabled, ai.WebLookup, foundry), roles.HasAdmin, warnings);
+        var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
+        return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.WebLookup, foundry), roles.HasAdmin, warnings);
     }
 
     private static string Releases(int count) => count == 1 ? "1 release is" : $"{count} releases are";

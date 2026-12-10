@@ -1,0 +1,182 @@
+using System.Text;
+using BreakingB.Api.Tests;
+using BreakingB.Bulk.Jobs;
+using BreakingB.Pricing.Contract;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using Npgsql;
+using Xunit;
+using static Microsoft.Playwright.Assertions;
+
+namespace BreakingB.Web.Tests;
+
+/// <summary>
+/// Bulk jobs in the browser on SYNTHETIC files (BULK-01, BULK-11): add a file, review and edit a flagged claim, Price
+/// all, then the summary, filters, downloads and opening a claim in the worksheet. Amounts come from
+/// <see cref="TestWorld"/>, so they are arithmetic only.
+/// </summary>
+public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
+{
+    /// <summary>A cane is priced in a state, so its line without a ZIP code waits for review.</summary>
+    private static readonly string CaneCsv = $"claim,code,modifier,units,date,charge\n=TESTCLAIM1,{TestWorld.Cane},NU,1,2026-05-01,45\n";
+
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "BULK-11")]
+    [Trait("Req", "EXP-09")]
+    [Trait("Req", "WS-05")]
+    public async Task A_flagged_claim_is_edited_priced_filtered_downloaded_and_opened_in_the_worksheet()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Bulk jobs" }).ClickAsync();
+        await AddAsync(page, CaneCsv);
+
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync();
+        var claim = page.GetByRole(AriaRole.Region, new() { Name = "Claim 1" });
+        await Expect(claim).ToContainTextAsync("Needs");
+        await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+        await claim.GetByLabel("Line 1 ZIP code").FillAsync(TestWorld.Zip);
+        await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Claim 1 saved." })).ToBeVisibleAsync();
+        await Expect(page.GetByText("No claim needs review.")).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Summary" })).ToBeVisibleAsync();
+
+        var lines = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" });
+        var row = lines.GetByRole(AriaRole.Row).Filter(new() { HasText = TestWorld.Cane });
+        await Expect(row).ToContainTextAsync("Priced");
+        await Expect(row).ToContainTextAsync("Yes");
+
+        // A status bar filters the table; selecting it again shows every line (DSN-08). The filters narrow it too.
+        var priced = page.GetByRole(AriaRole.Button, new() { Name = "Priced", Exact = false });
+        await priced.ClickAsync();
+        await Expect(priced).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(row).ToBeVisibleAsync();
+        await priced.ClickAsync();
+        await Expect(priced).ToHaveAttributeAsync("aria-pressed", "false");
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Status" }).SelectOptionAsync("unavailable");
+        await Expect(lines.GetByText("No line matches.")).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Status" }).SelectOptionAsync("");
+        await Expect(row).ToBeVisibleAsync();
+
+        // Downloads leave the job as it is; a cell a spreadsheet would run as a formula is escaped (BULK-11).
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole(AriaRole.Button, new() { Name = "Lines (CSV)" }).ClickAsync());
+        var csv = await File.ReadAllTextAsync((await download.PathAsync())!, TestContext.Current.CancellationToken);
+        Assert.Contains(TestWorld.Cane, csv, StringComparison.Ordinal);
+        Assert.Contains("'=TESTCLAIM1", csv, StringComparison.Ordinal);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Open claim 1 in the worksheet" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(TestWorld.Cane);
+        await Expect(page.GetByText("Imported", new() { Exact = true }).First).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "BULK-05")]
+    [Trait("Req", "ENG-12")]
+    public async Task A_refused_file_says_why_and_a_deleted_job_is_gone()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+
+        // Estimates as of a reference date only when asked for (ENG-12).
+        await Expect(page.GetByLabel("Include provisional estimates when requested-date pricing is incomplete")).Not.ToBeCheckedAsync();
+        await AddAsync(page, "not,a,claim,file\n1,2,3,4\n");
+        await Expect(page.GetByRole(AriaRole.Alert)).ToBeVisibleAsync();
+        await Expect(page.GetByText("Refused")).ToBeVisibleAsync();
+
+        page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Delete job" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk jobs", Level = 1 })).ToBeVisibleAsync();
+        await Expect(page.GetByText("No jobs yet.", new() { Exact = false })).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    public async Task Only_users_and_admins_find_bulk_jobs()
+    {
+        var client = await web.OpenAsync(identity: $"client-{Guid.NewGuid():N}", roles: "ApiClient");
+        await client.GotoAsync("/");
+        await Expect(client.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToBeVisibleAsync();
+        await Expect(client.GetByRole(AriaRole.Link, new() { Name = "Bulk jobs" })).ToHaveCountAsync(0);
+        await client.GotoAsync("/jobs");
+        await Expect(client.GetByRole(AriaRole.Heading, new() { Level = 1 })).Not.ToHaveTextAsync("Bulk jobs");
+
+        var admin = await web.OpenAsync(identity: $"admin-{Guid.NewGuid():N}", roles: "Admin");
+        await admin.GotoAsync("/jobs");
+        await Expect(admin.GetByRole(AriaRole.Heading, new() { Name = "Bulk jobs", Level = 1 })).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "RESP-04")]
+    public async Task The_jobs_screens_pass_automated_accessibility_checks_without_sideways_scrolling()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        await FitsEveryWidthAsync(page, "Bulk jobs");
+
+        await AddAsync(page, CaneCsv);
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+        await FitsEveryWidthAsync(page, "Bulk job");
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Summary" })).ToBeVisibleAsync();
+        await FitsEveryWidthAsync(page, "Bulk job");
+        Assert.Empty(await page.ViolationsAsync());
+    }
+
+    private async Task<IPage> OpenAsync(string identity) => await web.OpenAsync(identity: identity, roles: "User");
+
+    private static async Task AddAsync(IPage page, string csv)
+    {
+        await page.Locator("input[type=file]").SetInputFilesAsync(new FilePayload
+        {
+            Name = "claims.csv",
+            MimeType = "text/csv",
+            Buffer = Encoding.UTF8.GetBytes(csv),
+        });
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1 })).ToBeVisibleAsync();
+    }
+
+    /// <summary>The screen neither scrolls sideways nor fails the automated checks at any width (RESP-04, A11Y-01).</summary>
+    private static async Task FitsEveryWidthAsync(IPage page, string heading)
+    {
+        foreach (var width in Pages.Widths)
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = heading, Level = 1, Exact = true })).ToBeVisibleAsync();
+            Assert.False(await page.OverflowsAsync(), $"{heading} scrolls sideways at {width} px: {await page.EvaluateAsync<string>(Widest)}");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+        }
+
+        await page.SetViewportSizeAsync(1280, 800);
+    }
+
+    private const string Widest = """
+        [...document.querySelectorAll('body *')]
+          .filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth)
+          .slice(0, 5).map(e => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right)).join('; ')
+        """;
+
+    public sealed class App : WebApp
+    {
+        protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>
+        {
+            ["Jobs:Cleanup"] = "false",
+            ["RateLimits:CreationsPerHour"] = "1000",
+        };
+
+        protected override bool Jobs => true;
+    }
+}

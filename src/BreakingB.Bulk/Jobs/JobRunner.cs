@@ -1,0 +1,232 @@
+using System.Globalization;
+using System.Text.Json;
+using BreakingB.Admin;
+using BreakingB.Bulk.Data;
+using BreakingB.Bulk.Pricing;
+using BreakingB.Bulk.Reading;
+using BreakingB.Catalog;
+using BreakingB.Engine;
+using BreakingB.Pricing.Contract;
+using Npgsql;
+
+namespace BreakingB.Bulk.Jobs;
+
+/// <summary>Lease timing (BULK-10), from the design values: 60 seconds, renewed every 20, 3 attempts.</summary>
+public sealed record LeaseOptions
+{
+    public TimeSpan Length { get; init; } = TimeSpan.FromSeconds(60);
+
+    public TimeSpan Renew { get; init; } = TimeSpan.FromSeconds(20);
+
+    public int Attempts { get; init; } = 3;
+
+    /// <summary>Claims priced and published together.</summary>
+    public int ClaimsPerBatch { get; init; } = 100;
+}
+
+/// <summary>One line's result as stored and downloaded: what was priced, from which inputs, with what outcome.</summary>
+public sealed record JobLineResult
+{
+    public required int Claim { get; init; }
+
+    public required int Line { get; init; }
+
+    /// <summary>Matches the result to the claim; treated as PHI (BULK-05).</summary>
+    public string? ControlNumber { get; init; }
+
+    public required LineFields Input { get; init; }
+
+    /// <summary>The values first read, where the user edited them in review (EXP-09).</summary>
+    public LineFields? Original { get; init; }
+
+    public bool EditedBeforePricing => Original is not null;
+
+    public LineFlag? Flag { get; init; }
+
+    /// <summary>priced, provisional or unavailable.</summary>
+    public required string Status { get; init; }
+
+    public ReasonBody? Reason { get; init; }
+
+    /// <summary>The line priced on its requested date, as the REST API returns it.</summary>
+    public LineBodyResult? Requested { get; init; }
+
+    /// <summary>The line priced as of a reference date, when the job allows it (ENG-12): to be repriced later.</summary>
+    public LineBodyResult? Provisional { get; init; }
+
+    public string? BundleId { get; init; }
+}
+
+/// <summary>
+/// Prices queued jobs (BULK-10): takes one under a lease, prices it claim by claim with the same encounter rules as the
+/// worksheet (EDI-01, ENG-09) and the data pinned when it was queued, and publishes results only while the lease holds.
+/// A job priced twice keeps one set of results; a retry resumes after the last claim published.
+/// </summary>
+public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing, TimeProvider clock, LeaseOptions options)
+{
+    private static readonly LoadRights NoLoads = new(false, false, null);
+
+    /// <summary>Prices one waiting job, if any; false when none waits.</summary>
+    public async Task<bool> RunOneAsync(CancellationToken cancellationToken)
+    {
+        Lease? lease;
+        bool levelOneServed;
+        int after;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            lease = await JobStore.TakeAsync(connection, clock.GetUtcNow(), options.Length, options.Attempts);
+            if (lease is null)
+            {
+                return false;
+            }
+
+            // CPT content may be withdrawn at any time; a job uses it only while bulk results may show it (CPT-10).
+            levelOneServed = (await CptState.ReadAsync(connection, Today)).Serving.Exports;
+            after = await JobStore.LastPricedClaimAsync(connection, lease.Job);
+        }
+
+        var renewed = clock.GetUtcNow();
+        while (true)
+        {
+            IReadOnlyList<InputRow> page;
+            await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+            {
+                page = await JobStore.InputsAsync(connection, lease.Job, after, options.ClaimsPerBatch);
+            }
+
+            var results = new List<ResultRow>();
+            foreach (var claim in page.GroupBy(r => r.Claim))
+            {
+                results.AddRange(await PriceClaimAsync(lease, [.. claim], levelOneServed));
+            }
+
+            var last = page.Select(r => r.Claim).Distinct().Count() < options.ClaimsPerBatch;
+            await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+            {
+                if (!await JobStore.PublishAsync(connection, lease, results, clock.GetUtcNow(), complete: last))
+                {
+                    // The lease was lost, expired or the job deleted: nothing more is written.
+                    return true;
+                }
+
+                if (last)
+                {
+                    return true;
+                }
+
+                if (clock.GetUtcNow() - renewed >= options.Renew)
+                {
+                    if (!await JobStore.RenewAsync(connection, lease, clock.GetUtcNow(), options.Length))
+                    {
+                        return true;
+                    }
+
+                    renewed = clock.GetUtcNow();
+                }
+            }
+
+            after = page[^1].Claim;
+        }
+    }
+
+    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+
+    /// <summary>
+    /// Prices a claim's lines together. A line whose inputs cannot be priced here (CPT content not enabled, no date,
+    /// minutes) is left out and reported with its flag; every other line is priced, so the engine withholds what
+    /// depends on a flagged line and prices the rest (EDI-07).
+    /// </summary>
+    private async Task<IReadOnlyList<ResultRow>> PriceClaimAsync(Lease lease, IReadOnlyList<InputRow> lines, bool levelOneServed)
+    {
+        var bundle = lease.BundleId?.ToString(CultureInfo.InvariantCulture);
+        var held = lines.Where(l => l.Fields.DateOfService is null || l.Flag?.Reason is ReasonCodes.NotImplementedInRelease || (!levelOneServed && JobLines.IsLevelOne(l.Fields)))
+            .ToDictionary(l => l.Line);
+        var priced = lines.Where(l => !held.ContainsKey(l.Line)).ToList();
+
+        var requested = new Dictionary<string, LineBodyResult>(StringComparer.Ordinal);
+        var provisional = new Dictionary<string, LineBodyResult>(StringComparer.Ordinal);
+        var unpriced = new Dictionary<string, ReasonBody>(StringComparer.Ordinal);
+        if (priced.Count > 0)
+        {
+            var body = new PriceRequestBody { Lines = [.. priced.Select(l => JobLines.Body(l.Line, l.Fields))], BundleId = bundle, Include = [RequestReader.Trace] };
+            var outcome = await pricing.PriceAsync(body, NoLoads, Today);
+            Collect(outcome, requested, provisional: null, unpriced);
+            for (var i = 0; i < priced.Count && outcome.Errors.Count > 0; i++)
+            {
+                // A field error names the line by its place in the request; the other lines could not be priced either.
+                var own = outcome.Errors.FirstOrDefault(e => e.Field.StartsWith($"lines[{i}]", StringComparison.Ordinal));
+                unpriced[priced[i].Line.ToString(CultureInfo.InvariantCulture)] = new ReasonBody(
+                    ReasonCodes.InputInvalid, own?.Message ?? "Another line of the claim has inputs that cannot be priced.");
+            }
+
+            // Provisional estimates only when the owner asked for them (ENG-12), from the dates pricing offers.
+            var offer = outcome.Result?.Offer ?? outcome.Unpriced?.Offer;
+            if (lease.Provisional && offer is { Sets.Count: > 0 })
+            {
+                var accepted = body with { ReferenceDates = [.. offer.Sets.Select(s => new AcceptedDateBody { Lines = s.Lines, Date = s.Date })] };
+                Collect(await pricing.PriceAsync(accepted, NoLoads, Today), requested: null, provisional, unpriced: null);
+            }
+        }
+
+        return [.. lines.Select(line =>
+        {
+            var id = line.Line.ToString(CultureInfo.InvariantCulture);
+            var flag = held.TryGetValue(line.Line, out var h) ? h.Flag ?? (JobLines.IsLevelOne(h.Fields) ? JobLines.LevelOneOff : null) : line.Flag;
+            requested.TryGetValue(id, out var asked);
+            provisional.TryGetValue(id, out var asOf);
+            var reason = held.ContainsKey(line.Line) ? (flag is null ? new ReasonBody(ReasonCodes.MissingInput, "The line has no date of service.") : new ReasonBody(flag.Reason, flag.Text))
+                : unpriced.TryGetValue(id, out var why) ? why
+                : asked?.Unavailable;
+            var estimate = asked?.Estimates is [var first, ..] ? first : asOf?.Estimates is [var then, ..] ? then : null;
+            var status = asked is { Unavailable: null } && asked.Estimates.Count > 0 ? "priced"
+                : asOf is { Estimates.Count: > 0 } ? "provisional"
+                : "unavailable";
+            var stored = new JobLineResult
+            {
+                Claim = line.Claim,
+                Line = line.Line,
+                ControlNumber = line.ControlNumber,
+                Input = line.Fields,
+                Original = line.Original,
+                Flag = flag,
+                Status = status,
+                Reason = status == "priced" ? null : reason,
+                Requested = asked,
+                Provisional = asOf,
+                BundleId = bundle,
+            };
+            return new ResultRow(
+                line.Claim,
+                line.Line,
+                status,
+                flag is not null,
+                stored.Reason?.Reason,
+                estimate?.PaymentSystem,
+                estimate?.Facts.ChargeReview.Status,
+                (status == "provisional" ? asOf : asked)?.DateBasis.Kind ?? "requestedDate",
+                status == "provisional" ? asOf?.DateBasis.Date : null,
+                estimate?.Amounts.TryGetValue("allowed", out var allowed) == true && decimal.TryParse(allowed.Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ? amount : null,
+                JsonSerializer.Serialize(stored, JobStore.Json));
+        })];
+    }
+
+    private static void Collect(PricingOutcome outcome, Dictionary<string, LineBodyResult>? requested, Dictionary<string, LineBodyResult>? provisional, Dictionary<string, ReasonBody>? unpriced)
+    {
+        if (outcome.Result is { } result)
+        {
+            foreach (var line in result.Lines)
+            {
+                requested?.TryAdd(line.Id, line);
+            }
+
+            foreach (var line in result.Provisional?.Lines ?? [])
+            {
+                provisional?.TryAdd(line.Id, line);
+            }
+        }
+        else if (outcome.Unpriced is { } none)
+        {
+            unpriced?.TryAdd(none.Line ?? string.Empty, new ReasonBody(none.Reason, none.Detail));
+        }
+    }
+}

@@ -9,12 +9,14 @@
     {
       "code": "before_edits",
       "text": "Before edits: {edits} could change this amount and could not be evaluated.",
+      "summary": "Edits that could change the amount were not evaluated.",
       "appliesTo": ["amount", "charge"],
       "nextSteps": []
     },
     {
       "code": "before_first_release",
       "text": "Breaking B has no release published by {cutoff}. It can price as published from {first} on.",
+      "summary": "Breaking B has no release published by the date asked for.",
       "appliesTo": ["request"],
       "nextSteps": ["enterInput"]
     },
@@ -51,18 +53,21 @@
     {
       "code": "code_ended",
       "text": "{code} ended on {day}, before the date of service.",
+      "summary": "The code ended before the date of service.",
       "appliesTo": ["result"],
       "nextSteps": ["otherDate"]
     },
     {
       "code": "code_not_yet",
       "text": "{code} starts on {day}, after the date of service.",
+      "summary": "The code starts after the date of service.",
       "appliesTo": ["result"],
       "nextSteps": ["otherDate"]
     },
     {
       "code": "code_unknown",
       "text": "{code} is not in the code set for {date}.",
+      "summary": "The code is not in the code set for the date of service.",
       "appliesTo": ["result"],
       "nextSteps": ["enterInput"]
     },
@@ -93,6 +98,7 @@
     {
       "code": "deductible_too_large",
       "text": "The remaining deductible for {year} cannot be more than the annual {maximum}.",
+      "summary": "The remaining deductible is more than the annual deductible.",
       "appliesTo": ["request"],
       "nextSteps": ["enterInput"]
     },
@@ -147,6 +153,7 @@
     {
       "code": "input_invalid",
       "text": "{input} is not valid: {problem}.",
+      "summary": "An input is not valid.",
       "appliesTo": ["amount", "request"],
       "nextSteps": ["enterInput"]
     },
@@ -159,36 +166,42 @@
     {
       "code": "line_unavailable",
       "text": "Line {lines}: unavailable.",
+      "summary": "A line is unavailable.",
       "appliesTo": ["total"],
       "nextSteps": []
     },
     {
       "code": "lines_conflict",
       "text": "Lines {lines} cannot be billed together as entered: {why}.",
+      "summary": "Lines cannot be billed together as entered.",
       "appliesTo": ["amount"],
       "nextSteps": ["enterInput"]
     },
     {
       "code": "linked_line_unavailable",
       "text": "It depends on line {lines}, which is unavailable.",
+      "summary": "It depends on a line that is unavailable.",
       "appliesTo": ["amount", "check"],
       "nextSteps": []
     },
     {
       "code": "location_not_published",
       "text": "CMS publishes no amounts for {location}.",
+      "summary": "CMS publishes no amounts for the location.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["suppliedRate"]
     },
     {
       "code": "medicare_does_not_pay",
       "text": "Medicare does not pay for this service: {status}.",
+      "summary": "Medicare does not pay for the service.",
       "appliesTo": ["amount", "charge", "result"],
       "nextSteps": []
     },
     {
       "code": "missing_input",
       "text": "Enter {input}.",
+      "summary": "An input that pricing needs is missing.",
       "appliesTo": ["amount", "check", "result"],
       "nextSteps": ["enterInput"]
     },
@@ -207,30 +220,35 @@
     {
       "code": "modifier_ended",
       "text": "Modifier {modifier} ended on {day}, before the date of service.",
+      "summary": "A modifier ended before the date of service.",
       "appliesTo": ["result"],
       "nextSteps": ["enterInput"]
     },
     {
       "code": "modifier_not_yet",
       "text": "Modifier {modifier} starts on {day}, after the date of service.",
+      "summary": "A modifier starts after the date of service.",
       "appliesTo": ["result"],
       "nextSteps": ["enterInput"]
     },
     {
       "code": "modifier_unknown",
       "text": "Modifier {modifier} is not in the code set for {date}.",
+      "summary": "A modifier is not in the code set for the date of service.",
       "appliesTo": ["result"],
       "nextSteps": ["enterInput"]
     },
     {
       "code": "modifiers_conflict",
       "text": "Modifiers {modifiers} cannot be used together.",
+      "summary": "The modifiers cannot be used together.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["enterInput"]
     },
     {
       "code": "modifiers_not_published",
       "text": "CMS publishes no amount for {code} with {modifiers}.",
+      "summary": "CMS publishes no amount for the code with these modifiers.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["enterInput"]
     },
@@ -249,6 +267,7 @@
     {
       "code": "no_amount_published",
       "text": "CMS lists this item without an amount for {location}.",
+      "summary": "CMS lists the item without an amount for the location.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["suppliedRate"]
     },
@@ -267,6 +286,7 @@
     {
       "code": "no_data_for_date",
       "text": "Breaking B has no data for {date} from this source: {source}.",
+      "summary": "Breaking B has no data for the date of service from a source.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["load", "referenceDate", "otherDate", "suppliedRate"],
       "anotherDate": true
@@ -286,6 +306,7 @@
     {
       "code": "no_payment_system",
       "text": "No fee schedule that Breaking B prices from lists {code}.",
+      "summary": "No fee schedule that Breaking B prices from lists the code.",
       "appliesTo": ["result"],
       "nextSteps": ["suppliedRate", "lookUp"]
     },
@@ -298,18 +319,21 @@
     {
       "code": "no_separate_payment",
       "text": "Medicare makes no separate payment for this service: {status}.",
+      "summary": "Medicare makes no separate payment for the service.",
       "appliesTo": ["amount", "charge"],
       "nextSteps": []
     },
     {
       "code": "not_covered_indicator",
       "text": "CMS's code file says: {indicator}. This is general information, not a coverage decision.",
+      "summary": "CMS's code file has a coverage note. This is general information, not a coverage decision.",
       "appliesTo": ["label"],
       "nextSteps": []
     },
     {
       "code": "not_implemented_in_release",
       "text": "This version of Breaking B does not do this yet: {what}.",
+      "summary": "This version of Breaking B does not do this yet.",
       "appliesTo": ["amount", "check", "offer", "result"],
       "nextSteps": []
     },
@@ -322,6 +346,7 @@
     {
       "code": "observed_after_cutoff",
       "text": "{release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out.",
+      "summary": "A release with no publication date was left out.",
       "appliesTo": ["label"],
       "nextSteps": []
     },
@@ -334,18 +359,21 @@
     {
       "code": "priced_lines_only",
       "text": "For priced lines only. Not included: line {lines}.",
+      "summary": "For priced lines only.",
       "appliesTo": ["label"],
       "nextSteps": []
     },
     {
       "code": "provisional",
       "text": "Provisional estimate as of {reference}, not your date of service {date}.",
+      "summary": "Provisional estimate as of a reference date, not the date of service.",
       "appliesTo": ["label"],
       "nextSteps": []
     },
     {
       "code": "published_as_of",
       "text": "Priced with what CMS had published by {cutoff}, as far as Breaking B has seen it: a version replaced before Breaking B first saw it is not included. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim.",
+      "summary": "Priced with what CMS had published by the date asked for.",
       "appliesTo": ["label"],
       "nextSteps": []
     },
@@ -358,6 +386,7 @@
     {
       "code": "rate_mismatch",
       "text": "The supplied rate was not used: its {what} does not match the line.",
+      "summary": "The supplied rate was not used: it does not match the line.",
       "appliesTo": ["rate"],
       "nextSteps": ["enterInput"]
     },
@@ -376,6 +405,7 @@
     {
       "code": "rate_rules_missing",
       "text": "The supplied rate was not used: {what}",
+      "summary": "The supplied rate was not used: the rules it needs are missing.",
       "appliesTo": ["rate"],
       "nextSteps": ["enterInput"]
     },
@@ -388,6 +418,7 @@
     {
       "code": "reference_date_not_eligible",
       "text": "{reference} can no longer be used for this estimate.",
+      "summary": "The reference date can no longer be used for this estimate.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["referenceDate"]
     },
@@ -406,6 +437,7 @@
     {
       "code": "reference_unavailable",
       "text": "CMS reference amount unavailable: {why}",
+      "summary": "CMS reference amount unavailable.",
       "appliesTo": ["reference"],
       "nextSteps": []
     },
@@ -418,6 +450,7 @@
     {
       "code": "rental_ended",
       "text": "Medicare pays rent for at most {months} months.",
+      "summary": "Medicare pays rent for a limited number of months.",
       "appliesTo": ["amount", "charge"],
       "nextSteps": []
     },
@@ -442,6 +475,7 @@
     {
       "code": "source_held",
       "text": "The latest update of this source is held, since {since}: {source}.",
+      "summary": "The latest update of a source is held.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["load", "referenceDate", "otherDate", "suppliedRate"],
       "anotherDate": true
@@ -467,6 +501,7 @@
     {
       "code": "zip_unknown",
       "text": "CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it.",
+      "summary": "CMS's ZIP code file does not list the ZIP code.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["enterInput"]
     }

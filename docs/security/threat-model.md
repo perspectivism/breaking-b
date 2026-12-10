@@ -1,8 +1,8 @@
 # Threat model
 
-What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 4 (milestone B8):** ingestion, the database, the REST API, the MCP server, the web app and administration are built (EP-01, EP-02, EP-06 to EP-10, EP-15 and EP-17); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
+What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 5 (milestone B9):** ingestion, the database, the REST API, the MCP server, the web app, administration and bulk jobs are built (EP-01 to EP-04, EP-06 to EP-10, EP-15 and EP-17); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
 
-Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
+Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), megabytes (MB), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
 
 ## Contents
 
@@ -122,7 +122,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | EP-01 Search | Signed-in user | Length limits, parameterized SQL, rate limit | A-1, A-5 |
 | EP-02 Worksheet | Signed-in user | Validation, line cap, no storage | A-5, W-1, W-2 |
-| EP-03 CSV, EP-04 EDI | Signed-in user; content untrusted | Streaming, size and structure limits, listed fields | B-1 to B-7 |
+| EP-03 CSV, EP-04 EDI | Signed-in user; content untrusted | Streaming, size and structure limits, listed fields | B-1 to B-11 |
 | EP-05 Ask | Signed-in user; content untrusted | Egress gate, read-only tools | F-1 to F-5 |
 | EP-06 Admin | Admin | Role, audit, license attestations | A-2, A-3, D-3, I-8, I-9 |
 | EP-07 REST | User or application token | Role per endpoint, rate limit | A-1 to A-6 |
@@ -163,9 +163,9 @@ Denial of service and repudiation: see the API.
 | A-1 | T | SQL or pattern injection | Parameterized SQL; no user patterns | Integration: hostile search strings; CI check: analyzer |
 | A-2 | S, E | Forged token, or a role used beyond its rights | Token checks; deny by default; role per endpoint; administration only with the web app's own token and the Admin role; a program's token obtained with a client secret refused | API: `EntraTests`, wrong audience, issuer, key and expired tokens refused, a client-secret program token refused, and each channel's scope and client rules; `AdminTests`, every other role refused |
 | A-3 | R | An Admin denies a change | Audit entry in the same transaction, with the Admin's object ID and the old and new values; `api` can add entries, never change or delete them | `SchemaTests`: the role cannot change the audit; API: `AdminTests`, settings, imports, license and removal entries |
-| A-4 | I | One caller reads another's job, or an ID is guessed | Owner check; unguessable IDs; `404` for others | API: cross-user and cross-application reads refused |
+| A-4 | I | One caller reads another's job, or an ID is guessed | Owner check; unguessable IDs; `404` for others | `JobApiTests`: cross-user and cross-application reads refused |
 | A-5 | D | Flooding or very large requests | Shared rate limits on every `/api` request and `/mcp` message; 1 MiB body, 50-line and 20-error caps; at most four older snapshots kept and two read at once, a third refused; cutoffs keyed by their releases, never by the day asked for, and replays by bundle; a request waiting on a read holds no connection. Pricing itself works in memory on at most 50 lines; a historical comparison prices those lines on two dates, or on each day in a range where an estimate can change, refused when the range spans more than ten years or has more than 60 such days | API: body, line and error caps; comparison fields, and a range with more than 60 change days refused (`Comparison_fields_are_checked`); browser: the refusal shown with its reason (`A_range_with_too_many_changes_is_refused_with_the_reason`); MCP: a flood of tool listings refused; Ingestion: a third older read refused without evicting the cache, and requests waiting on one read with a two-connection pool; host test: one limit across pods |
-| A-6 | I | Upload values or prices in logs, URLs or errors | Values in bodies only; structured logs without inputs | API and Bulk: log scan after synthetic traffic |
+| A-6 | I | Upload values or prices in logs, URLs or errors | Values in bodies only; structured logs without inputs; job URLs carry only opaque IDs | `JobApiTests`: a sentinel claim value absent from every log line after upload, pricing and download |
 | A-7 | E | Development sign-in left on in production | Refuses to start | API: startup test |
 | A-8 | I, T | A caller reuses another's idempotency key to learn or replace what that request made | Keys belong to the identity that sent them; a different request with a key is refused | API: the same key from two identities makes two loads; a changed body is refused |
 | A-9 | I | The contract served without sign-in at `/openapi` helps an attacker | It holds only the published contract, already in the public source; no data or settings | API: served in Production without sign-in |
@@ -178,13 +178,17 @@ Denial of service and repudiation: see the API.
 
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
-| B-1 | D | Archive bomb, huge or malformed file | No archives; size, segment and nesting limits; one claim at a time | Bulk: fuzzing and limit tests |
-| B-2 | I | PHI kept beyond need | [Listed fields only](../adr/0009-upload-privacy.md); expiry; **Delete job** | Bulk: stored columns against the list; nothing left after delete or expiry |
+| B-1 | D | Archive bomb, huge or malformed file | Nothing decompressed: other media types and any `Content-Encoding` refused with `415`; 100 MB, also for a body without a declared length; 50,000 claims; 10,000,000 segments and CSV rows of at most 4,096 characters, counted while streaming; one claim held at a time and no tree of levels ([limits](../bulk-and-edi.md#limits)); 10 jobs an hour per identity | `BulkReaderTests`: seeded fuzzing, each limit, a long CSV row with many fields; `UploadLimitTests`: a file at the limits read in flat memory; `JobApiTests`: `413`, `415` for other media types and compressed bodies, a body without a declared length stopped at 100 MB, `429` per identity |
+| B-2 | I | PHI kept beyond need | [Listed fields only](../adr/0009-upload-privacy.md), no ZIP code for a line not priced by location; expiry; **Delete job** | `JobApiTests`: **Delete job** removes inputs and results, expiry and cleanup; `BulkReaderTests`: a drug line keeps no ZIP code; stored columns against the list planned |
 | B-3 | I | PHI reaches a model or web search | `Bulk` cannot reference `Ai`; upload marks; no free text on those screens | Architecture: dependency rule; AI (fakes): no synthetic claim value in any request; Browser: no text box |
-| B-4 | T | A spreadsheet formula in an export | Escaped | Bulk: formula prefixes |
-| B-5 | T | A stale worker overwrites results | Lease number checked in the same transaction | Integration: an expired worker's write refused |
-| B-6 | I | Admin or support staff read claims | Admins see counts and redacted reasons; `db-connect.sh` cannot read `job` | API: Admin refused; Integration: role test |
-| B-7 | I | Linked claims reveal a patient | The key stays in memory; only numbers within the job are stored | Bulk: no key in stored rows or logs |
+| B-4 | T | A spreadsheet formula in an export | Escaped | `BulkReaderTests`: each formula prefix, and a plain negative number left as it is; `JobApiTests`, `JobsTests`: the CSV download |
+| B-5 | T | A stale worker overwrites results | Lease number checked in the same transaction | `JobLeaseTests`: a worker's publish after losing or outliving its lease, or after cancellation, refused |
+| B-6 | I | Admin or support staff read claims | Admins see counts and redacted reasons; `db-connect.sh` cannot read `job` | `JobApiTests`: job health without inputs, rejection redacted; Integration: role test |
+| B-7 | I | Linked claims reveal a patient | The key stays in memory; only numbers within the job are stored | Bulk (C3): no key in stored rows or logs |
+| B-8 | T, I | A retry makes a second job, or a reused key returns another upload's job | Idempotency keys per identity, compared with a keyed digest of the whole upload; a refused or interrupted upload releases its key | `JobApiTests`: a replay, a reuse with another file, a cut-off upload, a lost response, an identical upload while the first is read |
+| B-9 | I | An upload cut off part way leaves PHI behind | The half-read job is deleted at once; cleanup deletes any still reading after an hour | `JobApiTests`: cut-off upload, cleanup of an upload left reading |
+| B-10 | I | Level I content from an upload outlives the CPT license | Removing CPT content deletes jobs with Level I codes or modifiers | `JobApiTests`: CPT removal |
+| B-11 | I | A reverse proxy writes upload bodies to disk | The ingress streams request bodies ([open item 34](../open-items.md#decisions)) | Deployment (B12): ingress configuration |
 
 Spoofing and repudiation: as the API.
 

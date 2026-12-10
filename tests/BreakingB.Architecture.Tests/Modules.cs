@@ -13,7 +13,7 @@ internal static class Modules
         ["Admin"] = ["Database"],
         ["Ai"] = ["Admin", "Catalog", "Database", "Pricing"],
         ["Api"] = ["Admin", "Ai", "Bulk", "Catalog", "Identity", "Ingestion", "Mcp", "Pricing"],
-        ["Bulk"] = ["Admin", "Database", "Pricing"],
+        ["Bulk"] = ["Admin", "Catalog", "Database", "Pricing"],
         ["Catalog"] = ["Database", "Engine"],
         ["Database"] = [],
         ["Engine"] = [],
@@ -21,7 +21,7 @@ internal static class Modules
         ["Ingestion"] = ["Admin", "Catalog", "Database"],
         ["Mcp"] = ["Ai", "Catalog", "Identity", "Ingestion", "Pricing"],
         ["Pricing"] = ["Catalog", "Database", "Engine"],
-        ["Worker"] = ["Admin", "Ai", "Bulk", "Database", "Ingestion"],
+        ["Worker"] = ["Admin", "Ai", "Bulk", "Database", "Ingestion", "Pricing"],
     };
 
     /// <summary>

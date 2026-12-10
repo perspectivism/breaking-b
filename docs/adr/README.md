@@ -14,7 +14,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0006: PostgreSQL as the only data service](0006-postgresql.md) | Accepted | DB-01 to DB-10, BULK-04, ARC-03, SCL-04, SCL-12; B2, B9, B12 |
 | [0007: DbUp with an advisory lock for migrations](0007-migrations.md) | Accepted | DB-05; B2, B12, F1 |
 | [0008: Pricing from memory, with shared rate limits in PostgreSQL](0008-pricing-from-memory.md) | Accepted | ENG-08, SCL-05, SCL-11, API-03, BULK-03, CPT-10; B4, B6, B12, C3 |
-| [0009: What is kept from uploads](0009-upload-privacy.md) | Accepted | BULK-01, BULK-05, BULK-08, EDI-14, RCN-04, API-03, OBS-07, SEC-04; B7, B9, C3, E2, G1 |
+| [0009: What is kept from uploads](0009-upload-privacy.md) | Accepted; partly superseded by [ADR 0027](0027-claim-locations.md) | BULK-01, BULK-05, BULK-08, EDI-14, RCN-04, API-03, OBS-07, SEC-04; B7, B9, C3, E2, G1 |
 | [0010: In-house EDI reader](0010-edi-parser.md) | Accepted | EDI-04, EDI-06 to EDI-14, RCN-04; B9, E2, G1 |
 | [0011: Entra sign-in for people, programs and MCP clients](0011-sign-in.md) | Accepted | IAM-01 to IAM-08, ADM-07, MCP-01, MCP-03, K8S-01; B6, B8, B12, P1 |
 | [0012: Foundry through the OpenAI .NET library](0012-foundry.md) | Accepted | AI-01 to AI-16, ADM-11, SEC-02; B10, P4 |
@@ -32,6 +32,8 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0024: Charts drawn by the web app's own templates](0024-charts.md) | Accepted | DSN-08, EXP-07, SEC-07, RESP-01; B7, B9 |
 | [0025: A nonce for each page load in the Content Security Policy](0025-csp-nonce.md) | Accepted | SEC-07, DSN-01; B7 |
 | [0026: Administration: setup gate, CPT permissions and uploads](0026-administration.md) | Accepted | ADM-01 to ADM-10, CPT-01 to CPT-06, CPT-09, CPT-10, IAM-06, ING-07, ING-17, ING-21, SEC-06; B8, B9, B10, B11, C1, C3 |
+| [0027: Where an 837P line is priced](0027-claim-locations.md) | Accepted | EDI-01, EDI-04, EDI-12, BULK-05; B9 |
+| [0028: Reviewing flagged claims on the job page](0028-job-review.md) | Accepted | BULK-01, EDI-01, EDI-07, EXP-09, WS-05; B9 |
 
 ## Related
 

@@ -33,6 +33,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         ["compare-range.png"] = t => t.CompareRangeAsync(),
         ["glossary-popover.png"] = t => t.GlossaryPopoverAsync(),
         ["held-release.png"] = t => t.HeldReleaseAsync(),
+        ["job-review.png"] = t => t.JobReviewAsync(),
+        ["job-summary.png"] = t => t.JobSummaryAsync(),
         ["results.png"] = t => t.ResultsAsync(1280),
         ["results-phone.png"] = t => t.ResultsAsync(375),
         ["search.png"] = t => t.SearchAsync(),
@@ -160,6 +162,55 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return await release.ScreenshotAsync(Shot());
     }
 
+    /// <summary>A bulk job in review whose one claim is flagged: a cane with no ZIP code (BULK-01, EDI-07).</summary>
+    private async Task<byte[]> JobReviewAsync()
+    {
+        var owner = $"screenshots-{Guid.NewGuid():N}";
+        var id = await JobAsync(owner, $"claim,code,modifier,units,date,zip,charge\nTESTCLAIM1,{Cane},NU,1,{Day},,80\n", priceAll: false);
+        var page = await OpenAsync(1280, $"/jobs/{id}", "Bulk job", "User", owner);
+        var review = page.GetByRole(AriaRole.Region, new() { Name = "Review" });
+        await Expect(review).ToContainTextAsync("Needs");
+        return await review.ScreenshotAsync(Shot());
+    }
+
+    /// <summary>
+    /// A complete bulk job's summary (BULK-11, DSN-08): a priced drug and cane, a code with no payment amount, and a
+    /// cane priced without its ZIP code, flagged.
+    /// </summary>
+    private async Task<byte[]> JobSummaryAsync()
+    {
+        var owner = $"screenshots-{Guid.NewGuid():N}";
+        var csv = $"""
+            claim,code,modifier,units,date,zip,charge
+            TESTCLAIM1,{Drug},,3,2026-08-01,,45
+            TESTCLAIM1,{Cane},NU,1,{Day},{Zip},80
+            TESTCLAIM2,{Unpriced},,1,{Day},{Zip},50
+            TESTCLAIM3,{Cane},NU,1,{Day},,80
+
+            """;
+        var id = await JobAsync(owner, csv, priceAll: true);
+        var page = await OpenAsync(1280, $"/jobs/{id}", "Bulk job", "User", owner);
+        var summary = page.GetByRole(AriaRole.Region, new() { Name = "Summary" });
+        await Expect(summary).ToContainTextAsync("Allowed totals");
+        return await summary.ScreenshotAsync(Shot());
+    }
+
+    /// <summary>Uploads a CSV as its owner and, with priceAll, prices it; returns the job's ID.</summary>
+    private async Task<string> JobAsync(string owner, string csv, bool priceAll)
+    {
+        using var client = web.As(owner, "User");
+        using var content = new StringContent(csv, System.Text.Encoding.UTF8, "text/csv");
+        using var response = await client.PostAsync(new Uri("/api/v1/jobs" + (priceAll ? "?priceAll=true" : string.Empty), UriKind.Relative), content, TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var id = (await response.JsonAsync()).GetProperty("id").GetString()!;
+        if (priceAll)
+        {
+            await web.RunJobsAsync();
+        }
+
+        return id;
+    }
+
     /// <summary>First-run setup's CPT content step with Download from CMS files chosen (ADM-10, CPT-04), on a synthetic license text.</summary>
     private async Task<byte[]> SetupCptAsync()
     {
@@ -188,9 +239,9 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
     private static LocatorScreenshotOptions Shot() => new() { Animations = ScreenshotAnimations.Disabled };
 
-    private async Task<IPage> OpenAsync(int width, string path = "/", string heading = "Worksheet", string? roles = null)
+    private async Task<IPage> OpenAsync(int width, string path = "/", string heading = "Worksheet", string? roles = null, string? identity = null)
     {
-        var page = await web.OpenAsync(width, ColorScheme.Light, ReducedMotion.Reduce, identity: $"screenshots-{Guid.NewGuid():N}", roles: roles);
+        var page = await web.OpenAsync(width, ColorScheme.Light, ReducedMotion.Reduce, identity: identity ?? $"screenshots-{Guid.NewGuid():N}", roles: roles);
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
         await page.GotoAsync(path);
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = heading, Level = 1 })).ToBeVisibleAsync();
@@ -275,6 +326,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     /// </summary>
     public sealed class App : WebApp
     {
+        protected override bool Jobs => true;
+
         protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>
         {
             ["Mcp:Resource"] = "https://breakingb.example.com/mcp",

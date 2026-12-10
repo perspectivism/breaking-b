@@ -72,6 +72,43 @@ public static class TestWorld
             new(new Guid("00000000-0000-7000-8000-000000000032"), "Synthetic equipment July 2026", [Span("2026-07-01", "2027-01-01")], Equipment(110))]),
     };
 
+    /// <summary>Basic life support, non-emergency: a HCPCS Level II ambulance code, $400.00 in every area (synthetic).</summary>
+    public const string Ambulance = "A0428";
+
+    /// <summary><see cref="Snapshot"/> with an ambulance fee schedule, for checking where an ambulance line is priced.</summary>
+    public static readonly Snapshot WithAmbulance = Snapshot with
+    {
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Ambulance)],
+            Modifiers.Select(m => Code(m))), Always),
+        Ambulance = Dataset("ambulance", new AmbulanceRates([("0", "0", Ambulance, new AmbulanceRate(400, 400, 400, null, Row("rate_ambulance", 1)))]), Always),
+    };
+
+    /// <summary>A hospital bed, rented under the capped rental rules: $50.00 a month in state XX (synthetic).</summary>
+    public const string Bed = "E0260";
+
+    /// <summary>A made-up state where the cane has a rural amount, so its state alone does not price it.</summary>
+    public const string RuralState = "YY";
+
+    /// <summary>A made-up ZIP code in <see cref="RuralState"/>.</summary>
+    public static readonly string RuralStateZip = 11.ToString("D5", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// <see cref="WithAmbulance"/> with what review asks for: a capped rental, the shared-trip and first-month modifiers,
+    /// and a cane with a rural amount in <see cref="RuralState"/> (all synthetic).
+    /// </summary>
+    public static readonly Snapshot ForReview = WithAmbulance with
+    {
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Ambulance), Code(Bed, pricing: "36")],
+            Modifiers.Concat(["GM", "KH"]).Select(m => Code(m))), Always),
+        Equipment = Dataset("dmepos", Equipment(100, rural: true), Span("2026-01-01", "2026-07-01")),
+        Places = Dataset(
+            "zip-locality",
+            new Places([(Zip, new Place(State, "0", "0", string.Empty), false, Row("zip_locality", 1)), (RuralStateZip, new Place(RuralState, "0", "0", string.Empty), false, Row("zip_locality", 2))], []),
+            Always),
+    };
+
     public static DateOnly On(string day) => DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public static DateRange Span(string from, string until) => new(On(from), On(until));
@@ -92,7 +129,7 @@ public static class TestWorld
             .Select(p => new PolicyParameter(p.Item1, Always.From, Always.Until, null, p.Item2, Source))]),
     };
 
-    private static EquipmentRelease Equipment(decimal cane) =>
+    private static EquipmentRelease Equipment(decimal cane, bool rural = false) =>
             new EquipmentRelease(
                 new EquipmentRates(new Dictionary<string, FrozenDictionary<string, EquipmentPrices>>
                 {
@@ -101,7 +138,17 @@ public static class TestWorld
                         [EquipmentRates.Key(EquipmentRates.Split("NU"))] = new()
                         {
                             Category = "IN",
-                            States = new Dictionary<string, EquipmentPrice> { [State] = new(State, cane, null, false, Row("rate_dme", 1)) }.ToFrozenDictionary(),
+                            States = new EquipmentPrice[] { new(State, cane, null, false, Row("rate_dme", 1)), new(RuralState, cane, cane + 10, false, Row("rate_dme", 2)) }
+                                .Where(p => rural || p.Area == State).ToFrozenDictionary(p => p.Area),
+                            Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
+                        },
+                    }.ToFrozenDictionary(),
+                    [Bed] = new Dictionary<string, EquipmentPrices>
+                    {
+                        [EquipmentRates.Key(EquipmentRates.Split("RR"))] = new()
+                        {
+                            Category = "CR",
+                            States = new Dictionary<string, EquipmentPrice> { [State] = new(State, 50, null, false, Row("rate_dme", 3)) }.ToFrozenDictionary(),
                             Areas = FrozenDictionary<string, EquipmentPrice>.Empty,
                         },
                     }.ToFrozenDictionary(),

@@ -79,6 +79,22 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     }
 
     [Fact]
+    [Trait("Req", "CHG-03")]
+    public async Task Charge_review_comes_with_the_same_fields_and_status_as_REST()
+    {
+        var line = new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01", location = new { zip = Zip }, charge = "80.00" };
+        await using var client = await ConnectAsync("mcp-charge");
+        var result = await CallAsync(client, "price", new { lines = new[] { line } });
+
+        using var rest = api.As("mcp-charge");
+        var expected = await (await rest.Post("/api/v1/price", new { lines = new[] { line } })).JsonAsync();
+        static JsonElement Review(JsonElement estimate) => estimate.GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("facts").GetProperty("chargeReview");
+        var review = Review(result.GetProperty("estimate"));
+        Assert.Equal("chargeBelowFeeSchedule", review.GetProperty("status").GetString());
+        Assert.True(JsonElement.DeepEquals(Review(expected), review));
+    }
+
+    [Fact]
     [Trait("Req", "EXP-05")]
     [Trait("Req", "MCP-01")]
     public async Task Explain_price_gives_the_trace_rest_gives()

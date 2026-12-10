@@ -6,11 +6,107 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 ## Contents
 
+- [job](#job)
 - [ops](#ops)
 - [ref](#ref)
 - [release](#release)
 - [search](#search)
 - [Related](#related)
+
+## job
+
+### job.job
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `owner` | text | yes |  |
+| `format` | text | yes |  |
+| `state` | text | yes |  |
+| `provisional` | boolean | yes | `false` |
+| `bundle_id` | bigint |  |  |
+| `created_at` | timestamp with time zone | yes |  |
+| `queued_at` | timestamp with time zone |  |  |
+| `started_at` | timestamp with time zone |  |  |
+| `finished_at` | timestamp with time zone |  |  |
+| `expires_at` | timestamp with time zone | yes |  |
+| `lease_number` | integer | yes | `0` |
+| `lease_expires` | timestamp with time zone |  |  |
+| `attempts` | integer | yes | `0` |
+| `rejection` | text |  |  |
+| `failure` | text |  |  |
+| `claims_read` | integer | yes | `0` |
+| `lines_read` | integer | yes | `0` |
+| `claims_skipped` | integer | yes | `0` |
+| `claims_flagged` | integer | yes | `0` |
+| `lines_done` | integer | yes | `0` |
+| `upload_key` | bytea | yes |  |
+| `upload_digest` | bytea |  |  |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (bundle_id) REFERENCES release.bundle(id)`
+- `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
+- `CHECK ((attempts >= 0))`
+- `CHECK ((format = ANY (ARRAY['csv'::text, '837p'::text])))`
+- `CHECK ((length(upload_digest) = 32))`
+- `CHECK ((length(upload_key) = 32))`
+- `CHECK ((state = ANY (ARRAY['validating'::text, 'rejected'::text, 'review'::text, 'queued'::text, 'running'::text, 'complete'::text, 'failed'::text])))`
+
+### job.job_input
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `claim` | integer | yes |  |
+| `line` | integer | yes |  |
+| `control_number` | text |  |  |
+| `fields` | jsonb | yes |  |
+| `original_fields` | jsonb |  |  |
+| `flag` | jsonb |  |  |
+
+- `PRIMARY KEY (job_id, claim, line)`
+- `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
+- `CHECK ((claim > 0))`
+- `CHECK ((length(control_number) <= 38))`
+- `CHECK ((line > 0))`
+
+### job.job_result
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `claim` | integer | yes |  |
+| `line` | integer | yes |  |
+| `status` | text | yes |  |
+| `flagged` | boolean | yes |  |
+| `claim_flagged` | boolean | yes |  |
+| `reason` | text |  |  |
+| `payment_system` | text |  |  |
+| `charge_review` | text |  |  |
+| `date_basis` | text | yes |  |
+| `reference_date` | date |  |  |
+| `allowed` | numeric(12,2) |  |  |
+| `result` | jsonb | yes |  |
+
+- `PRIMARY KEY (job_id, claim, line)`
+- `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
+- `CHECK ((status = ANY (ARRAY['priced'::text, 'provisional'::text, 'unavailable'::text])))`
+- `INDEX btree (job_id, ((NOT claim_flagged)), claim, line)`
+
+### job.job_skipped
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `claim` | integer | yes |  |
+| `position` | text | yes |  |
+| `reason` | text | yes |  |
+
+- `PRIMARY KEY (job_id, claim)`
+- `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
+- `CHECK ((claim > 0))`
+- `CHECK ((length("position") <= 100))`
+- `CHECK ((length(reason) <= 500))`
 
 ## ops
 

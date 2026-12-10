@@ -85,7 +85,8 @@ public sealed class PricingService(Snapshots snapshots)
         return new PricingOutcome([], null, response);
     }
 
-    public async Task<(RequiredInputsResponse? Result, IReadOnlyList<FieldError> Errors)> InputsAsync(PriceRequestBody body)
+    /// <param name="dates">Whether to list the dates each line can be priced on; bulk intake does not need them.</param>
+    public async Task<(RequiredInputsResponse? Result, IReadOnlyList<FieldError> Errors)> InputsAsync(PriceRequestBody body, bool dates = true)
     {
         var (request, errors, data) = await ReadAsync(body);
         if (request is null)
@@ -95,7 +96,7 @@ public sealed class PricingService(Snapshots snapshots)
 
         return (new RequiredInputsResponse([.. request.Lines.Select(line =>
         {
-            var inputs = Engine.Inputs(line, data!);
+            var inputs = Engine.Inputs(line, data!, dates);
             return new LineInputs(
                 line.Id,
                 inputs.Systems,

@@ -1,0 +1,215 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import type { Schemas } from '../api/api';
+import { Status } from '../shared/status';
+import { when } from '../shared/when';
+import { JobsApi } from './jobs-api';
+import { stateKind, stateName } from './job-view';
+
+/**
+ * Bulk jobs (BULK-01): a CSV batch or an 837P file is added with Choose file or by drag and drop, never pasted, and
+ * read once as it streams; each person sees only their own jobs (BULK-06).
+ */
+@Component({
+  selector: 'app-jobs-page',
+  imports: [RouterLink, Status],
+  styleUrl: './jobs.scss',
+  template: `
+    <h1>Bulk jobs</h1>
+    <p class="hint">
+      Price a CSV batch or an 837 professional claim file. The file is read once and not kept; only
+      the pricing inputs are, until you delete the job or it expires.
+    </p>
+
+    <section
+      class="drop"
+      [class.over]="over()"
+      aria-labelledby="add-file"
+      (dragover)="dragOver($event)"
+      (dragleave)="over.set(false)"
+      (drop)="dropped($event)"
+    >
+      <h2 id="add-file">Add a file</h2>
+      <p class="hint">Drop a file here, or choose one. At most 100 MB and 50,000 claims.</p>
+      <label class="check">
+        <input type="checkbox" [checked]="provisional()" (change)="toggleProvisional($event)" />
+        Include provisional estimates when requested-date pricing is incomplete
+      </label>
+      <div class="actions">
+        <input
+          #picker
+          hidden
+          type="file"
+          accept=".csv,.txt,.837,.x12,.edi,text/csv,text/plain"
+          (change)="picked($event)"
+        />
+        <button type="button" class="primary" [disabled]="sending()" (click)="picker.click()">
+          Choose file
+        </button>
+        @if (sending()) {
+          <span role="status">Reading the file…</span>
+        }
+      </div>
+      @if (failure(); as text) {
+        <p role="alert">
+          <app-status kind="critical">{{ text }}</app-status>
+          @if (retry()) {
+            <button type="button" (click)="send()">Try again</button>
+          }
+        </p>
+      }
+    </section>
+
+    <h2>Your jobs</h2>
+    @if (listFailed()) {
+      <p role="alert">
+        <app-status kind="critical">Your jobs could not be read.</app-status>
+        <button type="button" (click)="read()">Try again</button>
+      </p>
+    } @else if (jobs(); as list) {
+      @if (list.length === 0) {
+        <p class="hint">No jobs yet. Jobs are deleted when they expire.</p>
+      } @else {
+        <div class="scroll" tabindex="0" role="region" aria-label="Your jobs">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Added</th>
+                <th scope="col">File type</th>
+                <th scope="col">State</th>
+                <th scope="col" class="amount">Claims</th>
+                <th scope="col" class="amount">Lines</th>
+                <th scope="col">Expires</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (job of list; track job.id) {
+                <tr>
+                  <th scope="row">
+                    <a [routerLink]="['/jobs', job.id]">{{ when(job.createdAt) }}</a>
+                  </th>
+                  <td>{{ job.format === '837p' ? '837P' : 'CSV' }}</td>
+                  <td>
+                    <app-status [kind]="stateKind(job.state)">{{
+                      stateName(job.state)
+                    }}</app-status>
+                  </td>
+                  <td class="amount">{{ job.progress.claimsRead }}</td>
+                  <td class="amount">{{ job.progress.linesRead }}</td>
+                  <td>{{ when(job.expiresAt) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    } @else {
+      <p role="status">Reading your jobs…</p>
+    }
+  `,
+})
+export class JobsPage {
+  private readonly api = inject(JobsApi);
+  private readonly router = inject(Router);
+
+  protected readonly jobs = signal<readonly Schemas['JobBody'][] | null>(null);
+  protected readonly listFailed = signal(false);
+  protected readonly provisional = signal(false);
+  protected readonly sending = signal(false);
+  protected readonly over = signal(false);
+  protected readonly failure = signal<string | null>(null);
+  /** Whether the last upload can be sent again as it was: it stopped before the server answered. */
+  protected readonly retry = signal(false);
+  protected readonly when = when;
+  protected readonly stateName = stateName;
+  protected readonly stateKind = stateKind;
+
+  // The file and key of the upload under way; a retry sends the same file with the same key (API-03).
+  private pending: { file: File; key: string; provisional: boolean } | null = null;
+
+  constructor() {
+    void this.read();
+  }
+
+  async read(): Promise<void> {
+    this.listFailed.set(false);
+    try {
+      this.jobs.set((await firstValueFrom(this.api.list())).jobs);
+    } catch {
+      this.listFailed.set(true);
+    }
+  }
+
+  protected toggleProvisional(event: Event): void {
+    this.provisional.set((event.target as HTMLInputElement).checked);
+  }
+
+  protected dragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.over.set(true);
+  }
+
+  protected dropped(event: DragEvent): void {
+    event.preventDefault();
+    this.over.set(false);
+    const file = event.dataTransfer?.files[0];
+    if (file) {
+      this.start(file);
+    }
+  }
+
+  protected picked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) {
+      this.start(file);
+    }
+  }
+
+  private start(file: File): void {
+    this.pending = { file, key: crypto.randomUUID(), provisional: this.provisional() };
+    void this.send();
+  }
+
+  async send(): Promise<void> {
+    const pending = this.pending;
+    if (!pending) {
+      return;
+    }
+    this.sending.set(true);
+    this.failure.set(null);
+    this.retry.set(false);
+    try {
+      const job = await firstValueFrom(
+        this.api.upload(pending.file, pending.provisional, pending.key),
+      );
+      this.pending = null;
+      await this.router.navigate(['/jobs', job.id]);
+    } catch (error) {
+      const problem =
+        error instanceof HttpErrorResponse
+          ? (error.error as { detail?: unknown; job?: unknown } | null)
+          : null;
+      if (typeof problem?.job === 'string') {
+        // The file was refused: its job says why.
+        this.pending = null;
+        await this.router.navigate(['/jobs', problem.job]);
+        return;
+      }
+      const answered = error instanceof HttpErrorResponse && error.status > 0;
+      this.retry.set(!answered || (error instanceof HttpErrorResponse && error.status >= 500));
+      this.failure.set(
+        typeof problem?.detail === 'string'
+          ? problem.detail
+          : answered
+            ? 'The file could not be added.'
+            : 'The upload stopped before it finished. Try again to send the same file.',
+      );
+    } finally {
+      this.sending.set(false);
+    }
+  }
+}

@@ -89,14 +89,15 @@ public sealed class PricingEngine
     }
 
     /// <summary>The inputs that matter for a line, and the dates it can be priced on (ENG-06, ENG-11).</summary>
-    public RequiredInputs Inputs(LineRequest line, Snapshot data)
+    /// <param name="dates">Whether to find the dates, which evaluates the line once for each day its data changes.</param>
+    public RequiredInputs Inputs(LineRequest line, Snapshot data, bool dates = true)
     {
         if (Problems(line).FirstOrDefault() is { } problem)
         {
             return new RequiredInputs([], [], problem, []);
         }
 
-        var available = new ReferenceDates(_systems, data).Available(line);
+        var available = dates ? new ReferenceDates(_systems, data).Available(line) : [];
         var basis = new DateBasis(line.DateOfService, false);
         var evaluated = Evaluation.Of(_systems, new PricingRequest { Lines = [line] }, data).Lines[0];
         var systems = evaluated.Drafts.Select(d => d.System).Distinct().ToList();

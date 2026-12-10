@@ -77,6 +77,9 @@
   <a routerLink="/data">Medicare data</a>
   <a routerLink="/about">About</a>
   <a routerLink="/glossary">Glossary</a>
+  @if (account.canUseJobs() && account.ready()) {
+    <a routerLink="/jobs">Bulk jobs</a>
+  }
   @if (account.isAdmin() && account.ready()) {
     <a routerLink="/admin">Administration</a>
   }
