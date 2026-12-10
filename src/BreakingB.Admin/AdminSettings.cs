@@ -68,7 +68,32 @@ public sealed record AiSettings
     [Description("Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04).")]
     public bool WebLookup { get; init; }
 
-    public string? Problem() => WebLookup ? "Web lookup is not available in this version." : null;
+    [Description("The most output tokens one AI request may use, from 100 to 16,000 (ADM-11).")]
+    public int MaxOutputTokens { get; init; } = 1500;
+
+    [Description("Web lookup requests one batch may send, from 1 to 500.")]
+    public int BatchRequests { get; init; } = 20;
+
+    [Description("Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC).")]
+    public int DailyRequests { get; init; } = 100;
+
+    [Description("Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it.")]
+    public int BatchSearches { get; init; } = 60;
+
+    [Description("Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold.")]
+    public int DailySearches { get; init; } = 300;
+
+    [Description("Object IDs of application identities that may run paid web lookups (IAM-02).")]
+    public IReadOnlyList<string> LookupApplications { get; init; } = [];
+
+    public string? Problem() =>
+        WebLookup ? "Web lookup is not available in this version."
+        : MaxOutputTokens is < 100 or > 16_000 ? "Allow from 100 to 16,000 output tokens a request."
+        : BatchRequests is < 1 or > 500 ? "Allow from 1 to 500 web lookup requests a batch."
+        : DailyRequests is < 1 or > 100_000 ? "Allow from 1 to 100,000 web lookup requests a day."
+        : BatchSearches < 1 || DailySearches < 1 ? "Search thresholds must be at least 1."
+        : BatchRequests > DailyRequests || BatchSearches > DailySearches ? "A batch cannot be allowed more than a day."
+        : null;
 }
 
 /// <summary>Whether an Admin has finished first-run setup (ADM-10). Until then, the application shows only the wizard.</summary>

@@ -55,6 +55,10 @@ builder.Services.AddSingleton<RateLimits>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get<RateLimitOptions>() ?? new RateLimitOptions());
 builder.Services.AddSingleton<IdempotencyKeys>();
 builder.Services.AddSingleton<BreakingB.Bulk.Jobs.Intake>();
+
+// Foundry with one named credential, never a key (ADR 0012, ADR 0029); every call goes through the gate.
+builder.Services.AddSingleton(_ => BreakingB.Ai.Foundry.From(builder.Configuration));
+builder.Services.AddSingleton<BreakingB.Ai.Gate>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
 
 // The archive of original files the workers keep (ING-02); without one, no archived copy is served.

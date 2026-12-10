@@ -28,11 +28,11 @@ A local instance (Docker Compose, including the dev container on Windows Subsyst
 
 **Option 1.**
 
-- **Sign-in:** the operator runs `docker compose exec api breakingb ai sign-in`. It uses `DeviceCodeCredential` for the scope `https://ai.azure.com/.default` and prints the code to that terminal only, never to the log. It saves the token cache and the `AuthenticationRecord` (account and tenant, no token) to the `foundry-sign-in` volume.
+- **Sign-in:** the operator runs `docker compose exec app dotnet BreakingB.Worker.dll ai sign-in` (the image has no shell). It uses `DeviceCodeCredential` for the scope `https://ai.azure.com/.default` and prints the code to that terminal only, never to the log. It saves the token cache and the `AuthenticationRecord` (account and tenant, no token) as two files in the `foundry-sign-in` volume, named by `Foundry:SignIn:Directory`.
 - **Use:** the API loads the record and asks only for silent tokens (`DisableAutomaticAuthentication`), so a server request never starts a sign-in. Tokens renew silently while the refresh token is valid.
 - **Unavailable:** with no record, or when silent renewal fails (expiry, password change, Conditional Access), AI is unavailable with "Sign in to Foundry again" on the Status page; pricing is unaffected. A tenant that blocks device-code sign-in leaves AI unavailable on a local instance; docs say so.
-- **Sign-out:** `breakingb ai sign-out` deletes the cache and the record; `ai-setup.sh --remove` also removes the volume.
-- **Cache storage:** containers have no operating-system keyring, so the cache is written unencrypted (`UnsafeAllowUnencryptedStorage`), readable only by the app user inside the volume. Anyone who can read the volume, including a host administrator, can obtain tokens as the signed-in account. Docs say so, and say that an account with more than the Foundry User role gives the instance that much more.
+- **Sign-out:** `ai sign-out` deletes the cache and the record; `ai-setup.sh --remove` also removes the volume.
+- **Cache storage:** containers have no operating-system keyring, so Breaking B writes the cache itself through `UnsafeTokenCacheOptions`, unencrypted, as a file only the app user can read, replaced whole on each change. Anyone who can read the volume, including a host administrator, can obtain tokens as the signed-in account. Docs say so, and say that an account with more than the Foundry User role gives the instance that much more.
 - **Runtime identity:** `ai-setup.sh` grants the Foundry User role, pinned by its role definition ID, on the one Foundry resource to a principal the operator names, and refuses the provisioning account (AI-10). The verification in AI-10 step 7 is a real model call made after `ai sign-in`, and the Status page says whether the signed-in object ID matches the configured runtime identity (DS-18), never showing the token.
 - **Application:** the Azure software development kit (SDK) development application by default; `--client-id` accepts a public client the tenant registered, for tenants that block the default.
 
@@ -50,7 +50,7 @@ Microsoft Learn, retrieved 2026-12-10:
 
 - [Authentication in Foundry](https://learn.microsoft.com/azure/foundry/concepts/authentication-authorization-foundry): Entra tokens are scoped to `https://ai.azure.com/.default`.
 - [Foundry role-based access control](https://learn.microsoft.com/azure/foundry/concepts/rbac-foundry): Foundry User (formerly Azure AI User), role definition ID `53ca6127-db72-4b80-b1b0-d745d6d5456d`, is the least-privilege data-plane role; roles starting with "Cognitive Services" are not for Foundry. The [keyless authentication](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id) page still names Cognitive Services User for model inference; the real call at the host test settles which role is needed.
-- [`TokenCachePersistenceOptions.UnsafeAllowUnencryptedStorage`](https://learn.microsoft.com/dotnet/api/azure.identity.tokencachepersistenceoptions.unsafeallowunencryptedstorage): without operating-system encryption, the cache is written unencrypted only when this is set.
+- [`TokenCachePersistenceOptions.UnsafeAllowUnencryptedStorage`](https://learn.microsoft.com/dotnet/api/azure.identity.tokencachepersistenceoptions.unsafeallowunencryptedstorage): without operating-system encryption, the library writes no cache unless this is set; [`UnsafeTokenCacheOptions`](https://learn.microsoft.com/dotnet/api/azure.identity.unsafetokencacheoptions) lets the application store the cache bytes itself.
 - [`DeviceCodeCredentialOptions.ClientId`](https://learn.microsoft.com/dotnet/api/azure.identity.devicecodecredentialoptions.clientid): when not set, users sign in to an Azure development application.
 
 ## Related

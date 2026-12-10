@@ -5362,8 +5362,35 @@ export interface components {
     };
     /** @description Whether artificial intelligence (AI) features and web lookup are on (ADM-10). */
     AiSettings: {
+      /**
+       * Format: int32
+       * @description Web lookup requests one batch may send, from 1 to 500.
+       */
+      batchRequests?: number | string;
+      /**
+       * Format: int32
+       * @description Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it.
+       */
+      batchSearches?: number | string;
+      /**
+       * Format: int32
+       * @description Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC).
+       */
+      dailyRequests?: number | string;
+      /**
+       * Format: int32
+       * @description Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold.
+       */
+      dailySearches?: number | string;
       /** @description Whether AI features are on. Needs a Foundry endpoint. */
       enabled?: boolean;
+      /** @description Object IDs of application identities that may run paid web lookups (IAM-02). */
+      lookupApplications?: string[];
+      /**
+       * Format: int32
+       * @description The most output tokens one AI request may use, from 100 to 16,000 (ADM-11).
+       */
+      maxOutputTokens?: number | string;
       /** @description Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04). */
       webLookup?: boolean;
     };

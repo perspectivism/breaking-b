@@ -5448,7 +5448,13 @@
         },
         "ai": {
           "enabled": false,
-          "webLookup": false
+          "webLookup": false,
+          "maxOutputTokens": 1500,
+          "batchRequests": 20,
+          "dailyRequests": 100,
+          "batchSearches": 60,
+          "dailySearches": 300,
+          "lookupApplications": []
         },
         "foundryConnected": false
       }
@@ -5729,7 +5735,13 @@
           },
           "ai": {
             "enabled": false,
-            "webLookup": false
+            "webLookup": false,
+            "maxOutputTokens": 1500,
+            "batchRequests": 20,
+            "dailyRequests": 100,
+            "batchSearches": 60,
+            "dailySearches": 300,
+            "lookupApplications": []
           },
           "cpt": {
             "mode": "none",
@@ -5789,7 +5801,13 @@
           },
           "ai": {
             "enabled": false,
-            "webLookup": false
+            "webLookup": false,
+            "maxOutputTokens": 1500,
+            "batchRequests": 20,
+            "dailyRequests": 100,
+            "batchSearches": 60,
+            "dailySearches": 300,
+            "lookupApplications": []
           },
           "cpt": {
             "mode": "none",
@@ -5844,7 +5862,13 @@
           },
           "ai": {
             "enabled": false,
-            "webLookup": false
+            "webLookup": false,
+            "maxOutputTokens": 1500,
+            "batchRequests": 20,
+            "dailyRequests": 100,
+            "batchSearches": 60,
+            "dailySearches": 300,
+            "lookupApplications": []
           },
           "cpt": {
             "mode": "none",
@@ -5894,7 +5918,13 @@
           },
           "ai": {
             "enabled": false,
-            "webLookup": false
+            "webLookup": false,
+            "maxOutputTokens": 1500,
+            "batchRequests": 20,
+            "dailyRequests": 100,
+            "batchSearches": 60,
+            "dailySearches": 300,
+            "lookupApplications": []
           },
           "cpt": {
             "mode": "none",
@@ -7126,7 +7156,13 @@
             "oldValue": null,
             "newValue": {
               "enabled": false,
-              "webLookup": false
+              "webLookup": false,
+              "batchRequests": 20,
+              "batchSearches": 60,
+              "dailyRequests": 100,
+              "dailySearches": 300,
+              "maxOutputTokens": 1500,
+              "lookupApplications": []
             }
           },
           {

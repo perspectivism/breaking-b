@@ -61,6 +61,12 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `enabled` | true or false | `false` | Whether AI features are on. Needs a Foundry endpoint. |
 | `webLookup` | true or false | `false` | Whether AI may look up missing codes and published rates on the web. Not available in this version: it comes with its search tool and that tool's data-handling and cost terms (AI-04). |
+| `maxOutputTokens` | whole number | `1500` | The most output tokens one AI request may use, from 100 to 16,000 (ADM-11). |
+| `batchRequests` | whole number | `20` | Web lookup requests one batch may send, from 1 to 500. |
+| `dailyRequests` | whole number | `100` | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
+| `batchSearches` | whole number | `60` | Billable searches after which a batch starts no more requests, when the search backend reports them. Soft: requests already sent can pass it. |
+| `dailySearches` | whole number | `300` | Billable searches after which no more web lookups start that day, when the search backend reports them. Soft, like the batch threshold. |
+| `lookupApplications` | list of text | `[]` | Object IDs of application identities that may run paid web lookups (IAM-02). |
 
 ## cpt
 

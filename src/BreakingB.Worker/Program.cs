@@ -17,6 +17,8 @@ const string Usage = """
       ingest commands              Carry out people's requests about data
       ingest reprocess <release>   Load a release again from its archived file
       jobs run                     Price waiting bulk jobs until none waits
+      ai sign-in                   Sign in to Foundry with a device code (local instances)
+      ai sign-out                  Remove the Foundry sign-in
     """;
 
 using var stop = new CancellationTokenSource();
@@ -33,10 +35,15 @@ using var terminated = System.Runtime.InteropServices.PosixSignalRegistration.Cr
         stop.Cancel();
     });
 
-if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"]))
+if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"]))
 {
     await Console.Error.WriteLineAsync(Usage);
     return 2;
+}
+
+if (args is ["ai", var action])
+{
+    return await SignInAsync(action == "sign-in", stop.Token);
 }
 
 var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Database");
@@ -119,4 +126,33 @@ static async Task<int> RunJobsAsync(string connectionString, CancellationToken s
     }
 
     return 0;
+}
+
+// The operator's sign-in to Foundry on a local instance (ADR 0029). The code goes to this terminal only.
+static async Task<int> SignInAsync(bool signIn, CancellationToken stop)
+{
+    if (BreakingB.Ai.Foundry.SignIn(key => Environment.GetEnvironmentVariable($"{BreakingB.Ai.Foundry.Section}__{key.Replace(":", "__", StringComparison.Ordinal)}")) is not { } local)
+    {
+        await Console.Error.WriteLineAsync("This instance does not sign in to Foundry with a device code: set Foundry__Credential to DeviceCode and Foundry__SignIn__Directory.");
+        return 2;
+    }
+
+    if (!signIn)
+    {
+        local.SignOut();
+        Console.WriteLine("Signed out of Foundry.");
+        return 0;
+    }
+
+    try
+    {
+        var account = await local.SignInAsync(async (code, _) => await Console.Out.WriteLineAsync(code.Message), stop);
+        Console.WriteLine($"Signed in to Foundry as {account}.");
+        return 0;
+    }
+    catch (Azure.Identity.AuthenticationFailedException e)
+    {
+        await Console.Error.WriteLineAsync($"Sign-in failed: {e.Message}");
+        return 1;
+    }
 }

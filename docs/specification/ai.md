@@ -110,7 +110,7 @@ Optional, paid, off by default, and never for uploaded data.
 5. Deterministic code confirms the code, amount, date, place, setting and modifiers against that page.
 6. All match on a CMS or contractor page: _verified_. Anything else: _unverified_.
 
-**Tool, proposed:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls. It reports queries and cited addresses. Its terms were read on 2026-12-10 and limit storing and sharing what the search returns; lookup stays unavailable until the maintainer decides ([open item 36](../open-items.md)).
+**Tool, proposed:** Foundry's web search tool added directly, so it uses Web IQ, capped at three tool calls. It reports queries and cited addresses. Its terms forbid storing what the search returns, so Breaking B keeps only its own verified findings and fetch records ([open item 36](../open-items.md)).
 
 **Extraction schema:**
 
@@ -145,7 +145,7 @@ The quote must appear on the fetched page.
 | Unverified lead | Another fetched page states every detail | Amount, "Check the source" |
 | Link only | A detail is missing or conflicts, or no amount was read | A fetched page's link, or "Price reference unavailable" |
 
-**Shared cache (AI-16).** Keyed by code and date; a rate adds locality, setting and modifiers; a price reference adds provider and location. Never a phrase, ZIP code or upload value. Verified findings are shared if the source's terms permit; unverified ones stay with their user. An entry ends at its timeout, when a loaded release covers it, when its page changes, or on CPT removal.
+**Shared cache (AI-16).** Holds only Breaking B's own findings and fetch records, never a search service's results. Keyed by code and date; a rate adds locality, setting and modifiers; a price reference adds provider and location. Never a phrase, ZIP code or upload value. Verified findings are shared if the source's terms permit; unverified ones stay with their user. An entry ends at its timeout, when a loaded release covers it, when its page changes, or on CPT removal.
 
 ## Usage limits
 

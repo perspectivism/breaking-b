@@ -215,18 +215,18 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | `ingestion_writer` | Write `release`, `staging`, `ref` and `search` (documents and embeddings); add mapping packs to `ops`; read and delete the files Admins supply |
 | `jobs_writer` | Write `job` |
 | `ops_writer` | Write `ops` and `search`; add audit entries, never change them |
-| `ledger_writer` | Add to the AI usage ledger in `ops` |
+| `ledger_writer` | Add to the AI usage ledger and take web lookup slots in `ops` |
 | `migrator` | Change the schema; used only by the migration Job |
 | People, through `db-connect.sh` | Read everything except `job` and webhook addresses |
 
 `ops_reader`, `ops_writer` and `ledger_writer` are added to the list in DB-06, so the API can save settings without being able to change prices.
 
-| Unit      | Roles                                                           |
-| --------- | --------------------------------------------------------------- |
-| `api`     | `app_reader`, `ops_reader`, `ops_writer`, `jobs_writer`         |
-| `worker`  | `app_reader`, `ops_reader`, `jobs_writer`                       |
-| `ingest`  | `app_reader`, `ops_reader`, `ingestion_writer`, `ledger_writer` |
-| `migrate` | `migrator`                                                      |
+| Unit | Roles |
+| --- | --- |
+| `api` | `app_reader`, `ops_reader`, `ops_writer`, `jobs_writer`, `ledger_writer` |
+| `worker` | `app_reader`, `ops_reader`, `jobs_writer` |
+| `ingest` | `app_reader`, `ops_reader`, `ingestion_writer`, `ledger_writer` |
+| `migrate` | `migrator` |
 
 **Admin actions on data.** For approve, reject, roll back and CPT removal, `api` records the decision and its audit entry in `ops`; an `ingest` Job then carries it out, so no web-facing process can write prices itself. Withdrawing CPT permission takes effect at once, because every unit checks it in `ops` before serving, processing or sending. Deletion follows: `ingest` removes reference data, embeddings, findings and archives; a background task in `api` removes job data holding CPT content, and proposals and mapping samples in `ops`.
 

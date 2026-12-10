@@ -1,0 +1,21 @@
+{
+  "$comment": "Model roles (AI-11) and their provisional defaults from Phase A. Read by the API, ai-setup.sh and deploy.sh. Overrides go in the gitignored local configuration, never here.",
+  "roles": {
+    "explanations": {
+      "model": "gpt-6-luna",
+      "status": "provisional",
+      "needs": ["structuredOutput", "toolCalls"]
+    },
+    "embeddings": {
+      "model": "text-embedding-3-small",
+      "status": "provisional",
+      "needs": ["embeddings"],
+      "dimensions": 1536
+    },
+    "proposals": {
+      "model": "gpt-6-sol",
+      "status": "provisional",
+      "needs": ["structuredOutput"]
+    }
+  }
+}

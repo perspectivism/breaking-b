@@ -153,6 +153,46 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((destination = ANY (ARRAY['foundry'::text, 'mcp'::text, 'web_search'::text])))`
 - `UNIQUE INDEX btree (destination) WHERE (withdrawn_at IS NULL)`
 
+### ops.ai_usage
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | uuid | yes | `uuidv7()` |
+| `started_at` | timestamp with time zone | yes |  |
+| `window_day` | date | yes |  |
+| `feature` | text | yes |  |
+| `role` | text | yes |  |
+| `deployment` | text | yes |  |
+| `model_version` | text |  |  |
+| `prompt_version` | text | yes |  |
+| `outcome` | text | yes |  |
+| `input_tokens` | integer |  |  |
+| `output_tokens` | integer |  |  |
+| `billable_searches` | integer |  |  |
+| `finished_at` | timestamp with time zone |  |  |
+
+- `PRIMARY KEY (id)`
+- `CHECK (((length(deployment) >= 1) AND (length(deployment) <= 200)))`
+- `CHECK (((length(prompt_version) >= 1) AND (length(prompt_version) <= 40)))`
+- `CHECK ((billable_searches >= 0))`
+- `CHECK ((feature ~ '^[a-z_]{1,40}$'::text))`
+- `CHECK ((input_tokens >= 0))`
+- `CHECK ((length(model_version) <= 200))`
+- `CHECK ((outcome = ANY (ARRAY['pending'::text, 'ok'::text, 'refused'::text, 'throttled'::text, 'failed'::text, 'unknown'::text])))`
+- `CHECK ((output_tokens >= 0))`
+- `CHECK ((role = ANY (ARRAY['embeddings'::text, 'explanations'::text, 'proposals'::text])))`
+- `INDEX btree (window_day)`
+
+### ops.ai_window
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `day` | date | yes |  |
+| `used` | integer | yes |  |
+
+- `PRIMARY KEY (day)`
+- `CHECK ((used > 0))`
+
 ### ops.audit_entry
 
 | Column | Type | Required | Default |

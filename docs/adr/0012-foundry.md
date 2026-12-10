@@ -21,7 +21,7 @@ Option 1. Microsoft [recommends the Responses interface](https://learn.microsoft
 - In Azure the credential is the pod's workload identity by name, never a chain that tries several.
 - One gate in the `Ai` module makes every call ([what is sent](../specification/ai.md#what-is-sent)). Tests replace the transport with recorded responses.
 - **Models:** the provisional defaults in [Model roles](../specification/ai.md#model-roles).
-- **Web lookup:** the web search tool added directly, which uses Web IQ. It ships **unavailable** until its terms are confirmed to permit AI-04. Read 2026-12-10, they limit storing and sharing what the search returns, so the decision is the maintainer's ([open item 36](../open-items.md)).
+- **Web lookup:** the web search tool added directly, which uses Web IQ. Its [terms](https://www.microsoft.com/en-us/webiq/webiq-legal), read 2026-12-10, forbid storing, caching or indexing what the search returns and using it to evaluate models. Breaking B keeps only its own findings, with the address of the page each cites, never Web IQ's results; shows at most 200 characters quoted from one source; and keeps only its own findings and scores from an evaluation run ([open item 36](../open-items.md)). Web lookup stays off until an Admin enables it, after the setup screen states these terms.
 - **Limits** are Breaking B's own (AI-08); Azure's cost controls are not enforcement.
 
 Signing in to Foundry from a local instance is [ADR 0029](0029-local-foundry-sign-in.md).
@@ -30,6 +30,7 @@ Signing in to Foundry from a local instance is [ADR 0029](0029-local-foundry-sig
 
 - Good: one small dependency and stateless calls that are easy to record.
 - Bad: typed support for newer tool fields may lag; those may need raw request fields.
+- Bad: the library marks its Responses client as for evaluation (diagnostic `OPENAI001`), as Microsoft's Foundry samples also suppress; an update may change it.
 - Bad: web search data may leave the Azure compliance boundary, so it is off by default and disclosed.
 
 ## Related

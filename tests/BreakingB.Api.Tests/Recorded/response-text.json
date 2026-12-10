@@ -1,0 +1,42 @@
+{
+  "id": "resp_synthetic_0001",
+  "object": "response",
+  "created_at": 1797465600,
+  "status": "completed",
+  "error": null,
+  "incomplete_details": null,
+  "instructions": null,
+  "max_output_tokens": 1500,
+  "model": "gpt-6-luna-2026-01-01",
+  "output": [
+    {
+      "type": "message",
+      "id": "msg_synthetic_0001",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "Synthetic reply for tests.",
+          "annotations": []
+        }
+      ]
+    }
+  ],
+  "parallel_tool_calls": true,
+  "previous_response_id": null,
+  "store": false,
+  "temperature": 1,
+  "tool_choice": "auto",
+  "tools": [],
+  "top_p": 1,
+  "truncation": "disabled",
+  "usage": {
+    "input_tokens": 120,
+    "input_tokens_details": { "cached_tokens": 0 },
+    "output_tokens": 9,
+    "output_tokens_details": { "reasoning_tokens": 0 },
+    "total_tokens": 129
+  },
+  "metadata": {}
+}

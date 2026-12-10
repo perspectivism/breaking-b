@@ -135,7 +135,7 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | `app_reader` | Read `release`, `ref` and `search` |
 | `ingestion_writer` | Write `release`, `staging`, `ref` and `search`, except uploaded Current Procedural Terminology (CPT) descriptions; add source definitions to `ops`; read and delete the files Admins supply |
 | `jobs_writer` | Write `job` |
-| `ledger_writer` | Nothing yet; later, record artificial intelligence (AI) usage |
+| `ledger_writer` | Record artificial intelligence (AI) usage and take web lookup slots in `ops` |
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
 | `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, webhooks and supplied files; count requests and keep idempotency keys; add to the audit log; write `search` |
@@ -145,7 +145,7 @@ The web application asks and ingestion acts: a request to approve or roll back i
 
 ## Privacy and retention
 
-Protected health information can only ever be in `job`, whose rows will expire after 24 hours by default ([ADR 0009](../adr/0009-upload-privacy.md)). `ops` holds the identities of people who change things. Request counters (an unlogged table, lost on a crash) go two hours after their window; idempotency keys, which keep a hash of the request and never the request, go when they expire. Releases and audit entries are kept.
+Protected health information can only ever be in `job`, whose rows will expire after 24 hours by default ([ADR 0009](../adr/0009-upload-privacy.md)). `ops` holds the identities of people who change things. The AI usage ledger in `ops` keeps what each call to Foundry used and how it ended, never its prompt, its reply or who asked. Request counters (an unlogged table, lost on a crash) go two hours after their window; idempotency keys, which keep a hash of the request and never the request, go when they expire. Releases and audit entries are kept.
 
 `level_one` in `ref.drug_not_payable` and `ref.rate_drug` marks rows that are CPT content, so that they can be removed ([Data licensing](../data-licensing.md)).
 
