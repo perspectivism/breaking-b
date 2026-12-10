@@ -4,9 +4,6 @@ using BreakingB.Admin;
 using BreakingB.Ai;
 using BreakingB.Identity;
 using Dapper;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
 
@@ -23,19 +20,8 @@ public sealed class QuestionTests : IAsyncLifetime
     private static readonly string[] WithTrace = ["trace"];
     private static readonly object CaneLine = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip } };
 
-    private readonly Factory _api = new();
+    private readonly FoundryApiFactory _api = new();
     private HttpClient _client = null!;
-
-    public sealed class Factory : ApiFactory
-    {
-        public RecordedFoundry Foundry { get; } = new();
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            base.ConfigureWebHost(builder);
-            builder.ConfigureTestServices(services => services.AddSingleton(Foundry.Connect()));
-        }
-    }
 
     public async ValueTask InitializeAsync()
     {

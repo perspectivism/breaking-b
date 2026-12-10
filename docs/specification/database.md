@@ -28,7 +28,7 @@ One PostgreSQL schema per area (DB-01). There is no table of people's pricing re
 | `staging` | The release being loaded | Until published or rejected |
 | `ops` | Settings, audit, attestations, mappings, proposals, rate-limit counters, AI ledger | Settings and audit always; counters per window |
 | `job` | Bulk jobs, pricing inputs, results | 24 hours by default (ADM-09) |
-| `search` | Embeddings, document chunks, lookup findings | Until replaced, expired or removed |
+| `search` | Embeddings, document chunks, plain-language explanations, lookup findings | Until replaced, expired or removed |
 
 ## Releases and reference data
 

@@ -2208,6 +2208,56 @@ Response `200`:
 }
 ```
 
+### POST `/api/v1/codes/explain`
+
+Explain a code's description in plain language (people only) Labeled AI explanation, beside the CMS description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.
+
+**Body:** [ExplainCodeBody](#explaincodebody)
+
+**Responses:** 200 [ExplainCodeResponse](#explaincoderesponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Explain a code in plain language.** `POST /api/v1/codes/explain`
+
+```json
+{
+  "code": "E0100",
+  "date": "2026-05-01"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "label": "AI explanation",
+  "code": "E0100",
+  "text": "A synthetic walking cane, made of any material.",
+  "original": "Synthetic cane, any material",
+  "originalType": "long",
+  "source": {
+    "kind": "file",
+    "sourceId": "00000000-0000-4000-8000-000000000015",
+    "dataset": "hcpcs",
+    "release": "Synthetic",
+    "releaseId": "00000000-0000-4000-8000-000000000006",
+    "file": "h.txt",
+    "row": 1,
+    "field": "long_description",
+    "input": null,
+    "step": null,
+    "line": null,
+    "name": null,
+    "title": null,
+    "effective": null,
+    "url": null,
+    "retrieved": null
+  },
+  "cached": false,
+  "model": "gpt-6-luna-2026-01-01",
+  "promptVersion": "explain-code-1"
+}
+```
+
 ### POST `/api/v1/questions`
 
 Ask about a price (people only) Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
@@ -6009,6 +6059,27 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `paymentSystem` | string | yes |  |
 | `setting` | string | yes |  |
 | `trace` | [StepBody](#stepbody)[] | yes |  |
+
+### ExplainCodeBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `code` | string |  | A HCPCS code. |
+| `date` | string (date) |  | The date of service whose description to explain; today when left out. |
+
+### ExplainCodeResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `label` | string | yes | Always "AI explanation". |
+| `code` | string | yes |  |
+| `text` | string | yes |  |
+| `original` | string | yes | The CMS description explained, unchanged. |
+| `originalType` | string | yes | long or short. |
+| `source` | [SourceBody](#sourcebody) | yes | Where the original came from. |
+| `cached` | boolean | yes | True when the explanation was written earlier for this code, description and release. |
+| `model` | string |  |  |
+| `promptVersion` | string | yes |  |
 
 ### ExplanationResponse
 

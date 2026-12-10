@@ -91,6 +91,7 @@ erDiagram
   "release.release" ||--o{ "release.release" : duplicate_of
   "release.release" ||--o{ "release.release_event" : release_id
   "release.release" ||--o{ "release.validation_result" : release_id
+  "release.release" ||--o{ "search.code_explanation" : release_id
   "release.release_event" ||--o{ "ops.release_command" : reviewed_event
   "release.terms" ||--o{ "release.artifact" : terms_id
   "release.terms" ||--o{ "release.document_version" : terms_id

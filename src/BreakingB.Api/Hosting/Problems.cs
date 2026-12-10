@@ -50,6 +50,14 @@ public static class Problems
     public static IResult Unavailable(HttpContext context, string detail) =>
         WithRetry(context, RetryUnavailable, StatusCodes.Status503ServiceUnavailable, "/problems/unavailable", "Not available yet", detail);
 
+    /// <summary>No description is loaded for a code on a date, so there is nothing to explain (AI-14).</summary>
+    public static IResult NoDescription() => TypedResults.Problem(
+        title: "No description loaded",
+        detail: "No description is loaded for this code on this date.",
+        statusCode: StatusCodes.Status404NotFound,
+        type: "/problems/no-description",
+        extensions: new Dictionary<string, object?> { ["reason"] = "no_description" });
+
     /// <summary>AI cannot answer now (ai.md, When AI is unavailable); only a passing cause says when to try again.</summary>
     public static IResult AiUnavailable(HttpContext context, string reason, string detail, bool passing)
     {

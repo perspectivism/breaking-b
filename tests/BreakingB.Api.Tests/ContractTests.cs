@@ -211,6 +211,8 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await RestAsync("Ask about a price", HttpMethod.Post, "/api/v1/questions", new { question = "Why this payment system?", request = new { lines = new[] { Cane80 } } });
         api.Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
         await RestAsync("Ask a predefined question", HttpMethod.Post, "/api/v1/questions", new { questionId = "how-fee-schedules-work" });
+        api.Foundry.Answer(new { text = "A synthetic walking cane, made of any material." });
+        await RestAsync("Explain a code in plain language", HttpMethod.Post, "/api/v1/codes/explain", new { code = Cane, date = "2026-05-01" });
         await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
         {
             await BreakingB.Admin.Settings.SaveAsync(connection, BreakingB.Admin.AiSettings.Key, new BreakingB.Admin.AiSettings(), "example-admin");

@@ -13,7 +13,7 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 - [Loading data](#loading-data)
 - [CPT content](#cpt-content)
 - [Bulk jobs](#bulk-jobs)
-- [Questions](#questions)
+- [Questions and explanations](#questions-and-explanations)
 - [Administration](#administration)
 - [Errors and limits](#errors-and-limits)
 - [Compatibility](#compatibility)
@@ -98,7 +98,7 @@ A bulk job prices a comma-separated values (CSV) file or an 837 professional cla
 
 Codes, modifiers and ZIP codes are strings in every format. Job URLs carry only the job's opaque ID. Admins see every job's state, timing and counts at `GET /api/v1/admin/jobs`, never inputs or results.
 
-## Questions
+## Questions and explanations
 
 `POST /api/v1/questions` asks artificial intelligence (AI) about one estimate (people only; an application gets `403`). Send `question`, up to 500 characters, with `request`, the body sent to `/price`, and `bundleId`, the one the result returned; name a `line` when the request is too large to send whole. A request with any `uploadMarked` field is `400`: send `questionId` instead, one of the predefined general questions the reference lists, with no request.
 
@@ -106,6 +106,8 @@ Codes, modifiers and ZIP codes are strings in every format. Job URLs carry only 
 - `noSource: true` comes with the notice "I couldn't find a CMS source for this."
 - When the answer needed other inputs, `priceAgain` holds the change and the engine's `result`, a full price result, or a `problem` saying why it could not be priced.
 - When AI cannot answer, `503` with type `/problems/ai-unavailable` and `reason`: `off`, `not_connected`, `signed_out`, `cpt`, `busy` or `failed`; only `busy` and `failed` carry `Retry-After`. Pricing never depends on AI.
+
+`POST /api/v1/codes/explain` with `code` and `date` (today when left out) rewrites the CMS description in effect on that date in plain language, also for people only. The answer, labeled `AI explanation`, carries the `original` description unchanged with its `source`; an explanation is written once per code, description, release and prompt version, and `cached` says it was. A code with no loaded description is `404` with `reason` `no_description`. A reply that adds a web address or a dollar amount is not shown: `503` with `reason` `failed`.
 
 What is sent, and the safeguards: [AI design](specification/ai.md#asking-about-a-price).
 
@@ -132,7 +134,7 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | `415` | A bulk job file of another media type, or compressed (`/problems/unsupported-media-type`) |
 | `422` | Nothing can be priced; an idempotency key reused with a different request (`/problems/key-reused`); a bulk job file that cannot be read, including one that declares no length and passes 100 MB (`/problems/upload-rejected`) |
 | `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads and bulk jobs together an hour. Wait for `Retry-After` |
-| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, until first-run setup is finished (`/problems/setup-required`), and when AI cannot answer a question (`/problems/ai-unavailable`, [Questions](#questions)) |
+| `503` | Data is still loading at startup, or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, until first-run setup is finished (`/problems/setup-required`), and when AI cannot answer (`/problems/ai-unavailable`, [Questions and explanations](#questions-and-explanations)) |
 
 ## Compatibility
 

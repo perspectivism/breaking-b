@@ -1005,6 +1005,24 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (index_id) REFERENCES search.embedding_index(id) ON DELETE CASCADE`
 - `CHECK ((text_sha256 ~ '^[0-9a-f]{64}$'::text))`
 
+### search.code_explanation
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `code` | text | yes |  |
+| `description_sha256` | text | yes |  |
+| `release_id` | uuid | yes |  |
+| `prompt_version` | text | yes |  |
+| `deployment` | text | yes |  |
+| `model_version` | text |  |  |
+| `text` | text | yes |  |
+| `created_at` | timestamp with time zone | yes |  |
+
+- `PRIMARY KEY (code, description_sha256, release_id, prompt_version)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id) ON DELETE CASCADE`
+- `CHECK (((length(text) >= 1) AND (length(text) <= 1000)))`
+- `CHECK ((description_sha256 ~ '^[0-9a-f]{64}$'::text))`
+
 ### search.cpt_description
 
 | Column | Type | Required | Default |

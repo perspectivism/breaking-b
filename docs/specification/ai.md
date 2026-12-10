@@ -107,6 +107,8 @@ As built in B10:
 - **Checks on the reply:** citations must be IDs that were sent; a fact without one is dropped; a sentence with a dollar amount the engine did not produce is dropped; addresses are removed. No fact left means the notice "I couldn't find a CMS source for this."
 - **Upload screens** send only a predefined question ID, with no estimate.
 
+**Plain-language explanations (AI-14)** send only the CMS description. A reply with a web address or a dollar amount, or longer than 600 characters, is refused. Accepted ones are kept in `search.code_explanation` per code, description, release and prompt version, with the deployment and model version, and are served only while AI is on.
+
 ## Web lookup
 
 Optional, paid, off by default, and never for uploaded data.

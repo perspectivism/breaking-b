@@ -1,0 +1,193 @@
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using BreakingB.Admin;
+using BreakingB.Engine;
+using BreakingB.Pricing.Contract;
+using Dapper;
+using Npgsql;
+
+namespace BreakingB.Ai;
+
+public sealed record ExplainCodeBody
+{
+    [Description("A HCPCS code.")]
+    public string Code { get; init; } = string.Empty;
+
+    [Description("The date of service whose description to explain; today when left out.")]
+    public DateOnly? Date { get; init; }
+}
+
+/// <summary>A plain-language explanation beside the description it explains, whose source stays visible (AI-14, EXP-09).</summary>
+public sealed record ExplainCodeResponse
+{
+    [Description("Always \"AI explanation\".")]
+    public required string Label { get; init; }
+
+    public required string Code { get; init; }
+
+    public required string Text { get; init; }
+
+    [Description("The CMS description explained, unchanged.")]
+    public required string Original { get; init; }
+
+    [Description("long or short.")]
+    public required string OriginalType { get; init; }
+
+    [Description("Where the original came from.")]
+    public required SourceBody Source { get; init; }
+
+    [Description("True when the explanation was written earlier for this code, description and release.")]
+    public required bool Cached { get; init; }
+
+    public string? Model { get; init; }
+
+    public required string PromptVersion { get; init; }
+}
+
+/// <summary>An explanation, or why there is none: no description loaded, or AI unavailable.</summary>
+public sealed record ExplainOutcome(ExplainCodeResponse? Explanation, bool NoDescription, Unavailable? Problem);
+
+/// <summary>
+/// Explain in plain language (AI-14). Foundry rewrites the loaded description; the result never replaces it or becomes
+/// one (OBJ-06). Each explanation is kept per code, description, release and prompt version, so it is written once.
+/// </summary>
+public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gate, Foundry foundry, TimeProvider clock)
+{
+    public const string Feature = "explain_code";
+    public const string PromptVersion = "explain-code-1";
+    public const string Label = "AI explanation";
+
+    /// <summary>The longest explanation kept; a longer reply is not one.</summary>
+    public const int Longest = 600;
+
+    private const string Instructions =
+        """
+        Rewrite one Medicare HCPCS code description in plain language for someone without billing training, in at most
+        three short sentences. Keep to what the description says: add no facts, prices, coverage, payment rules or advice.
+        Expand an abbreviation only when its meaning is certain; otherwise keep it as written. Never write a web address.
+        """;
+
+    private static readonly AiSchema Schema = new("explanation", BinaryData.FromString(
+        """
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": { "text": { "type": "string" } }
+        }
+        """));
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<ExplainOutcome> ExplainAsync(string code, DateOnly date, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        if (!(await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key)).Enabled)
+        {
+            return new ExplainOutcome(null, false, Unavailable.Off);
+        }
+
+        var row = await connection.QuerySingleOrDefaultAsync<DescriptionRow>(
+            """
+            SELECT c.code, coalesce(c.long_description, c.short_description) AS Text, c.long_description IS NOT NULL AS IsLong,
+              c.release_id AS ReleaseId, rel.name AS ReleaseName, c.artifact_id AS ArtifactId, c.source_member AS Member, c.source_row AS Row
+            FROM ref.hcpcs_code c
+              JOIN release.active_releases() r ON r.id = c.release_id AND r.serves @> @date::date
+              JOIN release.release rel ON rel.id = c.release_id
+            WHERE r.dataset_id = 'hcpcs' AND c.code = @code AND c.service_dates @> @date::date
+              AND coalesce(c.long_description, c.short_description) IS NOT NULL
+            """,
+            new { code, date });
+        if (row is null)
+        {
+            return new ExplainOutcome(null, true, null);
+        }
+
+        var hash = EmbeddingIndex.Hash(row.Text);
+        var cached = await connection.QuerySingleOrDefaultAsync<CachedRow>(
+            """
+            SELECT text, model_version AS Model FROM search.code_explanation
+            WHERE code = @Code AND description_sha256 = @hash AND release_id = @ReleaseId AND prompt_version = @PromptVersion
+            """,
+            new { row.Code, hash, row.ReleaseId, PromptVersion });
+        if (cached is not null)
+        {
+            return new ExplainOutcome(Response(row, cached.Text, cached.Model, true), false, null);
+        }
+
+        var outcome = await gate.AskAsync(
+            new AiRequest(Feature, ModelRoles.Explanations, PromptVersion, Instructions, [new AiPart("description", row.Text)])
+            {
+                LevelOne = CodeShape.IsLevelOne(row.Code),
+                Schema = Schema,
+            },
+            cancellationToken);
+        if (outcome.Problem is { } problem)
+        {
+            return new ExplainOutcome(null, false, problem);
+        }
+
+        if (Checked(outcome.Reply!.Text) is not { } text)
+        {
+            return new ExplainOutcome(null, false, Unavailable.Failed);
+        }
+
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO search.code_explanation (code, description_sha256, release_id, prompt_version, deployment, model_version, text, created_at)
+            VALUES (@Code, @hash, @ReleaseId, @PromptVersion, @deployment, @model, @text, @now)
+            ON CONFLICT DO NOTHING
+            """,
+            new { row.Code, hash, row.ReleaseId, PromptVersion, deployment = foundry.Models[ModelRoles.Explanations].Deployment, model = outcome.Reply.Model, text, now = clock.GetUtcNow() });
+        return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false), false, null);
+    }
+
+    /// <summary>The reply's text when it is one Breaking B can show: no address, no dollar amount, not too long.</summary>
+    internal static string? Checked(string reply)
+    {
+        string? text;
+        try
+        {
+            text = JsonSerializer.Deserialize<Reply>(reply, Json)?.Text?.Trim();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return text is { Length: > 0 and <= Longest } && !Address().IsMatch(text) && !Questions.Dollars().IsMatch(text) ? text : null;
+    }
+
+    private static ExplainCodeResponse Response(DescriptionRow row, string text, string? model, bool cached) => new()
+    {
+        Label = Label,
+        Code = row.Code,
+        Text = text,
+        Original = row.Text,
+        OriginalType = row.IsLong ? "long" : "short",
+        Source = new SourceBody
+        {
+            Kind = "file",
+            SourceId = row.ArtifactId,
+            Dataset = "hcpcs",
+            Release = row.ReleaseName,
+            ReleaseId = row.ReleaseId,
+            File = row.Member,
+            Row = row.Row,
+            Field = row.IsLong ? "long_description" : "short_description",
+        },
+        Cached = cached,
+        Model = model,
+        PromptVersion = PromptVersion,
+    };
+
+    [GeneratedRegex(@"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:gov|com|org|net|edu|io|us)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Address();
+
+    private sealed record DescriptionRow(string Code, string Text, bool IsLong, Guid ReleaseId, string ReleaseName, Guid ArtifactId, string Member, int Row);
+
+    private sealed record CachedRow(string Text, string? Model);
+
+    private sealed record Reply(string? Text);
+}

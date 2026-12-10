@@ -703,6 +703,97 @@
         }
       }
     },
+    "/api/v1/codes/explain": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Explain a code\u0027s description in plain language (people only)",
+        "description": "Labeled AI explanation, beside the CMS description it explains and that description\u0027s source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainCodeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplainCodeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/questions": {
       "post": {
         "tags": [
@@ -7115,6 +7206,73 @@
             "items": {
               "$ref": "#/components/schemas/StepBody"
             }
+          }
+        }
+      },
+      "ExplainCodeBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A HCPCS code."
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The date of service whose description to explain; today when left out.",
+            "format": "date"
+          }
+        }
+      },
+      "ExplainCodeResponse": {
+        "required": [
+          "label",
+          "code",
+          "text",
+          "original",
+          "originalType",
+          "source",
+          "cached",
+          "promptVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Always \u0022AI explanation\u0022."
+          },
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string",
+            "description": "The CMS description explained, unchanged."
+          },
+          "originalType": {
+            "type": "string",
+            "description": "long or short."
+          },
+          "source": {
+            "description": "Where the original came from.",
+            "$ref": "#/components/schemas/SourceBody"
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "True when the explanation was written earlier for this code, description and release."
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "promptVersion": {
+            "type": "string"
           }
         }
       },

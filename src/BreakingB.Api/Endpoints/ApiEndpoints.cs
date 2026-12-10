@@ -45,6 +45,10 @@ public static class ApiEndpoints
             .WithSummary("The step-by-step math for a request")
             .WithDescription("Send the same body as to /price, with the bundleId it returned, to get the same trace. Nothing is stored between the two.");
 
+        v1.MapPost("/codes/explain", ExplainCodeAsync)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("Explain a code's description in plain language (people only)")
+            .WithDescription("Labeled AI explanation, beside the CMS description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.");
         v1.MapPost("/questions", AskAsync)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Ask about a price (people only)")
@@ -183,6 +187,38 @@ public static class ApiEndpoints
     {
         var (result, errors) = await pricing.ExplainAsync(body);
         return result is null ? (ProblemHttpResult)Problems.Invalid(errors) : TypedResults.Ok(result);
+    }
+
+    // Explain in plain language (AI-14): people only, and a Level I code only where this caller is served it (CPT-10).
+    private static async Task<Results<Ok<BreakingB.Ai.ExplainCodeResponse>, ProblemHttpResult, ForbidHttpResult>> ExplainCodeAsync(
+        BreakingB.Ai.ExplainCodeBody body, BreakingB.Ai.CodeExplanations explanations, InstanceGates gates, TimeProvider clock, HttpContext context)
+    {
+        var caller = Caller.From(context.User);
+        if (caller.IsApplication)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var code = body.Code.Trim().ToUpperInvariant();
+        if (!CodeShape.IsLevelTwo(code) && !CodeShape.IsLevelOne(code))
+        {
+            return (ProblemHttpResult)Problems.Invalid([new FieldError("code", "Enter a HCPCS code: five characters.")]);
+        }
+
+        if (CodeShape.IsLevelOne(code) && !await gates.ServesLevelOneAsync(caller, context.RequestAborted))
+        {
+            return (ProblemHttpResult)Problems.Invalid([new FieldError("code", "CPT content is not enabled for this channel.")]);
+        }
+
+        var outcome = await explanations.ExplainAsync(code, body.Date ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), context.RequestAborted);
+        return outcome switch
+        {
+            { Explanation: { } explanation } => TypedResults.Ok(explanation),
+            { NoDescription: true } => (ProblemHttpResult)Problems.NoDescription(),
+            { Problem: { } problem } => (ProblemHttpResult)Problems.AiUnavailable(context, problem.Reason, problem.Message,
+                problem == BreakingB.Ai.Unavailable.Busy || problem == BreakingB.Ai.Unavailable.Failed),
+            _ => throw new InvalidOperationException("An explanation outcome is one of the three."),
+        };
     }
 
     // Ask about this price (AI-01): people only, and Level I lines only where this caller is served them (CPT-10).

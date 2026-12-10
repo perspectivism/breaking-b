@@ -62,6 +62,7 @@ builder.Services.AddSingleton<BreakingB.Ai.Gate>();
 builder.Services.AddSingleton<BreakingB.Ai.SemanticSearch>();
 builder.Services.AddSingleton<BreakingB.Ai.DocumentSearch>();
 builder.Services.AddSingleton<BreakingB.Ai.Questions>();
+builder.Services.AddSingleton<BreakingB.Ai.CodeExplanations>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
 
 // The archive of original files the workers keep (ING-02); without one, no archived copy is served.

@@ -2868,6 +2868,103 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/codes/explain': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Explain a code's description in plain language (people only)
+     * @description Labeled AI explanation, beside the CMS description it explains and that description's source. 404 when no description is loaded for the date; 503 with reason when AI is unavailable.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExplainCodeBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExplainCodeResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/codes/search': {
     parameters: {
       query?: never;
@@ -5882,6 +5979,31 @@ export interface components {
       paymentSystem: string;
       setting: null | string;
       trace: components['schemas']['StepBody'][];
+    };
+    ExplainCodeBody: {
+      /** @description A HCPCS code. */
+      code?: string;
+      /**
+       * Format: date
+       * @description The date of service whose description to explain; today when left out.
+       */
+      date?: null | string;
+    };
+    ExplainCodeResponse: {
+      /** @description True when the explanation was written earlier for this code, description and release. */
+      cached: boolean;
+      code: string;
+      /** @description Always "AI explanation". */
+      label: string;
+      model?: null | string;
+      /** @description The CMS description explained, unchanged. */
+      original: string;
+      /** @description long or short. */
+      originalType: string;
+      promptVersion: string;
+      /** @description Where the original came from. */
+      source: components['schemas']['SourceBody'];
+      text: string;
     };
     ExplanationResponse: {
       bundleId: null | string;
