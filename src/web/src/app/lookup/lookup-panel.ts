@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, computed, inject, input, output, signal, type OnInit } from '@angular/core';
 import { Api, aiProblem, type Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
@@ -143,7 +144,7 @@ const outcomeNames: Readonly<Record<string, string>> = {
               }}</a>
               · retrieved {{ when(x.source.retrievedAt) }}
             </p>
-            @if (x.mayUse && x.line) {
+            @if (x.mayUse && x.line && approval() === null) {
               <div class="check">
                 <input
                   [id]="'use-' + x.id + '-' + x.line"
@@ -175,7 +176,7 @@ const outcomeNames: Readonly<Record<string, string>> = {
                   [id]="'send-' + l.line"
                   type="checkbox"
                   [checked]="!unticked().has(l.line)"
-                  [disabled]="!eligible(l)"
+                  [disabled]="!eligible(l) || approval() !== null"
                   (change)="tick(l.line, $any($event.target).checked)"
                 />
                 <label [for]="'send-' + l.line">Line {{ l.line }}</label>
@@ -211,17 +212,27 @@ const outcomeNames: Readonly<Record<string, string>> = {
             Usage unknown.
           }
         </p>
-        <div class="actions">
-          <button
-            type="button"
-            class="primary"
-            [disabled]="busy() || chosen().length === 0"
-            (click)="approve()"
-          >
-            Approve and look up
-          </button>
-          <button type="button" (click)="closed.emit()">Cancel</button>
-        </div>
+        @if (approval() !== null && status() !== 'pending') {
+          <p>
+            <app-status kind="muted">{{
+              status() === 'expired'
+                ? 'This lookup expired before it was approved. Ask your agent to request it again.'
+                : 'This lookup was approved already.'
+            }}</app-status>
+          </p>
+        } @else {
+          <div class="actions">
+            <button
+              type="button"
+              class="primary"
+              [disabled]="busy() || (approval() === null && chosen().length === 0)"
+              (click)="approve()"
+            >
+              Approve and look up
+            </button>
+            <button type="button" (click)="closed.emit()">Cancel</button>
+          </div>
+        }
       }
       <div role="status">
         @if (busy()) {
@@ -236,10 +247,15 @@ const outcomeNames: Readonly<Record<string, string>> = {
     </section>
   `,
 })
-export class LookupPanel {
+export class LookupPanel implements OnInit {
   /** The priced request, for description and rate lookups. */
   readonly request = input<Schemas['PriceRequestBody'] | null>(null);
   readonly items = input.required<readonly Item[]>();
+  /**
+   * A lookup an agent asked for (MCP-01): its preview and status come from the approval, approving confirms it as
+   * listed, and the agent reads the outcome with the approval ID.
+   */
+  readonly approval = input<string | null>(null);
   /** Local descriptions by code: a candidate Breaking B already knows shows its local data (AI-04). */
   readonly known = input<ReadonlyMap<string, string>>(new Map());
   readonly closed = output();
@@ -255,13 +271,17 @@ export class LookupPanel {
   protected readonly unticked = signal<ReadonlySet<string>>(new Set());
   protected readonly used = signal<ReadonlySet<string>>(new Set());
   protected readonly busy = signal(false);
+  /** An agent's lookup: pending, confirmed or expired. */
+  protected readonly status = signal<string | null>(null);
   protected readonly problem = signal('');
   protected readonly dollars = dollars;
   protected readonly when = when;
 
   /** Code findings for a phrase: candidates, at most five, distinct (AI-04). */
   protected readonly candidates = computed(() =>
-    (this.outcome()?.externalFindings ?? []).filter((x) => x.kind === 'code').slice(0, 5),
+    (this.outcome()?.externalFindings ?? [])
+      .filter((x, i, all) => x.kind === 'code' && all.findIndex((y) => y.id === x.id) === i)
+      .slice(0, 5),
   );
   protected readonly others = computed(() =>
     (this.outcome()?.externalFindings ?? []).filter((x) => x.kind !== 'code'),
@@ -284,10 +304,9 @@ export class LookupPanel {
     });
   });
 
-  constructor() {
-    queueMicrotask(() => {
-      this.ask(false);
-    });
+  // After the inputs are set: an agent's lookup reads its approval, any other asks for the preview.
+  ngOnInit(): void {
+    this.ask(false);
   }
 
   protected fieldName(field: string): string {
@@ -359,6 +378,11 @@ export class LookupPanel {
   }
 
   private ask(approved: boolean): void {
+    const approval = this.approval();
+    if (approval !== null) {
+      this.askApproval(approval, approved);
+      return;
+    }
     this.busy.set(true);
     this.problem.set('');
     const items = approved ? this.chosen() : [...this.items()];
@@ -374,6 +398,41 @@ export class LookupPanel {
       error: (error: unknown) => {
         this.busy.set(false);
         this.problem.set(aiProblem(error));
+      },
+    });
+  }
+
+  private askApproval(id: string, confirm: boolean): void {
+    this.busy.set(true);
+    this.problem.set('');
+    if (confirm) {
+      this.api.confirmLookup(id).subscribe({
+        next: (outcome) => {
+          this.busy.set(false);
+          this.status.set('confirmed');
+          this.outcome.set(outcome);
+        },
+        error: (error: unknown) => {
+          this.busy.set(false);
+          this.problem.set(aiProblem(error));
+        },
+      });
+      return;
+    }
+    this.api.lookupApproval(id).subscribe({
+      next: (approval) => {
+        this.busy.set(false);
+        this.status.set(approval.status);
+        this.preview.set(approval.preview);
+        this.outcome.set(approval.outcome);
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.problem.set(
+          error instanceof HttpErrorResponse && error.status === 404
+            ? 'There is no lookup waiting for you at this address. It may belong to another account.'
+            : aiProblem(error),
+        );
       },
     });
   }

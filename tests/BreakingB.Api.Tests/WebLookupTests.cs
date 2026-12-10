@@ -514,6 +514,29 @@ public sealed class WebLookupTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "MCP-01")]
+    [Trait("Req", "ENG-13")]
+    public async Task A_confirmed_merged_lookup_reads_back_with_a_finding_for_each_line()
+    {
+        var second = new { id = "5", code = Cane, modifiers = NewEquipment, dateOfService = "2026-08-01", location = new { zip = Zip } };
+        var http = _api.As("lookup-tester");
+        var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(http.BaseAddress!, "/mcp") }, http, ownsHttpClient: true);
+        await using var agent = await McpClient.CreateAsync(transport, cancellationToken: Http.Cancel);
+        var id = (await CallAsync(agent, new { items = new[] { Item("1", RateField), Item("5", RateField) }, lines = new object[] { LateCane, second } }))
+            .GetProperty("approvalId").GetString();
+        Foundry.Searched([ContractorPage]).Answer(Fee());
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post($"/api/v1/lookup-approvals/{id}", new { })).StatusCode);
+
+        var rest = (await (await _client.Get($"/api/v1/lookup-approvals/{id}")).JsonAsync()).GetProperty("outcome");
+        var mcp = (await CallAsync(agent, new { approvalId = id })).GetProperty("outcome");
+
+        Assert.Equal(["1", "5"], rest.GetProperty("externalFindings").EnumerateArray().Select(f => f.GetProperty("line").GetString()).Order());
+        Assert.Equal(["1", "5"], mcp.GetProperty("externalFindings").EnumerateArray().Select(f => f.GetProperty("finding").GetProperty("line").GetString()).Order());
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.Post($"/api/v1/lookup-approvals/{id}", new { })).StatusCode);
+        Assert.Equal(2, Responses);
+    }
+
+    [Fact]
+    [Trait("Req", "MCP-01")]
     public async Task An_expired_approval_is_refused_and_says_so()
     {
         var http = _api.As("lookup-tester");
@@ -649,7 +672,7 @@ public sealed class WebLookupTests : IAsyncLifetime
         var asked = await CallAsync(agent, new { items = new[] { Item("1", RateField) }, lines = new[] { LateCane } });
         Assert.Equal("pending", asked.GetProperty("status").GetString());
         var id = asked.GetProperty("approvalId").GetString();
-        Assert.EndsWith($"/lookups/approve/{id}", asked.GetProperty("approvalUrl").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith($"/approve/{id}", asked.GetProperty("approvalUrl").GetString(), StringComparison.Ordinal);
         Assert.Equal(0, Responses);
 
         // Nobody else sees it; its person confirms it once.
@@ -744,6 +767,14 @@ public sealed class WebLookupTests : IAsyncLifetime
         var (_, asked) = Foundry.LastSent();
         Assert.DoesNotContain(levelOne, asked, StringComparison.Ordinal);
         Assert.DoesNotContain(Words, asked, StringComparison.Ordinal);
+
+        // Nor do passages that may hold Level I content from a Level II finding's page reach that channel's answer.
+        _api.Web.Page(ContractorPage, $"{FeeText} {Cane} is also billed with {levelOne}.");
+        var rate = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/questions", new { question = "Where does this rate come from?", request = new { lines = new[] { Supplied(rate) } } })).StatusCode);
+        (_, asked) = Foundry.LastSent();
+        Assert.DoesNotContain(levelOne, asked, StringComparison.Ordinal);
 
         // Withdrawing the web search line hides it at once; removing CPT content deletes it, and the agents' lookups.
         Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync(new Uri("/api/v1/admin/cpt/ai/web_search", UriKind.Relative), Http.Cancel)).StatusCode);

@@ -202,7 +202,7 @@ public sealed class Tools(
             ? new McpLookupOutcome(o.Lines, o.Limits, o.Backend, [.. o.ExternalFindings.Select(f => new McpFinding(
                 f with { Description = null, Quote = null, Provider = null }, new McpFindingText(f.Description, f.Quote, f.Provider)))])
             : null;
-        return new McpLookupResult(approval.Status, approval.Id, new Uri(site, $"lookups/approve/{approval.Id}"), approval.ExpiresAt, approval.Preview, outcome);
+        return new McpLookupResult(approval.Status, approval.Id, new Uri(site, $"approve/{approval.Id}"), approval.ExpiresAt, approval.Preview, outcome);
     }
 
     [McpServerTool(Name = "get_glossary", Title = "Glossary", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]

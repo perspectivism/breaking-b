@@ -24,6 +24,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/glossary').then((m) => m.Glossary),
   },
   {
+    // A paid lookup an agent asked for, confirmed by its signed-in person (MCP-01).
+    path: 'approve/:id',
+    title: 'Approve a web lookup · Breaking B',
+    loadComponent: () => import('./lookup/approve-page').then((m) => m.ApprovePage),
+  },
+  {
     // Bulk jobs need a User or Admin account; the API refuses everyone else anyway (BULK-01).
     path: 'jobs',
     canMatch: [() => inject(AccountService).jobs$],

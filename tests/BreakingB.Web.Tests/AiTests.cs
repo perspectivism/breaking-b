@@ -171,6 +171,74 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
     }
 
     [Fact]
+    [Trait("Req", "MCP-01")]
+    [Trait("Req", "AI-04")]
+    public async Task A_person_approves_their_agents_lookup_on_its_page_and_no_one_else_can()
+    {
+        const string CmsPage = "https://www.cms.gov/synthetic/hcpcs-codes-approval.html";
+        const string Phrase = "synthetic forearm crutches";
+        // A real HCPCS Level II code the test catalog does not have; the page and the description are synthetic.
+        const string Found = "E0110";
+        var cancel = TestContext.Current.CancellationToken;
+        web.Web.Page(CmsPage, $"Synthetic code list for 2026. {Found} Synthetic crutches, forearm, pair.");
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            // What the MCP web_lookup tool does for an agent: plan the lookup and keep it for its person.
+            var person = $"user-{Guid.NewGuid():N}";
+            var lookup = web.Services.GetRequiredService<BreakingB.Ai.WebLookup>();
+            var plan = await lookup.PlanAsync(
+                new BreakingB.Ai.LookupBody { Items = [new BreakingB.Ai.LookupItemBody { Line = "p", Fields = ["code"], Phrase = Phrase }] },
+                new BreakingB.Catalog.LoadRights(false, false, null), cancel);
+            var approval = await lookup.RequestApprovalAsync(plan, person, cancel);
+
+            var other = await web.OpenAsync(1280, identity: $"user-{Guid.NewGuid():N}");
+            await other.GotoAsync($"/approve/{approval.Id}");
+            await Expect(other.GetByText("There is no lookup waiting for you at this address.")).ToBeVisibleAsync();
+            await Expect(other.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" })).ToHaveCountAsync(0);
+
+            var sentBefore = web.Foundry.Requests.Count;
+            var page = await web.OpenAsync(320, identity: person);
+            await page.GotoAsync($"/approve/{approval.Id}");
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Approve a web lookup", Level = 1 })).ToBeVisibleAsync();
+            var preview = page.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
+            await Expect(preview).ToContainTextAsync($"phrase “{Phrase}”");
+            await Expect(preview.GetByRole(AriaRole.Checkbox, new() { Name = "Line p" })).ToBeDisabledAsync();
+            Assert.Equal(sentBefore, web.Foundry.Requests.Count);
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+
+            web.Foundry.Searched([CmsPage]).Answer(new
+            {
+                findings = new[]
+                {
+                    new
+                    {
+                        passage = "P1", code = Found, description = "Synthetic crutches, forearm, pair", amount = (string?)null, amountType = (string?)null,
+                        unit = (string?)null, effectiveFrom = (string?)null, effectiveTo = (string?)null, state = (string?)null, locality = (string?)null,
+                        setting = (string?)null, modifiers = Array.Empty<string>(), quote = $"{Found} Synthetic crutches, forearm, pair",
+                    },
+                },
+            });
+            await preview.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" }).ClickAsync();
+
+            var results = page.GetByRole(AriaRole.Region, new() { Name = "Web lookup results" });
+            await Expect(results).ToContainTextAsync("Synthetic crutches, forearm, pair");
+            Assert.Equal("confirmed", (await lookup.ApprovalAsync(approval.Id, person, cancel))!.Status);
+
+            // Opened again, the page shows what was found and cannot run it twice.
+            await page.ReloadAsync();
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Web lookup results" })).ToContainTextAsync("Synthetic crutches, forearm, pair");
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" })).ToHaveCountAsync(0);
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    [Fact]
     [Trait("Req", "AI-04")]
     [Trait("Req", "SRCH-02")]
     public async Task Search_with_Foundry_previews_what_is_sent_and_adds_a_candidate_to_the_worksheet()

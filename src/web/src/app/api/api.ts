@@ -70,6 +70,21 @@ export class Api {
     return this.http.post<Schemas['LookupResponse']>('/api/v1/lookups', body);
   }
 
+  /** A paid lookup an agent asked for, as its person sees it: the preview, its status, and once confirmed its outcome (MCP-01). */
+  lookupApproval(id: string): Observable<Schemas['LookupApprovalBody']> {
+    return this.http.get<Schemas['LookupApprovalBody']>(
+      `/api/v1/lookup-approvals/${encodeURIComponent(id)}`,
+    );
+  }
+
+  /** Confirms an agent's lookup, once, before it expires; it then runs exactly as previewed (MCP-01). */
+  confirmLookup(id: string): Observable<Schemas['LookupResponse']> {
+    return this.http.post<Schemas['LookupResponse']>(
+      `/api/v1/lookup-approvals/${encodeURIComponent(id)}`,
+      {},
+    );
+  }
+
   /** Asks to load releases; the answer carries Retry-After (ING-23). */
   load(releaseIds: readonly string[]): Observable<HttpResponse<Schemas['LoadStatusBody']>> {
     return this.http.post<Schemas['LoadStatusBody']>(

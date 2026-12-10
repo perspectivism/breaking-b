@@ -875,7 +875,7 @@ Structured result:
 {
   "status": "pending",
   "approvalId": "00000000-0000-4000-8000-000000000020",
-  "approvalUrl": "http://localhost/lookups/approve/00000000-0000-4000-8000-000000000020",
+  "approvalUrl": "http://localhost/approve/00000000-0000-4000-8000-000000000020",
   "expiresAt": "2026-12-09T12:10:00+00:00",
   "preview": {
     "approved": false,

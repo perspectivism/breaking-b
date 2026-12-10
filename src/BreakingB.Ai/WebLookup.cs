@@ -457,7 +457,8 @@ public sealed class WebLookup(
         bool allowed;
         await using (var connection = await database.OpenConnectionAsync(cancellationToken))
         {
-            allowed = (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(Destinations.Foundry);
+            // Level I passages need both: the Foundry attestation to send them, and a channel that serves the answer (CPT-10).
+            allowed = servesLevelOne && (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(Destinations.Foundry);
         }
 
         var page = await TryFetchAsync(finding.Source.Url, cancellationToken);
@@ -507,7 +508,7 @@ public sealed class WebLookup(
         LookupResponse? outcome = null;
         if (row.Outcome is { } text && JsonSerializer.Deserialize<StoredOutcome>(text, Json) is { } stored)
         {
-            var found = (await FindingsAsync([.. stored.Findings.Select(f => f.Id)], owner, cancellationToken)).ToDictionary(f => f.Id);
+            var found = (await FindingsAsync([.. stored.Findings.Select(f => f.Id).Distinct()], owner, cancellationToken)).ToDictionary(f => f.Id);
             outcome = stored.Outcome with
             {
                 ExternalFindings = [.. stored.Findings.Where(f => found.ContainsKey(f.Id))
