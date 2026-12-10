@@ -123,7 +123,7 @@ public sealed class SearchService(NpgsqlDataSource database)
     {
         var row = new Found(code, longDescription, shortDescription, matched, longMatched);
         var descriptions = Descriptions.Distinct([new(row.Long ?? string.Empty, "long", "CMS"), new(row.Short ?? string.Empty, "short", "CMS")]);
-        var matchedOther = row.Matched is "words" or "similar" && row.Long is not null && !row.LongMatched && descriptions.Count > 1;
+        var matchedOther = row.Matched is "words" or "similar" or "meaning" && row.Long is not null && !row.LongMatched && descriptions.Count > 1;
         return new SearchItem(row.Code, row.Long ?? row.Short, row.Short, row.Matched)
         {
             Descriptions = descriptions,

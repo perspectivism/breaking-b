@@ -62,7 +62,8 @@ public sealed class AiSearchTests : IAsyncLifetime
     {
         var first = await Index().RunAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal((2, 3, "active"), (first.Passages, first.Descriptions, first.State));
+        // Short and long descriptions each have their own vector (CODE-05).
+        Assert.Equal((2, 6, "active"), (first.Passages, first.Descriptions, first.State));
         Assert.Equal("text-embedding-3-small-1", await ScalarAsync<string>("SELECT model_version FROM search.embedding_index WHERE state = 'active'"));
         Assert.Equal(0, await ScalarAsync<int>("SELECT count(*) FROM search.chunk_embedding WHERE ordinal = 3"));
         Assert.Equal(2, await ScalarAsync<int>("SELECT count(*) FROM ops.ai_usage WHERE feature = 'embed_index' AND outcome = 'ok'"));
@@ -152,7 +153,7 @@ public sealed class AiSearchTests : IAsyncLifetime
         var next = await Index().RunAsync(TestContext.Current.CancellationToken);
 
         Assert.NotEqual(old.Index, next.Index);
-        Assert.Equal(("active", 2, 3), (next.State, next.Passages, next.Descriptions));
+        Assert.Equal(("active", 2, 6), (next.State, next.Passages, next.Descriptions));
         Assert.Equal("text-embedding-3-small-2", await ScalarAsync<string>("SELECT model_version FROM search.embedding_index WHERE state = 'active'"));
         Assert.Equal("meaning", (await Search().CodesAsync("stick", Date, TestContext.Current.CancellationToken)).Items.Single().Matched);
 
@@ -195,10 +196,13 @@ public sealed class AiSearchTests : IAsyncLifetime
         SearchItem Item(string code, string matched) => SearchService.Item(code, $"Synthetic {code}", null, matched, true);
         var fused = SemanticSearch.Fuse(
             [Item("E0100", "prefix"), Item("E0135", "similar")],
-            [new("E0135", "Synthetic E0135", null), new("A0428", "Synthetic A0428", null), new("E0100", "Synthetic E0100", null)]);
+            [new("E0135", "Synthetic E0135", null, true), new("A0428", "Synthetic long text", "Synthetic other words", false), new("E0100", "Synthetic E0100", null, true)]);
 
         Assert.Equal(["E0100", "E0135", "A0428"], fused.Select(i => i.Code));
         Assert.Equal(["prefix", "similar", "meaning"], fused.Select(i => i.Matched));
+
+        // A short description closer in meaning than the long one is shown as the one that matched (CODE-05, DESC-03).
+        Assert.Equal("Synthetic other words", fused[2].MatchedDescription);
     }
 
     // The deployments the active index's queries go to: the model that built it.

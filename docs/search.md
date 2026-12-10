@@ -24,7 +24,7 @@ One box finds a Healthcare Common Procedure Coding System (HCPCS) code by its co
 
 Meaning search compares your words with an embedding, a list of numbers a Microsoft Foundry model computes for each description. Your search text goes to Foundry; nothing else about you or your worksheet does, and text shaped like a Current Procedural Terminology (CPT) code stays local unless the Admin recorded that AI may receive CPT content.
 
-- `BreakingB.Worker ai embed` indexes the descriptions in use and the CMS manual passages without CPT content, and is safe to run again: it sends only what is missing ([commands](data-pipeline.md#commands)).
+- `BreakingB.Worker ai embed` indexes each description in use, short and long, and the CMS manual passages without CPT content, and is safe to run again: it sends only what is missing ([commands](data-pipeline.md#commands)).
 - A changed embedding model, or a new version of it, gets a new index built beside the old one. Searches keep using the old index, and the model that built it, until the new one is complete; the old one is kept 7 days, and `ai embed rollback` puts it back.
 - A result counts only when it is close enough: a cosine distance of at most 0.6, a proposed value the AI evaluations will set.
 

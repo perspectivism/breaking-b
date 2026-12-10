@@ -10,7 +10,7 @@ public sealed record EmbedReport(Guid? Index, string? State, int Passages, int D
 
 /// <summary>
 /// Builds the embeddings semantic search reads (AI-02, DOC-01): passages without Level I content (DOC-02) and code
-/// descriptions, which are Level II only (Level I descriptions are uploaded apart and never embedded). Each index holds one model version. A new model, or a new version of the same one, builds a new index
+/// descriptions, short and long each (CODE-05), which are Level II only (Level I descriptions are uploaded apart and never embedded). Each index holds one model version. A new model, or a new version of the same one, builds a new index
 /// beside the active one, and only a complete index replaces it; until then queries keep the active index and the model
 /// that built it (AI-13). A replaced index is kept for <see cref="RollbackWindow"/>.
 /// </summary>
@@ -166,7 +166,7 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
         var descriptions = (await connection.QueryAsync<string>(
             """
             SELECT DISTINCT d.text FROM (
-              SELECT coalesce(c.long_description, c.short_description) AS text
+              SELECT unnest(ARRAY[c.long_description, c.short_description]) AS text
               FROM ref.hcpcs_code c JOIN release.active_releases() r ON r.id = c.release_id WHERE r.dataset_id = 'hcpcs') d
             WHERE d.text IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM search.code_embedding e WHERE e.index_id = @Id AND e.text_sha256 = encode(sha256(convert_to(d.text, 'UTF8')), 'hex'))

@@ -66,14 +66,19 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
             WITH release AS (
               SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
             codes AS (
-              SELECT c.code, c.long_description, c.short_description,
-                encode(sha256(convert_to(coalesce(c.long_description, c.short_description), 'UTF8')), 'hex') AS hash
+              SELECT c.code, c.long_description, c.short_description, d.is_long,
+                encode(sha256(convert_to(d.text, 'UTF8')), 'hex') AS hash
               FROM ref.hcpcs_code c JOIN release r ON r.id = c.release_id
-              WHERE c.service_dates @> @date::date AND coalesce(c.long_description, c.short_description) IS NOT NULL)
-            SELECT codes.code AS Code, codes.long_description AS Long, codes.short_description AS Short
-            FROM codes JOIN search.code_embedding e ON e.index_id = @index AND e.text_sha256 = codes.hash
-            WHERE e.embedding <=> @vector::vector <= @Farthest
-            ORDER BY e.embedding <=> @vector::vector, codes.code
+                CROSS JOIN LATERAL (VALUES (c.long_description, true), (c.short_description, false)) d(text, is_long)
+              WHERE c.service_dates @> @date::date AND d.text IS NOT NULL),
+            near AS (
+              SELECT DISTINCT ON (codes.code) codes.code, codes.long_description, codes.short_description, codes.is_long,
+                e.embedding <=> @vector::vector AS distance
+              FROM codes JOIN search.code_embedding e ON e.index_id = @index AND e.text_sha256 = codes.hash
+              WHERE e.embedding <=> @vector::vector <= @Farthest
+              ORDER BY codes.code, distance, codes.is_long DESC)
+            SELECT code AS Code, long_description AS Long, short_description AS Short, is_long AS LongMatched
+            FROM near ORDER BY distance, code
             LIMIT @Most
             """,
             new { date, index = index.Id, vector = EmbeddingIndex.Text(vector), Farthest, SearchService.Most })).ToList();
@@ -95,7 +100,7 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
 
         foreach (var (row, rank) in near.Where(n => lead.All(l => l.Code != n.Code)).Select((row, rank) => (row, rank)))
         {
-            Add(SearchService.Item(row.Code, row.Long, row.Short, "meaning", longMatched: true), rank);
+            Add(SearchService.Item(row.Code, row.Long, row.Short, "meaning", row.LongMatched), rank);
         }
 
         return [.. lead.Concat(scores.Values.OrderByDescending(s => s.Score).ThenBy(s => s.Item.Code, StringComparer.Ordinal).Select(s => s.Item)).Take(SearchService.Most)];
@@ -115,5 +120,6 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
     [GeneratedRegex(@"[\p{L}\p{N}]+")]
     private static partial Regex Token();
 
-    internal sealed record Near(string Code, string? Long, string? Short);
+    /// <summary>A code close in meaning; <see cref="LongMatched"/> says whether its long description was the closer one.</summary>
+    internal sealed record Near(string Code, string? Long, string? Short, bool LongMatched);
 }
