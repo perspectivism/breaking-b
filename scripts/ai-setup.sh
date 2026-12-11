@@ -206,16 +206,9 @@ CAPACITY=$(bb_value AI_CAPACITY 10 "Capacity for each deployment, in thousands o
 
 GROUP_EXISTS=$(az group exists -n "$GROUP")
 
-# may_assign: whether this account may assign roles in the resource group,
-# from the Permissions API for resource groups (AI-10 step 5). A preflight:
-# deny assignments and role assignment conditions are not considered.
-may_assign() {
-  az rest --method get -o json \
-    --url "https://management.azure.com/subscriptions/$SUBSCRIPTION/resourcegroups/$GROUP/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" |
-    jq -e 'def covers: ascii_downcase | gsub("\\."; "\\.") | gsub("\\*"; ".*") as $p
-        | "microsoft.authorization/roleassignments/write" | test("^" + $p + "$");
-      any(.value[]; any(.actions[]; covers) and (any(.notActions[]; covers) | not))' >/dev/null
-}
+# may_assign: whether this account may assign roles in the resource group
+# (AI-10 step 5).
+may_assign() { bb_may "/subscriptions/$SUBSCRIPTION/resourcegroups/$GROUP" Microsoft.Authorization/roleAssignments/write; }
 readonly CANNOT_ASSIGN="Your account may not assign roles in the resource group, so it cannot give the runtime identity its role. Ask an Owner or User Access Administrator to run this script."
 if [[ $GROUP_EXISTS == true ]]; then
   may_assign || bb_die "$CANNOT_ASSIGN Nothing was changed."
@@ -258,16 +251,12 @@ for role in "${ROLES[@]}"; do
   model=${wanted%@*}
   version=""
   [[ $wanted == *@* ]] && version=${wanted#*@}
-  # Both listings hold the model fields, at the top or under "model".
-  found=$(jq -c --arg name "$model" --arg version "$version" '
-    [.[] | (.model // .) | select(.name == $name)
-      | select(if $version == "" then .isDefaultVersion == true else .version == $version end)] | first // empty' <<<"$MODELS_JSON")
+  found=$(bb_model_find "$MODELS_JSON" "$model" "$version")
   [[ -n $found ]] || bb_die "$role: $wanted is not available in $LOCATION. The active deployment, if any, is kept."
-  usage_name=$(jq -r --arg sku "$SKU" '[.skus[]? | select(.name == $sku) | .usageName] | first // empty' <<<"$found")
-  [[ -n $usage_name ]] || bb_die "$role: $wanted cannot be deployed as $SKU in $LOCATION. Choose another --sku."
-  free=$(jq -r --arg name "$usage_name" '[.[] | select(.name.value == $name) | (.limit - .currentValue)] | first // 0' <<<"$USAGE_JSON")
+  free=$(bb_model_free "$found" "$USAGE_JSON" "$SKU")
+  [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $SKU in $LOCATION. Choose another --sku."
   ((free >= CAPACITY)) ||
-    bb_die "$role: $wanted needs $CAPACITY thousand tokens per minute of $usage_name quota in $LOCATION; $free are free. Lower --capacity, or request quota in the Foundry portal."
+    bb_die "$role: $wanted needs $CAPACITY thousand tokens per minute of $SKU quota in $LOCATION; $free are free. Lower --capacity, or request quota in the Foundry portal."
   version=$(jq -r .version <<<"$found")
   format=$(jq -r .format <<<"$found")
   # Lifecycle, as the Models API names it: Deprecated, or a past
@@ -275,7 +264,7 @@ for role in "${ROLES[@]}"; do
   # deployments only from subscriptions that deployed that version before.
   lifecycle=$(jq -r '.lifecycleStatus // empty' <<<"$found")
   retires=$(jq -r '.deprecation.inference // empty' <<<"$found")
-  if [[ $lifecycle == Deprecated || (-n $retires && ${retires:0:10} < $(date -u +%F)) ]]; then
+  if bb_model_retired "$found"; then
     bb_die "$role: $wanted is retired in $LOCATION. Choose another version. The active deployment, if any, is kept."
   fi
   notice=""
@@ -303,14 +292,7 @@ for role in "${ROLES[@]}"; do
 done
 
 # First-install usage limits (ADM-11), only those given.
-LIMITS='{}'
-for limit in maxOutputTokens:MAX_OUTPUT_TOKENS batchRequests:BATCH_REQUESTS dailyRequests:DAILY_REQUESTS \
-  batchSearches:BATCH_SEARCHES dailySearches:DAILY_SEARCHES; do
-  value=$(bb_optional "AI_${limit#*:}")
-  [[ -z $value ]] && continue
-  [[ $value =~ ^[1-9][0-9]{0,8}$ ]] || bb_die "${limit%%:*} is a whole number above 0, not $value."
-  LIMITS=$(jq -c --arg key "${limit%%:*}" --argjson value "$value" '.[$key] = $value' <<<"$LIMITS")
-done
+LIMITS=$(bb_ai_limits)
 
 bb_info "Subscription: $SUBSCRIPTION"
 bb_info "Resource group: $GROUP ($([[ $GROUP_EXISTS == true ]] && echo existing || echo "new, tagged $(bb_tags "$TOOL" "$RESOURCE")"))"

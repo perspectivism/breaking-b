@@ -1,5 +1,7 @@
-# Build, tests, lint, formatting, generated docs and dependency licenses
-# (Spec 2 CI-01, QUAL-01, LIC-08). The make targets are the local commands.
+# Build, tests, lint, formatting, generated docs, dependency licenses, the
+# Helm chart, Flux and Azure template checks, and the host test with Compose
+# and kind (Spec 2 CI-01, QUAL-01, LIC-08, K8S-01, K8S-03, INF-01). The make
+# targets and scripts/dev/host-test.sh are the local commands.
 name: CI
 
 on:
@@ -59,3 +61,36 @@ jobs:
 
       - name: Dependency licenses
         run: make licenses
+
+      - name: Install yq, helm and Bicep (shared pins)
+        run: |
+          INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-host-tools.sh yq helm
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+          az bicep install --version v0.49.2
+
+      - name: Helm chart, Flux and Azure templates
+        run: make infra
+
+  host-test:
+    name: Host test (Compose and kind)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kind, kubectl, helm and yq (shared pins)
+        run: |
+          INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-host-tools.sh kind kubectl helm yq
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Host test (K8S-03)
+        run: scripts/dev/host-test.sh
+
+      - name: Result
+        if: always()
+        run: cat .tmp/host-test-result.json || true

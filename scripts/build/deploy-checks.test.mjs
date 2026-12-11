@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { problems, resources } from "./check-azure-settings.mjs";
+import { budget, count, poolOf } from "./check-connection-budget.mjs";
+import { placeholder, substituted, used } from "./check-flux.mjs";
+import { problems as scalingProblems } from "./check-scaling.mjs";
+
+const pod = (pool) => ({
+  containers: [
+    {
+      name: "c",
+      env: [{ name: "ConnectionStrings__Database", value: `Host=h;Maximum Pool Size=${pool}` }],
+    },
+  ],
+});
+
+test("connections count each unit's pool times its most pods or runs", () => {
+  const objects = [
+    {
+      kind: "Deployment",
+      metadata: { name: "r-api", labels: { "app.kubernetes.io/component": "api" } },
+      spec: { replicas: 1, template: { spec: pod(15) } },
+    },
+    { kind: "ScaledObject", spec: { scaleTargetRef: { name: "r-api" }, maxReplicaCount: 3 } },
+    {
+      kind: "Deployment",
+      metadata: { name: "r-worker", labels: { "app.kubernetes.io/component": "worker" } },
+      spec: { replicas: 2, template: { spec: pod(5) } },
+    },
+    {
+      kind: "Deployment",
+      metadata: { name: "r-grafana", labels: { "app.kubernetes.io/component": "grafana" } },
+      spec: { template: { spec: { containers: [{ name: "g" }] } } },
+    },
+    {
+      kind: "CronJob",
+      metadata: { name: "r-ingest" },
+      spec: { concurrencyPolicy: "Forbid", jobTemplate: { spec: { template: { spec: pod(3) } } } },
+    },
+    {
+      kind: "ScaledJob",
+      spec: { maxReplicaCount: 2, jobTargetRef: { template: { spec: pod(3) } } },
+    },
+    { kind: "Job", spec: { template: { spec: pod(1) } } },
+    {
+      kind: "Job",
+      spec: {
+        template: {
+          spec: {
+            containers: [{ ...pod(2).containers[0], command: ["dotnet", "w.dll", "migrate"] }],
+          },
+        },
+      },
+    },
+  ];
+  // The migration Job adds its one connection to the server's own database.
+  assert.deepEqual(count(objects), { api: 45, worker: 10, ingestion: 3 + 6 + 1 + (2 + 1) });
+});
+
+test("overlapping runs and pools without a size are refused", () => {
+  const overlapping = {
+    kind: "CronJob",
+    metadata: { name: "x" },
+    spec: { concurrencyPolicy: "Allow", jobTemplate: { spec: { template: { spec: pod(3) } } } },
+  };
+  assert.throws(() => count([overlapping]), /overlap/);
+  assert.throws(
+    () =>
+      poolOf({
+        containers: [
+          { name: "c", env: [{ name: "ConnectionStrings__Database", value: "Host=h" }] },
+        ],
+      }),
+    /Maximum Pool Size/,
+  );
+});
+
+test("the budget table is read by row, numbers with thousands separators", () => {
+  const md = [
+    "## Connections",
+    "| Use | Small | Standard | Large |",
+    "| --- | --- | --- | --- |",
+    "| API pods at their maximum, 15 each | 3 pods: 45 | 6 pods: 90 | 12 pods: 180 |",
+    "| Workers at their maximum | 2: 10 | 5: 25 | 10: 50 |",
+    "| Ingestion runs | 11 | 11 | 11 |",
+    "| Autoscaler, administration, spare | 15 | 15 | 15 |",
+    "| **Total** | **81** | **141** | **256** |",
+    "| Server and its limit | B2s: 414 | D2ds_v5: 844 | D4ds_v5: 1,703 |",
+    "## Next",
+  ].join("\n");
+  const b = budget(md);
+  assert.deepEqual(b.api, [45, 90, 180]);
+  assert.deepEqual(b.total, [81, 141, 256]);
+  assert.deepEqual(b.limit, [414, 844, 1703]);
+});
+
+test("Flux variables are matched between Bicep and the manifests", () => {
+  const bicep = "    substitute: {\n      client_id: x\n      db_host: y\n    }\n";
+  assert.deepEqual(substituted(bicep), ["client_id", "db_host"]);
+  assert.deepEqual(used('a: "${client_id}"\nb: ${db_host}\nc: ${client_id}'), [
+    "client_id",
+    "db_host",
+  ]);
+  assert.equal(placeholder("api_client_id"), "00000000-0000-0000-0000-000000000000");
+  assert.equal(placeholder("dns_zone_id"), "");
+});
+
+test("Azure settings are found in nested deployments and must be literal", () => {
+  const cluster = (local) => ({
+    type: "Microsoft.ContainerService/managedClusters",
+    properties: {
+      disableLocalAccounts: local,
+      apiServerAccessProfile: {
+        authorizedIPRanges: "[if(empty(x), createArray('0.0.0.0/32'), x)]",
+      },
+    },
+  });
+  const template = {
+    resources: [
+      {
+        type: "Microsoft.Resources/deployments",
+        properties: { template: { resources: { c: cluster(true) } } },
+      },
+    ],
+  };
+  assert.equal(resources(template).length, 2);
+  assert.ok(!problems(template).some((p) => p.includes("disableLocalAccounts")));
+  const open = { resources: [cluster("[parameters('local')]")] };
+  assert.ok(problems(open).some((p) => p.includes("disableLocalAccounts")));
+  assert.ok(
+    problems({ resources: [] }).some((p) => p.startsWith("no Microsoft.Storage/storageAccounts")),
+  );
+});
+
+test("api scales on processor use and requests, the worker from zero on its queue", () => {
+  const deployment = (unit) => ({
+    kind: "Deployment",
+    metadata: { name: `r-${unit}`, labels: { "app.kubernetes.io/component": unit } },
+  });
+  const scaled = (unit, triggers, minReplicaCount = 1) => ({
+    kind: "ScaledObject",
+    spec: {
+      scaleTargetRef: { name: `r-${unit}` },
+      minReplicaCount,
+      triggers: triggers.map((type) => ({ type })),
+    },
+  });
+  const good = [
+    deployment("api"),
+    deployment("worker"),
+    scaled("api", ["cpu", "prometheus"]),
+    scaled("worker", ["postgresql"], 0),
+  ];
+  assert.deepEqual(scalingProblems(good, true), []);
+  const bad = [
+    deployment("api"),
+    deployment("worker"),
+    scaled("api", ["cpu"]),
+    scaled("worker", ["postgresql"], 1),
+  ];
+  assert.deepEqual(scalingProblems(bad, true), [
+    "api: no ScaledObject trigger on request rate",
+    "worker: does not scale to zero",
+  ]);
+  const hpa = (metrics) => ({
+    kind: "HorizontalPodAutoscaler",
+    spec: { scaleTargetRef: { name: "r-api" }, metrics },
+  });
+  assert.deepEqual(
+    scalingProblems(
+      [deployment("api"), hpa([{ type: "Resource", resource: { name: "cpu" } }])],
+      false,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    scalingProblems(
+      [deployment("api"), hpa([{ type: "Resource", resource: { name: "memory" } }])],
+      false,
+    ),
+    ["api: no HorizontalPodAutoscaler on processor use"],
+  );
+});

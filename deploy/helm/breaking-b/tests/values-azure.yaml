@@ -1,0 +1,64 @@
+# What deploy.sh's Flux configuration sets on AKS, with placeholder
+# identifiers: `make lint` renders the chart with it.
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+publicUrl: https://breaking-b.example.com
+signIn:
+  tenantId: 00000000-0000-0000-0000-000000000000
+  clientId: 00000000-0000-0000-0000-000000000000
+database:
+  host: breaking-b-db.postgres.database.azure.com
+  logins:
+    migrate: { name: breaking-b-migrate }
+    api:
+      { name: breaking-b-api, objectId: 00000000-0000-0000-0000-000000000000 }
+    worker:
+      {
+        name: breaking-b-worker,
+        objectId: 00000000-0000-0000-0000-000000000000,
+      }
+    ingest:
+      {
+        name: breaking-b-ingest,
+        objectId: 00000000-0000-0000-0000-000000000000,
+      }
+    scaler:
+      {
+        name: breaking-b-scaler,
+        objectId: 00000000-0000-0000-0000-000000000000,
+      }
+  readers:
+    - {
+        name: breaking-b-readers,
+        objectId: 00000000-0000-0000-0000-000000000000,
+        objectType: group,
+      }
+workloadIdentity:
+  enabled: true
+  clientIds:
+    api: 00000000-0000-0000-0000-000000000000
+    worker: 00000000-0000-0000-0000-000000000000
+    ingest: 00000000-0000-0000-0000-000000000000
+    migrate: 00000000-0000-0000-0000-000000000000
+    certificate: 00000000-0000-0000-0000-000000000000
+foundry:
+  endpoint: https://breaking-b-ai.services.ai.azure.com
+  runtimeObjectId: 00000000-0000-0000-0000-000000000000
+keda:
+  enabled: true
+  scalerClientId: 00000000-0000-0000-0000-000000000000
+archive:
+  type: azureBlob
+  azureBlob:
+    storageAccount: breakingbarchive
+    resourceGroup: breaking-b
+    readerClientId: 00000000-0000-0000-0000-000000000000
+    writerClientId: 00000000-0000-0000-0000-000000000000
+gateway:
+  enabled: true
+  hostname: breaking-b.example.com
+  certificateUri: https://breaking-b-kv.vault.azure.net/certificates/breaking-b
+  dnsZoneResourceId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/breaking-b/providers/Microsoft.Network/dnszones/example.com
+networkPolicy:
+  databaseCidrs: [10.240.16.0/24]
+  cilium: true

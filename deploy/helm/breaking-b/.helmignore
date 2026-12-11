@@ -1,0 +1,6 @@
+# Only the chart's own files are packaged; the size presets
+# (values-small.yaml, values-standard.yaml, values-large.yaml) are kept so
+# Flux can name one with valuesFiles.
+*.md
+.helmignore
+tests/

@@ -140,6 +140,29 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     }
 
     [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Body_of_the_wrong_shape_is_a_bad_request_in_problem_details()
+    {
+        // A number where the contract has a string: the server answered 500 until the host test's smoke run found it.
+        using var content = new StringContent("{\"lines\":[{\"id\":1}]}", System.Text.Encoding.UTF8, "application/json");
+        var response = await _client.PostAsync(new Uri("/api/v1/price", UriKind.Relative), content, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(400, (await response.JsonAsync()).GetProperty("status").GetInt32());
+    }
+
+    [Fact]
+    [Trait("Req", "SCL-10")]
+    public async Task Api_answers_carry_the_server_time_and_nothing_else_about_the_server()
+    {
+        var response = await _client.Post("/api/v1/price", new { lines = new[] { DrugLine("1", "2026-12-10") } });
+        var timing = Assert.Single(response.Headers.GetValues("Server-Timing"));
+        Assert.Matches(@"^app;dur=\d+\.\d$", timing);
+        var page = await _client.GetAsync(new Uri("/health/live", UriKind.Relative), TestContext.Current.CancellationToken);
+        Assert.False(page.Headers.Contains("Server-Timing"));
+    }
+
+    [Fact]
     [Trait("Req", "RES-04")]
     [Trait("Req", "ENG-11")]
     [Trait("Req", "API-03")]

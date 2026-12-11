@@ -59,6 +59,19 @@ public sealed class DependencyTests
         Assert.Empty(actual.Except(Modules.Usable(module)));
     }
 
+    // The API host sets up its connection through Database and nothing else (ADR 0032); its SQL stays in the modules.
+    // Reads the assembly's type references, which include those in top-level statements.
+    [Fact]
+    public void Api_uses_only_the_connection_setup_from_Database()
+    {
+        using var api = Mono.Cecil.ModuleDefinition.ReadModule(Assemblies["Api"].Location);
+        var used = api.GetTypeReferences()
+            .Where(t => t.Scope.Name == Modules.Prefix + "Database")
+            .Select(t => t.FullName)
+            .Distinct();
+        Assert.Equal(["BreakingB.Database.DatabaseSource"], used);
+    }
+
     [Fact]
     [Trait("Req", "ENG-01")]
     public void Engine_uses_only_the_base_libraries()

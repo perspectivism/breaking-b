@@ -217,6 +217,7 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | `ops_writer` | Write `ops` and `search`; add audit entries, never change them |
 | `ledger_writer` | Add to the AI usage ledger and evaluation scores, and take web lookup slots in `ops` |
 | `migrator` | Change the schema; used only by the migration Job |
+| `queue_reader` | Read the counts of waiting bulk jobs and data requests, column by column; used only by the autoscaler (KEDA) |
 | People, through `db-connect.sh` | Read everything except `job` and webhook addresses |
 
 `ops_reader`, `ops_writer` and `ledger_writer` are added to the list in DB-06, so the API can save settings without being able to change prices.
@@ -227,6 +228,7 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | `worker` | `app_reader`, `ops_reader`, `jobs_writer` |
 | `ingest` | `app_reader`, `ops_reader`, `ingestion_writer`, `ledger_writer` |
 | `migrate` | `migrator` |
+| `scaler` (KEDA) | `queue_reader` |
 
 **Admin actions on data.** For approve, reject, roll back and CPT removal, `api` records the decision and its audit entry in `ops`; an `ingest` Job then carries it out, so no web-facing process can write prices itself. Withdrawing CPT permission takes effect at once, because every unit checks it in `ops` before serving, processing or sending. Deletion follows: `ingest` removes reference data, embeddings, findings and archives; a background task in `api` removes job data holding CPT content, and proposals and mapping samples in `ops`.
 
@@ -234,15 +236,15 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 
 ## Connections
 
-A budget per size preset (SCL-12), far below the [server's user connection limit](https://learn.microsoft.com/azure/postgresql/configure-maintain/concepts-limits) (retrieved 2026-12-08):
+A budget per size preset (SCL-12), set by the Helm chart's connection pools and checked against it by `scripts/build/check-connection-budget.mjs`, far below the [server's user connection limit](https://learn.microsoft.com/azure/postgresql/configure-maintain/concepts-limits) (retrieved 2026-12-08):
 
 | Use | Small | Standard | Large |
 | --- | --- | --- | --- |
 | API pods at their maximum, 15 each | 3 pods: 45 | 6 pods: 90 | 12 pods: 180 |
 | Workers at their maximum, 5 each | 2: 10 | 5: 25 | 10: 50 |
-| Ingestion and migration | 10 | 10 | 10 |
+| Ingestion runs, 3 each (checks, data requests, embedding), and migration, 3 | 12 | 12 | 12 |
 | Autoscaler, administration, spare | 15 | 15 | 15 |
-| **Total** | **80** | **140** | **255** |
+| **Total** | **82** | **142** | **257** |
 | Server and its limit | B2s: 414 | D2ds_v5: 844 | D4ds_v5: 1,703 |
 
 The smallest server, B1ms, allows only 35, so it is not a preset. So there is no PgBouncer ([ADR 0006](../adr/0006-postgresql.md), an architecture decision record).

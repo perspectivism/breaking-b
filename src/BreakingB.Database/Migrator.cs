@@ -22,15 +22,28 @@ public static class Migrator
     public static async Task MigrateAsync(
         string connectionString, IReadOnlyList<SqlScript> scripts, TimeSpan lockTimeout, CancellationToken cancellationToken)
     {
-        // Disposing the source closes the connection, which releases the lock.
         await using var source = NpgsqlDataSource.Create(connectionString);
+        await MigrateAsync(source, scripts, lockTimeout, cancellationToken);
+    }
+
+    /// <summary>Migrates through <paramref name="source"/>, which may sign in with a token (<see cref="DatabaseSource"/>).</summary>
+    public static Task MigrateAsync(NpgsqlDataSource source, TimeSpan lockTimeout, CancellationToken cancellationToken) =>
+        MigrateAsync(source, EmbeddedScripts, lockTimeout, cancellationToken);
+
+    public static async Task MigrateAsync(
+        NpgsqlDataSource source, IReadOnlyList<SqlScript> scripts, TimeSpan lockTimeout, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(scripts);
+
+        // Disposing the connection releases the lock.
         await using var connection = await source.OpenConnectionAsync(cancellationToken);
         await TakeLockAsync(connection, lockTimeout, cancellationToken);
 
         // One engine per script keeps the two kinds in order with each other.
         foreach (var script in scripts.OrderBy(s => s.Name, StringComparer.Ordinal))
         {
-            var builder = DeployChanges.To.PostgresqlDatabase(connectionString)
+            var builder = DeployChanges.To.PostgresqlDatabase(new DbUp.Postgresql.PostgresqlConnectionManager(source))
                 .WithScripts(script)
                 .WithVariablesDisabled()
                 .LogToNowhere();
@@ -46,6 +59,26 @@ public static class Migrator
 
             cancellationToken.ThrowIfCancellationRequested();
         }
+
+        // Audit logging (SEC-15), on every run: the server loads pgaudit only after the restart that follows turning it on,
+        // so a run before that restart creates nothing and a later run catches up. pgaudit refuses to be created unless
+        // loaded; that refusal is only a notice.
+        await using var audit = new NpgsqlCommand(
+            """
+            DO $$
+            BEGIN
+              IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pgaudit') THEN
+                BEGIN
+                  CREATE EXTENSION IF NOT EXISTS pgaudit;
+                EXCEPTION WHEN OTHERS THEN
+                  RAISE NOTICE 'pgaudit is not loaded yet: %', SQLERRM;
+                END;
+              END IF;
+            END
+            $$
+            """,
+            connection);
+        await audit.ExecuteNonQueryAsync(cancellationToken);
     }
 
     // Polled: waiting inside pg_advisory_lock deadlocks with a concurrent index build (ADR 0007).

@@ -1,0 +1,219 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- /*
+Deny by default (SEC-08): one policy per component, so each pod may make
+and take only the connections in docs/specification/deployment.md#network-paths.
+*/}}
+{{- $root := . }}
+{{- $np := .Values.networkPolicy }}
+{{- $name := include "bb.name" . }}
+{{- if not $np.databaseCidrs }}
+{{- fail "networkPolicy.databaseCidrs is required: where PostgreSQL listens" }}
+{{- end }}
+{{- $dns := dict "to" (list (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $np.dnsNamespace)) "podSelector" (dict "matchLabels" (dict "k8s-app" "kube-dns")))) "ports" (list (dict "protocol" "UDP" "port" 53) (dict "protocol" "TCP" "port" 53)) }}
+{{- $public := dict "to" (list (dict "ipBlock" (dict "cidr" "0.0.0.0/0" "except" $np.privateCidrs))) "ports" (list (dict "protocol" "TCP" "port" 443)) }}
+{{- $dbTo := list }}
+{{- range $np.databaseCidrs }}{{ $dbTo = append $dbTo (dict "ipBlock" (dict "cidr" .)) }}{{ end }}
+{{- $database := dict "to" $dbTo "ports" (list (dict "protocol" "TCP" "port" (int .Values.database.port))) }}
+{{- $prometheus := dict "to" (list (dict "podSelector" (dict "matchLabels" (fromYaml (include "bb.selector" (dict "root" . "component" "prometheus")))))) "ports" (list (dict "protocol" "TCP" "port" 9090)) }}
+{{- $apiServer := $public }}
+{{- if $np.apiServerCidrs }}
+{{- $to := list }}
+{{- range $np.apiServerCidrs }}{{ $to = append $to (dict "ipBlock" (dict "cidr" .)) }}{{ end }}
+{{- $ports := list }}
+{{- range $np.apiServerPorts }}{{ $ports = append $ports (dict "protocol" "TCP" "port" (int .)) }}{{ end }}
+{{- $apiServer = dict "to" $to "ports" $ports }}
+{{- end }}
+{{- $fromGateway := list (dict "podSelector" (dict "matchLabels" (dict "gateway.networking.k8s.io/gateway-name" $name))) }}
+{{- with $np.gatewayNamespace }}
+{{- $fromGateway = list (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" .))) }}
+{{- end }}
+{{- /*
+What each unit may reach besides DNS: Prometheus, PostgreSQL and public HTTPS (Entra tokens among it), except
+db-connect.sh's relay, which reaches PostgreSQL only.
+*/}}
+{{- $units := dict
+  "api" (list $prometheus $database $public)
+  "db-tunnel" (list $database)
+  "ingest" (list $prometheus $database $public)
+  "migrate" (list $prometheus $database $public)
+  "restore" (list $prometheus $database $public)
+  "worker" (list $prometheus $database $public) }}
+{{- range $unit := list "api" "db-tunnel" "ingest" "migrate" "restore" "worker" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-{{ $unit }}
+  labels:
+    {{- include "bb.labels" (dict "root" $root "component" $unit) | nindent 4 }}
+  {{- if has $unit (list "migrate" "restore") }}
+  {{- /*
+  Their Jobs are hooks, which run before Helm creates the release's other
+  resources: so are their policies, weighted to exist before the Jobs start,
+  on the first install as on upgrades.
+  */}}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-20"
+    helm.sh/hook-delete-policy: before-hook-creation
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "bb.selector" (dict "root" $root "component" $unit) | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- if and (eq $unit "api") $root.Values.gateway.enabled }}
+  ingress:
+    - from:
+        {{- toYaml $fromGateway | nindent 8 }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+  {{- else }}
+  ingress: []
+  {{- end }}
+  egress:
+    {{- toYaml (concat (list $dns) (index $units $unit)) | nindent 4 }}
+{{- end }}
+{{- if .Values.prometheus.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-prometheus
+  labels:
+    {{- include "bb.labels" (dict "root" . "component" "prometheus") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "bb.selector" (dict "root" . "component" "prometheus") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- range $unit := list "api" "grafana" "ingest" "migrate" "restore" "worker" }}
+        - podSelector:
+            matchLabels:
+              {{- include "bb.selector" (dict "root" $root "component" $unit) | nindent 14 }}
+        {{- end }}
+        {{- if .Values.keda.enabled }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.keda.namespace }}
+          {{- with .Values.keda.operatorLabels }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: 9090 }
+  egress:
+    - {{- toYaml $dns | nindent 6 }}
+    - {{- toYaml $apiServer | nindent 6 }}
+    {{- if .Values.kubeStateMetrics.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kube-state-metrics
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+    {{- end }}
+    {{- with $np.nodeCidrs }}
+    - to:
+        {{- range . }}
+        - ipBlock: { cidr: {{ . | quote }} }
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: {{ int $np.kubeletPort }} }
+    {{- end }}
+{{- if $np.cilium }}
+---
+# Each node's kubelet, which an ipBlock cannot select under Cilium (Azure CNI powered by Cilium, limitations),
+# and the API server by Cilium's own name for it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ $name }}-prometheus
+  labels:
+    {{- include "bb.labels" (dict "root" . "component" "prometheus") | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "bb.selector" (dict "root" . "component" "prometheus") | nindent 6 }}
+  egress:
+    - toEntities: [host, remote-node]
+      toPorts:
+        - ports:
+            - port: {{ $np.kubeletPort | quote }}
+              protocol: TCP
+    - toEntities: [kube-apiserver]
+{{- if .Values.kubeStateMetrics.enabled }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ $name }}-kube-state-metrics
+  labels:
+    {{- include "bb.labels" (dict "root" . "component" "kube-state-metrics") | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: kube-state-metrics
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  egress:
+    - toEntities: [kube-apiserver]
+{{- end }}
+{{- end }}
+{{- if .Values.kubeStateMetrics.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-kube-state-metrics
+  labels:
+    {{- include "bb.labels" (dict "root" . "component" "kube-state-metrics") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kube-state-metrics
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "bb.selector" (dict "root" . "component" "prometheus") | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+  egress:
+    - {{- toYaml $dns | nindent 6 }}
+    - {{- toYaml $apiServer | nindent 6 }}
+{{- end }}
+{{- if .Values.grafana.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-grafana
+  labels:
+    {{- include "bb.labels" (dict "root" . "component" "grafana") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "bb.selector" (dict "root" . "component" "grafana") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- if .Values.gateway.enabled }}
+  ingress:
+    - from:
+        {{- toYaml $fromGateway | nindent 8 }}
+      ports:
+        - { protocol: TCP, port: 3000 }
+  {{- else }}
+  ingress: []
+  {{- end }}
+  egress:
+    {{- /* Public HTTPS is Entra's token endpoint, for sign-in. */}}
+    {{- toYaml (list $dns $prometheus $public) | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}

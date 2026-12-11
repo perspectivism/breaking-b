@@ -557,12 +557,16 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `artifact_id` | uuid | yes |  |
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
+| `search_words` | tsvector |  | `generated: to_tsvector('english'::regconfig, ((COALESCE(long_description, ''::text) \|\| ' '::text) \|\| COALESCE(short_description, ''::text)))` |
 
 - `EXCLUDE USING gist (release_id WITH =, code WITH =, service_dates WITH &&)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((code ~ '^[A-V][0-9]{4}$'::text))`
 - `CHECK ((last_day >= added))`
+- `INDEX btree (code text_pattern_ops)`
+- `INDEX gin (search_words)`
+- `INDEX gin (COALESCE(long_description, short_description, ''::text) gin_trgm_ops)`
 
 ### ref.hcpcs_modifier
 
@@ -580,6 +584,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `artifact_id` | uuid | yes |  |
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
+| `search_words` | tsvector |  | `generated: to_tsvector('english'::regconfig, ((COALESCE(long_description, ''::text) \|\| ' '::text) \|\| COALESCE(short_description, ''::text)))` |
 
 - `EXCLUDE USING gist (release_id WITH =, modifier WITH =, service_dates WITH &&)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`

@@ -1,0 +1,75 @@
+{{- /*
+The archive of CMS downloads (ING-02, INF-01): ingest writes, api reads.
+Never uploads (BULK-05). Kept on uninstall.
+*/}}
+{{- $sel := dict "root" . "component" "archive" }}
+{{- if eq .Values.archive.type "azureBlob" }}
+{{- $blob := .Values.archive.azureBlob }}
+{{- range $access := list "reader" "writer" }}
+---
+# The Blob container, mounted with a workload identity token (no account key, SEC-11): the reader's identity may only
+# read it.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: {{ printf "%s-%s-archive-%s" $.Release.Namespace (include "bb.name" $) $access }}
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+  annotations:
+    pv.kubernetes.io/provisioned-by: blob.csi.azure.com
+    helm.sh/resource-policy: keep
+spec:
+  capacity:
+    storage: {{ $.Values.archive.size }}
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: azureblob-fuse-premium
+  mountOptions:
+    - -o allow_other
+  csi:
+    driver: blob.csi.azure.com
+    volumeHandle: {{ printf "%s_%s_%s" $blob.storageAccount $blob.container $access | quote }}
+    readOnly: {{ eq $access "reader" }}
+    volumeAttributes:
+      storageAccount: {{ required "archive.azureBlob.storageAccount is required" $blob.storageAccount | quote }}
+      containerName: {{ $blob.container | quote }}
+      resourceGroup: {{ $blob.resourceGroup | quote }}
+      protocol: fuse2
+      ClientID: {{ required "archive.azureBlob reader and writer client IDs are required" (index $blob (printf "%sClientId" $access)) | quote }}
+      mountWithWorkloadIdentityToken: "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "bb.name" $ }}-archive-{{ $access }}
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: azureblob-fuse-premium
+  volumeName: {{ printf "%s-%s-archive-%s" $.Release.Namespace (include "bb.name" $) $access }}
+  resources:
+    requests:
+      storage: {{ $.Values.archive.size }}
+{{- end }}
+{{- else }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "bb.name" . }}-archive
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  # One writer at a time; on a cluster with several nodes, choose a class that offers ReadWriteMany.
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.archive.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.archive.size }}
+{{- end }}

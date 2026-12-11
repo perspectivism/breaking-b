@@ -11,6 +11,7 @@ How to set up, build and test Breaking B.
 - [Development sign-in](#development-sign-in)
 - [Telemetry](#telemetry)
 - [Kubernetes tests from the host](#kubernetes-tests-from-the-host)
+- [Load test](#load-test)
 - [Guards](#guards)
 - [Commits and pushes](#commits-and-pushes)
 - [Azure and Model Context Protocol servers](#azure-and-model-context-protocol-servers)
@@ -113,14 +114,15 @@ Run from the repository root in the dev container. CI runs the same targets, wit
 | --- | --- |
 | `make setup` | Installs the locked NuGet and npm packages, without running npm install scripts |
 | `make build` | Builds the .NET solution, with warnings as errors, and the web app |
-| `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests. The browser tests in `tests/BreakingB.Web.Tests` drive the web app's production build, served by the API with synthetic data, in the container's Chrome for Testing headless shell (`BREAKINGB_BROWSER` names another), with axe accessibility checks |
+| `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests. The browser tests in `tests/BreakingB.Web.Tests` drive the web app's production build, served by the API with synthetic data, in the container's Chrome for Testing headless shell (`BREAKINGB_BROWSER` names another), with axe accessibility checks. It also runs the script tests: `scripts/test-ai-setup.sh`, `scripts/test-compose-credentials.sh`, `scripts/test-deploy.sh` (`deploy.sh`, `teardown.sh` and `db-connect.sh` against a fake Azure CLI) and `scripts/test-rate-limit.sh` (one identity's limit across three API processes, SCL-11) |
 | `make budgets` | After `make build`, measures the [performance budgets](#performance-budgets), with nothing else running |
 | `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, the [screenshot manifest](#screenshots), and that the Representational State Transfer (REST) and Model Context Protocol (MCP) contracts are backward compatible with the last release (API-05) |
 | `make format` | Fixes what those tools can fix |
 | `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), the [REST API](reference/api.md) and [MCP tools](reference/mcp-tools.md) references with their contract files and executed examples, and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables), the web app's REST types (`src/web/src/app/api/contract.ts`), and its copy of the input field shapes (`src/web/src/app/core/input-shapes.ts`) from `data/rules/input-shapes.json`, which the server embeds |
 | `make screenshots` | After `make build`, rewrites the [documentation screenshots](#screenshots); `npm --prefix src/web run screenshots` builds first |
 | `make licenses` | Checks [dependency licenses](#dependency-licenses), after `make setup` and `make build` |
-| `make check` | Build, test, budgets, lint and licenses |
+| `make infra` | Checks the Helm chart (`helm lint`, renderings for install and upgrade with each size preset, the host-configuration guard, the connection budget), the Flux manifests, and the Bicep templates (build and lint, warnings fail; required settings) |
+| `make check` | Build, test, budgets, lint, licenses and infra |
 
 Styles take colors, sizes and spacing from the design tokens in `src/web/src/tokens.scss`; Stylelint rejects literal values elsewhere, and `scripts/build/contrast.test.mjs` checks the token colors for Web Content Accessibility Guidelines (WCAG) 2.2 AA contrast in both themes. Development builds (`npm --prefix src/web start`) add the style guide at `/style-guide`. Prettier leaves `specs/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.devcontainer/` and generated docs alone.
 
@@ -198,7 +200,11 @@ fi
 rm -f "$kcfg"
 ```
 
-The Spec 2 host test follows the same rules and also leaves your Compose stack and ports untouched.
+The [host test](deployment/helm.md#host-test), `scripts/dev/host-test.sh`, follows the same rules and also leaves your Compose stack and ports untouched.
+
+## Load test
+
+`scripts/dev/with-test-db.sh scripts/load-test.sh` runs the reference workload (SCL-10) on this machine: it loads the public CMS data into a disposable database, starts one API process, runs `tests/load/reference.js` with k6, and times a 10,000-line bulk job, then the same job with the worker held to one CPU. It takes about 20 minutes and writes `.tmp/load-test-result.json`. [Testing](specification/testing.md#load-tests) describes the workload; [scaling](architecture/scaling.md#load-test-results) records results.
 
 ## Guards
 

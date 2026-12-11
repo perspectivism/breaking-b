@@ -1,0 +1,91 @@
+# Database access
+
+How to look at Breaking B's PostgreSQL database yourself, read-only by default, locally and on Azure (DB-09).
+
+Abbreviations: application programming interface (API).
+
+## Contents
+
+- [Local](#local)
+- [Azure](#azure)
+- [Visual Studio Code](#visual-studio-code)
+- [Troubleshooting](#troubleshooting)
+- [Related](#related)
+
+## Local
+
+The Docker Compose stack publishes PostgreSQL on `127.0.0.1` only (port 5432, or `BREAKINGB_POSTGRES_PORT`), database `breakingb`. Each login's password is generated into its own Docker volume ([local credentials](docker-compose.md#local-credentials)); use the read-only `breakingb_reader` login.
+
+**Inside the stack**, with no password:
+
+```bash
+docker compose exec postgres psql -U breakingb_reader -d breakingb
+```
+
+PostgreSQL trusts connections from inside its own container, so this works for any login; only someone who can already run Docker commands can use it.
+
+**From the host**, with psql or another client: read the reader's password from its volume into the environment of one command, so it is neither printed nor saved:
+
+```bash
+PGPASSWORD="$(docker run --rm -v breaking-b_secrets-reader:/s:ro --entrypoint cat \
+  pgvector/pgvector:0.8.7-pg18 /s/password)" \
+  psql "host=127.0.0.1 port=5432 dbname=breakingb user=breakingb_reader"
+```
+
+To give the reader a new password, see [reset one unit's password](docker-compose.md#local-credentials).
+
+## Azure
+
+The database has private networking and accepts only Microsoft Entra ID sign-in. Nothing outside the cluster's network reaches it, so `deploy/scripts/db-connect.sh` opens a temporary path through the cluster and connects with your own Entra token:
+
+1. Adds your public Internet Protocol version 4 (IPv4) address to the cluster's allowed addresses.
+2. Starts a relay pod in the `breaking-b` namespace from the API's own image, with no service account token and the Restricted Pod Security settings; it relays every connection you open to the database until the script ends, and stops after 8 hours at the latest.
+3. Forwards `127.0.0.1:15432` on your machine to the relay.
+4. Runs psql with an Entra access token as the password and `sslmode=verify-full`.
+
+When psql exits, or the script fails or is interrupted, it removes the relay pod and your address.
+
+**Prerequisites:**
+
+- The Azure command-line interface (CLI), jq, kubectl, kubelogin (`az aks install-cli` installs both) and psql 16 or later. Azure Cloud Shell has them all.
+- Contributor on the cluster, to change its allowed addresses.
+- The Azure Kubernetes Service RBAC Writer role (RBAC: role-based access control) on the cluster's `breaking-b` namespace. `deploy.sh` gives it to the person who deploys; give it to others in the Azure portal, under the cluster's **Access control (IAM)**, scoped to the namespace. Writer can also run pods as any service account in that namespace, which can reach what those identities reach; give it only to people who operate the deployment.
+- A database login: you, or a group you are in, on the deployment's readers list (`--readers` in [deploy.sh](azure.md), or `BREAKINGB_READERS`). Readers have read-only access.
+
+**Connect:**
+
+```bash
+bash deploy/scripts/db-connect.sh --resource-group rg-breaking-b
+```
+
+With one deployment in the subscription, the deployment is found from its tags; otherwise add `--deployment-id`. To sign in as a group you are in, pass `--user "<group name>"`. Arguments after `--` go to psql:
+
+```bash
+bash deploy/scripts/db-connect.sh --resource-group rg-breaking-b -- -c 'select count(*) from ref.hcpcs_code'
+```
+
+Every option is in [deploy flags](../reference/deploy-flags.md).
+
+## Visual Studio Code
+
+The PostgreSQL extension for Visual Studio Code connects to the same addresses:
+
+- **Local:** server `127.0.0.1`, port 5432, database `breakingb`, user `breakingb_reader`, the password from the reader's volume (above).
+- **Azure:** use psql through `db-connect.sh`. The tunnel ends at `127.0.0.1`, while the server's certificate names the database server; psql checks the certificate against that name (`host` and `hostaddr` together). Whether the extension can do the same has not been verified ([open items](../open-items.md)), and connecting without certificate verification is not recommended.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `password authentication failed` locally | The reader's password changed after you read it; read it again. |
+| `db-connect.sh` stops at the allowed addresses | You lack Contributor on the cluster, or your address differs from what OpenDNS reports (a proxy or virtual private network (VPN)); pass `--address`. |
+| `db-connect.sh` cannot create the relay pod | You lack the RBAC Writer role on the `breaking-b` namespace. |
+| `role "<name>" does not exist` | You, or the group you named, are not on the readers list. Redeploy with `--readers`, or ask an operator. |
+| `sslrootcert=system` is not understood | psql is older than 16; install a newer one. |
+
+## Related
+
+- [Database architecture](../architecture/database.md)
+- [Deploy to Azure](azure.md)
+- [Run locally with Docker Compose](docker-compose.md)
+- [Troubleshooting](troubleshooting.md)

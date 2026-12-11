@@ -1,0 +1,64 @@
+{{- /*
+Ingestion (ARC-02, ING-01): a schedule that checks what is due, Jobs for
+requests about data (approvals, catalog loads, CPT removal) and, with
+Foundry, embedding after loads. Runs never overlap; the dataset lock
+covers the rest.
+*/}}
+{{- $sel := dict "root" . "component" "ingest" }}
+{{- $jobs := list (list "ingest" .Values.ingest.schedule (list "ingest" "check")) }}
+{{- if not .Values.keda.enabled }}
+{{- $jobs = append $jobs (list "ingest-requests" .Values.ingest.commandsSchedule (list "ingest" "commands")) }}
+{{- end }}
+{{- if .Values.foundry.endpoint }}
+{{- $jobs = append $jobs (list "embed" .Values.ingest.embedSchedule (list "ai" "embed")) }}
+{{- end }}
+{{- range $job := $jobs }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "bb.name" $ }}-{{ index $job 0 }}
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  schedule: {{ index $job 1 | quote }}
+  suspend: {{ $.Values.ingest.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        {{- include "bb.ingestPod" (dict "root" $ "args" (index $job 2)) | nindent 8 }}
+{{- end }}
+{{- if .Values.keda.enabled }}
+---
+# A Job for each wait of requests about data, so api needs no permission to start one (ARC-02). The same text as
+# Queues.WaitingRequests, which a test compares.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: {{ include "bb.name" . }}-ingest-requests
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  pollingInterval: {{ .Values.keda.pollingSeconds }}
+  maxReplicaCount: {{ .Values.ingest.maxRequestJobs }}
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTargetRef:
+    backoffLimit: 0
+    template:
+      {{- include "bb.ingestPod" (dict "root" . "args" (list "ingest" "commands")) | nindent 6 }}
+  triggers:
+    - type: postgresql
+      authenticationRef:
+        name: {{ include "bb.name" . }}-scaler
+      metadata:
+        {{- include "bb.scalerConnection" . | nindent 8 }}
+        query: "SELECT (SELECT count(*) FROM ops.release_command c WHERE NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id)) + (SELECT count(*) FROM ops.cpt_removal r WHERE NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id))"
+        targetQueryValue: "1"
+        activationTargetQueryValue: "0"
+{{- end }}

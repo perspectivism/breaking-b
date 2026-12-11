@@ -109,6 +109,15 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    [Trait("Req", "LOC-03")]
+    public void A_database_password_file_refuses_to_start_in_production()
+    {
+        using var production = new ProductionFactory(signIn: null, resource: "https://breaking-b.example.com", database: "PasswordFile");
+        var error = Assert.Throws<InvalidOperationException>(production.CreateClient);
+        Assert.Contains("Database password files are for the local Compose stack, and this is Production", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "IAM-01")]
     public void Entra_sign_in_refuses_to_start_without_its_tenant_and_application()
     {
@@ -143,11 +152,13 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal("/openapi/v1.json", bare.Headers.Location?.OriginalString);
     }
 
-    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null) : WebApplicationFactory<Program>
+    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null, string? database = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Production");
+            builder.UseSetting("Database:Authentication", database);
+            builder.UseSetting("Database:PasswordFile", database is null ? null : "/run/breakingb/db-password");
             builder.UseSetting("Authentication:Mode", signIn);
             builder.UseSetting("Mcp:Resource", resource);
             builder.UseSetting("ConnectionStrings:Database", "Host=localhost");

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-08
-- **Affected scope:** IAM-01 to IAM-08, ADM-07, MCP-01, MCP-03, K8S-01; B6, B8, B12, P1
+- **Affected scope:** IAM-01 to IAM-08, ADM-07, INF-01, MCP-01, MCP-03, K8S-01; B6, B8, B12, P1
 
 ## Context and problem statement
 
@@ -54,6 +54,10 @@ The allowed client IDs are the web app's and any the operator adds for people's 
 - Good: one sign-in system, no secrets, and MCP callers get only their own role.
 - Bad: interactive MCP needs a domain, and some clients need a setting for the client ID.
 - Bad: `Application.Read.All` can read every application in the tenant; operators who mind can skip it.
+
+### Group role assignments
+
+Added at the B12 gate (2026-12-11), for IAM-05 and INF-01. The Microsoft Graph Bicep extension assigns roles to users only. Assigning a group to an application needs Microsoft Entra ID P1 or P2, and a failed assignment in the template would fail the whole deployment, while IAM-05 asks that the rest deploy and the failure be reported, without checking the tenant's license first. So `deploy.sh` gives each group its role after the deployment through Microsoft Graph (`appRoleAssignedTo`), skips a group that already holds it, and reports a failure with IAM-05's message; its summary lists any group still without its role.
 
 ## Related
 

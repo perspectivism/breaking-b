@@ -145,6 +145,7 @@ flowchart TD
   Api --> Pricing
   Api --> Catalog
   Api --> Identity
+  Api --> Database
   Mcp --> Pricing
   Mcp --> Catalog
   Mcp --> Ingestion
@@ -180,7 +181,8 @@ flowchart TD
 - `Bulk` cannot reference `Ai`, so upload data has no path to a model (BULK-08).
 - `Ingestion` does not reference `Ai`: it stores a held release, and `Ai` reads it and stores a proposal (AI-05). Ingestion therefore works without Foundry.
 - The worker host references `Ai` only for the `ingest` unit's embedding step, after documents and descriptions load. The `worker` unit's identity has no access to Foundry.
-- The worker host references `Database` for the `migrate` command, and `Pricing` to load the data the `jobs run` command prices with.
+- The worker host references `Database` to set up every command's connection, for the `migrate` command's migrations and sign-ins, for the query `ingest watch` uses to wait for queued loads, and for the `db tunnel` relay; and `Pricing` to load the data the `jobs run` command prices with.
+- The API host references `Database` only to set up its connection, which signs in the same way in every unit ([ADR 0032](../adr/0032-database-sign-in.md)); its SQL stays in the modules. An architecture test fails if it uses any other `Database` type.
 - `Bulk` references `Catalog` only for the load rights a pricing call takes; a job never asks for a load.
 - `Catalog` references `Engine` only for shared types, such as code shapes.
 - Other modules above `Engine` may use its types, such as inputs and results, without an arrow. Every other reference is direct: `Api` cannot use `Database` through `Admin`.

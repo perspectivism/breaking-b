@@ -2,6 +2,8 @@
 
 What an Admin chooses before anyone can use a new Breaking B instance (ADM-10), and what the instance shows until then.
 
+Abbreviations: architecture decision record (ADR).
+
 ## Contents
 
 - [Prerequisites](#prerequisites)

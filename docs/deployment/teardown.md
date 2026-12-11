@@ -1,0 +1,72 @@
+# Teardown
+
+Removing an Azure deployment of Breaking B with `teardown.sh`: only what that deployment owns, with your confirmation (TDN-01 to TDN-03).
+
+## Contents
+
+- [What it deletes](#what-it-deletes)
+- [Prerequisites](#prerequisites)
+- [Steps](#steps)
+- [Purging soft-deleted resources](#purging-soft-deleted-resources)
+- [Troubleshooting](#troubleshooting)
+- [Related](#related)
+
+## What it deletes
+
+`teardown.sh` finds what the deployment owns from the deployment's recorded outputs and from the `breaking-b-deployment` tag in its resource group. It never deletes anything else.
+
+| What | How |
+| --- | --- |
+| The resource group | Deleted whole only if this deployment created it and nothing it does not own is in it |
+| Otherwise, each owned resource | Deleted one by one, in dependency order, with retries; the group and everything else in it stay |
+| The Azure Kubernetes Service (AKS) node resource group | Azure deletes it with the cluster; `teardown.sh` waits until it is gone |
+| Entra app registrations (sign-in and Model Context Protocol (MCP)) | Deleted; they live outside the resource group |
+| Role assignments outside the group | Deleted: for example on an Azure Domain Name System (DNS) zone, and the namespace role `deploy.sh` gave the person deploying |
+| The gateway's A record in your Azure DNS zone (with `--dns-zone`) | Deleted, since the cluster's external-dns leaves it behind; any other record for the host name, such as external-dns's ownership records, is listed for you to remove |
+
+**The database and its backups are deleted permanently.** Before confirming, export the settings if you may want them again: sign in as an Admin, open **Settings**, and choose **Export settings**. `teardown.sh` prints the address.
+
+The Key Vault and the Foundry resource stay soft-deleted for their retention period (7 days for the Key Vault), which keeps their names taken. [Purge them](#purging-soft-deleted-resources) to reuse the names at once.
+
+## Prerequisites
+
+- The Azure command-line interface (CLI) and jq; Azure Cloud Shell has both.
+- Owner, or Contributor with Role Based Access Control Administrator, on the resource group, and the right to delete the app registrations (their owner, or an Application Administrator).
+- `teardown.sh` from the same release as the deployment, or from the repository.
+
+## Steps
+
+1. Run it with the resource group and the deployment ID from the deployment summary:
+
+   ```bash
+   bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID>
+   ```
+
+   With a single deployment in the subscription, the ID is found from the tags.
+
+2. Read the list of what it will delete and what it will keep, then type the deployment ID to confirm. `--yes` skips this confirmation.
+3. At the end it looks again for anything tagged with the deployment ID and prints **Nothing left**, or lists what remains and exits with status 1.
+
+## Purging soft-deleted resources
+
+```bash
+bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID> --purge
+```
+
+After the deletion it asks you to type `purge`, even with `--yes`, then purges the Key Vault, the Foundry resource and the deleted app registrations. This cannot be undone.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| "Nothing left" is not printed | A deletion failed or is still running; run `teardown.sh` again, which deletes only what is left. |
+| The resource group stays | It holds something this deployment does not own, or it existed before; the list shows what was kept. |
+| An app registration stays | You are not its owner or an Application Administrator; ask one to delete it in the Entra admin center. |
+| A new deployment says the name is taken | The soft-deleted Key Vault or Foundry resource still holds it; purge it as above, or choose another `--name`. |
+
+## Related
+
+- [Deploy to Azure](azure.md)
+- [Deploy flags](../reference/deploy-flags.md)
+- [Deployment design](../specification/deployment.md)
+- [Troubleshooting](troubleshooting.md)

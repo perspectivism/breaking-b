@@ -1,0 +1,169 @@
+{{- if and .Values.grafana.enabled .Values.prometheus.enabled }}
+{{- /*
+Grafana at /grafana (OBS-03, OBS-04): Breaking B's dashboards over the
+release's Prometheus, for Admins signed in through Entra (ADR 0018).
+*/}}
+{{- $sel := dict "root" . "component" "grafana" }}
+{{- $entra := eq .Values.grafana.signIn "Entra" }}
+{{- if and (not $entra) (eq .Values.environment "Production") }}
+{{- fail "grafana.signIn Anonymous is for a test cluster; Production signs in with Entra" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bb.name" . }}-grafana
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+data:
+  grafana.ini: |-
+    {{- .Files.Get "files/grafana/grafana.ini" | nindent 4 }}
+  dashboards.yml: |-
+    {{- .Files.Get "files/grafana/provisioning/dashboards/breakingb.yml" | nindent 4 }}
+  datasources.yml: |-
+    {{- .Files.Get "files/grafana/provisioning/datasources/prometheus.yml" | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bb.name" . }}-grafana-dashboards
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob "files/grafana/dashboards/*.json" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "bb.name" . }}-grafana
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.grafana.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.grafana.storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "bb.name" . }}-grafana
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "bb.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "bb.selector" $sel | nindent 8 }}
+        {{- if and $entra .Values.workloadIdentity.enabled }}
+        azure.workload.identity/use: "true"
+        {{- end }}
+      annotations:
+        checksum/config: {{ printf "%s%s" (.Files.Get "files/grafana/grafana.ini") (.Files.Glob "files/grafana/**").AsConfig | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "bb.name" . }}-grafana
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "bb.podSecurity" . | nindent 8 }}
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+      containers:
+        - name: grafana
+          image: {{ .Values.grafana.image | quote }}
+          env:
+            - name: GF_PATHS_CONFIG
+              value: /etc/grafana/breakingb.ini
+            - name: GF_LOG_MODE
+              value: console
+            - name: PROMETHEUS_URL
+              value: {{ printf "http://%s-prometheus:9090" (include "bb.name" .) | quote }}
+            {{- if $entra }}
+            - name: GF_SERVER_ROOT_URL
+              value: {{ printf "%s/grafana/" (required "publicUrl is required for Grafana's Entra sign-in" .Values.publicUrl | trimSuffix "/") | quote }}
+            - name: GF_AUTH_AZUREAD_CLIENT_ID
+              value: {{ required "signIn.clientId is required for Grafana's Entra sign-in" .Values.signIn.clientId | quote }}
+            - name: GF_AUTH_AZUREAD_AUTH_URL
+              value: {{ printf "https://login.microsoftonline.com/%s/oauth2/v2.0/authorize" (required "signIn.tenantId is required for Grafana's Entra sign-in" .Values.signIn.tenantId) | quote }}
+            - name: GF_AUTH_AZUREAD_TOKEN_URL
+              value: {{ printf "https://login.microsoftonline.com/%s/oauth2/v2.0/token" .Values.signIn.tenantId | quote }}
+            {{- else }}
+            - name: GF_SERVER_ROOT_URL
+              value: {{ printf "%s/grafana/" (default "http://127.0.0.1:8080" .Values.publicUrl | trimSuffix "/") | quote }}
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "true"
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: Viewer
+            - name: GF_AUTH_AZUREAD_ENABLED
+              value: "false"
+            - name: GF_SECURITY_COOKIE_SECURE
+              value: {{ hasPrefix "https://" .Values.publicUrl | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.grafana.resources | nindent 12 }}
+          securityContext:
+            {{- include "bb.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/grafana/breakingb.ini
+              subPath: grafana.ini
+              readOnly: true
+            - name: config
+              mountPath: /etc/grafana/provisioning/dashboards/breakingb.yml
+              subPath: dashboards.yml
+              readOnly: true
+            - name: config
+              mountPath: /etc/grafana/provisioning/datasources/prometheus.yml
+              subPath: datasources.yml
+              readOnly: true
+            - name: dashboards
+              mountPath: /var/lib/grafana/dashboards/breakingb
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/grafana
+            {{- include "bb.tmpMount" . | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "bb.name" . }}-grafana
+        - name: dashboards
+          configMap:
+            name: {{ include "bb.name" . }}-grafana-dashboards
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "bb.name" . }}-grafana
+        {{- include "bb.tmpVolume" . | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "bb.name" . }}-grafana
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  selector:
+    {{- include "bb.selector" $sel | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}

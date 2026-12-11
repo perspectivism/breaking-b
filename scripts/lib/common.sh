@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # =====================================================================
-# Breaking B shared library for ai-setup.sh, deploy.sh and teardown.sh
-# (Spec 2 AI-10, DEP-02 to DEP-05). Source it; it defines functions
+# Breaking B shared library for ai-setup.sh, deploy.sh, teardown.sh and
+# db-connect.sh (Spec 2 AI-10, DEP-02 to DEP-05, TDN-01, DB-09). Source it; it defines functions
 # only and changes nothing until one is called.
 #
 # Inputs resolve in this order (DEP-03): flags, then BREAKINGB_*
@@ -82,12 +82,13 @@ bb_config_unset() {
   mv "$tmp" "$file"
 }
 
-# bb_tty_read PROMPT: one line from the terminal.
+# bb_tty_read PROMPT: one line from the terminal (BB_TTY, which tests set
+# to a file of answers).
 bb_tty_read() {
-  local answer
-  [[ -r /dev/tty ]] || bb_die "No terminal to ask on. Pass the value as a flag, an environment variable or in the config file, or use --yes."
-  printf '%s' "$1" >/dev/tty
-  IFS= read -r answer </dev/tty || answer=""
+  local answer tty=${BB_TTY:-/dev/tty}
+  [[ -r $tty ]] || bb_die "No terminal to ask on. Pass the value as a flag, an environment variable or in the config file, or use --yes."
+  [[ $tty == /dev/tty ]] && printf '%s' "$1" >/dev/tty
+  IFS= read -r answer <"$tty" || answer=""
   printf '%s' "$answer"
 }
 
@@ -147,8 +148,9 @@ bb_confirm() {
 # bb_tags TOOL RUN: the tags on everything a script creates.
 bb_tags() { printf '%s ' "managed-by=breaking-b" "breakingb-tool=$1" "breakingb-run=$2"; }
 
-# bb_models: the committed model configuration file (AI-11).
-bb_models() { printf '%s/data/ai/models.json' "$(bb_root)"; }
+# bb_models: the committed model configuration file (AI-11); a bundled
+# script names its own copy in BB_MODELS_FILE.
+bb_models() { printf '%s' "${BB_MODELS_FILE:-$(bb_root)/data/ai/models.json}"; }
 
 # bb_model_default ROLE FIELD: a role's committed default, such as its
 # model or status.
@@ -158,3 +160,95 @@ bb_model_default() {
 
 # bb_roles: the model roles, in the file's order.
 bb_roles() { jq -r '.roles | keys_unsorted[]' "$(bb_models)"; }
+
+# bb_model_find MODELS_JSON MODEL [VERSION]: the catalog entry for MODEL,
+# at VERSION or its default version, or nothing. Both listings (a region's
+# and a resource's) hold the model fields at the top or under "model".
+bb_model_find() {
+  jq -c --arg name "$2" --arg version "${3:-}" '
+    [.[] | (.model // .) | select(.name == $name)
+      | select(if $version == "" then .isDefaultVersion == true else .version == $version end)] | first // empty' <<<"$1"
+}
+
+# bb_model_free FOUND USAGE_JSON SKU: the quota free for FOUND as SKU, in
+# thousands of tokens a minute; nothing when FOUND cannot be deployed as SKU.
+bb_model_free() {
+  local usage
+  usage=$(jq -r --arg sku "$3" '[.skus[]? | select(.name == $sku) | .usageName] | first // empty' <<<"$1")
+  [[ -n $usage ]] || return 0
+  jq -r --arg name "$usage" '[.[] | select(.name.value == $name) | (.limit - .currentValue)] | first // 0' <<<"$2"
+}
+
+# bb_model_retired FOUND: true when the Models API marks the version
+# retired: Deprecated, or a deprecation.inference date already past.
+bb_model_retired() {
+  local lifecycle retires
+  lifecycle=$(jq -r '.lifecycleStatus // empty' <<<"$1")
+  retires=$(jq -r '.deprecation.inference // empty' <<<"$1")
+  [[ $lifecycle == Deprecated || (-n $retires && ${retires:0:10} < $(date -u +%F)) ]]
+}
+
+# bb_version_at_least HAVE WANT: true when dotted version HAVE >= WANT.
+bb_version_at_least() {
+  [[ $(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1) == "$2" ]]
+}
+
+# bb_az_json ARGS...: an az command's JSON output, or stop with its error.
+bb_az_json() { az "$@" -o json || bb_die "az $1 $2 failed; see the message above."; }
+
+# bb_may SCOPE ACTION: whether the signed-in account may perform ACTION at
+# SCOPE (a resource ID such as /subscriptions/ID/resourceGroups/NAME),
+# from the Permissions API. A preflight: deny assignments and role
+# assignment conditions are not considered.
+bb_may() {
+  az rest --method get -o json \
+    --url "https://management.azure.com$1/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" |
+    jq -e --arg action "$(tr '[:upper:]' '[:lower:]' <<<"$2")" 'def covers: ascii_downcase | gsub("\\."; "\\.") | gsub("\\*"; ".*") as $p
+        | $action | test("^" + $p + "$");
+      any(.value[]; any(.actions[]; covers) and (any(.notActions[]; covers) | not))' >/dev/null
+}
+
+# bb_ai_limits: first-install AI usage limits (ADM-11) as JSON, only those
+# given as BREAKINGB_AI_MAX_OUTPUT_TOKENS and so on; {} for none.
+bb_ai_limits() {
+  local limits='{}' limit value
+  for limit in maxOutputTokens:MAX_OUTPUT_TOKENS batchRequests:BATCH_REQUESTS dailyRequests:DAILY_REQUESTS \
+    batchSearches:BATCH_SEARCHES dailySearches:DAILY_SEARCHES; do
+    value=$(bb_optional "AI_${limit#*:}")
+    [[ -z $value ]] && continue
+    [[ $value =~ ^[1-9][0-9]{0,8}$ ]] || bb_die "${limit%%:*} is a whole number above 0, not $value."
+    limits=$(jq -c --arg key "${limit%%:*}" --argjson value "$value" '.[$key] = $value' <<<"$limits")
+  done
+  printf '%s' "$limits"
+}
+
+# bb_find_deployment: "GROUP ID" of one Breaking B deployment in the
+# current subscription, found by the tags on its cluster (INF-02), narrowed
+# by BREAKINGB_RESOURCE_GROUP and BREAKINGB_DEPLOYMENT_ID when given.
+bb_find_deployment() {
+  local id group found
+  id=$(bb_optional DEPLOYMENT_ID)
+  group=$(bb_optional RESOURCE_GROUP)
+  found=$(az resource list --resource-type Microsoft.ContainerService/managedClusters --tag app=breaking-b -o json |
+    jq -c --arg id "$id" --arg group "$group" '[.[] | select(($id == "" or .tags["breaking-b-deployment"] == $id)
+      and ($group == "" or (.resourceGroup | ascii_downcase) == ($group | ascii_downcase)))
+      | {group: .resourceGroup, id: .tags["breaking-b-deployment"]}]')
+  case $(jq length <<<"$found") in
+    0) bb_die "No Breaking B deployment found in this subscription. Check --subscription, --resource-group and --deployment-id." ;;
+    1) jq -r '.[0] | "\(.group) \(.id)"' <<<"$found" ;;
+    *) bb_die "Several deployments: $(jq -r 'map("\(.id) in \(.group)") | join(", ")' <<<"$found"). Name one with --deployment-id." ;;
+  esac
+}
+
+# bb_deployment_name GROUP ID: the name of deployment ID's Azure deployment
+# in GROUP: breaking-b-ID from deploy.sh, or, from the Azure Developer CLI,
+# the latest whose outputs name ID. Nothing when there is none.
+bb_deployment_name() {
+  if az deployment group show -g "$1" -n "breaking-b-$2" --query name -o tsv >/dev/null 2>&1; then
+    printf 'breaking-b-%s' "$2"
+  else
+    az deployment group list -g "$1" -o json 2>/dev/null |
+      jq -r --arg id "$2" '[.[] | select(.properties.outputs.deploymentId.value == $id)]
+        | sort_by(.properties.timestamp) | last | .name // empty'
+  fi
+}

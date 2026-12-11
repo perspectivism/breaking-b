@@ -44,8 +44,10 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
     return Task.CompletedTask;
 }));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
-    builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("ConnectionStrings:Database is not set.")));
+builder.Services.AddSingleton(_ => BreakingB.Database.DatabaseSource.Create(
+    builder.Configuration.GetConnectionString("Database") ?? throw new InvalidOperationException("ConnectionStrings:Database is not set."),
+    key => builder.Configuration[key],
+    builder.Environment.IsProduction()));
 builder.Services.AddSingleton<Snapshots>();
 builder.Services.AddSingleton<PricingService>();
 builder.Services.AddSingleton<LocationService>();
@@ -153,6 +155,9 @@ builder.Services.AddAuthorizationBuilder()
 
 var app = builder.Build();
 
+// Built now, not at first use, so a sign-in setting that cannot work stops the start (LOC-03, IAM-08).
+app.Services.GetRequiredService<NpgsqlDataSource>();
+
 // Rare counters start at zero and are exported as api starts: Prometheus counts an increase only from a series' first
 // sample, so one that first appeared at 1 would hide that event (ADR 0030).
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -160,7 +165,9 @@ app.Lifetime.ApplicationStarted.Register(() =>
     BreakingB.Ai.AiTelemetry.StartAtZero();
     app.Services.GetService<OpenTelemetry.Metrics.MeterProvider>()?.ForceFlush(5000);
 });
-app.UseExceptionHandler();
+// A body that does not fit the contract is the caller's error (400), not the server's (API-03). Development
+// throws it to the handler; Production answers it in place.
+app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = e => e is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError });
 app.UseStatusCodePages();
 app.Use(async (context, next) =>
 {
@@ -171,6 +178,19 @@ app.Use(async (context, next) =>
     if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments(McpHosting.Path))
     {
         context.Response.Headers.CacheControl = "no-store";
+    }
+
+    // The server's own time to the response headers, which the load test judges by (SCL-10): neither the client's
+    // pauses nor the network count. Only a duration, no names or details.
+    if (context.Request.Path.StartsWithSegments("/api"))
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        context.Response.OnStarting(() =>
+        {
+            var milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            context.Response.Headers["Server-Timing"] = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"app;dur={milliseconds:0.0}");
+            return Task.CompletedTask;
+        });
     }
 
     // An MCP client learns where to sign in from the challenge (MCP-03).

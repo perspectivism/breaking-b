@@ -1,0 +1,405 @@
+{
+  "//": "SCL-10 load test search queries: 100, a quarter each of exact HCPCS Level II codes, the first letters of a word, everyday phrases and misspellings (docs/specification/testing.md#load-tests).",
+  "queries": [
+    {
+      "kind": "exact",
+      "q": "E0100"
+    },
+    {
+      "kind": "exact",
+      "q": "E0105"
+    },
+    {
+      "kind": "exact",
+      "q": "E0110"
+    },
+    {
+      "kind": "exact",
+      "q": "E0114"
+    },
+    {
+      "kind": "exact",
+      "q": "E0130"
+    },
+    {
+      "kind": "exact",
+      "q": "E0135"
+    },
+    {
+      "kind": "exact",
+      "q": "E0143"
+    },
+    {
+      "kind": "exact",
+      "q": "E0149"
+    },
+    {
+      "kind": "exact",
+      "q": "E0163"
+    },
+    {
+      "kind": "exact",
+      "q": "E0165"
+    },
+    {
+      "kind": "exact",
+      "q": "E0250"
+    },
+    {
+      "kind": "exact",
+      "q": "E0260"
+    },
+    {
+      "kind": "exact",
+      "q": "E0424"
+    },
+    {
+      "kind": "exact",
+      "q": "E0431"
+    },
+    {
+      "kind": "exact",
+      "q": "E0570"
+    },
+    {
+      "kind": "exact",
+      "q": "E0601"
+    },
+    {
+      "kind": "exact",
+      "q": "E0630"
+    },
+    {
+      "kind": "exact",
+      "q": "K0001"
+    },
+    {
+      "kind": "exact",
+      "q": "K0003"
+    },
+    {
+      "kind": "exact",
+      "q": "A4253"
+    },
+    {
+      "kind": "exact",
+      "q": "A4259"
+    },
+    {
+      "kind": "exact",
+      "q": "A0428"
+    },
+    {
+      "kind": "exact",
+      "q": "J1100"
+    },
+    {
+      "kind": "exact",
+      "q": "J3301"
+    },
+    {
+      "kind": "exact",
+      "q": "G0008"
+    },
+    {
+      "kind": "prefix",
+      "q": "whe"
+    },
+    {
+      "kind": "prefix",
+      "q": "wal"
+    },
+    {
+      "kind": "prefix",
+      "q": "oxy"
+    },
+    {
+      "kind": "prefix",
+      "q": "can"
+    },
+    {
+      "kind": "prefix",
+      "q": "cru"
+    },
+    {
+      "kind": "prefix",
+      "q": "com"
+    },
+    {
+      "kind": "prefix",
+      "q": "hos"
+    },
+    {
+      "kind": "prefix",
+      "q": "neb"
+    },
+    {
+      "kind": "prefix",
+      "q": "gluc"
+    },
+    {
+      "kind": "prefix",
+      "q": "lanc"
+    },
+    {
+      "kind": "prefix",
+      "q": "insu"
+    },
+    {
+      "kind": "prefix",
+      "q": "dexa"
+    },
+    {
+      "kind": "prefix",
+      "q": "triam"
+    },
+    {
+      "kind": "prefix",
+      "q": "ambu"
+    },
+    {
+      "kind": "prefix",
+      "q": "pati"
+    },
+    {
+      "kind": "prefix",
+      "q": "seat"
+    },
+    {
+      "kind": "prefix",
+      "q": "cush"
+    },
+    {
+      "kind": "prefix",
+      "q": "brac"
+    },
+    {
+      "kind": "prefix",
+      "q": "spli"
+    },
+    {
+      "kind": "prefix",
+      "q": "cath"
+    },
+    {
+      "kind": "prefix",
+      "q": "osto"
+    },
+    {
+      "kind": "prefix",
+      "q": "infu"
+    },
+    {
+      "kind": "prefix",
+      "q": "trac"
+    },
+    {
+      "kind": "prefix",
+      "q": "matt"
+    },
+    {
+      "kind": "prefix",
+      "q": "stoc"
+    },
+    {
+      "kind": "phrase",
+      "q": "wheelchair"
+    },
+    {
+      "kind": "phrase",
+      "q": "walker with wheels"
+    },
+    {
+      "kind": "phrase",
+      "q": "oxygen concentrator"
+    },
+    {
+      "kind": "phrase",
+      "q": "home oxygen"
+    },
+    {
+      "kind": "phrase",
+      "q": "quad cane"
+    },
+    {
+      "kind": "phrase",
+      "q": "crutches"
+    },
+    {
+      "kind": "phrase",
+      "q": "hospital bed"
+    },
+    {
+      "kind": "phrase",
+      "q": "bedside commode"
+    },
+    {
+      "kind": "phrase",
+      "q": "patient lift"
+    },
+    {
+      "kind": "phrase",
+      "q": "blood glucose test strips"
+    },
+    {
+      "kind": "phrase",
+      "q": "lancets"
+    },
+    {
+      "kind": "phrase",
+      "q": "nebulizer"
+    },
+    {
+      "kind": "phrase",
+      "q": "cpap machine"
+    },
+    {
+      "kind": "phrase",
+      "q": "flu shot"
+    },
+    {
+      "kind": "phrase",
+      "q": "ambulance ride"
+    },
+    {
+      "kind": "phrase",
+      "q": "pressure mattress"
+    },
+    {
+      "kind": "phrase",
+      "q": "wheelchair cushion"
+    },
+    {
+      "kind": "phrase",
+      "q": "knee brace"
+    },
+    {
+      "kind": "phrase",
+      "q": "back brace"
+    },
+    {
+      "kind": "phrase",
+      "q": "compression stockings"
+    },
+    {
+      "kind": "phrase",
+      "q": "infusion pump"
+    },
+    {
+      "kind": "phrase",
+      "q": "urinary catheter"
+    },
+    {
+      "kind": "phrase",
+      "q": "ostomy supplies"
+    },
+    {
+      "kind": "phrase",
+      "q": "steroid injection"
+    },
+    {
+      "kind": "phrase",
+      "q": "vitamin b12 shot"
+    },
+    {
+      "kind": "misspelling",
+      "q": "wheelchiar"
+    },
+    {
+      "kind": "misspelling",
+      "q": "whelchair"
+    },
+    {
+      "kind": "misspelling",
+      "q": "walkr"
+    },
+    {
+      "kind": "misspelling",
+      "q": "oxigen"
+    },
+    {
+      "kind": "misspelling",
+      "q": "oxygen concentrater"
+    },
+    {
+      "kind": "misspelling",
+      "q": "cain"
+    },
+    {
+      "kind": "misspelling",
+      "q": "crutchs"
+    },
+    {
+      "kind": "misspelling",
+      "q": "hospitl bed"
+    },
+    {
+      "kind": "misspelling",
+      "q": "comode"
+    },
+    {
+      "kind": "misspelling",
+      "q": "nebuliser"
+    },
+    {
+      "kind": "misspelling",
+      "q": "nebulizr"
+    },
+    {
+      "kind": "misspelling",
+      "q": "glucose strps"
+    },
+    {
+      "kind": "misspelling",
+      "q": "lancett"
+    },
+    {
+      "kind": "misspelling",
+      "q": "ambulence"
+    },
+    {
+      "kind": "misspelling",
+      "q": "matress"
+    },
+    {
+      "kind": "misspelling",
+      "q": "cushon"
+    },
+    {
+      "kind": "misspelling",
+      "q": "brase"
+    },
+    {
+      "kind": "misspelling",
+      "q": "compresion stockings"
+    },
+    {
+      "kind": "misspelling",
+      "q": "infusoin pump"
+    },
+    {
+      "kind": "misspelling",
+      "q": "cathater"
+    },
+    {
+      "kind": "misspelling",
+      "q": "ostomey"
+    },
+    {
+      "kind": "misspelling",
+      "q": "dexamethazone"
+    },
+    {
+      "kind": "misspelling",
+      "q": "triamcinalone"
+    },
+    {
+      "kind": "misspelling",
+      "q": "influenza vacine"
+    },
+    {
+      "kind": "misspelling",
+      "q": "insullin"
+    }
+  ]
+}

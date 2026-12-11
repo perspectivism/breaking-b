@@ -1,0 +1,120 @@
+// Checks that the compiled Azure template keeps every sign-in and exposure setting SEC-11 and SEC-12 name, and the node
+// autoscaling SCL-03 names, as an explicit literal: AKS local accounts off with Entra and Azure roles, workload identity, a limited API server and
+// automatic upgrades, and no managed NGINX (INF-01); PostgreSQL Entra-only and private; storage without shared keys
+// or public blobs; Foundry without keys; Key Vault on Azure roles. Grafana's settings are check-observability's.
+//
+// Usage: node scripts/build/check-azure-settings.mjs <main.json>   (az bicep build's output)
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/** Every resource in a compiled template, nested deployments included. */
+export function resources(template) {
+  const found = [];
+  const list = Array.isArray(template.resources)
+    ? template.resources
+    : Object.values(template.resources ?? {});
+  for (const r of list) {
+    found.push(r);
+    if (r.type === "Microsoft.Resources/deployments" && r.properties?.template)
+      found.push(...resources(r.properties.template));
+  }
+  return found;
+}
+
+const get = (o, path) => path.split(".").reduce((v, k) => v?.[k], o);
+
+/** Each rule: a resource type, a property path and the literal it must hold. */
+export const RULES = [
+  ["Microsoft.ContainerService/managedClusters", "properties.disableLocalAccounts", true],
+  ["Microsoft.ContainerService/managedClusters", "properties.aadProfile.managed", true],
+  ["Microsoft.ContainerService/managedClusters", "properties.aadProfile.enableAzureRBAC", true],
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.securityProfile.workloadIdentity.enabled",
+    true,
+  ],
+  ["Microsoft.ContainerService/managedClusters", "properties.oidcIssuerProfile.enabled", true],
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.autoUpgradeProfile.upgradeChannel",
+    "patch",
+  ],
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.autoUpgradeProfile.nodeOSUpgradeChannel",
+    "NodeImage",
+  ],
+  // Backups kept 7 days, the bound docs/specification/operations.md gives for removed content.
+  ["Microsoft.DBforPostgreSQL/flexibleServers", "properties.backup.backupRetentionDays", 7],
+  // SCL-03: the cluster autoscaler on both pools; a small system pool always runs.
+  ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.0.mode", "System"],
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.agentPoolProfiles.0.enableAutoScaling",
+    true,
+  ],
+  ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.0.minCount", 1],
+  ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.1.mode", "User"],
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.agentPoolProfiles.1.enableAutoScaling",
+    true,
+  ],
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.ingressProfile.webAppRouting.nginx.defaultIngressControllerType",
+    "None",
+  ],
+  ["Microsoft.DBforPostgreSQL/flexibleServers", "properties.authConfig.passwordAuth", "Disabled"],
+  [
+    "Microsoft.DBforPostgreSQL/flexibleServers",
+    "properties.authConfig.activeDirectoryAuth",
+    "Enabled",
+  ],
+  [
+    "Microsoft.DBforPostgreSQL/flexibleServers",
+    "properties.network.publicNetworkAccess",
+    "Disabled",
+  ],
+  ["Microsoft.Storage/storageAccounts", "properties.allowSharedKeyAccess", false],
+  ["Microsoft.Storage/storageAccounts", "properties.allowBlobPublicAccess", false],
+  ["Microsoft.CognitiveServices/accounts", "properties.disableLocalAuth", true],
+  ["Microsoft.KeyVault/vaults", "properties.enableRbacAuthorization", true],
+];
+
+export function problems(template) {
+  const all = resources(template);
+  const out = [];
+  for (const [type, path, want] of RULES) {
+    const matching = all.filter((r) => r.type === type);
+    if (!matching.length) out.push(`no ${type} in the template`);
+    for (const r of matching) {
+      const value = get(r, path);
+      if (value !== want)
+        out.push(`${type} ${path} is ${JSON.stringify(value)}, not ${JSON.stringify(want)}`);
+    }
+  }
+  // The API server is never open to every address (SEC-12): an empty list falls back to AKS's placeholder.
+  for (const r of all.filter((r) => r.type === "Microsoft.ContainerService/managedClusters")) {
+    const ranges = get(r, "properties.apiServerAccessProfile.authorizedIPRanges");
+    if (typeof ranges !== "string" || !ranges.includes("0.0.0.0/32"))
+      out.push("the API server's allowed addresses lack the placeholder for an empty list");
+  }
+  return out;
+}
+
+function main() {
+  const file = process.argv[2];
+  if (!file) {
+    console.error("Usage: node scripts/build/check-azure-settings.mjs <main.json>");
+    process.exit(2);
+  }
+  const found = problems(JSON.parse(readFileSync(file, "utf8")));
+  if (found.length) {
+    console.error(found.join("\n"));
+    process.exit(1);
+  }
+  console.log(`check-azure-settings: ${RULES.length + 1} settings hold.`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

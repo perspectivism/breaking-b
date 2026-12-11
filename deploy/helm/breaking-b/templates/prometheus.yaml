@@ -1,0 +1,156 @@
+{{- if .Values.prometheus.enabled }}
+{{- /*
+In-cluster Prometheus (OBS-02, ADR 0030): receives every unit's metrics
+over OTLP, scrapes the cluster's own, evaluates the alerts api reads.
+Never exposed (OBS-04): reach it with kubectl port-forward.
+*/}}
+{{- $sel := dict "root" . "component" "prometheus" }}
+{{- $scrape := .Files.Get "files/prometheus/scrape/kubernetes.yml" }}
+{{- if not .Values.prometheus.kubeletTlsVerify }}
+{{- /* A local test cluster's kubelets sign their own serving certificates. */}}
+{{- $scrape = $scrape | replace "      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt" "      insecure_skip_verify: true" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bb.name" . }}-prometheus
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+data:
+  prometheus.yml: |-
+    {{- .Files.Get "files/prometheus/prometheus.yml" | nindent 4 }}
+  alerts.yml: |-
+    {{- .Files.Get "files/prometheus/rules/alerts.yml" | nindent 4 }}
+  kubernetes.yml: |-
+    {{- $scrape | nindent 4 }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "bb.name" . }}-prometheus
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+---
+# Discovery of nodes and pods, and each kubelet's metrics; never nodes/proxy.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ printf "%s-%s-prometheus" .Release.Namespace (include "bb.name" .) }}
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [nodes, pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes/metrics]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "%s-%s-prometheus" .Release.Namespace (include "bb.name" .) }}
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ printf "%s-%s-prometheus" .Release.Namespace (include "bb.name" .) }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "bb.name" . }}-prometheus
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "bb.name" . }}-prometheus
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.prometheus.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.prometheus.storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "bb.name" . }}-prometheus
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "bb.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "bb.selector" $sel | nindent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s%s%s" (.Files.Get "files/prometheus/prometheus.yml") (.Files.Get "files/prometheus/rules/alerts.yml") $scrape | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "bb.name" . }}-prometheus
+      securityContext:
+        {{- include "bb.podSecurity" . | nindent 8 }}
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+      containers:
+        - name: prometheus
+          image: {{ .Values.prometheus.image | quote }}
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time={{ .Values.prometheus.retention }}
+            - --web.enable-otlp-receiver
+          ports:
+            - name: http
+              containerPort: 9090
+          readinessProbe:
+            httpGet: { path: /-/ready, port: http }
+          livenessProbe:
+            httpGet: { path: /-/healthy, port: http }
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.prometheus.resources | nindent 12 }}
+          securityContext:
+            {{- include "bb.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "bb.name" . }}-prometheus
+            items:
+              - { key: prometheus.yml, path: prometheus.yml }
+              - { key: alerts.yml, path: rules/alerts.yml }
+              - { key: kubernetes.yml, path: scrape/kubernetes.yml }
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "bb.name" . }}-prometheus
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "bb.name" . }}-prometheus
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  selector:
+    {{- include "bb.selector" $sel | nindent 4 }}
+  ports:
+    - name: http
+      port: 9090
+      targetPort: http
+{{- end }}

@@ -34,6 +34,7 @@ appsettings.*.local.json
 appsettings.Local.json
 credentials*.json
 deploy.env
+deploy/bicep/main.parameters.json
 deployment-outputs*.json
 id_ecdsa*
 id_ed25519*

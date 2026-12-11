@@ -1,0 +1,22 @@
+{{- /*
+Settings the application would refuse at start, refused at render time instead
+(IAM-07, LOC-03, SEC-14), so an install fails before anything changes.
+*/}}
+{{- $_ := required "database.host is required" .Values.database.host }}
+{{- if eq .Values.environment "Production" }}
+{{- if ne .Values.signIn.mode "Entra" }}
+{{- fail "Production signs in with Entra: signIn.mode Development is for a test cluster" }}
+{{- end }}
+{{- if ne .Values.database.authentication "Entra" }}
+{{- fail "Production signs in to PostgreSQL with Entra: database.authentication PasswordFile is for a test cluster" }}
+{{- end }}
+{{- if ne .Values.database.sslMode "VerifyFull" }}
+{{- fail "Production verifies PostgreSQL's certificate and host name: database.sslMode must be VerifyFull" }}
+{{- end }}
+{{- if not (hasPrefix "https://" .Values.publicUrl) }}
+{{- fail "Production needs publicUrl, its https address" }}
+{{- end }}
+{{- end }}
+{{- if and (eq .Values.database.authentication "Entra") (ne .Values.database.sslMode "VerifyFull") }}
+{{- fail "Entra tokens are sent only to a verified server: database.sslMode must be VerifyFull" }}
+{{- end }}

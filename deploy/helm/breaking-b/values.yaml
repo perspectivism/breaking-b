@@ -1,0 +1,245 @@
+# Breaking B's Helm chart (K8S-01). The defaults run on any Kubernetes with
+# Azure parts off (K8S-02); deploy.sh's Flux configuration turns them on.
+# A size preset, values-small.yaml, values-standard.yaml or
+# values-large.yaml, sets replicas, resources and connection pools within
+# the database connection budget (SCL-12); `make lint` checks each.
+
+image:
+  repository: ghcr.io/perspectivism/breaking-b
+  # The chart's appVersion when empty.
+  tag: ""
+  # sha256:..., deployed by digest when set (SEC-13).
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Production refuses development sign-in and database password files.
+environment: Production
+
+# The public https address, such as https://breaking-b.example.com: MCP's
+# resource (MCP-03), where notices link, Grafana's root and the hourly
+# certificate check. Required in Production.
+publicUrl: ""
+
+# A source archive or fork commit for a modified build (LIC-07).
+sourceUrl: ""
+
+signIn:
+  # Entra, or Development outside Production only (IAM-07).
+  mode: Entra
+  tenantId: ""
+  # The application registration's client ID.
+  clientId: ""
+  # The scope the web app asks for, when the application ID URI is not
+  # api://<clientId> (ADR 0011: https://<host>/mcp).
+  webScope: ""
+
+database:
+  host: ""
+  port: 5432
+  name: breakingb
+  # VerifyFull in Azure (SEC-14); Disable only inside a test cluster.
+  sslMode: VerifyFull
+  # Entra (workload identity tokens) or PasswordFile (Development only).
+  authentication: Entra
+  # For PasswordFile: a Secret with one key per sign-in: migrate (the
+  # server's administrator), api, worker, ingest, and scaler with KEDA.
+  passwordSecret: ""
+  # Each unit's PostgreSQL role. With Entra, the migration Job creates the
+  # api, worker, ingest and scaler principals from their object IDs.
+  logins:
+    migrate: { name: "" }
+    api: { name: "", objectId: "" }
+    worker: { name: "", objectId: "" }
+    ingest: { name: "", objectId: "" }
+    scaler: { name: "", objectId: "" }
+  # People who may read through db-connect.sh (DB-09): name, objectId and
+  # objectType (user or group).
+  readers: []
+  # Connections each process may open; the preset's totals stay within the
+  # budget in docs/specification/database.md#connections.
+  # A lock and a load each hold one in ingest. migrate holds its lock on one
+  # connection while the scripts run on another, and opens one more, outside
+  # this pool, to the server's own database.
+  pool:
+    api: 15
+    worker: 5
+    ingest: 3
+    migrate: 2
+
+# Microsoft Entra Workload ID (IAM-08): each unit's managed identity.
+workloadIdentity:
+  enabled: false
+  clientIds:
+    api: ""
+    worker: ""
+    ingest: ""
+    migrate: ""
+    # Reads the gateway's certificate from Key Vault.
+    certificate: ""
+
+foundry:
+  # The Foundry endpoint; empty leaves AI off (AI-10).
+  endpoint: ""
+  # Deployment and model per role, when they differ from data/ai/models.json.
+  roles: {}
+  # First-install AI usage limits as JSON (ADM-11), saved after the
+  # migrations unless an Admin has saved AI settings; empty saves nothing.
+  limits: ""
+  # The object ID of api's identity, which holds the Foundry User role: the
+  # connection check compares the signed-in identity with it (AI-10).
+  runtimeObjectId: ""
+
+api:
+  replicas: 1
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 1536Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 3
+    cpuPercent: 70
+    # Per pod, with KEDA only (SCL-01).
+    requestsPerSecond: 50
+  # Seconds the first data load may take before the pod is restarted.
+  startupSeconds: 600
+
+worker:
+  # Without KEDA, this many always run; with it, from minReplicas.
+  replicas: 1
+  minReplicas: 0
+  maxReplicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 1536Mi }
+  # A held job may finish this long after the stop (open item 42).
+  stopGraceSeconds: 3000
+
+ingest:
+  # Checks what is due; each dataset keeps its own interval (ING-01).
+  schedule: "17 * * * *"
+  # Without KEDA, requests about data are looked for this often.
+  commandsSchedule: "* * * * *"
+  # Embeds new passages after loads, when Foundry is connected (AI-02).
+  embedSchedule: "47 * * * *"
+  maxRequestJobs: 1
+  # Stops every ingest schedule, as the host test's synthetic configuration
+  # does (K8S-03): no download from CMS.
+  suspend: false
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 3Gi }
+
+migrate:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+# Set to true for one upgrade after restoring the database: runs `restore
+# prepare` after `migrate`, before anything else (docs/runbooks/restore.md).
+restore:
+  prepare: false
+
+# KEDA (SCL-01, SCL-02): workers from zero, request jobs, and api on
+# requests per second. Off where KEDA is not installed.
+keda:
+  enabled: false
+  # Where the KEDA operator runs, for the network policy to Prometheus;
+  # with no labels, any pod in that namespace may ask Prometheus.
+  namespace: kube-system
+  operatorLabels: {}
+  # The scaler's managed identity (Azure); empty uses passwordSecret's
+  # scaler key.
+  scalerClientId: ""
+  pollingSeconds: 15
+  cooldownSeconds: 300
+
+# The CMS archive (ING-02): ingest writes, api reads.
+archive:
+  # pvc: a claim this chart makes; azureBlob: a Blob container mounted
+  # with workload identity, read-only for api.
+  type: pvc
+  size: 20Gi
+  storageClass: ""
+  azureBlob:
+    storageAccount: ""
+    container: archive
+    resourceGroup: ""
+    readerClientId: ""
+    writerClientId: ""
+
+gateway:
+  enabled: false
+  # approuting-istio on AKS (ADR 0014).
+  className: approuting-istio
+  hostname: ""
+  # Key Vault certificate address, unversioned, so renewals are picked up.
+  certificateUri: ""
+  # Longest an upload or answer may take through the gateway (open item 34).
+  requestTimeout: 600s
+  # An Azure DNS zone's resource ID: the application routing operator then
+  # publishes the hostname's A record. Empty: the operator adds it at their
+  # DNS provider.
+  dnsZoneResourceId: ""
+
+# Every pod may reach only the paths in docs/specification/deployment.md
+# (SEC-08); public HTTPS stands for sites a policy cannot name, and the
+# application's own address checks apply there (SEC-06).
+networkPolicy:
+  enabled: true
+  # Where cluster DNS runs; its pods carry k8s-app=kube-dns.
+  dnsNamespace: kube-system
+  # Private ranges kept out of "public HTTPS".
+  privateCidrs:
+    [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+  # Where PostgreSQL is: the database subnet in Azure. Required.
+  databaseCidrs: []
+  # The Kubernetes API server, for Prometheus and kube-state-metrics:
+  # empty means a public address on 443, as on AKS without a private
+  # cluster.
+  apiServerCidrs: []
+  apiServerPorts: [443]
+  # Where the kubelets listen, for Prometheus; empty leaves container
+  # metrics out.
+  nodeCidrs: []
+  kubeletPort: 10250
+  # Azure CNI powered by Cilium cannot select node addresses with ipBlock:
+  # true adds a CiliumNetworkPolicy for Prometheus to reach the kubelets,
+  # in place of nodeCidrs.
+  cilium: false
+  # The gateway's proxies run beside the Gateway; a gateway elsewhere
+  # names its namespace here.
+  gatewayNamespace: ""
+
+prometheus:
+  enabled: true
+  image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+  retention: 15d
+  storage: 20Gi
+  storageClass: ""
+  # Verify each kubelet's serving certificate with the cluster's
+  # authority; a local kind cluster's kubelets sign their own.
+  kubeletTlsVerify: true
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 2Gi }
+
+kubeStateMetrics:
+  enabled: true
+  image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+grafana:
+  enabled: true
+  # Entra: Admins sign in through the application registration, which
+  # trusts Grafana's service account (ADR 0018). Anonymous: read-only
+  # viewers without sign-in, for a test cluster outside Production.
+  signIn: Entra
+  storage: 2Gi
+  storageClass: ""
+  image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }

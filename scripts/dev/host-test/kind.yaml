@@ -1,0 +1,11 @@
+# The host test's disposable cluster (K8S-03): one node, the API server on
+# loopback, no published ports and no mounts. The node image is the one
+# kind v0.33.0 (scripts/dev/install-host-tools.sh) lists for Kubernetes
+# v1.37.0 in its release notes.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  apiServerAddress: 127.0.0.1
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5

@@ -1,0 +1,114 @@
+# What the host test adds beside the chart (K8S-03), in a namespace that
+# enforces Restricted Pod Security: a disposable PostgreSQL, the smoke
+# client, and the one connection the chart's policies do not allow, from
+# the client to the api pods. scripts/dev/host-test.sh creates the
+# breaking-b-database Secret and the host-test-smoke ConfigMap.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector:
+    app.kubernetes.io/name: host-test-postgres
+  ports:
+    - { name: postgres, port: 5432, targetPort: 5432 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: host-test-postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: host-test-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: host-test-postgres
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+          env:
+            - { name: POSTGRES_DB, value: breakingb }
+            - { name: POSTGRES_PASSWORD_FILE, value: /run/breakingb/password }
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, postgres, -d, breakingb] }
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql }
+            - { name: password, mountPath: /run/breakingb, readOnly: true }
+            - { name: run, mountPath: /var/run/postgresql }
+      volumes:
+        - { name: data, emptyDir: {} }
+        - name: password
+          secret:
+            secretName: breaking-b-database
+            defaultMode: 0400
+            items:
+              - { key: migrate, path: password }
+        - { name: run, emptyDir: {} }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: host-test-client
+  labels:
+    app.kubernetes.io/component: host-test-client
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    runAsGroup: 101
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: client
+      image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+      command: [sleep, "7200"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+        readOnlyRootFilesystem: true
+      volumeMounts:
+        - { name: smoke, mountPath: /smoke, readOnly: true }
+        - { name: tmp, mountPath: /tmp }
+  volumes:
+    - name: smoke
+      configMap:
+        name: host-test-smoke
+        defaultMode: 0555
+    - name: tmp
+      emptyDir: { sizeLimit: 16Mi }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: host-test-client-to-api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: breaking-b
+      app.kubernetes.io/component: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: host-test-client
+      ports:
+        - { protocol: TCP, port: 8080 }

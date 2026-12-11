@@ -7,11 +7,11 @@ Safe deployments and rollback (OBS-06).
 - The `migrate` Job runs before the new version starts. If it fails, the rollout does not start and the old version keeps serving.
 - Migrations keep the schema usable by the previous version (DB-05), so the old version runs on the new schema.
 - `api` replaces pods one at a time. A new pod takes traffic only after its readiness probe passes, which needs a loaded snapshot; if it never passes, the rollout stops and the old pods keep serving.
-- A PodDisruptionBudget keeps at least one `api` pod during node maintenance.
+- A PodDisruptionBudget lets node maintenance take down one `api` pod at a time; with two or more, one keeps answering.
 
 ## Before
 
-Read the release notes for migrations that cannot be reversed, and check the **Application** dashboard so a change after the deployment is noticed.
+Read the release notes for migrations that cannot be reversed or that lock tables while they run; `0024_code_search.sql` rewrites the code tables, so searches wait until it finishes. Then check the **Application** dashboard so a change after the deployment is noticed.
 
 ## Roll back
 

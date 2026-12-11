@@ -2,7 +2,7 @@
 
 The Kubernetes, Helm and Bicep design, and the delivery pipeline. Microsoft details come from [Phase A questions](phase-a-questions.md#platform); the choices are in the [architecture decision records](../adr/README.md) (ADRs), mainly [0014](../adr/0014-aks-hosting.md).
 
-Abbreviations: Azure Kubernetes Service (AKS), command-line interface (CLI), continuous integration and delivery (CI/CD), Domain Name System (DNS), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), Open Container Initiative (OCI), OpenID Connect (OIDC), OpenTelemetry Protocol (OTLP), software bill of materials (SBOM).
+Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), command-line interface (CLI), continuous integration and delivery (CI/CD), Domain Name System (DNS), Hypertext Transfer Protocol Secure (HTTPS), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), Open Container Initiative (OCI), OpenID Connect (OIDC), OpenTelemetry Protocol (OTLP), role-based access control (RBAC), software bill of materials (SBOM).
 
 ## Contents
 
@@ -82,9 +82,11 @@ In `deploy/bicep/`, using Azure Verified Modules where they fit.
 | `database` | PostgreSQL flexible server | Password sign-in off; private access; backups; `vector`, `pg_trgm` and `btree_gist` allowed |
 | `storage` | Storage account | Shared keys off; no public blobs |
 | `foundry` | Foundry and model deployments | Key sign-in off; only when AI is on |
+| `keyvault` | Key Vault for the gateway's certificate ([ADR 0031](../adr/0031-gateway-certificate.md)) | Azure roles only; soft delete 7 days, purge protection off so teardown can purge |
+| `dns-role` | DNS Zone Contributor for the gateway's identity on the operator's zone | Only with `--dns-zone`; deployed at that zone's resource group |
 | `identity` | Managed identities, federated credentials, role assignments | Least privilege, below |
-| `directory` | Entra application, roles, service principal, assignments | Microsoft Graph extension; assignment required |
-| `gitops` | Flux extension and configuration | Verifies the chart's signature |
+| `directory` | Entra application, roles, service principal, users' role assignments | Microsoft Graph extension; assignment required. Groups get their roles from `deploy.sh` afterwards ([ADR 0011](../adr/0011-sign-in.md#group-role-assignments)) |
+| `gitops` | Flux extension and configuration | Applies `deploy/flux` from the release tag, with this deployment's values substituted; verifies the chart's signature |
 | `budget` | Budget alert | Amount is a parameter |
 
 Every resource carries the tags `app` and `breaking-b-deployment`. Outputs record endpoints, identifiers and what the deployment owns, including whether it created the resource group. A `what-if` preview [does not support the Graph resources](https://learn.microsoft.com/graph/templates/bicep/limitations), so `deploy.sh` lists those itself.
@@ -98,10 +100,13 @@ No passwords or keys.
 | `api` | Read prices; write settings, jobs and search data; read the archive; call Foundry models; read Graph role assignments |
 | `worker` | Read prices and settings; write jobs |
 | `ingest` | Read settings; write releases, prices and documents; write the archive; call the embedding model |
-| `migrate` | Change the schema |
+| `migrate` | Change the schema; create the other identities' database principals |
+| `gateway` | Read the certificate from Key Vault; publish the hostname's record in the named DNS zone |
+| `scaler` (KEDA) | Read the waiting counts (`queue_reader`) |
 | Grafana | Sign people in through the application registration |
-| KEDA | Read the counts of jobs, catalog loads and Admin decisions waiting |
 | GitHub, optional | Deploy from a protected environment, through OIDC |
+
+The person deploying gets Key Vault Certificates Officer on the vault and Azure Kubernetes Service RBAC Writer (RBAC: role-based access control) on the `breaking-b` namespace, for the certificate import and the [database tunnel](../deployment/database-access.md#azure). Writer also lets its holder run pods as any service account in that namespace, and so reach what those identities reach; it is for operators only, and `teardown.sh` removes it.
 
 Graph needs `Application.Read.All`, granted once by a tenant administrator. Without it the roles screen says so and the no-Admin warning is unavailable; nothing else is affected.
 
@@ -112,13 +117,15 @@ Graph needs `Application.Read.All`, granted once by a tenant administrator. With
 | Deployments `api`, `worker` | Non-root, read-only file system, restricted Pod Security |
 | CronJob `ingest`; `ScaledJob` for catalog loads and Admin decisions | Forbids concurrent runs; the dataset lock covers the rest |
 | Job `migrate` | Before install and upgrade |
+| Job `restore` | With `restore.prepare`, after a database restore ([runbook](../runbooks/restore.md)) |
+| Archive | PersistentVolumeClaim, or the Blob container mounted with workload identity; kept on uninstall |
 | Horizontal Pod Autoscaler | `api`: processor 70 percent, or requests per second |
 | `ScaledObject` | `worker`: queued jobs, and running jobs with an expired lease; minimum zero |
-| PodDisruptionBudget | `api`: at least one |
+| PodDisruptionBudget | `api`: one pod down at a time, so a single pod (Small) never blocks a node drain |
 | NetworkPolicies | Deny by default; [allowed paths](#network-paths) |
 | HTTPRoutes | `/`, `/api`, `/mcp`, `/openapi`, `/grafana`, the MCP metadata address |
 | Probes | Startup waits for the first snapshot or an empty database; readiness needs a snapshot once one exists; liveness is the process alone |
-| Prometheus, Grafana | Dashboards and alerts as files |
+| Prometheus, kube-state-metrics, Grafana | Dashboards and alerts as files |
 
 Azure-only parts (Gateway class, workload identity annotations) are values, off by default, so the chart also runs in `kind`. Rolling back the chart keeps the newer schema, which migrations keep usable by the previous version (DB-05).
 
@@ -151,7 +158,7 @@ Starting points until P3 measures them.
 | `api` pods | 1 to 3 | 2 to 6 | 3 to 12 |
 | `worker` pods | 0 to 2 | 0 to 5 | 0 to 10 |
 | PostgreSQL | B2s, 32 GiB | D2ds_v5, 64 GiB | D4ds_v5, 128 GiB |
-| AI tokens a minute, per text model (planned) | 30,000 | 60,000 | 100,000 |
+| AI tokens a minute, per model deployment (default) | 30,000 | 60,000 | 100,000 |
 | Zones | One | Open ([SCL-14](non-functional-requirements.md#design-values)) | Same |
 | Estimated cost | [Costs](costs.md) |  |  |
 
@@ -161,10 +168,10 @@ AI (artificial intelligence) quotas stay within the [100,000 tokens a minute](ph
 
 | Path | Uses | Document |
 | --- | --- | --- |
-| One command in Cloud Shell | `deploy.sh`, Bicep, Flux | `docs/deployment/azure.md` |
-| Azure Developer CLI (`azd`) | The same Bicep, with hooks | `azd.md` |
-| Helm into an existing cluster | The chart; your own PostgreSQL and identity | `helm.md` |
-| Docker Compose | Local evaluation | `docker-compose.md` |
+| One command in Cloud Shell | `deploy.sh`, Bicep, Flux | [Deploy to Azure](../deployment/azure.md) |
+| Azure Developer CLI (`azd`) | The same Bicep; hooks run `deploy.sh --parameters-only` before and `--after-deployment` after | [azd](../deployment/azd.md) |
+| Helm into an existing cluster | The chart; your own PostgreSQL and identity | [Helm](../deployment/helm.md) |
+| Docker Compose | Local evaluation | [Docker Compose](../deployment/docker-compose.md) |
 
 ## Deploy and teardown scripts
 
@@ -174,17 +181,17 @@ flowchart TD
   b -->|fails| x[Explain the fix; nothing created]
   b --> c[Show plan and estimated cost]
   c -->|declined| y[Stop]
-  c -->|confirmed or --yes| d[Deploy Bicep]
-  d --> e[Flux installs the chart]
-  e --> f[Wait for HTTPS and health]
-  f --> g[Print the summary]
+  c -->|confirmed or --yes| d[Deploy Bicep; Flux starts installing the chart]
+  d --> h[Namespace role for the person deploying; certificate import]
+  h --> f[Wait for Flux to report the release installed]
+  f --> g[Print the summary; check certificate, DNS record and HTTPS; list what needs attention]
 ```
 
-Teardown lists what the deployment owns, from tags and outputs; confirms; deletes it; removes the group only if it created it and nothing else is inside; removes directory objects; and checks again. Both, with `ai-setup.sh`, share one bash library, tested against a fake `az`.
+Teardown lists what the deployment owns, from tags and outputs; confirms; deletes it; removes the group only if it created it and nothing else is inside; removes directory objects; and checks again. `db-connect.sh` adds the caller's address to the cluster's allowed addresses, starts a short-lived relay pod with no service account token, forwards a local port to it, and signs in to PostgreSQL with the caller's Entra token; it removes the pod and the address when it ends. All three, with `ai-setup.sh`, share one bash library (`scripts/lib/common.sh`), tested against a fake `az` (`scripts/test-deploy.sh`). [Deploy flags](../reference/deploy-flags.md) is generated from their help.
 
 ## Local stack
 
-`compose.yaml`: application, worker, ingestion, PostgreSQL with pgvector, Prometheus, Grafana and a one-time credential service. Ports bind to `127.0.0.1`. Sign-in is the development mode, which refuses to start in Production. Credentials are generated into volumes, never into the repository.
+`compose.yaml`: application, worker, ingestion, PostgreSQL with pgvector, Prometheus, Grafana and a one-time credential service. Ports bind to `127.0.0.1`. Sign-in is the development mode, which refuses to start in Production. Credentials are generated into volumes, never into the repository ([Docker Compose](../deployment/docker-compose.md#local-credentials)). The [host test](../deployment/helm.md#host-test) runs this stack and the chart in `kind` before each release.
 
 ## CI/CD
 
@@ -217,8 +224,9 @@ CPT there means Current Procedural Terminology. Actions are pinned to commits. P
 
 | Decision | When |
 | --- | --- |
-| Certificate issuer and renewal, for the required custom domain ([ADR 0014](../adr/0014-aks-hosting.md)) | Before B12 |
-| Zone redundancy ([ADR 0019](../adr/0019-zone-redundancy.md)) | Before B12, maintainer's availability target |
+| Zone redundancy ([ADR 0019](../adr/0019-zone-redundancy.md)); built as a parameter, off by default | Maintainer's availability target |
+
+The certificate issuer is settled by [ADR 0031](../adr/0031-gateway-certificate.md), and database sign-in by [ADR 0032](../adr/0032-database-sign-in.md).
 
 ## Related
 

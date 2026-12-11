@@ -1,0 +1,72 @@
+# Upgrade
+
+Moving a deployment to a new Breaking B release, and back if the new one misbehaves.
+
+## Contents
+
+- [How an upgrade runs](#how-an-upgrade-runs)
+- [Azure](#azure)
+- [Helm into your own cluster](#helm-into-your-own-cluster)
+- [Docker Compose](#docker-compose)
+- [Going back](#going-back)
+- [Troubleshooting](#troubleshooting)
+- [Related](#related)
+
+## How an upgrade runs
+
+The `migrate` Job runs before every install and upgrade and applies the new release's database scripts. Scripts only add (expand, then contract), so the previous release keeps working on the newer schema while pods roll over, and after a rollback ([ADR 0007](../adr/0007-migrations.md), an architecture decision record). The host test proves this for every release after the first: it installs the previous release, upgrades, rolls back and checks each step ([Helm](helm.md#host-test)).
+
+Read the release notes first. A release that needs more than a rerun says so there.
+
+## Azure
+
+Run the new release's `deploy.sh` with the same resource group and `--name`, as in [Deploy to Azure](azure.md#steps):
+
+```bash
+curl -sL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash -s -- --resource-group rg-breaking-b --name <name>
+```
+
+It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. Azure Kubernetes Service (AKS) applies Kubernetes patches and node images by itself.
+
+## Helm into your own cluster
+
+```bash
+helm upgrade breaking-b oci://ghcr.io/perspectivism/charts/breaking-b --version <version> \
+  -n breaking-b -f my-values.yaml --wait --timeout 30m
+```
+
+[Helm](helm.md) describes the values.
+
+## Docker Compose
+
+```bash
+git fetch --tags && git checkout v<version>
+docker compose up --build
+```
+
+Your data and credentials stay in their volumes.
+
+## Going back
+
+| Situation | Do |
+| --- | --- |
+| The new release misbehaves; the database is fine | Azure: run the previous release's `deploy.sh` the same way. Helm: `helm rollback breaking-b`. Compose: check out the previous tag and `docker compose up --build`. The schema stays as it is. |
+| A database script failed | Nothing changed; the previous release still serves. Wait for a corrected release. |
+| A script destroyed data that cannot be reloaded | Restore the database to a point in time before the upgrade ([runbook](../runbooks/restore.md)). |
+
+Prices can be reloaded from the archive, so damage to them alone never needs a restore.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| The `migrate` Job fails | Its log names the script; the previous release keeps serving. On Azure, Flux retries three times, then rolls back. |
+| Pods stay on the old release | Flux has not reconciled yet, or the upgrade was rolled back; see [Flux](troubleshooting.md#flux). |
+
+## Related
+
+- [ADR 0007: Migrations](../adr/0007-migrations.md)
+- [Deploy and roll back runbook](../runbooks/deploy-and-rollback.md)
+- [Deploy to Azure](azure.md)
+- [Helm](helm.md)
+- [Troubleshooting](troubleshooting.md)

@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+# Azure Developer CLI path (Spec 2 EP-12, docs/deployment/azd.md): the same Bicep as deploy.sh, with hooks that run
+# deploy.sh's preflight and the steps after the deployment. There are no azd services: Flux installs the chart.
+# Tear down with deploy/scripts/teardown.sh; the predown hook stops `azd down`, which would delete the whole group.
+name: breaking-b
+infra:
+  provider: bicep
+  path: deploy/bicep
+  module: main
+hooks:
+  preprovision:
+    posix:
+      shell: sh
+      run: deploy/azd/preprovision.sh
+      interactive: true
+  postprovision:
+    posix:
+      shell: sh
+      run: deploy/azd/postprovision.sh
+      interactive: false
+  predown:
+    posix:
+      shell: sh
+      run: deploy/azd/predown.sh
+      interactive: false

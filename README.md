@@ -167,9 +167,9 @@ See [docs/mcp.md](docs/mcp.md).
 
 ## Scaling
 
-<!-- Filled in with measured load-test results and size presets. No unmeasured numbers. -->
+Priced 10,000 claim lines in 29 seconds, measured on one machine with everything running on it ([details](docs/architecture/scaling.md#load-test-results)). With 25 users, the server answered one-line prices in 6.2 ms and searches in 126.5 ms at the 95th percentile. Not yet measured on Azure.
 
-See [docs/architecture/scaling.md](docs/architecture/scaling.md).
+Breaking B scales horizontally: more API pods for requests, more workers for bulk jobs. The size presets and known limits are in [docs/architecture/scaling.md](docs/architecture/scaling.md).
 
 ## Remove Breaking B
 

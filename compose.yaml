@@ -1,12 +1,269 @@
-# Breaking B on your machine (LOC-01). Every port is on 127.0.0.1 only.
+# Breaking B on your machine (LOC-01): the app, the bulk worker, ingestion,
+# PostgreSQL with pgvector, Prometheus and Grafana, in development sign-in
+# mode. Every published port is on 127.0.0.1 only. Start with
+# `docker compose up --build`; the urls service prints where everything is.
+#
+# Credentials (LOC-03): the credentials service generates each password
+# into its own volume before PostgreSQL starts; services read them from
+# files at run time, never from variables. Compose fills in ${...} values
+# before any service runs, so a generated value could never pass that way.
+# Reset and recovery: docs/deployment/docker-compose.md.
 name: breaking-b
 
+x-image: &image
+  build:
+    context: .
+  image: breaking-b:local
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
+# Settings every unit of the app image shares. The Foundry values come
+# from .env, which scripts/ai-setup.sh writes; empty means AI is off.
+x-app-environment: &app-environment
+  ASPNETCORE_ENVIRONMENT: Development
+  Build__SourceUrl: ${BREAKINGB_SOURCE_URL:-}
+  Database__Authentication: PasswordFile
+  Database__PasswordFile: /run/breakingb/password
+  Foundry__Credential: DeviceCode
+  Foundry__Endpoint: ${BREAKINGB_FOUNDRY_ENDPOINT:-}
+  Foundry__Roles__embeddings__Deployment: ${BREAKINGB_FOUNDRY_EMBEDDINGS:-}
+  Foundry__Roles__embeddings__Model: ${BREAKINGB_FOUNDRY_EMBEDDINGS_MODEL:-}
+  Foundry__Roles__explanations__Deployment: ${BREAKINGB_FOUNDRY_EXPLANATIONS:-}
+  Foundry__Roles__explanations__Model: ${BREAKINGB_FOUNDRY_EXPLANATIONS_MODEL:-}
+  Foundry__Roles__proposals__Deployment: ${BREAKINGB_FOUNDRY_PROPOSALS:-}
+  Foundry__Roles__proposals__Model: ${BREAKINGB_FOUNDRY_PROPOSALS_MODEL:-}
+  Foundry__RuntimeObjectId: ${BREAKINGB_FOUNDRY_RUNTIME_OBJECT_ID:-}
+  Foundry__SignIn__ClientId: ${BREAKINGB_FOUNDRY_CLIENT_ID:-}
+  Foundry__SignIn__Directory: /var/lib/breakingb/foundry
+  Foundry__SignIn__TenantId: ${BREAKINGB_FOUNDRY_TENANT_ID:-}
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
+
 services:
-  app:
-    build: .
-    cap_drop: [ALL]
+  # One-shot: generates missing passwords and gives the app user its
+  # volumes (deploy/compose/credentials.sh).
+  credentials:
+    image: &postgres-image pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    command:
+      [
+        bash,
+        /opt/breakingb/credentials.sh,
+        /var/lib/postgresql,
+        /secrets,
+        "1654:/archive",
+        "1654:/foundry",
+        "472:/grafana",
+        "65534:/prometheus",
+      ]
+    network_mode: none
+    restart: "no"
+    user: root
+    volumes:
+      - ./deploy/compose/credentials.sh:/opt/breakingb/credentials.sh:ro
+      - archive:/archive
+      - db-data:/var/lib/postgresql:ro
+      - foundry-sign-in:/foundry
+      - grafana-data:/grafana
+      - prometheus-data:/prometheus
+      - secrets-api:/secrets/api
+      - secrets-bootstrap:/secrets/bootstrap
+      - secrets-ingest:/secrets/ingest
+      - secrets-reader:/secrets/reader
+      - secrets-worker:/secrets/worker
+
+  postgres:
+    image: *postgres-image
+    depends_on:
+      credentials:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: breakingb
+      POSTGRES_PASSWORD_FILE: /run/breakingb/password
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, breakingb]
+      interval: 2s
+      retries: 30
+    networks: [data, published]
     ports:
-      - "127.0.0.1:8080:8080"
-    read_only: true
-    security_opt: ["no-new-privileges:true"]
-    tmpfs: [/tmp]
+      - "127.0.0.1:${BREAKINGB_POSTGRES_PORT:-5432}:5432"
+    restart: unless-stopped
+    shm_size: 256m
+    volumes:
+      - db-data:/var/lib/postgresql
+      - secrets-bootstrap:/run/breakingb:ro
+
+  # One-shot: the schema, then each unit's login with only its roles
+  # (DB-06). It alone reads the superuser's password and the units'.
+  migrate:
+    <<: [*image, *hardened]
+    command: [dotnet, BreakingB.Worker.dll, migrate]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *app-environment
+      ConnectionStrings__Database: Host=postgres;Database=breakingb;Username=postgres;SSL Mode=Disable
+      Database__Logins__api__Name: breakingb_api
+      Database__Logins__api__PasswordFile: /run/breakingb/units/api/password
+      Database__Logins__ingest__Name: breakingb_ingest
+      Database__Logins__ingest__PasswordFile: /run/breakingb/units/ingest/password
+      Database__Logins__worker__Name: breakingb_worker
+      Database__Logins__worker__PasswordFile: /run/breakingb/units/worker/password
+      Database__Readers__0__Name: breakingb_reader
+      Database__Readers__0__PasswordFile: /run/breakingb/units/reader/password
+    group_add: ["999"]
+    networks: [data, telemetry]
+    restart: "no"
+    volumes:
+      - secrets-api:/run/breakingb/units/api:ro
+      - secrets-bootstrap:/run/breakingb:ro
+      - secrets-ingest:/run/breakingb/units/ingest:ro
+      - secrets-reader:/run/breakingb/units/reader:ro
+      - secrets-worker:/run/breakingb/units/worker:ro
+
+  # The web app, REST API and MCP server. ai-setup.sh calls it app.
+  app:
+    <<: [*image, *hardened]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-environment
+      Archive__Directory: /var/lib/breakingb/archive
+      Authentication__Mode: Development
+      # The one local person is Admin and User, so first-run setup works.
+      Authentication__Development__Roles__0: Admin
+      Authentication__Development__Roles__1: User
+      ConnectionStrings__Database: Host=postgres;Database=breakingb;Username=breakingb_api;SSL Mode=Disable;Maximum Pool Size=15
+      Prometheus__Url: http://prometheus:9090
+    networks: [data, outside, telemetry]
+    ports:
+      - "127.0.0.1:${BREAKINGB_APP_PORT:-8080}:8080"
+    restart: unless-stopped
+    volumes:
+      - archive:/var/lib/breakingb/archive:ro
+      - foundry-sign-in:/var/lib/breakingb/foundry
+      - secrets-api:/run/breakingb:ro
+
+  # Prices bulk jobs as they are queued (BULK-04).
+  jobs:
+    <<: [*image, *hardened]
+    command: [dotnet, BreakingB.Worker.dll, jobs, run]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-environment
+      ConnectionStrings__Database: Host=postgres;Database=breakingb;Username=breakingb_worker;SSL Mode=Disable;Maximum Pool Size=5
+      # A held job may finish within the stop grace period below.
+      Jobs__StopGrace: "00:00:50"
+    networks: [data, telemetry]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    volumes:
+      - secrets-worker:/run/breakingb:ro
+
+  # Loads public data on the first start, checks hourly for what is due,
+  # and carries out requests about data within seconds (LOC-01).
+  ingest:
+    <<: [*image, *hardened]
+    command: [dotnet, BreakingB.Worker.dll, ingest, watch]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-environment
+      Archive__Directory: /var/lib/breakingb/archive
+      ConnectionStrings__Database: Host=postgres;Database=breakingb;Username=breakingb_ingest;SSL Mode=Disable;Maximum Pool Size=5
+    networks: [data, outside, telemetry]
+    restart: unless-stopped
+    volumes:
+      - archive:/var/lib/breakingb/archive
+      - foundry-sign-in:/var/lib/breakingb/foundry
+      - secrets-ingest:/run/breakingb:ro
+
+  # Receives every unit's metrics; not published (OBS-04).
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-otlp-receiver
+    <<: *hardened
+    networks: [telemetry]
+    restart: unless-stopped
+    volumes:
+      - ./deploy/helm/breaking-b/files/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/helm/breaking-b/files/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+
+  # The chart's Grafana, with its dashboards. Entra sign-in is for Azure;
+  # here anyone who can reach 127.0.0.1 may view.
+  grafana:
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    <<: *hardened
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_AZUREAD_ENABLED: "false"
+      GF_LOG_MODE: console
+      GF_PATHS_CONFIG: /etc/grafana/breakingb.ini
+      GF_SECURITY_COOKIE_SECURE: "false"
+      GF_SERVER_ROOT_URL: http://127.0.0.1:${BREAKINGB_GRAFANA_PORT:-3000}/grafana/
+      PROMETHEUS_URL: http://prometheus:9090
+    networks: [published, telemetry]
+    ports:
+      - "127.0.0.1:${BREAKINGB_GRAFANA_PORT:-3000}:3000"
+    restart: unless-stopped
+    volumes:
+      - ./deploy/helm/breaking-b/files/grafana/dashboards:/var/lib/grafana/dashboards/breakingb:ro
+      - ./deploy/helm/breaking-b/files/grafana/grafana.ini:/etc/grafana/breakingb.ini:ro
+      - ./deploy/helm/breaking-b/files/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./deploy/helm/breaking-b/files/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - grafana-data:/var/lib/grafana
+
+  # Prints where everything is once the app has started (LOC-01).
+  urls:
+    image: *postgres-image
+    command:
+      - bash
+      - -c
+      - |
+        printf '%s\n' \
+          'Breaking B is starting. The first data load takes several minutes; watch it on the Status page.' \
+          '  App:        http://127.0.0.1:${BREAKINGB_APP_PORT:-8080}/' \
+          '  API docs:   http://127.0.0.1:${BREAKINGB_APP_PORT:-8080}/openapi' \
+          '  Grafana:    http://127.0.0.1:${BREAKINGB_GRAFANA_PORT:-3000}/grafana/' \
+          '  PostgreSQL: 127.0.0.1:${BREAKINGB_POSTGRES_PORT:-5432}, database breakingb (docs/deployment/database-access.md)'
+    depends_on:
+      app:
+        condition: service_started
+    network_mode: none
+    restart: "no"
+
+networks:
+  # The database and the metrics receiver are reachable only from the
+  # services that use them; outside is for downloads and web lookups.
+  # Docker publishes no port from an internal network, so PostgreSQL and
+  # Grafana also join published, still bound to 127.0.0.1.
+  data:
+    internal: true
+  outside: {}
+  published: {}
+  telemetry:
+    internal: true
+
+volumes:
+  archive: {}
+  db-data: {}
+  foundry-sign-in: {}
+  grafana-data: {}
+  prometheus-data: {}
+  secrets-api: {}
+  secrets-bootstrap: {}
+  secrets-ingest: {}
+  secrets-reader: {}
+  secrets-worker: {}

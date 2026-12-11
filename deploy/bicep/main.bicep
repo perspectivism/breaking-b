@@ -1,0 +1,341 @@
+// Breaking B on Azure (INF-01 to INF-05, deployment.md): everything one deployment owns, in one resource group.
+// deploy.sh and azd run it; neither needs the cluster's API server, since Flux installs the chart from inside.
+targetScope = 'resourceGroup'
+
+@description('The deployment ID, tagged on every resource (INF-02).')
+@minLength(3)
+param deploymentId string
+
+@description('Name prefix with its random suffix, such as breakingb7k2q; also keeps clear of soft-deleted names (INF-03).')
+@minLength(3)
+@maxLength(16)
+param name string
+
+param location string = resourceGroup().location
+
+@allowed(['small', 'standard', 'large'])
+param size string = 'small'
+
+@description('The custom domain name people use, such as breaking-b.example.com (ADR 0014).')
+param hostname string
+
+@description('An Azure DNS zone\'s resource ID for the hostname\'s record; empty when the operator adds it elsewhere.')
+param dnsZoneResourceId string = ''
+
+@description('Whether this deployment created its resource group (INF-02); teardown deletes the group only then.')
+param createdResourceGroup bool = false
+
+@description('The person deploying: imports the certificate (Key Vault Certificates Officer).')
+param deployerObjectId string
+@allowed(['ServicePrincipal', 'User'])
+param deployerType string = 'User'
+
+@description('Admins and Users: objectId and type (User or Group) each (IAM-02).')
+param admins array = []
+param users array = []
+@description('People who may read the database through db-connect.sh (DB-09): name, objectId, objectType.')
+param readers array = []
+
+@description('Consent for the web app and Grafana sign-in; deploy.sh checks the deployer may grant it.')
+param grantConsent bool = true
+
+@description('Addresses allowed to the cluster\'s API server; empty allows only the cluster\'s own (ADR 0014).')
+param apiServerAllowedCidrs array = []
+
+@description('Nodes across zones and a zone-redundant database standby (ADR 0019); Standard and Large only.')
+param zoneRedundant bool = false
+
+@description('Microsoft Defender for Cloud threat protection on the database server (SEC-15).')
+param defender bool = false
+@description('Database audit logs of schema and role changes (SEC-15).')
+param auditLogs bool = false
+
+param aiEnabled bool = false
+@description('Each role\'s model deployment, from deploy.sh\'s preflight: role, deployment, format, model, version, sku, capacity.')
+param aiDeployments array = []
+
+@description('First-install AI usage limits as JSON (ADM-11); empty keeps the application\'s defaults.')
+param aiLimits string = ''
+
+@minValue(1)
+param budgetAmount int
+param budgetEmails array
+param budgetStartDate string = utcNow('yyyy-MM-01')
+
+param repositoryUrl string = 'https://github.com/perspectivism/breaking-b'
+@description('What deploy.sh left for the operator, such as groups not assigned; kept so --show-endpoints repeats it (DEP-06, DEP-07).')
+param attention array = []
+
+@description('The release whose deploy/flux and chart are installed, such as v1.2.0.')
+param releaseTag string
+@description('The application image\'s digest for that release (SEC-13).')
+param imageDigest string
+
+var namespace = 'breaking-b'
+var release = 'breaking-b'
+var tags = { app: 'breaking-b', 'breaking-b-deployment': deploymentId }
+
+// Size presets (INF-05, SCL-07): starting points until P3 measures them; the chart's replica ranges come from its
+// own preset files, so both read the same numbers.
+var presets = {
+  small: {
+    tier: 'Free'
+    vmSize: 'Standard_D2as_v5'
+    userMin: 1
+    userMax: 3
+    dbSku: 'Standard_B2s'
+    dbTier: 'Burstable'
+    dbGiB: 32
+    chart: loadYamlContent('../helm/breaking-b/values-small.yaml')
+  }
+  standard: {
+    tier: 'Standard'
+    vmSize: 'Standard_D4as_v5'
+    userMin: 2
+    userMax: 5
+    dbSku: 'Standard_D2ds_v5'
+    dbTier: 'GeneralPurpose'
+    dbGiB: 64
+    chart: loadYamlContent('../helm/breaking-b/values-standard.yaml')
+  }
+  large: {
+    tier: 'Standard'
+    vmSize: 'Standard_D4as_v5'
+    userMin: 4
+    userMax: 9
+    dbSku: 'Standard_D4ds_v5'
+    dbTier: 'GeneralPurpose'
+    dbGiB: 128
+    chart: loadYamlContent('../helm/breaking-b/values-large.yaml')
+  }
+}
+var preset = presets[size]
+var zones = zoneRedundant && size != 'small' ? ['1', '2', '3'] : []
+
+module network 'modules/network.bicep' = {
+  name: 'network'
+  params: { name: name, location: location, tags: tags }
+}
+
+module cluster 'modules/cluster.bicep' = {
+  name: 'cluster'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    tier: preset.tier
+    systemVmSize: preset.vmSize
+    userVmSize: preset.vmSize
+    userMinCount: preset.userMin
+    userMaxCount: preset.userMax
+    zones: zones
+    nodeSubnetId: network.outputs.nodeSubnetId
+    authorizedIpRanges: apiServerAllowedCidrs
+  }
+}
+
+module identity 'modules/identity.bicep' = {
+  name: 'identity'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    oidcIssuer: cluster.outputs.oidcIssuer
+    namespace: namespace
+    release: release
+  }
+}
+
+var ids = toObject(identity.outputs.identities, i => i.unit, i => i)
+
+module database 'modules/database.bicep' = {
+  name: 'database'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    skuName: preset.dbSku
+    skuTier: preset.dbTier
+    storageGiB: preset.dbGiB
+    zoneRedundant: zoneRedundant && size != 'small'
+    subnetId: network.outputs.databaseSubnetId
+    privateDnsZoneId: network.outputs.databaseZoneId
+    migratePrincipalId: ids.migrate.principalId
+    migrateName: ids.migrate.name
+    defender: defender
+    auditLogs: auditLogs
+  }
+}
+
+module storage 'modules/storage.bicep' = {
+  name: 'storage'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    readerPrincipalId: ids.api.principalId
+    writerPrincipalId: ids.ingest.principalId
+  }
+}
+
+module vault 'modules/keyvault.bicep' = {
+  name: 'keyvault'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    gatewayPrincipalId: ids.gateway.principalId
+    certificateOfficerId: deployerObjectId
+    certificateOfficerType: deployerType
+  }
+}
+
+var dnsZone = empty(dnsZoneResourceId) ? {} : {
+  subscription: split(dnsZoneResourceId, '/')[2]
+  group: split(dnsZoneResourceId, '/')[4]
+  name: last(split(dnsZoneResourceId, '/'))
+}
+
+module dns 'modules/dns-role.bicep' = if (!empty(dnsZoneResourceId)) {
+  name: 'dns-role-${deploymentId}'
+  scope: resourceGroup(dnsZone.?subscription ?? subscription().subscriptionId, dnsZone.?group ?? resourceGroup().name)
+  params: {
+    zoneName: dnsZone.?name ?? ''
+    principalId: ids.gateway.principalId
+  }
+}
+
+module foundry 'modules/foundry.bicep' = if (aiEnabled) {
+  name: 'foundry'
+  params: {
+    name: name
+    location: location
+    tags: tags
+    deployments: aiDeployments
+    userPrincipalIds: [ids.api.principalId, ids.ingest.principalId]
+  }
+}
+
+module directory 'modules/directory.bicep' = {
+  name: 'directory'
+  params: {
+    uniqueName: 'breaking-b-${deploymentId}'
+    displayName: 'Breaking B (${deploymentId})'
+    hostname: hostname
+    oidcIssuer: cluster.outputs.oidcIssuer
+    grafanaSubject: 'system:serviceaccount:${namespace}:${release}-grafana'
+    admins: admins
+    users: users
+    grantConsent: grantConsent
+  }
+}
+
+module budget 'modules/budget.bicep' = {
+  name: 'budget'
+  params: {
+    name: name
+    amount: budgetAmount
+    contactEmails: budgetEmails
+    startDate: budgetStartDate
+  }
+}
+
+var publicUrl = 'https://${hostname}'
+var certificateName = 'breaking-b'
+
+module gitops 'modules/gitops.bicep' = {
+  name: 'gitops'
+  params: {
+    clusterName: cluster.outputs.name
+    repositoryUrl: repositoryUrl
+    tag: releaseTag
+    substitute: {
+      ai_limits: aiLimits
+      api_client_id: ids.api.clientId
+      api_max_replicas: string(preset.chart.api.autoscaling.maxReplicas)
+      api_min_replicas: string(preset.chart.api.autoscaling.minReplicas)
+      api_name: ids.api.name
+      api_object_id: ids.api.principalId
+      archive_account: storage.outputs.name
+      archive_group: resourceGroup().name
+      certificate_uri: '${vault.outputs.uri}certificates/${certificateName}'
+      chart_version: startsWith(releaseTag, 'v') ? substring(releaseTag, 1) : releaseTag
+      client_id: directory.outputs.clientId
+      db_host: database.outputs.host
+      db_name: database.outputs.databaseName
+      db_readers: string(readers)
+      dns_zone_id: dnsZoneResourceId
+      foundry_endpoint: aiEnabled ? foundry!.outputs.endpoint : ''
+      gateway_client_id: ids.gateway.clientId
+      hostname: hostname
+      image_digest: imageDigest
+      ingest_client_id: ids.ingest.clientId
+      ingest_name: ids.ingest.name
+      ingest_object_id: ids.ingest.principalId
+      migrate_client_id: ids.migrate.clientId
+      migrate_name: ids.migrate.name
+      public_url: publicUrl
+      scaler_client_id: ids.scaler.clientId
+      scaler_name: ids.scaler.name
+      scaler_object_id: ids.scaler.principalId
+      tenant_id: tenant().tenantId
+      web_scope: directory.outputs.webScope
+      worker_client_id: ids.worker.clientId
+      worker_max_replicas: string(preset.chart.worker.maxReplicas)
+      worker_name: ids.worker.name
+      worker_object_id: ids.worker.principalId
+    }
+  }
+}
+
+// Everything to find the deployment again from any machine (DEP-07, INF-04) and what teardown removes (INF-02).
+output deploymentId string = deploymentId
+output size string = size
+output createdResourceGroup bool = createdResourceGroup
+output urls object = {
+  app: '${publicUrl}/'
+  apiDocs: '${publicUrl}/openapi'
+  mcp: '${publicUrl}/mcp'
+  grafana: '${publicUrl}/grafana/'
+  health: '${publicUrl}/health/ready'
+}
+output clusterName string = cluster.outputs.name
+output nodeResourceGroup string = cluster.outputs.nodeResourceGroup
+output databaseHost string = database.outputs.host
+output databaseName string = database.outputs.databaseName
+output storageAccount string = storage.outputs.name
+output keyVault string = vault.outputs.name
+output certificateName string = certificateName
+output foundryEndpoint string = aiEnabled ? foundry!.outputs.endpoint : ''
+output clientId string = directory.outputs.clientId
+output mcpClientId string = directory.outputs.mcpClientId
+output appRoles object = directory.outputs.appRoles
+output mcpScope string = directory.outputs.mcpScope
+output identities array = identity.outputs.identities
+output attention array = attention
+output owned object = {
+  resources: concat(
+    [
+      budget.outputs.id
+      cluster.outputs.id
+      database.outputs.id
+      network.outputs.databaseZoneId
+      network.outputs.vnetId
+      storage.outputs.id
+      vault.outputs.id
+    ],
+    map(identity.outputs.identities, i => i.id),
+    aiEnabled ? [foundry!.outputs.id] : []
+  )
+  directoryObjects: [
+    directory.outputs.objectId
+    directory.outputs.principalId
+    directory.outputs.mcpClientObjectId
+  ]
+  roleAssignments: concat(
+    storage.outputs.roleAssignmentIds,
+    vault.outputs.roleAssignmentIds,
+    aiEnabled ? foundry!.outputs.roleAssignmentIds : [],
+    empty(dnsZoneResourceId) ? [] : [dns!.outputs.roleAssignmentId]
+  )
+}

@@ -1,0 +1,151 @@
+{{- /*
+Before install and upgrade (DB-05, ADR 0007): the schema, then each unit's
+sign-in with only its group roles (DB-06). Runs as the server's
+administrator. Its service account is a hook too, so it exists first.
+*/}}
+{{- $sel := dict "root" . "component" "migrate" }}
+{{- $db := .Values.database }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "bb.name" . }}-migrate
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+    {{- include "bb.identityLabels" (dict "root" . "unit" "migrate") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+    {{- if and .Values.workloadIdentity.enabled .Values.workloadIdentity.clientIds.migrate }}
+    azure.workload.identity/client-id: {{ .Values.workloadIdentity.clientIds.migrate | quote }}
+    {{- end }}
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "bb.name" . }}-migrate
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        {{- include "bb.selector" $sel | nindent 8 }}
+        {{- include "bb.identityLabels" (dict "root" . "unit" "migrate") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "bb.name" . }}-migrate
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        {{- include "bb.appPodSecurity" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "bb.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [dotnet, BreakingB.Worker.dll, migrate]
+          env:
+            {{- include "bb.commonEnv" . | nindent 12 }}
+            {{- include "bb.databaseEnv" (dict "root" . "login" "migrate" "pool" $db.pool.migrate) | nindent 12 }}
+            {{- range $unit := list "api" "worker" "ingest" "scaler" }}
+            {{- $login := index $db.logins $unit }}
+            {{- if $login.name }}
+            - name: Database__Logins__{{ $unit }}__Name
+              value: {{ $login.name | quote }}
+            {{- if eq $db.authentication "Entra" }}
+            - name: Database__Logins__{{ $unit }}__ObjectId
+              value: {{ required (printf "database.logins.%s.objectId is required with Entra" $unit) $login.objectId | quote }}
+            {{- else }}
+            - name: Database__Logins__{{ $unit }}__PasswordFile
+              value: /run/breakingb/logins/{{ $unit }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- range $i, $reader := $db.readers }}
+            - name: Database__Readers__{{ $i }}__Name
+              value: {{ $reader.name | quote }}
+            - name: Database__Readers__{{ $i }}__ObjectId
+              value: {{ $reader.objectId | quote }}
+            - name: Database__Readers__{{ $i }}__ObjectType
+              value: {{ default "user" $reader.objectType | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.migrate.resources | nindent 12 }}
+          securityContext:
+            {{- include "bb.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            {{- include "bb.tmpMount" . | nindent 12 }}
+            {{- include "bb.databaseMount" (dict "root" .) | nindent 12 }}
+            {{- if eq $db.authentication "PasswordFile" }}
+            - name: logins
+              mountPath: /run/breakingb/logins
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- include "bb.tmpVolume" . | nindent 8 }}
+        {{- include "bb.databaseVolume" (dict "root" . "login" "migrate") | nindent 8 }}
+        {{- if eq $db.authentication "PasswordFile" }}
+        - name: logins
+          secret:
+            secretName: {{ $db.passwordSecret }}
+            defaultMode: 0400
+            items:
+              {{- range $unit := list "api" "worker" "ingest" "scaler" }}
+              {{- if (index $db.logins $unit).name }}
+              - key: {{ $unit }}
+                path: {{ $unit }}
+              {{- end }}
+              {{- end }}
+        {{- end }}
+{{- with .Values.foundry.limits }}
+---
+# First-install AI usage limits (ADM-11), after the migrations; an Admin's saved settings are kept.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "bb.name" $ }}-ai-limits
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- include "bb.selector" $sel | nindent 8 }}
+        {{- include "bb.identityLabels" (dict "root" $ "unit" "migrate") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "bb.name" $ }}-migrate
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        {{- include "bb.appPodSecurity" $ | nindent 8 }}
+      containers:
+        - name: ai-limits
+          image: {{ include "bb.image" $ | quote }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          command: [dotnet, BreakingB.Worker.dll, ai, limits, {{ . | quote }}]
+          env:
+            {{- include "bb.commonEnv" $ | nindent 12 }}
+            {{- include "bb.databaseEnv" (dict "root" $ "login" "migrate" "pool" $db.pool.migrate) | nindent 12 }}
+          resources:
+            {{- toYaml $.Values.migrate.resources | nindent 12 }}
+          securityContext:
+            {{- include "bb.containerSecurity" $ | nindent 12 }}
+          volumeMounts:
+            {{- include "bb.tmpMount" $ | nindent 12 }}
+            {{- include "bb.databaseMount" (dict "root" $) | nindent 12 }}
+      volumes:
+        {{- include "bb.tmpVolume" $ | nindent 8 }}
+        {{- include "bb.databaseVolume" (dict "root" $ "login" "migrate") | nindent 8 }}
+{{- end }}

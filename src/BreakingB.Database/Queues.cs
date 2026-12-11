@@ -1,0 +1,17 @@
+namespace BreakingB.Database;
+
+/// <summary>
+/// The counts the autoscaler reads (SCL-02), run as <c>queue_reader</c>. The chart's KEDA triggers hold the same text;
+/// a test keeps them equal.
+/// </summary>
+public static class Queues
+{
+    /// <summary>Bulk jobs a worker could take now: queued, or running under an expired lease (BULK-10).</summary>
+    public const string WaitingJobs =
+        "SELECT count(*) FROM job.job WHERE expires_at > now() AND (state = 'queued' OR (state = 'running' AND lease_expires <= now()))";
+
+    /// <summary>Requests about data that an ingest run carries out: commands and CPT removals not done yet.</summary>
+    public const string WaitingRequests =
+        "SELECT (SELECT count(*) FROM ops.release_command c WHERE NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id))"
+        + " + (SELECT count(*) FROM ops.cpt_removal r WHERE NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id))";
+}

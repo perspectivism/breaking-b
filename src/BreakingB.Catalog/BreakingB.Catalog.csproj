@@ -3,6 +3,9 @@
     <EmbeddedResource Include="../../data/glossary/glossary.yaml" LogicalName="glossary.yaml" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="BreakingB.Api.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
     <ProjectReference Include="../BreakingB.Engine/BreakingB.Engine.csproj" />
   </ItemGroup>

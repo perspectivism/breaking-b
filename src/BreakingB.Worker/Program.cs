@@ -19,6 +19,7 @@ const string Usage = """
       ingest check                 Check for new data, and load it
       ingest commands              Carry out people's requests about data
       ingest reprocess <release>   Load a release again from its archived file
+      ingest watch                 Check hourly and carry out requests as they come, until stopped (local stack)
       jobs run                     Price waiting bulk jobs, and wait for more until stopped
       ai sign-in                   Sign in to Foundry with a device code (local instances)
       ai sign-out                  Remove the Foundry sign-in
@@ -28,6 +29,7 @@ const string Usage = """
       ai embed rollback            Go back to the embedding index replaced last
       ai evaluate [lookups]        Run the evaluation sets against the models in use; lookups adds paid web lookups
       restore prepare              On a restored database, before anything else starts: delete jobs, turn CPT content off
+      db tunnel <host> <port>      Relay 127.0.0.1:5432 to PostgreSQL, for db-connect.sh's port-forward, until stopped
     """;
 
 using var stop = new CancellationTokenSource();
@@ -60,7 +62,7 @@ using var traces = OpenTelemetry.Sdk.CreateTracerProviderBuilder()
 try
 {
 
-    if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"] or ["restore", "prepare"]))
+    if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands" or "watch"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"] or ["restore", "prepare"] or ["db", "tunnel", _, _]))
     {
         await Console.Error.WriteLineAsync(Usage);
         return 2;
@@ -71,6 +73,24 @@ try
         return await SignInAsync(args[1] == "sign-in", stop.Token);
     }
 
+    if (args is ["db", "tunnel", var host, var portText])
+    {
+        // No database settings: the relay signs in to nothing (DB-09).
+        if (!int.TryParse(portText, System.Globalization.CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
+        {
+            await Console.Error.WriteLineAsync("The port is a number from 1 to 65535.");
+            return 2;
+        }
+
+        await Tunnel.RunAsync(
+            new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 5432),
+            host,
+            port,
+            at => Console.WriteLine($"Relaying {at} to {host}:{port}."),
+            stop.Token);
+        return 0;
+    }
+
     var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Database");
     if (string.IsNullOrEmpty(connectionString))
     {
@@ -78,9 +98,23 @@ try
         return 2;
     }
 
+    // Signs in as Program.cs in the API does (IAM-08, LOC-03); Database__Authentication chooses how.
+    string? Setting(string key) => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal));
+    var production = DatabaseSource.IsProduction(Environment.GetEnvironmentVariable);
+    await using var database = DatabaseSource.Create(connectionString, Setting, production);
+
     if (args is ["migrate"])
     {
-        await Migrator.MigrateAsync(connectionString, TimeSpan.FromMinutes(5), stop.Token);
+        // Then each unit's sign-in with its group roles, from Database__Logins__* and Database__Readers__* (DB-06).
+        var logins = Logins.Read(Setting);
+        await Migrator.MigrateAsync(database, TimeSpan.FromMinutes(5), stop.Token);
+        await Logins.EnsureAsync(
+            database,
+            // One connection to the server's own database, as the connection budget counts (SCL-12).
+            name => DatabaseSource.Create(new NpgsqlConnectionStringBuilder(connectionString) { Database = name, MaxPoolSize = 1 }.ConnectionString, Setting, production),
+            logins,
+            stop.Token);
+        Console.WriteLine($"Migrated; {logins.Count} sign-ins checked.");
         return 0;
     }
 
@@ -90,32 +124,32 @@ try
         // series' first sample, and this process lives across jobs (ADR 0030).
         BreakingB.Bulk.BulkMetrics.StartAtZero();
         metrics.ForceFlush(5000);
-        return await RunJobsAsync(connectionString, stop.Token);
+        return await RunJobsAsync(database, stop.Token);
     }
 
     if (args is ["ai", "check"])
     {
-        return await CheckAsync(connectionString, stop.Token);
+        return await CheckAsync(database, stop.Token);
     }
 
     if (args is ["ai", "limits", var limits])
     {
-        return await LimitsAsync(connectionString, limits, stop.Token);
+        return await LimitsAsync(database, limits, stop.Token);
     }
 
     if (args is ["ai", "embed", ..])
     {
-        return await EmbedAsync(connectionString, args is [_, _, "rollback"], stop.Token);
+        return await EmbedAsync(database, args is [_, _, "rollback"], stop.Token);
     }
 
     if (args is ["ai", "evaluate", ..])
     {
-        return await EvaluateAsync(connectionString, args is [_, _, "lookups"], stop.Token);
+        return await EvaluateAsync(database, args is [_, _, "lookups"], stop.Token);
     }
 
     if (args is ["restore", "prepare"])
     {
-        return await PrepareRestoreAsync(connectionString, stop.Token);
+        return await PrepareRestoreAsync(database, stop.Token);
     }
 
     var directory = Environment.GetEnvironmentVariable("Archive__Directory");
@@ -125,7 +159,6 @@ try
         return 2;
     }
 
-    await using var database = NpgsqlDataSource.Create(connectionString);
     using var client = Downloader.CreateClient();
     var ingestor = new Ingestor(database, new Downloader(client, Definitions.Hosts, TimeProvider.System), new FileArchive(directory), TimeProvider.System);
 
@@ -143,6 +176,41 @@ try
             await ingestor.RemoveCptContentAsync(stop.Token);
             await ingestor.RunCommandsAsync(stop.Token);
             await SendNoticesAsync();
+            return 0;
+        case ["ingest", "watch"]:
+            // The local stack has no CronJob or autoscaler (LOC-01): check what is due every hour, starting now, and
+            // carry out requests about data within seconds, as KEDA would start a Job for them.
+            var packs = new Downloader(client, MappingPack.Hosts, TimeProvider.System);
+            var due = DateTimeOffset.MinValue;
+            try
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    if (TimeProvider.System.GetUtcNow() >= due)
+                    {
+                        await ingestor.RunAllAsync(packs, Assembly.GetExecutingAssembly().GetName().Version!, stop.Token);
+                        await SendNoticesAsync();
+                        due = TimeProvider.System.GetUtcNow().AddHours(1);
+                    }
+
+                    await using (var connection = await database.OpenConnectionAsync(stop.Token))
+                    {
+                        if (await Dapper.SqlMapper.ExecuteScalarAsync<long>(connection, Queues.WaitingRequests) > 0)
+                        {
+                            await ingestor.RemoveCptContentAsync(stop.Token);
+                            await ingestor.RunCommandsAsync(stop.Token);
+                            await SendNoticesAsync();
+                        }
+                    }
+
+                    await Task.Delay(TimeSpan.FromSeconds(15), stop.Token);
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                // Stopped with the stack.
+            }
+
             return 0;
         case ["ingest", "reprocess", var id] when Guid.TryParse(id, out var release):
             await ingestor.ReprocessAsync(release, stop.Token);
@@ -171,22 +239,23 @@ catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancell
 // Run once on a restored database, before any other unit starts (OBS-06, docs/runbooks/restore.md), with the api
 // identity, whose login already does each step: deletes every job, turns CPT content off everywhere, withdraws its
 // acceptance and asks for all of it to be removed, which the next ingest run carries out. An Admin accepts again.
-static async Task<int> PrepareRestoreAsync(string connectionString, CancellationToken stop)
+static async Task<int> PrepareRestoreAsync(NpgsqlDataSource database, CancellationToken stop)
 {
-    await using var connection = new NpgsqlConnection(connectionString);
-    await connection.OpenAsync(stop);
+    await using var connection = await database.OpenConnectionAsync(stop);
     var jobs = await JobStore.DeleteAllAsync(connection);
     await CptActions.RemoveAllAsync(connection, "restore", DateOnly.FromDateTime(DateTime.UtcNow));
     Console.WriteLine($"Deleted {jobs} jobs; CPT content is off, its acceptance withdrawn, and its removal waits for the next ingest run.");
     return 0;
 }
 
-// Started by the autoscaler while jobs wait (BULK-04): prices them one at a time and, while none waits, looks again
-// every few seconds until it is stopped. KEDA scales the Deployment to zero once the queue stays empty; a process that
-// exited instead would be restarted, and counted as a crash, until then.
-static async Task<int> RunJobsAsync(string connectionString, CancellationToken stop)
+// Started by the autoscaler while jobs wait (BULK-04). KEDA scales the Deployment to zero once the queue stays empty;
+// a process that exited instead would be restarted, and counted as a crash, until then. Stopped, it finishes the job it
+// holds for up to Jobs__StopGrace (JobLoop).
+static async Task<int> RunJobsAsync(NpgsqlDataSource database, CancellationToken stop)
 {
-    await using var database = NpgsqlDataSource.Create(connectionString);
+    var grace = TimeSpan.TryParse(Environment.GetEnvironmentVariable("Jobs__StopGrace"), System.Globalization.CultureInfo.InvariantCulture, out var configured) && configured >= TimeSpan.Zero
+        ? configured
+        : JobLoop.DefaultGrace;
     using var snapshots = new Snapshots(database, TimeProvider.System);
     await snapshots.RefreshAsync(stop);
     if (snapshots.Current is null)
@@ -196,26 +265,9 @@ static async Task<int> RunJobsAsync(string connectionString, CancellationToken s
     }
 
     var runner = new JobRunner(database, new PricingService(snapshots), TimeProvider.System, new LeaseOptions());
-    try
-    {
-        while (!stop.IsCancellationRequested)
-        {
-            if (await runner.RunOneAsync(stop))
-            {
-                // Each job pins its own data; the newest is read again for jobs queued before any was loaded.
-                await snapshots.RefreshAsync(stop);
-            }
-            else
-            {
-                await Task.Delay(TimeSpan.FromSeconds(5), stop);
-            }
-        }
-    }
-    catch (OperationCanceledException) when (stop.IsCancellationRequested)
-    {
-        // Stopped by Kubernetes: a job it held is taken over when its lease expires.
-    }
 
+    // Each job pins its own data; the newest is read again after each for jobs queued before any was loaded.
+    await JobLoop.RunAsync(runner.RunOneAsync, snapshots.RefreshAsync, grace, TimeSpan.FromSeconds(5), stop);
     return 0;
 }
 
@@ -251,9 +303,8 @@ static async Task<int> SignInAsync(bool signIn, CancellationToken stop)
 // Run by an operator (AI-08, AI-12): the evaluation sets against the deployments in use, keeping only the scores. Exits 1
 // when a measure is not met, so scripts can tell.
 // The operator's check of a local or new connection (AI-10 step 7): one line a role, then "AI: available" or why not.
-static async Task<int> CheckAsync(string connectionString, CancellationToken stop)
+static async Task<int> CheckAsync(NpgsqlDataSource database, CancellationToken stop)
 {
-    await using var database = NpgsqlDataSource.Create(connectionString);
     var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
     var report = await new BreakingB.Ai.ConnectionCheck(new BreakingB.Ai.Gate(database, foundry, TimeProvider.System), foundry).RunAsync(stop);
     if (report.Problem is { } problem)
@@ -278,7 +329,7 @@ static async Task<int> CheckAsync(string connectionString, CancellationToken sto
 }
 
 // First-install usage limits from ai-setup.sh or deploy.sh (ADM-11); an Admin's saved AI settings are kept.
-static async Task<int> LimitsAsync(string connectionString, string json, CancellationToken stop)
+static async Task<int> LimitsAsync(NpgsqlDataSource database, string json, CancellationToken stop)
 {
     var (limits, problem) = AiSettings.Limits(json);
     if (limits is null)
@@ -287,7 +338,6 @@ static async Task<int> LimitsAsync(string connectionString, string json, Cancell
         return 2;
     }
 
-    await using var database = NpgsqlDataSource.Create(connectionString);
     await using var connection = await database.OpenConnectionAsync(stop);
     Console.WriteLine(await Settings.SaveIfAbsentAsync(connection, AiSettings.Key, limits, "setup script")
         ? "Saved the first-install AI usage limits."
@@ -295,9 +345,8 @@ static async Task<int> LimitsAsync(string connectionString, string json, Cancell
     return 0;
 }
 
-static async Task<int> EvaluateAsync(string connectionString, bool lookups, CancellationToken stop)
+static async Task<int> EvaluateAsync(NpgsqlDataSource database, bool lookups, CancellationToken stop)
 {
-    await using var database = NpgsqlDataSource.Create(connectionString);
     using var snapshots = new Snapshots(database, TimeProvider.System);
     await snapshots.RefreshAsync(stop);
     if (snapshots.Current is null)
@@ -344,9 +393,8 @@ static async Task<int> EvaluateAsync(string connectionString, bool lookups, Canc
 }
 
 // Run by the ingest schedule after a load (AI-02, DOC-01): embeds what is missing, then switches to a finished index.
-static async Task<int> EmbedAsync(string connectionString, bool rollBack, CancellationToken stop)
+static async Task<int> EmbedAsync(NpgsqlDataSource database, bool rollBack, CancellationToken stop)
 {
-    await using var database = NpgsqlDataSource.Create(connectionString);
     var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
     var index = new BreakingB.Ai.EmbeddingIndex(database, new BreakingB.Ai.Gate(database, foundry, TimeProvider.System), foundry, TimeProvider.System);
     if (rollBack)

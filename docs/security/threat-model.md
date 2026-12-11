@@ -1,6 +1,6 @@
 # Threat model
 
-What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 7 (milestone B11):** ingestion, the database, the REST API, the MCP server, the web app, administration, bulk jobs, AI features, web lookup, local AI setup, telemetry and alerts are built (EP-01 to EP-11 and EP-15 to EP-17), and the Grafana and Prometheus configuration is written (EP-13); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
+What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 8 (milestone B12):** ingestion, the database, the REST API, the MCP server, the web app, administration, bulk jobs, AI features, web lookup, local AI setup, telemetry and alerts are built (EP-01 to EP-11 and EP-15 to EP-17); the Grafana and Prometheus configuration (EP-13), the Helm chart, the Bicep templates, the Flux configuration, `deploy.sh`, `teardown.sh` and the database tunnel (EP-12, EP-14) are written and tested against fakes and renderings, not yet against Azure; everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
 
 Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), megabytes (MB), Model Context Protocol (MCP), OpenTelemetry Protocol (OTLP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
 
@@ -134,9 +134,9 @@ flowchart LR
 | EP-09 Schedule and loads | The system; loads asked for by users | Eligibility, queue limits, one writer | I-5 |
 | EP-10 CMS files | Untrusted | Allowlist, size, layout, change bounds | I-1 to I-4, I-8 |
 | EP-11 Web lookup | Untrusted | SSRF checks, deterministic verification | F-3, F-6, F-7, F-9, F-10 |
-| EP-12 Deployment | Operator | Preview, confirmation, pinned release | O-1 to O-3 |
+| EP-12 Deployment | Operator | Preview, confirmation, pinned release, signed chart | O-1 to O-3, O-10 to O-13 |
 | EP-13 Grafana | Admin | Entra only | G-1 |
-| EP-14 Database access | Operator | Entra, read-only, no `job` | O-4 |
+| EP-14 Database access | Operator | Entra, read-only, no `job`, temporary address and relay pod | O-4, O-6, O-9 |
 | EP-15 Mapping packs | Untrusted data | Checksum, schema, validation, approval | I-6 |
 | EP-16 Local AI setup | Operator | Confirmation, one narrow role | O-5 |
 | EP-17 Catalog | Signed-in user | As EP-09 | I-5, W-1 |
@@ -271,12 +271,17 @@ Prometheus is not exposed. Tampering and denial of service: dashboards and rules
 | --- | --- | --- | --- | --- |
 | O-1 | T | A dependency, action or image is replaced | Pins, scans, a bill of materials, digests, attestations, signed chart | CI check; release workflow verification |
 | O-2 | E | Excess Azure rights, or keys left on | Managed identities, narrow roles, key sign-in off | CI check: Bicep assertions; DS tests in Phase P |
-| O-3 | D, T | Teardown deletes something else, or a script is altered | Ownership records and confirmation; scripts pinned to a release, with checksums | Script: a reused group and strangers survive |
-| O-4 | I, E | Database tunnel misused | Entra, read-only role without `job` or webhook addresses, temporary network address, hostname checked | Integration: role test; Script: the address is removed on failure; DS-19 |
+| O-3 | D, T | Teardown deletes something else, or a script is altered | Ownership records and confirmation; scripts pinned to a release, with checksums | Script: `scripts/test-deploy.sh`, a foreign resource survives and the group stays, a wrong typed ID refuses, the purge needs its own confirmation (DS-21, DS-23, DS-24) |
+| O-4 | I, E | Database tunnel misused | Entra, read-only role without `job` or webhook addresses, temporary network address, hostname checked | Integration: role test; Script: `scripts/test-deploy.sh`, the address is removed on failure and other addresses stay (DS-19, SEC-14) |
 | O-5 | I, E | Local setup leaks a credential or grants too much, or the sign-in's token cache is read at rest | No keys in files; one model-calling role on one resource, for a runtime identity that is never the operator's own account; the token cache ([ADR 0029](../adr/0029-local-foundry-sign-in.md)) is a file only the app user can read, in a named volume, never logged; sign-out deletes it and `--remove` deletes the volume | Script: files scanned; role asserted with a fake `az`; the operator's account refused; API: `AiConfigurationTests` (cache file mode, sign-out removes only the sign-in). Residual: the cache is unencrypted (accepted risks) |
-| O-6 | T | A pod breaks out, or a foreign image runs | Restricted pod security, non-root, network policies | Host test: restricted namespace admits every pod |
+| O-6 | T | A pod breaks out, or a foreign image runs | Restricted pod security, non-root, network policies; the relay pod for the tunnel runs the API's own image with no service account token and stops within 8 hours | CI check: `check-host-config.sh` on every chart rendering; host test: a namespace enforcing Restricted admits every pod, hooks included |
 | O-7 | I | A secret, PHI or CPT is committed | Hooks, guards and scans on every push | CI check |
 | O-8 | S | A fork or branch deploys through GitHub | The credential trusts one protected environment | CI check: Bicep assertion |
+| O-9 | E | The namespace role the database tunnel needs is used to run a pod as `api`'s or `ingest`'s service account, and so act with that identity | Only the person deploying gets it, recorded with the deployment ID and removed by teardown; others need an operator to grant it; documented as operator-only, since no narrower built-in role allows port-forwarding (open items) | Script: `scripts/test-deploy.sh` checks the assignment's scope and description |
+| O-10 | T | Flux installs a chart or settings an attacker changed | Flux reads `deploy/flux` at the release tag and the chart from the registry by version, verified with a keyless signature whose identity must be this repository's release workflow at a `v` tag; values come from Bicep's substitutions only | CI check: `check-flux.mjs` (variables match Bicep; the release renders). Residual: the tag itself can be moved by anyone who may push tags, until the reference names the commit (open item 47) |
+| O-11 | S, I | The gateway's certificate key is read or replaced | Key Vault with Azure roles only: the gateway's identity may read it, the person deploying may import it; the record and the certificate are checked in the summary | CI check: `check-azure-settings.mjs`; DS tests in Phase P |
+| O-12 | T, E | The host test changes the maintainer's machine, cluster or stack | A temporary worktree, its own Compose project with no published ports, a `kind` cluster with a temporary kubeconfig, everything removed afterwards; every rendering passes `check-host-config.sh` first | Script review at F1; the render step fails on any published port |
+| O-13 | S | Teardown leaves the gateway's record in the operator's DNS zone, pointing at a public address Azure may give to someone else, who then serves pages under the deployment's name | `teardown.sh` deletes the A record from the zone and host name recorded with the deployment, counts it in its recheck, and names any other record for that host it leaves, since the managed external-dns deletes none | Script: `scripts/test-deploy.sh` (the record deleted, the others named) |
 
 Repudiation: Azure's activity log.
 
@@ -293,6 +298,8 @@ Repudiation: Azure's activity log.
 | Risk | Why accepted |
 | --- | --- |
 | A compromised `api` can return false results, or approve a wrong release that passes validation | It serves every answer; signing its decisions would not help, since it would hold the key |
+| KEDA signs in to PostgreSQL with its token over a connection that checks no certificate (`sslmode=require`), so an attacker inside the virtual network could take the token | KEDA documents `require` with workload identity; the token is for Azure Database for PostgreSQL only, and its role, `queue_reader`, reads two counts and nothing else; the server is reached privately. `verify-full` is to be tried in P1 (open item 46) |
+| The `Server-Timing` header tells a caller how long the server took | Only a duration, which a caller can measure anyway; it lets load tests judge the server alone (SCL-10) |
 | An operator with database access can read CPT content | The operator runs the instance and its license covers it; `db-connect.sh` documents it |
 | Dates, ZIP codes (the patient's own, for equipment) and control numbers kept for up to the retention period can identify a patient | Needed for retries and matching; short-lived and isolated |
 | A user can retype claim details into an ordinary worksheet or question | Cannot be detected; the interface says not to |

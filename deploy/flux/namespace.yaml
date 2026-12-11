@@ -1,0 +1,8 @@
+# Restricted Pod Security for every pod, hook Jobs included (SEC-08).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: breaking-b
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

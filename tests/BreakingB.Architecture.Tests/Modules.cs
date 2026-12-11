@@ -12,7 +12,7 @@ internal static class Modules
     {
         ["Admin"] = ["Database"],
         ["Ai"] = ["Admin", "Catalog", "Database", "Pricing"],
-        ["Api"] = ["Admin", "Ai", "Bulk", "Catalog", "Identity", "Ingestion", "Mcp", "Pricing"],
+        ["Api"] = ["Admin", "Ai", "Bulk", "Catalog", "Database", "Identity", "Ingestion", "Mcp", "Pricing"],
         ["Bulk"] = ["Admin", "Catalog", "Database", "Pricing"],
         ["Catalog"] = ["Database", "Engine"],
         ["Database"] = [],

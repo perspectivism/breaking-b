@@ -7,5 +7,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/BreakingB.Database/BreakingB.Database.csproj" />
+    <Compile Include="../BreakingB.Ingestion.Tests/Repository.cs" Link="Repository.cs" />
   </ItemGroup>
 </Project>

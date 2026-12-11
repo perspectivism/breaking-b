@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, ADM-01 to ADM-11, AI-01 to AI-16, API-02 to API-05, ARC-01, ARC-04, ARC-05, BULK-01 to BULK-03, BULK-06 to BULK-11, CHG-02, CODE-01 to CODE-06, CPT-01, CPT-04 to CPT-08, CPT-10, DB-02, DB-04, DB-07, DB-08, DB-10, DESC-02 to DESC-05, DOC-02, DOCS-06, DSN-01 to DSN-07, EDI-03, EDI-05, EDI-08, EDI-09, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, ENG-12, ENG-13, EXP-01, EXP-02, EXP-04 to EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01, IAM-06, IAM-07, ING-01, ING-03 to ING-09, ING-11 to ING-23, LIC-05, LIC-06, MCP-01 to MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, OBJ-06, OBS-01, OBS-03, OBS-05, OBS-07, PS-01, PS-02, PS-05, PS-11, QUAL-01, RES-02 to RES-06, RESP-01 to RESP-05, SEC-02 to SEC-04, SEC-06, SEC-07, SRCH-01 to SRCH-06, TST-02, TST-03, TST-06, TST-09, TST-10, UI-00, WS-02 and WS-04 to WS-07; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, ADM-01 to ADM-11, AI-01 to AI-16, API-02 to API-05, ARC-01, ARC-03 to ARC-05, BULK-01 to BULK-04, BULK-06 to BULK-11, CHG-02, CI-01, CODE-01 to CODE-06, CPT-01, CPT-04 to CPT-08, CPT-10, DB-02, DB-04, DB-06 to DB-10, DEP-02 to DEP-08, DESC-02 to DESC-05, DOC-02, DOCS-06, DSN-01 to DSN-07, EDI-03, EDI-05, EDI-08, EDI-09, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, ENG-08, ENG-12, ENG-13, EXP-01, EXP-02, EXP-04 to EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01 to IAM-07, INF-01 to INF-05, ING-01 to ING-09, ING-11 to ING-23, LIC-05, LIC-06, MCP-01 to MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, OBJ-06, OBS-01, OBS-03, OBS-05, OBS-07, PS-01, PS-02, PS-05, PS-11, QUAL-01, RES-02 to RES-06, RESP-01 to RESP-05, SCL-01 to SCL-10, SCL-12 to SCL-14, SEC-02 to SEC-04, SEC-06, SEC-07, SEC-11, SEC-12, SEC-14, SEC-15, SRCH-01 to SRCH-06, TDN-01 to TDN-03, TST-02, TST-03, TST-06, TST-09, TST-10, UI-00, WS-02 and WS-04 to WS-07; every other row is planned. ARC-02, DB-05, IAM-08 (for its Compose credentials), ING-10, K8S-01 to K8S-03, LOC-01, LOC-03, OBS-02, OBS-04, SCL-11 and SEC-08 wait for the host test at milestone F1. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -185,7 +185,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
 | UI-00 | A2 | docs | gate review | `docs/specification/user-interface.md` |
-| SRCH-01 | B7, B10 | Catalog, Web | catalog, browser | `docs/search.md` |
+| SRCH-01 | B7, B10, B12 | Catalog, Database, Web | catalog, browser, load | `docs/search.md` |
 | SRCH-02 | B7, B10 | Catalog, Api, Web | API, browser | `docs/search.md` |
 | SRCH-03 | B7, B10 | Catalog | catalog, integration | `docs/search.md` |
 | SRCH-04 | B7 | Catalog | catalog | `docs/search.md` |
@@ -308,7 +308,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | IAM-05 | B12 | deploy | script, deployment (Phase P) | `docs/deployment/azure.md` |
 | IAM-06 | B8, B11 | Identity, Admin | admin, deployment (Phase P) | `docs/runbooks/README.md` |
 | IAM-07 | B6 | Identity | API | `docs/development.md` |
-| IAM-08 | B12 | deploy | CI check, deployment (Phase P) | `docs/security/access-control.md` |
+| IAM-08 | B12 | deploy | CI check, host test, deployment (Phase P) | `docs/security/access-control.md` |
 
 ## Design, responsiveness and accessibility
 
@@ -348,7 +348,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | SEC-12 | B12 | deploy | CI check, deployment (Phase P) | `docs/deployment/azure.md` |
 | SEC-13 | B13 | deploy | CI check | `docs/development.md` |
 | SEC-14 | B12 | deploy | integration, deployment (Phase P) | `docs/deployment/database-access.md` |
-| SEC-15 | B12 | deploy | CI check | `docs/deployment/azure.md` |
+| SEC-15 | B12 | deploy | script, CI check | `docs/deployment/azure.md` |
 
 ## Licensing
 
@@ -403,7 +403,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | SCL-08 | B12 | docs | gate review | `docs/architecture/scaling.md` |
 | SCL-09 | B12 | docs | gate review | `docs/architecture/scaling.md` |
 | SCL-10 | A2, B12; P3 | tests | load, deployment (Phase P) | `docs/architecture/scaling.md` |
-| SCL-11 | B12; P3 | Api | integration, host test, deployment (Phase P) | `docs/architecture/scaling.md` |
+| SCL-11 | B12; P3 | Api | script, host test, deployment (Phase P) | `docs/architecture/scaling.md` |
 | SCL-12 | B12; P3 | deploy | CI check, deployment (Phase P) | `docs/architecture/scaling.md` |
 | SCL-13 | B10, B12 | Ai, deploy | AI (fakes), CI check | `docs/architecture/scaling.md` |
 | SCL-14 | A3, B12 | deploy | gate review | `docs/adr/README.md` |
@@ -442,7 +442,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | TDN-03 | B12 | deploy | script, deployment (Phase P) | `docs/deployment/teardown.md` |
 | K8S-01 | B6, B12 | Api, deploy | API, CI check, host test | `docs/deployment/helm.md` |
 | K8S-02 | B12 | deploy | host test | `docs/deployment/helm.md` |
-| K8S-03 | B12, F1 | scripts | host test | `docs/development.md` |
+| K8S-03 | B12, F1 | scripts | host test | `docs/deployment/helm.md` |
 | K8S-04 | B13 | deploy | CI check | `docs/deployment/helm.md` |
 | LOC-01 | B1, B12 | deploy | host test | `docs/deployment/docker-compose.md` |
 | LOC-02 | F1 | docs | gate review | `README.md` |

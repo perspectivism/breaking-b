@@ -1,0 +1,7 @@
+# What Flux applies from the release tag (deploy/bicep/modules/gitops.bicep). Every variable is filled from the
+# Bicep deployment's outputs by Flux's post-build substitution.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - release.yaml

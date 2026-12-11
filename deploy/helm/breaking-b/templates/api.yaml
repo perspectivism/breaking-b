@@ -1,0 +1,169 @@
+{{- /* The web app, REST API and MCP server (ARC-02, ADR 0022). */}}
+{{- $sel := dict "root" . "component" "api" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "bb.name" . }}-api
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  {{- if not .Values.api.autoscaling.enabled }}
+  replicas: {{ .Values.api.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "bb.selector" $sel | nindent 6 }}
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        {{- include "bb.selector" $sel | nindent 8 }}
+        {{- include "bb.identityLabels" (dict "root" . "unit" "api") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "bb.name" . }}-api
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "bb.appPodSecurity" . | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: {{ include "bb.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            {{- include "bb.commonEnv" . | nindent 12 }}
+            {{- include "bb.databaseEnv" (dict "root" . "login" "api" "pool" .Values.database.pool.api) | nindent 12 }}
+            - name: Archive__Directory
+              value: /var/lib/breakingb/archive
+            - name: Authentication__Mode
+              value: {{ .Values.signIn.mode | quote }}
+            {{- if eq .Values.signIn.mode "Entra" }}
+            - name: Authentication__Entra__TenantId
+              value: {{ .Values.signIn.tenantId | quote }}
+            - name: Authentication__Entra__ClientId
+              value: {{ .Values.signIn.clientId | quote }}
+            {{- with .Values.signIn.webScope }}
+            - name: Authentication__Entra__WebScope
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.publicUrl }}
+            - name: Mcp__Resource
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.prometheus.enabled }}
+            - name: Prometheus__Url
+              value: {{ printf "http://%s-prometheus:9090" (include "bb.name" .) | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          securityContext:
+            {{- include "bb.containerSecurity" . | nindent 12 }}
+          # Startup waits for the first snapshot or an empty database; readiness needs
+          # a snapshot once one exists; liveness is the process alone.
+          startupProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 5
+            failureThreshold: {{ div .Values.api.startupSeconds 5 }}
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          volumeMounts:
+            {{- include "bb.tmpMount" . | nindent 12 }}
+            {{- include "bb.databaseMount" (dict "root" .) | nindent 12 }}
+            - name: archive
+              mountPath: /var/lib/breakingb/archive
+              readOnly: true
+      volumes:
+        {{- include "bb.tmpVolume" . | nindent 8 }}
+        {{- include "bb.databaseVolume" (dict "root" . "login" "api") | nindent 8 }}
+        {{- include "bb.archiveVolume" (dict "root" . "write" false) | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "bb.name" . }}-api
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  selector:
+    {{- include "bb.selector" $sel | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# One api pod at a time through voluntary disruptions (K8S-01). Not
+# minAvailable: with Small's single pod that would allow no disruption, and
+# node drains for upgrades and scale-down would fail.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "bb.name" . }}-api
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "bb.selector" $sel | nindent 6 }}
+{{- if .Values.api.autoscaling.enabled }}
+---
+{{- if .Values.keda.enabled }}
+# Processor and requests per second (SCL-01); KEDA makes the autoscaler.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "bb.name" . }}-api
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "bb.name" . }}-api
+  minReplicaCount: {{ max 1 .Values.api.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.api.autoscaling.maxReplicas }}
+  pollingInterval: {{ .Values.keda.pollingSeconds }}
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ .Values.api.autoscaling.cpuPercent | quote }}
+    - type: prometheus
+      metadata:
+        serverAddress: {{ printf "http://%s-prometheus.%s.svc:9090" (include "bb.name" .) .Release.Namespace | quote }}
+        query: sum(rate(http_server_request_duration_seconds_count{service_name="breakingb-api"}[2m]))
+        threshold: {{ .Values.api.autoscaling.requestsPerSecond | quote }}
+{{- else }}
+# Processor only: requests per second need KEDA or a metrics adapter (SCL-01).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "bb.name" . }}-api
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "bb.name" . }}-api
+  minReplicas: {{ max 1 .Values.api.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.api.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.api.autoscaling.cpuPercent }}
+{{- end }}
+{{- end }}

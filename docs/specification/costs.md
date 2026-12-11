@@ -8,6 +8,7 @@ What running Breaking B on Azure might cost. **These are estimates, not measurem
 - [Unit prices](#unit-prices)
 - [Not included](#not-included)
 - [AI](#ai)
+- [Optional security features](#optional-security-features)
 - [Spending less](#spending-less)
 - [Related](#related)
 
@@ -48,13 +49,22 @@ From the [Azure Retail Prices service](https://prices.azure.com/api/retail/price
 
 ## Not included
 
-Taxes and discounts; network traffic out of Azure; backups beyond the included amount; disk operations; disks for Prometheus and Grafana; the file archive (cents per GB); a custom domain or Key Vault, if the [certificate decision](deployment.md#open-decisions) needs one; Defender and audit logs, off by default.
+Taxes and discounts; network traffic out of Azure; backups beyond the included amount; disk operations; disks for Prometheus and Grafana; the file archive (cents per GB); a custom domain and its certificate, and the Key Vault that holds it ([ADR 0031](../adr/0031-gateway-certificate.md)); Defender and audit logs, off by default ([below](#optional-security-features)).
 
 ## AI
 
 Artificial intelligence (AI) is optional and billed by use. Model prices were not found in the price service, so **no token estimate is given**; `deploy.sh` links Microsoft's [pricing page](https://azure.microsoft.com/pricing/details/microsoft-foundry/).
 
 Web lookup, off by default, costs [$7 per 1,000 calls](https://learn.microsoft.com/en-us/web-iq/resources/pricing) (retrieved 2026-12-08) when the search uses Web IQ. At the proposed limits of 100 requests a day and 3 searches each, that is at most about $2.10 a day, assuming one tool call is one billed call, which is not yet confirmed. Model tokens are extra.
+
+## Optional security features
+
+Both are off by default and turned on with `deploy.sh` (SEC-15):
+
+| Feature | Flag | What it costs |
+| --- | --- | --- |
+| Microsoft Defender for Cloud threat protection on the database server | `--defender on` | Billed by Defender for Cloud as "Microsoft Defender for PostgreSQL"; its [pricing page](https://azure.microsoft.com/pricing/details/defender-for-cloud/) showed no amount when retrieved on 2026-12-11, so no estimate is given |
+| Database audit logs of schema and role changes (`pgaudit`) | `--audit-logs on` | No separate charge was found. The logs are kept 7 days: about an hour on the server's disk, then in its backup storage ([Microsoft Learn](https://learn.microsoft.com/azure/postgresql/monitor/how-to-configure-server-logs), retrieved 2026-12-11), which counts toward backups beyond the included amount. Turning them on restarts the server once |
 
 ## Spending less
 

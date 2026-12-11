@@ -1,0 +1,2927 @@
+{
+  "//": "SCL-10 load test pricing requests: HCPCS Level II codes on a date the loaded CMS releases cover (DMEPOS DME26-C, Part B drugs July 2026), located by state, so no ZIP code is needed. scripts/load-test.sh checks that each prices before measuring.",
+  "date": "2026-08-03",
+  "oneLine": [
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0100",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0105",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0110",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["NU"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "E0114",
+      "modifiers": ["RR"],
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4253",
+      "modifiers": ["NU"],
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4253",
+      "modifiers": ["NU"],
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4253",
+      "modifiers": ["NU"],
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4253",
+      "modifiers": ["NU"],
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4253",
+      "modifiers": ["NU"],
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4253",
+      "modifiers": ["NU"],
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4259",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4259",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4259",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4259",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4259",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "A4259",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "L3908",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "L3908",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "L3908",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "L3908",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "L3908",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "L3908",
+      "units": 1,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1100",
+      "units": 10,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1100",
+      "units": 10,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1100",
+      "units": 10,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1100",
+      "units": 10,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1100",
+      "units": 10,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1100",
+      "units": 10,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J3301",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J3301",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J3301",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J3301",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J3301",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J3301",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J0696",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J0696",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J0696",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J0696",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J0696",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J0696",
+      "units": 4,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1885",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1885",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1885",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1885",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1885",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J1885",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J7030",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J7030",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J7030",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J7030",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J7030",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J7030",
+      "units": 2,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J9045",
+      "units": 5,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "CA"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J9045",
+      "units": 5,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "FL"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J9045",
+      "units": 5,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "MD"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J9045",
+      "units": 5,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "NY"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J9045",
+      "units": 5,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "OH"
+      }
+    },
+    {
+      "id": "1",
+      "code": "J9045",
+      "units": 5,
+      "dateOfService": "2026-08-03",
+      "location": {
+        "state": "TX"
+      }
+    }
+  ],
+  "tenLine": [
+    [
+      {
+        "id": "1",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "4",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "5",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "6",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "10",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "2",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "3",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "4",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "7",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "8",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "9",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "5",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "6",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "7",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "3",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "4",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "5",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "8",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "9",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "10",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "2",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "6",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "7",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "8",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "4",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "5",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "6",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "9",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "10",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "2",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "3",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "7",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "8",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "9",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "5",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "6",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "7",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "10",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "2",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "3",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "4",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "8",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "9",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "10",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "2",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "6",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "7",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "8",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "3",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "4",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "5",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "9",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "10",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "2",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "3",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "7",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "8",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "9",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "4",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "5",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "6",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "10",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "2",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "3",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "4",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "8",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "9",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "10",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "2",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "5",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "6",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "7",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "MD"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "3",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "4",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "5",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "9",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      },
+      {
+        "id": "10",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "NY"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "2",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "3",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "6",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "7",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "8",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "OH"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "4",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "5",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "6",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "7",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      },
+      {
+        "id": "10",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "TX"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "2",
+        "code": "L3908",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "3",
+        "code": "J0696",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "4",
+        "code": "J9045",
+        "units": 5,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "5",
+        "code": "E0105",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "6",
+        "code": "E0110",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "7",
+        "code": "A4253",
+        "modifiers": ["NU"],
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "8",
+        "code": "J1100",
+        "units": 10,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "9",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "CA"
+        }
+      }
+    ],
+    [
+      {
+        "id": "1",
+        "code": "J1885",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "2",
+        "code": "E0100",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "3",
+        "code": "E0105",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "4",
+        "code": "E0114",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "5",
+        "code": "A4259",
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "6",
+        "code": "J3301",
+        "units": 4,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "7",
+        "code": "J7030",
+        "units": 2,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "8",
+        "code": "E0100",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "9",
+        "code": "E0110",
+        "modifiers": ["NU"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      },
+      {
+        "id": "10",
+        "code": "E0114",
+        "modifiers": ["RR"],
+        "units": 1,
+        "dateOfService": "2026-08-03",
+        "location": {
+          "state": "FL"
+        }
+      }
+    ]
+  ]
+}

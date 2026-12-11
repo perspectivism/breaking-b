@@ -85,9 +85,11 @@ The k6 run for the [reference workload](non-functional-requirements.md#design-va
 - **Choice:** a fixed random seed decides each user's actions and inputs.
 - **Search:** one request per action, from a committed list of 100 queries, without semantic matching. A quarter each: exact HCPCS Level II codes, the first letters of a word (as while typing), everyday phrases, and misspellings. Queries repeat, as in real use.
 - **Pricing:** committed one-line and ten-line HCPCS Level II requests on covered dates.
-- **Job:** a committed generator writes the 10,000-line CSV, submitted when measuring starts with no worker running, and timed from queued to complete. Locally, without KEDA (Kubernetes Event-driven Autoscaling), the script starts the worker once the job is queued, so the autoscaler's own delay is measured only on Azure.
+- **Job:** a committed generator writes the 10,000-line CSV, submitted when measuring starts with no worker running, and timed from queued to complete. Locally, without KEDA (Kubernetes Event-driven Autoscaling), the script starts the worker once the job is queued, so the autoscaler's own delay is measured only on Azure. After k6, the same file runs again with the worker held to one CPU, for throughput per processor (SCL-06); that run is recorded, not judged.
 - **Phases:** 2 minutes of warm-up, discarded; then 10 minutes measured.
 - **Record:** commit, seed, pinned releases, size preset and hardware. A run on one machine says so; only an Azure run supports a claim about Azure.
+
+The files: `tests/load/reference.js` (the k6 script; the server's time comes from the `Server-Timing` header the API adds to every `/api` answer), `tests/load/queries.json`, `tests/load/requests.json` (codes priced by state on 2026-08-03, a date the loaded CMS releases cover, so no ZIP code is needed) and `tests/load/make-csv.mjs`. `scripts/load-test.sh` runs it on one machine with a disposable database and the public CMS data ([development](../development.md#load-test)), and checks first that every committed request prices; [scaling](../architecture/scaling.md#load-test-results) records the results.
 
 ## Entry points
 

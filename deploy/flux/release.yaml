@@ -1,0 +1,99 @@
+# The chart from GitHub Container Registry, installed only once its keyless signature from the project's release
+# workflow verifies (SEC-13), with this deployment's values.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: breaking-b
+  namespace: breaking-b
+spec:
+  interval: 10m
+  url: oci://ghcr.io/perspectivism/charts/breaking-b
+  ref:
+    tag: "${chart_version}"
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: ^https://token\.actions\.githubusercontent\.com$
+        subject: ^https://github\.com/perspectivism/breaking-b/\.github/workflows/release\.yml@refs/tags/v.+$
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: breaking-b
+  namespace: breaking-b
+spec:
+  interval: 10m
+  releaseName: breaking-b
+  chartRef:
+    kind: OCIRepository
+    name: breaking-b
+  # The migrate Job runs before each install and upgrade (DB-05); a failed upgrade rolls back, keeping the newer
+  # schema, which the previous version can use.
+  install:
+    timeout: 30m
+    remediation:
+      retries: 3
+  upgrade:
+    timeout: 30m
+    remediation:
+      retries: 3
+      remediateLastFailure: true
+  values:
+    image:
+      digest: "${image_digest}"
+    publicUrl: "${public_url}"
+    signIn:
+      tenantId: "${tenant_id}"
+      clientId: "${client_id}"
+      webScope: "${web_scope}"
+    database:
+      host: "${db_host}"
+      name: "${db_name}"
+      logins:
+        migrate: { name: "${migrate_name}" }
+        api: { name: "${api_name}", objectId: "${api_object_id}" }
+        worker: { name: "${worker_name}", objectId: "${worker_object_id}" }
+        ingest: { name: "${ingest_name}", objectId: "${ingest_object_id}" }
+        scaler: { name: "${scaler_name}", objectId: "${scaler_object_id}" }
+      readers: ${db_readers}
+    workloadIdentity:
+      enabled: true
+      clientIds:
+        api: "${api_client_id}"
+        worker: "${worker_client_id}"
+        ingest: "${ingest_client_id}"
+        migrate: "${migrate_client_id}"
+        certificate: "${gateway_client_id}"
+    foundry:
+      endpoint: "${foundry_endpoint}"
+      runtimeObjectId: "${api_object_id}"
+      # Single quotes: the substituted value is JSON, with double quotes of its own.
+      # prettier-ignore
+      limits: '${ai_limits}'
+    api:
+      autoscaling:
+        minReplicas: ${api_min_replicas}
+        maxReplicas: ${api_max_replicas}
+    worker:
+      maxReplicas: ${worker_max_replicas}
+    keda:
+      enabled: true
+      scalerClientId: "${scaler_client_id}"
+    archive:
+      type: azureBlob
+      azureBlob:
+        storageAccount: "${archive_account}"
+        resourceGroup: "${archive_group}"
+        readerClientId: "${api_client_id}"
+        writerClientId: "${ingest_client_id}"
+    gateway:
+      enabled: true
+      hostname: "${hostname}"
+      certificateUri: "${certificate_uri}"
+      dnsZoneResourceId: "${dns_zone_id}"
+    networkPolicy:
+      databaseCidrs: [10.240.16.0/24]
+      cilium: true

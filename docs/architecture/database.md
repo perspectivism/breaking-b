@@ -129,7 +129,17 @@ A **bundle** is the set of releases in use at one moment, each with the dates of
 
 Data access is [Dapper](https://github.com/DapperLib/Dapper) over Npgsql, with hand-written SQL (Structured Query Language), in one folder of each module, and parameters for every value. A table or column name that varies comes from a fixed list in the code.
 
-An index needs a query that uses it. `QueryPlanTests` runs the reads of one release among many through `EXPLAIN (ANALYZE)` and fails on a sequential scan. The indexes of the constraints above serve them all so far.
+An index needs a query that uses it. `QueryPlanTests` runs the reads of one release among many through `EXPLAIN (ANALYZE)` and fails on a sequential scan. The indexes of the constraints above serve them all, except code search.
+
+Code search (SRCH-01) has its own indexes on `ref.hcpcs_code`, because the [load test](scaling.md#load-test-results) measured search above its target and the query plan showed each search reading and stemming every code of the release. Its query runs one lookup per kind of match, within the release serving the date, and scores only those rows:
+
+| Match | Index |
+| --- | --- |
+| The code, or its start | B-tree on `code` with `text_pattern_ops` |
+| Words of the descriptions | Generalized inverted index (GIN) on the stored `search_words` text-search vector |
+| Similar words, such as a misspelling | GIN trigram index on the long description, else the short one |
+
+`SearchPlanTests` runs the search's own query for each kind of match over ten synthetic releases and fails on a sequential scan of `ref.hcpcs_code`.
 
 ## Migrations
 
@@ -148,6 +158,7 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
 | `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, webhooks, supplied files and the alerts it reads from Prometheus; count requests and keep idempotency keys; add to the audit log; write `search` |
+| `queue_reader` | Read only the columns that count waiting bulk jobs and data requests, for the autoscaler: never an owner, a file name or a result |
 | `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, uploaded CPT descriptions, webhook addresses or supplied files |
 
 The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).
@@ -160,7 +171,7 @@ Protected health information can only ever be in `job`, whose rows will expire a
 
 ## Backup and restore
 
-Prices can be loaded again from the archived files or the publisher, as long as it still lists them. The rest needs a backup; deployments and their backups are [specified](../specification/operations.md#backup-and-restore), not built yet. Before a restored database is used, `restore prepare` deletes every job and turns CPT content off, and an `ingest` run removes that content ([restore runbook](../runbooks/restore.md)).
+Prices can be loaded again from the archived files or the publisher, as long as it still lists them. The rest needs a backup: the Azure deployment keeps PostgreSQL backups for 7 days, for a point-in-time restore ([operations](../specification/operations.md#backup-and-restore)). Before a restored database is used, `restore prepare` deletes every job and turns CPT content off, and an `ingest` run removes that content ([restore runbook](../runbooks/restore.md)).
 
 ## Size
 

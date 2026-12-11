@@ -13,7 +13,7 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 
 ## Local setup
 
-`scripts/ai-setup.sh` connects a local instance (Docker Compose, including the dev container) to your own Foundry resource ([ADR 0029](adr/0029-local-foundry-sign-in.md)). Azure deployments get Foundry from `deploy.sh` instead. Nothing it writes holds a key or token.
+`scripts/ai-setup.sh` connects a local instance (the [Docker Compose stack](deployment/docker-compose.md)) to your own Foundry resource ([ADR 0029](adr/0029-local-foundry-sign-in.md)). Azure deployments get Foundry from `deploy.sh` instead. Nothing it writes holds a key or token.
 
 **Needs:** the Azure command-line interface (CLI) signed in as an account that can create resources and assign roles (Owner, or Contributor with User Access Administrator), `jq`, Docker Compose for the check, and a second account or service principal for the instance to use: the **runtime identity**.
 
@@ -36,7 +36,7 @@ The script:
 4. Deploys each role's model (10 thousand tokens per minute each unless `--capacity` says otherwise).
 5. Gives the runtime identity the Foundry User role on that one resource, and nothing else. It refuses your own account as the runtime identity.
 6. Writes the endpoint, deployment and model names and the runtime identity's object ID to `.env`.
-7. Starts the app container and runs `ai check` in it. Until B12 adds the database and these settings to `compose.yaml`, run this step with `--skip-check` and run the check where the app has its database ([open item 38](open-items.md)). The first time, it runs `ai sign-in`: open the address it prints, enter the code, and sign in **as the runtime identity**. It ends with `AI: available`, or says what failed. A role whose new deployment fails keeps the deployment it had.
+7. Starts the app container and runs `ai check` in it. With `--skip-check`, it prints the commands to run later instead. The first time, it runs `ai sign-in`: open the address it prints, enter the code, and sign in **as the runtime identity**. It ends with `AI: available`, or says what failed. A role whose new deployment fails keeps the deployment it had.
 
 Then an Admin turns AI on in **Settings → AI**. Until then, `ai check` is the only call the instance makes.
 

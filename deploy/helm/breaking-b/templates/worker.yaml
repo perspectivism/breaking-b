@@ -1,0 +1,75 @@
+{{- /* Bulk workers (ARC-02, BULK-04): from zero with KEDA (SCL-02). */}}
+{{- $sel := dict "root" . "component" "worker" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "bb.name" . }}-worker
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  {{- if not .Values.keda.enabled }}
+  replicas: {{ .Values.worker.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "bb.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "bb.selector" $sel | nindent 8 }}
+        {{- include "bb.identityLabels" (dict "root" . "unit" "worker") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "bb.name" . }}-worker
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "bb.appPodSecurity" . | nindent 8 }}
+      # Longer than the held job's grace below, so the job ends before the kill.
+      terminationGracePeriodSeconds: {{ add .Values.worker.stopGraceSeconds 60 }}
+      containers:
+        - name: worker
+          image: {{ include "bb.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [dotnet, BreakingB.Worker.dll, jobs, run]
+          env:
+            {{- include "bb.commonEnv" . | nindent 12 }}
+            {{- include "bb.databaseEnv" (dict "root" . "login" "worker" "pool" .Values.database.pool.worker) | nindent 12 }}
+            - name: Jobs__StopGrace
+              {{- $s := int .Values.worker.stopGraceSeconds }}
+              value: {{ printf "%02d:%02d:%02d" (div $s 3600) (mod (div $s 60) 60) (mod $s 60) | quote }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          securityContext:
+            {{- include "bb.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            {{- include "bb.tmpMount" . | nindent 12 }}
+            {{- include "bb.databaseMount" (dict "root" .) | nindent 12 }}
+      volumes:
+        {{- include "bb.tmpVolume" . | nindent 8 }}
+        {{- include "bb.databaseVolume" (dict "root" . "login" "worker") | nindent 8 }}
+{{- if .Values.keda.enabled }}
+---
+# Queued jobs and expired leases only (SCL-02); the same text as Queues.WaitingJobs, which a test compares.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "bb.name" . }}-worker
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "bb.name" . }}-worker
+  minReplicaCount: {{ .Values.worker.minReplicas }}
+  maxReplicaCount: {{ .Values.worker.maxReplicas }}
+  pollingInterval: {{ .Values.keda.pollingSeconds }}
+  cooldownPeriod: {{ .Values.keda.cooldownSeconds }}
+  triggers:
+    - type: postgresql
+      authenticationRef:
+        name: {{ include "bb.name" . }}-scaler
+      metadata:
+        {{- include "bb.scalerConnection" . | nindent 8 }}
+        query: "SELECT count(*) FROM job.job WHERE expires_at > now() AND (state = 'queued' OR (state = 'running' AND lease_expires <= now()))"
+        targetQueryValue: "1"
+        activationTargetQueryValue: "0"
+{{- end }}

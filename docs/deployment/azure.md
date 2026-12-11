@@ -1,0 +1,108 @@
+# Deploy to Azure
+
+The primary way to run Breaking B for an organization: one command creates everything in an Azure subscription, with Microsoft Entra ID sign-in, private networking and no stored secrets (DEP-01 to DEP-08).
+
+Abbreviations: application programming interface (API), artificial intelligence (AI).
+
+## Contents
+
+- [What it creates](#what-it-creates)
+- [Prerequisites](#prerequisites)
+- [Steps](#steps)
+- [What you get](#what-you-get)
+- [Run it again or change settings](#run-it-again-or-change-settings)
+- [Remove it](#remove-it)
+- [Troubleshooting](#troubleshooting)
+- [Related](#related)
+
+## What it creates
+
+In one resource group (`rg-breaking-b` by default): an Azure Kubernetes Service (AKS) cluster with the application routing Gateway API, Azure Database for PostgreSQL flexible server (private, Entra sign-in only), a storage account for the archive of downloaded Centers for Medicare & Medicaid Services (CMS) files, a Key Vault for the gateway's certificate, managed identities, a budget alert and, with AI features on, a Microsoft Foundry resource with its model deployments. Outside the group: the Entra app registrations for sign-in and the Model Context Protocol (MCP) server. Flux in the cluster installs the release's Helm chart. The [deployment design](../specification/deployment.md) lists each resource, identity and network path; [costs](../specification/costs.md) explains the estimates.
+
+Two security features are off by default for their cost (SEC-15): `--defender on` turns on Microsoft Defender for Cloud threat protection for the database server, and `--audit-logs on` records schema and role changes with `pgaudit` in the server's logs, kept 7 days (`az postgres flexible-server server-logs list` and `download`). Turning audit logs on restarts the database server once. Neither records the data the application stores. [Costs](../specification/costs.md#optional-security-features) explains what each costs.
+
+## Prerequisites
+
+- An Azure subscription where you can create resources and assign roles: Owner, or Contributor with Role Based Access Control Administrator, on the resource group. In Entra ID, the right to create app registrations (Application Developer or an administrator role that includes it, unless your tenant lets every user create them).
+- Granting sign-in consent for your organization needs one of the Entra roles AI Administrator, Application Administrator, Cloud Application Administrator, Global Administrator or Privileged Role Administrator; without one, `deploy.sh` skips the consent and lists it under what needs attention, and each person consents at first sign-in (`--skip-consent` does the same on purpose).
+- A hostname people will use, such as `breaking-b.example.com`, and a way to add its address record: an Azure Domain Name System (DNS) zone (`--dns-zone`), or your DNS provider.
+- A certificate for that hostname, as a Personal Information Exchange (PFX) or Privacy-Enhanced Mail (PEM) file (`--certificate-file`), or later in the Key Vault ([ADR 0031](../adr/0031-gateway-certificate.md), an architecture decision record).
+- **Azure Cloud Shell** (Bash) has every tool. Anywhere else: bash, the Azure command-line interface (CLI) 2.73.0 or later, Bicep 0.36.1 or later (`az bicep upgrade`), jq and curl. The two versions are the minimums for the template's Microsoft Graph resources ([Microsoft Graph Bicep tools](https://learn.microsoft.com/graph/templates/bicep/quickstart-install-bicep-tools), retrieved 2026-12-11). The [development container](../development.md) has them all. `deploy.sh` checks versions first and prints the upgrade command.
+- The Admins, Users and readers lists name users or groups by sign-in name, object ID, or a display name that only one of them has; `deploy.sh` stops and lists the matches when a display name is shared. After the deployment, `deploy.sh` gives each Admins or Users group its app role. Assigning a group to an application needs Microsoft Entra ID P1 or P2: if an assignment fails, `deploy.sh` says so and lists the group under what needs attention, and the rest of the deployment stands. Reader groups need no license; they get a database login.
+
+## Steps
+
+1. Open Azure Cloud Shell in Bash, or a terminal signed in with `az login`.
+2. Run the release's script, pinned to a release (replace `<version>`):
+
+   ```bash
+   curl -sL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash
+   ```
+
+   Or download, read, then run it:
+
+   ```bash
+   curl -sLO https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh
+   less deploy.sh
+   bash deploy.sh
+   ```
+
+3. Answer the questions; press Enter to accept a default. Only the hostname has none. Every answer can be given instead as a flag, a `BREAKINGB_*` environment variable or a line in `deploy.env` (copy `deploy.env.example`); flags win, then the environment, then the file. [Deploy flags](../reference/deploy-flags.md) lists every option.
+4. Read the preflight results. `deploy.sh` checks tool versions, provider registrations, that the region offers AKS, PostgreSQL 18 and the chosen models, virtual CPU (vCPU) and model quota, name availability (including soft-deleted Key Vault and Foundry resources) and your permissions. Each failure says how to fix it.
+5. Read the plan and the estimated monthly cost, and confirm. Use `--what-if` first to preview the Azure changes without making them.
+6. Wait. The deployment takes a while; then `deploy.sh` imports the certificate if you gave one, waits for Flux to install the release, and prints the summary.
+7. Add the address record if `deploy.sh` says so, then open the app and finish [first-run setup](first-run.md).
+
+For an unattended run, pass every answer and `--yes`:
+
+```bash
+bash deploy.sh --yes --hostname breaking-b.example.com --size small --admins jane@example.com
+```
+
+## What you get
+
+The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>.txt`:
+
+1. **Addresses:** the app, API docs (`/openapi`), the MCP endpoint (`/mcp`), Grafana (`/grafana`) and health (`/health/ready`), all at `https://<hostname>`.
+2. **Sign-in:** who holds Admin and User, and how to add people (the app registration's **Users and groups** page in the Entra admin center).
+3. **First data load:** in progress; watch it on the **Status** page.
+4. **Next step:** [first-run setup](first-run.md).
+5. **Deployment details:** subscription, resource group, region, size, name prefix (the `--name` to run `deploy.sh` with again) and deployment ID.
+6. **Cost and control:** estimated monthly cost, and the commands to stop and start the cluster and to tear down.
+7. **Database access:** the [`db-connect.sh`](database-access.md#azure) command.
+8. **Needs attention:** for example a certificate not yet in the Key Vault, an address record to add, a group that could not be given its role, or consent not granted.
+
+Run `deploy.sh --show-endpoints` from any signed-in machine to print it again from the deployment's outputs and tags.
+
+## Run it again or change settings
+
+Running `deploy.sh` again with the same resource group and `--name` updates the deployment in place; the database and its data stay. [Upgrade](upgrade.md) covers moving to a new release.
+
+## Remove it
+
+```bash
+bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID>
+```
+
+[Teardown](teardown.md) explains what it deletes and what it leaves.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| Preflight: a tool is too old | Run the upgrade command it prints, such as `az upgrade` or `az bicep upgrade`. |
+| Preflight: quota | Request more vCPU or model quota for the region, choose a smaller size, or another region. |
+| Preflight: name taken | Choose another `--name`, or purge the soft-deleted resource that holds it (`teardown.sh --purge`). |
+| Preflight: permission | Ask for the role it names on the subscription or resource group. |
+| The app does not answer over Hypertext Transfer Protocol Secure (HTTPS) | Look at **Needs attention**: the certificate must be in the Key Vault as `breaking-b`, and the hostname's address record must point to the gateway's address. |
+| Flux has not finished | `deploy.sh --show-endpoints` again later; the [troubleshooting guide](troubleshooting.md#flux) shows how to read Flux's status. |
+| The deployment failed | Run `deploy.sh` again with the `--name` the failure message names and the same other settings, or tear down what was created. Without `--name`, it picks a new name and creates a second set of resources. |
+
+## Related
+
+- [Azure Developer CLI](azd.md)
+- [Costs](../specification/costs.md)
+- [Database access](database-access.md)
+- [Deploy flags](../reference/deploy-flags.md)
+- [Deployment design](../specification/deployment.md)
+- [Teardown](teardown.md)

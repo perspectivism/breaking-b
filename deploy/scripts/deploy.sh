@@ -1,0 +1,775 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Breaking B: deploy to your Azure subscription (Spec 2 DEP-01 to
+# DEP-08, INF-01 to INF-05). Runs with your Azure CLI sign-in, from
+# Azure Cloud Shell or any machine; it never signs in for you and holds
+# no secret. Bicep creates everything in one resource group, and Flux
+# installs the release's Helm chart from inside the cluster.
+#
+# Usage:
+#   deploy.sh [options]                deploy, or update a deployment
+#   deploy.sh --show-endpoints         print a deployment's summary again
+#
+# The Azure Developer CLI hooks (azure.yaml) use two more modes:
+#   deploy.sh --parameters-only FILE   preflight and plan; create the
+#                                      resource group and write the
+#                                      deployment's parameters to FILE
+#   deploy.sh --after-deployment       the steps after the deployment, and
+#                                      the summary
+#
+# Options (each also BREAKINGB_<NAME> in the environment or the config
+# file; flags win, then the environment, then the file, then a prompt):
+#   --config FILE              settings file (default deploy.env, if present)
+#   --subscription ID          SUBSCRIPTION (asked only if you have several)
+#   --location REGION          LOCATION (default eastus2)
+#   --resource-group NAME      RESOURCE_GROUP (default rg-breaking-b);
+#                              created if missing, otherwise reused
+#   --name PREFIX              NAME: 3 to 16 lowercase letters and digits
+#                              (default breakingb and a random suffix);
+#                              also the deployment ID
+#   --size SIZE                SIZE: small, standard or large (default small)
+#   --hostname NAME            HOSTNAME: the custom domain name people use,
+#                              such as breaking-b.example.com (required)
+#   --dns-zone ID              DNS_ZONE: resource ID of the Azure DNS zone
+#                              for the hostname's record; without it you add
+#                              the record at your DNS provider
+#   --certificate-file FILE    CERTIFICATE_FILE: a PFX or PEM certificate for
+#                              the hostname, imported into the Key Vault
+#   --admins LIST              ADMINS: comma-separated users or groups, by
+#                              sign-in name, object ID, or a display name
+#                              that only one of them has
+#   --users LIST               USERS: the same, for the User role
+#   --readers LIST             READERS: the same, for read-only database access
+#   --no-deployer-admin        NO_DEPLOYER_ADMIN=1: do not make yourself an Admin
+#   --ai on|off                AI: AI features (default off)
+#   --ai-sku NAME              AI_SKU, the deployment type
+#                              (default DataZoneStandard)
+#   --ai-capacity N            AI_CAPACITY, thousands of tokens per minute for
+#                              each model deployment (default by size:
+#                              small 30, standard 60, large 100)
+#   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: the model for the role
+#                              (explanations, embeddings, proposals)
+#   --max-output-tokens N, --batch-requests N, --daily-requests N,
+#   --batch-searches N, --daily-searches N
+#                              AI_MAX_OUTPUT_TOKENS, AI_BATCH_REQUESTS,
+#                              AI_DAILY_REQUESTS, AI_BATCH_SEARCHES and
+#                              AI_DAILY_SEARCHES: first-install AI usage
+#                              limits. Never asked.
+#   --budget N                 BUDGET: monthly budget alert in US dollars
+#                              (default the size's estimate, rounded up)
+#   --budget-email LIST        BUDGET_EMAIL: comma-separated addresses for
+#                              the alert (default your sign-in name)
+#   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the
+#                              cluster's API server (default none)
+#   --zone-redundant on|off    ZONE_REDUNDANT: standard and large only
+#                              (default off)
+#   --defender on|off          DEFENDER: Microsoft Defender for Cloud threat
+#                              protection on the database server, billed
+#                              separately (default off)
+#   --audit-logs on|off        AUDIT_LOGS: database audit logs of schema and
+#                              role changes, kept 7 days (default off)
+#   --release TAG              RELEASE: the release to install, such as v1.2.0
+#   --image-digest DIGEST      IMAGE_DIGEST: that release's image digest
+#   --skip-consent             SKIP_CONSENT=1: do not grant sign-in consent
+#                              for your organization; people consent instead
+#   --deployment-id ID         DEPLOYMENT_ID, for --show-endpoints
+#   --what-if                  preview the changes; create nothing
+#   --yes                      ask nothing; use defaults
+#   --help
+#
+# Requires the Azure CLI 2.73.0 or later with Bicep 0.36.1 or later, jq
+# and curl. Exit 1 on a failure, 2 on a usage error.
+# =====================================================================
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)
+# The release asset carries the library inline (B13); a checkout sources it.
+# shellcheck source=scripts/lib/common.sh
+[[ $(type -t bb_value) == function ]] || source "$HERE/../../scripts/lib/common.sh"
+
+# The minimums for Microsoft Graph Bicep resources (directory.bicep), from
+# learn.microsoft.com/graph/templates/bicep/quickstart-install-bicep-tools
+# (retrieved 2026-12-11).
+readonly MIN_AZ=2.73.0
+readonly MIN_BICEP=0.36.1
+# Stamped into the release asset by the release workflow; empty in a checkout.
+STAMPED_RELEASE=""
+STAMPED_IMAGE_DIGEST=""
+# The system node pool's largest size, from deploy/bicep/modules/cluster.bicep.
+readonly SYSTEM_MAX_NODES=2
+# Monthly estimates in US dollars from docs/specification/costs.md (East US 2,
+# pay as you go, starting node counts, before AI usage).
+cost() { case $1 in small) echo 220 ;; standard) echo 640 ;; large) echo 1050 ;; esac; }
+readonly NAMESPACE=breaking-b
+readonly CERTIFICATE=breaking-b
+readonly PROVIDERS=(Microsoft.Consumption Microsoft.ContainerService Microsoft.DBforPostgreSQL Microsoft.KeyVault
+  Microsoft.KubernetesConfiguration Microsoft.ManagedIdentity Microsoft.Network Microsoft.Storage)
+
+usage() { sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+ROOT=$(bb_root)
+SHOW=0
+WHAT_IF=0
+AFTER=0
+PARAMS_ONLY=""
+[[ -f deploy.env ]] && BB_CONFIG=deploy.env
+while (($#)); do
+  case $1 in
+    --config) BB_CONFIG=${2:?}; [[ -f $BB_CONFIG ]] || bb_die "No config file $BB_CONFIG."; shift ;;
+    --subscription | --location | --resource-group | --name | --size | --hostname | --dns-zone | --certificate-file | \
+      --admins | --users | --readers | --ai | --ai-sku | --ai-capacity | --budget | --budget-email | \
+      --api-server-cidrs | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --deployment-id | \
+      --max-output-tokens | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
+      key=$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")
+      case $key in MAX_OUTPUT_TOKENS | BATCH_* | DAILY_*) key=AI_$key ;; esac
+      bb_flag "$key" "${2:?$1 needs a value}"; shift ;;
+    --explanations-model | --embeddings-model | --proposals-model)
+      role=${1#--}; role=${role%-model}; bb_flag "AI_MODEL_$(tr '[:lower:]' '[:upper:]' <<<"$role")" "${2:?}"; shift ;;
+    --no-deployer-admin) bb_flag NO_DEPLOYER_ADMIN 1 ;;
+    --skip-consent) bb_flag SKIP_CONSENT 1 ;;
+    --show-endpoints) SHOW=1 ;;
+    --parameters-only) PARAMS_ONLY=${2:?--parameters-only needs a file}; shift ;;
+    --after-deployment) AFTER=1 ;;
+    --what-if) WHAT_IF=1 ;;
+    --yes) BB_YES=1 ;;
+    --help | -h) usage ;;
+    *) bb_info "Unknown option: $1"; usage ;;
+  esac
+  shift
+done
+
+lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
+on() { [[ $(lower "$1") =~ ^(on|1|yes|true)$ ]]; }
+# split LIST: comma-separated items, one a line, trimmed.
+split() { tr ',' '\n' <<<"$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d'; }
+
+# ---------------------------------------------------------------------
+# The summary (DEP-06), from a deployment's outputs and live checks, so
+# --show-endpoints reproduces it from any machine (DEP-07).
+# ---------------------------------------------------------------------
+
+# gateway_address GROUP NODE_GROUP: the public address of the gateway's load
+# balancer, found by the tag the Azure cloud provider puts on it.
+gateway_address() {
+  az network public-ip list -g "$1" -o json 2>/dev/null |
+    jq -r --arg svc "$NAMESPACE/$NAMESPACE-approuting-istio" \
+      '[.[] | select((.tags["k8s-azure-service"] // "") | split(",") | index($svc)) | .ipAddress] | first // empty'
+}
+
+# The message IAM-05 gives when a group could not be given its app role.
+readonly GROUP_ROLE_NOTE="Group assignment requires Entra ID P1 or P2; assign users individually or upgrade."
+
+# missing_groups OUTPUTS PARAMETERS: prints "ROLE OBJECT_ID missing" for each
+# group in the Admins or Users list that does not hold its app role yet, or
+# "ROLE OBJECT_ID unknown" for each group when the assignments cannot be read.
+missing_groups() {
+  local sp url page held='[]' state=missing
+  sp=$(jq -r '.appRoles.value.principalId // empty' <<<"$1")
+  [[ -n $sp ]] || return 0
+  url="https://graph.microsoft.com/v1.0/servicePrincipals/$sp/appRoleAssignedTo"
+  while [[ -n $url ]]; do
+    if ! page=$(az rest --method get --url "$url" -o json 2>/dev/null); then
+      state=unknown held='[]'
+      break
+    fi
+    held=$(jq -c --argjson held "$held" '$held + [.value[] | {principalId, appRoleId}]' <<<"$page")
+    url=$(jq -r '."@odata.nextLink" // empty' <<<"$page")
+  done
+  jq -r --argjson held "$held" --arg state "$state" --argjson roles "$(jq -c .appRoles.value <<<"$1")" '
+    [(.admins.value // [] | map(. + {role: "Admin"})), (.users.value // [] | map(. + {role: "User"}))] | add
+    | .[] | select(.type == "Group")
+    | select(. as $g | $held | any(.principalId == $g.objectId and .appRoleId == $roles[$g.role]) | not)
+    | "\(.role) \(.objectId) \($state)"' <<<"$2"
+}
+
+# The note for a group whose role assignments could not be read.
+group_unknown() { echo "Could not read whether group $2 holds the $1 role; check the app registration's Users and groups page in the Microsoft Entra admin center."; }
+
+# assign_groups OUTPUTS PARAMETERS: gives each group in the Admins or Users
+# list its app role; one that fails is reported (IAM-05) and the rest go on.
+assign_groups() {
+  local sp role group state body error
+  sp=$(jq -r '.appRoles.value.principalId // empty' <<<"$1")
+  while read -r role group state; do
+    if [[ $state == unknown ]]; then
+      bb_warn "$(group_unknown "$role" "$group")"
+      continue
+    fi
+    body=$(jq -nc --arg p "$group" --arg r "$sp" --arg a "$(jq -r --arg role "$role" '.appRoles.value[$role]' <<<"$1")" \
+      '{principalId: $p, resourceId: $r, appRoleId: $a}')
+    if ! error=$(az rest --method post --url "https://graph.microsoft.com/v1.0/servicePrincipals/$sp/appRoleAssignedTo" \
+      --headers Content-Type=application/json --body "$body" -o none 2>&1); then
+      bb_warn "Group $group was not given the $role role. $GROUP_ROLE_NOTE Microsoft Graph: $(tail -n 1 <<<"$error")"
+    fi
+  done < <(missing_groups "$1" "$2")
+}
+
+summary() {
+  local group=$1 id=$2 outputs details sub location size host cluster node_rg vault attention=() ip
+  local name
+  name=$(bb_deployment_name "$group" "$id")
+  [[ -n $name ]] || bb_die "No deployment $id in $group."
+  outputs=$(az deployment group show -g "$group" -n "$name" --query properties.outputs -o json)
+  details=$(az deployment group show -g "$group" -n "$name" --query properties.parameters -o json)
+  out() { jq -r --arg k "$1" '.[$k].value' <<<"$outputs"; }
+  par() { jq -r --arg k "$1" '.[$k].value | if . == null then empty else . end' <<<"$details"; }
+  sub=$(az account show --query id -o tsv)
+  location=$(az group show -n "$group" --query location -o tsv)
+  size=$(out size)
+  host=$(par hostname)
+  cluster=$(out clusterName)
+  node_rg=$(out nodeResourceGroup)
+  vault=$(out keyVault)
+
+  local line
+  while IFS= read -r line; do attention+=("$line"); done < <(out attention | jq -r '.[]?' 2>/dev/null || true)
+  local role member state lacking=()
+  while read -r role member state; do
+    lacking+=("$role")
+    if [[ $state == unknown ]]; then
+      attention+=("$(group_unknown "$role" "$member")")
+    else
+      attention+=("Group $member does not hold the $role role. $GROUP_ROLE_NOTE")
+    fi
+  done < <(missing_groups "$outputs" "$details")
+  [[ $(par grantConsent) == false ]] &&
+    attention+=("Sign-in consent was not granted for your organization: each person consents at first sign-in, or an administrator grants it in the Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Permissions.")
+  if ! az keyvault certificate show --vault-name "$vault" -n "$CERTIFICATE" --query id -o tsv >/dev/null 2>&1; then
+    attention+=("Import the certificate for $host (or, if it is there, ask for read access to the vault): az keyvault certificate import --vault-name $vault -n $CERTIFICATE -f <certificate.pfx>. HTTPS starts once it is there (ADR 0031).")
+  fi
+  ip=$(gateway_address "$node_rg" || true)
+  if [[ -z $(par dnsZoneResourceId) ]]; then
+    if [[ -n $ip ]]; then
+      attention+=("At your DNS provider, point $host to $ip (an A record), unless it already does.")
+    else
+      attention+=("The gateway has no public address yet; run deploy.sh --show-endpoints again in a few minutes for the address to point $host to.")
+    fi
+  fi
+  if ! curl -fsS -o /dev/null --max-time 10 "$(out urls | jq -r .health)"; then
+    attention+=("HTTPS is not answering yet at $(out urls | jq -r .health): it needs the certificate, the DNS record and the first start; Flux installs the chart within about 30 minutes of the deployment.")
+  fi
+
+  cat <<EOF
+
+Breaking B is deployed.
+
+1. Addresses
+   App:          $(out urls | jq -r .app)
+   API docs:     $(out urls | jq -r .apiDocs)
+   MCP endpoint: $(out urls | jq -r .mcp)
+   Grafana:      $(out urls | jq -r .grafana)
+   Health:       $(out urls | jq -r .health)
+
+2. Sign-in
+   Admins: $(($(par admins | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx Admin))) assigned. Users: $(($(par users | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx User))) assigned.
+   To add people: Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Users and groups.
+
+3. First data load
+   The first data load starts by itself. Watch it on the Status page: $(out urls | jq -r .app)admin/status
+
+4. Next step
+   Sign in as an Admin and finish first-run setup: $(out urls | jq -r .app)admin
+
+5. Deployment
+   Subscription: $sub
+   Resource group: $group
+   Region: $location
+   Size: $size
+   Name prefix: $(par name) (deploy.sh --name, to update this deployment)
+   Deployment ID: $id
+
+6. Cost and control
+   Estimated monthly cost: about \$$(cost "$size") before AI usage (docs: Costs).
+   Stop the cluster:  az aks stop -g $group -n $cluster
+   Start it again:    az aks start -g $group -n $cluster
+   Tear down:         teardown.sh --resource-group $group --deployment-id $id
+
+7. Database access
+   db-connect.sh --resource-group $group --deployment-id $id
+
+8. Needs attention
+EOF
+  if ((${#attention[@]})); then
+    printf '   - %s\n' "${attention[@]}"
+  else
+    echo "   Nothing."
+  fi
+}
+
+# after_deployment: what follows the deployment, then the summary. Uses
+# GROUP, ID, DEPLOYER, DEPLOYER_TYPE and CERTIFICATE_FILE.
+after_deployment() {
+  local OUTPUTS PARAMETERS SERVER CLUSTER_ID VAULT FLUX state attempt SUMMARY SAVED
+  OUTPUTS=$(az deployment group show -g "$GROUP" -n "$(bb_deployment_name "$GROUP" "$ID")" --query properties.outputs -o json)
+  CLUSTER_ID=$(az aks show -g "$GROUP" -n "$(jq -r .clusterName.value <<<"$OUTPUTS")" --query id -o tsv)
+
+  # The person deploying may open db-connect.sh's tunnel in the app's
+  # namespace (DB-09); teardown finds this assignment by its description.
+  if ! az role assignment list --scope "$CLUSTER_ID/namespaces/$NAMESPACE" --assignee "$DEPLOYER" \
+    --role "Azure Kubernetes Service RBAC Writer" --query "[0].id" -o tsv | grep -q .; then
+    az role assignment create --scope "$CLUSTER_ID/namespaces/$NAMESPACE" --assignee-object-id "$DEPLOYER" \
+      --assignee-principal-type "$DEPLOYER_TYPE" --role "Azure Kubernetes Service RBAC Writer" \
+      --description "breaking-b-deployment=$ID" -o none ||
+      bb_warn "Could not give you access to the $NAMESPACE namespace; db-connect.sh needs it."
+  fi
+
+  PARAMETERS=$(az deployment group show -g "$GROUP" -n "$(bb_deployment_name "$GROUP" "$ID")" --query properties.parameters -o json)
+  assign_groups "$OUTPUTS" "$PARAMETERS"
+
+  # Audit logging's preload setting takes effect only at a restart (SEC-15).
+  if [[ $(jq -r '.auditLogs.value // false' <<<"$PARAMETERS") == true ]]; then
+    SERVER=psql-$(jq -r .name.value <<<"$PARAMETERS")
+    if [[ $(az resource show --api-version 2025-08-01 --query properties.isConfigPendingRestart -o tsv --ids \
+      "/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$GROUP/providers/Microsoft.DBforPostgreSQL/flexibleServers/$SERVER/configurations/shared_preload_libraries" \
+      2>/dev/null) == true ]]; then
+      bb_info "Restarting the database server so that audit logging starts (a few minutes)."
+      az postgres flexible-server restart -g "$GROUP" -n "$SERVER" -o none ||
+        bb_warn "Could not restart $SERVER; audit logging starts at its next restart: az postgres flexible-server restart -g $GROUP -n $SERVER"
+    fi
+  fi
+
+  if [[ -n $CERTIFICATE_FILE ]]; then
+    bb_step "7. Certificate"
+    VAULT=$(jq -r .keyVault.value <<<"$OUTPUTS")
+    # A new role assignment can take a few minutes to apply.
+    for attempt in 1 2 3 4 5 6; do
+      az keyvault certificate import --vault-name "$VAULT" -n "$CERTIFICATE" -f "$CERTIFICATE_FILE" -o none 2>/dev/null && break
+      ((attempt < 6)) || { bb_warn "Could not import the certificate yet; the summary shows the command."; break; }
+      sleep 30
+    done
+  fi
+
+  bb_step "8. Waiting for Flux to install the chart (up to 30 minutes)"
+  FLUX=$CLUSTER_ID/providers/Microsoft.KubernetesConfiguration/fluxConfigurations/breaking-b
+  for _ in $(seq 60); do
+    state=$(az resource show --ids "$FLUX" --api-version 2025-04-01 --query properties.complianceState -o tsv 2>/dev/null || true)
+    [[ $state == Compliant ]] && break
+    sleep 30
+  done
+  [[ $state == Compliant ]] ||
+    bb_warn "Flux reports ${state:-nothing yet}; the chart may still be installing. deploy.sh --show-endpoints shows the state later."
+
+  SUMMARY=$(summary "$GROUP" "$ID")
+  printf '%s\n' "$SUMMARY"
+  SAVED=$HOME/breaking-b-$ID.txt
+  printf '%s\n' "$SUMMARY" >"$SAVED" && bb_info "Saved to $SAVED. Run deploy.sh --show-endpoints to see it again from any machine."
+}
+
+# ---------------------------------------------------------------------
+# Preflight (DEP-04): nothing is created until every check passes.
+# ---------------------------------------------------------------------
+
+bb_require az "Install the Azure CLI: see Microsoft Learn, \"How to install the Azure CLI\", or use Azure Cloud Shell."
+bb_require jq "Install jq."
+bb_require curl "Install curl."
+
+bb_step "1. Azure CLI and sign-in"
+AZ_VERSION=$(az version -o json | jq -r '."azure-cli"')
+bb_version_at_least "$AZ_VERSION" "$MIN_AZ" ||
+  bb_die "Azure CLI $AZ_VERSION is older than $MIN_AZ. Run: az upgrade"
+az account show >/dev/null 2>&1 || bb_die "Sign in to Azure first: az login (or az login --use-device-code)."
+ENABLED=$(az account list --query "[?state=='Enabled'].id" -o tsv)
+if [[ -n $(bb_optional SUBSCRIPTION) || $(wc -l <<<"$ENABLED") -gt 1 ]]; then
+  SUBSCRIPTION=$(bb_value SUBSCRIPTION "$(az account show --query id -o tsv)" "Subscription")
+  az account set --subscription "$SUBSCRIPTION"
+fi
+SUBSCRIPTION=$(az account show --query id -o tsv)
+
+if ((SHOW)); then
+  found=$(bb_find_deployment)
+  read -r GROUP ID <<<"$found"
+  summary "$GROUP" "$ID"
+  exit 0
+fi
+
+BICEP_VERSION=$(az bicep version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+[[ -n $BICEP_VERSION ]] || bb_die "Bicep is not installed in the Azure CLI. Run: az bicep install"
+bb_version_at_least "$BICEP_VERSION" "$MIN_BICEP" ||
+  bb_die "Bicep $BICEP_VERSION is older than $MIN_BICEP, which the Microsoft Graph extension needs. Run: az bicep upgrade"
+
+if [[ $(az account show --query user.type -o tsv) == servicePrincipal ]]; then
+  DEPLOYER_TYPE=ServicePrincipal
+  DEPLOYER=$(az ad sp show --id "$(az account show --query user.name -o tsv)" --query id -o tsv)
+  DEPLOYER_PATH=servicePrincipals/$DEPLOYER
+else
+  DEPLOYER_TYPE=User
+  DEPLOYER=$(az ad signed-in-user show --query id -o tsv)
+  DEPLOYER_PATH=me
+fi
+
+if ((AFTER)); then
+  found=$(bb_find_deployment)
+  read -r GROUP ID <<<"$found"
+  CERTIFICATE_FILE=$(bb_optional CERTIFICATE_FILE)
+  after_deployment
+  exit 0
+fi
+
+bb_step "2. Settings"
+LOCATION=$(lower "$(bb_value LOCATION eastus2 "Region")")
+GROUP=$(bb_value RESOURCE_GROUP rg-breaking-b "Resource group")
+random_name() { printf 'breakingb%s' "$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 5)"; }
+NAME_DEFAULT=$(random_name)
+NAME=$(bb_value NAME "$NAME_DEFAULT" "Name prefix")
+[[ $NAME =~ ^[a-z][a-z0-9]{2,15}$ ]] || bb_die "The name prefix is 3 to 16 lowercase letters and digits, starting with a letter: $NAME"
+SIZE=$(bb_value SIZE small "Size (small, standard, large)")
+[[ $SIZE =~ ^(small|standard|large)$ ]] || bb_die "The size is small, standard or large, not $SIZE."
+HOST=$(lower "$(bb_value HOSTNAME "" "Hostname people use, such as breaking-b.example.com (a domain you own)")")
+[[ $HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || bb_die "Not a hostname: $HOST"
+DNS_ZONE=$(bb_optional DNS_ZONE)
+if [[ -n $DNS_ZONE ]]; then
+  zone_name=$(az resource show --ids "$DNS_ZONE" --query name -o tsv 2>/dev/null) ||
+    bb_die "No DNS zone $DNS_ZONE, or you may not read it."
+  [[ $HOST == *."$zone_name" || $HOST == "$zone_name" ]] || bb_die "$HOST is not in the DNS zone $zone_name."
+fi
+CERTIFICATE_FILE=$(bb_optional CERTIFICATE_FILE)
+[[ -z $CERTIFICATE_FILE || -r $CERTIFICATE_FILE ]] || bb_die "Cannot read the certificate file $CERTIFICATE_FILE."
+AI=$(bb_value AI off "AI features (on, off)")
+# opt NAME DEFAULT: a setting DEP-02 does not ask for.
+opt() { local value; value=$(bb_optional "$1"); printf '%s' "${value:-$2}"; }
+ZONES=$(opt ZONE_REDUNDANT off)
+if on "$ZONES" && [[ $SIZE == small ]]; then
+  bb_warn "Zone redundancy needs standard or large; small stays in one zone."
+  ZONES=off
+fi
+# Optional security features, off by default for their cost (SEC-15).
+DEFENDER=$(opt DEFENDER off)
+AUDIT_LOGS=$(opt AUDIT_LOGS off)
+RELEASE=$(bb_value RELEASE "$STAMPED_RELEASE" "Release to install, such as v1.2.0")
+[[ $RELEASE =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] || bb_die "Not a release tag: $RELEASE"
+DIGEST=$(bb_value IMAGE_DIGEST "$STAMPED_IMAGE_DIGEST" "Image digest of $RELEASE (sha256:...)")
+[[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || bb_die "Not an image digest: $DIGEST"
+BUDGET=$(opt BUDGET "$((($(cost "$SIZE") + 99) / 100 * 100))")
+[[ $BUDGET =~ ^[1-9][0-9]*$ ]] || bb_die "The budget is a whole number of US dollars."
+BUDGET_EMAIL=$(opt BUDGET_EMAIL "$(az account show --query user.name -o tsv)")
+CIDRS=$(bb_optional API_SERVER_CIDRS)
+ID=$(bb_optional DEPLOYMENT_ID)
+ATTENTION=()
+# attend NOTE: something left for the operator, shown now and in the summary.
+attend() { ATTENTION+=("$1"); bb_warn "$1"; }
+
+json_list() { split "$1" | jq -R . | jq -sc .; }
+BUDGET_EMAILS=$(json_list "$BUDGET_EMAIL")
+jq -e 'all(test("^[^@[:space:]]+@[^@[:space:]]+$"))' <<<"$BUDGET_EMAILS" >/dev/null ||
+  bb_die "The budget alert needs email addresses: $BUDGET_EMAIL"
+API_CIDRS=$(json_list "$CIDRS")
+jq -e 'all(test("^[0-9]{1,3}(\\.[0-9]{1,3}){3}(/[0-9]{1,2})?$"))' <<<"$API_CIDRS" >/dev/null ||
+  bb_die "API server addresses are IPv4 addresses or ranges: $CIDRS"
+
+bb_step "3. Preflight"
+# Provider registrations.
+missing=()
+for provider in "${PROVIDERS[@]}" $(on "$AI" && echo Microsoft.CognitiveServices); do
+  state=$(az provider show -n "$provider" --query registrationState -o tsv 2>/dev/null || echo NotRegistered)
+  [[ $state == Registered ]] || missing+=("$provider")
+done
+if ((${#missing[@]})); then
+  bb_die "These resource providers are not registered: ${missing[*]}. Run, then try again:$(printf '\n  az provider register --wait --namespace %s' "${missing[@]}")"
+fi
+
+# The region offers each service.
+offers() {
+  az provider show -n "$1" --query "resourceTypes[?resourceType=='$2'].locations[]" -o json |
+    jq -e --arg loc "$LOCATION" 'any(.[]; (ascii_downcase | gsub(" "; "")) == $loc)' >/dev/null
+}
+offers Microsoft.ContainerService managedClusters || bb_die "AKS is not offered in $LOCATION. Choose another --location."
+offers Microsoft.DBforPostgreSQL flexibleServers ||
+  bb_die "Azure Database for PostgreSQL flexible server is not offered in $LOCATION. Choose another --location."
+
+# Node size, zones and vCPU quota, from the size preset in the template.
+TEMPLATE=${BB_TEMPLATE_FILE:-$ROOT/deploy/bicep/main.bicep}
+WORK=$(mktemp -d)
+trap 'rm -rf -- "${WORK:?}"' EXIT
+if [[ $TEMPLATE == *.bicep ]]; then
+  AZURE_BICEP_CHECK_VERSION=false az bicep build --file "$TEMPLATE" --outfile "$WORK/main.json" ||
+    bb_die "The template $TEMPLATE does not build."
+  TEMPLATE=$WORK/main.json
+fi
+PRESET=$(jq -c --arg size "$SIZE" '.variables.presets[$size] | del(.chart)' "$TEMPLATE")
+VM_SIZE=$(jq -r .vmSize <<<"$PRESET")
+SKU=$(az vm list-skus -l "$LOCATION" --size "$VM_SIZE" --resource-type virtualMachines -o json |
+  jq -c --arg size "$VM_SIZE" '[.[] | select(.name == $size)] | first // empty')
+[[ -n $SKU ]] || bb_die "$VM_SIZE is not offered in $LOCATION. Choose another --location."
+jq -e '[.restrictions[]? | select(.type == "Location")] | length == 0' <<<"$SKU" >/dev/null ||
+  bb_die "$VM_SIZE is restricted for this subscription in $LOCATION. Choose another --location, or ask Azure support to lift the restriction."
+if on "$ZONES"; then
+  jq -e '[.locationInfo[]?.zones[]?] | length >= 3' <<<"$SKU" >/dev/null ||
+    bb_die "$VM_SIZE has fewer than three zones in $LOCATION. Choose another --location, or --zone-redundant off."
+fi
+VCPUS=$(jq -r '[.capabilities[]? | select(.name == "vCPUs") | .value] | first' <<<"$SKU")
+FAMILY=$(jq -r .family <<<"$SKU")
+START_VCPUS=$(((1 + $(jq -r .userMin <<<"$PRESET")) * VCPUS))
+MAX_VCPUS=$(((SYSTEM_MAX_NODES + $(jq -r .userMax <<<"$PRESET")) * VCPUS))
+USAGE=$(az vm list-usage -l "$LOCATION" -o json)
+for quota in "$FAMILY" cores; do
+  free=$(jq -r --arg name "$quota" '[.[] | select(.name.value == $name) | ((.limit | tonumber) - (.currentValue | tonumber))] | first // 0' <<<"$USAGE")
+  label=$([[ $quota == cores ]] && echo "total regional vCPU" || echo "$FAMILY vCPU")
+  ((free >= START_VCPUS)) ||
+    bb_die "The $SIZE size needs $START_VCPUS $label quota in $LOCATION to start; $free are free. Request more in the Azure portal, Quotas, or choose another --location or --size."
+  ((free >= MAX_VCPUS)) ||
+    attend "Autoscaling can reach $MAX_VCPUS vCPUs; $free of the $label quota in $LOCATION are free, so it stops below its maximum. Request more in the Azure portal, Quotas."
+done
+
+# PostgreSQL 18 and the preset's compute in the region.
+DB_SKU=$(jq -r .dbSku <<<"$PRESET")
+if PG=$(az postgres flexible-server list-skus -l "$LOCATION" -o json 2>/dev/null); then
+  jq -e --arg sku "$DB_SKU" '[.. | objects | .name? // empty] | index($sku)' <<<"$PG" >/dev/null ||
+    bb_die "PostgreSQL compute $DB_SKU is not offered in $LOCATION. Choose another --location."
+  jq -e '[.. | objects | select(has("supportedServerVersions")) | .supportedServerVersions[]? | .name? // .] | index("18")' <<<"$PG" >/dev/null ||
+    bb_die "PostgreSQL 18 is not offered in $LOCATION. Choose another --location."
+else
+  bb_warn "Could not list PostgreSQL offerings in $LOCATION; the deployment checks them."
+fi
+
+# Names that must be unique across Azure, and soft-deleted ones (INF-03).
+name_free() {
+  local kv=kv-$1 pg=psql-$1 ai=ai-$1 api=https://management.azure.com/subscriptions/$SUBSCRIPTION/providers
+  kv=${kv:0:24}
+  az rest --method post --url "$api/Microsoft.KeyVault/checkNameAvailability?api-version=2025-05-01" \
+    --body "{\"name\":\"$kv\",\"type\":\"Microsoft.KeyVault/vaults\"}" --query nameAvailable -o tsv | grep -qx true || return 1
+  [[ -z $(az keyvault list-deleted --resource-type vault --query "[?name=='$kv'].name" -o tsv) ]] || return 1
+  az rest --method post --url "$api/Microsoft.DBforPostgreSQL/checkNameAvailability?api-version=2025-08-01" \
+    --body "{\"name\":\"$pg\",\"type\":\"Microsoft.DBforPostgreSQL/flexibleServers\"}" --query nameAvailable -o tsv | grep -qx true || return 1
+  if on "$AI"; then
+    az rest --method post --url "$api/Microsoft.CognitiveServices/checkDomainAvailability?api-version=2025-12-01" \
+      --body "{\"subdomainName\":\"$ai\",\"type\":\"Microsoft.CognitiveServices/accounts\"}" --query isSubdomainAvailable -o tsv | grep -qx true || return 1
+    [[ -z $(az cognitiveservices account list-deleted --query "[?name=='$ai'].name" -o tsv) ]] || return 1
+  fi
+}
+REDEPLOY=0
+if [[ $(az group exists -n "$GROUP") == true ]] &&
+  [[ -n $(az resource list -g "$GROUP" --resource-type Microsoft.ContainerService/managedClusters \
+    --query "[?name=='aks-$NAME' && tags.\"breaking-b-deployment\"=='${ID:-$NAME}'].id" -o tsv) ]]; then
+  REDEPLOY=1
+  bb_info "Updating the existing deployment ${ID:-$NAME} in $GROUP."
+fi
+if ((!REDEPLOY)); then
+  tries=0
+  until name_free "$NAME"; do
+    [[ $NAME == "$NAME_DEFAULT" ]] ||
+      bb_die "A name built from $NAME is taken, or held by a soft-deleted Key Vault or Foundry resource. Choose another --name, or purge the deleted one (teardown.sh --purge)."
+    ((++tries < 5)) || bb_die "Could not find a free name; pass --name."
+    NAME=$(random_name)
+    NAME_DEFAULT=$NAME
+  done
+fi
+ID=${ID:-$NAME}
+
+# Permission to create resources and assign roles.
+GROUP_SCOPE=/subscriptions/$SUBSCRIPTION/resourceGroups/$GROUP
+if [[ $(az group exists -n "$GROUP") == true ]]; then
+  PERMISSION_SCOPE=$GROUP_SCOPE
+else
+  PERMISSION_SCOPE=/subscriptions/$SUBSCRIPTION
+  bb_may "$PERMISSION_SCOPE" Microsoft.Resources/subscriptions/resourceGroups/write ||
+    bb_die "You may not create resource groups in this subscription. Ask an Owner or Contributor to create $GROUP, then try again."
+fi
+for action in Microsoft.Resources/deployments/write Microsoft.ContainerService/managedClusters/write \
+  Microsoft.Authorization/roleAssignments/write; do
+  bb_may "$PERMISSION_SCOPE" "$action" ||
+    bb_die "You may not $action in $GROUP. Deploying needs Owner, or Contributor with Role Based Access Control Administrator, on the resource group."
+done
+if [[ -n $DNS_ZONE ]]; then
+  bb_may "$DNS_ZONE" Microsoft.Authorization/roleAssignments/write ||
+    bb_die "You may not assign roles on the DNS zone. Ask its Owner, or leave out --dns-zone and add the record yourself."
+fi
+
+# Directory: app registrations, sign-in consent, people and groups.
+DIRECTORY_ROLES=$(az rest --method get --url "https://graph.microsoft.com/v1.0/$DEPLOYER_PATH/memberOf/microsoft.graph.directoryRole?\$select=displayName" \
+  --query "value[].displayName" -o json 2>/dev/null || echo '[]')
+has_role() { jq -e --argjson want "$1" 'any(.[]; . as $r | $want | index($r))' <<<"$DIRECTORY_ROLES" >/dev/null; }
+if ! has_role '["Application Administrator","Application Developer","Cloud Application Administrator","Global Administrator"]'; then
+  [[ $(az rest --method get --url https://graph.microsoft.com/v1.0/policies/authorizationPolicy \
+    --query defaultUserRolePermissions.allowedToCreateApps -o tsv 2>/dev/null) == true && $DEPLOYER_TYPE == User ]] ||
+    bb_die "You may not create app registrations in this tenant. Ask for the Application Developer role, or ask an Application Administrator to run deploy.sh."
+fi
+CONSENT=true
+if on "$(bb_optional SKIP_CONSENT)"; then
+  CONSENT=false
+elif ! has_role '["AI Administrator","Application Administrator","Cloud Application Administrator","Global Administrator","Privileged Role Administrator"]'; then
+  CONSENT=false
+  bb_warn "You may not grant sign-in consent for the organization; people will consent at first sign-in."
+fi
+
+# principal ENTRY: prints {objectId, name, type} for a user principal name or
+# an object ID, or for a display name that only one user or group has (IAM-05);
+# prints the matches as an array when it is not exactly one.
+principal() {
+  local found quoted
+  if [[ $1 == *@* || $1 =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+    if found=$(az ad user show --id "$1" --query '{objectId: id, name: userPrincipalName}' -o json 2>/dev/null); then
+      jq -c '. + {type: "User"}' <<<"$found"
+    elif found=$(az ad group show --group "$1" --query '{objectId: id, name: displayName}' -o json 2>/dev/null); then
+      jq -c '. + {type: "Group"}' <<<"$found"
+    else
+      echo '[]'
+    fi
+    return
+  fi
+  # OData quotes a single quote by doubling it. --display-name would match prefixes.
+  quoted=${1//\'/\'\'}
+  # shellcheck disable=SC2016 # backticks are JMESPath literals
+  {
+    az ad user list --filter "displayName eq '$quoted'" --query '[].{objectId: id, name: userPrincipalName, type: `User`}' -o json
+    az ad group list --filter "displayName eq '$quoted'" --query '[].{objectId: id, name: displayName, type: `Group`}' -o json
+  } | jq -c -s 'add | if length == 1 then .[0] else . end'
+}
+
+# principals KIND LIST: sets PRINCIPALS to the entries as [{objectId, type,
+# name}]. Groups are given their app roles after the deployment
+# (assign_groups), so a tenant without Microsoft Entra ID P1 or P2 fails only
+# those assignments, reported as IAM-05 says.
+principals() {
+  local entry found result='[]'
+  while IFS= read -r entry; do
+    found=$(principal "$entry") || bb_die "Could not look up $entry in this tenant (in the $1 list)."
+    if [[ $(jq -r type <<<"$found") == array ]]; then
+      [[ $(jq length <<<"$found") -gt 0 ]] || bb_die "No user or group $entry in this tenant (in the $1 list)."
+      bb_die "$entry names $(jq length <<<"$found") users or groups (in the $1 list); give a user principal name or an object ID instead:
+$(jq -r '.[] | "  \(.type) \(.name) \(.objectId)"' <<<"$found")"
+    else
+      result=$(jq -c --argjson f "$found" '. + [$f]' <<<"$result")
+    fi
+  done < <(split "$2")
+  PRINCIPALS=$result
+}
+principals Admin "$(bb_optional ADMINS)"
+ADMINS=$PRINCIPALS
+if on "$(bb_optional NO_DEPLOYER_ADMIN)"; then
+  [[ $(jq length <<<"$ADMINS") -gt 0 ]] ||
+    bb_die "--no-deployer-admin needs at least one user in BREAKINGB_ADMINS; nobody would be an Admin (IAM-04)."
+else
+  ADMINS=$(jq -c --arg id "$DEPLOYER" --arg type "$DEPLOYER_TYPE" 'if any(.[]; .objectId == $id) then . else . + [{objectId: $id, type: $type, name: "you"}] end' <<<"$ADMINS")
+fi
+[[ $DEPLOYER_TYPE == User ]] || [[ $(jq '[.[] | select(.type != "ServicePrincipal")] | length' <<<"$ADMINS") -gt 0 ]] ||
+  bb_die "A service principal cannot sign in to the web app; name an Admin in BREAKINGB_ADMINS."
+principals User "$(bb_optional USERS)"
+USERS=$PRINCIPALS
+principals "database reader" "$(bb_optional READERS)"
+READERS=$(jq -c 'map({name, objectId, objectType: (.type | ascii_downcase)})' <<<"$PRINCIPALS")
+ADMINS_PARAM=$(jq -c 'map({objectId, type})' <<<"$ADMINS")
+USERS_PARAM=$(jq -c 'map({objectId, type})' <<<"$USERS")
+
+# AI: each role's model, checked against the region's models and quota
+# (AI-11, DEP-04).
+AI_DEPLOYMENTS='[]'
+AI_PLAN=()
+LIMITS='{}'
+if on "$AI"; then
+  AI_SKU=$(bb_value AI_SKU DataZoneStandard "AI deployment type")
+  # The size presets' planned capacity (docs/specification/deployment.md#size-presets).
+  case $SIZE in small) capacity=30 ;; standard) capacity=60 ;; large) capacity=100 ;; esac
+  AI_CAPACITY=$(bb_value AI_CAPACITY "$capacity" "Capacity for each model deployment, thousands of tokens per minute")
+  [[ $AI_CAPACITY =~ ^[1-9][0-9]*$ ]] || bb_die "The AI capacity is a whole number of thousands of tokens per minute."
+  MODELS_JSON=$(bb_az_json cognitiveservices model list -l "$LOCATION")
+  AI_USAGE=$(bb_az_json cognitiveservices usage list -l "$LOCATION")
+  # Roles that share a model share its quota: thousands planned per model, as
+  # JSON, since bash 3.2 (macOS) has no associative arrays.
+  planned='{}'
+  while IFS= read -r role; do
+    key=$(tr '[:lower:]' '[:upper:]' <<<"$role")
+    wanted=$(bb_value "AI_MODEL_$key" "$(bb_model_default "$role" model)" "Model for $role")
+    model=${wanted%@*}
+    version=""
+    [[ $wanted == *@* ]] && version=${wanted#*@}
+    found=$(bb_model_find "$MODELS_JSON" "$model" "$version")
+    [[ -n $found ]] || bb_die "$role: $wanted is not available in $LOCATION. Choose another --location or --$role-model."
+    bb_model_retired "$found" && bb_die "$role: $wanted is retired in $LOCATION. Choose another version."
+    free=$(bb_model_free "$found" "$AI_USAGE" "$AI_SKU")
+    [[ -n $free ]] || bb_die "$role: $wanted cannot be deployed as $AI_SKU in $LOCATION. Choose another --ai-sku."
+    free=$((free - $(jq -r --arg m "$model" '.[$m] // 0' <<<"$planned")))
+    planned=$(jq -c --arg m "$model" --argjson c "$AI_CAPACITY" '.[$m] = (.[$m] // 0) + $c' <<<"$planned")
+    ((free >= AI_CAPACITY)) ||
+      bb_die "$role: $wanted needs $AI_CAPACITY thousand tokens per minute of $AI_SKU quota in $LOCATION; $free are free. Lower --ai-capacity, or request quota in the Foundry portal."
+    AI_DEPLOYMENTS=$(jq -c --arg role "$role" --argjson f "$found" --arg sku "$AI_SKU" --argjson capacity "$AI_CAPACITY" \
+      '. + [{role: $role, deployment: ($role + "-" + $f.name), format: $f.format, model: $f.name, version: $f.version, sku: $sku, capacity: $capacity}]' \
+      <<<"$AI_DEPLOYMENTS")
+    AI_PLAN+=("$role: $model version $(jq -r .version <<<"$found") ($AI_SKU, $AI_CAPACITY thousand tokens per minute)")
+  done < <(bb_roles)
+  LIMITS=$(bb_ai_limits)
+fi
+
+# ---------------------------------------------------------------------
+# Plan, cost and confirmation (DEP-05).
+# ---------------------------------------------------------------------
+bb_step "4. Plan"
+GROUP_EXISTS=$(az group exists -n "$GROUP")
+CREATED_GROUP=false
+if [[ $GROUP_EXISTS == false ]]; then
+  CREATED_GROUP=true
+elif [[ $(az group show -n "$GROUP" --query 'tags."breaking-b-created-by"' -o tsv) == "$ID" ]]; then
+  CREATED_GROUP=true
+fi
+cat >&2 <<EOF
+Subscription:   $SUBSCRIPTION
+Resource group: $GROUP ($([[ $GROUP_EXISTS == true ]] && echo "existing; reused, and kept by teardown unless this deployment created it" || echo "new"))
+Region:         $LOCATION
+Name prefix:    $NAME (--name; give it again to update or retry this deployment)
+Deployment ID:  $ID
+Size:           $SIZE: AKS ($(jq -r .tier <<<"$PRESET") tier), $VM_SIZE nodes, $(jq -r .userMin <<<"$PRESET") to $(jq -r .userMax <<<"$PRESET") for the app plus 1 to $SYSTEM_MAX_NODES for the system; PostgreSQL 18 $DB_SKU, $(jq -r .dbGiB <<<"$PRESET") GiB$(on "$ZONES" && echo "; zone-redundant")
+Address:        https://$HOST/ ($([[ -n $DNS_ZONE ]] && echo "record managed in the DNS zone" || echo "you add the DNS record"))
+Release:        $RELEASE ($DIGEST)
+Creates:        virtual network, AKS cluster with Flux, PostgreSQL server, storage account, Key Vault for the certificate,
+                managed identities, Microsoft Entra app registrations "Breaking B ($ID)", budget alert at \$$BUDGET a month$(on "$AI" && echo ", Microsoft Foundry resource")
+Admins:         $(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")
+Users:          $(jq -r 'if length == 0 then "none yet" else map(.name) | join(", ") end' <<<"$USERS")
+Sign-in consent: $([[ $CONSENT == true ]] && echo "granted for the organization" || echo "not granted; people consent at first sign-in")
+Security:       Defender for the database $(on "$DEFENDER" && echo "on (billed separately; see the Costs page)" || echo off); audit logs $(on "$AUDIT_LOGS" && echo "on (restarts the database server once)" || echo off)
+EOF
+if on "$AI"; then
+  printf 'AI models:      %s\n' "${AI_PLAN[@]}" >&2
+  [[ $LIMITS == '{}' ]] || bb_info "AI limits:      $LIMITS (first install only)"
+fi
+bb_info ""
+bb_info "Estimated cost: about \$$(cost "$SIZE") a month before AI usage and autoscaling (East US 2 prices; see the Costs page)."
+
+if ((WHAT_IF)); then
+  [[ $GROUP_EXISTS == true ]] || { bb_info "The what-if preview needs the resource group; it would be created. Nothing was changed."; exit 0; }
+fi
+((WHAT_IF)) || bb_confirm "Deploy now?" || bb_die "Nothing was created."
+
+# ---------------------------------------------------------------------
+# Deployment.
+# ---------------------------------------------------------------------
+TAGS=(app=breaking-b "breaking-b-deployment=$ID")
+if [[ $GROUP_EXISTS == false ]] && ((!WHAT_IF)); then
+  bb_step "5. Resource group"
+  az group create -n "$GROUP" -l "$LOCATION" --tags "${TAGS[@]}" "breaking-b-created-by=$ID" -o none
+fi
+
+ATTENTION_JSON=$(if ((${#ATTENTION[@]})); then printf '%s\n' "${ATTENTION[@]}" | jq -R . | jq -sc .; else echo '[]'; fi)
+jq -n \
+  --arg id "$ID" --arg name "$NAME" --arg location "$LOCATION" --arg size "$SIZE" --arg host "$HOST" \
+  --arg zone "$DNS_ZONE" --argjson created "$CREATED_GROUP" --arg deployer "$DEPLOYER" --arg type "$DEPLOYER_TYPE" \
+  --argjson admins "$ADMINS_PARAM" --argjson users "$USERS_PARAM" --argjson readers "$READERS" \
+  --argjson consent "$CONSENT" --argjson cidrs "$API_CIDRS" --argjson zones "$(on "$ZONES" && echo true || echo false)" \
+  --argjson defender "$(on "$DEFENDER" && echo true || echo false)" --argjson audit "$(on "$AUDIT_LOGS" && echo true || echo false)" \
+  --argjson ai "$(on "$AI" && echo true || echo false)" --argjson deployments "$AI_DEPLOYMENTS" \
+  --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
+  --arg release "$RELEASE" --arg digest "$DIGEST" --argjson attention "$ATTENTION_JSON" '
+  {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
+   parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host,
+     dnsZoneResourceId: $zone, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
+     admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
+     zoneRedundant: $zones, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
+     budgetEmails: $emails, releaseTag: $release, imageDigest: $digest, attention: $attention}
+     | map_values({value: .}))}' >"$WORK/parameters.json"
+
+if [[ -n $PARAMS_ONLY ]]; then
+  cp "$WORK/parameters.json" "$PARAMS_ONLY"
+  bb_info "Wrote the parameters to $PARAMS_ONLY."
+  exit 0
+fi
+
+if ((WHAT_IF)); then
+  bb_step "5. What-if preview"
+  az deployment group what-if -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" --parameters "@$WORK/parameters.json"
+  exit 0
+fi
+
+bb_step "6. Deployment (about 20 minutes)"
+az deployment group create -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" \
+  --parameters "@$WORK/parameters.json" -o none ||
+  bb_die "The deployment failed; see the message above. To retry, run deploy.sh again with --name $NAME and the same other settings (without --name it picks a new one and creates a second set of resources), or teardown.sh --resource-group $GROUP --deployment-id $ID to remove what was created."
+
+after_deployment

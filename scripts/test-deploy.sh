@@ -1,0 +1,546 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Tests for deploy/scripts/deploy.sh, teardown.sh and db-connect.sh with
+# a fake Azure CLI, kubectl, kubelogin, psql, dig and curl on PATH (Spec 2
+# DEP-01 to DEP-08, TDN-01 to TDN-03, DB-09, SEC-14; B12: validated with
+# fakes, no Azure calls). The deployment scenarios DS-01 to DS-25 run
+# against Azure in P2; these cover what the scripts decide on their own.
+# Every identifier, name, address and answer here is SYNTHETIC.
+#
+# Usage: scripts/test-deploy.sh
+# Exit 1 when a test fails.
+# =====================================================================
+# shellcheck disable=SC2016,SC2329 # fakes written as text; tests run through check
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+DEPLOY=$ROOT/deploy/scripts/deploy.sh
+TEARDOWN=$ROOT/deploy/scripts/teardown.sh
+CONNECT=$ROOT/deploy/scripts/db-connect.sh
+WORK=$(mktemp -d)
+trap 'rm -rf -- "${WORK:?}"' EXIT
+FAILED=0
+
+readonly SUB=00000000-0000-0000-0000-000000000000
+readonly ME=00000000-0000-0000-0000-00000000000a
+readonly ALICE=00000000-0000-0000-0000-00000000000b
+readonly TEAM=00000000-0000-0000-0000-00000000000c
+readonly TWIN1=00000000-0000-0000-0000-00000000000d
+readonly TWIN2=00000000-0000-0000-0000-00000000000e
+DIGEST=sha256:$(printf '0%.0s' {1..64})
+readonly DIGEST
+readonly RG_ID=/subscriptions/$SUB/resourceGroups/rg-synthetic
+export SUB RG_ID ME
+
+# A synthetic compiled template: deploy.sh reads only the size presets.
+jq -n '{variables: {presets: {
+  small: {tier: "Free", vmSize: "Standard_Synthetic2", userMin: 1, userMax: 3, dbSku: "Standard_SyntheticDb", dbTier: "Burstable", dbGiB: 32},
+  standard: {tier: "Standard", vmSize: "Standard_Synthetic4", userMin: 2, userMax: 5, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 64},
+  large: {tier: "Standard", vmSize: "Standard_Synthetic4", userMin: 4, userMax: 9, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 128}}}}' \
+  >"$WORK/main.json"
+export BB_TEMPLATE_FILE=$WORK/main.json
+
+mkdir -p "$WORK/bin"
+cat >"$WORK/bin/az" <<'EOF'
+#!/usr/bin/env bash
+args="$*"
+printf '%s\n' "$args" >>"$FAKE/az.log"
+case "$*" in
+  "version -o json") jq -n --arg v "$(cat "$FAKE/az-version")" '{"azure-cli": $v}' ;;
+  "account show") echo '{}' ;;
+  "account show --query id -o tsv") echo "$SUB" ;;
+  "account show --query user.type -o tsv") echo user ;;
+  "account show --query user.name -o tsv") echo jane@example.com ;;
+  "account list "*) echo "$SUB" ;;
+  "account set "*) ;;
+  "account get-access-token "*) echo synthetic-token ;;
+  "bicep version") echo "Bicep CLI version 0.49.2 (synthetic)" ;;
+  "ad signed-in-user show --query id -o tsv") echo "$ME" ;;
+  "ad user show --id "*) id=${args#ad user show --id }; id=${id% --query*}; jq -e --arg id "$id" 'first(.[] | select(.objectId == $id or .name == $id) | {objectId, name}) // empty' "$FAKE/users.json" || exit 3 ;;
+  "ad group show --group "*) id=${args#ad group show --group }; id=${id% --query*}; jq -e --arg id "$id" 'first(.[] | select(.objectId == $id) | {objectId, name}) // empty' "$FAKE/groups.json" || exit 3 ;;
+  "ad user list --filter displayName eq '"*) n=${args#ad user list --filter displayName eq \'}; n=${n%\' --query*}; n=${n//\'\'/\'}; jq --arg n "$n" '[.[] | select(.displayName == $n) | {objectId, name, type: "User"}]' "$FAKE/users.json" ;;
+  "ad group list --filter displayName eq '"*) n=${args#ad group list --filter displayName eq \'}; n=${n%\' --query*}; n=${n//\'\'/\'}; jq --arg n "$n" '[.[] | select(.name == $n) | {objectId, name, type: "Group"}]' "$FAKE/groups.json" ;;
+  "ad app delete --id "*) sed -i "/^${5#app-}\$/d" "$FAKE/apps" ;;
+  "provider show -n "*" --query registrationState -o tsv") grep -qx "$4" "$FAKE/unregistered" 2>/dev/null && echo NotRegistered || echo Registered ;;
+  "provider show -n "*) echo '["East US 2"]' ;;
+  "vm list-skus "*) cat "$FAKE/sku.json" ;;
+  "vm list-usage "*) cat "$FAKE/vm-usage.json" ;;
+  "postgres flexible-server list-skus "*) echo '[{"supportedServerEditions": [{"supportedServerSkus": [{"name": "Standard_SyntheticDb"}]}], "supportedServerVersions": [{"name": "18"}]}]' ;;
+  *"/servicePrincipals/"*"/appRoleAssignedTo"*)
+    if [[ $1 == rest && $3 == get ]]; then
+      [[ ! -f $FAKE/graph-down ]] || exit 1
+      jq '{value: .}' "$FAKE/assigned.json"
+    elif [[ -f $FAKE/premium ]]; then
+      body=${args##*--body }; body=${body%% -o none}
+      jq --argjson b "$body" '. + [$b]' "$FAKE/assigned.json" >"$FAKE/assigned.next" && mv "$FAKE/assigned.next" "$FAKE/assigned.json"
+    else
+      echo 'Bad Request({"error":{"message":"Synthetic: this tenant cannot assign groups"}})' >&2; exit 1
+    fi ;;
+  "rest --method post "*)
+    name=$(grep -Eo '"(name|subdomainName)":"[^"]*"' <<<"$*" | cut -d'"' -f4)
+    grep -qx "$name" "$FAKE/taken" 2>/dev/null && echo false || echo true ;;
+  *"/providers/Microsoft.Authorization/permissions"*) cat "$FAKE/permissions.json" ;;
+  *"memberOf/microsoft.graph.directoryRole"*) cat "$FAKE/roles.json" ;;
+  *"authorizationPolicy"*) echo true ;;
+  *"applications(uniqueName="*) app=$(grep -Eo "uniqueName='[^']*'" <<<"$*" | cut -d"'" -f2)
+    grep -qx "$app" "$FAKE/apps" 2>/dev/null || exit 3
+    [[ $* == *"-o none"* ]] || jq -n --arg n "$app" '{id: ("app-" + $n), appId: ("client-" + $n), displayName: $n}' ;;
+  "rest --method delete "*) echo "$*" >>"$FAKE/purged" ;;
+  "keyvault list-deleted "*) cat "$FAKE/deleted-vaults" 2>/dev/null || true ;;
+  "keyvault certificate show "*) exit 3 ;;
+  "keyvault purge "* | "cognitiveservices account purge "*) ;;
+  "cognitiveservices account list-deleted "*) ;;
+  "cognitiveservices model list "*) cat "$FAKE/models.json" ;;
+  "cognitiveservices usage list "*) cat "$FAKE/ai-usage.json" ;;
+  "group exists -n rg-synthetic") cat "$FAKE/group-exists" ;;
+  "group exists -n "*) echo false ;;
+  "group show -n rg-synthetic --query location -o tsv") echo eastus2 ;;
+  "group show -n rg-synthetic --query tags."*) cat "$FAKE/created-by" 2>/dev/null || true ;;
+  "group create "*) echo true >"$FAKE/group-exists" ;;
+  "group delete "*) echo false >"$FAKE/group-exists"; echo '[]' >"$FAKE/resources.json" ;;
+  "deployment group create "*) file=${args##*--parameters @}; cp "${file%% *}" "$FAKE/params.json"
+    [[ ! -f $FAKE/deploy-fails ]] || { echo "Synthetic: the deployment failed" >&2; exit 1; }
+    jq --slurpfile p "$FAKE/params.json" '.attention.value = $p[0].parameters.attention.value' "$FAKE/outputs.json" >"$FAKE/deployed" ;;
+  "deployment group what-if "*) ;;
+  "deployment group show "*"--query name -o tsv") [[ -f $FAKE/deployed ]] || exit 3; echo deployed ;;
+  "deployment group list "*) echo '[]' ;;
+  "deployment group show "*"--query properties.outputs -o json") cat "$FAKE/deployed" 2>/dev/null || exit 3 ;;
+  "deployment group show "*"--query properties.parameters -o json") jq .parameters "$FAKE/params.json" ;;
+  "aks show "*"--query id -o tsv") echo "$RG_ID/providers/Microsoft.ContainerService/managedClusters/aks-synthetic" ;;
+  "aks show "*"authorizedIpRanges"*) cat "$FAKE/ranges.json" ;;
+  "aks update "*) value=${args##*--api-server-authorized-ip-ranges }; value=${value%% *}
+    jq -Rc 'split(",")' <<<"$value" >"$FAKE/ranges.json"; echo "$value" >>"$FAKE/range-history" ;;
+  "aks get-credentials "*) ;;
+  "role assignment list --scope "*"--assignee "*) ;;
+  "role assignment list --scope "*) cat "$FAKE/namespace-assignments.json" 2>/dev/null || echo '[]' ;;
+  "role assignment create "* | "role assignment delete "*) ;;
+  "resource show --ids "*"/fluxConfigurations/"*) echo Compliant ;;
+  "resource list --resource-type Microsoft.ContainerService/managedClusters --tag app=breaking-b -o json") cat "$FAKE/clusters.json" ;;
+  "resource list -g rg-synthetic --resource-type "*) ;;
+  "resource list --tag "*) jq -c '[.[] | select(.tagged)] | map(.id)' "$FAKE/resources.json" | {
+      if [[ $* == *"-o tsv"* ]]; then jq -r '.[]'; else cat; fi; } ;;
+  "resource list -g rg-synthetic --query [].id -o json") jq -c 'map(.id)' "$FAKE/resources.json" ;;
+  "resource delete --ids "*) id=$4; echo "$id" >>"$FAKE/deleted"
+    jq -c --arg id "$id" 'map(select((.id | ascii_downcase) != ($id | ascii_downcase)))' "$FAKE/resources.json" >"$FAKE/r" && mv "$FAKE/r" "$FAKE/resources.json" ;;
+  "resource show --ids "*"/dnszones/"*"--query name -o tsv") echo example.com ;;
+  "resource show --api-version "*"isConfigPendingRestart"*) cat "$FAKE/pending" 2>/dev/null || echo false ;;
+  "postgres flexible-server restart "*) ;;
+  "network dns record-set a delete "*) n=${args#*-n }; n=${n%% *}; jq -c --arg n "$n" 'map(select(.name != $n or (.type | endswith("/A") | not)))' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json" ;;
+  "network dns record-set list "*) cat "$FAKE/records.json" 2>/dev/null || echo '[]' ;;
+  "network public-ip list "*) jq -n '[{ipAddress: "203.0.113.10", tags: {"k8s-azure-service": "breaking-b/breaking-b-approuting-istio"}}]' ;;
+  *) echo "fake az: unexpected call: $*" >&2; exit 9 ;;
+esac
+EOF
+cat >"$WORK/bin/kubectl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE/kubectl.log"
+case "$*" in
+  *" get deployment breaking-b-api "*) echo "ghcr.io/synthetic/breaking-b@sha256:synthetic" ;;
+  *" apply -f -") cat >"$FAKE/pod.yaml" ;;
+  *" wait "*) [[ ! -f $FAKE/pod-fails ]] ;;
+  *" port-forward "*) echo "Forwarding from 127.0.0.1:15432 -> 5432"; sleep 30 ;;
+  *) ;;
+esac
+EOF
+cat >"$WORK/bin/psql" <<'EOF'
+#!/usr/bin/env bash
+[[ $1 == --version ]] && { echo "psql (PostgreSQL) 17.2"; exit 0; }
+printf '%s\n' "$@" >"$FAKE/psql.args"
+[[ -n ${PGPASSWORD:-} ]] && echo "password from token: yes" >>"$FAKE/psql.args"
+EOF
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$FAKE/kubelogin.log"\n' >"$WORK/bin/kubelogin"
+printf '#!/usr/bin/env bash\necho 203.0.113.7\n' >"$WORK/bin/dig"
+printf '#!/usr/bin/env bash\nexit 7\n' >"$WORK/bin/curl"
+chmod +x "$WORK"/bin/*
+
+# A fresh fake world: a new resource group, quota and permission enough,
+# names free, and a tenant without Microsoft Entra ID P1 or P2.
+world() {
+  FAKE=$(mktemp -d "$WORK/case.XXXXXX")
+  export FAKE HOME=$FAKE
+  echo 2.94.0 >"$FAKE/az-version"
+  echo false >"$FAKE/group-exists"
+  jq -n '[{name: "Standard_Synthetic2", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "2"}]},
+    {name: "Standard_Synthetic4", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "4"}]}]' >"$FAKE/sku.json"
+  jq -n '[{name: {value: "standardSyntheticFamily"}, currentValue: 0, limit: 100}, {name: {value: "cores"}, currentValue: 0, limit: 100}]' >"$FAKE/vm-usage.json"
+  echo '{"value": [{"actions": ["*"], "notActions": []}]}' >"$FAKE/permissions.json"
+  echo '["Application Administrator"]' >"$FAKE/roles.json"
+  echo '[]' >"$FAKE/assigned.json"
+  jq -n --arg a "$ALICE" '[{objectId: $a, name: "alice@example.com", displayName: "Alice Synthetic"}]' >"$FAKE/users.json"
+  jq -n --arg t "$TEAM" --arg t1 "$TWIN1" --arg t2 "$TWIN2" \
+    '[{objectId: $t, name: "Synthetic team"}, {objectId: $t1, name: "Synthetic twins"}, {objectId: $t2, name: "Synthetic twins"}]' >"$FAKE/groups.json"
+  jq -n '[("gpt-6-luna", "gpt-6-sol", "text-embedding-3-small") as $m
+    | {model: {name: $m, version: "1", format: "OpenAI", isDefaultVersion: true, skus: [{name: "DataZoneStandard", usageName: ("OpenAI.DataZoneStandard." + $m)}]}}]' >"$FAKE/models.json"
+  jq -n '[("gpt-6-luna", "gpt-6-sol", "text-embedding-3-small") as $m | {name: {value: ("OpenAI.DataZoneStandard." + $m)}, currentValue: 0, limit: 100}]' >"$FAKE/ai-usage.json"
+  jq -n --arg rg "$RG_ID" '{
+    size: {value: "small"}, clusterName: {value: "aks-synthetic"}, nodeResourceGroup: {value: "rg-synthetic-nodes"},
+    keyVault: {value: "kv-synthetic"}, databaseHost: {value: "psql-synthetic.postgres.database.azure.com"}, databaseName: {value: "breakingb"},
+    attention: {value: []}, appRoles: {value: {principalId: "sp-synthetic", Admin: "role-admin", User: "role-user"}},
+    urls: {value: {app: "https://bb.example.com/", apiDocs: "https://bb.example.com/openapi", mcp: "https://bb.example.com/mcp",
+      grafana: "https://bb.example.com/grafana/", health: "https://bb.example.com/health/ready"}},
+    owned: {value: {resources: [($rg + "/providers/Microsoft.ContainerService/managedClusters/aks-synthetic"),
+      ($rg + "/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-synthetic")], directoryObjects: [],
+      roleAssignments: ["/subscriptions/synthetic-dns/providers/Microsoft.Authorization/roleAssignments/dns"]}}}' >"$FAKE/outputs.json"
+  CONFIG=$FAKE/deploy.env
+  : >"$CONFIG"
+}
+
+deploy() { (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --config "$CONFIG" --resource-group rg-synthetic \
+  --hostname bb.example.com --release v1.2.3 --image-digest "$DIGEST" "$@") >"$FAKE/out" 2>&1; }
+param() { jq -c --arg k "$1" '.parameters[$k].value' "$FAKE/params.json"; }
+created() { grep -cE "^(group|deployment group|role assignment) create " "$FAKE/az.log" || true; }
+
+pass() { printf 'ok   %s\n' "$1"; }
+fail() { printf 'FAIL %s\n' "$1"; sed 's/^/     /' "$FAKE/out"; FAILED=1; }
+check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
+
+# --- deploy.sh -----------------------------------------------------
+
+world
+t1() {
+  deploy --yes --name breakingbsyn &&
+    grep -q "^group create -n rg-synthetic -l eastus2 --tags app=breaking-b breaking-b-deployment=breakingbsyn breaking-b-created-by=breakingbsyn " "$FAKE/az.log" &&
+    [[ $(param createdResourceGroup) == true && $(param size) == '"small"' && $(param aiEnabled) == false ]] &&
+    [[ $(param admins) == "[{\"objectId\":\"$ME\",\"type\":\"User\"}]" && $(param grantConsent) == true ]] &&
+    [[ $(param budgetAmount) == 300 && $(param budgetEmails) == '["jane@example.com"]' ]] &&
+    grep -q "^role assignment create --scope .*/managedClusters/aks-synthetic/namespaces/breaking-b --assignee-object-id $ME .*--role Azure Kubernetes Service RBAC Writer --description breaking-b-deployment=breakingbsyn" "$FAKE/az.log" &&
+    grep -q "Resource group: rg-synthetic" "$FAKE/out" && grep -q "teardown.sh --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out" &&
+    grep -q "Name prefix: breakingbsyn (deploy.sh --name" "$FAKE/out" &&
+    for section in "1. Addresses" "2. Sign-in" "3. First data load" "4. Next step" "5. Deployment" "6. Cost and control" "7. Database access" "8. Needs attention"; do
+      grep -q "^$section" "$FAKE/out" || return 1
+    done &&
+    grep -q "point bb.example.com to 203.0.113.10" "$FAKE/out" &&
+    grep -q "Import the certificate" "$FAKE/out" &&
+    grep -q "^3. First data load" "$FAKE/breaking-b-breakingbsyn.txt"
+}
+check "--yes deploys with defaults: tags the new group, makes the deployer Admin, prints and saves every summary section (DEP-06, DS-01, DS-04)" t1
+
+world
+t2() {
+  printf 'BREAKINGB_SIZE=large\nBREAKINGB_LOCATION=eastus2\n' >"$CONFIG"
+  BREAKINGB_SIZE=standard deploy --yes --name breakingbsyn && [[ $(param size) == '"standard"' ]] || return 1
+  BREAKINGB_SIZE=standard deploy --yes --name breakingbsyn --size small && [[ $(param size) == '"small"' ]] || return 1
+  deploy --yes --name breakingbsyn && [[ $(param size) == '"large"' ]]
+}
+check "flags win over environment variables, which win over the config file (DEP-03, DS-03)" t2
+
+world
+t3() { ! deploy --yes --name breakingbsyn --no-deployer-admin && [[ $(created) == 0 ]] && grep -q "nobody would be an Admin" "$FAKE/out"; }
+check "--no-deployer-admin without other Admins refuses before anything is created (IAM-04, DS-10)" t3
+
+world
+jq '.[0].currentValue = 98' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
+t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "needs 4 standardSyntheticFamily vCPU quota in eastus2 to start; 2 are free. Request more" "$FAKE/out"; }
+check "too little vCPU quota stops before anything is created, saying how to fix it (DEP-04, DS-05)" t4
+
+world
+jq '.[0].currentValue = 92' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
+t5() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"Autoscaling can reach 10 vCPUs; 8 of the standardSyntheticFamily vCPU quota"* ]]; }
+check "quota for the start but not the autoscaling maximum deploys and records the shortfall for the summary" t5
+
+world
+echo kv-breakingbsyn >"$FAKE/taken"
+t6() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Choose another --name, or purge" "$FAKE/out"; }
+check "a taken name the operator chose is reported before anything is created (INF-03, DS-06)" t6
+
+world
+t7() { deploy --yes && [[ $(jq -r '.parameters.name.value' "$FAKE/params.json") =~ ^breakingb[a-z0-9]{5}$ ]]; }
+check "the default name is breakingb with a random suffix (DEP-02)" t7
+
+world
+echo '{"value": [{"actions": ["*/read"], "notActions": []}]}' >"$FAKE/permissions.json"
+t8() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "You may not create resource groups" "$FAKE/out"; }
+check "missing permission stops before anything is created and names what is needed (DEP-04, DS-07)" t8
+
+world
+t9() {
+  deploy --yes --name breakingbsyn --users "alice@example.com,Synthetic team" &&
+    [[ $(param users) == "[{\"objectId\":\"$ALICE\",\"type\":\"User\"},{\"objectId\":\"$TEAM\",\"type\":\"Group\"}]" ]] &&
+    grep -q "Group $TEAM was not given the User role. Group assignment requires Entra ID P1 or P2; assign users individually or upgrade. Microsoft Graph: .*cannot assign groups" "$FAKE/out" &&
+    grep -q -- "- Group $TEAM does not hold the User role. Group assignment requires Entra ID P1 or P2" "$FAKE/out" &&
+    grep -q "Users: 1 assigned" "$FAKE/out" &&
+    ! grep -q subscribedSkus "$FAKE/az.log"
+}
+check "a group whose assignment fails, as without Entra ID P1 or P2, is reported with IAM-05's message, without license detection; the rest deploys (IAM-02, IAM-05, DS-08, DS-09)" t9
+
+world
+touch "$FAKE/premium"
+t10() {
+  deploy --yes --name breakingbsyn --admins "Synthetic team" &&
+    [[ $(jq -c . "$FAKE/assigned.json") == "[{\"principalId\":\"$TEAM\",\"resourceId\":\"sp-synthetic\",\"appRoleId\":\"role-admin\"}]" ]] &&
+    ! grep -q "does not hold" "$FAKE/out" &&
+    jq -n '[{resourceGroup: "rg-synthetic", tags: {"breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json" &&
+    (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --show-endpoints) >"$FAKE/out" 2>&1 &&
+    ! grep -q "does not hold" "$FAKE/out" && [[ $(grep -c "appRoleAssignedTo.*--body" "$FAKE/az.log") == 1 ]]
+}
+check "a group is given its role after the deployment, once (IAM-05)" t10
+
+world
+touch "$FAKE/deploy-fails"
+t10g() {
+  ! deploy --yes && name=$(jq -r .parameters.name.value "$FAKE/params.json") &&
+    grep -q "To retry, run deploy.sh again with --name $name and the same other settings" "$FAKE/out" &&
+    grep -q "^Name prefix: *$name (--name" "$FAKE/out"
+}
+check "a failed deployment names the generated --name to retry with, so a retry updates it instead of creating a second one (DEP-05, DEP-06)" t10g
+
+world
+t10e() {
+  deploy --yes --name breakingbsyn --readers "Synthetic team" &&
+    [[ $(param readers) == "[{\"name\":\"Synthetic team\",\"objectId\":\"$TEAM\",\"objectType\":\"group\"}]" ]] &&
+    ! grep -q "Group $TEAM" "$FAKE/out"
+}
+check "a database reader group is kept whatever the tenant's license: its login is not an app role (DB-09)" t10e
+
+world
+touch "$FAKE/graph-down"
+t10f() {
+  deploy --yes --name breakingbsyn --admins "Synthetic team" &&
+    ! grep -q "appRoleAssignedTo.*--body" "$FAKE/az.log" &&
+    grep -q -- "- Could not read whether group $TEAM holds the Admin role" "$FAKE/out" && grep -q "Admins: 1 assigned" "$FAKE/out"
+}
+check "when the role assignments cannot be read, each group is listed as unchecked, not silently passed (IAM-05)" t10f
+
+world
+t10b() { deploy --yes --name breakingbsyn --users "Alice Synthetic,$TEAM" && [[ $(param users) == "[{\"objectId\":\"$ALICE\",\"type\":\"User\"},{\"objectId\":\"$TEAM\",\"type\":\"Group\"}]" ]]; }
+check "a display name that one user has, and a group's object ID, are accepted (IAM-05)" t10b
+
+world
+t10c() { ! deploy --yes --name breakingbsyn --admins "Synthetic twins" && [[ $(created) == 0 ]] && grep -q "Synthetic twins names 2 users or groups" "$FAKE/out" && grep -q "Group Synthetic twins $TWIN1" "$FAKE/out" && grep -q "Group Synthetic twins $TWIN2" "$FAKE/out"; }
+check "a display name that several groups share stops the script and lists them (IAM-05)" t10c
+
+world
+t10d() { ! deploy --yes --name breakingbsyn --users "Nobody synthetic" && [[ $(created) == 0 ]] && grep -q "No user or group Nobody synthetic in this tenant (in the User list)" "$FAKE/out"; }
+check "a name nobody has stops the script (IAM-05)" t10d
+
+world
+echo 2.70.0 >"$FAKE/az-version"
+t11() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Azure CLI 2.70.0 is older than 2.73.0. Run: az upgrade" "$FAKE/out"; }
+check "an old Azure CLI stops the run with the upgrade command (DEP-04)" t11
+
+world
+echo Microsoft.KubernetesConfiguration >"$FAKE/unregistered"
+t12() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "az provider register --wait --namespace Microsoft.KubernetesConfiguration" "$FAKE/out"; }
+check "an unregistered resource provider stops the run with the command to register it (DEP-04)" t12
+
+world
+echo '["Application Developer"]' >"$FAKE/roles.json"
+t13() { deploy --yes --name breakingbsyn && [[ $(param grantConsent) == false ]] && grep -q "Sign-in consent was not granted" "$FAKE/out"; }
+check "without a role that may grant consent, consent is skipped and listed as needing attention" t13
+
+world
+t14() {
+  deploy --yes --name breakingbsyn --ai on --daily-requests 40 &&
+    [[ $(param aiEnabled) == true && $(param aiDeployments | jq length) == 3 ]] &&
+    [[ $(param aiDeployments | jq -r '.[] | select(.role == "embeddings") | .deployment') == embeddings-text-embedding-3-small ]] &&
+    [[ $(param aiLimits) == '"{\"dailyRequests\":40}"' ]]
+}
+check "AI on deploys one checked model a role and passes first-install limits (AI-11, ADM-11)" t14
+
+world
+jq '.[0].currentValue = 95' "$FAKE/ai-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/ai-usage.json"
+t15() { ! deploy --yes --name breakingbsyn --ai on && [[ $(created) == 0 ]] && grep -q "needs 30 thousand tokens per minute .* 5 are free" "$FAKE/out"; }
+check "too little model quota stops the run before anything is created (DEP-04, DS-05)" t15
+
+world
+t15b() {
+  deploy --yes --name breakingbsyn --size large --ai on && [[ $(param aiDeployments | jq -c '[.[].capacity] | unique') == "[100]" ]]
+}
+check "each size's default AI capacity is its preset's (SCL-13)" t15b
+
+world
+# 100 free: one role of 60 fits, a second role on the same model does not.
+t15c() {
+  ! deploy --yes --name breakingbsyn --size standard --ai on --proposals-model gpt-6-luna && [[ $(created) == 0 ]] &&
+    grep -q "proposals: gpt-6-luna needs 60 thousand tokens per minute .* 40 are free" "$FAKE/out"
+}
+check "roles on one model share its quota (DEP-04)" t15c
+
+world
+t15d() {
+  deploy --yes --name breakingbsyn && [[ $(param defender) == false && $(param auditLogs) == false ]] &&
+    grep -q "Defender for the database off; audit logs off" "$FAKE/out" && ! grep -q "flexible-server restart" "$FAKE/az.log"
+}
+check "Defender and audit logs are off by default (SEC-15)" t15d
+
+world
+echo true >"$FAKE/pending"
+t15e() {
+  deploy --yes --name breakingbsyn --defender on --audit-logs on && [[ $(param defender) == true && $(param auditLogs) == true ]] &&
+    grep -q "^postgres flexible-server restart -g rg-synthetic -n psql-breakingbsyn" "$FAKE/az.log"
+}
+check "Defender and audit logs turn on by flag, and the server restarts once for audit logging (SEC-15)" t15e
+
+world
+t16() {
+  deploy --yes --name breakingbsyn && rm "$FAKE/az.log" &&
+    jq -n '[{resourceGroup: "rg-synthetic", tags: {"breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json" &&
+    (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --show-endpoints) >"$FAKE/out" 2>&1 &&
+    grep -q "^1. Addresses" "$FAKE/out" && grep -q "Deployment ID: breakingbsyn" "$FAKE/out" &&
+    grep -q "Resource group: rg-synthetic" "$FAKE/out" && grep -q "teardown.sh --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out" &&
+    ! grep -q " create " "$FAKE/az.log"
+}
+check "--show-endpoints reproduces the summary from the deployment outputs and tags, creating nothing (DEP-07, DS-11)" t16
+
+world
+echo true >"$FAKE/group-exists"
+t17() { deploy --name breakingbsyn --yes --what-if && [[ $(created) == 0 ]] && grep -q "^deployment group what-if " "$FAKE/az.log"; }
+check "--what-if previews and creates nothing" t17
+
+t18() {
+  "$DEPLOY" --help 2>"$FAKE/help"; [[ $? == 2 ]] &&
+    grep -q -- "--show-endpoints" "$FAKE/help" && grep -q "^Requires" "$FAKE/help" && ! grep -q '^#' "$FAKE/help"
+}
+check "--help prints the usage the flags reference is generated from (DEP-08)" t18
+
+t19() {
+  for size in small standard large; do
+    want=$(grep -Eo "$size\) echo [0-9]+" "$DEPLOY" | grep -Eo '[0-9]+$')
+    column=$(($(printf 'small\nstandard\nlarge\n' | grep -n "^$size$" | cut -d: -f1) + 2))
+    total=$(grep -E '^\| \*\*Total\*\*' "$ROOT/docs/specification/costs.md" | tr -d ',*' | awk -F'|' -v col="$column" '{print $col}' | grep -Eo '[0-9]+')
+    [[ -n $want && $want == "$total" ]] || return 1
+  done
+}
+check "the cost deploy.sh prints for each size matches the Costs page (DEP-05)" t19
+
+world
+t27() {
+  deploy --yes --name breakingbsyn --parameters-only "$FAKE/azd.parameters.json" &&
+    grep -q "^group create " "$FAKE/az.log" && ! grep -q "^deployment group create " "$FAKE/az.log" &&
+    [[ $(jq -r '.parameters.deploymentId.value' "$FAKE/azd.parameters.json") == breakingbsyn ]] || return 1
+  # azd deploys; the hook then runs the steps after the deployment.
+  cp "$FAKE/azd.parameters.json" "$FAKE/params.json" && cp "$FAKE/outputs.json" "$FAKE/deployed" &&
+    jq -n '[{resourceGroup: "rg-synthetic", tags: {"breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json" &&
+    (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --after-deployment --resource-group rg-synthetic --deployment-id breakingbsyn) >"$FAKE/out" 2>&1 &&
+    grep -q "^role assignment create --scope .*/namespaces/breaking-b " "$FAKE/az.log" && grep -q "^1. Addresses" "$FAKE/out"
+}
+check "the Azure Developer CLI hooks: preflight writes the parameters without deploying, and the steps after the deployment print the summary" t27
+
+t28() {
+  local key usage
+  usage=$(sed -n '/^# Usage:/,/^# Requires/p' "$DEPLOY")
+  while IFS= read -r key; do
+    grep -Eq "\b$key\b" <<<"$usage" || { echo "not in deploy.sh --help: $key" >"$FAKE/out"; return 1; }
+  done < <(grep -Eo '^# BREAKINGB_[A-Z_]+' "$ROOT/deploy.env.example" | cut -c13-)
+}
+check "every setting in deploy.env.example is one deploy.sh documents (DEP-03)" t28
+
+# --- teardown.sh ---------------------------------------------------
+
+owned_world() {
+  world
+  echo true >"$FAKE/group-exists"
+  deploy --yes --name breakingbsyn >/dev/null
+  printf 'breaking-b-breakingbsyn\nbreaking-b-breakingbsyn-mcp\n' >"$FAKE/apps"
+  jq -n --arg rg "$RG_ID" '[
+    {id: ($rg + "/providers/Microsoft.ContainerService/managedClusters/aks-synthetic"), tagged: true},
+    {id: ($rg + "/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-synthetic"), tagged: true},
+    {id: ($rg + "/providers/Microsoft.KeyVault/vaults/kv-breakingbsyn"), tagged: true}]' >"$FAKE/resources.json"
+  rm -f "$FAKE/az.log"
+}
+teardown() { (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$TEARDOWN" --resource-group rg-synthetic --deployment-id breakingbsyn "$@") >"$FAKE/out" 2>&1; }
+
+owned_world
+echo breakingbsyn >"$FAKE/created-by"
+t20() {
+  echo breakingbsyn >"$FAKE/answers"
+  BB_TTY=$FAKE/answers teardown &&
+    grep -q "the resource group rg-synthetic, which this deployment created" "$FAKE/out" &&
+    grep -q "database and all its backups are deleted permanently" "$FAKE/out" &&
+    grep -q "Export settings" "$FAKE/out" &&
+    grep -q "^group delete -n rg-synthetic --yes" "$FAKE/az.log" &&
+    [[ $(grep -c "^ad app delete " "$FAKE/az.log") == 2 ]] &&
+    grep -q "^role assignment delete --ids /subscriptions/synthetic-dns/" "$FAKE/az.log" &&
+    grep -q "Nothing left" "$FAKE/out"
+}
+check "teardown lists, warns, deletes the group it created, the app registrations and outside role assignments, then finds nothing left (TDN-01 to TDN-03, DS-21)" t20
+
+owned_world
+echo breakingbsyn >"$FAKE/created-by"
+zone=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.com
+deploy --yes --name breakingbsyn --dns-zone "$zone" >/dev/null
+jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A"}, {name: "a-bb", type: "Microsoft.Network/dnszones/TXT"},
+  {name: "bb-staging", type: "Microsoft.Network/dnszones/A"}]' >"$FAKE/records.json"
+rm -f "$FAKE/az.log"
+t20b() {
+  teardown --yes &&
+    grep -q "the A record bb.example.com in the DNS zone example.com" "$FAKE/out" &&
+    grep -q "^network dns record-set a delete -n bb --yes -o none --subscription synthetic-dns -g rg-dns -z example.com" "$FAKE/az.log" &&
+    grep -q "Other records for bb.example.com remain .*TXT a-bb" "$FAKE/out" &&
+    grep -q "Nothing left" "$FAKE/out" && jq -e 'any(.name == "bb-staging")' "$FAKE/records.json" >/dev/null
+}
+check "teardown deletes the gateway's A record in the operator's DNS zone, leaves another host's, and names the records it leaves (TDN-02, TDN-03)" t20b
+
+owned_world
+t21() {
+  echo wrong >"$FAKE/answers"
+  ! BB_TTY=$FAKE/answers teardown && ! grep -q " delete " "$FAKE/az.log" && grep -q "Nothing was deleted" "$FAKE/out"
+}
+check "teardown deletes nothing unless the deployment ID is typed back (TDN-01)" t21
+
+owned_world
+jq --arg rg "$RG_ID" '. + [{id: ($rg + "/providers/Microsoft.Storage/storageAccounts/unrelated"), tagged: false}]' "$FAKE/resources.json" >"$FAKE/r" && mv "$FAKE/r" "$FAKE/resources.json"
+t22() {
+  teardown --yes &&
+    grep -q "kept: .*/storageAccounts/unrelated" "$FAKE/out" &&
+    ! grep -q "^group delete" "$FAKE/az.log" &&
+    ! grep -qi "unrelated" "$FAKE/deleted" &&
+    grep -qi "managedclusters/aks-synthetic" "$FAKE/deleted" && grep -qi "flexibleservers/psql-synthetic" "$FAKE/deleted"
+}
+check "in a reused group with an unrelated resource, teardown deletes only what the deployment owns and keeps the group (INF-02, TDN-02, DS-24)" t22
+
+owned_world
+echo breakingbsyn >"$FAKE/created-by"
+echo kv-breakingbsyn >"$FAKE/deleted-vaults"
+t23() {
+  echo nope >"$FAKE/answers"
+  BB_TTY=$FAKE/answers teardown --yes --purge && ! grep -q "^keyvault purge" "$FAKE/az.log" && grep -q "Not purged" "$FAKE/out" || return 1
+  owned_world
+  echo breakingbsyn >"$FAKE/created-by"
+  echo kv-breakingbsyn >"$FAKE/deleted-vaults"
+  echo purge >"$FAKE/answers"
+  BB_TTY=$FAKE/answers teardown --yes --purge && grep -q "^keyvault purge --name kv-breakingbsyn --location eastus2" "$FAKE/az.log"
+}
+check "purging soft-deleted resources needs its own confirmation, even with --yes (TDN-02, DS-23)" t23
+
+# --- db-connect.sh -------------------------------------------------
+
+connect_world() {
+  world
+  deploy --yes --name breakingbsyn >/dev/null
+  jq -n '[{resourceGroup: "rg-synthetic", tags: {"breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json"
+  echo '["0.0.0.0/32"]' >"$FAKE/ranges.json"
+  rm -f "$FAKE/az.log"
+}
+connect() { (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$CONNECT" "$@") >"$FAKE/out" 2>&1; }
+
+connect_world
+t24() {
+  connect -- -c "select 1" &&
+    [[ $(head -n1 "$FAKE/range-history") == 203.0.113.7/32 ]] &&
+    grep -qx "host=psql-synthetic.postgres.database.azure.com hostaddr=127.0.0.1 port=15432 dbname=breakingb user='jane@example.com' sslmode=verify-full sslrootcert=system" "$FAKE/psql.args" &&
+    grep -qx "password from token: yes" "$FAKE/psql.args" &&
+    ! grep -rq synthetic-token "$FAKE/out" &&
+    grep -q "automountServiceAccountToken: false" "$FAKE/pod.yaml" &&
+    grep -q "app.kubernetes.io/component: db-tunnel" "$FAKE/pod.yaml" &&
+    grep -q "command: \[dotnet, BreakingB.Worker.dll, db, tunnel, psql-synthetic.postgres.database.azure.com, \"5432\"\]" "$FAKE/pod.yaml" &&
+    grep -q " delete pod breaking-b-db-tunnel-" "$FAKE/kubectl.log" &&
+    [[ $(cat "$FAKE/ranges.json") == '["0.0.0.0/32"]' ]]
+}
+check "db-connect replaces the placeholder with the caller's address, verifies the real hostname over the tunnel, uses the token unprinted, and restores everything (DB-09, SEC-14, DS-19)" t24
+
+connect_world
+echo '["0.0.0.0/32","198.51.100.0/24"]' >"$FAKE/ranges.json"
+echo '["198.51.100.0/24"]' >"$FAKE/ranges.json"
+t25() { connect --address 192.0.2.9 && [[ $(cat "$FAKE/ranges.json") == '["198.51.100.0/24"]' ]] && grep -qx "198.51.100.0/24,192.0.2.9/32" "$FAKE/range-history"; }
+check "db-connect keeps other allowed addresses and removes only its own" t25
+
+connect_world
+touch "$FAKE/pod-fails"
+t26() {
+  ! connect && grep -q "The relay pod did not start" "$FAKE/out" &&
+    grep -q " delete pod breaking-b-db-tunnel-" "$FAKE/kubectl.log" && [[ $(cat "$FAKE/ranges.json") == '["0.0.0.0/32"]' ]]
+}
+check "db-connect cleans up the pod and the address after a failure too" t26
+
+exit "$FAILED"

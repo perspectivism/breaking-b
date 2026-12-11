@@ -1,6 +1,6 @@
 # The commands CI runs, for local use. Run from the repository root.
 .DEFAULT_GOAL := help
-.PHONY: budgets build check docs format help licenses lint screenshots setup test
+.PHONY: budgets build check docs format help infra licenses lint screenshots setup test
 
 PRETTIER := src/web/node_modules/.bin/prettier
 
@@ -20,6 +20,9 @@ test: ## Run every test
 	npm --prefix src/web test
 	node --test "scripts/build/*.test.mjs"
 	scripts/test-ai-setup.sh
+	scripts/test-compose-credentials.sh
+	scripts/test-deploy.sh
+	scripts/dev/with-test-db.sh scripts/test-rate-limit.sh
 
 budgets: ## Check the performance budgets, alone (after build)
 	BREAKINGB_BUDGETS=1 scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Web.Tests -- -class "*BudgetTests"
@@ -35,6 +38,7 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	node scripts/build/check-contract.mjs
 	node scripts/build/check-observability.mjs
 	node scripts/build/dataset-inventory.mjs --check
+	node scripts/build/deploy-flags.mjs --check
 	node scripts/build/glossary.mjs --check
 	node scripts/build/input-shapes.mjs --check
 	node scripts/build/reason-codes.mjs --check
@@ -43,6 +47,11 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	scripts/dev/with-test-db.sh node scripts/build/database-schema.mjs --check
 	node scripts/build/trace-tests.mjs
 	node scripts/build/web-contract.mjs --check
+
+infra: ## Check the Helm chart, the Flux manifests and the Azure templates (needs helm, yq, az)
+	scripts/build/check-chart.sh
+	node scripts/build/check-flux.mjs
+	scripts/build/check-bicep.sh
 
 format: ## Fix lint and formatting
 	dotnet format
@@ -55,6 +64,7 @@ docs: ## Regenerate the generated docs (after build)
 	BREAKINGB_WRITE_CONTRACTS=1 scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Api.Tests -- -class "*ContractTests"
 	node scripts/build/api-reference.mjs
 	node scripts/build/dataset-inventory.mjs
+	node scripts/build/deploy-flags.mjs
 	node scripts/build/glossary.mjs
 	node scripts/build/input-shapes.mjs
 	node scripts/build/reason-codes.mjs
@@ -69,4 +79,4 @@ screenshots: ## Regenerate the documentation screenshots (after build)
 licenses: ## Check dependency licenses (after setup and build)
 	node scripts/build/check-licenses.mjs
 
-check: build test budgets lint licenses ## Everything CI checks in code
+check: build test budgets lint licenses infra ## Everything CI checks in code

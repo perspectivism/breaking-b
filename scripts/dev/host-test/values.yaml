@@ -1,0 +1,8 @@
+# The host test's values over deploy/helm/breaking-b/tests/values-kind.yaml
+# (K8S-03): two api pods for the cross-pod rate-limit test (SCL-11), and
+# the synthetic configuration: no ingest schedule runs, so nothing is
+# downloaded from CMS.
+api:
+  replicas: 2
+ingest:
+  suspend: true

@@ -90,32 +90,48 @@ public sealed class SearchService(NpgsqlDataSource database)
         q = q.Trim();
         await using var connection = await database.OpenConnectionAsync();
 
-        // Parameterized throughout (SEC-03); only the table and column, from this class, are written in.
         var rows = await connection.QueryAsync<Found>(
-            $"""
-            WITH release AS (
-              SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
-            found AS (
-              SELECT c.{key} AS code, c.long_description, c.short_description,
-                CASE WHEN c.{key} = upper(@q) THEN 'exact'
-                  WHEN c.{key} LIKE upper(@prefix) || '%' THEN 'prefix'
-                  WHEN to_tsvector('english', coalesce(c.long_description, '') || ' ' || coalesce(c.short_description, '')) @@ websearch_to_tsquery('english', @q) THEN 'words'
-                  WHEN coalesce(c.long_description, c.short_description, '') %> @q THEN 'similar' END AS matched,
-                ts_rank(to_tsvector('english', coalesce(c.long_description, '') || ' ' || coalesce(c.short_description, '')), websearch_to_tsquery('english', @q))
-                  + word_similarity(@q, coalesce(c.long_description, c.short_description, '')) AS score,
-                to_tsvector('english', coalesce(c.long_description, '')) @@ websearch_to_tsquery('english', @q)
-                  OR coalesce(c.long_description, '') %> @q AS long_matched
-              FROM {table} c JOIN release r ON r.id = c.release_id
-              WHERE c.service_dates @> @date::date)
-            SELECT code AS Code, long_description AS Long, short_description AS Short, matched AS Matched, long_matched AS LongMatched FROM found
-            WHERE matched IS NOT NULL
-            ORDER BY array_position(ARRAY['exact', 'prefix', 'words', 'similar'], matched), score DESC, code
-            LIMIT {Most}
-            """,
-            new { q, prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal), date });
+            Sql(table, key),
+            Parameters(q, date));
         SearchMetrics.Record(key, started);
         return new SearchResponse([.. rows.Select(Item)], null);
     }
+
+    /// <summary>The search query for one table; its plan is tested in SearchPlanTests.</summary>
+    internal static string Sql(string table, string key)
+    {
+        // Parameterized throughout (SEC-03); only the table and column, from this class, are written in. One index lookup
+        // per kind of match, each within the release serving the date, and only the best rows are scored
+        // (docs/architecture/database.md#queries-and-indexes). A row takes its first match, in the order exact, prefix,
+        // words, similar.
+        var serving = $"c.{key} AS code, c.long_description, c.short_description, c.search_words FROM {table} c "
+            + "WHERE c.release_id = ANY (ARRAY(SELECT id FROM release)) AND c.service_dates @> @date::date";
+        return
+            $"""
+            WITH release AS (
+              SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
+            candidate AS (
+              SELECT 1 AS tier, {serving} AND c.{key} = upper(@q)
+              UNION ALL SELECT 2, {serving} AND c.{key} LIKE upper(@prefix) || '%'
+              UNION ALL SELECT 3, {serving} AND c.search_words @@ websearch_to_tsquery('english', @q)
+              UNION ALL SELECT 4, {serving} AND coalesce(c.long_description, c.short_description, '') %> @q),
+            found AS (SELECT DISTINCT ON (code) * FROM candidate ORDER BY code, tier),
+            best AS (
+              SELECT code, long_description, short_description, tier,
+                ts_rank(search_words, websearch_to_tsquery('english', @q))
+                  + word_similarity(@q, coalesce(long_description, short_description, '')) AS score
+              FROM found ORDER BY tier, score DESC, code LIMIT {Most})
+            SELECT code AS Code, long_description AS Long, short_description AS Short,
+              (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched,
+              to_tsvector('english', coalesce(long_description, '')) @@ websearch_to_tsquery('english', @q)
+                OR coalesce(long_description, '') %> @q AS LongMatched
+            FROM best ORDER BY tier, score DESC, code
+            """;
+    }
+
+    /// <summary>The parameters of <see cref="Sql"/>; a prefix search treats LIKE's wildcards as absent.</summary>
+    internal static object Parameters(string q, DateOnly date) =>
+        new { q, prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal), date };
 
     // CMS publishes a long and a short description; the long one leads (DESC-01).
     private static SearchItem Item(Found row) => Item(row.Code, row.Long, row.Short, row.Matched, row.LongMatched);

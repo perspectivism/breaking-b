@@ -270,6 +270,7 @@
       "breakingb.database": {
         "type": "Project",
         "dependencies": {
+          "Azure.Identity": "[1.21.0, )",
           "Dapper": "[2.1.100, )",
           "Npgsql": "[11.0.0, )",
           "dbup-postgresql": "[7.0.1, )"

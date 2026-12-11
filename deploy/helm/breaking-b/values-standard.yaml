@@ -1,0 +1,9 @@
+# The Standard preset (docs/specification/deployment.md#size-presets):
+# starting points until P3 measures them. scripts/build/check-connection-budget.mjs
+# checks its connections against docs/specification/database.md#connections.
+api:
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 6
+worker:
+  maxReplicas: 5

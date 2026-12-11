@@ -14,6 +14,7 @@
     <ProjectReference Include="../BreakingB.Ai/BreakingB.Ai.csproj" />
     <ProjectReference Include="../BreakingB.Bulk/BreakingB.Bulk.csproj" />
     <ProjectReference Include="../BreakingB.Catalog/BreakingB.Catalog.csproj" />
+    <ProjectReference Include="../BreakingB.Database/BreakingB.Database.csproj" />
     <ProjectReference Include="../BreakingB.Identity/BreakingB.Identity.csproj" />
     <ProjectReference Include="../BreakingB.Ingestion/BreakingB.Ingestion.csproj" />
     <ProjectReference Include="../BreakingB.Mcp/BreakingB.Mcp.csproj" />

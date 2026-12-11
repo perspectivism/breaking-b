@@ -1,0 +1,24 @@
+{{- if .Values.keda.enabled }}
+{{- /*
+How KEDA signs in to PostgreSQL as the scaler login, which may read only
+the two queue counts (queue_reader). In Azure, with the scaler's managed
+identity; KEDA's PostgreSQL scaler asks for sslmode require with tokens.
+*/}}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ include "bb.name" . }}-scaler
+  labels:
+    {{- include "bb.labels" (dict "root" . "component" "scaler") | nindent 4 }}
+spec:
+  {{- if eq .Values.database.authentication "Entra" }}
+  podIdentity:
+    provider: azure-workload
+    identityId: {{ required "keda.scalerClientId is required with Entra" .Values.keda.scalerClientId | quote }}
+  {{- else }}
+  secretTargetRef:
+    - parameter: password
+      name: {{ required "database.passwordSecret is required with PasswordFile" .Values.database.passwordSecret }}
+      key: scaler
+  {{- end }}
+{{- end }}

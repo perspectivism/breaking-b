@@ -1,0 +1,34 @@
+# A local kind cluster (K8S-02, K8S-03): scripts/dev/host-test.sh installs
+# with it, a disposable PostgreSQL beside the chart, and no Azure parts.
+environment: Development
+publicUrl: http://127.0.0.1:8080
+signIn:
+  mode: Development
+image:
+  repository: breaking-b
+  tag: local
+  pullPolicy: Never
+database:
+  host: postgres
+  sslMode: Disable
+  authentication: PasswordFile
+  passwordSecret: breaking-b-database
+  logins:
+    migrate: { name: postgres }
+    api: { name: breakingb_api }
+    worker: { name: breakingb_worker }
+    ingest: { name: breakingb_ingest }
+    scaler: { name: breakingb_scaler }
+api:
+  autoscaling:
+    enabled: false
+grafana:
+  signIn: Anonymous
+networkPolicy:
+  # kind's pod network, where the test's PostgreSQL runs.
+  databaseCidrs: [10.244.0.0/16]
+  apiServerCidrs: [172.16.0.0/12]
+  apiServerPorts: [6443]
+  nodeCidrs: [172.16.0.0/12]
+prometheus:
+  kubeletTlsVerify: false
