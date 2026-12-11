@@ -256,7 +256,7 @@ fromApplication: "0.1" # the first version it works with
 beforeApplication: "1.0" # the first it does not
 ```
 
-`ingest check` fetches it, checks the checksum, versions and definitions, and keeps definitions newer than those in use. They wait for an Admin unless **Apply mapping packs** is on. Either way, what they load must pass the same checks. The checksum shows damage; it does not show who made the pack.
+Each release builds it with `scripts/build/mapping-pack.sh` from `data/mapping-pack/pack.yaml` and every definition in `data/sources/`; a pack can also be released alone, between application releases ([Releases](development.md#releases)). `ingest check` fetches it, checks the checksum, versions and definitions, and keeps definitions newer than those in use. They wait for an Admin unless **Apply mapping packs** is on. Either way, what they load must pass the same checks. The checksum shows damage; it does not show who made the pack.
 
 ## Loading on demand
 

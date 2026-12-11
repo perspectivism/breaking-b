@@ -1,0 +1,5 @@
+# Build metadata (LIC-07, K8S-04). git archive writes the commit's full SHA
+# into the line below (export-subst in .gitattributes). In a working tree it
+# stays a placeholder, so only an image built from an exported snapshot names
+# its commit. scripts/build/build-metadata.sh reads it during the image build.
+commit=$Format:%H$

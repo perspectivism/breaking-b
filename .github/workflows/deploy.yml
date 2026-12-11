@@ -1,0 +1,76 @@
+# Deploys a published release to Azure (Spec 2 CI-05), by hand only. The
+# job signs in with GitHub OpenID Connect (OIDC) federation: no stored
+# secret. The federated credential trusts only the "azure" environment,
+# which the maintainer protects with required reviewers, so every run waits
+# for approval. It runs the release's own deploy.sh, verified against the
+# release's checksums and attestation, with the deployment's settings from
+# the environment variable BREAKINGB_DEPLOY_ENV (deploy.env lines; no
+# secrets). docs/deployment/azure.md#deploy-from-github-actions has the setup.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "The release to install, such as v1.2.3"
+        required: true
+        type: string
+      what-if:
+        description: "Preview the Azure changes only; change nothing"
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.release }}
+    runs-on: ubuntu-24.04
+    environment: azure
+    timeout-minutes: 120
+    permissions:
+      attestations: read
+      contents: read
+      id-token: write
+    env:
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - name: Download and verify the release's deploy.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $RELEASE =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a release tag: $RELEASE" >&2; exit 1; }
+          gh release download "$RELEASE" --repo "$GITHUB_REPOSITORY" --pattern deploy.sh --pattern SHA256SUMS --dir release
+          (cd release && sha256sum --check --ignore-missing --strict SHA256SUMS)
+          gh attestation verify release/deploy.sh --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/heads/main
+
+      - name: Write the deployment's settings
+        env:
+          DEPLOY_ENV: ${{ vars.BREAKINGB_DEPLOY_ENV }}
+        run: |
+          [ -n "$DEPLOY_ENV" ] || { echo "Set the environment variable BREAKINGB_DEPLOY_ENV first." >&2; exit 1; }
+          printf '%s\n' "$DEPLOY_ENV" >deploy.env
+
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy
+        env:
+          WHAT_IF: ${{ inputs.what-if }}
+        run: |
+          flags=(--config deploy.env --yes)
+          [ "$WHAT_IF" != true ] || flags+=(--what-if)
+          bash release/deploy.sh "${flags[@]}"

@@ -94,6 +94,7 @@ readonly MIN_AZ=2.73.0
 readonly MIN_BICEP=0.36.1
 # Stamped into the release asset by the release workflow; empty in a checkout.
 STAMPED_RELEASE=""
+STAMPED_RELEASE_COMMIT=""
 STAMPED_IMAGE_DIGEST=""
 # The system node pool's largest size, from deploy/bicep/modules/cluster.bicep.
 readonly SYSTEM_MAX_NODES=2
@@ -439,6 +440,10 @@ RELEASE=$(bb_value RELEASE "$STAMPED_RELEASE" "Release to install, such as v1.2.
 [[ $RELEASE =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] || bb_die "Not a release tag: $RELEASE"
 DIGEST=$(bb_value IMAGE_DIGEST "$STAMPED_IMAGE_DIGEST" "Image digest of $RELEASE (sha256:...)")
 [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || bb_die "Not an image digest: $DIGEST"
+# Flux reads deploy/flux at the stamped release's commit, which a moved tag
+# cannot change; another release, or a checkout, is read at its tag.
+RELEASE_COMMIT=""
+[[ $RELEASE != "$STAMPED_RELEASE" ]] || RELEASE_COMMIT=$STAMPED_RELEASE_COMMIT
 BUDGET=$(opt BUDGET "$((($(cost "$SIZE") + 99) / 100 * 100))")
 [[ $BUDGET =~ ^[1-9][0-9]*$ ]] || bb_die "The budget is a whole number of US dollars."
 BUDGET_EMAIL=$(opt BUDGET_EMAIL "$(az account show --query user.name -o tsv)")
@@ -479,7 +484,8 @@ offers Microsoft.DBforPostgreSQL flexibleServers ||
 # Node size, zones and vCPU quota, from the size preset in the template.
 TEMPLATE=${BB_TEMPLATE_FILE:-$ROOT/deploy/bicep/main.bicep}
 WORK=$(mktemp -d)
-trap 'rm -rf -- "${WORK:?}"' EXIT
+# The release asset's own files go too (scripts/build/bundle-deploy.sh).
+trap 'rm -rf -- "${WORK:?}" ${BB_BUNDLE_DIR:+"$BB_BUNDLE_DIR"}' EXIT
 if [[ $TEMPLATE == *.bicep ]]; then
   AZURE_BICEP_CHECK_VERSION=false az bicep build --file "$TEMPLATE" --outfile "$WORK/main.json" ||
     bb_die "The template $TEMPLATE does not build."
@@ -746,13 +752,13 @@ jq -n \
   --argjson defender "$(on "$DEFENDER" && echo true || echo false)" --argjson audit "$(on "$AUDIT_LOGS" && echo true || echo false)" \
   --argjson ai "$(on "$AI" && echo true || echo false)" --argjson deployments "$AI_DEPLOYMENTS" \
   --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
-  --arg release "$RELEASE" --arg digest "$DIGEST" --argjson attention "$ATTENTION_JSON" '
+  --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --argjson attention "$ATTENTION_JSON" '
   {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
    parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host,
      dnsZoneResourceId: $zone, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
      zoneRedundant: $zones, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
-     budgetEmails: $emails, releaseTag: $release, imageDigest: $digest, attention: $attention}
+     budgetEmails: $emails, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, attention: $attention}
      | map_values({value: .}))}' >"$WORK/parameters.json"
 
 if [[ -n $PARAMS_ONLY ]]; then

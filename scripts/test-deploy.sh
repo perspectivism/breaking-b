@@ -425,6 +425,50 @@ t28() {
 }
 check "every setting in deploy.env.example is one deploy.sh documents (DEP-03)" t28
 
+# The release assets (CI-04, DEP-01): bundled, then run piped through bash
+# from a directory with no repository, with the test's own template and
+# model file out of the environment.
+mkdir "$WORK/bundle"
+RELEASE_COMMIT=$(printf 'c%.0s' {1..40})
+"$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --template "$WORK/main.json" --out "$WORK/bundle" >/dev/null
+world
+t29() {
+  mkdir "$FAKE/tmp"
+  (cd "$FAKE" && cat "$WORK/bundle/deploy.sh" | env -u BB_TEMPLATE_FILE -u BB_MODELS_FILE PATH="$WORK/bin:$PATH" TMPDIR="$FAKE/tmp" \
+    bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn) >"$FAKE/out" 2>&1 &&
+    [[ $(param releaseTag) == '"v9.8.7"' && $(param imageDigest) == "\"$DIGEST\"" && $(param releaseCommit) == "\"$RELEASE_COMMIT\"" ]] &&
+    grep -q "^deployment group create " "$FAKE/az.log" &&
+    [[ -z $(ls -A "$FAKE/tmp") ]]
+}
+check "the bundled deploy.sh runs piped, installs the release, commit and digest stamped into it, and removes its files (CI-04, DEP-01, SEC-13)" t29
+
+world
+t29d() {
+  (cd "$FAKE" && cat "$WORK/bundle/deploy.sh" | env -u BB_TEMPLATE_FILE -u BB_MODELS_FILE PATH="$WORK/bin:$PATH" \
+    bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn \
+    --release v9.8.6 --image-digest "$DIGEST") >"$FAKE/out" 2>&1 &&
+    [[ $(param releaseTag) == '"v9.8.6"' && $(param releaseCommit) == '""' ]]
+}
+check "another release than the stamped one is read at its tag, never at the stamped commit (SEC-13)" t29d
+
+world
+t29e() {
+  mkdir "$FAKE/tmp"
+  ! (cd "$FAKE" && cat "$WORK/bundle/deploy.sh" | env -u BB_TEMPLATE_FILE -u BB_MODELS_FILE PATH="$WORK/bin:$PATH" TMPDIR="$FAKE/tmp" \
+    bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn \
+    --release not-a-tag) >"$FAKE/out" 2>&1 &&
+    grep -q "Not a release tag" "$FAKE/out" && [[ -z $(ls -A "$FAKE/tmp") ]]
+}
+check "the bundled deploy.sh removes its files when it stops early too" t29e
+
+t29b() {
+  ! "$ROOT/scripts/build/bundle-deploy.sh" --release 9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --template "$WORK/main.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
+    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest sha256:0 --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
+    ! grep -n "source \"\$HERE" "$WORK/bundle/deploy.sh" "$WORK/bundle/teardown.sh" | grep -v "type -t bb_value" >>"$FAKE/out"
+}
+check "the bundler refuses a release that is not a tag or a digest that is not one, and the assets source no repository file" t29b
+
+
 # --- teardown.sh ---------------------------------------------------
 
 owned_world() {
@@ -454,6 +498,16 @@ t20() {
     grep -q "Nothing left" "$FAKE/out"
 }
 check "teardown lists, warns, deletes the group it created, the app registrations and outside role assignments, then finds nothing left (TDN-01 to TDN-03, DS-21)" t20
+
+owned_world
+echo breakingbsyn >"$FAKE/created-by"
+t29c() {
+  echo breakingbsyn >"$FAKE/answers"
+  (cd "$FAKE" && cat "$WORK/bundle/teardown.sh" | BB_TTY=$FAKE/answers PATH="$WORK/bin:$PATH" \
+    bash -s -- --resource-group rg-synthetic --deployment-id breakingbsyn) >"$FAKE/out" 2>&1 &&
+    grep -q "^group delete -n rg-synthetic --yes" "$FAKE/az.log" && grep -q "Nothing left" "$FAKE/out"
+}
+check "the bundled teardown.sh runs piped and removes the deployment (CI-04, TDN-01)" t29c
 
 owned_world
 echo breakingbsyn >"$FAKE/created-by"

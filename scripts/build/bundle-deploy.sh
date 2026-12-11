@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Makes the release assets deploy.sh and teardown.sh (Spec 2 CI-04, DEP-01):
+# each a single file that runs on its own, piped from curl or downloaded,
+# with scripts/lib/common.sh inline. deploy.sh also carries the compiled
+# Azure template and data/ai/models.json, written to a temporary directory
+# when it runs, and the release, its commit and the image digest it
+# installs, so its defaults are that release's own.
+#
+# Usage: scripts/build/bundle-deploy.sh --release vX.Y.Z --commit SHA
+#          --digest sha256:HEX --template MAIN_JSON --out DIR
+#   --commit    the commit the release tag names
+#   --template  deploy/bicep/main.bicep compiled with the pinned Bicep
+# Exit 1 on a failure, 2 on a usage error.
+# The lines written for the bundle hold variables for it to expand when it runs.
+# shellcheck disable=SC2016
+set -euo pipefail
+
+die() { echo "bundle-deploy: $*" >&2; exit 2; }
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+release="" commit="" digest="" template="" out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --release) release="${2:-}" ;;
+    --commit) commit="${2:-}" ;;
+    --digest) digest="${2:-}" ;;
+    --template) template="${2:-}" ;;
+    --out) out="${2:-}" ;;
+    *) die "unknown argument $1." ;;
+  esac
+  shift 2 || die "$1 needs a value."
+done
+[[ $release =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--release takes a tag such as v1.2.3."
+[[ $commit =~ ^[0-9a-f]{40}$ ]] || die "--commit takes a full commit SHA."
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "--digest takes sha256: and 64 hex digits."
+if ! [ -f "$template" ] || ! jq -e '.variables.presets' "$template" >/dev/null; then
+  die "--template takes the compiled main.json."
+fi
+[ -d "$out" ] || die "--out takes an existing directory."
+
+readonly END=BREAKINGB_BUNDLED_FILE_END
+library="$root/scripts/lib/common.sh"
+models="$root/data/ai/models.json"
+for file in "$template" "$models"; do
+  ! grep -qx "$END" "$file" || die "$file contains the line $END."
+done
+
+# body FILE: the script without its first line (the interpreter line).
+body() { tail -n +2 "$1"; }
+
+# The stamp lines must exist exactly once, or the asset would not install
+# the release it names.
+stamp() {
+  local count
+  count=$(grep -cx 'STAMPED_RELEASE=""\|STAMPED_RELEASE_COMMIT=""\|STAMPED_IMAGE_DIGEST=""' "$1")
+  [ "$count" -eq 3 ] || { echo "bundle-deploy: $1 has $count stamp lines, expected 3." >&2; exit 1; }
+  sed -e "s|^STAMPED_RELEASE=\"\"\$|STAMPED_RELEASE=\"$release\"|" \
+    -e "s|^STAMPED_RELEASE_COMMIT=\"\"\$|STAMPED_RELEASE_COMMIT=\"$commit\"|" \
+    -e "s|^STAMPED_IMAGE_DIGEST=\"\"\$|STAMPED_IMAGE_DIGEST=\"$digest\"|" "$1"
+}
+
+{
+  echo '#!/usr/bin/env bash'
+  echo "# Breaking B $release deploy.sh, bundled by scripts/build/bundle-deploy.sh:"
+  echo "# scripts/lib/common.sh, the compiled template and data/ai/models.json"
+  echo "# inline, then deploy/scripts/deploy.sh. Source: the $release tag."
+  echo 'set -euo pipefail'
+  body "$library"
+  echo 'BB_BUNDLE_DIR=$(mktemp -d)'
+  # Removed on any exit; deploy.sh's own trap, set later, removes it too.
+  echo 'trap '"'"'rm -rf -- "$BB_BUNDLE_DIR"'"'"' EXIT'
+  echo "cat >\"\$BB_BUNDLE_DIR/main.json\" <<'$END'"
+  cat "$template"
+  echo "$END"
+  echo "cat >\"\$BB_BUNDLE_DIR/models.json\" <<'$END'"
+  cat "$models"
+  echo "$END"
+  echo 'export BB_TEMPLATE_FILE=$BB_BUNDLE_DIR/main.json BB_MODELS_FILE=$BB_BUNDLE_DIR/models.json'
+  stamp "$root/deploy/scripts/deploy.sh" | tail -n +2
+} >"$out/deploy.sh"
+
+{
+  echo '#!/usr/bin/env bash'
+  echo "# Breaking B $release teardown.sh, bundled by scripts/build/bundle-deploy.sh:"
+  echo "# scripts/lib/common.sh inline, then deploy/scripts/teardown.sh."
+  echo 'set -euo pipefail'
+  body "$library"
+  body "$root/deploy/scripts/teardown.sh"
+} >"$out/teardown.sh"
+
+chmod +x "$out/deploy.sh" "$out/teardown.sh"
+bash -n "$out/deploy.sh" && bash -n "$out/teardown.sh"
+echo "bundle-deploy: $out/deploy.sh and $out/teardown.sh for $release"

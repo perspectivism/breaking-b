@@ -1,0 +1,8 @@
+# The manifest of the mapping pack each release attaches (ING-15, CI-04),
+# built by scripts/build/mapping-pack.sh with every definition in
+# data/sources/. Raise version for each pack released; set the application
+# range the definitions work with (beforeApplication is the first version
+# they do not).
+version: 1
+fromApplication: "0.1"
+beforeApplication: "1.0"

@@ -1,0 +1,212 @@
+// Checks the GitHub Actions workflows (Spec 2 CI-07): every action is pinned
+// to a full commit SHA with its version in a comment; each workflow grants
+// nothing at the top (permissions: {}) and each job states its own
+// permissions; no job uses pull_request_target, whose runs get write access
+// with code from a fork; every checkout leaves no credentials behind; and a
+// job that signs in to Azure runs in a GitHub environment, the only subject
+// its federated credential trusts (CI-05).
+// Also checks the release-please configuration (CI-04): checkpoint commits
+// stay out of the changelog, and the files it versions carry the marker. A
+// .json, .yaml, .yml, .toml or .xml file named by its path alone goes through
+// release-please's structured updater, which rewrites the file and drops its
+// comments (release-please 17.12.0, src/strategies/base.ts), so such files
+// must be listed as {"type": "generic", "path": ...}. Finally, the identity
+// Flux requires of the chart's signature (deploy/flux/release.yaml) must be
+// release.yml at main, and the jobs that sign must run only from main, a
+// condition their `if:` requires at its top level (SEC-13): a release made with the workflow's own token starts no run at
+// its tag, so the signing certificate always names main.
+//
+// Usage: node scripts/build/check-workflows.mjs [WORKFLOW_DIR]
+// Exit 1 on a finding.
+import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(new URL("../../src/web/package.json", import.meta.url));
+const { load } = require("js-yaml");
+const root = fileURLToPath(new URL("../../", import.meta.url));
+
+/** Findings for one workflow's text. */
+export function checkWorkflow(name, text) {
+  const findings = [];
+  const workflow = load(text);
+  const on = workflow.on ?? workflow[true];
+  const events = typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {});
+  if (events.includes("pull_request_target")) findings.push(`${name}: uses pull_request_target`);
+  if (
+    !workflow.permissions ||
+    typeof workflow.permissions !== "object" ||
+    Object.keys(workflow.permissions).length > 0
+  ) {
+    findings.push(`${name}: the top level must grant nothing (permissions: {})`);
+  }
+  for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
+    if (job.permissions === undefined) findings.push(`${name}: job ${id} states no permissions`);
+    if ((job.steps ?? []).some((s) => s.uses?.startsWith("azure/login@")) && !job.environment) {
+      findings.push(`${name}: job ${id} signs in to Azure outside a protected environment`);
+    }
+    for (const [index, step] of (job.steps ?? []).entries()) {
+      if (!step.uses) continue;
+      if (step.uses.startsWith("./")) continue;
+      if (!/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(step.uses)) {
+        findings.push(
+          `${name}: job ${id} step ${index + 1} is not pinned to a commit: ${step.uses}`,
+        );
+      }
+      if (
+        step.uses.startsWith("actions/checkout@") &&
+        step.with?.["persist-credentials"] !== false
+      ) {
+        findings.push(`${name}: job ${id} checks out with persisted credentials`);
+      }
+    }
+  }
+  // The version comment beside each pin, so Dependabot and readers see it.
+  for (const line of text.split("\n")) {
+    const match = /uses:\s*([^\s#]+@[0-9a-f]{40})(.*)$/.exec(line);
+    if (match && !/#\s*v\d+(\.\d+)*\s*$/.test(match[2])) {
+      findings.push(`${name}: ${match[1]} has no "# vX.Y.Z" comment`);
+    }
+  }
+  return findings;
+}
+
+/**
+ * The terms an expression requires at its top level: the operands of a chain
+ * of `&&`, with parenthesized groups kept whole. An expression with a
+ * top-level `||` requires none of them, so it yields no terms.
+ */
+export function topLevelTerms(expression) {
+  const text = expression
+    .trim()
+    .replace(/^\$\{\{([\s\S]*)\}\}$/, "$1")
+    .trim();
+  const terms = [];
+  let depth = 0;
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "'") quoted = !quoted;
+    if (quoted) continue;
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (depth !== 0) continue;
+    const pair = text.slice(i, i + 2);
+    if (pair === "||") return [];
+    if (pair === "&&") {
+      terms.push(text.slice(start, i).trim());
+      start = i + 2;
+      i++;
+    }
+  }
+  terms.push(text.slice(start).trim());
+  return terms;
+}
+
+/** Findings for the chart signature identity Flux trusts and the ref the release jobs run from. */
+export function checkSigningIdentity(fluxText, releaseText) {
+  const findings = [];
+  const subjects = [];
+  for (const doc of fluxText.split(/^---$/m)) {
+    for (const match of load(doc)?.spec?.verify?.matchOIDCIdentity ?? [])
+      subjects.push(match.subject);
+  }
+  if (
+    subjects.length === 0 ||
+    !subjects.every((s) => /\/\\\.github\/workflows\/release\\\.yml@refs\/heads\/main\$$/.test(s))
+  ) {
+    findings.push(
+      "deploy/flux/release.yaml: the signature subject must be release.yml@refs/heads/main",
+    );
+  }
+  const jobs = load(releaseText).jobs ?? {};
+  for (const id of ["publish", "mapping-pack"]) {
+    if (!topLevelTerms(String(jobs[id]?.if ?? "")).includes("github.ref == 'refs/heads/main'")) {
+      findings.push(`release.yml: job ${id} must run only from main, the ref Flux trusts`);
+    }
+  }
+  // A manual run may name a tag on any commit: the gates must come from the
+  // workflow's own revision, and only what they passed may be checked out.
+  const steps = jobs.publish?.steps ?? [];
+  const checkout = (s) => String(s.uses ?? "").startsWith("actions/checkout@");
+  const gateCheckout = steps.findIndex((s) => checkout(s) && s.with?.path === "gates");
+  const gates = ["on-main.sh", "wait-for-host-test.sh"].map((name) =>
+    steps.findIndex((s) => String(s.run ?? "").includes(`gates/scripts/build/${name}`)),
+  );
+  const released = steps.findIndex((s) => checkout(s) && !s.with?.path);
+  const before = steps.slice(0, Math.max(released, 0));
+  if (
+    gateCheckout < 0 ||
+    steps[gateCheckout].with?.ref !== undefined ||
+    gates.some((i) => i < 0) ||
+    gates.some((i) => steps[i].if !== undefined || steps[i]["continue-on-error"] !== undefined) ||
+    released <= Math.max(...gates) ||
+    steps[released].with?.ref !== "${{ env.COMMIT }}" ||
+    // Before the released commit: no other checkout or action, and no
+    // script but the gates.
+    before.some((s, i) => s.uses !== undefined && i !== gateCheckout) ||
+    before.some((s) =>
+      /(^|[^/])scripts\//.test(String(s.run ?? "").replaceAll("gates/scripts/", "")),
+    )
+  ) {
+    findings.push(
+      "release.yml: job publish must run on-main.sh and wait-for-host-test.sh from its own revision (gates/) before it checks out the released commit by SHA",
+    );
+  }
+  return findings;
+}
+
+/** Findings for the release-please configuration. */
+export function checkReleaseConfig(config, readFile) {
+  const findings = [];
+  const sections = config["changelog-sections"] ?? [];
+  const checkpoint = sections.find((s) => s.type === "checkpoint");
+  if (!checkpoint?.hidden)
+    findings.push("release-please-config.json: checkpoint commits must be hidden");
+  for (const section of sections.filter((s) => !s.hidden)) {
+    if (!["feat", "fix", "perf", "revert"].includes(section.type)) {
+      findings.push(
+        `release-please-config.json: ${section.type} commits would appear in the changelog`,
+      );
+    }
+  }
+  for (const entry of config.packages?.["."]?.["extra-files"] ?? []) {
+    const file = typeof entry === "string" ? entry : entry.path;
+    if (typeof entry === "string" && /\.(json|ya?ml|toml|xml)$/.test(entry)) {
+      findings.push(
+        `${file}: list it as {"type": "generic", "path": ...}; by path alone release-please rewrites it`,
+      );
+    } else if (typeof entry === "object" && entry.type !== "generic") {
+      findings.push(`${file}: only the generic updater keeps the file as written`);
+    }
+    if (!/x-release-please-(version|start-version)/.test(readFile(file))) {
+      findings.push(
+        `${file}: release-please versions it, but no line is marked x-release-please-version`,
+      );
+    }
+  }
+  return findings;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const dir = process.argv[2] ?? join(root, ".github/workflows");
+  const findings = [];
+  for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f))) {
+    findings.push(...checkWorkflow(file, readFileSync(join(dir, file), "utf8")));
+  }
+  const config = JSON.parse(readFileSync(join(root, "release-please-config.json"), "utf8"));
+  findings.push(...checkReleaseConfig(config, (file) => readFileSync(join(root, file), "utf8")));
+  findings.push(
+    ...checkSigningIdentity(
+      readFileSync(join(root, "deploy/flux/release.yaml"), "utf8"),
+      readFileSync(join(dir, "release.yml"), "utf8"),
+    ),
+  );
+  for (const finding of findings) console.error(finding);
+  if (findings.length > 0) process.exit(1);
+  console.log(
+    "check-workflows: every action pinned, permissions least, release configuration sound",
+  );
+}

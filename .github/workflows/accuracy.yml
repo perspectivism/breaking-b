@@ -1,0 +1,53 @@
+# The golden-master accuracy suite for HCPCS Level II payment systems (Spec 2
+# CI-02, TST-07): each test compares Breaking B's amounts with amounts CMS
+# published, and the committed report (docs/accuracy.md) must match the
+# counts the tests check. The licensed Current Procedural Terminology (CPT)
+# tier needs files in data/licensed/, which never reach a public runner, so
+# it does not run here (TST-04).
+# The badge shows the workflow's name.
+name: Accuracy (HCPCS Level II)
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  accuracy:
+    name: Accuracy (HCPCS Level II)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.14.0"
+          package-manager-cache: false
+
+      - name: Install PostgreSQL for the tests
+        run: scripts/build/install-postgresql.sh
+
+      - name: Build the accuracy tests
+        run: |
+          dotnet restore --locked-mode tests/BreakingB.Accuracy.Tests
+          dotnet build --no-restore tests/BreakingB.Accuracy.Tests
+
+      - name: Accuracy tests
+        run: scripts/dev/with-test-db.sh dotnet run --no-build --project tests/BreakingB.Accuracy.Tests
+
+      - name: The report matches the tests
+        run: node scripts/build/accuracy.mjs --check

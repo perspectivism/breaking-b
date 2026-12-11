@@ -1,0 +1,375 @@
+# Releases (Spec 2 CI-04, CI-10, K8S-04, SEC-05, SEC-13, ING-15).
+#
+# On each push to main, release-please opens or updates the release pull
+# request from Conventional Commits. When the maintainer merges it,
+# release-please tags the merge commit and creates the GitHub release, and
+# the publish job, in this same run, publishes it: a release made with the
+# default GITHUB_TOKEN starts no other workflow. Publishing checks, with
+# the scripts of this run's own revision, that the commit is on main and
+# waits for its ci.yml run, host test included, to pass, then checks the commit out by
+# SHA and builds the image from an exported snapshot (scripts/build/image.sh), scans
+# it, pushes it, attests it and verifies the attestation before naming its
+# digest anywhere, then publishes the signed Helm chart and attaches the
+# release assets.
+#
+# Run it by hand from main (workflow_dispatch) with a release tag to publish
+# that release again after a partial failure: what is already published is
+# kept when it checks out, and the rest is redone. A rerun scans the image
+# again, adds attestations and signs the chart again. With
+# "mapping-pack-only", it releases only the mapping pack from main, for a
+# Centers for Medicare & Medicaid Services (CMS) layout fix between
+# application releases. docs/development.md#releases has the procedure.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A release tag to publish again, such as v1.2.3 (empty with mapping-pack-only)"
+        required: false
+        type: string
+      mapping-pack-only:
+        description: "Release only the mapping pack from main"
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One release at a time; a run in progress is never cancelled halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  BICEP_VERSION: v0.49.2
+  COSIGN_VERSION: v3.1.5
+  GRYPE_VERSION: v0.122.1
+  SYFT_VERSION: v1.57.2
+
+jobs:
+  release-please:
+    name: Release pull request and tag
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # Reads release-please-config.json and .release-please-manifest.json.
+      - id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+
+  publish:
+    name: Publish ${{ needs.release-please.outputs.tag || inputs.tag }}
+    needs: release-please
+    # Only from main: Flux trusts the chart signature of this workflow at main.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.release-please.outputs.created == 'true') ||
+      (github.event_name == 'workflow_dispatch' && !inputs.mapping-pack-only))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      actions: read
+      artifact-metadata: write
+      attestations: write
+      contents: write
+      id-token: write
+      packages: write
+      security-events: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag || inputs.tag }}
+    steps:
+      - name: Check the tag
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a release tag: $TAG" >&2; exit 1; }
+          echo "VERSION=${TAG#v}" >>"$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >>"$GITHUB_ENV"
+          echo "CHARTS=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts" >>"$GITHUB_ENV"
+
+      # The gates run from this workflow's own revision on main: a manual run
+      # may name a tag on any commit, whose own scripts must not judge it.
+      - name: Check out the gates from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: gates
+          sparse-checkout: scripts/build
+          persist-credentials: false
+
+      - name: Find the release and its commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)
+          [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "No commit for $TAG." >&2; exit 1; }
+          echo "COMMIT=$commit" >>"$GITHUB_ENV"
+
+      - name: The commit is on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gates/scripts/build/on-main.sh "$COMMIT"
+
+      - name: Wait for the commit's CI, host test included, to pass (CI-10)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gates/scripts/build/wait-for-host-test.sh "$COMMIT" 90
+
+      # By commit, not by tag, so what is built is what the gates passed.
+      - name: Check out the released commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+
+      - name: Install helm and yq (shared pins), Bicep and cosign
+        run: |
+          INSTALL_DIR="$RUNNER_TEMP/bin" scripts/dev/install-host-tools.sh helm yq
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+          az bicep install --version "$BICEP_VERSION"
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+
+      # The SBOM, attestation and signing steps read this sign-in; the job
+      # signs out once the chart is signed.
+      - name: Sign in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # A published image is never replaced: a rerun keeps the one that is
+      # there only when release.yml at main attested it and it names this
+      # commit, and stops otherwise, or when the registry cannot say whether
+      # it exists (scripts/build/reuse-image.sh).
+      - name: Build the image from an exported snapshot (LIC-07, K8S-04)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rc=0
+          existing=$(scripts/build/reuse-image.sh "$IMAGE" "$VERSION" "$COMMIT") || rc=$?
+          case $rc in
+            0)
+              echo "PUSHED=true" >>"$GITHUB_ENV"
+              echo "DIGEST=$existing" >>"$GITHUB_ENV" ;;
+            3)
+              scripts/build/image.sh --tag "$IMAGE:$VERSION" --commit "$COMMIT" \
+                --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --version "$VERSION"
+              echo "PUSHED=false" >>"$GITHUB_ENV" ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Scan the image (SEC-05)
+        id: scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.IMAGE }}:${{ env.VERSION }}
+          grype-version: ${{ env.GRYPE_VERSION }}
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+
+      - name: Upload the scan to code scanning
+        if: always() && steps.scan.outputs.sarif != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif }}
+          category: release-image
+
+      # The version tag is public from here, before the attestation verifies;
+      # deployments use the digest, which the chart and the release assets
+      # name only after it verifies (ADR 0033).
+      - name: Push the image
+        if: env.PUSHED == 'false'
+        run: |
+          docker push "$IMAGE:$VERSION"
+          digest=$(docker image inspect --format '{{ range .RepoDigests }}{{ println . }}{{ end }}' "$IMAGE:$VERSION" |
+            sed -n "s|^$IMAGE@||p" | head -n 1)
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No digest for $IMAGE:$VERSION." >&2; exit 1; }
+          echo "DIGEST=$digest" >>"$GITHUB_ENV"
+
+      # A rerun keeps the SBOM the release already has, so the assets and
+      # their checksums stay the same bytes (Syft writes a time and a random
+      # namespace into each SBOM), once this workflow's attestation of it
+      # verifies. A release GitHub cannot list stops the run rather than get
+      # a new SBOM.
+      - name: Reuse the release's SBOM on a rerun
+        if: env.PUSHED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sbom="breaking-b-$VERSION.spdx.json"
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if grep -qxF -- "$sbom" <<<"$assets"; then
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$sbom"
+            gh attestation verify "$sbom" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/heads/main
+            echo "SBOM_ATTACHED=true" >>"$GITHUB_ENV"
+          fi
+
+      - name: Software bill of materials (SBOM), with the base image's packages and licenses (SEC-05, LIC-08)
+        if: env.SBOM_ATTACHED != 'true'
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}@${{ env.DIGEST }}
+          format: spdx-json
+          output-file: breaking-b-${{ env.VERSION }}.spdx.json
+          syft-version: ${{ env.SYFT_VERSION }}
+          upload-artifact: false
+          upload-release-assets: false
+
+      # A reused image already has its provenance from an earlier run.
+      - name: Attest the image's build provenance (SEC-13)
+        if: env.PUSHED == 'false'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+
+      - name: Attest the image's SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          sbom-path: breaking-b-${{ env.VERSION }}.spdx.json
+          push-to-registry: true
+
+      # Nothing names the digest before its attestation verifies.
+      - name: Verify the image's attestation (SEC-13)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/heads/main
+
+      # The chart fixes the digest. A rerun keeps a published chart only when
+      # this workflow attested it and it pins this digest
+      # (scripts/build/reuse-chart.sh), since signing it again vouches for it.
+      - name: Publish the Helm chart (K8S-04)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rc=0
+          digest=$(scripts/build/reuse-chart.sh "$CHARTS/breaking-b" "$VERSION" "$DIGEST") || rc=$?
+          case $rc in
+            0)
+              echo "CHART_PUSHED=true" >>"$GITHUB_ENV" ;;
+            3)
+              yq -i ".image.repository = \"$IMAGE\" | .image.tag = \"$VERSION\" | .image.digest = \"$DIGEST\"" \
+                deploy/helm/breaking-b/values.yaml
+              helm package deploy/helm/breaking-b --version "$VERSION" --app-version "$VERSION" --destination "$RUNNER_TEMP"
+              helm push "$RUNNER_TEMP/breaking-b-$VERSION.tgz" "oci://$CHARTS" 2>&1 | tee "$RUNNER_TEMP/push.log"
+              digest=$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/push.log")
+              echo "CHART_PUSHED=false" >>"$GITHUB_ENV" ;;
+            *) exit 1 ;;
+          esac
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No digest for the chart." >&2; exit 1; }
+          echo "CHART_DIGEST=$digest" >>"$GITHUB_ENV"
+
+      - name: Attest the chart's build provenance (SEC-13)
+        if: env.CHART_PUSHED == 'false'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.CHARTS }}/breaking-b
+          subject-digest: ${{ env.CHART_DIGEST }}
+          push-to-registry: true
+
+      # Flux installs the chart only once its keyless signature from this
+      # workflow at main verifies (deploy/flux/release.yaml). The signature
+      # format every Flux release verifies: a signature tag beside the chart,
+      # not cosign 3's referrer bundle.
+      - name: Sign the Helm chart (SEC-13)
+        run: cosign sign --yes --new-bundle-format=false --use-signing-config=false "$CHARTS/breaking-b@$CHART_DIGEST"
+
+      - name: Sign out of GitHub Container Registry
+        if: always()
+        run: |
+          docker logout ghcr.io || true
+          helm registry logout ghcr.io || true
+
+      - name: Release assets (DEP-01, ING-15)
+        run: |
+          mkdir "$RUNNER_TEMP/assets"
+          az bicep build --file deploy/bicep/main.bicep --outfile "$RUNNER_TEMP/main.json"
+          scripts/build/bundle-deploy.sh --release "$TAG" --commit "$COMMIT" --digest "$DIGEST" \
+            --template "$RUNNER_TEMP/main.json" --out "$RUNNER_TEMP/assets"
+          scripts/build/mapping-pack.sh "$RUNNER_TEMP/assets"
+          cp deploy.env.example "breaking-b-$VERSION.spdx.json" "$RUNNER_TEMP/assets/"
+          (cd "$RUNNER_TEMP/assets" && sha256sum -- * >SHA256SUMS)
+
+      - name: Attest the release assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS
+
+      - name: Attach the assets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/assets/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  mapping-pack:
+    name: Release the mapping pack alone
+    if: github.event_name == 'workflow_dispatch' && inputs.mapping-pack-only && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      artifact-metadata: write
+      attestations: write
+      contents: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # This workflow's own revision, the tip of main when the run started.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Wait for the commit's CI, host test included, to pass (CI-10)
+        run: |
+          echo "COMMIT=$(git rev-parse HEAD)" >>"$GITHUB_ENV"
+          scripts/build/wait-for-host-test.sh "$(git rev-parse HEAD)" 90
+
+      # Instances take the newest release's pack, so this release is marked
+      # latest. Its tag is not a version tag; release-please ignores it.
+      - name: Build the pack
+        run: |
+          mkdir "$RUNNER_TEMP/assets"
+          version=$(scripts/build/mapping-pack.sh "$RUNNER_TEMP/assets")
+          echo "PACK_TAG=mapping-pack-v$version" >>"$GITHUB_ENV"
+
+      - name: Attest the pack
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/assets/mapping-pack.zip
+
+      # The same pack again is no change; a different pack needs a new version.
+      - name: Release it
+        run: |
+          if gh release view "$PACK_TAG" >/dev/null 2>&1; then
+            gh release download "$PACK_TAG" --pattern mapping-pack.zip.sha256 --dir "$RUNNER_TEMP/published"
+            cmp "$RUNNER_TEMP/published/mapping-pack.zip.sha256" "$RUNNER_TEMP/assets/mapping-pack.zip.sha256" ||
+              { echo "$PACK_TAG holds another pack; raise version in data/mapping-pack/pack.yaml." >&2; exit 1; }
+            echo "$PACK_TAG is already released."
+          else
+            gh release create "$PACK_TAG" "$RUNNER_TEMP"/assets/* --target "$COMMIT" --latest \
+              --title "Mapping pack ${PACK_TAG#mapping-pack-v}" \
+              --notes "Source definitions for Breaking B, without an application release. Instances check for it on their update schedule (ING-15)."
+          fi

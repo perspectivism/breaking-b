@@ -596,7 +596,7 @@ public sealed record CptStatusResponse(
 public sealed record AboutResponse(
     string Version,
     [property: System.ComponentModel.Description("The full commit SHA, only for a build of an exported snapshot of it.")] string? Commit,
-    bool Dirty,
+    [property: System.ComponentModel.Description("True unless built from an exported snapshot of a commit: a local build may hold changes no commit has.")] bool Dirty,
     [property: System.ComponentModel.Description("True unless built from an exported snapshot of a commit.")] bool LocalBuild,
     [property: System.ComponentModel.Description("The corresponding source (AGPL section 13).")] Uri? Source,
     string EngineVersion,

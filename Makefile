@@ -22,6 +22,8 @@ test: ## Run every test
 	scripts/test-ai-setup.sh
 	scripts/test-compose-credentials.sh
 	scripts/test-deploy.sh
+	scripts/build/test-build-metadata.sh
+	scripts/build/test-release.sh
 	scripts/dev/with-test-db.sh scripts/test-rate-limit.sh
 
 budgets: ## Check the performance budgets, alone (after build)
@@ -37,6 +39,7 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	node scripts/build/api-reference.mjs --check
 	node scripts/build/check-contract.mjs
 	node scripts/build/check-observability.mjs
+	node scripts/build/check-workflows.mjs
 	node scripts/build/dataset-inventory.mjs --check
 	node scripts/build/deploy-flags.mjs --check
 	node scripts/build/glossary.mjs --check

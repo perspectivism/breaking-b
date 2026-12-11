@@ -13,6 +13,7 @@
 !data/sources
 !global.json
 !nuget.config
+!scripts/build/build-metadata.sh
 !src
 **/.angular
 **/bin

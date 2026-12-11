@@ -6031,7 +6031,7 @@ Response `200`:
 | --- | --- | --- | --- |
 | `version` | string | yes |  |
 | `commit` | string | yes | The full commit SHA, only for a build of an exported snapshot of it. |
-| `dirty` | boolean | yes |  |
+| `dirty` | boolean | yes | True unless built from an exported snapshot of a commit: a local build may hold changes no commit has. |
 | `localBuild` | boolean | yes | True unless built from an exported snapshot of a commit. |
 | `source` | string (uri) | yes | The corresponding source (AGPL section 13). |
 | `engineVersion` | string | yes |  |

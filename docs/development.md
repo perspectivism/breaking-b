@@ -14,6 +14,7 @@ How to set up, build and test Breaking B.
 - [Load test](#load-test)
 - [Guards](#guards)
 - [Commits and pushes](#commits-and-pushes)
+- [Releases](#releases)
 - [Azure and Model Context Protocol servers](#azure-and-model-context-protocol-servers)
 - [Bash sandbox](#bash-sandbox)
 - [No Bash sandbox in the container](#no-bash-sandbox-in-the-container)
@@ -114,9 +115,9 @@ Run from the repository root in the dev container. CI runs the same targets, wit
 | --- | --- |
 | `make setup` | Installs the locked NuGet and npm packages, without running npm install scripts |
 | `make build` | Builds the .NET solution, with warnings as errors, and the web app |
-| `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests. The browser tests in `tests/BreakingB.Web.Tests` drive the web app's production build, served by the API with synthetic data, in the container's Chrome for Testing headless shell (`BREAKINGB_BROWSER` names another), with axe accessibility checks. It also runs the script tests: `scripts/test-ai-setup.sh`, `scripts/test-compose-credentials.sh`, `scripts/test-deploy.sh` (`deploy.sh`, `teardown.sh` and `db-connect.sh` against a fake Azure CLI) and `scripts/test-rate-limit.sh` (one identity's limit across three API processes, SCL-11) |
+| `make test` | Runs the .NET tests, with a [disposable database](#disposable-test-databases), and the web and build-script tests. The browser tests in `tests/BreakingB.Web.Tests` drive the web app's production build, served by the API with synthetic data, in the container's Chrome for Testing headless shell (`BREAKINGB_BROWSER` names another), with axe accessibility checks. It also runs the script tests: `scripts/test-ai-setup.sh`, `scripts/test-compose-credentials.sh`, `scripts/test-deploy.sh` (`deploy.sh`, `teardown.sh`, `db-connect.sh` and the bundled release assets against a fake Azure CLI), `scripts/build/test-build-metadata.sh` (the [build metadata](#build-metadata) from working trees and exported snapshots), `scripts/build/test-release.sh` (the mapping pack, and the wait for the host test against a fake GitHub CLI) and `scripts/test-rate-limit.sh` (one identity's limit across three API processes, SCL-11) |
 | `make budgets` | After `make build`, measures the [performance budgets](#performance-budgets), with nothing else running |
-| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, the [screenshot manifest](#screenshots), and that the Representational State Transfer (REST) and Model Context Protocol (MCP) contracts are backward compatible with the last release (API-05) |
+| `make lint` | Checks `dotnet format`, ESLint (`ng lint`), Stylelint, Prettier, generated docs, the requirement IDs in tests, the [screenshot manifest](#screenshots), that the Representational State Transfer (REST) and Model Context Protocol (MCP) contracts are backward compatible with the last release (API-05), and the workflows' pins and permissions and the release configuration (`scripts/build/check-workflows.mjs`, CI-07) |
 | `make format` | Fixes what those tools can fix |
 | `make docs` | After `make build`, regenerates generated docs: the [accuracy report](accuracy.md), [decision record index](adr/README.md), [glossary](glossary.md), [dataset inventory](reference/dataset-inventory.md), [reason codes](reference/reason-codes.md), [rule coverage](reference/rule-coverage.md), the [REST API](reference/api.md) and [MCP tools](reference/mcp-tools.md) references with their contract files and executed examples, and [database schema](reference/database-schema.md) with its [diagram](architecture/database.md#tables), the web app's REST types (`src/web/src/app/api/contract.ts`), and its copy of the input field shapes (`src/web/src/app/core/input-shapes.ts`) from `data/rules/input-shapes.json`, which the server embeds |
 | `make screenshots` | After `make build`, rewrites the [documentation screenshots](#screenshots); `npm --prefix src/web run screenshots` builds first |
@@ -222,16 +223,21 @@ They build temporary repositories, run one suite per available awk (mawk, gawk a
 
 ### Continuous integration
 
-The workflows in `.github/workflows/` run the same scripts as the hooks. They run on GitHub only after the maintainer pushes; until then, run the same commands locally. Every action is pinned to a full commit hash with a version comment, and every job gets read-only repository access.
+The workflows in `.github/workflows/` run the same scripts as the hooks and `make`. They run on GitHub only after the maintainer pushes; until then, run the same commands locally. Every action is pinned to a full commit hash with a version comment; each workflow grants nothing at the top, and each job states only the permissions it needs, which `make lint` checks.
 
 | Workflow | Runs on | Checks |
 | --- | --- | --- |
 | `guards.yml` | push, pull request; weekly and manual for the checks that don't need new commits | Every commit the push or pull request introduces: forbidden files, CPT content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh`, on a push or pull request only when something they test or use changed |
-| `ci.yml` | push, pull request | `make setup`, `build`, `test`, `budgets`, `lint` and `licenses` ([Build, test and lint](#build-test-and-lint)) |
+| `ci.yml` | push, pull request | `make setup`, `build`, `test`, `budgets`, `lint`, `licenses` and `infra` ([Build, test and lint](#build-test-and-lint)); the [host test](#kubernetes-tests-from-the-host); the image built as a release builds it and scanned with Grype, failing on a fixable vulnerability of high or critical severity (CI-10) |
+| `accuracy.yml` | push, pull request | The golden-master tests against amounts CMS published, and that the [accuracy report](accuracy.md) matches them (CI-02); the licensed tier needs files that never reach GitHub |
+| `codeql.yml` | push and pull request to `main`, weekly | CodeQL code scanning of the C# and TypeScript code (CI-03) |
+| `scorecard.yml` | push to `main`, weekly | OpenSSF Scorecard, with the results published for the README badge (CI-03) |
+| `release.yml` | push to `main`, manual | The release pull request, and publishing each release ([Releases](#releases), CI-04) |
+| `deploy.yml` | manual | Deploys a release to Azure ([Deploy from GitHub Actions](deployment/azure.md#deploy-from-github-actions), CI-05) |
 | `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli, and rejects a Mermaid fence written other than ` ```mermaid `, which mermaid-cli would skip unchecked |
 | `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
 
-`.github/dependabot.yml` opens weekly, grouped updates for the actions and the dev container features.
+`.github/dependabot.yml` opens weekly updates, one grouped pull request per ecosystem: the actions, the dev container features, the Dockerfile's base images, and the NuGet and npm packages (CI-06). `.github/pull_request_template.md` asks for the docs and the Current Procedural Terminology (CPT) and secrets checks (CI-08).
 
 `scripts/ci/select-commits.sh` chooses the commits: for a pull request, those not reachable from its base; for a push, those after the previous tip. When the previous tip is unknown (a new branch, or a force push whose old tip is gone), it takes every commit not reachable from the default branch, and for the default branch itself every commit reachable from the pushed tip. Each commit is checked against its first parent, so material added in one commit and removed in a later one is still found. The secret scan for each commit uses that commit's `.gitleaks.toml`.
 
@@ -255,6 +261,42 @@ scripts/dev/run-tool.sh mmdc -i README.md -o /tmp/README.md
 The agent commits locally, in the container, at each checkpoint; the hooks run there as for any commit. The maintainer pushes from the host: the container has no Git credentials, no credential helper applies there (except [VS Code agent host forwarding](#vs-code-agent-host-forwarding)), and agents never push or add remotes. In a clone where the maintainer enabled the opt-ins ([specs/README.md](../specs/README.md#step-by-step), step 1), the hooks require GitHub no-reply author and committer emails and reject artificial intelligence (AI) attribution.
 
 Checkpoint commits are unsigned: the container has no signing key and no signing configuration. If a branch requires signed commits, sign them on the host when publishing, for example by rebasing the unpublished commits with signing turned on, before you push.
+
+## Releases
+
+Conventional Commits drive [release-please](https://github.com/googleapis/release-please) (`release.yml`, CI-04). After each push to `main`, it opens or updates a release pull request with the next version and the changelog; `feat:` raises the minor version and `fix:` the patch version until 1.0, and a breaking change raises the minor version. Only `feat:`, `fix:`, `perf:` and `revert:` commits appear in `CHANGELOG.md`; `checkpoint:` and the other types stay internal, and a push with nothing else opens no pull request. Merging the pull request tags the merge commit `v<version>` and creates the GitHub release. Agents never push, merge or release.
+
+- **Configuration:** `release-please-config.json` and `.release-please-manifest.json`. The version is written to `Directory.Build.props`, the chart's `Chart.yaml` and the README one-liners, on lines marked `x-release-please-version` or between `x-release-please-start-version` and `x-release-please-end` comments. `Chart.yaml` is listed with `type: generic`, since release-please would otherwise rewrite it and drop its comments; `make lint` checks both. `bootstrap-sha` keeps the commits before it out of the first changelog; milestone F1 moves it to the commit before the first releasable commit.
+- **No release pull request opens:** push a commit of a type that appears in the changelog whose message ends with the footer `Release-As: <version>`, for example `fix: release 0.2.0` with `Release-As: 0.2.0`. release-please opens no pull request for an empty changelog, and hidden types such as `chore:` add nothing to it.
+
+The same run publishes the release once release-please reports one, because a release made with the workflow's own token starts no other workflow. Publishing:
+
+1. Checks that the released commit is on `main` (`scripts/build/on-main.sh`), then waits for the `ci.yml` run of its push to `main` to pass, every job and the host test included, up to 90 minutes (`scripts/build/wait-for-host-test.sh`, CI-10); otherwise nothing is published. Both checks run from the workflow's own revision on `main`, not from the tag, and the job then checks out the released commit by its SHA; `make lint` checks that order.
+2. Builds the image from an exported snapshot of the commit (`scripts/build/image.sh`; [build metadata](#build-metadata)) and scans it with Grype, failing on a fixable vulnerability of high or critical severity.
+3. Pushes it to GitHub Container Registry (GHCR) as `ghcr.io/<owner>/breaking-b:<version>`, generates its software bill of materials (SBOM, in the Software Package Data Exchange (SPDX) format, with the base image's packages and licenses) with Syft, attests its build provenance and SBOM, and verifies the attestation before the chart or any asset names the digest (SEC-05, SEC-13). The version tag is public from the push; deployments use the digest.
+4. Publishes the Helm chart, with that digest in its values, to `oci://ghcr.io/<owner>/charts/breaking-b`, attests its provenance and signs it with cosign, keyless. The certificate names `release.yml` at `main`, the only identity Flux accepts (`deploy/flux/release.yaml`), so publishing runs only from `main`; `make lint` checks that the two agree.
+5. Attaches `deploy.sh` and `teardown.sh` (bundled by `scripts/build/bundle-deploy.sh` with the shared library, the compiled template, the model configuration, and the release, its commit and the image digest stamped in), `deploy.env.example`, `mapping-pack.zip` with `mapping-pack.zip.sha256` (`scripts/build/mapping-pack.sh`, from `data/mapping-pack/pack.yaml` and `data/sources/`), the SBOM and `SHA256SUMS`, and attests the assets.
+
+**After a partial failure,** run `release.yml` by hand from `main` with the tag. Each step keeps what is already published and redoes the rest: an existing image is reused only if this workflow at `main` attested it and its revision label names the same commit (`scripts/build/reuse-image.sh`), an existing chart only if this workflow attested it too and it pins the same digest (`scripts/build/reuse-chart.sh`), and the release's SBOM is reused once this workflow's attestation of it verifies, so the assets uploaded again are the same bytes while the workflow's tool pins are unchanged (the Bicep version shapes the compiled template in `deploy.sh`). A rerun still scans the image, so a fixable high or critical vulnerability published since stops it; the remedy is a new release. It adds attestations and a chart signature beside the existing ones, and the new provenance names the tip of `main` the rerun started from, not the released commit (the image's revision label and its first attestation name that). When the registry cannot say whether a version exists (sign-in, rate limit, outage), the run stops rather than publish it again (`scripts/build/registry-digest.sh`); a version that exists but cannot be reused, such as an image pushed without its attestation, stops it too, and the maintainer deletes that package version on GitHub before rerunning.
+
+**A mapping pack alone,** for a CMS layout fix between application releases: raise `version` in `data/mapping-pack/pack.yaml`, push the fix to `main`, then run `release.yml` by hand with **mapping-pack-only**. It waits for that commit's CI, host test included, and creates the release `mapping-pack-v<version>` with the pack, marked latest, since instances take the newest release's pack (ING-15). Until the next application release, the README's Release badge and GitHub's **Latest** label show the pack's release. Running it again with the same pack changes nothing.
+
+### Build metadata
+
+`git archive` writes the commit into `src/build-metadata.txt` (its `export-subst` attribute in `.gitattributes`); a working tree keeps the placeholder. The image build reads it with `scripts/build/build-metadata.sh` into `/app/build-metadata.json`, which the About page, `GET /api/about` and the MCP server information read (LIC-07). So only an image built from an exported snapshot and given that same commit as `REVISION` names a commit and links its source; any other build shows **Local build**, whatever its working tree holds, and so does a GitHub source archive built without `REVISION`, since anyone may have edited it. `scripts/build/image.sh` builds from `git archive` of a commit, sets the Open Container Initiative (OCI) labels for source, revision, version and license (K8S-04), and stops when the revision it is given is not the snapshot's commit.
+
+```bash
+scripts/build/image.sh --tag breaking-b:local --commit HEAD   # on the host
+```
+
+### GitHub settings for releases
+
+Once, before the first release, the maintainer sets on GitHub:
+
+- **Actions may create pull requests** (Settings, Actions, General, Workflow permissions), so release-please can open its pull request. Since the workflow's own token opens and updates it, its CI runs wait for approval: choose **Approve workflows to run** on the pull request ([GitHub](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/triggering-a-workflow)). The merge commit's push runs CI as any push does.
+- **Release tags fixed:** a tag ruleset for `v*` and `mapping-pack-v*` that restricts updates and deletions and blocks force pushes, so a published tag cannot be moved or removed ([available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)).
+- **Packages public:** after the first publish, make the `breaking-b` image and `charts/breaking-b` packages public, so clusters pull them without credentials.
+- **The `azure` environment** with required reviewers, for [deploying from GitHub Actions](deployment/azure.md#deploy-from-github-actions).
 
 ## Azure and Model Context Protocol servers
 

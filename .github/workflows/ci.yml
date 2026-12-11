@@ -1,7 +1,9 @@
 # Build, tests, lint, formatting, generated docs, dependency licenses, the
-# Helm chart, Flux and Azure template checks, and the host test with Compose
-# and kind (Spec 2 CI-01, QUAL-01, LIC-08, K8S-01, K8S-03, INF-01). The make
-# targets and scripts/dev/host-test.sh are the local commands.
+# Helm chart, Flux and Azure template checks, the host test with Compose and
+# kind, and the image build and scan (Spec 2 CI-01, CI-10, QUAL-01, LIC-08,
+# K8S-01, K8S-03, INF-01). The make targets, scripts/dev/host-test.sh and
+# scripts/build/image.sh are the local commands. Keep the Grype version the
+# same as in release.yml.
 name: CI
 
 on:
@@ -94,3 +96,28 @@ jobs:
       - name: Result
         if: always()
         run: cat .tmp/host-test-result.json || true
+
+  # CI-10: the image as a release builds it, from an exported snapshot, and
+  # its scan; a fixable vulnerability of high or critical severity fails.
+  image:
+    name: Image build and scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image from an exported snapshot (LIC-07)
+        run: scripts/build/image.sh --tag breaking-b:ci --commit HEAD
+
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: breaking-b:ci
+          grype-version: v0.122.1
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: table

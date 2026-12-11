@@ -3,7 +3,7 @@
 <!-- Badges activate once the repository is pushed and each workflow has run once. -->
 <!-- prettier-ignore-start -->
 [![Continuous integration](https://github.com/perspectivism/breaking-b/actions/workflows/ci.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/ci.yml)
-[![Accuracy (Level II codes)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml)
+[![Accuracy (HCPCS Level II)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/accuracy.yml)
 [![License: AGPL-3.0-only](https://img.shields.io/github/license/perspectivism/breaking-b)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/perspectivism/breaking-b)](https://github.com/perspectivism/breaking-b/releases)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/perspectivism/breaking-b/badge)](https://securityscorecards.dev/viewer/?uri=github.com/perspectivism/breaking-b)
@@ -114,9 +114,13 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 In [Azure Cloud Shell](https://shell.azure.com) (Bash), run:
 
+<!-- x-release-please-start-version -->
+
 ```bash
-curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.0.0/deploy.sh | bash # x-release-please-version
+curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.0.0/deploy.sh | bash
 ```
+
+<!-- x-release-please-end -->
 
 Accept the defaults, confirm the cost estimate, and the script prints your web addresses. The version is pinned and updated with each release; to read the script before running it, download it from the release first. [Options, costs and details](docs/deployment/azure.md)
 
@@ -175,9 +179,13 @@ Breaking B scales horizontally: more API pods for requests, more workers for bul
 
 In Azure Cloud Shell:
 
+<!-- x-release-please-start-version -->
+
 ```bash
-curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.0.0/teardown.sh | bash # x-release-please-version
+curl -sL https://github.com/perspectivism/breaking-b/releases/download/v0.0.0/teardown.sh | bash
 ```
+
+<!-- x-release-please-end -->
 
 The script lists everything it will delete and asks for confirmation. Details: [docs/deployment/teardown.md](docs/deployment/teardown.md)
 

@@ -1,0 +1,227 @@
+// Tests for check-workflows.mjs (Spec 2 CI-04, CI-07).
+import assert from "node:assert/strict";
+import test from "node:test";
+import { checkReleaseConfig, checkWorkflow } from "./check-workflows.mjs";
+
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const good = `
+on: push
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@${SHA} # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./local-action
+`;
+
+test("a pinned, least-privilege workflow passes", () => {
+  assert.deepEqual(checkWorkflow("good.yml", good), []);
+});
+
+test("a tag or branch instead of a commit is a finding", () => {
+  const findings = checkWorkflow("w.yml", good.replace(`@${SHA} # v7.0.1`, "@v7"));
+  assert.ok(findings.some((f) => f.includes("not pinned to a commit")));
+});
+
+test("a pin without its version comment is a finding", () => {
+  assert.ok(
+    checkWorkflow("w.yml", good.replace(" # v7.0.1", "")).some((f) => f.includes('no "# vX.Y.Z"')),
+  );
+});
+
+test("top-level permissions other than {} are a finding", () => {
+  assert.ok(
+    checkWorkflow("w.yml", good.replace("permissions: {}", "permissions: write-all")).length > 0,
+  );
+  assert.ok(checkWorkflow("w.yml", good.replace("permissions: {}\n", "")).length > 0);
+});
+
+test("a job without its own permissions is a finding", () => {
+  const findings = checkWorkflow(
+    "w.yml",
+    good.replace("    permissions:\n      contents: read\n", ""),
+  );
+  assert.ok(findings.some((f) => f.includes("job build states no permissions")));
+});
+
+test("pull_request_target is a finding", () => {
+  assert.ok(
+    checkWorkflow("w.yml", good.replace("on: push", "on: [push, pull_request_target]")).some((f) =>
+      f.includes("pull_request_target"),
+    ),
+  );
+});
+
+test("a checkout that keeps its credentials is a finding", () => {
+  const findings = checkWorkflow(
+    "w.yml",
+    good.replace("persist-credentials: false", "persist-credentials: true"),
+  );
+  assert.ok(findings.some((f) => f.includes("persisted credentials")));
+});
+
+test("signing in to Azure outside an environment is a finding", () => {
+  const azure = good.replace(
+    "      - uses: ./local-action\n",
+    `      - uses: azure/login@${SHA} # v3.1.0\n`,
+  );
+  assert.ok(
+    checkWorkflow("w.yml", azure).some((f) => f.includes("outside a protected environment")),
+  );
+  assert.deepEqual(
+    checkWorkflow("w.yml", azure.replace("    runs-on:", "    environment: azure\n    runs-on:")),
+    [],
+  );
+});
+
+test("checkpoint commits must stay out of the changelog, and versioned files need the marker", () => {
+  const files = {
+    "README.md": "v0.0.0 # x-release-please-version",
+    "Chart.yaml": "version: 0.1.0",
+  };
+  const config = (sections, extra) => ({
+    "changelog-sections": sections,
+    packages: { ".": { "extra-files": extra } },
+  });
+  assert.deepEqual(
+    checkReleaseConfig(
+      config([{ type: "feat" }, { type: "checkpoint", hidden: true }], ["README.md"]),
+      (f) => files[f],
+    ),
+    [],
+  );
+  assert.equal(checkReleaseConfig(config([{ type: "checkpoint" }], []), (f) => files[f]).length, 2);
+  // Chart.yaml by path alone: release-please's YAML updater would drop its comments; and it has no marker.
+  assert.equal(
+    checkReleaseConfig(
+      config([{ type: "checkpoint", hidden: true }], ["Chart.yaml"]),
+      (f) => files[f],
+    ).length,
+    2,
+  );
+  const marked = { ...files, "Chart.yaml": "version: 0.1.0 # x-release-please-version" };
+  assert.deepEqual(
+    checkReleaseConfig(
+      config([{ type: "checkpoint", hidden: true }], [{ type: "generic", path: "Chart.yaml" }]),
+      (f) => marked[f],
+    ),
+    [],
+  );
+  // The invisible block markers count too.
+  const block = {
+    "README.md": "<!-- x-release-please-start-version -->\nv0.0.0\n<!-- x-release-please-end -->",
+  };
+  assert.deepEqual(
+    checkReleaseConfig(
+      config([{ type: "checkpoint", hidden: true }], ["README.md"]),
+      (f) => block[f],
+    ),
+    [],
+  );
+});
+
+test("the release gates run from the workflow's own revision, before the released commit", async () => {
+  const { checkSigningIdentity } = await import("./check-workflows.mjs");
+  const flux = `kind: OCIRepository
+spec:
+  verify:
+    matchOIDCIdentity:
+      - subject: ^https://github\\.com/example/breaking-b/\\.github/workflows/release\\.yml@refs/heads/main$
+`;
+  const checkoutGates = `      - uses: actions/checkout@0000000000000000000000000000000000000000 # v1
+        with:
+          path: gates
+`;
+  const gates = `      - run: gates/scripts/build/on-main.sh "$COMMIT"
+      - run: gates/scripts/build/wait-for-host-test.sh "$COMMIT" 90
+`;
+  const checkoutReleased = (
+    ref,
+  ) => `      - uses: actions/checkout@0000000000000000000000000000000000000000 # v1
+        with:
+          ref: ${ref}
+`;
+  const release = (steps) => `jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    steps:
+${steps}  mapping-pack:
+    if: github.ref == 'refs/heads/main'
+`;
+  const commit = "${{ env.COMMIT }}";
+  assert.deepEqual(
+    checkSigningIdentity(flux, release(checkoutGates + gates + checkoutReleased(commit))),
+    [],
+  );
+  for (const steps of [
+    checkoutReleased(commit) + checkoutGates + gates,
+    checkoutGates + gates + checkoutReleased("refs/tags/${{ env.TAG }}"),
+    checkoutGates + gates.replaceAll("gates/", "") + checkoutReleased(commit),
+    checkoutGates.replace("path: gates", "path: gates\n          ref: ${{ env.TAG }}") +
+      gates +
+      checkoutReleased(commit),
+    checkoutGates +
+      checkoutReleased("refs/tags/${{ env.TAG }}").replace("ref:", "path: src\n          ref:") +
+      gates +
+      checkoutReleased(commit),
+    checkoutGates + "      - run: scripts/build/prepare.sh\n" + gates + checkoutReleased(commit),
+    checkoutGates +
+      gates.replace(
+        "      - run: gates/scripts/build/on-main.sh",
+        "      - continue-on-error: true\n        run: gates/scripts/build/on-main.sh",
+      ) +
+      checkoutReleased(commit),
+    checkoutGates +
+      gates.replace(
+        "      - run: gates/scripts/build/wait",
+        "      - if: false\n        run: gates/scripts/build/wait",
+      ) +
+      checkoutReleased(commit),
+  ]) {
+    assert.equal(checkSigningIdentity(flux, release(steps)).length, 1, steps);
+  }
+});
+
+test("Flux trusts only release.yml at main, and the signing jobs run only from main", async () => {
+  const { checkSigningIdentity: check } = await import("./check-workflows.mjs");
+  // Only the identity and ref findings; the gate order has its own test.
+  const checkSigningIdentity = (...args) =>
+    check(...args).filter((finding) => !finding.includes("gates/"));
+  const flux = (ref) => `kind: OCIRepository
+spec:
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: ^https://token\\.actions\\.githubusercontent\\.com$
+        subject: ^https://github\\.com/example/breaking-b/\\.github/workflows/release\\.yml@${ref}$
+`;
+  const release = (condition) => `jobs:
+  publish:
+    if: ${condition}
+  mapping-pack:
+    if: ${condition}
+`;
+  const main = "github.ref == 'refs/heads/main' && true";
+  assert.deepEqual(checkSigningIdentity(flux("refs/heads/main"), release(main)), []);
+  assert.equal(checkSigningIdentity(flux("refs/tags/v.+"), release(main)).length, 1);
+  assert.equal(checkSigningIdentity(flux("refs/heads/main"), release("true")).length, 2);
+  const grouped = "!cancelled() && github.ref == 'refs/heads/main' && (a || b)";
+  assert.deepEqual(checkSigningIdentity(flux("refs/heads/main"), release(`"${grouped}"`)), []);
+  for (const escape of [
+    "true || github.ref == 'refs/heads/main'",
+    "github.ref == 'refs/heads/main' && a || b",
+    "(github.ref == 'refs/heads/main' || a) && b",
+    "github.ref == 'refs/heads/main && x' && y",
+  ]) {
+    assert.equal(
+      checkSigningIdentity(flux("refs/heads/main"), release(`"${escape}"`)).length,
+      2,
+      escape,
+    );
+  }
+});

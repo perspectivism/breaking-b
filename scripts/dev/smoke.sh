@@ -18,6 +18,10 @@
 #       HH:MM" before and after; exits 3 when the run is not within one
 #       minute (or not within HH:MM), which leaves the result open: the
 #       limit's window is the minute.
+#   smoke.sh build URL COMMIT
+#       Checks the build metadata GET /api/about reports (LIC-07):
+#       COMMIT is a full commit SHA for an image built from an exported
+#       snapshot of it, or "local" for any other build.
 #
 # The synthetic configuration (docs/deployment/helm.md#host-test) loads
 # no data, so pricing answers 422 no_data_for_date with every amount
@@ -89,6 +93,19 @@ check() {
   ok "request of the wrong shape: 400"
 }
 
+build() {
+  base="${1%/}" expected="$2"
+  [ "$(curl -sS -o "$work/body" -w '%{http_code}' -H 'X-Development-Identity: smoke' "$base/api/about")" = 200 ] \
+    || fail "GET /api/about"
+  if [ "$expected" = local ]; then
+    has '"commit":null' && has '"localBuild":true' || fail "a local build must not name a commit"
+    ok "build metadata: local build"
+  else
+    has "\"commit\":\"$expected\"" && has '"localBuild":false' || fail "the snapshot build must name commit $expected"
+    ok "build metadata: commit $expected"
+  fi
+}
+
 rate_limit() {
   [ "$#" -ge 5 ] || usage
   identity="$1" requests="$2" accepted="$3" wait="$4"
@@ -139,6 +156,7 @@ command="$1"
 shift
 case "$command" in
   check) [ "$#" -eq 1 ] || usage; check "$1" ;;
+  build) [ "$#" -eq 2 ] || usage; case "$2" in local) ;; *) printf '%s' "$2" | grep -Eqx '[0-9a-f]{40}' || usage ;; esac; build "$1" "$2" ;;
   rate-limit) rate_limit "$@" ;;
   *) usage ;;
 esac

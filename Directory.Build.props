@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <!-- release-please sets the version (CI-04). -->
+    <Version>0.1.0</Version> <!-- x-release-please-version -->
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

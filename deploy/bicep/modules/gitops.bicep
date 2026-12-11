@@ -6,6 +6,8 @@ param clusterName string
 param repositoryUrl string
 @description('The release tag whose deploy/flux is applied, such as v1.2.0.')
 param tag string
+@description('The commit the tag named at release, or empty. Azure requires the branch with a commit; releases are cut from main.')
+param commit string = ''
 @description('Each variable deploy/flux names and its value.')
 param substitute object
 
@@ -32,7 +34,7 @@ resource config 'Microsoft.KubernetesConfiguration/fluxConfigurations@2025-04-01
     sourceKind: 'GitRepository'
     gitRepository: {
       url: repositoryUrl
-      repositoryRef: { tag: tag }
+      repositoryRef: empty(commit) ? { tag: tag } : { branch: 'main', commit: commit }
       syncIntervalInSeconds: 600
       timeoutInSeconds: 600
     }

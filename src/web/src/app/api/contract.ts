@@ -6125,6 +6125,7 @@ export interface components {
     AboutResponse: {
       /** @description The full commit SHA, only for a build of an exported snapshot of it. */
       commit: null | string;
+      /** @description True unless built from an exported snapshot of a commit: a local build may hold changes no commit has. */
       dirty: boolean;
       engineVersion: string;
       license: string;

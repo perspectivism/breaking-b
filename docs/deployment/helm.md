@@ -132,10 +132,11 @@ It needs Docker with Compose 2.24 or later, and `kind`, `kubectl`, `helm` and `y
 **Steps.**
 
 1. Render everything it will apply: the effective Compose configuration (never printed; it must publish no ports), the `kind` configuration, its own manifests, and the packaged chart for install and for upgrade. `scripts/guards/check-host-config.sh` must pass on all of them.
-2. Compose: build the image tagged `host-test-<commit>`, start the stack, and run the smoke client as a container on the project's network.
-3. `kind`: create the cluster, load the image, create a namespace that enforces Restricted Pod Security (hook pods included), start a disposable PostgreSQL, install the packaged chart (its hook runs the migrations), and run the smoke test.
-4. Rate limit across pods (SCL-11): within one minute, 60 requests from one identity over two api pods, all accepted; the api scales to three; 130 more over the three, of which exactly 60 are accepted. Every pod adds to one counter in PostgreSQL, so the tolerance is zero. A run that does not fit inside one minute is repeated, at most three times.
-5. With `--previous`: install that release first, upgrade to the candidate, smoke test, roll back with the migrated database kept, and smoke test again, which shows the previous release works on the newer schema (DB-05).
+2. Compose: build the image from the worktree, tagged `host-test-<commit>`, start the stack, and run the smoke client as a container on the project's network. The image must report a local build: no commit in its build metadata or labels (LIC-07).
+3. Image: rebuild it from an exported snapshot of the commit with `scripts/build/image.sh`; its build metadata and its revision label must name the commit, with the license and version labels set (LIC-07, K8S-04).
+4. `kind`: create the cluster, load that image, create a namespace that enforces Restricted Pod Security (hook pods included), start a disposable PostgreSQL, install the packaged chart (its hook runs the migrations), run the smoke test, and check that `GET /api/about` names the commit.
+5. Rate limit across pods (SCL-11): within one minute, 60 requests from one identity over two api pods, all accepted; the api scales to three; 130 more over the three, of which exactly 60 are accepted. Every pod adds to one counter in PostgreSQL, so the tolerance is zero. A run that does not fit inside one minute is repeated, at most three times.
+6. With `--previous`: install that release first, upgrade to the candidate, smoke test, roll back with the migrated database kept, and smoke test again, which shows the previous release works on the newer schema (DB-05).
 
 It writes `.tmp/host-test-result.json`: the commit, tool versions, and pass or fail with timings for each step.
 

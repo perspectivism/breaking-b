@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # The one Breaking B image (ADR 0005). The default command serves the web
 # app and API; the other runtime units override it with
 # ["dotnet", "BreakingB.Worker.dll", "<command>"].
@@ -24,8 +23,22 @@ RUN dotnet publish src/BreakingB.Worker -c Release -o /app -p:RestoreLockedMode=
 COPY --from=web /src/web/dist/web/browser/ /app/wwwroot/
 COPY --from=web /src/web/dist/web/3rdpartylicenses.txt /app/wwwroot/
 COPY LICENSE NOTICE /app/
+# The commit and source link, only for a build of an exported snapshot
+# (LIC-07); scripts/build/image.sh makes one and passes these.
+ARG REVISION=""
+ARG SOURCE=""
+COPY scripts/build/build-metadata.sh /tmp/build-metadata.sh
+RUN sh /tmp/build-metadata.sh src/build-metadata.txt "$REVISION" "$SOURCE" > /app/build-metadata.json
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled@sha256:9ff147edbb811d8943cef69d05ede5b54f1420e90e3485e2a09150b7ebc0a832
+ARG REVISION=""
+ARG SOURCE=""
+ARG VERSION=""
+# Open Container Initiative (OCI) labels (K8S-04); empty for a local build.
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.source="${SOURCE}" \
+      org.opencontainers.image.version="${VERSION}"
 WORKDIR /app
 COPY --from=build /app/ ./
 USER $APP_UID

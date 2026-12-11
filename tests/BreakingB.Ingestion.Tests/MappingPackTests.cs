@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using BreakingB.Database.Tests;
@@ -44,6 +45,26 @@ public sealed class MappingPackTests
 
     [Fact]
     public void Pack_that_expands_too_far_is_refused() => Refused("too large", Pack(Manifest + new string('#', 5 * 1024 * 1024), Newer));
+
+    [Fact]
+    [Trait("Req", "CI-04")]
+    public void The_pack_a_release_attaches_is_accepted_by_this_version()
+    {
+        // The layout scripts/build/mapping-pack.sh writes: data/mapping-pack/pack.yaml and every data/sources definition.
+        using var content = new MemoryStream();
+        using (var zip = new ZipArchive(content, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            zip.CreateEntryFromFile(Path.Combine(Repository.Root, "data", "mapping-pack", "pack.yaml"), "pack.yaml");
+            foreach (var file in Directory.GetFiles(Path.Combine(Repository.Root, "data", "sources"), "*.yaml"))
+            {
+                zip.CreateEntryFromFile(file, "sources/" + Path.GetFileName(file));
+            }
+        }
+
+        var bytes = content.ToArray();
+        var pack = MappingPack.Read(bytes, Sha(bytes), typeof(MappingPack).Assembly.GetName().Version!);
+        Assert.Equal(Directory.GetFiles(Path.Combine(Repository.Root, "data", "sources"), "*.yaml").Length, pack.Sources.Count);
+    }
 
     [Fact]
     public void Pack_that_is_not_an_archive_is_refused() => Refused(string.Empty, "nonsense"u8.ToArray());

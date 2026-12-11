@@ -68,6 +68,8 @@ param attention array = []
 
 @description('The release whose deploy/flux and chart are installed, such as v1.2.0.')
 param releaseTag string
+@description('The commit that tag named when it was released (40 hex digits), stamped into the release\'s deploy.sh; Flux then reads deploy/flux at that commit, which moving the tag cannot change. Empty: at the tag.')
+param releaseCommit string = ''
 @description('The application image\'s digest for that release (SEC-13).')
 param imageDigest string
 
@@ -249,6 +251,7 @@ module gitops 'modules/gitops.bicep' = {
     clusterName: cluster.outputs.name
     repositoryUrl: repositoryUrl
     tag: releaseTag
+    commit: releaseCommit
     substitute: {
       ai_limits: aiLimits
       api_client_id: ids.api.clientId

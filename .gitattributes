@@ -58,3 +58,7 @@
 docs/adr/README.md linguist-generated=true
 docs/glossary.md linguist-generated=true
 docs/reference/** linguist-generated=true
+
+# git archive writes the commit into this file, so an image built from an
+# exported snapshot names its commit and no other build does (LIC-07).
+src/build-metadata.txt export-subst

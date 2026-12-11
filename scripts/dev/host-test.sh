@@ -19,15 +19,20 @@
 #      publish no ports), the kind configuration, the test manifests, and
 #      the packaged chart for install and for upgrade; then runs
 #      scripts/guards/check-host-config.sh on them.
-#   2. Compose: builds the image tagged with the candidate commit, starts
-#      the stack under its own project name with throwaway volumes and no
-#      published ports, and runs scripts/dev/smoke.sh as a container on
-#      the project's network.
-#   3. kind: a cluster named after the candidate, with a temporary
+#   2. Compose: builds the image from the worktree, tagged with the
+#      candidate commit, starts the stack under its own project name with
+#      throwaway volumes and no published ports, and runs
+#      scripts/dev/smoke.sh as a container on the project's network; the
+#      worktree build must report a local build (LIC-07).
+#   3. Image: rebuilds the image from an exported snapshot of the
+#      candidate (scripts/build/image.sh) and checks its build metadata
+#      and Open Container Initiative (OCI) labels (LIC-07, K8S-04).
+#   4. kind: a cluster named after the candidate, with a temporary
 #      kubeconfig passed explicitly to kind, helm and kubectl; a test
 #      namespace enforcing Restricted Pod Security (hook pods included);
 #      a disposable PostgreSQL; helm install of the packaged chart, whose
-#      hook runs the migrations; the smoke test; the rate-limit test
+#      hook runs the migrations; the smoke test; the About check that the
+#      snapshot image names the candidate commit; the rate-limit test
 #      across pods while the api scales from two to three (SCL-11).
 #      With --previous: the previous release first, then upgrade, smoke,
 #      rollback with the migrated database kept, smoke.
@@ -220,6 +225,37 @@ compose_test() {
   # download from CMS, and the address printer, which has nothing to show.
   dc up --build --detach app jobs prometheus grafana
   dc --profile host-test run --rm smoke
+  dc --profile host-test run --rm smoke sh /smoke/smoke.sh build http://app:8080 local
+}
+
+# ---------------------------------------------------------------------
+# 3. Image
+# ---------------------------------------------------------------------
+# The image's build-metadata.json, read without running the image.
+image_metadata() {
+  local id
+  id="$(docker create "breaking-b:$tag")"
+  docker cp "$id:/app/build-metadata.json" - | tar -xO
+  docker rm "$id" >/dev/null
+}
+
+image_label() {
+  docker image inspect --format "{{ index .Config.Labels \"org.opencontainers.image.$1\" }}" "breaking-b:$tag"
+}
+
+# LIC-07 and K8S-04: the worktree image is a local build; the image built
+# from "git archive" of the candidate names it, in the file and the labels.
+snapshot_image() {
+  image_metadata | jq -e '.commit == null and .repository == null' >/dev/null \
+    || { echo "host-test: the worktree image names a commit." >&2; return 1; }
+  [ -z "$(image_label revision)" ] || { echo "host-test: the worktree image has a revision label." >&2; return 1; }
+  (cd "$tree" && scripts/build/image.sh --tag "breaking-b:$tag" --commit "$commit")
+  image_metadata | jq -e --arg c "$commit" '.commit == $c' >/dev/null \
+    || { echo "host-test: the snapshot image does not name $short." >&2; return 1; }
+  [ "$(image_label revision)" = "$commit" ] || { echo "host-test: wrong revision label." >&2; return 1; }
+  [ "$(image_label licenses)" = AGPL-3.0-only ] || { echo "host-test: wrong licenses label." >&2; return 1; }
+  [ -n "$(image_label version)" ] || { echo "host-test: no version label." >&2; return 1; }
+  echo "host-test: the snapshot image names $short in its metadata and labels"
 }
 
 compose_down() {
@@ -227,7 +263,7 @@ compose_down() {
 }
 
 # ---------------------------------------------------------------------
-# 3. kind
+# 4. kind
 # ---------------------------------------------------------------------
 cluster() {
   kind create cluster --name "$cluster" --kubeconfig "$kubeconfig" \
@@ -277,6 +313,10 @@ install_candidate() {
 
 smoke() {
   k exec host-test-client -- sh /smoke/smoke.sh check "http://$release-api"
+}
+
+about() {
+  k exec host-test-client -- sh /smoke/smoke.sh build "http://$release-api" "$commit"
 }
 
 # Running pods only, and not those being deleted: after a scale-down, a removed
@@ -338,6 +378,7 @@ compose_up=1
 step "Compose: build, start and smoke test" compose_test
 step "Compose: remove the test project" compose_down
 compose_up=0
+step "Image: build from an exported snapshot (LIC-07, K8S-04)" snapshot_image
 cluster_up=1
 step "kind: cluster $cluster" cluster
 step "kind: disposable PostgreSQL and smoke client" database
@@ -349,6 +390,7 @@ else
   step "Helm: install the candidate" install_candidate
 fi
 step "Helm: smoke test" smoke
+step "Helm: About names the candidate commit (LIC-07)" about
 step "Helm: rate limit across pods (SCL-11)" rate_limit
 if [ -n "$previous" ]; then
   step "Helm: roll back to $previous, database kept" rollback

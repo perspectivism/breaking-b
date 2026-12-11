@@ -2,7 +2,7 @@
 
 The primary way to run Breaking B for an organization: one command creates everything in an Azure subscription, with Microsoft Entra ID sign-in, private networking and no stored secrets (DEP-01 to DEP-08).
 
-Abbreviations: application programming interface (API), artificial intelligence (AI).
+Abbreviations: application programming interface (API), artificial intelligence (AI), continuous integration (CI).
 
 ## Contents
 
@@ -11,6 +11,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 - [Steps](#steps)
 - [What you get](#what-you-get)
 - [Run it again or change settings](#run-it-again-or-change-settings)
+- [Deploy from GitHub Actions](#deploy-from-github-actions)
 - [Remove it](#remove-it)
 - [Troubleshooting](#troubleshooting)
 - [Related](#related)
@@ -77,6 +78,17 @@ Run `deploy.sh --show-endpoints` from any signed-in machine to print it again fr
 ## Run it again or change settings
 
 Running `deploy.sh` again with the same resource group and `--name` updates the deployment in place; the database and its data stay. [Upgrade](upgrade.md) covers moving to a new release.
+
+The release's `deploy.sh` also names the commit its tag pointed to when it was released, and Flux reads its manifests at that commit, so moving the tag later changes nothing in your cluster. A `deploy.sh` from a checkout, or `--release` naming another release, uses the tag.
+
+## Deploy from GitHub Actions
+
+`.github/workflows/deploy.yml` runs a release's `deploy.sh` from GitHub Actions, by hand only (CI-05). It signs in to Azure with GitHub's OpenID Connect (OIDC) federation, so nothing secret is stored, and checks the script against the release's checksums and attestation before running it. To set it up in your copy of the repository:
+
+1. Create an Entra application, or a user-assigned managed identity, with the roles [Prerequisites](#prerequisites) lists for the person deploying.
+2. Add a federated credential to it with the issuer `https://token.actions.githubusercontent.com`, the audience `api://AzureADTokenExchange` and the subject `repo:<owner>/<repository>:environment:azure`, so only jobs in that environment can use it ([Deploy to Azure App Service by using GitHub Actions](https://learn.microsoft.com/azure/app-service/deploy-github-actions#manually-set-up-a-github-actions-workflow), retrieved 2026-12-11).
+3. In GitHub, create the environment `azure` with required reviewers, and give it the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` (identifiers, not secrets) and `BREAKINGB_DEPLOY_ENV`: the lines of a `deploy.env` (copy `deploy.env.example`). The identity is not a person, so set the Admins and the budget email there, with `BREAKINGB_NO_DEPLOYER_ADMIN=1`.
+4. Run **Deploy** with the release tag. It previews the changes (**what-if**) unless you clear that box.
 
 ## Remove it
 

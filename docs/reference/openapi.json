@@ -6020,7 +6020,8 @@
             "description": "The full commit SHA, only for a build of an exported snapshot of it."
           },
           "dirty": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True unless built from an exported snapshot of a commit: a local build may hold changes no commit has."
           },
           "localBuild": {
             "type": "boolean",

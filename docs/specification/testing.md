@@ -40,7 +40,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | AI (fakes) | Grounding, refusals, injection, ledger | Fake client, recorded responses |
 | Browser | Every screen, at 320 and 375 px, tablet and desktop, both themes | Playwright |
 | Accessibility | WCAG rules on every screen | axe |
-| Script | `deploy.sh`, `teardown.sh`, `ai-setup.sh` | Fake `az` |
+| Script | `deploy.sh`, `teardown.sh`, `ai-setup.sh`, the bundled release assets, build metadata, the mapping pack, the release's wait for the host test | Fake `az` and `gh`, throwaway Git repositories |
 | Load | Targets and throughput | k6 |
 | CI check | Lint, drift, licenses, Bicep, Helm, schemas | GitHub Actions |
 | Host test | Compose and Helm in `kind` | `scripts/dev/host-test.sh` |

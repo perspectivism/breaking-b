@@ -69,7 +69,7 @@ type Text =
           <dd>{{ b.version }}</dd>
           <dt>Commit</dt>
           <dd class="mono">
-            {{ b.commit ?? 'Local build' }}{{ b.dirty ? ', with uncommitted changes' : '' }}
+            {{ b.localBuild ? 'Local build' : b.commit }}
           </dd>
           <dt>Pricing engine</dt>
           <dd>{{ b.engineVersion }}</dd>

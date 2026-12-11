@@ -1,5 +1,6 @@
-# Weekly, grouped version updates. Spec 2 adds NuGet, npm and Docker.
-# Commit messages follow Conventional Commits: "build(deps): ...".
+# Weekly, grouped version updates (Spec 2 CI-06), one pull request per
+# ecosystem. Commit messages follow Conventional Commits: "build(deps): ...".
+# The Docker updates cover the Dockerfile's base images, pinned by digest.
 version: 2
 updates:
   - package-ecosystem: devcontainers
@@ -14,6 +15,18 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      docker:
+        patterns:
+          - "*"
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
@@ -23,5 +36,29 @@ updates:
       include: scope
     groups:
       github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directory: "/src/web"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      npm:
+        patterns:
+          - "*"
+
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      nuget:
         patterns:
           - "*"
