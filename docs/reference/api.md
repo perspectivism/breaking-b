@@ -3924,18 +3924,18 @@ Response `200`:
       "pageProblem": null
     },
     {
-      "dataset": "dmepos",
-      "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
-      "version": 4,
+      "dataset": "anesthesia",
+      "title": "Anesthesia conversion factors",
+      "version": 1,
       "origin": "built_in",
       "approvedBy": null,
       "landingPages": [
-        "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
+        "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
       ],
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 5 more"
+    "… 8 more"
   ]
 }
 ```
@@ -3980,18 +3980,18 @@ Response `200`:
       "pageProblem": null
     },
     {
-      "dataset": "dmepos",
-      "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
-      "version": 4,
+      "dataset": "anesthesia",
+      "title": "Anesthesia conversion factors",
+      "version": 1,
       "origin": "built_in",
       "approvedBy": null,
       "landingPages": [
-        "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
+        "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
       ],
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 5 more"
+    "… 8 more"
   ]
 }
 ```

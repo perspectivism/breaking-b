@@ -12,6 +12,9 @@ public sealed class FileMapping
     /// <summary>Releases for earlier dates lack the file.</summary>
     public DateOnly? AbsentBefore { get; init; }
 
+    /// <summary>Releases for this date and later lack the file, because another one replaced it.</summary>
+    public DateOnly? AbsentFrom { get; init; }
+
     public required MappedFormat Format { get; init; }
 
     /// <summary>The record layout published beside a fixed-width file, which its fields must agree with.</summary>
@@ -27,11 +30,23 @@ public sealed class FileMapping
     /// <summary>For a grid with a column for each place: how every other column becomes rows of its own.</summary>
     public SpreadRule? Spread { get; init; }
 
+    /// <summary>How many rows the column names take: the row with the names, and those below it that go on with them.</summary>
+    public int HeaderRows { get; init; } = 1;
+
     /// <summary>Columns known and not used. Any other unmapped column is a layout change.</summary>
     public List<string> Ignore { get; init; } = [];
 
+    /// <summary>Patterns for the whole names of columns known and not used, for names that change with each release.</summary>
+    public List<string> IgnoreLike { get; init; } = [];
+
     /// <summary>Pattern for how the notes below the last row begin.</summary>
     public string? Notes { get; init; }
+
+    /// <summary>
+    /// Pattern for a stand-in the file lists where a code is not yet assigned, such as a G followed by letters. Rows
+    /// holding one are skipped; a value shaped like a Level I or Level II code is never taken for one.
+    /// </summary>
+    public string? Placeholder { get; init; }
 
     internal void Check()
     {
@@ -41,14 +56,19 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table} ignores a blank name.");
         }
 
-        if (Notes is not null)
+        foreach (var pattern in IgnoreLike.Append(Notes).Append(Placeholder).OfType<string>())
         {
-            _ = Sources.SourceDefinition.Pattern(Notes);
+            _ = Sources.SourceDefinition.Pattern(pattern);
         }
 
-        if ((Spread is not null || Notes is not null) && Format == MappedFormat.Fixed)
+        if (Placeholder is not null && !Fields.Values.Any(f => f.Type == FieldType.Code))
         {
-            throw new InvalidDataException($"The mapping for {Table}: spread and notes are for files with column names.");
+            throw new InvalidDataException($"The mapping for {Table} has a placeholder and no code.");
+        }
+
+        if ((Spread is not null || Notes is not null || IgnoreLike.Count > 0) && Format == MappedFormat.Fixed)
+        {
+            throw new InvalidDataException($"The mapping for {Table}: spread, notes and ignoreLike are for files with column names.");
         }
 
         if (Spread is not null && (Fields.ContainsKey(Spread.Name) || Fields.ContainsKey(Spread.Value) || Spread.Name == Spread.Value))
@@ -71,9 +91,20 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table}: layout and records are for fixed-width files.");
         }
 
-        if (AbsentBefore is not null && !Dates.OtherFiles)
+        if (HeaderRows < 1 || (HeaderRows > 1 && Format == MappedFormat.Fixed))
         {
-            throw new InvalidDataException($"The mapping for {Table}: absentBefore needs dates.otherFiles.");
+            throw new InvalidDataException($"The mapping for {Table}: headerRows is at least 1, and only for a file with column names.");
+        }
+
+        // A file that may be absent cannot be the one that states the dates.
+        if ((AbsentBefore is not null || AbsentFrom is not null) && (Dates.Text is not null || Dates.Quarter || Dates.YearToQuarter))
+        {
+            throw new InvalidDataException($"The mapping for {Table}: absentBefore and absentFrom need dates from the link or the other files.");
+        }
+
+        if (AbsentBefore >= AbsentFrom)
+        {
+            throw new InvalidDataException($"The mapping for {Table}: absentBefore must come before absentFrom.");
         }
 
         Records?.Check(Table);
@@ -105,6 +136,16 @@ public sealed class FileMapping
             if (field.Continues && (Records?.Next is null || field.Type is not (FieldType.Description or FieldType.Text)))
             {
                 throw new InvalidDataException($"{Table}.{name}: only text continues, and only with records.next.");
+            }
+
+            if (field.Pattern is not null)
+            {
+                if (Format == MappedFormat.Fixed || field.Column is null)
+                {
+                    throw new InvalidDataException($"{Table}.{name}: a pattern is for a named column, beside its column name.");
+                }
+
+                _ = Sources.SourceDefinition.Pattern(field.Pattern);
             }
 
             if (Format == MappedFormat.Fixed ? !positioned : positioned || field.Column is null)
@@ -166,8 +207,8 @@ public sealed class RecordRule
     /// <summary>Its first character, from 1.</summary>
     public required int Start { get; init; }
 
-    /// <summary>On the first line of a row.</summary>
-    public required string First { get; init; }
+    /// <summary>On the first line of a row. When not set, every line the rule does not skip is a row of its own.</summary>
+    public string? First { get; init; }
 
     /// <summary>On a line that continues the row above.</summary>
     public string? Next { get; init; }
@@ -175,12 +216,13 @@ public sealed class RecordRule
     /// <summary>On lines that are not for this table. Anything else is an error.</summary>
     public List<string> Skip { get; init; } = [];
 
-    internal int Length => First.Length;
+    internal int Length => (First ?? Skip.FirstOrDefault() ?? string.Empty).Length;
 
     internal void Check(string table)
     {
-        var kinds = Skip.Append(First).Concat(Next is null ? [] : [Next]).ToList();
-        if (Start < 1 || First.Length == 0 || kinds.Any(k => k is null || k.Length != First.Length) || kinds.Distinct().Count() != kinds.Count)
+        var kinds = Skip.Concat(First is null ? [] : [First]).Concat(Next is null ? [] : [Next]).ToList();
+        if (Start < 1 || Length == 0 || (First is null && (Next is not null || Skip.Count == 0))
+            || kinds.Any(k => k is null || k.Length != Length) || kinds.Distinct().Count() != kinds.Count)
         {
             throw new InvalidDataException($"The mapping for {table} needs different kinds of record, of one length.");
         }
@@ -202,6 +244,12 @@ public sealed class DateRule
     /// <summary>The year in the release's link: the file covers that calendar year.</summary>
     public bool LinkYear { get; init; }
 
+    /// <summary>
+    /// The year in the release's link: the file covers that year and every later one, until a later release does. For
+    /// data the publisher posts again only when it changes, as CMS does anesthesia base units.
+    /// </summary>
+    public bool LinkYearOnward { get; init; }
+
     /// <summary>The month and year in the release's link: the file covers the quarter they start.</summary>
     public bool LinkQuarter { get; init; }
 
@@ -216,7 +264,7 @@ public sealed class DateRule
 
     internal void Check(FileMapping mapping)
     {
-        if ((Text is null ? 0 : 1) + (LinkQuarter ? 1 : 0) + (LinkYear ? 1 : 0) + (OtherFiles ? 1 : 0) + (Quarter ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
+        if ((Text is null ? 0 : 1) + (LinkQuarter ? 1 : 0) + (LinkYear ? 1 : 0) + (LinkYearOnward ? 1 : 0) + (OtherFiles ? 1 : 0) + (Quarter ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
         {
             throw new InvalidDataException($"{mapping.Table} needs exactly one rule for its dates.");
         }
@@ -249,6 +297,12 @@ public sealed class FieldMapping
 
     /// <summary>Other names the column is known to have had.</summary>
     public List<string> Aliases { get; init; } = [];
+
+    /// <summary>
+    /// Pattern for the column's whole name, for a name that states a value that changes with each release, such as
+    /// a year or a national rate. <see cref="Column"/> stays its name in messages.
+    /// </summary>
+    public string? Pattern { get; init; }
 
     /// <summary>First character, from 1.</summary>
     public int Start { get; init; }

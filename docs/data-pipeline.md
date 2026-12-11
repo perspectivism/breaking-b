@@ -80,7 +80,7 @@ One process works on a dataset at a time, under a database lock that ends with i
 
 ## What gets loaded
 
-**Coverage window (ING-22).** Every release listed for this calendar year and later ones; an Admin can add earlier years. A file that dates itself, such as the current ZIP code file, always counts as this year's.
+**Coverage window (ING-22).** Every release listed for this calendar year and later ones; an Admin can add earlier years. A file that dates itself, such as the current ZIP code file, always counts as this year's, and so does one that holds until the next, such as the anesthesia base units.
 
 **Corrections.** Every check asks whether files already retrieved have changed, in any year, while CMS lists them. A replaced file becomes a new revision beside the old one. A version CMS replaced before Breaking B first saw it cannot be recovered.
 
@@ -103,20 +103,26 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on |
 | `files` | For each table: the archive member, its format (comma- or tab-separated, Excel or fixed-width), where its service dates come from, and its fields. Without it, releases are listed but not loaded |
 
+Service dates come from the text above the column names, every row's quarter, the link's year or quarter, the release's other files, or, for data CMS posts again only when it changes, the link's year onward (`linkYearOnward`): until a later release covers the date.
+
 A fixed-width file can also have:
 
 | Field | Says |
 | --- | --- |
 | `layout` | The layout CMS ships beside it, which must agree with the fields and contain the words listed under `says` |
-| `records` | Which lines start a row, continue it or belong to another table, by the text at one place. Any other line is an error |
+| `records` | Which lines start a row, continue it or belong to another table, by the text at one place. Any other line is an error. Without `first`, every line it does not skip is a row |
 
-A file that older releases lack has `absentBefore`: from that date on, a release without it is held.
+A file that older releases lack has `absentBefore`: from that date on, a release without it is held. One that a later file replaced has `absentFrom`: releases for dates from then on lack it. A table may be filled from different files over the years, as long as their dates do not overlap; a release with two files for one table is held.
+
+Any file can also have `placeholder`: a pattern for the stand-ins CMS lists for codes not yet assigned, such as a G followed by letters. Rows holding one are skipped; a value shaped like a Level I or Level II code is never taken for one.
 
 A file with column names can also have:
 
 | Field | Says |
 | --- | --- |
 | `notes` | How the notes below the last row begin |
+| `headerRows` | How many rows the column names take, when names go on below them |
+| `ignoreLike` | Patterns for the whole names of unused columns whose names change each release, such as one naming the year |
 | `spread` | For a grid with a column for each place: where the column's name and its amount go. Every column neither mapped nor ignored becomes rows; `none` is what a cell without an amount holds |
 
 Each field of a file has:
@@ -124,6 +130,7 @@ Each field of a file has:
 | Field | Says |
 | --- | --- |
 | `column`, `aliases` | Its published names, matched without regard to case or spaces, never by position |
+| `pattern` | For a name that states a value changing each release, such as a year or a national rate: a pattern for the whole name. `column` stays its name in messages |
 | `start`, `length` | Its place in a fixed-width file |
 | `continues` | Its text goes on in the lines that continue the row |
 | `type` | `choice`, `code`, `date`, `description`, `modifier`, `money`, `number`, `text`, `year` or `yearQuarter`. A `description` is text that could quote [licensed content](#licensed-content) |
@@ -222,6 +229,8 @@ Some files hold CPT content, which needs a license. The [terms and license](data
 2. CMS links the file through a license page, and no Admin has accepted the text it shows: held, not downloaded.
 3. The file may hold CPT content that no license covers: downloaded, but only rows with Level II codes are read, loaded and archived, and of those no description with a word that looks like a CPT code. One row that is neither kind holds the release, and nothing of it is archived.
 4. Otherwise: read and archived whole. A file that may hold CPT content is also archived as that filtered copy, which serves when the license is withdrawn.
+
+A file of CPT rows only, such as the anesthesia base units, leaves no rows in step 3: its release is held as a `file` problem that says so, until an Admin who holds a license uploads it.
 
 **Removal (CPT-06).** When an Admin removes CPT content, the next `ingest` command deletes, in one transaction, every loaded row whose code or modifier is Level I and every archived original that has a filtered copy, then publishes a new bundle, so every replica stops pricing with them. Its outcome, with the counts, is in `release.cpt_removal_outcome`. [CPT content](data-licensing.md#cpt-content)
 

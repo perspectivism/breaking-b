@@ -202,7 +202,10 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                 loaded.Add((table, file));
                 if (await table.CopyAsync(file, artifact.Id, dates, cancellationToken) == 0 && !table.Target.IsShortList)
                 {
-                    throw new ContentException($"{file.Member} has no rows.");
+                    // A file of Level I rows only, such as the anesthesia base units, is of use only under a license.
+                    throw new ContentException(mayHoldLevelOne && !licensed
+                        ? $"{file.Member} has no rows that are kept without a license; an Admin can upload it under a license attestation (CPT-09)."
+                        : $"{file.Member} has no rows.");
                 }
             }
 
@@ -400,14 +403,21 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     private static (List<(FileMapping Mapping, MappedFile File)> Files, DateSpan Dates) Open(Run run, SourceArchive source, bool keepLevelOne, bool mayHoldLevelOne)
     {
         var mappings = run.Active.Definition.Files;
-        var files = mappings.Where(m => m.AbsentBefore is null || source.Has(m.Member)).Select(m => (Mapping: m, File: new MappedFile(source, m, keepLevelOne, mayHoldLevelOne))).ToList();
+        var files = mappings.Where(m => (m.AbsentBefore is null && m.AbsentFrom is null) || source.Has(m.Member)).Select(m => (Mapping: m, File: new MappedFile(source, m, keepLevelOne, mayHoldLevelOne))).ToList();
+        if (files.GroupBy(f => f.Mapping.Table).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new ContentException($"Two files fill {twice.Key}.");
+        }
+
         var link = new LinkDates(run.Release.Year, run.Release.Month, run.Release.StatedYear);
         if (files.Select(f => f.File.ServiceDates(link)).OfType<DateSpan>().Distinct().ToList() is not [var dates])
         {
             throw new ContentException("The files do not agree on their dates.");
         }
 
-        return mappings.FirstOrDefault(m => m.AbsentBefore <= dates.From && files.All(f => f.Mapping != m)) is { } absent
+        // A file that comes and goes with the dates must be there for the dates it is for.
+        return mappings.FirstOrDefault(m => (m.AbsentBefore ?? DateOnly.MinValue) <= dates.From && dates.From < (m.AbsentFrom ?? DateOnly.MaxValue)
+            && files.All(f => f.Mapping != m)) is { } absent
             ? throw new ContentException($"The archive has no file named like {absent.Member}.")
             : (files, dates);
     }

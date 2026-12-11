@@ -25,9 +25,9 @@ Retrieved 2026-12-08.
 
 ## Release files
 
-S1 links one conversion factor file per year. The 2026 and 2027 files have 109 rows, one per contractor and locality, with the three Geographic Practice Cost Indices (GPCIs) and two conversion factors: one for Qualifying Alternative Payment Model (APM) Participants (QPs) and one for everyone else. They contain no procedure codes. The column headings state the national factors and change each year, so the parser matches them by pattern.
+S1 links one conversion factor file per year. The 2026 and 2027 files have 109 rows, one per contractor and locality, with the three Geographic Practice Cost Indices (GPCIs) and two conversion factors: one for Qualifying Alternative Payment Model (APM) Participants (QPs) and one for everyone else. They contain no procedure codes. Breaking B loads them from 2026, the first year with two factors, reading the comma-separated copy of the first sheet ([source definition](../../data/sources/anesthesia.yaml)). The column headings state the year and the national factors, and change each year, so they are matched by pattern; the GPCI columns are not read.
 
-Base units are in a separate file, keyed by Current Procedural Terminology (CPT) code and last posted for 2022; S1 says they are unchanged through 2027. That file has not been downloaded: it needs accepted terms (CPT-09).
+Base units are in a separate file, keyed by Current Procedural Terminology (CPT) code and last posted for 2022; S1 says they are unchanged through 2027. Breaking B reads its tab-separated copy, whose column names take three rows ([source definition](../../data/sources/anesthesia-base-units.yaml)). The release prices from the year in its link until a later one, since CMS posts the file again only when it changes. Every row is CPT content, so without an accepted license nothing is loaded and the release is held, until an Admin who holds a license uploads the file (CPT-09).
 
 ## Formula
 

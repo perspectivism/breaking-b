@@ -159,9 +159,14 @@ public sealed class SourceDefinition
         }
 
         Files.ForEach(f => f.Check());
-        if (Files.Select(f => f.Table).Distinct().Count() != Files.Count)
+        // A table may change files over the years: each file then states the dates it is for, and they do not overlap.
+        foreach (var table in Files.GroupBy(f => f.Table).Where(g => g.Count() > 1))
         {
-            throw new InvalidDataException("Each table is filled from one file.");
+            var spans = table.Select(f => (From: f.AbsentBefore ?? DateOnly.MinValue, To: f.AbsentFrom ?? DateOnly.MaxValue)).OrderBy(s => s.From).ToList();
+            if (table.Any(f => f.AbsentBefore is null && f.AbsentFrom is null) || spans.Zip(spans.Skip(1)).Any(p => p.Second.From < p.First.To))
+            {
+                throw new InvalidDataException($"Each table is filled from one file for any date: {table.Key}.");
+            }
         }
 
         if (Files.Count > 0 && Files.All(f => f.Dates.OtherFiles))

@@ -363,9 +363,11 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
     /// <summary>Whether the release is in the coverage window (ING-22).</summary>
     private bool IsCovered(SourceDefinition definition, DatasetSettings settings, Release release)
     {
-        // A file that dates itself can be about a year its link does not name.
+        // A file that dates itself can be about a year its link does not name; one that holds until the next covers
+        // every year after its own.
         var datesItself = release.StatedYear is null && definition.Files.Any(f => f.Dates.YearToQuarter);
-        return datesItself || (release.StatedYear ?? release.Year) >= time.GetUtcNow().Year - settings.YearsBack;
+        var onward = definition.Files.Any(f => f.Dates.LinkYearOnward);
+        return datesItself || onward || (release.StatedYear ?? release.Year) >= time.GetUtcNow().Year - settings.YearsBack;
     }
 
     /// <summary>Loads the file that replaced the one retrieved, if any. A duplicate's link may have been corrected, too.</summary>

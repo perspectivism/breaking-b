@@ -1,0 +1,33 @@
+dataset: anesthesia-base-units
+version: 1
+title: Anesthesia base units
+landingPages:
+  - https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center
+links:
+  text: '(?<year>\d{4}) Anesthesia base units by CPT code( \(ZIP\))?'
+licensePages:
+  - /license/ama?file=<path>
+  - /apps/ama/license.asp?file=<path>
+download: { minimumBytes: 1000, maximumBytes: 5000000 }
+dependsOn: []
+terms:
+  # Every row is Level I: without an accepted license none is kept (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-11
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+files:
+  # CMS posts base units again only when they change; its anesthesia page says they are unchanged for 2026 and 2027.
+  - table: anesthesia_base_units
+    member: 'Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt'
+    format: csv
+    dates: { linkYearOnward: true }
+    # "CODE" and the year, with "BASE" and "UNIT" below the year.
+    headerRows: 3
+    fields:
+      code: { column: CODE, type: code }
+      base_units: { column: "2022", pattern: '\d{4}', type: number }

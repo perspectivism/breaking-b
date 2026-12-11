@@ -1,0 +1,207 @@
+using System.Text;
+using BreakingB.Ingestion.Reading;
+using BreakingB.Ingestion.Sources;
+using Xunit;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>
+/// The physician fee schedule and anesthesia sources, read from synthetic files in the published layouts. Codes are
+/// HCPCS Level II or CMS's stand-ins for unassigned ones; every amount and index is made up.
+/// </summary>
+public sealed class PhysicianSourceTests
+{
+    internal const string Member2027 = "PPRRVU2027_Jan.txt";
+    internal const string NonQpp2026 = "PPRRVU2026_Oct_nonQPP.txt";
+    internal const string Qpp2026 = "PPRRVU2026_Oct_QPP.txt";
+
+    // The definition's files, in order.
+    private const int Rates2026 = 0, Qp2026 = 1, Rates2027 = 2, Qp2027 = 3, Gpci = 4;
+
+    [Fact]
+    [Trait("Req", "ING-04")]
+    [Trait("Req", "ADJ-10")]
+    public void A_2027_line_holds_the_relative_values_and_both_conversion_factors()
+    {
+        var zip = Rvu(Member2027, Rate2027("G0130", status: "A"), Rate2027("G0130", "TC", status: "A", work: "0.00"));
+        var rates = Read(zip, Rates2027);
+        Assert.Equal(["G0130||A|0.25|1.10|NA|0.40||0.02|1|XXX|4|0|9|9|9||88|30.1234|0.90|0.30|0.01", "G0130|TC|A|0.00|1.10|NA|0.40||0.02|1|XXX|4|0|9|9|9||88|30.1234|0.90|0.30|0.01"],
+            rates.Select(Flat));
+        Assert.Equal(["G0130||30.5678|0.80|0.20|0.03", "G0130|TC|30.5678|0.80|0.20|0.03"], Read(zip, Qp2027).Select(Flat));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-04")]
+    [Trait("Req", "ADJ-10")]
+    public void In_2026_the_qualifying_factor_comes_from_a_second_file()
+    {
+        var zip = Files.Zip(
+            (NonQpp2026, Lines(Rate2026("G0130"))),
+            (Qpp2026, Lines(Rate2026("G0130", conversionFactor: "30.5678"))));
+        Assert.Equal("G0130||A|0.25|1.10|NA|0.40||0.02|1|XXX|4|0|9|9|9||30.1234|88|0.90|0.30|0.01", Flat(Assert.Single(Read(zip, Rates2026))));
+        Assert.Equal("G0130||30.5678|0.90|0.30|0.01", Flat(Assert.Single(Read(zip, Qp2026))));
+
+        // Each year's files are told apart by name.
+        using var archive = new SourceArchive(new MemoryStream(zip));
+        Assert.False(archive.Has(Definition().Files[Rates2027].Member));
+        using var later = new SourceArchive(new MemoryStream(Rvu(Member2027, Rate2027("G0130"))));
+        Assert.False(later.Has(Definition().Files[Rates2026].Member));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void A_stand_in_for_an_unassigned_code_is_skipped_and_a_real_code_never_is()
+    {
+        var placeholder = "G" + new string('X', 3) + "1";
+        var zip = Rvu(Member2027, Rate2027(placeholder, status: "X"), Rate2027("G0130"));
+        Assert.Equal(["G0130"], Read(zip, Rates2027).Select(r => (string)r.Fields["code"].Value!));
+
+        // A pattern wide enough to match a Level II code still keeps it.
+        var wide = SourceDefinition.Parse(Repository.Source("physician-fee-schedule").Replace(@"'G[A-Z]{3}\d'", @"'G.{4}'", StringComparison.Ordinal));
+        Assert.Equal(["G0130"], Read(zip, Rates2027, wide).Select(r => (string)r.Fields["code"].Value!));
+    }
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [InlineData(58, "Q")]
+    [InlineData(103, "X")]
+    [InlineData(116, "8")]
+    [InlineData(136, "12")]
+    public void An_indicator_outside_the_documented_values_is_refused(int start, string value)
+    {
+        var line = Rate2027("G0130").Remove(start - 1, value.Length).Insert(start - 1, value);
+        var refused = Assert.Throws<ContentException>(() => Read(Rvu(Member2027, line), Rates2027));
+        Assert.Contains("is not a listed value", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-04")]
+    public void Practice_cost_indices_are_read_by_the_names_of_any_year_and_the_notes_are_left()
+    {
+        Assert.Equal(["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"], Read(Rvu(Member2027, Rate2027("G0130")), Gpci).Select(Flat));
+        var earlier = Files.Zip((NonQpp2026, Lines(Rate2026("G0130"))), ("GPCI2026.csv", Encoding.UTF8.GetBytes(GpciFile(2026, "with"))));
+        Assert.Equal(2, Read(earlier, Gpci).Count);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-04")]
+    [Trait("Req", "ADJ-10")]
+    public void Anesthesia_factors_are_read_from_either_year_layout()
+    {
+        var definition = SourceDefinition.Parse(Repository.Source("anesthesia"));
+        var factors2026 = Files.Zip(
+            ("Anesthesia CY 2026 locality adjusted CF with update factor 20NOV25_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2026, "(with 2.5% Statutory increase)  "))),
+            ("__MACOSX/._Anesthesia CY 2026 locality adjusted CF with update factor 20NOV25_508.csv", [0]),
+            ("Anesthesia CY 2026 locality adjusted CF with update factor 20NOV25.xlsx", [0]));
+        var factors2027 = Files.Zip(
+            ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet1_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2027, ""))),
+            ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet2_508.csv", Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")));
+        foreach (var zip in new[] { factors2026, factors2027 })
+        {
+            Assert.Equal(["CONTR|01|20.10|20.30", "CONTR|02|19.90|20.05"], Read(zip, 0, definition).Select(Flat));
+        }
+
+        // Another unused column is a layout change.
+        var extra = Files.Zip(("Anesthesia CY 2027 locality adjusted CF_28OCT26_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2027, "").Replace("MP GPCI,", "MP GPCI,Extra,", StringComparison.Ordinal))));
+        Assert.Throws<LayoutException>(() => Read(extra, 0, definition));
+    }
+
+    [Theory]
+    [Trait("Req", "CPT-09")]
+    [Trait("Req", "ING-22")]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public void Base_units_under_three_header_rows_cover_their_year_and_later_ones(bool licensed, int rows)
+    {
+        var definition = SourceDefinition.Parse(Repository.Source("anesthesia-base-units"));
+        var zip = Files.Zip(("Section 508 compliant version of CY_2022_Anesthesia_Base_Units_110921.txt", Encoding.UTF8.GetBytes($"CODE\t2022\n\tBASE\n\tUNIT\n{Files.LevelOneShape}\t5\n")));
+        using var archive = new SourceArchive(new MemoryStream(zip));
+        var file = new MappedFile(archive, definition.Files[0], licensed, mayHoldLevelOne: true);
+        Assert.Equal(rows, file.Read().Count());
+        Assert.Equal(1, file.LevelOneRowsDropped);
+        Assert.Equal(new DateSpan(new DateOnly(2022, 1, 1), MappedFile.Onward), file.ServiceDates(new(2022)));
+    }
+
+    [Theory]
+    [Trait("Req", "ING-11")]
+    [InlineData("absentFrom: 2027-01-01\n    format: fixed\n    dates: { linkQuarter: true }\n    records: *records\n    placeholder: *placeholder\n    fields:\n      code: { column: HCPCS Code, start: 1, length: 5, type: code }\n      modifier:", "absentFrom: 2028-01-01\n    format: fixed\n    dates: { linkQuarter: true }\n    records: *records\n    placeholder: *placeholder\n    fields:\n      code: { column: HCPCS Code, start: 1, length: 5, type: code }\n      modifier:", "one file for any date")]
+    [InlineData("    member: 'GPCI\\d{4}\\.csv'\n", "    member: 'GPCI\\d{4}\\.csv'\n    placeholder: 'x'\n", "placeholder and no code")]
+    [InlineData("    placeholder: &placeholder", "    ignoreLike: ['x']\n    placeholder: &placeholder", "ignoreLike are for files")]
+    public void A_definition_whose_files_overlap_or_misuse_an_option_is_refused(string from, string to, string reason)
+    {
+        var yaml = Repository.Source("physician-fee-schedule");
+        Assert.Contains(from, yaml, StringComparison.Ordinal);
+        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A release with the 2027 relative value file and the practice cost indices.</summary>
+    internal static byte[] Rvu(string member, params string[] lines) => Files.Zip(
+        ("padding", new byte[100_000]),
+        (member, Lines(lines)),
+        ("GPCI2027.csv", Encoding.UTF8.GetBytes(GpciFile(2027, "without"))),
+        ("RVU27A.pdf", [0]));
+
+    internal static string GpciFile(int year, string floor) => $"""
+        ADDENDUM E. CY {year} GEOGRAPHIC PRACTICE COST INDICES (GPCIs) BY STATE AND MEDICARE LOCALITY,,,,,,
+        ,,,,,,
+        Medicare Administrative Contractor (MAC),State,Locality Number,Locality Name,{year} PW GPCI ({floor} 1.0 Floor),{year} PE GPCI,{year} MP GPCI
+        CONTR,XX,01,SOMEWHERE,1.025,0.950,0.600
+        CONTR,XX,02,ELSEWHERE**,1.000,1.000,1.100
+        "MAC Assignments as of January 1, {year}",,,,,,
+        ,,,,,,
+        **PE GPCI reflects a floor.,,,,,,
+        """;
+
+    /// <summary>A line of the 2027 relative value file.</summary>
+    internal static string Rate2027(string code, string modifier = "", string status = "A", string work = "0.25") => Fixed(
+        193,
+        (1, 5, code), (6, 2, modifier), (8, 50, "MADE UP"), (58, 1, status), (60, 6, work), (67, 6, "1.10"), (73, 2, "NA"), (76, 6, "0.40"),
+        (85, 5, "0.02"), (103, 1, "1"), (104, 3, "XXX"), (116, 1, "4"), (117, 1, "0"), (118, 1, "9"), (119, 1, "9"), (120, 1, "9"),
+        (132, 2, "09"), (136, 2, "88"), (142, 8, "30.1234"), (150, 6, "0.90"), (156, 6, "0.30"), (162, 6, "0.01"),
+        (168, 8, "30.5678"), (176, 6, "0.80"), (182, 6, "0.20"), (188, 6, "0.03"));
+
+    /// <summary>A line of a 2026 relative value file.</summary>
+    internal static string Rate2026(string code, string conversionFactor = "30.1234") => Fixed(
+        171,
+        (1, 5, code), (8, 50, "MADE UP"), (58, 1, "A"), (60, 6, "0.25"), (67, 6, "1.10"), (73, 2, "NA"), (76, 6, "0.40"),
+        (85, 5, "0.02"), (103, 1, "1"), (104, 3, "XXX"), (116, 1, "4"), (117, 1, "0"), (118, 1, "9"), (119, 1, "9"), (120, 1, "9"),
+        (133, 8, conversionFactor), (142, 2, "09"), (146, 2, "88"), (152, 6, "0.90"), (159, 6, "0.30"), (166, 6, "0.01"));
+
+    internal static string Anesthesia(int year, string increase) => $"""
+        Locality-Adjusted Anesthesia Conversion Factors as a result of the CY {year} Final Rule,,,,,,,
+        "See tab 'Anesthesia Shares' for the Work, PE, and MP Shares",,,,,,,
+        Updated 10/28/2026,,,,,,,
+        ,,,,,,,
+        Contractor,Locality,Locality Name,{year} Work GPCI,{year} PE GPCI,{year} MP GPCI,Non-Qualifying APM National Anes CF {increase}of 20.1000,Qualifying APM National Anes CF {increase}of 20.3000
+        CONTR ,01 ,SOMEWHERE,1.000 ,1.000 ,1.000 ,20.10 ,20.30
+        CONTR ,02 ,ELSEWHERE*,0.990 ,0.980 ,0.970 ,19.90 ,20.05
+        """;
+
+    private static byte[] Lines(params string[] lines) =>
+        Encoding.Latin1.GetBytes(string.Join("\r\n", ["HDR MADE UP NOTICE", "HDR", .. lines]) + "\r\n");
+
+    // Right-aligned in its place, as the file's numbers are; text is left-aligned.
+    private static string Fixed(int length, params (int Start, int Length, string Value)[] places)
+    {
+        var line = new StringBuilder(new string(' ', length));
+        foreach (var (start, width, value) in places)
+        {
+            var text = char.IsAsciiDigit(value.LastOrDefault()) && value.Contains('.', StringComparison.Ordinal) ? value.PadLeft(width) : value.PadRight(width);
+            line.Remove(start - 1, width).Insert(start - 1, text);
+        }
+
+        return line.ToString();
+    }
+
+    private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("physician-fee-schedule"));
+
+    private static List<SourceRecord> Read(byte[] zip, int file, SourceDefinition? definition = null)
+    {
+        definition ??= Definition();
+        using var archive = new SourceArchive(new MemoryStream(zip));
+        return [.. new MappedFile(archive, definition.Files[file], keepLevelOne: false, definition.Terms.LevelOne != LevelOneContent.Absent).Read()];
+    }
+
+    private static string Flat(SourceRecord record) =>
+        string.Join('|', record.Fields.Values.Select(v => v.Kind == ValueKind.Present ? Convert.ToString(v.Value, System.Globalization.CultureInfo.InvariantCulture) : ""));
+}

@@ -39,6 +39,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0031: Gateway certificate and DNS record](0031-gateway-certificate.md) | Accepted | INF-01, OBS-05, DEP-06; B12, P1 |
 | [0032: Database sign-in for each unit](0032-database-sign-in.md) | Accepted | ARC-01, DB-06, DB-09, IAM-08, SEC-11, SEC-14, LOC-03, SCL-02; B12, P1 |
 | [0033: Release pipeline and build metadata](0033-release-pipeline.md) | Accepted | CI-04, CI-10, K8S-04, LIC-07, LIC-08, SEC-05, SEC-13, ING-15; B13, F1, P1 |
+| [0034: Reading licensed CMS files to learn their layouts](0034-licensed-file-layouts.md) | Accepted | CPT-09, ING-04, ING-11, TST-04, PS-PFS, PS-ANE, ADJ-10; C1, C2, C3, C4 |
 
 ## Related
 

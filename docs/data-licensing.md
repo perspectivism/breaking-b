@@ -87,7 +87,7 @@ Breaking B accepts no X12 license and uses no source or tool that needs one: no 
 
 ## For contributors
 
-Use Level II codes in anything committed. A [check](development.md#guards) blocks CPT-shaped strings. Files you are licensed for stay in `data/licensed/`, which the hooks never let you commit.
+Use Level II codes in anything committed. A [check](development.md#guards) blocks CPT-shaped strings. Files you are licensed for stay in `data/licensed/`, which the hooks never let you commit. Coding agents read them only to learn layouts and pricing rules, with CPT content masked ([ADR 0034](adr/0034-licensed-file-layouts.md)), and the licensed tier's tests report counts only.
 
 Developers who need CPT content to build and test can apply to the AMA's [CPT Developer Program](https://www.ama-assn.org/practice-management/cpt/cpt-developer-program), which offers new organizations a royalty-free development license (read 2026-12-09). Its content stays out of the repository like any other.
 

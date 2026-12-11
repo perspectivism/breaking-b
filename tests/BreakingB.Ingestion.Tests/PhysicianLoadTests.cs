@@ -1,0 +1,127 @@
+using Xunit;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>Physician fee schedule releases through the pipeline. Every amount and index is made up.</summary>
+public sealed class PhysicianLoadTests : IAsyncLifetime
+{
+    internal const string Page = "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files";
+    internal const string AnesthesiaPage = "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center";
+    private const string Rvu27A = "RVU27A";
+
+    private Bench _bench = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        _bench = await Bench.CreateAsync("physician-fee-schedule", "zip-locality");
+        _bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
+        _bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal)));
+        _bench.Cms.Links(Page, (Rvu27A, "/medicare/payment/fee-schedules/physician/pfs-relative-value-files/rvu27a"));
+        _bench.Cms.Links($"{Page}/rvu27a", ("RVU27A - Updated 11/24/2026 (ZIP)", "/files/zip/rvu27a-updated-11-24-2026.zip"));
+    }
+
+    public ValueTask DisposeAsync() => _bench.DisposeAsync();
+
+    [Fact]
+    [Trait("Req", "ING-04")]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "EXP-03")]
+    public async Task A_release_fills_the_rates_both_factors_and_the_indices_for_its_quarter()
+    {
+        Release(PhysicianSourceTests.Rate2027("G0130"), PhysicianSourceTests.Rate2027("G0130", "TC", work: "0.00"));
+        await _bench.CheckAsync();
+
+        Assert.Equal("", await _bench.QueryAsync<string>("SELECT coalesce(held_detail, '') FROM release.release WHERE name = @name", new { name = Rvu27A }));
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27A));
+        Assert.Equal(
+            ["G0130||A|0.25|30.1234|[2027-01-01,2027-04-01)|3", "G0130|TC|A|0.00|30.1234|[2027-01-01,2027-04-01)|4"],
+            await _bench.ListAsync<string>("SELECT concat_ws('|', code, modifier, status, work, conversion_factor, service_dates, source_row) FROM ref.rate_pfs ORDER BY source_row"));
+        Assert.Equal(
+            ["G0130||30.5678|0.80", "G0130|TC|30.5678|0.80"],
+            await _bench.ListAsync<string>("SELECT concat_ws('|', code, modifier, conversion_factor, opps_pe_nonfacility) FROM ref.rate_pfs_qp ORDER BY source_row"));
+        Assert.Equal(
+            ["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"],
+            await _bench.ListAsync<string>("SELECT concat_ws('|', contractor, locality, work, practice_expense, malpractice) FROM ref.pfs_gpci ORDER BY 1"));
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public async Task A_release_with_the_files_of_two_years_is_held()
+    {
+        _bench.Cms.File("/files/zip/rvu27a-updated-11-24-2026.zip", Files.Zip(
+            [
+                .. Unzipped(PhysicianSourceTests.Rvu(PhysicianSourceTests.Member2027, PhysicianSourceTests.Rate2027("G0130"))),
+                (PhysicianSourceTests.NonQpp2026, System.Text.Encoding.Latin1.GetBytes("HDR\r\n" + PhysicianSourceTests.Rate2026("G0130") + "\r\n")),
+            ]));
+        await _bench.CheckAsync();
+
+        Assert.Equal("held file", await _bench.StatusAsync(Rvu27A));
+        Assert.Contains("Two files fill rate_pfs", await _bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE name = @name", new { name = Rvu27A }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public async Task A_2027_release_without_its_relative_value_file_is_held()
+    {
+        _bench.Cms.File("/files/zip/rvu27a-updated-11-24-2026.zip", Files.Zip(
+            [.. Unzipped(PhysicianSourceTests.Rvu(PhysicianSourceTests.Member2027)).Where(m => m.Name != PhysicianSourceTests.Member2027)]));
+        await _bench.CheckAsync();
+
+        Assert.Equal("held file", await _bench.StatusAsync(Rvu27A));
+        Assert.Contains("no file named like", await _bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE name = @name", new { name = Rvu27A }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-04")]
+    [Trait("Req", "ING-22")]
+    [Trait("Req", "CPT-09")]
+    public async Task Anesthesia_factors_load_by_locality_and_base_units_hold_from_their_year_on()
+    {
+        await using var bench = await Bench.CreateAsync("anesthesia", "anesthesia-base-units", "zip-locality");
+        bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
+        bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal)));
+        bench.Cms.Links(
+            AnesthesiaPage,
+            ("2027 Anesthesia Conversion Factors", "/files/zip/2027-anesthesia-conversion-factors.zip"),
+            ("2022 Anesthesia base units by CPT code\u00a0(ZIP)", "/files/zip/2022-anesthesia-base-units-cpt-code.zip"));
+        bench.Cms.File("/files/zip/2027-anesthesia-conversion-factors.zip", AnesthesiaRelease());
+        bench.Cms.File("/files/zip/2022-anesthesia-base-units-cpt-code.zip", Files.Zip(
+            ("Section 508 compliant version of CY_2022_Anesthesia_Base_Units_110921.txt", System.Text.Encoding.UTF8.GetBytes($"CODE\t2022\n\tBASE\n\tUNIT\n{Files.LevelOneShape}\t5\n")),
+            ("padding", new byte[10_000])));
+        await bench.CheckAsync();
+
+        Assert.Equal(
+            ["CONTR|01|20.10|20.30|[2027-01-01,2028-01-01)", "CONTR|02|19.90|20.05|[2027-01-01,2028-01-01)"],
+            await bench.ListAsync<string>("SELECT concat_ws('|', contractor, locality, conversion_factor, qp_conversion_factor, service_dates) FROM ref.anesthesia_conversion ORDER BY source_row"));
+
+        // Named for 2022 and read, since it holds until the next; without a license no row is kept, and the Admin is told why.
+        Assert.Equal("held file", await bench.StatusAsync("2022 Anesthesia base units by CPT code (ZIP)"));
+        Assert.Contains(
+            "no rows that are kept without a license",
+            await bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE dataset_id = 'anesthesia-base-units'"),
+            StringComparison.Ordinal);
+        Assert.Equal(0, await bench.QueryAsync<long>("SELECT count(*) FROM ref.anesthesia_base_units"));
+    }
+
+    internal static byte[] AnesthesiaRelease() => Files.Zip(
+        ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet1_508.csv", System.Text.Encoding.UTF8.GetBytes(PhysicianSourceTests.Anesthesia(2027, ""))),
+        ("padding", new byte[10_000]));
+
+    private void Release(params string[] lines) =>
+        _bench.Cms.File("/files/zip/rvu27a-updated-11-24-2026.zip", PhysicianSourceTests.Rvu(PhysicianSourceTests.Member2027, lines));
+
+    private static (string Name, byte[] Content)[] Unzipped(byte[] zip)
+    {
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(zip));
+        return [.. archive.Entries.Select(e =>
+        {
+            using var content = new MemoryStream();
+            using (var member = e.Open())
+            {
+                member.CopyTo(content);
+            }
+
+            return (e.FullName, content.ToArray());
+        })];
+    }
+}

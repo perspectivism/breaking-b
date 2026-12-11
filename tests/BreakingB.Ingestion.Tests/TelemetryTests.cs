@@ -33,8 +33,9 @@ public sealed class TelemetryTests : IAsyncLifetime
 
         _bench.Cms.Before(FakeCms.AmbulancePage, () => throw new InvalidOperationException($"Unexpected {mark}"));
         var failure = await Assert.ThrowsAsync<AggregateException>(_bench.CheckAsync);
-        Assert.True(meters.ForceFlush());
-        Assert.True(traces.ForceFlush());
+        // Shutting down exports once more and stops the export of spans other tests end in parallel.
+        Assert.True(meters.Shutdown());
+        Assert.True(traces.Shutdown());
 
         // What the worker writes before it exits with 1.
         var described = Telemetry.Describe(failure);

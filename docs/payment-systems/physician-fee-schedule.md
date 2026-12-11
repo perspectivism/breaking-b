@@ -42,9 +42,21 @@ Retrieved 2026-12-08.
 
 ## Release files
 
-S1 lists releases by year and letter: `RVU26A` to `RVU26D` for 2026, and `RVU27A`. File names carry an update date, so a corrected file can have a new name. Release pages state that 2026 releases hold separate `-QP` and `-nonQP` files for Qualifying Alternative Payment Model (APM) Participants (QPs), where the QP file lists only codes the differential may affect; from January 2027 one combined file holds both.
+S1 lists releases by year and letter: `RVU26A` to `RVU26D` for 2026, and `RVU27A`. The letter is the quarter the release takes effect: A January, B April, C July, D October. File names carry an update date, so a corrected file can have a new name. Releases from 2026 are loaded, the first year with a conversion factor for Qualifying Alternative Payment Model (APM) Participants (QPs).
 
-The files carry CPT content and have not been downloaded: they need accepted terms (CPT-09).
+Each release is a ZIP archive with the relative value file in three formats, the GPCI file, the localities, the anesthesia factors, the OPPS cap amounts and the record layout (`RVU26D.pdf`, `RVU27A.pdf`). Breaking B reads, as described in its [source definition](../../data/sources/physician-fee-schedule.yaml):
+
+| File | Read | 2026 | From 2027 |
+| --- | --- | --- | --- |
+| Relative values, fixed-width text | Each code and modifier: status, the three RVUs and both NA indicators, the policy indicators, the endoscopic base code, the imaging family, the conversion factor and the three values for the OPPS imaging cap | `PPRRVU<year>_<month>_nonQPP.txt` | `PPRRVU<year>_<month>.txt` |
+| Values for QPs | The QP conversion factor and the QP values for the imaging cap | `PPRRVU<year>_<month>_QPP.txt`: only the codes with status A, C, R or T | Columns of the same file |
+| `GPCI<year>.csv` | The three GPCIs of each contractor and locality | With the 1.0 work floor | Without it |
+
+- The fixed-width file is read rather than the comma-separated one, whose column names are spread over five rows and repeat. Its lines start with a few header lines (`HDR`) that state copyrights, including the American Dental Association's for the dental codes, which start with D. No description is read from it.
+- Each indicator must be one of the values the layout defines, so a shifted column is refused rather than read wrongly.
+- CMS lists some services before assigning their codes, under stand-ins such as a G followed by three X's; those rows are skipped.
+- Without an accepted license, rows with Level I codes or modifiers are dropped (CPT-09). Professional-component rows carry a Level I modifier, so without a license only global and technical-component rows remain.
+- The GPCI file's work column names the floor: the 2026 file notes that the 1.0 floor was extended through January 1, 2027 (Section 6208 of the Continuing Appropriations Act, 2026); the 2027 file has none.
 
 ## Formula
 
@@ -61,7 +73,7 @@ The worked example in S2 (20.1.B) contradicts its own formula, so it is never a 
 | 2026 | 33.5675 | 33.4009 |
 | 2027 | 32.9548 | 32.6286 |
 
-From S5, which calls the 2027 values estimates. The engine uses the factor in the loaded release.
+From S5, which calls the 2027 values estimates; the `RVU26D` and `RVU27A` files state the same values on every row. The engine uses the factor in the loaded release.
 
 ## Facility and non-facility rates
 
@@ -181,12 +193,11 @@ A physician's professional service in a primary care Health Professional Shortag
 ## Open questions
 
 1. How the 2027 same-day reduction combines with the multiple procedure reductions.
-2. The work GPCI floor: the 2027 anesthesia file has work GPCIs below 1.0, the 2026 file none. The current law is not yet read.
-3. Which status values carry reference amounts (PS-10), and any value added since S3 was revised in 2019.
-4. The remaining practitioner types.
-5. Rounding inside the formula.
-6. Whether imaging, like indicators 6 and 7, now also counts a group's other physicians.
-7. Where the nonparticipating percentage falls against the reductions.
+2. Which status values carry reference amounts (PS-10), and any value added since S3 was revised in 2019.
+3. The remaining practitioner types.
+4. Rounding inside the formula.
+5. Whether imaging, like indicators 6 and 7, now also counts a group's other physicians.
+6. Where the nonparticipating percentage falls against the reductions.
 
 ## Related
 

@@ -7,11 +7,14 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 ## Contents
 
 - [ambulance](#ambulance)
+- [anesthesia](#anesthesia)
+- [anesthesia-base-units](#anesthesia-base-units)
 - [dmepos](#dmepos)
 - [hcpcs](#hcpcs)
 - [hpsa-mental-health](#hpsa-mental-health)
 - [hpsa-primary-care](#hpsa-primary-care)
 - [part-b-drugs](#part-b-drugs)
+- [physician-fee-schedule](#physician-fee-schedule)
 - [zip-locality](#zip-locality)
 - [Documents](#documents)
 - [Related](#related)
@@ -43,6 +46,50 @@ Ambulance fee schedule.
 | `RURAL BASE RATE / RURAL MILEAGE` | `rural` | money |  |
 | `RURAL BASE RATE / LOWEST QUARTILE` | `super_rural` | money | `n/a` is not applicable |
 | `RURAL GROUND MILES 1-17*` or `RURAL GROUND MILES 1-17` | `rural_miles_1_to_17` | money | `n/a` is not applicable |
+
+## anesthesia
+
+Anesthesia conversion factors.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center> |
+| Link text | `(?<year>20(2[6-9]\|[3-9]\d)) Anesthesia Conversion Factors( \(ZIP\))?` |
+| Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Needs | zip-locality |
+| Definition | version 1 |
+
+`Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508\.csv`, comma- or tab-separated, fills `ref.anesthesia_conversion`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Contractor` | `contractor` | text |  |
+| `Locality` | `locality` | text |  |
+| `Non-Qualifying APM National Anes CF` | `conversion_factor` | number |  |
+| `Qualifying APM National Anes CF` | `qp_conversion_factor` | number |  |
+
+Not used: `Locality Name`.
+
+## anesthesia-base-units
+
+Anesthesia base units.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center> |
+| Link text | `(?<year>\d{4}) Anesthesia base units by CPT code( \(ZIP\))?` |
+| License pages | `/license/ama?file=<path>`, `/apps/ama/license.asp?file=<path>` |
+| Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Definition | version 1 |
+
+`Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt`, comma- or tab-separated, fills `ref.anesthesia_base_units`. Service dates: undefined.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `CODE` | `code` | code |  |
+| `2022` | `base_units` | number |  |
 
 ## dmepos
 
@@ -221,6 +268,107 @@ Not used: `Blood AWP%`, `Blood limit`, `Clotting Factor`, `Notes`, `Short Descri
 | `HCPCS Code` | `code` | code |  |
 
 Not used: `Long Description`, `Manufacturer`.
+
+## physician-fee-schedule
+
+Physician fee schedule relative values.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files>, through a page for each release (`pfs-relative-value-files/rvu\d{2}[a-d]$`) |
+| Link text | `RVU(?<year>2[6-9]\|[3-9]\d)(?<quarter>[A-D])( - Updated \d{1,2}/\d{1,2}/\d{4})?( \(ZIP\))?` |
+| Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs, zip-locality |
+| Definition | version 1 |
+
+`PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code`, characters 1 to 5 | `code` | code |  |
+| `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
+| `Status Code`, character 58 | `status` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E` is E; `F` is F; `G` is G; `H` is H; `I` is I; `J` is J; `M` is M; `N` is N; `P` is P; `R` is R; `T` is T; `X` is X |
+| `Work RVU`, characters 60 to 65 | `work` | number |  |
+| `Non-Facility Practice Expense RVU`, characters 67 to 72 | `pe_nonfacility` | number |  |
+| `Non-Facility NA Indicator`, characters 73 to 74 | `nonfacility_na` | choice | `NA` is NA; blank is missing |
+| `Facility Practice Expense RVU`, characters 76 to 81 | `pe_facility` | number |  |
+| `Facility NA Indicator`, characters 82 to 83 | `facility_na` | choice | `NA` is NA; blank is missing |
+| `Malpractice RVU`, characters 85 to 89 | `malpractice` | number |  |
+| `PC/TC Indicator`, character 103 | `pctc` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `4` is 4; `5` is 5; `6` is 6; `7` is 7; `8` is 8; `9` is 9 |
+| `Global Surgery`, characters 104 to 106 | `global_days` | choice | `000` is 000; `010` is 010; `090` is 090; `MMM` is MMM; `XXX` is XXX; `YYY` is YYY; `ZZZ` is ZZZ |
+| `Multiple Procedure`, character 116 | `multiple_procedure` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `4` is 4; `5` is 5; `6` is 6; `7` is 7; `9` is 9 |
+| `Bilateral Surgery`, character 117 | `bilateral` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `9` is 9 |
+| `Assistant at Surgery`, character 118 | `assistant` | choice | `0` is 0; `1` is 1; `2` is 2; `9` is 9 |
+| `Co-surgeons`, character 119 | `co_surgeons` | choice | `0` is 0; `1` is 1; `2` is 2; `9` is 9 |
+| `Team Surgery`, character 120 | `team` | choice | `0` is 0; `1` is 1; `2` is 2; `9` is 9 |
+| `Endoscopic Base Code`, characters 128 to 132 | `endoscopy_base` | code | blank is missing |
+| `Conversion Factor`, characters 133 to 140 | `conversion_factor` | number |  |
+| `Diagnostic Imaging Family Indicator`, characters 146 to 147 | `imaging_family` | choice | `10` is 10; `11` is 11; `88` is 88; `99` is 99; `01` is 01; `02` is 02; `03` is 03; `04` is 04; `05` is 05; `06` is 06; `07` is 07; `08` is 08; `09` is 09 |
+| `Non-Facility Practice Expense Used for OPPS Payment Amount`, characters 152 to 157 | `opps_pe_nonfacility` | number |  |
+| `Facility Practice Expense Used for OPPS Payment Amount`, characters 159 to 164 | `opps_pe_facility` | number |  |
+| `Malpractice Used for OPPS Payment Amount`, characters 166 to 171 | `opps_malpractice` | number |  |
+
+`PPRRVU\d{4}_[A-Za-z]{3}_QPP\.txt`, fixed-width, fills `ref.rate_pfs_qp`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code`, characters 1 to 5 | `code` | code |  |
+| `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
+| `Conversion Factor`, characters 133 to 140 | `conversion_factor` | number |  |
+| `Non-Facility Practice Expense Used for OPPS Payment Amount`, characters 152 to 157 | `opps_pe_nonfacility` | number |  |
+| `Facility Practice Expense Used for OPPS Payment Amount`, characters 159 to 164 | `opps_pe_facility` | number |  |
+| `Malpractice Used for OPPS Payment Amount`, characters 166 to 171 | `opps_malpractice` | number |  |
+
+`PPRRVU\d{4}_[A-Za-z]{3}\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code`, characters 1 to 5 | `code` | code |  |
+| `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
+| `Status Code`, character 58 | `status` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E` is E; `F` is F; `G` is G; `H` is H; `I` is I; `J` is J; `M` is M; `N` is N; `P` is P; `R` is R; `T` is T; `X` is X |
+| `Work RVU`, characters 60 to 65 | `work` | number |  |
+| `Non-Facility Practice Expense RVU`, characters 67 to 72 | `pe_nonfacility` | number |  |
+| `Non-Facility NA Indicator`, characters 73 to 74 | `nonfacility_na` | choice | `NA` is NA; blank is missing |
+| `Facility Practice Expense RVU`, characters 76 to 81 | `pe_facility` | number |  |
+| `Facility NA Indicator`, characters 82 to 83 | `facility_na` | choice | `NA` is NA; blank is missing |
+| `Malpractice RVU`, characters 85 to 89 | `malpractice` | number |  |
+| `PC/TC Indicator`, character 103 | `pctc` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `4` is 4; `5` is 5; `6` is 6; `7` is 7; `8` is 8; `9` is 9 |
+| `Global Surgery`, characters 104 to 106 | `global_days` | choice | `000` is 000; `010` is 010; `090` is 090; `MMM` is MMM; `XXX` is XXX; `YYY` is YYY; `ZZZ` is ZZZ |
+| `Multiple Procedure`, character 116 | `multiple_procedure` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `4` is 4; `5` is 5; `6` is 6; `7` is 7; `9` is 9 |
+| `Bilateral Surgery`, character 117 | `bilateral` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `9` is 9 |
+| `Assistant at Surgery`, character 118 | `assistant` | choice | `0` is 0; `1` is 1; `2` is 2; `9` is 9 |
+| `Co-surgeons`, character 119 | `co_surgeons` | choice | `0` is 0; `1` is 1; `2` is 2; `9` is 9 |
+| `Team Surgery`, character 120 | `team` | choice | `0` is 0; `1` is 1; `2` is 2; `9` is 9 |
+| `Endoscopic Base Code`, characters 127 to 131 | `endoscopy_base` | code | blank is missing |
+| `Diagnostic Imaging Family Indicator`, characters 136 to 137 | `imaging_family` | choice | `10` is 10; `11` is 11; `88` is 88; `99` is 99; `01` is 01; `02` is 02; `03` is 03; `04` is 04; `05` is 05; `06` is 06; `07` is 07; `08` is 08; `09` is 09 |
+| `Conversion Factor`, characters 142 to 149 | `conversion_factor` | number |  |
+| `Non-Facility Practice Expense Used for OPPS Payment Amount`, characters 150 to 155 | `opps_pe_nonfacility` | number |  |
+| `Facility Practice Expense Used for OPPS Payment Amount`, characters 156 to 161 | `opps_pe_facility` | number |  |
+| `Malpractice Used for OPPS Payment Amount`, characters 162 to 167 | `opps_malpractice` | number |  |
+
+`PPRRVU\d{4}_[A-Za-z]{3}\.txt`, fixed-width, fills `ref.rate_pfs_qp`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code`, characters 1 to 5 | `code` | code |  |
+| `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
+| `QPP Conversion Factor`, characters 168 to 175 | `conversion_factor` | number |  |
+| `QPP Non-Facility Practice Expense Used for OPPS Payment Amount`, characters 176 to 181 | `opps_pe_nonfacility` | number |  |
+| `QPP Facility Practice Expense Used for OPPS Payment Amount`, characters 182 to 187 | `opps_pe_facility` | number |  |
+| `QPP Malpractice Used for OPPS Payment Amount`, characters 188 to 193 | `opps_malpractice` | number |  |
+
+`GPCI\d{4}\.csv`, comma- or tab-separated, fills `ref.pfs_gpci`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Medicare Administrative Contractor (MAC)` | `contractor` | text |  |
+| `Locality Number` | `locality` | text |  |
+| `PW GPCI` | `work` | number |  |
+| `PE GPCI` | `practice_expense` | number |  |
+| `MP GPCI` | `malpractice` | number |  |
+
+Not used: `State`, `Locality Name`.
 
 ## zip-locality
 

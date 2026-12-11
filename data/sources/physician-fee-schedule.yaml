@@ -1,0 +1,507 @@
+dataset: physician-fee-schedule
+version: 1
+title: Physician fee schedule relative values
+landingPages:
+  - https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files
+releasePage: 'pfs-relative-value-files/rvu\d{2}[a-d]$'
+links:
+  # Releases from 2026, the first year with a conversion factor for qualifying APM participants (ADJ-10).
+  # A correction notice, such as RVU26AR, is not read.
+  text: 'RVU(?<year>2[6-9]|[3-9]\d)(?<quarter>[A-D])( - Updated \d{1,2}/\d{1,2}/\d{4})?( \(ZIP\))?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+download: { minimumBytes: 100000, maximumBytes: 50000000 }
+dependsOn: [hcpcs, zip-locality]
+terms:
+  # Level I rows are dropped without an accepted license (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-11
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+# Layouts from the release's documentation (RVU26D.pdf, RVU27A.pdf): the fixed-width files, since the comma-separated
+# ones repeat column names across five header rows. Each file starts with HDR lines.
+# The indicators are choices of the values the documentation defines, stored as published, so a shifted column is
+# refused rather than misread.
+files:
+  # 2026: one file for every code, with the standard conversion factor.
+  - table: rate_pfs
+    member: 'PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt'
+    absentFrom: 2027-01-01
+    format: fixed
+    dates: { linkQuarter: true }
+    records: &records { column: Header Indicator, start: 1, skip: [HDR] }
+    # CMS lists some services before it assigns their codes, under stand-ins such as a G and three X's.
+    placeholder: &placeholder 'G[A-Z]{3}\d'
+    fields:
+      code: { column: HCPCS Code, start: 1, length: 5, type: code }
+      modifier:
+        {
+          column: Modifier,
+          start: 6,
+          length: 2,
+          type: modifier,
+          blankIsNone: true,
+        }
+      status:
+        {
+          column: Status Code,
+          start: 58,
+          length: 1,
+          type: choice,
+          values:
+            &status {
+              "A": "A",
+              "B": "B",
+              "C": "C",
+              "D": "D",
+              "E": "E",
+              "F": "F",
+              "G": "G",
+              "H": "H",
+              "I": "I",
+              "J": "J",
+              "M": "M",
+              "N": "N",
+              "P": "P",
+              "R": "R",
+              "T": "T",
+              "X": "X",
+            },
+        }
+      work: { column: Work RVU, start: 60, length: 6, type: number }
+      pe_nonfacility:
+        {
+          column: Non-Facility Practice Expense RVU,
+          start: 67,
+          length: 6,
+          type: number,
+        }
+      nonfacility_na:
+        {
+          column: Non-Facility NA Indicator,
+          start: 73,
+          length: 2,
+          type: choice,
+          blankIsMissing: true,
+          values: &na { "NA": "NA" },
+        }
+      pe_facility:
+        {
+          column: Facility Practice Expense RVU,
+          start: 76,
+          length: 6,
+          type: number,
+        }
+      facility_na:
+        {
+          column: Facility NA Indicator,
+          start: 82,
+          length: 2,
+          type: choice,
+          blankIsMissing: true,
+          values: *na,
+        }
+      malpractice:
+        { column: Malpractice RVU, start: 85, length: 5, type: number }
+      pctc:
+        {
+          column: PC/TC Indicator,
+          start: 103,
+          length: 1,
+          type: choice,
+          values:
+            &pctc {
+              "0": "0",
+              "1": "1",
+              "2": "2",
+              "3": "3",
+              "4": "4",
+              "5": "5",
+              "6": "6",
+              "7": "7",
+              "8": "8",
+              "9": "9",
+            },
+        }
+      global_days:
+        {
+          column: Global Surgery,
+          start: 104,
+          length: 3,
+          type: choice,
+          values:
+            &global {
+              "000": "000",
+              "010": "010",
+              "090": "090",
+              "MMM": "MMM",
+              "XXX": "XXX",
+              "YYY": "YYY",
+              "ZZZ": "ZZZ",
+            },
+        }
+      multiple_procedure:
+        {
+          column: Multiple Procedure,
+          start: 116,
+          length: 1,
+          type: choice,
+          values:
+            &multiple {
+              "0": "0",
+              "1": "1",
+              "2": "2",
+              "3": "3",
+              "4": "4",
+              "5": "5",
+              "6": "6",
+              "7": "7",
+              "9": "9",
+            },
+        }
+      bilateral:
+        {
+          column: Bilateral Surgery,
+          start: 117,
+          length: 1,
+          type: choice,
+          values:
+            &bilateral { "0": "0", "1": "1", "2": "2", "3": "3", "9": "9" },
+        }
+      assistant:
+        {
+          column: Assistant at Surgery,
+          start: 118,
+          length: 1,
+          type: choice,
+          values: &surgeons { "0": "0", "1": "1", "2": "2", "9": "9" },
+        }
+      co_surgeons:
+        {
+          column: Co-surgeons,
+          start: 119,
+          length: 1,
+          type: choice,
+          values: *surgeons,
+        }
+      team:
+        {
+          column: Team Surgery,
+          start: 120,
+          length: 1,
+          type: choice,
+          values: *surgeons,
+        }
+      endoscopy_base:
+        {
+          column: Endoscopic Base Code,
+          start: 128,
+          length: 5,
+          type: code,
+          blankIsMissing: true,
+        }
+      conversion_factor:
+        { column: Conversion Factor, start: 133, length: 8, type: number }
+      imaging_family:
+        {
+          column: Diagnostic Imaging Family Indicator,
+          start: 146,
+          length: 2,
+          type: choice,
+          values:
+            &family {
+              "01": "01",
+              "02": "02",
+              "03": "03",
+              "04": "04",
+              "05": "05",
+              "06": "06",
+              "07": "07",
+              "08": "08",
+              "09": "09",
+              "10": "10",
+              "11": "11",
+              "88": "88",
+              "99": "99",
+            },
+        }
+      opps_pe_nonfacility:
+        {
+          column: Non-Facility Practice Expense Used for OPPS Payment Amount,
+          start: 152,
+          length: 6,
+          type: number,
+        }
+      opps_pe_facility:
+        {
+          column: Facility Practice Expense Used for OPPS Payment Amount,
+          start: 159,
+          length: 6,
+          type: number,
+        }
+      opps_malpractice:
+        {
+          column: Malpractice Used for OPPS Payment Amount,
+          start: 166,
+          length: 6,
+          type: number,
+        }
+  # 2026: the payable codes again, with the conversion factor for qualifying APM participants.
+  - table: rate_pfs_qp
+    member: 'PPRRVU\d{4}_[A-Za-z]{3}_QPP\.txt'
+    absentFrom: 2027-01-01
+    format: fixed
+    dates: { linkQuarter: true }
+    records: *records
+    placeholder: *placeholder
+    fields:
+      code: { column: HCPCS Code, start: 1, length: 5, type: code }
+      modifier:
+        {
+          column: Modifier,
+          start: 6,
+          length: 2,
+          type: modifier,
+          blankIsNone: true,
+        }
+      conversion_factor:
+        { column: Conversion Factor, start: 133, length: 8, type: number }
+      opps_pe_nonfacility:
+        {
+          column: Non-Facility Practice Expense Used for OPPS Payment Amount,
+          start: 152,
+          length: 6,
+          type: number,
+        }
+      opps_pe_facility:
+        {
+          column: Facility Practice Expense Used for OPPS Payment Amount,
+          start: 159,
+          length: 6,
+          type: number,
+        }
+      opps_malpractice:
+        {
+          column: Malpractice Used for OPPS Payment Amount,
+          start: 166,
+          length: 6,
+          type: number,
+        }
+  # From 2027: one file with both conversion factors.
+  - table: rate_pfs
+    member: 'PPRRVU\d{4}_[A-Za-z]{3}\.txt'
+    absentBefore: 2027-01-01
+    format: fixed
+    dates: { linkQuarter: true }
+    records: *records
+    placeholder: *placeholder
+    fields:
+      code: { column: HCPCS Code, start: 1, length: 5, type: code }
+      modifier:
+        {
+          column: Modifier,
+          start: 6,
+          length: 2,
+          type: modifier,
+          blankIsNone: true,
+        }
+      status:
+        {
+          column: Status Code,
+          start: 58,
+          length: 1,
+          type: choice,
+          values: *status,
+        }
+      work: { column: Work RVU, start: 60, length: 6, type: number }
+      pe_nonfacility:
+        {
+          column: Non-Facility Practice Expense RVU,
+          start: 67,
+          length: 6,
+          type: number,
+        }
+      nonfacility_na:
+        {
+          column: Non-Facility NA Indicator,
+          start: 73,
+          length: 2,
+          type: choice,
+          blankIsMissing: true,
+          values: *na,
+        }
+      pe_facility:
+        {
+          column: Facility Practice Expense RVU,
+          start: 76,
+          length: 6,
+          type: number,
+        }
+      facility_na:
+        {
+          column: Facility NA Indicator,
+          start: 82,
+          length: 2,
+          type: choice,
+          blankIsMissing: true,
+          values: *na,
+        }
+      malpractice:
+        { column: Malpractice RVU, start: 85, length: 5, type: number }
+      pctc:
+        {
+          column: PC/TC Indicator,
+          start: 103,
+          length: 1,
+          type: choice,
+          values: *pctc,
+        }
+      global_days:
+        {
+          column: Global Surgery,
+          start: 104,
+          length: 3,
+          type: choice,
+          values: *global,
+        }
+      multiple_procedure:
+        {
+          column: Multiple Procedure,
+          start: 116,
+          length: 1,
+          type: choice,
+          values: *multiple,
+        }
+      bilateral:
+        {
+          column: Bilateral Surgery,
+          start: 117,
+          length: 1,
+          type: choice,
+          values: *bilateral,
+        }
+      assistant:
+        {
+          column: Assistant at Surgery,
+          start: 118,
+          length: 1,
+          type: choice,
+          values: *surgeons,
+        }
+      co_surgeons:
+        {
+          column: Co-surgeons,
+          start: 119,
+          length: 1,
+          type: choice,
+          values: *surgeons,
+        }
+      team:
+        {
+          column: Team Surgery,
+          start: 120,
+          length: 1,
+          type: choice,
+          values: *surgeons,
+        }
+      endoscopy_base:
+        {
+          column: Endoscopic Base Code,
+          start: 127,
+          length: 5,
+          type: code,
+          blankIsMissing: true,
+        }
+      imaging_family:
+        {
+          column: Diagnostic Imaging Family Indicator,
+          start: 136,
+          length: 2,
+          type: choice,
+          values: *family,
+        }
+      conversion_factor:
+        { column: Conversion Factor, start: 142, length: 8, type: number }
+      opps_pe_nonfacility:
+        {
+          column: Non-Facility Practice Expense Used for OPPS Payment Amount,
+          start: 150,
+          length: 6,
+          type: number,
+        }
+      opps_pe_facility:
+        {
+          column: Facility Practice Expense Used for OPPS Payment Amount,
+          start: 156,
+          length: 6,
+          type: number,
+        }
+      opps_malpractice:
+        {
+          column: Malpractice Used for OPPS Payment Amount,
+          start: 162,
+          length: 6,
+          type: number,
+        }
+  - table: rate_pfs_qp
+    member: 'PPRRVU\d{4}_[A-Za-z]{3}\.txt'
+    absentBefore: 2027-01-01
+    format: fixed
+    dates: { linkQuarter: true }
+    records: *records
+    placeholder: *placeholder
+    fields:
+      code: { column: HCPCS Code, start: 1, length: 5, type: code }
+      modifier:
+        {
+          column: Modifier,
+          start: 6,
+          length: 2,
+          type: modifier,
+          blankIsNone: true,
+        }
+      conversion_factor:
+        { column: QPP Conversion Factor, start: 168, length: 8, type: number }
+      opps_pe_nonfacility:
+        {
+          column: QPP Non-Facility Practice Expense Used for OPPS Payment Amount,
+          start: 176,
+          length: 6,
+          type: number,
+        }
+      opps_pe_facility:
+        {
+          column: QPP Facility Practice Expense Used for OPPS Payment Amount,
+          start: 182,
+          length: 6,
+          type: number,
+        }
+      opps_malpractice:
+        {
+          column: QPP Malpractice Used for OPPS Payment Amount,
+          start: 188,
+          length: 6,
+          type: number,
+        }
+  - table: pfs_gpci
+    member: 'GPCI\d{4}\.csv'
+    format: csv
+    dates: { linkQuarter: true }
+    # The notes below the rows start with the date of the contractor assignments, then explain the floors.
+    notes: "MAC Assignments as of .*"
+    fields:
+      contractor:
+        { column: Medicare Administrative Contractor (MAC), type: text }
+      locality: { column: Locality Number, type: text }
+      # From 2026 the name says whether the 1.0 floor applies: with it in 2026, without it in 2027.
+      work:
+        column: PW GPCI
+        pattern: '\d{4} PW GPCI \(with(out)? 1\.0 Floor\)\**'
+        type: number
+      practice_expense:
+        { column: PE GPCI, pattern: '\d{4} PE GPCI', type: number }
+      malpractice: { column: MP GPCI, pattern: '\d{4} MP GPCI', type: number }
+    ignore: [State, Locality Name]

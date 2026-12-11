@@ -75,8 +75,14 @@ public sealed class MappedFile
     public IEnumerable<SourceRecord> Read()
     {
         LevelOneRowsDropped = 0;
+        var placeholder = _mapping.Placeholder is null ? null : WholeName(_mapping.Placeholder);
         foreach (var (row, cells) in Records())
         {
+            if (placeholder is not null && Codes(cells).Any(c => c.Type == FieldType.Code && !IsLevelOne(c.Type, c.Text) && !IsLevelTwo(c.Type, c.Text) && placeholder.IsMatch(c.Text)))
+            {
+                continue;
+            }
+
             if (IsLevelOne(cells))
             {
                 LevelOneRowsDropped++;
@@ -113,6 +119,9 @@ public sealed class MappedFile
     }
 
     /// <summary>The service dates the file covers; null when the release's other files state them.</summary>
+    /// <summary>The end of dates that last until a later release replaces them.</summary>
+    public static readonly DateOnly Onward = new(9999, 12, 31);
+
     public DateSpan? ServiceDates(LinkDates link)
     {
         if (_mapping.Dates.OtherFiles)
@@ -123,6 +132,11 @@ public sealed class MappedFile
         if (_mapping.Dates.LinkYear)
         {
             return new DateSpan(new DateOnly(link.Year, 1, 1), new DateOnly(link.Year + 1, 1, 1));
+        }
+
+        if (_mapping.Dates.LinkYearOnward)
+        {
+            return new DateSpan(new DateOnly(link.Year, 1, 1), Onward);
         }
 
         if (_mapping.Dates.LinkQuarter)
@@ -241,6 +255,8 @@ public sealed class MappedFile
         return Encoding.GetEncoding(1252);
     }
 
+    private static System.Text.RegularExpressions.Regex WholeName(string pattern) => Sources.SourceDefinition.Pattern($"^(?:{pattern})$");
+
     private static string Clean(string text) =>
         string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
@@ -313,7 +329,7 @@ public sealed class MappedFile
         foreach (var cells in Rows())
         {
             row++;
-            if (row <= _headerRow)
+            if (row <= _headerRow + _mapping.HeaderRows - 1)
             {
                 continue;
             }
@@ -351,7 +367,7 @@ public sealed class MappedFile
             {
                 yield return (row, cells);
             }
-            else if (kind == rule.First)
+            else if (rule.First is null || kind == rule.First)
             {
                 pending.Add(cells[0]);
             }
@@ -393,7 +409,7 @@ public sealed class MappedFile
 
     private bool IsLevelTwo(string[] cells) =>
         _mapping.Fields.Where(f => f.Value.Type is FieldType.Code or FieldType.Modifier)
-            .All(f => Cell(cells, f.Key) is var text && (IsLevelTwo(f.Value.Type, text) || (f.Value.BlankIsNone && text.Length == 0)));
+            .All(f => Cell(cells, f.Key) is var text && (IsLevelTwo(f.Value.Type, text) || ((f.Value.BlankIsNone || f.Value.BlankIsMissing) && text.Length == 0)));
 
     private bool IsWithheld(FieldMapping field, string text) =>
         field.Type == FieldType.Description && _mayHoldLevelOne && !_keepLevelOne && CodeShape.MayQuoteLevelOne(text);
@@ -404,6 +420,7 @@ public sealed class MappedFile
     {
         // The row with the most mapped column names is the header, whole or damaged.
         var names = _mapping.Fields.Values.SelectMany(f => f.Aliases.Prepend(f.Column!)).Select(Normalize).ToHashSet();
+        var patterns = _mapping.Fields.Values.Where(f => f.Pattern is not null).Select(f => WholeName(f.Pattern!)).ToList();
         var best = (Separator: ',', Row: 0, Hits: 0);
         ContentException? malformed = null;
         foreach (var separator in _sheet is null ? ",\t" : ",")
@@ -439,7 +456,9 @@ public sealed class MappedFile
         (int Row, int Hits) Best(char separator)
         {
             _separator = separator;
-            return Rows().Take(DeepestHeader).Select((cells, i) => (Row: i + 1, Hits: cells.Select(Normalize).Distinct().Count(names.Contains))).MaxBy(x => x.Hits);
+            return Rows().Take(DeepestHeader)
+                .Select((cells, i) => (Row: i + 1, Hits: cells.Select(Normalize).Distinct().Count(names.Contains) + patterns.Count(p => cells.Any(c => p.IsMatch(Clean(c))))))
+                .MaxBy(x => x.Hits);
         }
     }
 
@@ -452,9 +471,12 @@ public sealed class MappedFile
         var used = new HashSet<int>();
         foreach (var (name, field) in _mapping.Fields)
         {
-            var candidates = field.Aliases.Prepend(field.Column!)
-                .Select(n => (Name: n, Found: Indexes(normalized, Normalize(n)).ToList()))
-                .Where(x => x.Found.Count > 0).ToList();
+            var candidates = field.Pattern is { } pattern
+                ? [(Name: field.Column!, Found: Enumerable.Range(0, header.Length).Where(i => WholeName(pattern).IsMatch(Clean(header[i]))).ToList())]
+                : field.Aliases.Prepend(field.Column!)
+                    .Select(n => (Name: n, Found: Indexes(normalized, Normalize(n)).ToList()))
+                    .ToList();
+            candidates = [.. candidates.Where(x => x.Found.Count > 0)];
             if (candidates is [{ Found: [var index] } only] && used.Add(index))
             {
                 _columns[name] = index;
@@ -473,6 +495,17 @@ public sealed class MappedFile
             if (found.Count == 0)
             {
                 missing.Add(name);
+            }
+
+            used.UnionWith(found);
+        }
+
+        foreach (var pattern in _mapping.IgnoreLike)
+        {
+            var found = Enumerable.Range(0, header.Length).Where(i => WholeName(pattern).IsMatch(Clean(header[i]))).ToList();
+            if (found.Count == 0)
+            {
+                missing.Add(pattern);
             }
 
             used.UnionWith(found);

@@ -129,6 +129,10 @@ Styles take colors, sizes and spacing from the design tokens in `src/web/src/tok
 
 To add a NuGet package, put its version in `Directory.Packages.props`, reference it without a version, run `dotnet restore`, and commit the changed `packages.lock.json` files.
 
+### Licensed tier
+
+With licensed files in `data/licensed/`, `dotnet run --project tests/BreakingB.Ingestion.Tests -- -class "*LicensedSourceTests"` reads each with its source definition, with and without a license, and checks that they read whole and that the rows dropped without a license are the Level I ones. It reports counts only, never codes. Without the files it skips, as in CI (TST-04, [ADR 0034](adr/0034-licensed-file-layouts.md)).
+
 ### Synthetic claim files
 
 Bulk tests never use real protected health information (PHI). `tests/BreakingB.Api.Tests/Synthetic837.cs` builds every 837 professional (837P) file from scratch, from the rules [Bulk pricing and EDI](bulk-and-edi.md#field-rules) cites, and nothing is copied from a guide, vendor or example file (EDI-05). Names are fictional and labeled synthetic, member IDs start with `TEST`, and the provider number fails the National Provider Identifier (NPI) check digit, the Luhn formula over the prefix 80840 ([Centers for Medicare & Medicaid Services (CMS)](https://www.cms.gov/regulations-and-guidance/administrative-simplification/nationalprovidentstand/downloads/npicheckdigit.pdf)), so it is no one's; `BulkReaderTests` checks it. Every service line uses a Healthcare Common Procedure Coding System (HCPCS) Level II code. Comma-separated values (CSV) fixtures follow the same rules.

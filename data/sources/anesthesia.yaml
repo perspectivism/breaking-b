@@ -1,0 +1,40 @@
+dataset: anesthesia
+version: 1
+title: Anesthesia conversion factors
+landingPages:
+  - https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center
+links:
+  # From 2026, the first year with a factor for qualifying APM participants (ADJ-10).
+  text: '(?<year>20(2[6-9]|[3-9]\d)) Anesthesia Conversion Factors( \(ZIP\))?'
+download: { minimumBytes: 5000, maximumBytes: 5000000 }
+dependsOn: [zip-locality]
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-11
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+files:
+  # The comma-separated copy of the first sheet. The second sheet holds the shares the factors were calculated with.
+  - table: anesthesia_conversion
+    member: 'Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      contractor: { column: Contractor, type: text }
+      locality: { column: Locality, type: text }
+      # The names state the national factor, so they change each year; the order of the two changed in 2027.
+      conversion_factor:
+        column: Non-Qualifying APM National Anes CF
+        pattern: 'Non-Qualifying APM National Anes CF.* of \d+\.\d+'
+        type: number
+      qp_conversion_factor:
+        column: Qualifying APM National Anes CF
+        pattern: 'Qualifying APM National Anes CF.* of \d+\.\d+'
+        type: number
+    ignore: [Locality Name]
+    # The year's geographic practice cost indices, also in the physician fee schedule release.
+    ignoreLike: ['\d{4} (Work|PE|MP) GPCI']

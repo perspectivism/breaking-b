@@ -1,0 +1,61 @@
+using BreakingB.Ingestion.Reading;
+using BreakingB.Ingestion.Sources;
+using Xunit;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>
+/// The licensed tier (TST-04): the source definitions read the licensed files the maintainer downloaded into
+/// <c>data/licensed/</c>, where they are present; skipped elsewhere, as in public CI. Output holds only counts, never
+/// codes or descriptions, because test output reaches coding agents.
+/// </summary>
+public sealed class LicensedSourceTests
+{
+    private static readonly string Folder = Path.Combine(Repository.Root, "data", "licensed");
+
+    public static TheoryData<string, string, int> Files => new()
+    {
+        // File, table, smallest plausible number of rows with an accepted license.
+        { "rvu26d-updated-08-26-2026.zip", "rate_pfs", 15000 },
+        { "rvu26d-updated-08-26-2026.zip", "rate_pfs_qp", 10000 },
+        { "rvu26d-updated-08-26-2026.zip", "pfs_gpci", 100 },
+        { "rvu27a-updated-11-24-2026.zip", "rate_pfs", 15000 },
+        { "rvu27a-updated-11-24-2026.zip", "rate_pfs_qp", 15000 },
+        { "rvu27a-updated-11-24-2026.zip", "pfs_gpci", 100 },
+        { "2022-anesthesia-base-units-cpt-code.zip", "anesthesia_base_units", 200 },
+    };
+
+    [Theory]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "ING-11")]
+    [MemberData(nameof(Files))]
+    public void A_licensed_file_is_read_whole_with_a_license_and_without_Level_I_rows_without_one(string file, string table, int least)
+    {
+        var path = Path.Combine(Folder, file);
+        Assert.SkipUnless(File.Exists(path), "No licensed files here.");
+        var dataset = table switch
+        {
+            "anesthesia_base_units" => "anesthesia-base-units",
+            _ => "physician-fee-schedule",
+        };
+        var definition = SourceDefinition.Parse(Repository.Source(dataset));
+
+        var (licensed, levelOne) = Read(path, definition, table, keepLevelOne: true);
+        var (unlicensed, dropped) = Read(path, definition, table, keepLevelOne: false);
+
+        Assert.True(licensed >= least, $"{licensed} rows");
+        Assert.Equal(levelOne, dropped);
+        Assert.Equal(licensed, unlicensed + dropped);
+    }
+
+    // Counts only: the rows read, and the Level I rows among them (dropped without a license).
+    private static (int Rows, int Dropped) Read(string path, SourceDefinition definition, string table, bool keepLevelOne)
+    {
+        using var stream = File.OpenRead(path);
+        using var archive = new SourceArchive(stream);
+        var mapping = definition.Files.Where(m => m.Table == table).Single(m => archive.Has(m.Member));
+        var file = new MappedFile(archive, mapping, keepLevelOne, definition.Terms.LevelOne != LevelOneContent.Absent);
+        var rows = file.Read().Count();
+        return (rows, file.LevelOneRowsDropped);
+    }
+}

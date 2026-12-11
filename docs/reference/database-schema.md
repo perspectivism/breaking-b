@@ -482,6 +482,45 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 ## ref
 
+### ref.anesthesia_base_units
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `base_units` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((base_units >= (0)::numeric))`
+
+### ref.anesthesia_conversion
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `contractor` | text | yes |  |
+| `locality` | text | yes |  |
+| `conversion_factor` | numeric | yes |  |
+| `qp_conversion_factor` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, contractor, locality)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((conversion_factor > (0)::numeric))`
+- `CHECK ((qp_conversion_factor > (0)::numeric))`
+
 ### ref.dmepos_area_zip
 
 | Column | Type | Required | Default |
@@ -611,6 +650,29 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length(zip) = 5))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
 
+### ref.pfs_gpci
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `contractor` | text | yes |  |
+| `locality` | text | yes |  |
+| `work` | numeric | yes |  |
+| `practice_expense` | numeric | yes |  |
+| `malpractice` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, contractor, locality)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((malpractice > (0)::numeric))`
+- `CHECK ((practice_expense > (0)::numeric))`
+- `CHECK ((work > (0)::numeric))`
+
 ### ref.rate_ambulance
 
 | Column | Type | Required | Default |
@@ -734,6 +796,77 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK (((coinsurance_percent >= (0)::numeric) AND (coinsurance_percent <= (100)::numeric)))`
 - `CHECK ((payment_limit > (0)::numeric))`
+
+### ref.rate_pfs
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `modifier` | text | yes |  |
+| `status` | text | yes |  |
+| `work` | numeric | yes |  |
+| `pe_nonfacility` | numeric | yes |  |
+| `nonfacility_na` | text |  |  |
+| `pe_facility` | numeric | yes |  |
+| `facility_na` | text |  |  |
+| `malpractice` | numeric | yes |  |
+| `pctc` | text | yes |  |
+| `global_days` | text | yes |  |
+| `multiple_procedure` | text | yes |  |
+| `bilateral` | text | yes |  |
+| `assistant` | text | yes |  |
+| `co_surgeons` | text | yes |  |
+| `team` | text | yes |  |
+| `endoscopy_base` | text |  |  |
+| `imaging_family` | text | yes |  |
+| `conversion_factor` | numeric | yes |  |
+| `opps_pe_nonfacility` | numeric | yes |  |
+| `opps_pe_facility` | numeric | yes |  |
+| `opps_malpractice` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code, modifier)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((conversion_factor > (0)::numeric))`
+- `CHECK ((malpractice >= (0)::numeric))`
+- `CHECK ((opps_malpractice >= (0)::numeric))`
+- `CHECK ((opps_pe_facility >= (0)::numeric))`
+- `CHECK ((opps_pe_nonfacility >= (0)::numeric))`
+- `CHECK ((pe_facility >= (0)::numeric))`
+- `CHECK ((pe_nonfacility >= (0)::numeric))`
+- `CHECK ((status ~ '^[A-Z]$'::text))`
+- `CHECK ((work >= (0)::numeric))`
+
+### ref.rate_pfs_qp
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `modifier` | text | yes |  |
+| `conversion_factor` | numeric | yes |  |
+| `opps_pe_nonfacility` | numeric | yes |  |
+| `opps_pe_facility` | numeric | yes |  |
+| `opps_malpractice` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code, modifier)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((conversion_factor > (0)::numeric))`
+- `CHECK ((opps_malpractice >= (0)::numeric))`
+- `CHECK ((opps_pe_facility >= (0)::numeric))`
+- `CHECK ((opps_pe_nonfacility >= (0)::numeric))`
 
 ### ref.zip_locality
 
