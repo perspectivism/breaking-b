@@ -556,6 +556,13 @@ public static class AdminEndpoints
                 default:
                     throw new AdminException("Approve or reject.");
             }
+
+            // A decision on a proposal from Foundry counts toward the AI dashboard's acceptance (OBS-03).
+            var detail = await DefinitionStore.ProposalAsync(connection, id);
+            if (detail is not null)
+            {
+                BreakingB.Ai.AiTelemetry.Decided(detail == "source location" ? "source_location" : "mapping", body.Action == "approve" ? "accepted" : "rejected");
+            }
         }
 
         return await MappingsAsync(database);

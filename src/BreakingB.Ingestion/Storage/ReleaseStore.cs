@@ -80,7 +80,11 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     }
 
     public Task MarkCheckedAsync(string dataset, DateTimeOffset now) =>
-        connection.ExecuteAsync("UPDATE release.dataset SET checked_at = @now WHERE id = @dataset", new { dataset, now = now.UtcDateTime });
+        connection.ExecuteAsync("UPDATE release.dataset SET checked_at = @now, failed_runs = 0 WHERE id = @dataset", new { dataset, now = now.UtcDateTime });
+
+    /// <summary>Counts a check of the dataset that failed; the next one that succeeds clears the count (OBS-05).</summary>
+    public Task MarkFailedAsync(string dataset) =>
+        connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = failed_runs + 1 WHERE id = @dataset", new { dataset });
 
     public async Task<DateTimeOffset?> CheckedAtAsync(string dataset) =>
         await connection.QuerySingleOrDefaultAsync<DateTime?>("SELECT checked_at FROM release.dataset WHERE id = @dataset", new { dataset });

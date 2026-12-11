@@ -1,0 +1,13 @@
+# Breaking B's dashboards (OBS-03), provisioned as code; changes made in Grafana are not kept.
+apiVersion: 1
+providers:
+  - name: breakingb
+    orgId: 1
+    folder: Breaking B
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards/breakingb
+      foldersFromFilesStructure: false

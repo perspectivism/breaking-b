@@ -30,6 +30,7 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
 
     public async Task<SearchResponse> CodesAsync(string q, DateOnly date, CancellationToken cancellationToken)
     {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var found = await text.CodesAsync(q, date);
         if (!HasWords(q))
         {
@@ -49,6 +50,11 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
             var outcome = await gate.EmbedAsync(new EmbedRequest(Feature, [q.Trim()]) { Deployment = index.Deployment, LevelOne = HasLevelOneShape(q) }, cancellationToken);
             if (outcome.Result is not { } embedded || embedded.Model != version)
             {
+                if (outcome.Result is not null)
+                {
+                    AiTelemetry.EmbeddingMismatch();
+                }
+
                 return found;
             }
 
@@ -82,6 +88,7 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
             LIMIT @Most
             """,
             new { date, index = index.Id, vector = EmbeddingIndex.Text(vector), Farthest, SearchService.Most })).ToList();
+        SearchMetrics.Record("semantic", started);
         return found with { Items = Fuse(found.Items, near) };
     }
 

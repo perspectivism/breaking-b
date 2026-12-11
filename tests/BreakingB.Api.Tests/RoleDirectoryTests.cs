@@ -18,7 +18,7 @@ public sealed class RoleDirectoryTests
     private const string DefaultAccess = "00000000-0000-0000-0000-000000000000";
     private const string Principal = $"servicePrincipals(appId='{ClientId}')";
 
-    private static readonly string Roles = $$"""
+    internal static readonly string Roles = $$"""
         {"appRoles":[{"id":"{{AdminRole}}","value":"Admin"},{"id":"{{UserRole}}","value":"User"}]}
         """;
 
@@ -120,13 +120,13 @@ public sealed class RoleDirectoryTests
         Assert.Equal(4, graph.Requests.Count);
     }
 
-    private static RoleDirectory Directory(Graph graph, Credential credential, Clock clock) =>
+    internal static RoleDirectory Directory(Graph graph, Credential credential, Clock clock) =>
         new(new HttpClient(graph), credential, new EntraOptions { ClientId = ClientId }, clock);
 
-    private sealed record Sent(string Host, string? Authorization);
+    internal sealed record Sent(string Host, string? Authorization);
 
     /// <summary>Answers each request with the JSON the function picks.</summary>
-    private sealed class Graph(Func<HttpRequestMessage, string> answer, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
+    internal sealed class Graph(Func<HttpRequestMessage, string> answer, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         public List<Sent> Requests { get; } = [];
 
@@ -140,7 +140,7 @@ public sealed class RoleDirectoryTests
         }
     }
 
-    private sealed class Credential : TokenCredential
+    internal sealed class Credential : TokenCredential
     {
         public List<string> Scopes { get; } = [];
 
@@ -154,7 +154,7 @@ public sealed class RoleDirectoryTests
             ValueTask.FromResult(GetToken(requestContext, cancellationToken));
     }
 
-    private sealed class Clock : TimeProvider
+    internal sealed class Clock : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
 

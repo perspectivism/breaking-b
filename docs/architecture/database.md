@@ -23,7 +23,7 @@ How Breaking B uses PostgreSQL. Every column: [Database schema](../reference/dat
 | `release` | Datasets, releases, their files and terms, checks, pricing bundles, notices |
 | `ref` | The data that prices: rates and places |
 | `staging` | The release being loaded; empty otherwise |
-| `ops` | Settings, audit, people's requests, source definitions, accepted licenses |
+| `ops` | Settings, audit, people's requests, source definitions, accepted licenses, alerts firing in Prometheus |
 | `job` | Bulk jobs: their pricing inputs, skipped claims and results, until deleted or expired |
 | `search` | Search data; no tables yet |
 
@@ -41,6 +41,7 @@ erDiagram
   "job.job" ||--o{ "job.job_input" : job_id
   "job.job" ||--o{ "job.job_result" : job_id
   "job.job" ||--o{ "job.job_skipped" : job_id
+  "ops.alert" ||--o{ "ops.alert_delivery" : alert_id
   "ops.cpt_removal" ||--o{ "release.cpt_removal_outcome" : removal_id
   "ops.cpt_upload" ||--o{ "search.cpt_description" : upload_id
   "ops.definition_version" ||--o{ "ops.release_command" : definition_id
@@ -48,6 +49,7 @@ erDiagram
   "ops.license_acceptance" ||--o{ "ops.cpt_upload" : acceptance_id
   "ops.release_command" ||--o{ "ops.release_import" : command_id
   "ops.release_command" ||--o{ "release.command_outcome" : command_id
+  "ops.webhook" ||--o{ "ops.alert_delivery" : webhook_id
   "release.artifact" ||--o{ "ref.dmepos_area_zip" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_rural_zip" : artifact_id
   "release.artifact" ||--o{ "ref.drug_not_payable" : artifact_id
@@ -145,7 +147,7 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | `ledger_writer` | Record artificial intelligence (AI) usage and evaluation scores, and take web lookup slots in `ops` |
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
-| `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, webhooks and supplied files; count requests and keep idempotency keys; add to the audit log; write `search` |
+| `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, webhooks, supplied files and the alerts it reads from Prometheus; count requests and keep idempotency keys; add to the audit log; write `search` |
 | `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, uploaded CPT descriptions, webhook addresses or supplied files |
 
 The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).
@@ -158,7 +160,7 @@ Protected health information can only ever be in `job`, whose rows will expire a
 
 ## Backup and restore
 
-Prices can be loaded again from the archived files or the publisher, as long as it still lists them. The rest needs a backup; deployments and their backups are [specified](../specification/operations.md#backup-and-restore), not built yet.
+Prices can be loaded again from the archived files or the publisher, as long as it still lists them. The rest needs a backup; deployments and their backups are [specified](../specification/operations.md#backup-and-restore), not built yet. Before a restored database is used, `restore prepare` deletes every job and turns CPT content off, and an `ingest` run removes that content ([restore runbook](../runbooks/restore.md)).
 
 ## Size
 

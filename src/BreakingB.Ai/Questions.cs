@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using BreakingB.Catalog;
 using BreakingB.Engine;
+using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 
 namespace BreakingB.Ai;
@@ -330,7 +331,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             return new WhatIfBody(change.Line, changes, null, "The changes asked for are not ones Breaking B can price.");
         }
 
-        var outcome = await pricing.PriceAsync(changed with { Include = [] }, rights, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        var outcome = await pricing.PriceAsync(changed with { Include = [] }, rights, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), Channels.Ai);
         return outcome.Result is { } result
             ? new WhatIfBody(change.Line, changes, result, null)
             : new WhatIfBody(change.Line, changes, null, outcome.Unpriced?.Detail ?? string.Join(" ", outcome.Errors.Select(e => e.Message)));

@@ -7946,7 +7946,7 @@ export interface components {
       yaml: string;
     };
     Warning: {
-      /** @description held, license, notice, no_admin, cpt_withdrawn, setup or ai_sign_in. */
+      /** @description held, license, notice, alert, no_admin, cpt_withdrawn, setup or ai_sign_in. */
       kind: string;
       /** @description The admin screen to open, such as releases. */
       screen: null | string;

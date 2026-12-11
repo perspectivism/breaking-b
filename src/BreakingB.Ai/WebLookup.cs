@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using BreakingB.Admin;
 using BreakingB.Catalog;
 using BreakingB.Engine;
+using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Dapper;
 using Npgsql;
@@ -243,7 +244,7 @@ public sealed class WebLookup(
         if (body.Items.Any(i => !i.Fields.Contains(LookupFields.Code)))
         {
             var request = body.Request! with { Include = [], CompareDates = [], DateRange = null };
-            var outcome = await pricing.PriceAsync(request, rights, today);
+            var outcome = await pricing.PriceAsync(request, rights, today, Channels.Ai);
             if (outcome.Errors.Count > 0)
             {
                 return new LookupPlan([], [.. outcome.Errors.Select(e => e with { Field = "request." + e.Field })], false);
@@ -917,7 +918,7 @@ public sealed class WebLookup(
         }
 
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var priced = await pricing.PriceAsync(new PriceRequestBody { Lines = [line] }, new LoadRights(false, false, null), today);
+        var priced = await pricing.PriceAsync(new PriceRequestBody { Lines = [line] }, new LoadRights(false, false, null), today, Channels.Ai);
         var engine = (priced.Result?.Lines ?? []).SelectMany(l => l.Estimates)
             .Where(e => e.Amounts.TryGetValue("feeSchedule", out var fee) && fee is { Status: "available", Value: not null })
             .Select(e => (e.PaymentSystem, Amount: decimal.Parse(e.Amounts["feeSchedule"].Value!, CultureInfo.InvariantCulture)))

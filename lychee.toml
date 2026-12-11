@@ -28,7 +28,6 @@ exclude = [
   '^file:///(work|workspaces/[^/]+)/docs/mcp\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/payment-systems/README\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/pricing-explanations\.md(#.*)?$',
-  '^file:///(work|workspaces/[^/]+)/docs/runbooks/README\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/search\.md(#.*)?$',
   '^file:///(work|workspaces/[^/]+)/docs/security/access-control\.md(#.*)?$',
 ]

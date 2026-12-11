@@ -1,0 +1,26 @@
+# Prometheus for Breaking B (OBS-02). Every process pushes its metrics to the OTLP receiver
+# (--web.enable-otlp-receiver), so nothing of Breaking B is scraped (ADR 0030). The cluster's own
+# metrics are scraped by the files in scrape/, which only the Helm chart mounts.
+global:
+  evaluation_interval: 30s
+  scrape_interval: 30s
+
+otlp:
+  # The resource attributes Breaking B sets, as labels; the rest stay in target_info.
+  keep_identifying_resource_attributes: true
+  promote_resource_attributes:
+    - service.instance.id
+    - service.name
+    - service.namespace
+    - service.version
+
+storage:
+  tsdb:
+    # Processes export every 15 seconds and again when they stop; the guide's 30 minutes covers late sends.
+    out_of_order_time_window: 30m
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_config_files:
+  - /etc/prometheus/scrape/*.yml

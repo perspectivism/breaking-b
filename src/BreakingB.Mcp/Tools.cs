@@ -116,7 +116,7 @@ public sealed class Tools(
         await RefuseLevelOneAsync(lines, cancellationToken);
         var body = Body(lines, settings, include, publishedAsOf, referenceDates, bundleId) with { CompareDates = compareDates ?? [], DateRange = dateRange };
         body = await lookup.ResolveAsync(body, CallerOf(context).Id, cancellationToken);
-        var outcome = await pricing.PriceAsync(body, rights(CallerOf(context)), Today);
+        var outcome = await pricing.PriceAsync(body, rights(CallerOf(context)), Today, Channels.Mcp);
         var caller = CallerOf(context);
         if (outcome.Errors.Count == 0 && await lookup.OffersAsync(caller.IsApplication, caller.Id, cancellationToken))
         {

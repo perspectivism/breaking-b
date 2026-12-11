@@ -211,6 +211,11 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             var overruled = approved ? await store.FailedChecksAsync(id) : [];
             var checks = await Validation.RunAsync(store.Connection, definition.Dataset, id, [.. loaded.Select(l => l.Table)], dates, run.Settings.Bounds!);
             await store.RecordChecksAsync(id, checks);
+            foreach (var check in checks.Where(c => !c.Passed))
+            {
+                IngestionMetrics.Failed(definition.Dataset, check.Name);
+            }
+
             if (checks.Where(c => !c.Passed && !overruled.Contains((c.Name, c.Detail))).ToList() is { Count: > 0 } failed)
             {
                 throw new HoldException(ReleaseStatus.Validated, HeldReason.Validation, string.Join(" ", failed.Select(f => $"{f.Name}: {f.Detail}")));

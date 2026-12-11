@@ -1,0 +1,141 @@
+# Breaking B's alerts (OBS-05), in the order of the alert table in docs/specification/operations.md.
+# Each names its runbook; scripts/build/check-observability.mjs checks the table, the runbooks and the
+# metric names. Alerts on short-lived processes read gauges `api` derives from the database.
+groups:
+  - name: breakingb
+    rules:
+      - alert: IngestionFailing
+        expr: max by (dataset) (breakingb_ingest_failed_runs) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: Three checks of a dataset failed in a row.
+          runbook: docs/runbooks/ingestion-failing.md
+
+      - alert: DataStale
+        # Two days past the check schedule: 3 days with the default daily check.
+        expr: max by (dataset) (breakingb_dataset_age_seconds) > scalar(max(breakingb_ingest_check_every_seconds)) + 2 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: A dataset has had no successful check for 2 days past its schedule.
+          runbook: docs/runbooks/data-stale.md
+
+      - alert: ValidationFailure
+        expr: max by (dataset) (breakingb_release_held{reason="validation"}) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A release failed validation and is held.
+          runbook: docs/runbooks/validation-failure.md
+
+      - alert: ReleaseHeld
+        expr: max by (dataset) (breakingb_release_held_age_seconds) > 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: A release has been held for over an hour.
+          runbook: docs/runbooks/release-held.md
+
+      - alert: PublicationFailed
+        expr: max by (dataset) (breakingb_release_held{reason="error", stage="staged"}) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Publishing a release failed.
+          runbook: docs/runbooks/publication-failed.md
+
+      - alert: PodsDisagree
+        expr: count(count by (bundle) (breakingb_snapshot_info)) > 1
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: Pods have served different bundles for 15 minutes.
+          runbook: docs/runbooks/pods-disagree.md
+
+      - alert: ErrorRate
+        expr: >-
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+          / sum(rate(http_server_request_duration_seconds_count[5m])) > 0.02
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: Over 2 percent of requests have failed with server errors for 10 minutes.
+          runbook: docs/runbooks/error-rate.md
+
+      - alert: Latency
+        # Twice the 200 ms design value for pricing one line (non-functional requirements).
+        expr: >-
+          histogram_quantile(0.95,
+            sum by (le) (rate(breakingb_price_duration_seconds_bucket{lines="one", channel=~"web|rest|mcp"}[5m]))) > 0.4
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Pricing one line has taken over twice its target for 15 minutes.
+          runbook: docs/runbooks/latency.md
+
+      - alert: CrashLoop
+        expr: sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[15m])) > 3
+        labels:
+          severity: critical
+        annotations:
+          summary: A pod restarted over 3 times in 15 minutes.
+          runbook: docs/runbooks/crash-loop.md
+
+      - alert: JobBacklog
+        expr: max(breakingb_job_oldest_seconds{state="queued"}) > 900
+        labels:
+          severity: warning
+        annotations:
+          summary: The oldest queued job has waited over 15 minutes.
+          runbook: docs/runbooks/job-backlog.md
+
+      - alert: AiFailing
+        expr: >-
+          sum(rate(breakingb_ai_requests_total{service_name="breakingb-api", outcome!="ok"}[15m]))
+          / sum(rate(breakingb_ai_requests_total{service_name="breakingb-api"}[15m])) > 0.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Over half of Foundry requests have failed for 15 minutes.
+          runbook: docs/runbooks/ai-failing.md
+
+      - alert: AiLimit
+        expr: >-
+          max by (kind) (breakingb_ai_daily_used) / max by (kind) (breakingb_ai_daily_limit) >= 0.8
+          and max by (kind) (breakingb_ai_daily_limit) > 0
+        labels:
+          severity: info
+        annotations:
+          summary: 80 percent of a daily web lookup limit is used.
+          runbook: docs/runbooks/ai-limit.md
+
+      - alert: ModelChange
+        expr: sum(increase(breakingb_ai_embedding_mismatch_total{service_name="breakingb-api"}[15m])) > 0
+        keep_firing_for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The deployed embedding model differs from the one the index was built with.
+          runbook: docs/runbooks/model-change.md
+
+      - alert: NoAdmin
+        expr: max(breakingb_admin_assignments) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: No Admin assignment remains.
+          runbook: docs/runbooks/no-admin.md
+
+      - alert: Certificate
+        expr: min(breakingb_certificate_expiry_seconds) < 14 * 86400
+        labels:
+          severity: critical
+        annotations:
+          summary: The web app's certificate expires within 14 days.
+          runbook: docs/runbooks/certificate.md

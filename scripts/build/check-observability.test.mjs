@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  compareAlerts,
+  compareGrafana,
+  counterProblems,
+  GRAFANA,
+  ini,
+  instruments,
+  metricsIn,
+  promName,
+  table,
+} from "./check-observability.mjs";
+
+test("names follow Prometheus's default OTLP translation", () => {
+  assert.equal(
+    promName("breakingb.price.duration", "s", "histogram"),
+    "breakingb_price_duration_seconds",
+  );
+  assert.equal(promName("breakingb.price", "{request}", "counter"), "breakingb_price_total");
+  assert.equal(
+    promName("breakingb.ingest.failed_runs", "{run}", "gauge"),
+    "breakingb_ingest_failed_runs",
+  );
+  assert.equal(promName("breakingb.ai.evaluation", "1", "gauge"), "breakingb_ai_evaluation_ratio");
+  assert.equal(promName("process.memory", "By", "gauge"), "process_memory_bytes");
+  assert.equal(promName("queue.seconds", "s", "gauge"), "queue_seconds");
+});
+
+test("instruments are read from C# sources, histograms with their series", () => {
+  const source = `
+    Meter.CreateHistogram(
+        "a.duration", "s", "How long.", advice: null);
+    Meter.CreateCounter<long>("a.calls", "{call}", "Calls.");
+    meter.CreateObservableGauge("a.age", () => Read(s => s.Age), "s", "Age.");`;
+  assert.deepEqual(instruments(source), [
+    "a_duration_seconds_bucket",
+    "a_duration_seconds_count",
+    "a_duration_seconds_sum",
+    "a_calls_total",
+    "a_age_seconds",
+  ]);
+});
+
+test("[OBS-03] metric names are found outside label matchers, groupings and variables", () => {
+  assert.deepEqual(
+    metricsIn(
+      'histogram_quantile(0.95, sum by (le, http_route) (rate(x_seconds_bucket{http_route="/a_b"}[5m]))) / y_total * $input_price',
+    ),
+    ["x_seconds_bucket", "y_total"],
+  );
+  assert.deepEqual(metricsIn("label_values(kube_pod_status_phase, namespace)"), [
+    "kube_pod_status_phase",
+  ]);
+  assert.deepEqual(metricsIn("sum(increase(a_total[$__range])) * 7 / 1000"), ["a_total"]);
+});
+
+test("[OBS-05] alerts must match the table, its severities and runbooks", () => {
+  const markdown = `# Ops\n\n## Alerts\n\nEach links a runbook.\n\n| Alert | Fires when | Severity |\n| --- | --- | --- |\n| AI failing | Often | Warning |\n| Budget | Azure's own budget alert | Warning |\n\nAfter.\n`;
+  const rows = table(markdown, "Alerts");
+  assert.deepEqual(rows, [
+    ["AI failing", "Often", "Warning"],
+    ["Budget", "Azure's own budget alert", "Warning"],
+  ]);
+  const good = {
+    alert: "AiFailing",
+    labels: { severity: "warning" },
+    annotations: { summary: "s", runbook: "docs/runbooks/ai-failing.md" },
+  };
+  assert.deepEqual(
+    compareAlerts([good], rows, () => true),
+    [],
+  );
+  assert.deepEqual(
+    compareAlerts(
+      [
+        { ...good, labels: { severity: "critical" } },
+        { ...good, alert: "Extra" },
+      ],
+      rows,
+      (p) => !p.includes("budget"),
+    ),
+    [
+      "AiFailing: severity is not warning",
+      "Budget: no runbook docs/runbooks/budget.md",
+      "Extra: not in the operations alert table",
+    ],
+  );
+});
+
+test("[OBS-04] grafana.ini must keep Entra-only sign-in for Admins", () => {
+  const complete = Object.entries(GRAFANA)
+    .map(
+      ([section, keys]) =>
+        `[${section}]\n${Object.entries(keys)
+          .map(([k, v]) => `${k} = ${v}`)
+          .join("\n")}`,
+    )
+    .join("\n\n");
+  assert.deepEqual(compareGrafana(ini(complete)), []);
+  const weakened = complete.replace(
+    "[auth.basic]\nenabled = false",
+    "[auth.basic]\nenabled = true",
+  );
+  assert.deepEqual(compareGrafana(ini(weakened)), [
+    "grafana.ini [auth.basic] enabled is true, not false",
+  ]);
+  assert.deepEqual(
+    compareGrafana(ini("; nothing\n")).length,
+    Object.values(GRAFANA).flatMap(Object.keys).length,
+  );
+});
+
+test("[OBS-03] counters are read by increase in long-running processes and by maximum in short-lived ones", () => {
+  const good =
+    'sum (increase(breakingb_job_lines_total{service_name=~"breakingb-api|breakingb-jobs"}[1h]) or max_over_time(breakingb_job_lines_total{service_name!~"breakingb-api|breakingb-jobs"}[1h]))';
+  assert.deepEqual(counterProblems(good), []);
+  assert.deepEqual(
+    counterProblems('sum(rate(breakingb_ai_requests_total{service_name="breakingb-api"}[5m]))'),
+    [],
+  );
+  assert.deepEqual(counterProblems("sum(increase(breakingb_ai_proposals_total[1h]))"), [
+    "increase(breakingb_ai_proposals_total) must read only breakingb-api|breakingb-jobs",
+  ]);
+  assert.deepEqual(counterProblems("sum(max_over_time(breakingb_ingest_runs_total[1h]))"), [
+    "max_over_time(breakingb_ingest_runs_total) must leave out breakingb-api|breakingb-jobs",
+  ]);
+  assert.deepEqual(counterProblems("sum(rate(kube_pod_container_status_restarts_total[5m]))"), []);
+});

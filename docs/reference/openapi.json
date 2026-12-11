@@ -12519,7 +12519,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "held, license, notice, no_admin, cpt_withdrawn, setup or ai_sign_in."
+            "description": "held, license, notice, alert, no_admin, cpt_withdrawn, setup or ai_sign_in."
           },
           "text": {
             "type": "string"

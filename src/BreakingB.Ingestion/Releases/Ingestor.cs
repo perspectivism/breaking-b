@@ -114,11 +114,28 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                failures.Add(new InvalidOperationException($"Checking {active.Definition.Dataset} failed.", e));
+                failures.Add(new DatasetCheckException(active.Definition.Dataset, e));
+                await MarkFailedAsync(active.Definition.Dataset);
             }
         }
 
         Report(failures);
+    }
+
+    // A failed check counts even when its own connection broke; when the database cannot be reached at all, the
+    // Data stale alert is what notices.
+    private async Task MarkFailedAsync(string dataset)
+    {
+        IngestionMetrics.Ran(dataset, ok: false);
+        try
+        {
+            await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+            await new ReleaseStore(connection).MarkFailedAsync(dataset);
+        }
+        catch (Npgsql.NpgsqlException)
+        {
+            // Reported with the run's failures.
+        }
     }
 
     /// <summary>Checks the documents that answers can cite (DOC-01). Some are part of a release, so releases come first.</summary>
@@ -270,6 +287,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         {
             // What is loaded keeps serving; the next check tries again.
             await store.NoticePageAsync(definition.Dataset, $"{definition.Title} cannot be checked for new releases: {e.Message}");
+            await store.MarkFailedAsync(definition.Dataset);
+            IngestionMetrics.Ran(definition.Dataset, ok: false);
             return;
         }
 
@@ -290,6 +309,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
         await RevalidateAsync(store, active, own, cancellationToken);
         await store.MarkCheckedAsync(definition.Dataset, now);
+        IngestionMetrics.Ran(definition.Dataset, ok: true);
     }
 
     /// <summary>Checks held releases again whose neighbors have changed: each publication can clear the next.</summary>

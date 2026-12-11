@@ -86,6 +86,10 @@ public static class Webhooks
     public static Task<string?> AddressAsync(NpgsqlConnection connection, Guid id) =>
         connection.QuerySingleOrDefaultAsync<string>("SELECT address FROM ops.webhook WHERE id = @id", new { id });
 
+    /// <summary>Each webhook's ID and full address, to send to; never shown.</summary>
+    public static async Task<IReadOnlyList<(Guid Id, string Address)>> TargetsAsync(NpgsqlConnection connection) =>
+        [.. await connection.QueryAsync<(Guid Id, string Address)>("SELECT id, address FROM ops.webhook ORDER BY created_at")];
+
     public static async Task<IReadOnlyList<string>> AddressesAsync(NpgsqlConnection connection) =>
         [.. await connection.QueryAsync<string>("SELECT address FROM ops.webhook ORDER BY created_at")];
 }

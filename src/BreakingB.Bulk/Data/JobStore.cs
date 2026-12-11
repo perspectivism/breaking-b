@@ -195,6 +195,9 @@ public static class JobStore
             """,
             new { now, staleBefore });
 
+    /// <summary>Deletes every job, with its lines and results: a restored database may hold jobs their owners deleted.</summary>
+    public static async Task<int> DeleteAllAsync(NpgsqlConnection connection) => await connection.ExecuteAsync("DELETE FROM job.job");
+
     /// <summary>
     /// Deletes every job with a Level I code or modifier in a line, as read or as edited (CPT-06): its results may
     /// quote CPT content. The shapes are <see cref="BreakingB.Engine.CodeShape"/>'s.

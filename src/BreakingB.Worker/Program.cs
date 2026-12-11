@@ -1,5 +1,6 @@
 using System.Reflection;
 using BreakingB.Admin;
+using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Jobs;
 using BreakingB.Database;
 using BreakingB.Ingestion.Download;
@@ -8,6 +9,8 @@ using BreakingB.Ingestion.Sources;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Npgsql;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 
 // Runs one unit of the shared image by name (ARC-02).
 const string Usage = """
@@ -16,7 +19,7 @@ const string Usage = """
       ingest check                 Check for new data, and load it
       ingest commands              Carry out people's requests about data
       ingest reprocess <release>   Load a release again from its archived file
-      jobs run                     Price waiting bulk jobs until none waits
+      jobs run                     Price waiting bulk jobs, and wait for more until stopped
       ai sign-in                   Sign in to Foundry with a device code (local instances)
       ai sign-out                  Remove the Foundry sign-in
       ai check                     Check each model role's deployment as the signed-in account; prints "AI: available"
@@ -24,6 +27,7 @@ const string Usage = """
       ai embed                     Embed CMS passages and code descriptions for semantic search
       ai embed rollback            Go back to the embedding index replaced last
       ai evaluate [lookups]        Run the evaluation sets against the models in use; lookups adds paid web lookups
+      restore prepare              On a restored database, before anything else starts: delete jobs, turn CPT content off
     """;
 
 using var stop = new CancellationTokenSource();
@@ -40,98 +44,146 @@ using var terminated = System.Runtime.InteropServices.PosixSignalRegistration.Cr
         stop.Cancel();
     });
 
-if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"]))
+// Telemetry for this run (OBS-01, ADR 0030): sent when the process ends, since it may end before any interval.
+var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+// `jobs run` lives while jobs keep coming, so it is its own service, read like api; every other command is short-lived.
+var resource = Telemetry.Resource(args is ["jobs", "run"] ? "jobs" : "worker", version);
+using var metrics = OpenTelemetry.Sdk.CreateMeterProviderBuilder()
+    .SetResourceBuilder(resource)
+    .Metrics(Environment.GetEnvironmentVariable)
+    .Build();
+using var traces = OpenTelemetry.Sdk.CreateTracerProviderBuilder()
+    .SetResourceBuilder(resource)
+    .Traces(Environment.GetEnvironmentVariable)
+    .Build();
+
+try
 {
-    await Console.Error.WriteLineAsync(Usage);
-    return 2;
+
+    if (args is not (["migrate"] or ["ingest", "check"] or ["ingest", "commands"] or ["ingest", "reprocess", _] or ["jobs", "run"] or ["ai", "sign-in" or "sign-out"] or ["ai", "check"] or ["ai", "limits", _] or ["ai", "embed"] or ["ai", "embed", "rollback"] or ["ai", "evaluate"] or ["ai", "evaluate", "lookups"] or ["restore", "prepare"]))
+    {
+        await Console.Error.WriteLineAsync(Usage);
+        return 2;
+    }
+
+    if (args is ["ai", "sign-in" or "sign-out"])
+    {
+        return await SignInAsync(args[1] == "sign-in", stop.Token);
+    }
+
+    var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Database");
+    if (string.IsNullOrEmpty(connectionString))
+    {
+        await Console.Error.WriteLineAsync("ConnectionStrings__Database is not set.");
+        return 2;
+    }
+
+    if (args is ["migrate"])
+    {
+        await Migrator.MigrateAsync(connectionString, TimeSpan.FromMinutes(5), stop.Token);
+        return 0;
+    }
+
+    if (args is ["jobs", "run"])
+    {
+        // Job lines start at zero and are exported before any job is taken: Prometheus counts an increase only from a
+        // series' first sample, and this process lives across jobs (ADR 0030).
+        BreakingB.Bulk.BulkMetrics.StartAtZero();
+        metrics.ForceFlush(5000);
+        return await RunJobsAsync(connectionString, stop.Token);
+    }
+
+    if (args is ["ai", "check"])
+    {
+        return await CheckAsync(connectionString, stop.Token);
+    }
+
+    if (args is ["ai", "limits", var limits])
+    {
+        return await LimitsAsync(connectionString, limits, stop.Token);
+    }
+
+    if (args is ["ai", "embed", ..])
+    {
+        return await EmbedAsync(connectionString, args is [_, _, "rollback"], stop.Token);
+    }
+
+    if (args is ["ai", "evaluate", ..])
+    {
+        return await EvaluateAsync(connectionString, args is [_, _, "lookups"], stop.Token);
+    }
+
+    if (args is ["restore", "prepare"])
+    {
+        return await PrepareRestoreAsync(connectionString, stop.Token);
+    }
+
+    var directory = Environment.GetEnvironmentVariable("Archive__Directory");
+    if (string.IsNullOrEmpty(directory))
+    {
+        await Console.Error.WriteLineAsync("Archive__Directory is not set.");
+        return 2;
+    }
+
+    await using var database = NpgsqlDataSource.Create(connectionString);
+    using var client = Downloader.CreateClient();
+    var ingestor = new Ingestor(database, new Downloader(client, Definitions.Hosts, TimeProvider.System), new FileArchive(directory), TimeProvider.System);
+
+    // Notices go to the webhooks an Admin registered (ADR 0017), linking to the web app when its address is set.
+    var app = Uri.TryCreate(Environment.GetEnvironmentVariable("Notifications__AppUrl"), UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps ? url : null;
+    using var webhooks = new WebhookSender();
+    switch (args)
+    {
+        case ["ingest", "check"]:
+            await ingestor.RunAllAsync(
+                new Downloader(client, MappingPack.Hosts, TimeProvider.System), Assembly.GetExecutingAssembly().GetName().Version!, stop.Token);
+            await SendNoticesAsync();
+            return 0;
+        case ["ingest", "commands"]:
+            await ingestor.RemoveCptContentAsync(stop.Token);
+            await ingestor.RunCommandsAsync(stop.Token);
+            await SendNoticesAsync();
+            return 0;
+        case ["ingest", "reprocess", var id] when Guid.TryParse(id, out var release):
+            await ingestor.ReprocessAsync(release, stop.Token);
+            return 0;
+        default:
+            await Console.Error.WriteLineAsync("That is not a release.");
+            return 2;
+    }
+
+    async Task SendNoticesAsync()
+    {
+        foreach (var failure in await ingestor.SendNoticesAsync(webhooks, app, stop.Token))
+        {
+            await Console.Error.WriteLineAsync($"Webhook not delivered: {failure}");
+        }
+    }
+}
+catch (Exception e) when (e is not OperationCanceledException || !stop.IsCancellationRequested)
+{
+    // The process fails and is noticed, but its log never holds a message: one may quote licensed content or an
+    // upload (OBS-07, CPT-07). Types and stack frames say where it failed.
+    await Console.Error.WriteLineAsync(Telemetry.Describe(e));
+    return 1;
 }
 
-if (args is ["ai", "sign-in" or "sign-out"])
+// Run once on a restored database, before any other unit starts (OBS-06, docs/runbooks/restore.md), with the api
+// identity, whose login already does each step: deletes every job, turns CPT content off everywhere, withdraws its
+// acceptance and asks for all of it to be removed, which the next ingest run carries out. An Admin accepts again.
+static async Task<int> PrepareRestoreAsync(string connectionString, CancellationToken stop)
 {
-    return await SignInAsync(args[1] == "sign-in", stop.Token);
-}
-
-var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Database");
-if (string.IsNullOrEmpty(connectionString))
-{
-    await Console.Error.WriteLineAsync("ConnectionStrings__Database is not set.");
-    return 2;
-}
-
-if (args is ["migrate"])
-{
-    await Migrator.MigrateAsync(connectionString, TimeSpan.FromMinutes(5), stop.Token);
+    await using var connection = new NpgsqlConnection(connectionString);
+    await connection.OpenAsync(stop);
+    var jobs = await JobStore.DeleteAllAsync(connection);
+    await CptActions.RemoveAllAsync(connection, "restore", DateOnly.FromDateTime(DateTime.UtcNow));
+    Console.WriteLine($"Deleted {jobs} jobs; CPT content is off, its acceptance withdrawn, and its removal waits for the next ingest run.");
     return 0;
 }
 
-if (args is ["jobs", "run"])
-{
-    return await RunJobsAsync(connectionString, stop.Token);
-}
-
-if (args is ["ai", "check"])
-{
-    return await CheckAsync(connectionString, stop.Token);
-}
-
-if (args is ["ai", "limits", var limits])
-{
-    return await LimitsAsync(connectionString, limits, stop.Token);
-}
-
-if (args is ["ai", "embed", ..])
-{
-    return await EmbedAsync(connectionString, args is [_, _, "rollback"], stop.Token);
-}
-
-if (args is ["ai", "evaluate", ..])
-{
-    return await EvaluateAsync(connectionString, args is [_, _, "lookups"], stop.Token);
-}
-
-var directory = Environment.GetEnvironmentVariable("Archive__Directory");
-if (string.IsNullOrEmpty(directory))
-{
-    await Console.Error.WriteLineAsync("Archive__Directory is not set.");
-    return 2;
-}
-
-await using var database = NpgsqlDataSource.Create(connectionString);
-using var client = Downloader.CreateClient();
-var ingestor = new Ingestor(database, new Downloader(client, Definitions.Hosts, TimeProvider.System), new FileArchive(directory), TimeProvider.System);
-
-// Notices go to the webhooks an Admin registered (ADR 0017), linking to the web app when its address is set.
-var app = Uri.TryCreate(Environment.GetEnvironmentVariable("Notifications__AppUrl"), UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps ? url : null;
-using var webhooks = new WebhookSender();
-switch (args)
-{
-    case ["ingest", "check"]:
-        await ingestor.RunAllAsync(
-            new Downloader(client, MappingPack.Hosts, TimeProvider.System), Assembly.GetExecutingAssembly().GetName().Version!, stop.Token);
-        await SendNoticesAsync();
-        return 0;
-    case ["ingest", "commands"]:
-        await ingestor.RemoveCptContentAsync(stop.Token);
-        await ingestor.RunCommandsAsync(stop.Token);
-        await SendNoticesAsync();
-        return 0;
-    case ["ingest", "reprocess", var id] when Guid.TryParse(id, out var release):
-        await ingestor.ReprocessAsync(release, stop.Token);
-        return 0;
-    default:
-        await Console.Error.WriteLineAsync("That is not a release.");
-        return 2;
-}
-
-async Task SendNoticesAsync()
-{
-    foreach (var failure in await ingestor.SendNoticesAsync(webhooks, app, stop.Token))
-    {
-        await Console.Error.WriteLineAsync($"Webhook not delivered: {failure}");
-    }
-}
-
-// Started by the autoscaler while jobs wait (BULK-04): prices them one at a time, then exits so the pool returns to zero.
+// Started by the autoscaler while jobs wait (BULK-04): prices them one at a time and, while none waits, looks again
+// every few seconds until it is stopped. KEDA scales the Deployment to zero once the queue stays empty; a process that
+// exited instead would be restarted, and counted as a crash, until then.
 static async Task<int> RunJobsAsync(string connectionString, CancellationToken stop)
 {
     await using var database = NpgsqlDataSource.Create(connectionString);
@@ -144,10 +196,24 @@ static async Task<int> RunJobsAsync(string connectionString, CancellationToken s
     }
 
     var runner = new JobRunner(database, new PricingService(snapshots), TimeProvider.System, new LeaseOptions());
-    while (!stop.IsCancellationRequested && await runner.RunOneAsync(stop))
+    try
     {
-        // Each job pins its own data; the newest is read again for jobs queued before any was loaded.
-        await snapshots.RefreshAsync(stop);
+        while (!stop.IsCancellationRequested)
+        {
+            if (await runner.RunOneAsync(stop))
+            {
+                // Each job pins its own data; the newest is read again for jobs queued before any was loaded.
+                await snapshots.RefreshAsync(stop);
+            }
+            else
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stop);
+            }
+        }
+    }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+    {
+        // Stopped by Kubernetes: a job it held is taken over when its lease expires.
     }
 
     return 0;

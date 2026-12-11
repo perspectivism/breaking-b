@@ -1,0 +1,24 @@
+# Pods disagree
+
+**Alert** `PodsDisagree`, critical: for 15 minutes, `api` pods have priced with different bundles.
+
+Abbreviations: architecture decision record (ADR).
+
+## What it means
+
+Each pod loads the newest published bundle into memory. One that cannot, for lack of memory or because the database is unreachable from it, keeps the older bundle, so the same request can get different amounts depending on the pod. Each estimate names its bundle.
+
+## Check
+
+1. The **Data integrity** dashboard: the bundle each pod serves, and the newest published bundle.
+2. The **Kubernetes** dashboard: memory of the lagging pod against its limit.
+3. `kubectl logs <pod>` for the lagging pod.
+
+## Fix
+
+Delete the lagging pod: `kubectl delete pod <pod>`. Its replacement loads the newest bundle before it takes traffic. If replacements also fall behind, raise the `api` memory limit in the Helm values: the snapshot grew.
+
+## Related
+
+- [ADR 0008: pricing from memory](../adr/0008-pricing-from-memory.md)
+- [Runbooks](README.md)

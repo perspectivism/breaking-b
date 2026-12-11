@@ -1,0 +1,36 @@
+# Cluster metrics for the Kubernetes dashboard and the crash loop alert (OBS-03, OBS-05). Mounted by
+# the Helm chart only. Prometheus's service account needs get on nodes/metrics, and list and watch on
+# nodes and pods; never nodes/proxy, which reaches every kubelet API. The NetworkPolicy allows each
+# node's kubelet port and kube-state-metrics.
+scrape_configs:
+  # Container processor and memory, from each node's kubelet. The kubelet authorizes /metrics/* as
+  # nodes/metrics (https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/), and
+  # on AKS node pools from Kubernetes 1.27 its serving certificate is signed by the cluster
+  # certificate authority (https://learn.microsoft.com/azure/aks/certificate-rotation), both
+  # retrieved 2026-12-11.
+  - job_name: cadvisor
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    authorization:
+      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    tls_config:
+      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    kubernetes_sd_configs:
+      - role: node
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: container_cpu_usage_seconds_total|container_memory_working_set_bytes
+        action: keep
+
+  # Pods, restarts, deployments and jobs.
+  - job_name: kube-state-metrics
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels:
+          [
+            __meta_kubernetes_pod_label_app_kubernetes_io_name,
+            __meta_kubernetes_pod_container_port_name,
+          ]
+        regex: kube-state-metrics;http-metrics
+        action: keep

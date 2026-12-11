@@ -298,6 +298,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         var call = new Call(request.Feature, ModelRoles.Embeddings, EmbedRequest.PromptVersion, request.UploadMarked, request.LevelOne, Destinations.Foundry, request.Deployment)
         {
             Check = request.Check,
+            Operation = AiTelemetry.Operations.Embeddings,
         };
         var (embedded, problem) = await SendAsync(call, async (deployment, _, usage) =>
         {
@@ -329,6 +330,9 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
         /// <summary>The connection check: sent while AI is off, and refused for every other reason like any call.</summary>
         public bool Check { get; init; }
+
+        /// <summary>The GenAI conventions' operation name, for telemetry.</summary>
+        public string Operation { get; init; } = AiTelemetry.Operations.Chat;
     }
 
     /// <summary>What a reply reported using.</summary>
@@ -393,33 +397,43 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         var deployment = call.Deployment ?? foundry.Models[call.Role].Deployment;
         var usage = await StartAsync(connection, call, deployment, cancellationToken);
         var nothing = new Used(null, null, null, null);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        using var activity = AiTelemetry.Start(call.Operation, deployment, foundry.Endpoint);
+
+        // The ledger first, then telemetry; neither ever holds what was sent or received.
+        async Task EndAsync(string outcome, Used used, string? error)
+        {
+            await FinishAsync(connection, usage, outcome, used);
+            AiTelemetry.Finish(activity, call.Operation, call.Role, deployment, outcome, used.Model, used.Input, used.Output, used.Searches, error, started);
+        }
+
         try
         {
             var (value, used) = await send(deployment, settings, usage);
-            await FinishAsync(connection, usage, "ok", used);
+            await EndAsync("ok", used, null);
             return (value, null, null);
         }
         catch (ClientResultException e) when (e.Status == 429)
         {
-            await FinishAsync(connection, usage, "throttled", nothing with { Searches = call.Reserved is null ? null : 0 });
+            await EndAsync("throttled", nothing with { Searches = call.Reserved is null ? null : 0 }, "429");
             return (null, Unavailable.Busy, RetryAfter(e));
         }
         catch (ClientResultException e) when (e.Status is 400 or 401 or 403 or 404)
         {
             // Refused before any work: nothing was used.
-            await FinishAsync(connection, usage, "refused", nothing with { Searches = call.Reserved is null ? null : 0 });
+            await EndAsync("refused", nothing with { Searches = call.Reserved is null ? null : 0 }, e.Status.ToString(CultureInfo.InvariantCulture));
             return (null, e.Status is 401 or 403 ? Unavailable.SignedOut : BlockedInput(e) ? Unavailable.Blocked : Unavailable.Failed, null);
         }
-        catch (Azure.Identity.AuthenticationFailedException)
+        catch (Azure.Identity.AuthenticationFailedException e)
         {
             // No token, so nothing was sent.
-            await FinishAsync(connection, usage, "refused", nothing with { Searches = call.Reserved is null ? null : 0 });
+            await EndAsync("refused", nothing with { Searches = call.Reserved is null ? null : 0 }, e.GetType().FullName);
             return (null, Unavailable.SignedOut, null);
         }
         catch (Exception e) when (e is ClientResultException or HttpRequestException or TaskCanceledException or TimeoutException or InvalidDataException or JsonException)
         {
             // Sent, but no usable reply came: its usage is not known, and any reservation stands.
-            await FinishAsync(connection, usage, "unknown", nothing);
+            await EndAsync("unknown", nothing, e is ClientResultException { Status: > 0 } status ? status.Status.ToString(CultureInfo.InvariantCulture) : e.GetType().FullName);
             return (null, Unavailable.Failed, null);
         }
     }

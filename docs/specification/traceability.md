@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, ADM-01 to ADM-11, AI-01 to AI-16, API-02 to API-05, ARC-01, ARC-04, ARC-05, BULK-01 to BULK-03, BULK-06 to BULK-11, CHG-02, CODE-01 to CODE-06, CPT-01, CPT-04 to CPT-06, CPT-08, CPT-10, DB-02, DB-04, DB-07, DB-08, DB-10, DESC-02 to DESC-05, DOC-02, DOCS-06, DSN-01 to DSN-07, EDI-03, EDI-05, EDI-08, EDI-09, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, ENG-12, ENG-13, EXP-01, EXP-02, EXP-04 to EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01, IAM-07, ING-01, ING-03 to ING-09, ING-11 to ING-23, LIC-05, LIC-06, MCP-01 to MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, OBJ-06, PS-01, PS-02, PS-05, PS-11, QUAL-01, RES-02 to RES-06, RESP-01 to RESP-05, SEC-02 to SEC-04, SEC-06, SEC-07, SRCH-01 to SRCH-06, TST-02, TST-03, TST-06, TST-09, TST-10, UI-00, WS-02 and WS-04 to WS-07; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 331 requirements will be built, tested and documented. **Verified so far:** ADJ-05, ADJ-07, ADM-01 to ADM-11, AI-01 to AI-16, API-02 to API-05, ARC-01, ARC-04, ARC-05, BULK-01 to BULK-03, BULK-06 to BULK-11, CHG-02, CODE-01 to CODE-06, CPT-01, CPT-04 to CPT-08, CPT-10, DB-02, DB-04, DB-07, DB-08, DB-10, DESC-02 to DESC-05, DOC-02, DOCS-06, DSN-01 to DSN-07, EDI-03, EDI-05, EDI-08, EDI-09, ENG-01, ENG-02, ENG-04, ENG-06, ENG-07, ENG-12, ENG-13, EXP-01, EXP-02, EXP-04 to EXP-07, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01, IAM-06, IAM-07, ING-01, ING-03 to ING-09, ING-11 to ING-23, LIC-05, LIC-06, MCP-01 to MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-03, OBJ-05, OBJ-06, OBS-01, OBS-03, OBS-05, OBS-07, PS-01, PS-02, PS-05, PS-11, QUAL-01, RES-02 to RES-06, RESP-01 to RESP-05, SEC-02 to SEC-04, SEC-06, SEC-07, SRCH-01 to SRCH-06, TST-02, TST-03, TST-06, TST-09, TST-10, UI-00, WS-02 and WS-04 to WS-07; every other row is planned. A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -412,11 +412,11 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
-| OBS-01 | B11 | all modules | integration | `docs/runbooks/README.md` |
+| OBS-01 | B11 | all modules | integration | `docs/specification/operations.md` |
 | OBS-02 | B11, B12 | deploy | host test | `docs/deployment/helm.md` |
-| OBS-03 | B11 | deploy | CI check | `docs/runbooks/README.md` |
+| OBS-03 | B11 | deploy | CI check | `docs/specification/operations.md#dashboards` |
 | OBS-04 | B11, B12 | deploy | host test, deployment (Phase P) | `docs/security/access-control.md` |
-| OBS-05 | B11 | deploy | CI check | `docs/runbooks/README.md` |
+| OBS-05 | B11 | deploy, Api | CI check, API | `docs/runbooks/README.md` |
 | OBS-06 | B11, B12, F1; P2 | docs | AI (fakes), ingestion, integration, host test, deployment (Phase P) | `docs/runbooks/README.md` |
 | OBS-07 | B9, B11 | all modules | integration | `docs/security/threat-model.md` |
 

@@ -34,8 +34,16 @@ public sealed record Throttle(TimeSpan RetryAfter);
 /// </summary>
 public sealed class RateLimits(NpgsqlDataSource database, RateLimitOptions options, TimeProvider clock)
 {
+    public const string MeterName = "BreakingB.Api";
+
+    private static readonly System.Diagnostics.Metrics.Meter Meter = new(MeterName);
+
+    private static readonly System.Diagnostics.Metrics.Counter<long> Limited =
+        Meter.CreateCounter<long>("breakingb.rate_limited", "{request}", "Requests refused for going over a rate limit (OBS-01).");
+
     /// <summary>Counts the request; returns how long to wait when it is over the limit.</summary>
-    public async Task<Throttle?> TakeAsync(Caller caller, LimitKind kind, CancellationToken cancellationToken)
+    /// <param name="channel">Where it came from, one of <see cref="BreakingB.Pricing.Channels"/>, for telemetry only.</param>
+    public async Task<Throttle?> TakeAsync(Caller caller, LimitKind kind, string channel, CancellationToken cancellationToken)
     {
         var (window, most) = kind == LimitKind.Requests
             ? (TimeSpan.FromMinutes(1), caller.IsApplication ? options.ApplicationPerMinute : options.PersonPerMinute)
@@ -57,6 +65,12 @@ public sealed class RateLimits(NpgsqlDataSource database, RateLimitOptions optio
             await connection.ExecuteAsync("DELETE FROM ops.rate_window WHERE window_start < @before", new { before = start - TimeSpan.FromHours(2) });
         }
 
-        return count > most ? new Throttle(start + window - now) : null;
+        if (count <= most)
+        {
+            return null;
+        }
+
+        Limited.Add(1, new KeyValuePair<string, object?>("channel", channel));
+        return new Throttle(start + window - now);
     }
 }

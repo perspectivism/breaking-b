@@ -79,6 +79,11 @@ public sealed class DocumentSearch(NpgsqlDataSource database, Gate gate)
         var outcome = await gate.EmbedAsync(new EmbedRequest(feature, [text]) { Deployment = index.Deployment, LevelOne = levelOne }, cancellationToken);
         if (outcome.Result is not { } embedded || embedded.Model != version)
         {
+            if (outcome.Result is not null)
+            {
+                AiTelemetry.EmbeddingMismatch();
+            }
+
             return [];
         }
 

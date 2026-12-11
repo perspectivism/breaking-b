@@ -34,14 +34,32 @@ public sealed record UnpricedBody
 }
 
 /// <summary>One of: field errors, a request that cannot be priced, or a result.</summary>
-public sealed record PricingOutcome(IReadOnlyList<FieldError> Errors, UnpricedBody? Unpriced, PriceResponse? Result);
+public sealed record PricingOutcome(IReadOnlyList<FieldError> Errors, UnpricedBody? Unpriced, PriceResponse? Result)
+{
+    /// <summary>The engine's result behind it, for telemetry; null when the request could not be read.</summary>
+    internal PricingResult? Priced { get; init; }
+}
 
 /// <summary>Pricing for every channel: the REST API and MCP call the same methods (MCP-01).</summary>
 public sealed class PricingService(Snapshots snapshots)
 {
     private static readonly PricingEngine Engine = PricingEngine.Standard;
 
-    public async Task<PricingOutcome> PriceAsync(PriceRequestBody body, LoadRights rights, DateOnly today)
+    /// <param name="channel">Where the request came from, one of <see cref="Channels"/>, for telemetry only.</param>
+    public async Task<PricingOutcome> PriceAsync(PriceRequestBody body, LoadRights rights, DateOnly today, string channel)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var outcome = await PriceAsync(body, rights, today);
+        PricingMetrics.Record(channel, outcome.Priced, outcome switch
+        {
+            { Result: not null } => "priced",
+            { Unpriced: not null } => "unpriced",
+            _ => "invalid",
+        }, started);
+        return outcome;
+    }
+
+    private async Task<PricingOutcome> PriceAsync(PriceRequestBody body, LoadRights rights, DateOnly today)
     {
         var (request, errors, data) = await ReadAsync(body);
         if (request is null)
@@ -53,7 +71,7 @@ public sealed class PricingService(Snapshots snapshots)
         var writer = new ResultWriter(body.Include.Contains(RequestReader.Trace), Advice(rights, today));
         if (Invalid(result) is { Count: > 0 } invalid)
         {
-            return new PricingOutcome(invalid, null, null);
+            return new PricingOutcome(invalid, null, null) { Priced = result };
         }
 
         var response = writer.Write(result, body);
@@ -69,20 +87,21 @@ public sealed class PricingService(Snapshots snapshots)
         }
 
         // A single request with no amount at all is unpriced (RES-04); one priced as of an accepted date, or with a supplied rate, is not.
-        if (result.Requested!.Lines is [var only] && Unpriced(only) is { } requested
-            && !(result.Provisional?.Lines ?? []).Concat(result.Supplied?.Lines ?? []).Any(l => Unpriced(l) is null))
+        if (result.Requested!.Lines is [var only] && Unavailable(only) is { } requested
+            && !(result.Provisional?.Lines ?? []).Concat(result.Supplied?.Lines ?? []).Any(l => Unavailable(l) is null))
         {
             // An accepted date that can no longer be used says so, before what it was meant to fill.
-            var (why, line) = result.Provisional?.Lines is [var accepted] && Unpriced(accepted) is { } refused
+            var (why, line) = result.Provisional?.Lines is [var accepted] && Unavailable(accepted) is { } refused
                 ? (refused, response.Provisional!.Lines[0])
                 : (requested, response.Lines[0]);
             var steps = line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)).Where(a => a.Reason == why.Code).SelectMany(a => a.NextSteps);
             return new PricingOutcome([], Unpriced(
                 why, line.Id, line.Input.DateOfService, line.AvailablePricingDates, [.. steps.DistinctBy(s => (s.Action, s.Value))], line.Data, response.Offer) with
-            { Coverage = line.Coverage }, null);
+            { Coverage = line.Coverage }, null)
+            { Priced = result };
         }
 
-        return new PricingOutcome([], null, response);
+        return new PricingOutcome([], null, response) { Priced = result };
     }
 
     /// <param name="dates">Whether to list the dates each line can be priced on; bulk intake does not need them.</param>
@@ -152,8 +171,8 @@ public sealed class PricingService(Snapshots snapshots)
             Offer = offer,
         };
 
-    // Why a line has no amount at all; null when it has one.
-    private static Reason? Unpriced(LineResult line) =>
+    /// <summary>Why a line has no amount at all; null when it has one.</summary>
+    internal static Reason? Unavailable(LineResult line) =>
         line.Unavailable
         ?? (line.Estimates.Count > 0 && line.Estimates.All(e => e.Amounts.Values.All(a => a.Status == AmountStatus.Unavailable))
             ? line.Estimates[0].Amounts[AmountKind.FeeSchedule].Reason

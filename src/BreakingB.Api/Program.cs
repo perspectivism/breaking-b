@@ -9,6 +9,9 @@ using BreakingB.Pricing.Contract;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Npgsql;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 var signIn = builder.Configuration["Authentication:Mode"];
@@ -72,6 +75,27 @@ builder.Services.AddSingleton<BreakingB.Ai.WebLookup>();
 builder.Services.AddSingleton<BreakingB.Ai.SourceLocator>();
 builder.Services.AddSingleton(BuildInfo.From(builder.Configuration));
 
+// Telemetry (OBS-01, ADR 0030): JSON log lines on standard output, metrics over OTLP, traces only when an endpoint is
+// set. Framework request logs carry paths and query strings, so they are off below warnings (OBS-07).
+// JSON lines whose exceptions are types and stack frames only (OBS-07, CPT-07).
+builder.Logging.ClearProviders()
+    .AddConsole(o => o.FormatterName = SafeJsonFormatter.Name)
+    .AddConsoleFormatter<SafeJsonFormatter, Microsoft.Extensions.Logging.Console.ConsoleFormatterOptions>()
+    .AddFilter("Microsoft.AspNetCore", LogLevel.Warning)
+    .AddFilter("ModelContextProtocol", LogLevel.Warning)
+    .AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.Service("api", BuildInfo.From(builder.Configuration).Version))
+    .WithMetrics(m => m.Metrics(key => builder.Configuration[key], "Microsoft.AspNetCore.Hosting"))
+    .WithTracing(t => t.Traces(key => builder.Configuration[key]).AddAspNetCoreInstrumentation());
+builder.Services.AddHostedService<OperationsGauges>();
+
+// Alerts from the release's Prometheus, as notices and webhooks (OBS-05); none without it, as in development.
+if (builder.Configuration["Prometheus:Url"] is { Length: > 0 })
+{
+    builder.Services.AddHostedService<AlertNotices>();
+}
+
 // The archive of original files the workers keep (ING-02); without one, no archived copy is served.
 if (builder.Configuration["Archive:Directory"] is { Length: > 0 } archive)
 {
@@ -128,6 +152,14 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.Admin, p => p.RequireRole(Roles.Admin).AddRequirements(new TokenRule()));
 
 var app = builder.Build();
+
+// Rare counters start at zero and are exported as api starts: Prometheus counts an increase only from a series' first
+// sample, so one that first appeared at 1 would hide that event (ADR 0030).
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    BreakingB.Ai.AiTelemetry.StartAtZero();
+    app.Services.GetService<OpenTelemetry.Metrics.MeterProvider>()?.ForceFlush(5000);
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.Use(async (context, next) =>

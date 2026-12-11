@@ -140,6 +140,10 @@ public static class DefinitionStore
         }
     }
 
+    /// <summary>What a definition Foundry proposed is for, its source detail; null for any other definition.</summary>
+    public static Task<string?> ProposalAsync(NpgsqlConnection connection, Guid id) =>
+        connection.QuerySingleOrDefaultAsync<string?>("SELECT source_detail FROM ops.definition_version WHERE id = @id AND source = 'foundry'", new { id });
+
     /// <summary>Turns down a waiting definition (ADM-05): it stays on record and is never used.</summary>
     public static async Task RejectAsync(NpgsqlConnection connection, Guid id, string actor)
     {

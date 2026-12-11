@@ -9,6 +9,7 @@ How to set up, build and test Breaking B.
 - [Build, test and lint](#build-test-and-lint)
 - [Disposable test databases](#disposable-test-databases)
 - [Development sign-in](#development-sign-in)
+- [Telemetry](#telemetry)
 - [Kubernetes tests from the host](#kubernetes-tests-from-the-host)
 - [Guards](#guards)
 - [Commits and pushes](#commits-and-pushes)
@@ -167,6 +168,21 @@ With `Authentication:Mode` set to `Entra`, the API checks Microsoft Entra ID tok
 | `Status:GrafanaUrl` | The Grafana `https` address the Admin status page links to; optional |
 
 Reading role holders for the Roles page and the no-Admin warning uses the pod's workload identity, so it works only in AKS. The worker's `Notifications__AppUrl` environment variable, an `https` address, is where webhook notices link.
+
+## Telemetry
+
+Nothing is exported unless an endpoint is set, so local runs and tests keep telemetry in the process ([ADR 0030](adr/0030-telemetry-transport.md)). Settings, as configuration keys or environment variables:
+
+| Setting | Holds |
+| --- | --- |
+| `Notifications:AppUrl` | The web app's public `https` address: alert links, and the certificate `api` checks every hour |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | The OpenTelemetry Protocol (OTLP) base address; metrics go to its `/v1/metrics` |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | The full metrics address, such as Prometheus's `http://<prometheus>:9090/api/v1/otlp/v1/metrics`; overrides the base |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Where traces go; none are exported without it |
+| `OTEL_METRIC_EXPORT_INTERVAL` | Milliseconds between metric exports; 15 seconds by default |
+| `Prometheus:Url` | Prometheus's address, for the alerts `api` shows and sends; without it, none are read |
+
+`TelemetryTests` in the API and ingestion suites checks that marked inputs and failure messages reach no log line, span or metric (OBS-07). `make lint` runs `scripts/build/check-observability.mjs`, which checks the alert rules, dashboards and `grafana.ini` in `deploy/helm/breaking-b/files/` against the metrics the code creates, the [alert table](specification/operations.md#alerts) and the [runbooks](runbooks/README.md).
 
 ## Kubernetes tests from the host
 

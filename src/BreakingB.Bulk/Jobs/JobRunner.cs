@@ -6,6 +6,7 @@ using BreakingB.Bulk.Pricing;
 using BreakingB.Bulk.Reading;
 using BreakingB.Catalog;
 using BreakingB.Engine;
+using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Npgsql;
 
@@ -109,6 +110,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
                     return true;
                 }
 
+                BulkMetrics.Published(results.Select(r => r.Status));
                 if (last)
                 {
                     return true;
@@ -149,7 +151,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         if (priced.Count > 0)
         {
             var body = new PriceRequestBody { Lines = [.. priced.Select(l => JobLines.Body(l.Line, l.Fields))], BundleId = bundle, Include = [RequestReader.Trace] };
-            var outcome = await pricing.PriceAsync(body, NoLoads, Today);
+            var outcome = await pricing.PriceAsync(body, NoLoads, Today, Channels.Bulk);
             Collect(outcome, requested, provisional: null, unpriced);
             for (var i = 0; i < priced.Count && outcome.Errors.Count > 0; i++)
             {
@@ -164,7 +166,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             if (lease.Provisional && offer is { Sets.Count: > 0 })
             {
                 var accepted = body with { ReferenceDates = [.. offer.Sets.Select(s => new AcceptedDateBody { Lines = s.Lines, Date = s.Date })] };
-                Collect(await pricing.PriceAsync(accepted, NoLoads, Today), requested: null, provisional, unpriced: null);
+                Collect(await pricing.PriceAsync(accepted, NoLoads, Today, Channels.Bulk), requested: null, provisional, unpriced: null);
             }
         }
 

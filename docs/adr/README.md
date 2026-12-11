@@ -35,6 +35,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0027: Where an 837P line is priced](0027-claim-locations.md) | Accepted | EDI-01, EDI-04, EDI-12, BULK-01, BULK-05; B9, C1 |
 | [0028: Reviewing flagged claims on the job page](0028-job-review.md) | Accepted | BULK-01, EDI-01, EDI-07, EXP-09, WS-05; B9 |
 | [0029: Signing in to Foundry from a local instance](0029-local-foundry-sign-in.md) | Accepted | AI-10, DS-18, SEC-02; B10 |
+| [0030: Metrics pushed to Prometheus over OTLP](0030-telemetry-transport.md) | Accepted | OBS-01, OBS-02, OBS-07, CPT-07; B11, B12 |
 
 ## Related
 

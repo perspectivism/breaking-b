@@ -2,7 +2,7 @@
 
 The Kubernetes, Helm and Bicep design, and the delivery pipeline. Microsoft details come from [Phase A questions](phase-a-questions.md#platform); the choices are in the [architecture decision records](../adr/README.md) (ADRs), mainly [0014](../adr/0014-aks-hosting.md).
 
-Abbreviations: Azure Kubernetes Service (AKS), command-line interface (CLI), continuous integration and delivery (CI/CD), Domain Name System (DNS), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), Open Container Initiative (OCI), OpenID Connect (OIDC), software bill of materials (SBOM).
+Abbreviations: Azure Kubernetes Service (AKS), command-line interface (CLI), continuous integration and delivery (CI/CD), Domain Name System (DNS), Kubernetes Event-driven Autoscaling (KEDA), Model Context Protocol (MCP), Open Container Initiative (OCI), OpenID Connect (OIDC), OpenTelemetry Protocol (OTLP), software bill of materials (SBOM).
 
 ## Contents
 
@@ -62,6 +62,10 @@ flowchart TB
   cms -->|EP-10 files| ing
   gh[Project releases on GitHub] -->|EP-15 mapping packs| ing
   graf --> prom
+  api -->|alerts| prom
+  api -->|OTLP metrics| prom
+  wk -->|OTLP metrics| prom
+  ing -->|OTLP metrics| prom
   api -. tokens .- entra
 ```
 
@@ -120,16 +124,18 @@ Azure-only parts (Gateway class, workload identity annotations) are values, off 
 
 ### Network paths
 
-Besides cluster DNS, Entra sign-in and collecting metrics:
+Besides cluster DNS and Entra sign-in:
 
 | From | To |
 | --- | --- |
 | Gateway | `api`, Grafana |
-| `api` | PostgreSQL, storage, Foundry, Microsoft Graph, Prometheus (current alerts), registered webhooks, public HTTPS for publisher pages (EP-11); optionally Azure Cost Management |
+| `api` | PostgreSQL, storage, Foundry, Microsoft Graph, Prometheus (current alerts), registered webhooks, public HTTPS for publisher pages (EP-11) and for its own public address (hourly certificate check); optionally Azure Cost Management |
+| `api`, `worker`, `ingest`, `migrate` | Prometheus's OTLP receiver (metrics) |
 | `worker`, `migrate` | PostgreSQL |
 | `ingest` | PostgreSQL, storage, Foundry, registered webhooks, public HTTPS for CMS, contractor and GitHub downloads |
 | KEDA | PostgreSQL |
 | Grafana | Prometheus |
+| Prometheus | The Kubernetes API server (to discover nodes and pods), each node's kubelet (container metrics), kube-state-metrics |
 | `db-connect.sh` tunnel | PostgreSQL |
 
 A network policy cannot name public sites, so the application's own allowlist and address checks (ING-02, SEC-06) do; the policy blocks private ranges except the rows above. CMS is the Centers for Medicare & Medicaid Services.

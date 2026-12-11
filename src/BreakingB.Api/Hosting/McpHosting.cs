@@ -144,7 +144,7 @@ public static class McpHosting
             try
             {
                 var throttle = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Items[Throttled] as Throttle
-                    ?? (context.Params?.Name == "request_load" ? await limits.TakeAsync(caller, LimitKind.Creations, cancellationToken) : null);
+                    ?? (context.Params?.Name == "request_load" ? await limits.TakeAsync(caller, LimitKind.Creations, BreakingB.Pricing.Channels.Mcp, cancellationToken) : null);
 
                 return throttle is null ? await next(context, cancellationToken) : Error("rateLimited", "Too many requests.", throttle.RetryAfter);
             }

@@ -33,6 +33,7 @@ lint: ## Check lint, formatting, generated docs and requirement IDs; change noth
 	node scripts/build/adr-index.mjs --check
 	node scripts/build/api-reference.mjs --check
 	node scripts/build/check-contract.mjs
+	node scripts/build/check-observability.mjs
 	node scripts/build/dataset-inventory.mjs --check
 	node scripts/build/glossary.mjs --check
 	node scripts/build/input-shapes.mjs --check

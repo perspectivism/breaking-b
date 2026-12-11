@@ -1,0 +1,27 @@
+# Crash loop
+
+**Alert** `CrashLoop`, critical: a pod restarted over 3 times in 15 minutes.
+
+## What it means
+
+A container keeps exiting or failing its liveness probe. For `api`, other pods keep serving while one is available; for `worker`, jobs wait. An idle `worker` waits for jobs rather than exiting, so its restarts are failures too.
+
+An image that cannot be pulled never starts, so it never restarts and does not raise this alert: the **Kubernetes** dashboard shows it under containers waiting (`ImagePullBackOff`), and the rollout stops ([deploy and roll back](deploy-and-rollback.md)). Check the image tag in the values and the cluster's access to the registry.
+
+## Check
+
+1. The **Kubernetes** dashboard: restarts per pod and containers waiting by reason.
+2. `kubectl describe pod <pod>`: the last state and reason, such as `OOMKilled`.
+3. `kubectl logs <pod> --previous`: the output of the run that ended.
+
+## Fix
+
+| Reason | Do |
+| --- | --- |
+| `OOMKilled` | Raise the memory limit in the Helm values |
+| Fails at start after a deployment | Roll back ([deploy and roll back](deploy-and-rollback.md)) |
+| Database unreachable | Check Azure Database for PostgreSQL and the network policies |
+
+## Related
+
+- [Runbooks](README.md)

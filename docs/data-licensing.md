@@ -74,7 +74,8 @@ Download and Upload need the license text CMS shows, whose terms are between the
 
 ## Where CPT content never goes
 
-- Logs, notices and layout reports, without a license. Reports on a file that may hold CPT content show no values at all
+- Logs, metrics and traces, licensed or not: their attributes come from allowlists, and a failed command writes exception types, never messages. Tests send a Level I-shaped code through pricing, search, questions, MCP, CSV and EDI uploads, an Admin's description upload and a supplied release file, and search them all ([telemetry](specification/operations.md#telemetry), CPT-07)
+- Notices and layout reports, without a license. Reports on a file that may hold CPT content show no values at all
 - The repository, its tests, samples and documentation, or container images
 - An AI model or web search, unless an Admin confirms the license permits it
 

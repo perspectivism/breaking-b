@@ -86,6 +86,7 @@ public sealed class SearchService(NpgsqlDataSource database)
 
     private async Task<SearchResponse> SearchAsync(string table, string key, string q, DateOnly date)
     {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         q = q.Trim();
         await using var connection = await database.OpenConnectionAsync();
 
@@ -112,6 +113,7 @@ public sealed class SearchService(NpgsqlDataSource database)
             LIMIT {Most}
             """,
             new { q, prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal), date });
+        SearchMetrics.Record(key, started);
         return new SearchResponse([.. rows.Select(Item)], null);
     }
 

@@ -1,6 +1,7 @@
 using BreakingB.Admin;
 using BreakingB.Api.Endpoints;
 using BreakingB.Identity;
+using BreakingB.Pricing;
 using Npgsql;
 
 namespace BreakingB.Api.Hosting;
@@ -56,9 +57,13 @@ public sealed class InstanceGates(NpgsqlDataSource database, EntraOptions entra,
     /// </summary>
     public async Task<bool> ServesLevelOneAsync(Caller caller, CancellationToken cancellationToken)
     {
-        var web = !caller.IsApplication && (caller.ClientId is null || caller.ClientId == entra.Web);
+        var web = ChannelOf(caller) == Channels.Web;
         return await CurrentAsync(cancellationToken) is { } state && (web ? state.CptServing.Web : state.CptServing.Rest);
     }
+
+    /// <summary>A REST caller's channel: the web app's token, or development sign-in, is the web app; any other client is the REST API.</summary>
+    public string ChannelOf(Caller caller) =>
+        !caller.IsApplication && (caller.ClientId is null || caller.ClientId == entra.Web) ? Channels.Web : Channels.Rest;
 
     /// <summary>Whether MCP serves Level I content (CPT-10). Closed when unknown.</summary>
     public async Task<bool> ServesLevelOneOnMcpAsync(CancellationToken cancellationToken) =>

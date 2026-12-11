@@ -7734,7 +7734,7 @@ string (binary)
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `kind` | string | yes | held, license, notice, no_admin, cpt_withdrawn, setup or ai_sign_in. |
+| `kind` | string | yes | held, license, notice, alert, no_admin, cpt_withdrawn, setup or ai_sign_in. |
 | `text` | string | yes |  |
 | `screen` | string | yes | The admin screen to open, such as releases. |
 

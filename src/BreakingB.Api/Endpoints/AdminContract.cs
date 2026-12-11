@@ -60,7 +60,7 @@ public sealed record NextCheck(string Dataset, DateTimeOffset? At, bool Paused);
 
 /// <summary>Something an Admin should act on, with where to do it.</summary>
 public sealed record Warning(
-    [property: Description("held, license, notice, no_admin, cpt_withdrawn, setup or ai_sign_in.")] string Kind,
+    [property: Description("held, license, notice, alert, no_admin, cpt_withdrawn, setup or ai_sign_in.")] string Kind,
     string Text,
     [property: Description("The admin screen to open, such as releases.")] string? Screen);
 
@@ -89,6 +89,7 @@ public sealed record AdminStatus(
                 : new NextCheck(d.Id, d.CheckedAt is { } at ? at + settings.CheckEvery : clock.GetUtcNow(), false));
         var held = await StatusQueries.HeldAsync(connection);
         var notices = await StatusQueries.OpenNoticesAsync(connection);
+        var alerts = await StatusQueries.OpenAlertsAsync(connection);
 
         var warnings = new List<Warning>();
         if (!setup.Complete)
@@ -123,6 +124,7 @@ public sealed record AdminStatus(
         }
 
         warnings.AddRange(notices.Select(n => new Warning("notice", n, "releases")));
+        warnings.AddRange(alerts.Select(a => new Warning("alert", a, null)));
         var (queued, running) = await BreakingB.Bulk.Data.JobStore.CountsAsync(connection, clock.GetUtcNow());
         return new AdminStatus(addresses, datasets, dates, [.. checks], new JobCounts(queued, running), new AiState(ai.Enabled, ai.LookupOn, foundry, models, signedIn), roles.HasAdmin, warnings);
     }

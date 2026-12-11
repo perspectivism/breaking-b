@@ -219,6 +219,38 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `PRIMARY KEY (day)`
 - `CHECK ((used > 0))`
 
+### ops.alert
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | yes | identity |
+| `name` | text | yes |  |
+| `dataset` | text |  |  |
+| `severity` | text | yes |  |
+| `summary` | text | yes |  |
+| `started_at` | timestamp with time zone | yes | `now()` |
+| `resolved_at` | timestamp with time zone |  |  |
+| `sent_at` | timestamp with time zone |  |  |
+
+- `PRIMARY KEY (id)`
+- `CHECK (((length(summary) >= 1) AND (length(summary) <= 200)))`
+- `CHECK ((dataset ~ '^[a-z][a-z0-9-]*$'::text))`
+- `CHECK ((name ~ '^[A-Z][A-Za-z]{1,63}$'::text))`
+- `CHECK ((severity = ANY (ARRAY['critical'::text, 'info'::text, 'warning'::text])))`
+- `UNIQUE INDEX btree (name, COALESCE(dataset, ''::text)) WHERE (resolved_at IS NULL)`
+
+### ops.alert_delivery
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `alert_id` | bigint | yes |  |
+| `webhook_id` | uuid | yes |  |
+| `delivered_at` | timestamp with time zone | yes | `now()` |
+
+- `PRIMARY KEY (alert_id, webhook_id)`
+- `FOREIGN KEY (alert_id) REFERENCES ops.alert(id) ON DELETE CASCADE`
+- `FOREIGN KEY (webhook_id) REFERENCES ops.webhook(id) ON DELETE CASCADE`
+
 ### ops.audit_entry
 
 | Column | Type | Required | Default |
@@ -850,8 +882,10 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `depends_on` | text[] | yes | `'{}'::text[]` |
 | `loadable` | boolean | yes | `false` |
 | `may_retrieve` | boolean | yes | `false` |
+| `failed_runs` | integer | yes | `0` |
 
 - `PRIMARY KEY (id)`
+- `CHECK ((failed_runs >= 0))`
 - `CHECK ((id ~ '^[a-z][a-z0-9-]*$'::text))`
 
 ### release.document

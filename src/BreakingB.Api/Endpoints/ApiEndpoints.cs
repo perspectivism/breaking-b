@@ -156,10 +156,10 @@ public static class ApiEndpoints
         context.RequestServices.GetRequiredService<LoadPermissions>().For(Caller.From(context.User));
 
     private static async Task<Results<Ok<PriceResponse>, ProblemHttpResult>> PriceAsync(
-        PriceRequestBody body, PricingService pricing, BreakingB.Ai.WebLookup lookup, TimeProvider clock, HttpContext context)
+        PriceRequestBody body, PricingService pricing, BreakingB.Ai.WebLookup lookup, InstanceGates gates, TimeProvider clock, HttpContext context)
     {
-        var outcome = await pricing.PriceAsync(body, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
         var caller = Caller.From(context.User);
+        var outcome = await pricing.PriceAsync(body, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), gates.ChannelOf(caller));
         if (outcome.Errors.Count == 0 && await lookup.OffersAsync(caller.IsApplication, caller.Id, context.RequestAborted))
         {
             outcome = BreakingB.Ai.WebLookup.Offer(outcome, body);
@@ -536,7 +536,11 @@ public static class ApiEndpoints
             IResult? refused;
             try
             {
-                var throttle = await context.RequestServices.GetRequiredService<RateLimits>().TakeAsync(Caller.From(context.User), LimitKind.Requests, context.RequestAborted);
+                var caller = Caller.From(context.User);
+                var channel = context.Request.Path.StartsWithSegments(McpHosting.Path)
+                    ? Channels.Mcp
+                    : context.RequestServices.GetRequiredService<InstanceGates>().ChannelOf(caller);
+                var throttle = await context.RequestServices.GetRequiredService<RateLimits>().TakeAsync(caller, LimitKind.Requests, channel, context.RequestAborted);
                 if (throttle is not null && context.Request.Path.StartsWithSegments(McpHosting.Path) && await McpHosting.IsToolCallAsync(context.Request))
                 {
                     context.Items[McpHosting.Throttled] = throttle;
@@ -563,7 +567,9 @@ public static class ApiEndpoints
     internal static Func<EndpointFilterInvocationContext, EndpointFilterDelegate, ValueTask<object?>> Limit(LimitKind kind) => async (context, next) =>
     {
         var limits = context.HttpContext.RequestServices.GetRequiredService<RateLimits>();
-        var throttle = await limits.TakeAsync(Caller.From(context.HttpContext.User), kind, context.HttpContext.RequestAborted);
+        var caller = Caller.From(context.HttpContext.User);
+        var channel = context.HttpContext.RequestServices.GetRequiredService<InstanceGates>().ChannelOf(caller);
+        var throttle = await limits.TakeAsync(caller, kind, channel, context.HttpContext.RequestAborted);
         return throttle is null ? await next(context) : Problems.Throttled(context.HttpContext, throttle.RetryAfter);
     };
 }

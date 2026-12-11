@@ -2,7 +2,7 @@
 
 Dashboards, alerts, failure scenarios and recovery. Alert thresholds are starting values until real traffic is measured.
 
-Abbreviations: application programming interface (API), artificial intelligence (AI), Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), Model Context Protocol (MCP), protected health information (PHI).
+Abbreviations: application programming interface (API), artificial intelligence (AI), Centers for Medicare & Medicaid Services (CMS), Current Procedural Terminology (CPT), JavaScript Object Notation (JSON), Model Context Protocol (MCP), protected health information (PHI).
 
 ## Contents
 
@@ -16,24 +16,39 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 ## Telemetry
 
-OpenTelemetry from every unit: traces, metrics and structured logs. Prometheus collects metrics and Grafana shows them, both in the cluster. Application Insights and Log Analytics are not used by default, so traces and logs stay in the pod's output unless an operator configures an exporter.
+OpenTelemetry from every unit: traces, metrics and structured logs. Every process pushes its metrics to Prometheus's OpenTelemetry Protocol (OTLP) receiver every 15 seconds and when it stops, so short-lived `ingest` and `worker` runs are counted too ([ADR 0030](../adr/0030-telemetry-transport.md)); Grafana shows them, both in the cluster. `api` writes its logs as JSON lines on standard output; worker commands write plain progress lines on standard output and errors on standard error. Both are kept as pod logs. Traces are exported only to an OTLP endpoint an operator sets (`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`). Application Insights and Log Analytics are not used by default.
 
-**Never recorded (OBS-07):** pricing inputs, anything uploaded, CPT content, questions, search text, tokens. Logs carry reason codes and opaque IDs. A test sends marked synthetic values through every entry point and scans the output.
+**Never recorded (OBS-07, CPT-07):** pricing inputs, anything uploaded, CPT content, questions, search text, access tokens. Span and metric attributes come from allowlists, so paths, query strings and connection details never leave the process; framework request logs are off below warnings; log lines and failed commands write exception types and stack frames, never messages; a span with an event, such as a recorded exception, is not exported. Logs carry reason codes and opaque IDs. Tests send marked synthetic values through every entry point that takes input in `api` (EP-01 to EP-08, EP-11 and EP-17, including an Admin's CPT description upload and a file supplied for a held release) and the bulk job that prices the uploads, and a CPT-shaped code through pricing, search, questions, MCP, the CSV and EDI uploads and those two Admin uploads. They also raise an unhandled exception and a failed database command, and fail an ingestion check, then search every log line, span and metric for them. Downloads (EP-09, EP-10, EP-15) may hold licensed CPT content; ingestion labels its metrics with dataset and check names only, under the same allowlists, and writes a failed check by type, as its test shows. Grafana (EP-13) only reads Prometheus. The operator entry points (EP-12, EP-14, EP-16) run outside the application.
+
+Metrics by their Prometheus names. Gauges that describe the database come from `api`, which reads it every 30 seconds:
 
 | Metric | Labels |
 | --- | --- |
-| `breakingb_price_duration_seconds`, `breakingb_price_total` | Channel, payment system, outcome |
+| `breakingb_price_duration_seconds`, `breakingb_price_total` | Channel, payment system, outcome, lines |
 | `breakingb_search_duration_seconds` | Mode |
 | `breakingb_unpriced_total` | Reason code |
+| `breakingb_rate_limited_total` | Channel |
 | `breakingb_jobs`, `breakingb_job_oldest_seconds` | State |
 | `breakingb_job_lines_total` | Outcome |
-| `breakingb_release_state`, `breakingb_dataset_age_seconds` | Dataset, state |
+| `breakingb_release_state` | Dataset, state |
+| `breakingb_release_held`, `breakingb_release_held_age_seconds` | Dataset, reason, stage |
+| `breakingb_dataset_age_seconds`, `breakingb_ingest_failed_runs` | Dataset |
+| `breakingb_ingest_check_every_seconds` |  |
 | `breakingb_ingest_runs_total`, `breakingb_validation_failures_total` | Dataset, outcome or check |
+| `breakingb_ref_rows` | Table |
+| `breakingb_bundle_published` |  |
 | `breakingb_snapshot_info` | Bundle |
-| `breakingb_ai_requests_total`, `breakingb_ai_tokens_total`, `breakingb_ai_searches_total` | Role, outcome |
+| `breakingb_ai_requests_total`, `breakingb_ai_duration_seconds` | Role, outcome |
+| `breakingb_ai_tokens_total` | Role, type |
+| `breakingb_ai_searches_total` | Role |
+| `breakingb_ai_daily_used`, `breakingb_ai_daily_limit` | Kind |
+| `breakingb_ai_embedding_mismatch_total` |  |
 | `breakingb_ai_proposals_total` | Kind, decision |
+| `breakingb_ai_evaluation_ratio` | Set, metric, role, model |
 | `breakingb_admin_assignments` |  |
-| `breakingb_rate_limited_total` | Channel |
+| `breakingb_certificate_expiry_seconds` |  |
+
+Foundry calls also follow the OpenTelemetry generative AI conventions (`gen_ai_client_*`), which are still marked Development. ASP.NET Core and Npgsql add request and database metrics, and kube-state-metrics and cAdvisor the cluster's. Each process reports under a service name: `breakingb-api`; `breakingb-jobs` for `worker`'s `jobs run`, which runs while jobs keep coming; and `breakingb-worker` for every other command, which exits when done. On the dashboards, the counters of `api` and `jobs run` count by their increase. Prometheus counts an increase only from a series' first sample, so each of them starts its fixed series at zero and exports them as it starts: AI proposal decisions and embedding mismatches in `api`, job lines by outcome in `jobs run`. Each other run counts from zero under its own instance, so its largest value in the window is added; a run that started before the window counts whole. `make lint` checks that every dashboard and alert reads counters this way. Series whose labels no fixed list names (pricing requests and unpriced lines, AI requests and tokens, rate-limited requests) lose what they count before their first export: at most one export interval after a new label set first appears in a process, in `api` and `jobs run` alike. Per-second rates, latency percentiles and the AI failing alert cover `api` only.
 
 ## Dashboards
 
@@ -51,7 +66,8 @@ Each links a runbook in `docs/runbooks/`.
 | Alert | Fires when | Severity |
 | --- | --- | --- |
 | Ingestion failing | Three runs of a dataset fail in a row | Warning |
-| Data stale | No successful check for 3 days | Warning |
+| Data stale | No successful check for 2 days past the schedule; 3 days with the default daily check | Warning |
+| Validation failure | A release fails its checks and is held | Warning |
 | Release held | Held for over an hour | Warning |
 | Publication failed | Any publish transaction fails | Critical |
 | Pods disagree | Pods serve different bundles for 15 minutes | Critical |
@@ -66,7 +82,9 @@ Each links a runbook in `docs/runbooks/`.
 | Certificate | Expires within 14 days | Critical |
 | Budget | Azure's own budget alert | Warning |
 
-Alerts appear in Grafana. `api` reads them from Prometheus, shows them as notices and sends them to webhooks an Admin registered. Payloads name the alert and dataset only.
+Alerts appear in Grafana. `api` reads the firing ones from Prometheus every minute (`Prometheus:Url`), keeps each in `ops.alert` while it fires, shows it as a notice on the Status screen, and sends it to each webhook an Admin registered when it starts. `ops.alert_delivery` records each webhook that took it: one that failed is tried again every minute for a day without the others getting it again, so a webhook that answers within a day while the alert fires gets it at least once, and more only when its answer was lost; one that is down longer, or until the alert resolves, never gets it. A notice names the alert, its dataset and the rule's fixed summary only. One `api` instance at a time does this, under a database lock; when Prometheus cannot be read, open alerts stay open.
+
+The rules, the Prometheus and Grafana configuration and the dashboards are files in `deploy/helm/breaking-b/files/`. `make lint` checks them against this table, the runbooks and the metrics the code exports.
 
 ## Failures and recovery
 
@@ -91,7 +109,7 @@ Alerts appear in Grafana. `api` reads them from Prometheus, shows them as notice
 
 **Pricing when the database is down.** The engine could still answer from memory, but the shared rate limit could not be enforced. Failing closed is simpler and safe ([ADR 0008](../adr/0008-pricing-from-memory.md), an architecture decision record).
 
-**Rehearsed (OBS-06):** Foundry unavailable, failed ingestion, rollout and rollback, and restore, in P2 (DS-12 to DS-17) and, for restore, as part of P2's evidence.
+**Rehearsed (OBS-06):** Foundry unavailable, failed ingestion, rollout and rollback, and restore, in P2 (DS-12 to DS-17) and, for restore, as part of P2's evidence. The procedures are [runbooks](../runbooks/README.md).
 
 ## Backup and restore
 
@@ -102,7 +120,7 @@ Alerts appear in Grafana. `api` reads them from Prometheus, shows them as notice
 | CMS archive | Storage redundancy | Files can be fetched again while CMS lists them |
 | Jobs | Not worth restoring; they expire in a day | All |
 
-A restored database could bring back jobs their owners deleted, CPT content since removed, or permissions since withdrawn, and cannot know about changes made after the backup. So **before** the application starts, the restore runbook deletes every job, turns CPT content off in every channel and for AI, and deletes all CPT content. An Admin then accepts the license again; CMS files reload, and a licensed file the Admin had uploaded must be uploaded again. Removed content leaves backups within 7 days.
+A restored database could bring back jobs their owners deleted, CPT content since removed, or permissions since withdrawn, and cannot know about changes made after the backup. So **before** the application starts, the [restore runbook](../runbooks/restore.md) runs `restore prepare`, which deletes every job, turns CPT content off in every channel and for AI, and asks for all CPT content to be removed; one `ingest` run removes it before the application starts. An Admin then accepts the license again; CMS files reload, and a licensed file the Admin had uploaded must be uploaded again. Removed content leaves backups within 7 days.
 
 ## Entry points
 
@@ -110,6 +128,8 @@ Metrics and logs cover requests through EP-01 to EP-08 and EP-17 by channel, EP-
 
 ## Related
 
+- [ADR 0030: metrics pushed to Prometheus over OTLP](../adr/0030-telemetry-transport.md)
 - [Deployment design](deployment.md)
 - [Ingestion](ingestion.md)
+- [Runbooks](../runbooks/README.md)
 - [Testing strategy](testing.md)

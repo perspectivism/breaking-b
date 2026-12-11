@@ -80,6 +80,12 @@ Decisions and actions that wait for the maintainer. Agents add items here instea
 
     Building the first two means pricing candidates before they are added, and planning a rate lookup inside a phrase lookup. Building the third means merging rows by code in the search dialog. Building the fourth means a question grounded only in the reason code and documents.
 
+41. **Observability left to check outside the container (Spec 2 B11, 2026-12-11).**
+    - **Prometheus's own validation.** `promtool check config` and `promtool check rules` were not run on `deploy/helm/breaking-b/files/prometheus/`: downloading the Prometheus binary into the container was not permitted. `make lint` checks metric names, the alert table, runbooks and `grafana.ini` only. Run promtool at the host test, or add it to CI in B13 from the pinned Prometheus image.
+    - **Grafana sign-in.** That Breaking B's Admin role maps to Grafana's Admin and a User is refused (`role_attribute_strict`) comes from Grafana's documentation; P1 checks it with real accounts.
+    - **Cluster metrics.** The chart (B12) deploys kube-state-metrics with the pod label `app.kubernetes.io/name: kube-state-metrics` and the port name `http-metrics`, which the scrape file selects, and gives Prometheus `get` on `nodes/metrics` and a network path to each kubelet's port, which it scrapes directly with the cluster certificate authority. A `kind` cluster's kubelets sign their own serving certificates, so B12 decides how the local tier verifies them. The Kubernetes dashboard and the Crash loop alert need both.
+42. **Workers stopped in the middle of a job (Spec 2 SCL-02, K8S-01, 2026-12-11).** SCL-02 scales `worker` on queued jobs and expired leases, and K8S-01 makes it a Deployment with a KEDA ScaledObject. While one long job runs under a live lease, the scaler counts nothing, so after KEDA's cooldown it can scale `worker` to zero mid-job. The lease then expires and another worker takes the job over, which may use one of its attempts (BULK-10). Since B11, an idle `jobs run` waits for jobs instead of exiting, so a Deployment does not restart it. Decide for B12: count running jobs with a live lease too (a change to SCL-02), or keep the spec and accept takeovers.
+
 ## Manual steps
 
 1. **Create the GitHub repository and push** (optional now; required before CI runs and before deployment): create `perspectivism/breaking-b` and push from the host ([specs/README.md](../specs/README.md#step-by-step)).

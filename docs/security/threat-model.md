@@ -1,8 +1,8 @@
 # Threat model
 
-What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 6 (milestone B10):** ingestion, the database, the REST API, the MCP server, the web app, administration, bulk jobs, AI features, web lookup and local AI setup are built (EP-01 to EP-11 and EP-15 to EP-17); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
+What could be attacked in Breaking B, what stops it, and the test that proves it. **Version 7 (milestone B11):** ingestion, the database, the REST API, the MCP server, the web app, administration, bulk jobs, AI features, web lookup, local AI setup, telemetry and alerts are built (EP-01 to EP-11 and EP-15 to EP-17), and the Grafana and Prometheus configuration is written (EP-13); everything else is designed. A test named as a class, such as `DownloaderTests`, exists; any other is planned. Each milestone that adds attack surface updates this document (SEC-01).
 
-Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), megabytes (MB), Model Context Protocol (MCP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
+Abbreviations: application programming interface (API), artificial intelligence (AI), Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid Services (CMS), comma-separated values (CSV), Content Security Policy (CSP), Current Procedural Terminology (CPT), electronic data interchange (EDI), Kubernetes Event-driven Autoscaling (KEDA), megabytes (MB), Model Context Protocol (MCP), OpenTelemetry Protocol (OTLP), protected health information (PHI), Representational State Transfer (REST), server-side request forgery (SSRF), Structured Query Language (SQL).
 
 ## Contents
 
@@ -108,6 +108,10 @@ flowchart LR
   gh -->|EP-12 federated deploy, optional| arm
   keda --> pg
   api -->|alerts| prom
+  api -->|OTLP metrics| prom
+  worker -->|OTLP metrics| prom
+  ingest -->|OTLP metrics| prom
+  prom -->|node and pod metrics| kube
   op -->|EP-12| arm
   arm --> kube
   op -->|EP-14 tunnel| kube
@@ -250,14 +254,16 @@ Repudiation: every release event is kept.
 
 Repudiation: A-3.
 
-### Grafana
+### Grafana and Prometheus
 
 | ID | Type | Threat | Mitigation | Test (planned) |
 | --- | --- | --- | --- | --- |
-| G-1 | S, E | Sign-in by a non-Admin, or a default account | Entra only; Admin role only; built-in and anonymous sign-in off | CI check: chart settings; P1: a User is refused |
-| G-2 | I | Dashboards reveal inputs or PHI | Metrics hold none | Bulk: metric labels scanned after synthetic traffic |
+| G-1 | S, E | Sign-in by a non-Admin, or a default account | Entra only, through Breaking B's application: its Admin role maps to Grafana's Admin and any other role is refused; built-in admin, password, anonymous sign-in and public snapshots off | CI check: `check-observability.mjs` on `grafana.ini`; P1: a User is refused |
+| G-2 | I | Telemetry or dashboards reveal inputs, PHI or CPT content | Span and metric attributes from allowlists; framework request logs off below warnings; no generative AI content attributes; failed commands write exception types, never messages | API: `TelemetryTests`, marked inputs through every entry point that takes input in `api` (EP-01 to EP-08, EP-11, EP-17, including an Admin's CPT upload and a supplied release file) and the bulk job, and a CPT-shaped code through pricing, search, questions, MCP, CSV and EDI uploads and those Admin uploads; also an unhandled exception and a failed database command; none of them in logs, spans or metrics; ingestion: `TelemetryTests`, a failed check reported by type only |
+| G-3 | T, S | A pod writes false metrics to Prometheus's OTLP receiver, to raise or hide alerts | The receiver is reachable only from this release's pods, never through the gateway; alerts on data read gauges `api` derives from the database; a notice keeps only an alert name, a dataset ID and a summary in the shape of Breaking B's rules | API: `AlertNoticesTests`; host test: network policy |
+| G-4 | E, I | Prometheus's cluster read access is misused to run commands or read logs in pods | Its service account may list and watch nodes and pods and get `nodes/metrics` only, never `nodes/proxy`, which reaches every kubelet API; it scrapes each kubelet's `/metrics/cadvisor` with the cluster certificate authority | Host test: role binding and scrape (B12) |
 
-Prometheus is not exposed. Tampering and denial of service: dashboards are files, and Grafana can fail without affecting pricing.
+Prometheus is not exposed. Tampering and denial of service: dashboards and rules are files, and Grafana or Prometheus can fail without affecting pricing; `api` then keeps open alerts open.
 
 ### Deployment and supply chain
 
@@ -280,7 +286,7 @@ Repudiation: Azure's activity log.
 | --- | --- | --- | --- | --- |
 | N-1 | I | A webhook address points inside the network | Admin only; HTTPS on port 443, no user name; the address connected to must be public, checked after name resolution; no redirects or proxy | API: `AdminTests`, internal and malformed addresses refused, and the public-address check |
 | N-2 | I | An address that embeds a secret leaks | Shown, audited and logged by its host only; never exported; unreadable by the people-reading role | API: `AdminTests`, audit and export; `SchemaTests` |
-| N-3 | I | A payload carries sensitive data | Fixed fields: type, kind, dataset, the notice's text, time, link | Ingestion: `NoticeTests` |
+| N-3 | I | A payload carries sensitive data | Fixed fields: type, kind, dataset, the notice's text, time, link; an alert's text is its rule's summary and name | Ingestion: `NoticeTests`; API: `AlertNoticesTests` |
 
 ## Accepted risks
 

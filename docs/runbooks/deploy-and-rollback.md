@@ -1,0 +1,25 @@
+# Deploy and roll back
+
+Safe deployments and rollback (OBS-06).
+
+## How a deployment stays safe
+
+- The `migrate` Job runs before the new version starts. If it fails, the rollout does not start and the old version keeps serving.
+- Migrations keep the schema usable by the previous version (DB-05), so the old version runs on the new schema.
+- `api` replaces pods one at a time. A new pod takes traffic only after its readiness probe passes, which needs a loaded snapshot; if it never passes, the rollout stops and the old pods keep serving.
+- A PodDisruptionBudget keeps at least one `api` pod during node maintenance.
+
+## Before
+
+Read the release notes for migrations that cannot be reversed, and check the **Application** dashboard so a change after the deployment is noticed.
+
+## Roll back
+
+Deploy the previous chart version with the same values. Rolling back keeps the newer schema, which the previous version can use. A failed migration is fixed forward; restore only if data was damaged ([restore](restore.md)).
+
+After either, watch the **Application** and **Kubernetes** dashboards until error rate and latency are back to normal.
+
+## Related
+
+- [Deployment design: Helm chart](../specification/deployment.md#helm-chart)
+- [Runbooks](README.md)

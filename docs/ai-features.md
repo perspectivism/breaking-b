@@ -114,6 +114,8 @@ Each of these runs only when an Admin asks, while AI is on, and only proposes:
 - **Policy changes.** The Documents screen analyzes the changed passages of a CMS document and says which rules they may affect, for review ([data pipeline](data-pipeline.md#cms-documents)).
 - **Moved landing pages.** With web lookup on, the Sources screen offers a paid web search for a dataset whose landing pages cannot be read. It previews what is sent, fetches only official pages, and proposes a page for approval ([data pipeline](data-pipeline.md#recovery)).
 
+**Monitoring.** Every attempt sent to Foundry is counted by role and outcome, with its duration, tokens and searches; each is also a client span with the OpenTelemetry generative AI attributes for model, provider and token use. Prompts and answers are never recorded. The AI dashboard in Grafana shows them with web lookup use against its limits, an estimated cost, proposals accepted and rejected, and the latest evaluation results ([operations](specification/operations.md#telemetry), [runbook](runbooks/ai-failing.md)).
+
 ## Related
 
 - [AI specification](specification/ai.md)
