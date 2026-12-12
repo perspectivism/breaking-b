@@ -126,6 +126,12 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "co_surgery_documentation",
+      "text": "Medicare pays two surgeons for this procedure only with documentation that both were medically necessary.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "code_ended",
       "text": "{code} ended on {day}, before the date of service.",
       "summary": "The code ended before the date of service.",
@@ -338,6 +344,13 @@
       "text": "Some amounts are national and some are local.",
       "appliesTo": ["total"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "modifier_changed_by_admin",
+      "text": "An Admin confirmed modifier {modifier} for this payment rule otherwise than CMS's manual names it.",
+      "summary": "An Admin confirmed a payment modifier otherwise than CMS's manual.",
+      "appliesTo": ["label"],
+      "nextSteps": []
     },
     {
       "code": "modifier_ended",
@@ -554,6 +567,19 @@
       "nextSteps": []
     },
     {
+      "code": "postoperative_shared",
+      "text": "If another physician also billed postoperative care, the postoperative share is divided by the days each was responsible for the patient.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "priced_by_report",
+      "text": "Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim.",
+      "summary": "A modifier's service is priced from its documentation.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["suppliedRate"]
+    },
+    {
       "code": "priced_lines_only",
       "text": "For priced lines only. Not included: line {lines}.",
       "summary": "For priced lines only.",
@@ -705,6 +731,12 @@
       "nextSteps": []
     },
     {
+      "code": "return_full_value",
+      "text": "This procedure has no preoperative, intraoperative or postoperative share, so a return to the operating room is paid in full.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "setting_rarely_performed",
       "text": "CMS marks this service as rarely or never performed in this setting.",
       "appliesTo": ["label"],
@@ -740,6 +772,19 @@
     {
       "code": "supplied_rate_total",
       "text": "Includes supplied rates.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "surgeons_first_claim",
+      "text": "CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "unusual_services",
+      "text": "With modifier {modifier}, your Medicare contractor may pay more after reviewing the documentation; without it, the fee schedule amount applies.",
+      "summary": "The contractor may pay more after reviewing the documentation.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

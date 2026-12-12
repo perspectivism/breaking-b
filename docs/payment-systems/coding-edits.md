@@ -89,7 +89,7 @@ PTP pairs are not listed per code: a code can have thousands, and one matters on
 - Outpatient hospital PTP edits and MUEs are loaded but applied only once outpatient hospital claims are priced (milestone E1).
 - Units on claims Breaking B cannot see are not counted.
 - Whether a modifier is clinically justified is not checked: a Level II associated modifier on the column two line is taken to bypass the edit, as claims processing does.
-- CPT modifiers' effect on PTP edits waits for an Admin to confirm their rules ([ADR 0021](../adr/0021-payment-modifiers.md)).
+- A CPT modifier leaves a PTP edit undetermined: which of them bypass an edit is listed in the NCCI policy manual, which Breaking B does not read yet ([open items](../open-items.md)).
 - Evidence: no independent official reference for a priced claim with an edit was found, so the rules are [unverified](../accuracy.md); the tests use made-up codes and edits.
 
 ## Open questions

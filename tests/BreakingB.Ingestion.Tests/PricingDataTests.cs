@@ -80,6 +80,11 @@ public sealed class PricingDataTests : IAsyncLifetime
         var read = (await CurrentAsync()).PaymentModifiers;
         Assert.Equal(["no-adjustment"], read.Keys);
         Assert.Equal(["QA", "QB"], read["no-adjustment"]);
+        Assert.Empty((await CurrentAsync()).PaymentModifiersChanged);
+
+        // Confirmed otherwise than the manual: results say so.
+        await _bench.ExecuteAsync("UPDATE ops.payment_modifier SET modifiers = '{QA}'");
+        Assert.Equal(["no-adjustment"], (await CurrentAsync()).PaymentModifiersChanged);
     }
 
     [Fact]

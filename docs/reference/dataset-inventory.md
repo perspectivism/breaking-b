@@ -463,7 +463,7 @@ Physician fee schedule relative values.
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs, zip-locality |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
 
@@ -480,6 +480,9 @@ Physician fee schedule relative values.
 | `Malpractice RVU`, characters 85 to 89 | `malpractice` | number |  |
 | `PC/TC Indicator`, character 103 | `pctc` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `4` is 4; `5` is 5; `6` is 6; `7` is 7; `8` is 8; `9` is 9 |
 | `Global Surgery`, characters 104 to 106 | `global_days` | choice | `000` is 000; `010` is 010; `090` is 090; `MMM` is MMM; `XXX` is XXX; `YYY` is YYY; `ZZZ` is ZZZ |
+| `Preoperative Percentage`, characters 107 to 109 | `pre_op` | number |  |
+| `Intraoperative Percentage`, characters 110 to 112 | `intra_op` | number |  |
+| `Postoperative Percentage`, characters 113 to 115 | `post_op` | number |  |
 | `Multiple Procedure`, character 116 | `multiple_procedure` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `4` is 4; `5` is 5; `6` is 6; `7` is 7; `9` is 9 |
 | `Bilateral Surgery`, character 117 | `bilateral` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `9` is 9 |
 | `Assistant at Surgery`, character 118 | `assistant` | choice | `0` is 0; `1` is 1; `2` is 2; `9` is 9 |
@@ -518,6 +521,9 @@ Physician fee schedule relative values.
 | `Malpractice RVU`, characters 85 to 89 | `malpractice` | number |  |
 | `PC/TC Indicator`, character 103 | `pctc` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `4` is 4; `5` is 5; `6` is 6; `7` is 7; `8` is 8; `9` is 9 |
 | `Global Surgery`, characters 104 to 106 | `global_days` | choice | `000` is 000; `010` is 010; `090` is 090; `MMM` is MMM; `XXX` is XXX; `YYY` is YYY; `ZZZ` is ZZZ |
+| `Preoperative Percentage`, characters 107 to 109 | `pre_op` | number |  |
+| `Intraoperative Percentage`, characters 110 to 112 | `intra_op` | number |  |
+| `Postoperative Percentage`, characters 113 to 115 | `post_op` | number |  |
 | `Multiple Procedure`, character 116 | `multiple_procedure` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `4` is 4; `5` is 5; `6` is 6; `7` is 7; `9` is 9 |
 | `Bilateral Surgery`, character 117 | `bilateral` | choice | `0` is 0; `1` is 1; `2` is 2; `3` is 3; `9` is 9 |
 | `Assistant at Surgery`, character 118 | `assistant` | choice | `0` is 0; `1` is 1; `2` is 2; `9` is 9 |

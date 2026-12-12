@@ -49,6 +49,7 @@ public static class PricingData
     {
         var reference = await ReferenceData.ReadAsync(releases);
         var areas = reference.Equipment.Releases.ToDictionary(r => r.Release, r => r.Data);
+        var modifiers = (await connection.QueryAsync<(string Role, string[] Modifiers, bool Changed)>("SELECT role, modifiers, changed FROM release.payment_modifier")).ToList();
         return new Snapshot
         {
             AddOnEdits = await releases.EachAsync("ncci-add-on", ReadAddOnEditsAsync),
@@ -62,8 +63,8 @@ public static class PricingData
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),
             Lab = await releases.EachAsync("clinical-lab", ReadLabAsync),
-            PaymentModifiers = (await connection.QueryAsync<(string Role, string[] Modifiers)>("SELECT role, modifiers FROM release.payment_modifier"))
-                .ToDictionary(m => m.Role, m => (IReadOnlyList<string>)m.Modifiers, StringComparer.Ordinal),
+            PaymentModifiers = modifiers.ToDictionary(m => m.Role, m => (IReadOnlyList<string>)m.Modifiers, StringComparer.Ordinal),
+            PaymentModifiersChanged = modifiers.Where(m => m.Changed).Select(m => m.Role).ToFrozenSet(StringComparer.Ordinal),
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,
@@ -138,6 +139,7 @@ public static class PricingData
             """
             SELECT code AS Code, modifier AS Modifier, status AS Status, work AS Work, pe_nonfacility AS PeNonfacility, nonfacility_na IS NOT NULL AS NonfacilityNa,
               pe_facility AS PeFacility, facility_na IS NOT NULL AS FacilityNa, malpractice AS Malpractice, pctc AS Pctc, global_days AS GlobalDays,
+              pre_op AS PreOp, intra_op AS IntraOp, post_op AS PostOp,
               multiple_procedure AS MultipleProcedure, bilateral AS Bilateral, assistant AS Assistant, co_surgeons AS CoSurgeons, team AS Team,
               endoscopy_base AS EndoscopyBase, imaging_family AS ImagingFamily, conversion_factor AS ConversionFactor,
               opps_pe_nonfacility AS OppsPeNonfacility, opps_pe_facility AS OppsPeFacility, opps_malpractice AS OppsMalpractice,
@@ -168,6 +170,7 @@ public static class PricingData
                 Malpractice = r.Malpractice,
                 Pctc = r.Pctc,
                 GlobalDays = r.GlobalDays,
+                Shares = r.PreOp is { } pre && r.IntraOp is { } intra && r.PostOp is { } post ? new GlobalShares(pre, intra, post) : null,
                 MultipleProcedure = r.MultipleProcedure,
                 Bilateral = r.Bilateral,
                 Assistant = r.Assistant,
@@ -337,6 +340,12 @@ public static class PricingData
         public string Pctc { get; init; } = string.Empty;
 
         public string GlobalDays { get; init; } = string.Empty;
+
+        public decimal? PreOp { get; init; }
+
+        public decimal? IntraOp { get; init; }
+
+        public decimal? PostOp { get; init; }
 
         public string MultipleProcedure { get; init; } = string.Empty;
 

@@ -1,0 +1,39 @@
+namespace BreakingB.Engine;
+
+/// <summary>
+/// The payment rules a modifier can trigger (ADR 0021). The code knows each rule; which modifier triggers it comes from
+/// CMS's manual and an Admin's confirmation, in <see cref="Snapshot.PaymentModifiers"/>. Keys match the Admin's list.
+/// </summary>
+internal static class PaymentModifierRoles
+{
+    public const string AssistantAtSurgery = "assistant-at-surgery";
+    public const string Bilateral = "bilateral";
+    public const string CoSurgeons = "co-surgeons";
+    public const string MultipleProcedures = "multiple-procedures";
+    public const string NoAdjustment = "no-adjustment";
+    public const string PostoperativeOnly = "postoperative-only";
+    public const string PreoperativeOnly = "preoperative-only";
+    public const string ReducedServices = "reduced-services";
+    public const string ReturnToOperatingRoom = "return-to-operating-room";
+    public const string SeparatePayment = "separate-payment";
+    public const string SurgicalCareOnly = "surgical-care-only";
+    public const string TeamSurgeons = "team-surgeons";
+    public const string UnusualServices = "unusual-services";
+
+    /// <summary>The modifier on the line that an Admin confirmed for the role, if any.</summary>
+    public static string? On(LineContext line, string role) =>
+        line.Data.PaymentModifiers.TryGetValue(role, out var modifiers) ? line.Line.Modifiers.FirstOrDefault(modifiers.Contains) : null;
+
+    /// <summary>Whether the line has a modifier an Admin confirmed for the role.</summary>
+    public static bool Has(LineContext line, string role) => On(line, role) is not null;
+
+    /// <summary>
+    /// The modifiers on the line that trigger a rule whose modifiers an Admin confirmed otherwise than CMS's manual
+    /// names them, so the result says so (ADR 0021).
+    /// </summary>
+    public static IEnumerable<string> ChangedByAdmin(LineContext line) =>
+        line.Line.Modifiers.Where(m => line.Data.PaymentModifiersChanged.Any(r => line.Data.PaymentModifiers.TryGetValue(r, out var listed) && listed.Contains(m))).Distinct();
+
+    /// <summary>Whether an Admin confirmed the modifier for any role.</summary>
+    public static bool Confirmed(LineContext line, string modifier) => line.Data.PaymentModifiers.Values.Any(m => m.Contains(modifier));
+}

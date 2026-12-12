@@ -25,9 +25,14 @@ public sealed class PhysicianSourceTests
     {
         var zip = Rvu(Member2027, Rate2027("G0130", status: "A"), Rate2027("G0130", "TC", status: "A", work: "0.00"));
         var rates = Read(zip, Rates2027);
-        Assert.Equal(["G0130||A|0.25|1.10|NA|0.40||0.02|1|XXX|4|0|9|9|9||88|30.1234|0.90|0.30|0.01", "G0130|TC|A|0.00|1.10|NA|0.40||0.02|1|XXX|4|0|9|9|9||88|30.1234|0.90|0.30|0.01"],
+        Assert.Equal(["G0130||A|0.25|1.10|NA|0.40||0.02|1|XXX|0.00|0.00|0.00|4|0|9|9|9||88|30.1234|0.90|0.30|0.01", "G0130|TC|A|0.00|1.10|NA|0.40||0.02|1|XXX|0.00|0.00|0.00|4|0|9|9|9||88|30.1234|0.90|0.30|0.01"],
             rates.Select(Flat));
         Assert.Equal(["G0130||30.5678|0.80|0.20|0.03", "G0130|TC|30.5678|0.80|0.20|0.03"], Read(zip, Qp2027).Select(Flat));
+
+        // The shares of a global surgical package, as the file writes them (synthetic values).
+        var surgery = Rate2027("G0130").Remove(103, 12).Insert(103, string.Concat("090", ".10", ".80", ".10"));
+        var shares = Assert.Single(Read(Rvu(Member2027, surgery), Rates2027)).Fields;
+        Assert.Equal((0.10m, 0.80m, 0.10m), ((decimal)shares["pre_op"].Value!, (decimal)shares["intra_op"].Value!, (decimal)shares["post_op"].Value!));
     }
 
     [Fact]
@@ -38,7 +43,7 @@ public sealed class PhysicianSourceTests
         var zip = Files.Zip(
             (NonQpp2026, Lines(Rate2026("G0130"))),
             (Qpp2026, Lines(Rate2026("G0130", conversionFactor: "30.5678"))));
-        Assert.Equal("G0130||A|0.25|1.10|NA|0.40||0.02|1|XXX|4|0|9|9|9||30.1234|88|0.90|0.30|0.01", Flat(Assert.Single(Read(zip, Rates2026))));
+        Assert.Equal("G0130||A|0.25|1.10|NA|0.40||0.02|1|XXX|0.00|0.00|0.00|4|0|9|9|9||30.1234|88|0.90|0.30|0.01", Flat(Assert.Single(Read(zip, Rates2026))));
         Assert.Equal("G0130||30.5678|0.90|0.30|0.01", Flat(Assert.Single(Read(zip, Qp2026))));
 
         // Each year's files are told apart by name.
@@ -156,16 +161,16 @@ public sealed class PhysicianSourceTests
     internal static string Rate2027(string code, string modifier = "", string status = "A", string work = "0.25") => Fixed(
         193,
         (1, 5, code), (6, 2, modifier), (8, 50, "MADE UP"), (58, 1, status), (60, 6, work), (67, 6, "1.10"), (73, 2, "NA"), (76, 6, "0.40"),
-        (85, 5, "0.02"), (103, 1, "1"), (104, 3, "XXX"), (116, 1, "4"), (117, 1, "0"), (118, 1, "9"), (119, 1, "9"), (120, 1, "9"),
-        (132, 2, "09"), (136, 2, "88"), (142, 8, "30.1234"), (150, 6, "0.90"), (156, 6, "0.30"), (162, 6, "0.01"),
+        (85, 5, "0.02"), (103, 1, "1"), (104, 3, "XXX"), (107, 3, ".00"), (110, 3, ".00"), (113, 3, ".00"), (116, 1, "4"), (117, 1, "0"),
+        (118, 1, "9"), (119, 1, "9"), (120, 1, "9"), (132, 2, "09"), (136, 2, "88"), (142, 8, "30.1234"), (150, 6, "0.90"), (156, 6, "0.30"), (162, 6, "0.01"),
         (168, 8, "30.5678"), (176, 6, "0.80"), (182, 6, "0.20"), (188, 6, "0.03"));
 
     /// <summary>A line of a 2026 relative value file.</summary>
     internal static string Rate2026(string code, string conversionFactor = "30.1234") => Fixed(
         171,
         (1, 5, code), (8, 50, "MADE UP"), (58, 1, "A"), (60, 6, "0.25"), (67, 6, "1.10"), (73, 2, "NA"), (76, 6, "0.40"),
-        (85, 5, "0.02"), (103, 1, "1"), (104, 3, "XXX"), (116, 1, "4"), (117, 1, "0"), (118, 1, "9"), (119, 1, "9"), (120, 1, "9"),
-        (133, 8, conversionFactor), (142, 2, "09"), (146, 2, "88"), (152, 6, "0.90"), (159, 6, "0.30"), (166, 6, "0.01"));
+        (85, 5, "0.02"), (103, 1, "1"), (104, 3, "XXX"), (107, 3, ".00"), (110, 3, ".00"), (113, 3, ".00"), (116, 1, "4"), (117, 1, "0"),
+        (118, 1, "9"), (119, 1, "9"), (120, 1, "9"), (133, 8, conversionFactor), (142, 2, "09"), (146, 2, "88"), (152, 6, "0.90"), (159, 6, "0.30"), (166, 6, "0.01"));
 
     internal static string Anesthesia(int year, string increase) => $"""
         Locality-Adjusted Anesthesia Conversion Factors as a result of the CY {year} Final Rule,,,,,,,

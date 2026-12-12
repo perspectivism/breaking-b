@@ -37,6 +37,12 @@ public sealed record PhysicianRate
 
     public required string GlobalDays { get; init; }
 
+    /// <summary>
+    /// The shares of the global surgical package for preoperative, intraoperative and postoperative care (chapter 12,
+    /// 40.4); null for rows loaded before they were read.
+    /// </summary>
+    public GlobalShares? Shares { get; init; }
+
     public required string MultipleProcedure { get; init; }
 
     public required string Bilateral { get; init; }
@@ -57,6 +63,9 @@ public sealed record PhysicianRate
 
     public required FileRow Row { get; init; }
 }
+
+/// <summary>The shares of a global surgical package, as fractions: all zero where split care does not apply.</summary>
+public sealed record GlobalShares(decimal Preoperative, decimal Intraoperative, decimal Postoperative);
 
 /// <summary>For qualifying APM participants (ADJ-10): their conversion factor and imaging-cap values.</summary>
 public sealed record QpRate(decimal ConversionFactor, OppsValues Opps, FileRow Row);

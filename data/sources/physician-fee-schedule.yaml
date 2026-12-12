@@ -1,5 +1,5 @@
 dataset: physician-fee-schedule
-version: 1
+version: 2
 title: Physician fee schedule relative values
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files
@@ -142,6 +142,24 @@ files:
               "YYY": "YYY",
               "ZZZ": "ZZZ",
             },
+        }
+      # The shares of the global surgical package for split care and a return to the operating room (Claims
+      # Processing Manual, chapter 12, 40.4): fractions such as .10; .00 where split care does not apply.
+      pre_op:
+        { column: Preoperative Percentage, start: 107, length: 3, type: number }
+      intra_op:
+        {
+          column: Intraoperative Percentage,
+          start: 110,
+          length: 3,
+          type: number,
+        }
+      post_op:
+        {
+          column: Postoperative Percentage,
+          start: 113,
+          length: 3,
+          type: number,
         }
       multiple_procedure:
         {
@@ -366,6 +384,24 @@ files:
           length: 3,
           type: choice,
           values: *global,
+        }
+      # The shares of the global surgical package for split care and a return to the operating room (Claims
+      # Processing Manual, chapter 12, 40.4): fractions such as .10; .00 where split care does not apply.
+      pre_op:
+        { column: Preoperative Percentage, start: 107, length: 3, type: number }
+      intra_op:
+        {
+          column: Intraoperative Percentage,
+          start: 110,
+          length: 3,
+          type: number,
+        }
+      post_op:
+        {
+          column: Postoperative Percentage,
+          start: 113,
+          length: 3,
+          type: number,
         }
       multiple_procedure:
         {

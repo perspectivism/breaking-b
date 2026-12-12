@@ -244,11 +244,15 @@ public sealed class AnesthesiaSystem : PaymentSystem
             return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "anesthesia payment to a provider who does not participate"));
         }
 
-        // A modifier that CMS's manual ties to a payment rule needs an Admin's confirmation first (ADR 0021).
-        return line.Line.Modifiers.FirstOrDefault(CodeShape.IsLevelOneModifier) is { } levelOne
+        // A modifier that CMS's manual ties to a payment rule needs an Admin's confirmation first (ADR 0021). Of those,
+        // anesthesia takes only the ones that change no amount (chapter 12, 20.5).
+        return line.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && !NoAdjustment(line, m)) is { } levelOne
             ? new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", levelOne), ("field", "modifiers"))
             : null;
     }
+
+    private static bool NoAdjustment(LineContext line, string modifier) =>
+        line.Data.PaymentModifiers.TryGetValue(PaymentModifierRoles.NoAdjustment, out var modifiers) && modifiers.Contains(modifier);
 }
 
 /// <summary>

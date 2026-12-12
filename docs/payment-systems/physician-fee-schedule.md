@@ -2,7 +2,7 @@
 
 How Medicare Part B pays under the Physician Fee Schedule (PFS), how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files, and how it prices from them. **Status: implemented in Spec 2 C1**, as [How Breaking B prices it](#how-breaking-b-prices-it) describes; what each rule covers is in [rule coverage](../reference/rule-coverage.md#physician-fee-schedule).
 
-Current Procedural Terminology (CPT) modifiers are described in words and never listed. Breaking B will read them [from CMS's manual](../adr/0021-payment-modifiers.md).
+Current Procedural Terminology (CPT) modifiers are described in words and never listed. Breaking B reads them [from CMS's manual](../adr/0021-payment-modifiers.md) while CPT content is enabled, and prices with the ones an Admin confirmed.
 
 ## Contents
 
@@ -14,6 +14,7 @@ Current Procedural Terminology (CPT) modifiers are described in words and never 
 - [Policy indicators](#policy-indicators)
 - [Multiple and bilateral procedures](#multiple-and-bilateral-procedures)
 - [Surgical assistants and co-surgeons](#surgical-assistants-and-co-surgeons)
+- [Global surgery and split care](#global-surgery-and-split-care)
 - [New rules in 2027](#new-rules-in-2027)
 - [Practitioner type](#practitioner-type)
 - [Participation and the limiting charge](#participation-and-the-limiting-charge)
@@ -52,7 +53,7 @@ Each release is a ZIP archive with the relative value file in three formats, the
 
 | File | Read | 2026 | From 2027 |
 | --- | --- | --- | --- |
-| Relative values, fixed-width text | Each code and modifier: status, the three relative value units (RVUs) and both "not applicable" (NA) indicators, the policy indicators, the endoscopic base code, the imaging family, the conversion factor and the three values for the OPPS imaging cap | `PPRRVU<year>_<month>_nonQPP.txt` | `PPRRVU<year>_<month>.txt` |
+| Relative values, fixed-width text | Each code and modifier: status, the three relative value units (RVUs) and both "not applicable" (NA) indicators, the policy indicators, the shares of the global surgical package, the endoscopic base code, the imaging family, the conversion factor and the three values for the OPPS imaging cap | `PPRRVU<year>_<month>_nonQPP.txt` | `PPRRVU<year>_<month>.txt` |
 | Values for QPs | The QP conversion factor and the QP values for the imaging cap | `PPRRVU<year>_<month>_QPP.txt`: only the codes with status A, C, R or T | Columns of the same file |
 | `GPCI<year>.csv` | The three GPCIs of each contractor and locality | With the 1.0 work floor | Without it |
 
@@ -156,6 +157,24 @@ Which services reduce each other, and which one is paid in full:
 | Each co-surgeon | 62.5 percent (S2, 40.8) |
 | Surgical team | By report, so not estimated (S2, 40.8) |
 
+The co-surgeon and team indicators decide whether two surgeons or a team may be paid (S2, 40.8.C): under 0, only the first claim is paid, in full; under 1, the payment above needs documentation; under 2, it applies; 9, the concept does not apply. An assistant is not generally paid when two surgeons or a team are (S2, 40.9).
+
+## Global surgery and split care
+
+The relative value file gives each code's preoperative, intraoperative and postoperative shares of the global surgical package, as fractions (positions 107 to 115 of the layout in each release, S1). A code without a postoperative period has none (S2, 40.4.B).
+
+| Service, by its CPT modifier | Payment (S2, 40.4) |
+| --- | --- |
+| Preoperative care only | Fee schedule amount × preoperative share |
+| Surgical care only | Fee schedule amount × (preoperative + intraoperative share) |
+| Postoperative care only | Fee schedule amount × postoperative share; divided by days where physicians share it |
+| Return to the operating room for complications | Fee schedule amount × intraoperative share; the full amount for a code without shares |
+| Unusual services | The fee schedule amount without documentation; with it, the contractor may pay more |
+| Reduced services | Priced by the contractor from the documentation; not without it |
+| Visits and procedures paid apart from the package, and those that change no amount (S2, 20.5) | The fee schedule amount |
+
+Each share is multiplied and rounded to the nearest cent.
+
 ## New rules in 2027
 
 From S5, for services from January 1, 2027:
@@ -197,7 +216,8 @@ A physician's professional service in a primary care Health Professional Shortag
 - **Formula.** Rounded to the cent once, at the end. Without a ZIP code, every GPCI is 1 and the amount is labeled national. A ZIP code that spans localities needs its last four digits.
 - **Settings.** When none is entered, every priced line has a facility and a non-facility estimate, labeled where CMS marks the setting as rarely used. The place of service does not yet choose one ([known limitations](../known-limitations.md)).
 - **QP status.** When the release has values for QPs, as CMS's do from 2026, and the status is unknown: a QP and a not-QP estimate, each with its own totals and deductible scenarios (ADJ-10). A line can override the worksheet's status.
-- **Reductions,** in order: status T, bilateral, multiple procedures, the imaging cap, the assistant, the practitioner's share, participation, and the lesser of the charge. The lines entered for the day are taken as one practitioner's, except that AS marks an assistant's, which the surgeon's reductions do not count. Bilateral pairs are RT and LT lines of one unit each, or, under indicators 1 to 3, one line of 2 units; the Level I bilateral modifier and the other Level I modifiers wait for an Admin's confirmation ([decision 0021](../adr/0021-payment-modifiers.md)), so such lines are unpriced with the reason. Under indicators 0, 1 and 2, the two sides together pay the lesser of their total charge and the bilateral amount: each side can use the other's charge above its amount. Under indicator 3, each side is capped by its own charge, and 2 units are one procedure for the multiple procedure ranking. Lines entered with different settings or qualifying statuses are still ranked, paired and capped together, in each combination of setting and status that the totals show, with ties broken in the order the lines were entered. A line whose amount differs between those combinations, because another line's setting or status is not entered, is left unpriced with that reason. If only its amount before the charge cap or its limiting charge differs, the line is priced, but its charge is not compared and no limiting charge is shown, with that reason. Co-surgeons, team surgery, global periods and the 2027 rules are not implemented.
+- **CPT modifiers.** A Level I modifier prices only once an Admin has confirmed the rule it triggers ([decision 0021](../adr/0021-payment-modifiers.md)); any other leaves the line unpriced with the reason, as does every Level I modifier while CPT content is off. A modifier the code's indicators rule out (indicator 9, or split care on a code without shares) leaves the line unpriced as invalid; a row loaded before the shares were read has a fee schedule amount and no allowed amount, with the reason.
+- **Reductions,** in order: status T, bilateral, split care or a return to the operating room, co-surgeons, multiple procedures, the imaging cap, the assistant, the practitioner's share, participation, and the lesser of the charge. The lines entered for the day are taken as one practitioner's, except that AS or a confirmed assistant modifier marks an assistant's, which the surgeon's reductions do not count. Bilateral pairs are RT and LT lines of one unit each, or, under indicators 1 to 3, one line of 2 units, or one line of 1 unit with the confirmed bilateral modifier: 150 percent under indicator 1, each side in full under 3, the amount for one code under 0 and 2. Under indicators 0, 1 and 2, the two sides together pay the lesser of their total charge and the bilateral amount: each side can use the other's charge above its amount. Under indicator 3, each side is capped by its own charge, and 2 units are one procedure for the multiple procedure ranking. Lines entered with different settings or qualifying statuses are still ranked, paired and capped together, in each combination of setting and status that the totals show, with ties broken in the order the lines were entered. A line whose amount differs between those combinations, because another line's setting or status is not entered, is left unpriced with that reason. If only its amount before the charge cap or its limiting charge differs, the line is priced, but its charge is not compared and no limiting charge is shown, with that reason. Under co-surgeon or team indicator 0, the line is taken as the first claim and labeled. A team under 1 or 2 is priced by report, so unpriced. Global periods, which need claims history, postoperative care shared by days, an assistant with two surgeons or a team, and the 2027 rules are not implemented.
 - **Participation.** Nonparticipating: 95 percent. On a claim that is not assigned, the limiting charge is 115 percent of that, rounded to the cent; the patient owes the lesser of the charge and the limiting charge, less what Medicare pays, and charge review shows a charge above the limiting charge (CHG-01).
 - **Payment factors.** An entered Merit-based Incentive Payment System (MIPS) adjustment and then CQ or CO (85 percent) change Medicare's payment after the deductible and coinsurance and before sequestration, never the patient's cost sharing. On a claim that is not assigned, Medicare pays the patient, so these factors and sequestration reduce what the patient gets back and raise what they owe on balance: CMS's sequestration notice says "Medicare's payment to beneficiaries for unassigned claims is subject to the 2 percent reduction" (S14); for MIPS, see the [open items](../open-items.md). CQ needs GP and CO needs GO, or Medicare returns the claim as unprocessable (S8, 20.1), so such a line is unpriced. A QP is not MIPS eligible (42 CFR 414.1310(b)(1)(i)), so the QP estimate has no MIPS adjustment.
 - **Shortage area bonus.** For a physician's professional service, not one with AS alone: 10 percent of Medicare's payment after sequestration, shown apart and never in a total (ADJ-03). By the professional and technical component indicator (S2, 90.4.5), a technical component and indicators 3, 5, 7 and 9 earn none; a global service of indicator 1 or 4 is undetermined, since only its professional part earns it. A listed ZIP code earns it; AQ on an unlisted one is labeled claimed, not verified; a mental health shortage area alone is undetermined, since that bonus is for psychiatrists.

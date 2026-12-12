@@ -187,6 +187,12 @@
       "source": "rvu-layout"
     },
     {
+      "name": "pfs-co-surgeons",
+      "from": "2026-01-01",
+      "value": 0.625,
+      "source": "chapter-12-surgery"
+    },
+    {
       "name": "pfs-hpsa-bonus",
       "from": "2026-01-01",
       "value": 0.1,

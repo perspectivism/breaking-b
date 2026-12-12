@@ -35,13 +35,25 @@ internal static class PhysicianLines
     }
 
     /// <summary>
-    /// Whether two lines are one practitioner's: the lines entered are taken as one practitioner's, except that modifier
-    /// AS marks an assistant's, which the surgeon's reductions never count.
+    /// Whether two lines are one practitioner's: the lines entered are taken as one practitioner's, except that an
+    /// assistant's modifier marks an assistant's, which the surgeon's reductions never count.
     /// </summary>
-    public static bool SamePractitioner(LineContext a, LineContext b) => PractitionerRule.Of(a) == PractitionerRule.Of(b);
+    public static bool SamePractitioner(LineContext a, LineContext b) => Practitioner(a) == Practitioner(b);
+
+    /// <summary>Whose a line is, for the rules across lines: the practitioner type, and whether as an assistant.</summary>
+    public static string Practitioner(LineContext line) => $"{PractitionerRule.Of(line)}{(Assists(line) ? "|assistant" : string.Empty)}";
+
+    /// <summary>Whether the line is an assistant at surgery's: modifier AS, or one an Admin confirmed for an assistant (ADR 0021).</summary>
+    public static bool Assists(LineContext line) => AssistantRule.ModifierOf(line) is not null;
 
     /// <summary>A 2 in the units field and no side reports both sides (RVU file layout, bilateral surgery indicator).</summary>
     public static bool BothSides(LineContext line) => line.Units == 2 && Side(line) is null;
+
+    /// <summary>
+    /// The bilateral modifier an Admin confirmed (ADR 0021), which reports both sides on one line (Claims Processing
+    /// Manual, chapter 12, 40.7.B).
+    /// </summary>
+    public static string? BilateralModifier(LineContext line) => PaymentModifierRoles.On(line, PaymentModifierRoles.Bilateral);
 
     public static TraceValue? Percent(LineContext line, string parameter, string name) =>
         line.Data.Policy.Find(parameter, line.Day) is { } found ? new TraceValue(name, found.Value, new PolicySource(found), ValueFormat.Percent) : null;
@@ -98,18 +110,48 @@ internal sealed class BilateralRule(int position) : Adjustment
             return null;
         }
 
+        // The modifier says both sides on this line alone.
+        if (PhysicianLines.BilateralModifier(line) is not null)
+        {
+            return line.Line.Id;
+        }
+
         if (rate.Bilateral is "0" or "1" or "2" && PhysicianLines.OtherSide(line, encounter) is not null)
         {
-            return $"{line.Line.DateOfService:yyyy-MM-dd}|{PractitionerRule.Of(line)}|{line.Line.Code}";
+            return $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{line.Line.Code}";
         }
 
         return rate.Bilateral is "1" or "2" && PhysicianLines.BothSides(line) ? line.Line.Id : null;
     }
 
-    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        Link(line, encounter) is not null && PhysicianLines.Priced(line)!.Bilateral == "1" && PhysicianLines.Percent(line, "pfs-bilateral", "Bilateral share") is null
-            ? PhysicianLines.NoParameter(line, "Bilateral share")
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (Link(line, encounter) is null)
+        {
+            return null;
+        }
+
+        var rate = PhysicianLines.Priced(line)!;
+        return rate.Bilateral == "1" && PhysicianLines.Percent(line, "pfs-bilateral", "Bilateral share") is null ? PhysicianLines.NoParameter(line, "Bilateral share") : null;
+    }
+
+    /// <summary>What is wrong with the bilateral modifier on the line, if anything.</summary>
+    internal static Reason? Invalid(LineContext line)
+    {
+        if (PhysicianLines.BilateralModifier(line) is not { } modifier || PhysicianLines.Priced(line) is not { } rate)
+        {
+            return null;
+        }
+
+        if (line.Units != 1 || line.Line.Modifiers.Contains(PhysicianSystem.Right) || line.Line.Modifiers.Contains(PhysicianSystem.Left))
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {modifier}"), ("problem", "it reports both sides on one line of 1 unit, without RT or LT"), ("field", "modifiers"));
+        }
+
+        return rate.Bilateral == "9"
+            ? new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {modifier}"), ("problem", "CMS says the concept of bilateral surgery does not apply to this code"), ("field", "modifiers"))
             : null;
+    }
 
     // By the line itself, not by how many estimates are linked: a side that lacks this rule's data is not linked.
     public override void Apply(IReadOnlyList<Draft> linked)
@@ -119,6 +161,23 @@ internal sealed class BilateralRule(int position) : Adjustment
         {
             var line = draft.Line;
             var rate = PhysicianLines.Priced(line)!;
+
+            // One line for both sides: 150 percent under indicator 1, each side in full under 3, and the amount for one
+            // code under 0 and 2 (RVU file layout, bilateral surgery indicator).
+            if (PhysicianLines.BilateralModifier(line) is not null)
+            {
+                if (rate.Bilateral == "1")
+                {
+                    draft.Change(Rule, "Amount for both sides", Operation.Multiply, PhysicianLines.Percent(line, "pfs-bilateral", "Bilateral share")!, true);
+                }
+                else if (rate.Bilateral == "3")
+                {
+                    draft.Change(Rule, "Amount for both sides", Operation.Multiply, sides);
+                }
+
+                continue;
+            }
+
             var both = PhysicianLines.BothSides(line);
             if (both)
             {
@@ -160,7 +219,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
         PhysicianLines.Priced(line) is { } rate && Category(rate) is { } category
-            ? $"{line.Line.DateOfService:yyyy-MM-dd}|{PractitionerRule.Of(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}"
+            ? $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}"
             : null;
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
@@ -518,8 +577,15 @@ internal sealed class AssistantRule(int position) : Adjustment
 
     public override int Position => position;
 
+    /// <summary>
+    /// AS, for a physician assistant, nurse practitioner or clinical nurse specialist; or a modifier an Admin confirmed
+    /// for an assistant at surgery (ADR 0021), for a physician, paid 16 percent too (chapter 12, 20.4.3).
+    /// </summary>
+    internal static string? ModifierOf(LineContext line) =>
+        line.Line.Modifiers.Contains(Modifier) ? Modifier : PaymentModifierRoles.On(line, PaymentModifierRoles.AssistantAtSurgery);
+
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        line.Line.Modifiers.Contains(Modifier) && PhysicianLines.Priced(line) is not null ? line.Line.Id : null;
+        ModifierOf(line) is not null && PhysicianLines.Priced(line) is not null ? line.Line.Id : null;
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
     {
@@ -528,17 +594,30 @@ internal sealed class AssistantRule(int position) : Adjustment
             return null;
         }
 
-        if (line.Line.ProviderType is { } type && type is not (ProviderType.PhysicianAssistant or ProviderType.NursePractitioner or ProviderType.ClinicalNurseSpecialist))
+        return PhysicianLines.Percent(line, "pfs-assistant", "Assistant at surgery share") is null ? PhysicianLines.NoParameter(line, "Assistant at surgery share") : null;
+    }
+
+    /// <summary>What is wrong with the line's assistant modifier, if anything.</summary>
+    internal static Reason? Invalid(LineContext line)
+    {
+        if (ModifierOf(line) is not { } modifier || PhysicianLines.Priced(line) is not { } rate)
+        {
+            return null;
+        }
+
+        if (modifier == Modifier && line.Line.ProviderType is { } type && type is not (ProviderType.PhysicianAssistant or ProviderType.NursePractitioner or ProviderType.ClinicalNurseSpecialist))
         {
             return new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {Modifier}"), ("problem", "it is for a physician assistant, nurse practitioner or clinical nurse specialist"), ("field", "modifiers"));
         }
 
-        if (PhysicianLines.Priced(line)!.Assistant == "9")
+        if (modifier != Modifier && line.Line.ProviderType is { } other && other != ProviderType.Physician)
         {
-            return new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {Modifier}"), ("problem", "CMS says the concept of an assistant at surgery does not apply to this code"), ("field", "modifiers"));
+            return new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {modifier}"), ("problem", $"it is for a physician who assists; other practitioners use {Modifier}"), ("field", "modifiers"));
         }
 
-        return PhysicianLines.Percent(line, "pfs-assistant", "Assistant at surgery share") is null ? PhysicianLines.NoParameter(line, "Assistant at surgery share") : null;
+        return rate.Assistant == "9"
+            ? new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {modifier}"), ("problem", "CMS says the concept of an assistant at surgery does not apply to this code"), ("field", "modifiers"))
+            : null;
     }
 
     public override void Apply(IReadOnlyList<Draft> linked)
@@ -562,6 +641,178 @@ internal sealed class AssistantRule(int position) : Adjustment
             draft.Change(Rule, "Amount for an assistant at surgery", Operation.Multiply, PhysicianLines.Percent(line, "pfs-assistant", "Assistant at surgery share")!, true);
         }
     }
+}
+
+/// <summary>
+/// Shares of the global surgical package (Claims Processing Manual, chapter 12, 40.4.B and C), by the modifiers an Admin
+/// confirmed (ADR 0021): preoperative care only, surgical care only (which includes preoperative care), postoperative
+/// care only, and a return to the operating room for complications, paid its intraoperative share. Each multiplies the
+/// fee schedule amount by the relative value file's percentages and rounds to the nearest cent.
+/// </summary>
+internal sealed class GlobalShareRule(int position) : Adjustment
+{
+    private static readonly string[] Split = [PaymentModifierRoles.PreoperativeOnly, PaymentModifierRoles.SurgicalCareOnly, PaymentModifierRoles.PostoperativeOnly];
+
+    public override string Rule => PhysicianSystem.GlobalSurgery;
+
+    public override int Position => position;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        PhysicianLines.Priced(line) is not null && (Returns(line) is not null || SplitModifiers(line).Count > 0) ? line.Line.Id : null;
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (Link(line, encounter) is null)
+        {
+            return null;
+        }
+
+        return PhysicianLines.Priced(line)!.Shares is null ? PhysicianLines.NoParameter(line, "Shares of the global surgical package") : null;
+    }
+
+    /// <summary>What is wrong with the line's split care or return modifiers, if anything.</summary>
+    internal static Reason? Invalid(LineContext line)
+    {
+        if (PhysicianLines.Priced(line) is not { } rate)
+        {
+            return null;
+        }
+
+        var split = SplitModifiers(line);
+        if (Returns(line) is { } returns && split.Count > 0)
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The set of modifiers"), ("problem", $"enter either {returns} or {string.Join(", ", split)}"), ("field", "modifiers"));
+        }
+
+        // Codes without a postoperative period have no shares: split care does not apply (40.4.B).
+        return split.Count > 0 && rate.Shares is { } shares && shares.Preoperative + shares.Intraoperative + shares.Postoperative == 0
+            ? new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {split[0]}"), ("problem", $"split care does not apply to a code with global period {rate.GlobalDays}"), ("field", "modifiers"))
+            : null;
+    }
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        foreach (var draft in linked)
+        {
+            var line = draft.Line;
+            var (release, rate, _, _) = PhysicianSystem.Find(line);
+            var shares = rate!.Shares!;
+            TraceValue Share(string name, decimal value, string field) => new(name, value, PhysicianSystem.Source(line, release!, rate.Row, field), ValueFormat.Percent);
+
+            if (Returns(line) is { } returns)
+            {
+                // A procedure without shares, such as one with a "000" global period, is paid in full (40.4.C).
+                if (shares.Intraoperative == 0)
+                {
+                    draft.Label(new Reason(ReasonCodes.ReturnFullValue));
+                    continue;
+                }
+
+                draft.Change(Rule, $"Intraoperative share, for a return to the operating room ({returns})", Operation.Multiply, Share("Intraoperative share", shares.Intraoperative, "intra_op"), true);
+                continue;
+            }
+
+            // Surgical care only is paid its preoperative and intraoperative shares together (40.4.B).
+            var parts = new List<TraceValue>();
+            if (Has(line, PaymentModifierRoles.PreoperativeOnly) || Has(line, PaymentModifierRoles.SurgicalCareOnly))
+            {
+                parts.Add(Share("Preoperative share", shares.Preoperative, "pre_op"));
+            }
+
+            if (Has(line, PaymentModifierRoles.SurgicalCareOnly))
+            {
+                parts.Add(Share("Intraoperative share", shares.Intraoperative, "intra_op"));
+            }
+
+            if (Has(line, PaymentModifierRoles.PostoperativeOnly))
+            {
+                parts.Add(Share("Postoperative share", shares.Postoperative, "post_op"));
+                draft.Label(new Reason(ReasonCodes.PostoperativeShared));
+            }
+
+            var share = parts is [var one] ? one : draft.Trace.Add(Rule, "Share of the global surgical package", Operation.Add, parts);
+            draft.Change(Rule, $"Amount for split care ({string.Join(", ", SplitModifiers(line))})", Operation.Multiply, share, true);
+        }
+    }
+
+    private static string? Returns(LineContext line) => PaymentModifierRoles.On(line, PaymentModifierRoles.ReturnToOperatingRoom);
+
+    private static bool Has(LineContext line, string role) => PaymentModifierRoles.Has(line, role);
+
+    private static List<string> SplitModifiers(LineContext line) => [.. Split.Select(r => PaymentModifierRoles.On(line, r)).OfType<string>().Distinct()];
+}
+
+/// <summary>
+/// Two surgeons and surgical teams (Claims Processing Manual, chapter 12, 40.8.C), by the modifiers an Admin confirmed
+/// (ADR 0021) and the co-surgeons and team surgery indicators: each of two surgeons is paid 62.5 percent of the fee
+/// schedule amount under indicator 2, and under 1 with documentation; under 0, only the first claim is paid, in full.
+/// A team is priced by report, so such a line has no amount (see <see cref="PhysicianSystem"/>).
+/// </summary>
+internal sealed class CoSurgeryRule(int position) : Adjustment
+{
+    public override string Rule => PhysicianSystem.CoSurgeons;
+
+    public override int Position => position;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        PhysicianLines.Priced(line) is not null && (Co(line) is not null || Team(line) is not null) ? line.Line.Id : null;
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (Link(line, encounter) is null)
+        {
+            return null;
+        }
+
+        var rate = PhysicianLines.Priced(line)!;
+        return Co(line) is not null && rate.CoSurgeons is "1" or "2" && PhysicianLines.Percent(line, "pfs-co-surgeons", "Co-surgeon share") is null
+            ? PhysicianLines.NoParameter(line, "Co-surgeon share")
+            : null;
+    }
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        foreach (var draft in linked)
+        {
+            var line = draft.Line;
+            var rate = PhysicianLines.Priced(line)!;
+            var indicator = Co(line) is not null ? rate.CoSurgeons : rate.Team;
+            if (indicator == "0")
+            {
+                draft.Label(new Reason(ReasonCodes.SurgeonsFirstClaim));
+                continue;
+            }
+
+            if (indicator == "1")
+            {
+                draft.Label(new Reason(ReasonCodes.CoSurgeryDocumentation));
+            }
+
+            draft.Change(Rule, $"Amount for each of two surgeons ({Co(line)})", Operation.Multiply, PhysicianLines.Percent(line, "pfs-co-surgeons", "Co-surgeon share")!, true);
+        }
+    }
+
+    /// <summary>What is wrong with the line's co-surgeon or team modifier, if anything.</summary>
+    internal static Reason? Invalid(LineContext line)
+    {
+        if (PhysicianLines.Priced(line) is not { } rate || (Co(line) is null && Team(line) is null))
+        {
+            return null;
+        }
+
+        if (Co(line) is { } co && Team(line) is { } team)
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The set of modifiers"), ("problem", $"enter only one of {co}, {team}"), ("field", "modifiers"));
+        }
+
+        return (Co(line) is not null ? rate.CoSurgeons : rate.Team) == "9"
+            ? new Reason(ReasonCodes.InputInvalid, ("input", $"Modifier {Co(line) ?? Team(line)}"), ("problem", "CMS says the concept of co-surgeons or a team does not apply to this code"), ("field", "modifiers"))
+            : null;
+    }
+
+    private static string? Co(LineContext line) => PaymentModifierRoles.On(line, PaymentModifierRoles.CoSurgeons);
+
+    internal static string? Team(LineContext line) => PaymentModifierRoles.On(line, PaymentModifierRoles.TeamSurgeons);
 }
 
 /// <summary>Practitioners other than physicians are paid a share of the physician amount (ADJ-01; Claims Processing Manual, chapter 12, 110 to 250).</summary>

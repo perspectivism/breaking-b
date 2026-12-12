@@ -34,7 +34,7 @@ public sealed class AnesthesiaTests
             Release(new AnesthesiaFactors([("00001", "01", new AnesthesiaFactor(20m, 20.2m, Row("anesthesia_conversion", 1)))]), Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
             [Code(Anesthesia, pricing: "12")],
-            new[] { "AA", "AD", "AQ", "KX", "QK", "QS", "QX", "QY", "QZ", LevelOneShaped }.Select(m => Code(m))))),
+            new[] { "AA", "AD", "AQ", "KX", "QK", "QS", "QX", "QY", "QZ", LevelOneShaped, "9Y" }.Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
             [
                 (Local, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 1)),
@@ -183,6 +183,19 @@ public sealed class AnesthesiaTests
     {
         var reason = Single(Case(minutes is { } m ? (decimal)m : null, modifiers)).Amounts[AmountKind.FeeSchedule].Reason!;
         Assert.Equal((code, field), (reason.Code, reason.Details["field"]));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "anesthesia.formula")]
+    public void Of_the_confirmed_payment_modifiers_anesthesia_takes_only_those_that_change_no_amount()
+    {
+        // Synthetic: a Level I-shaped modifier an Admin confirmed as changing no amount, and one confirmed for another rule (ADR 0021).
+        var world = World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>> { ["no-adjustment"] = [LevelOneShaped], ["unusual-services"] = ["9Y"] } };
+        LineEstimate Priced(params string[] modifiers) =>
+            Assert.IsType<Encounter>(Synthetic.Price(Request(Case(60, modifiers)), world, new AnesthesiaSystem()).Requested).Estimate();
+        Assert.Equal("180.00", Priced("AA", LevelOneShaped).Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Priced("AA", "9Y").Amounts[AmountKind.FeeSchedule].Show());
     }
 
     [Theory]

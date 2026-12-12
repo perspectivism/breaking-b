@@ -6808,7 +6808,7 @@
           {
             "dataset": "physician-fee-schedule",
             "title": "Physician fee schedule relative values",
-            "version": 1,
+            "version": 2,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7036,7 +7036,7 @@
           {
             "dataset": "physician-fee-schedule",
             "title": "Physician fee schedule relative values",
-            "version": 1,
+            "version": 2,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [

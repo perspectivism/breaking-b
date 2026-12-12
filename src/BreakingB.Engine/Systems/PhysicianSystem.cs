@@ -8,7 +8,9 @@ public sealed class PhysicianSystem : PaymentSystem
 {
     internal const string AssistantRule = "physician-fee-schedule.assistant";
     internal const string BilateralRule = "physician-fee-schedule.bilateral";
+    internal const string CoSurgeons = "physician-fee-schedule.co-surgeons";
     internal const string Formula = "physician-fee-schedule.formula";
+    internal const string GlobalSurgery = "physician-fee-schedule.global-surgery";
     internal const string Hpsa = "physician-fee-schedule.hpsa";
     internal const string ImagingCap = "physician-fee-schedule.imaging-cap";
     internal const string Injection = "physician-fee-schedule.injection";
@@ -68,14 +70,16 @@ public sealed class PhysicianSystem : PaymentSystem
     [
         new InjectionRule(1),
         new BilateralRule(2),
-        new MultipleProcedureRule(3),
-        new ImagingCapRule(4),
-        new AssistantRule(5),
-        new PractitionerRule(6),
-        new ParticipationRule(7),
+        new GlobalShareRule(3),
+        new CoSurgeryRule(4),
+        new MultipleProcedureRule(5),
+        new ImagingCapRule(6),
+        new AssistantRule(7),
+        new PractitionerRule(8),
+        new ParticipationRule(9),
         // Both sides of a bilateral procedure pay the lesser of their total charge and its amount, except under
         // indicator 3, which pays each side on its own (RVU file layout, bilateral surgery indicator).
-        new ChargeCap(LesserOf, 8, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
+        new ChargeCap(LesserOf, 10, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
     ];
 
     /// <summary>The release and the row that price the line, or why there is none.</summary>
@@ -199,6 +203,17 @@ public sealed class PhysicianSystem : PaymentSystem
         if (line.Line.Qualifying is null && draft.Qualifying is { } qualifying)
         {
             draft.Label(new Reason(qualifying ? ReasonCodes.QpEstimate : ReasonCodes.NotQpEstimate, ("factor", factor.Value.ToString(CultureInfo.InvariantCulture))));
+        }
+
+        foreach (var changed in PaymentModifierRoles.ChangedByAdmin(line))
+        {
+            draft.Label(new Reason(ReasonCodes.ModifierChangedByAdmin, ("modifier", changed)));
+        }
+
+        // Unusual services are priced at the fee schedule amount without the documentation (chapter 12, 40.4.A).
+        if (PaymentModifierRoles.On(line, PaymentModifierRoles.UnusualServices) is { } unusual)
+        {
+            draft.Label(new Reason(ReasonCodes.UnusualServices, ("modifier", unusual)));
         }
 
         if (line.Line.ProviderType is null && !line.Line.Modifiers.Contains(AssistantModifier))
@@ -452,8 +467,26 @@ public sealed class PhysicianSystem : PaymentSystem
 
         // A modifier that CMS's manual ties to a payment rule needs an Admin's confirmation first (ADR 0021).
         var picked = Find(line).Modifier;
-        return line.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && m != picked) is { } modifier
-            ? new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", modifier), ("field", "modifiers"))
+        if (line.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && m != picked && !PaymentModifierRoles.Confirmed(line, m)) is { } modifier)
+        {
+            return new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", modifier), ("field", "modifiers"));
+        }
+
+        // A modifier the code's indicators rule out, or one entered with another it excludes.
+        if ((Engine.AssistantRule.Invalid(line) ?? Engine.BilateralRule.Invalid(line) ?? GlobalShareRule.Invalid(line) ?? CoSurgeryRule.Invalid(line)) is { } invalid)
+        {
+            return invalid;
+        }
+
+        // Priced by the contractor from the claim's documentation: reduced services (chapter 12, 40.4.A) and a team of
+        // surgeons where CMS allows one (40.8.C).
+        if (PaymentModifierRoles.On(line, PaymentModifierRoles.ReducedServices) is { } reduced)
+        {
+            return new Reason(ReasonCodes.PricedByReport, ("what", "a reduced service"), ("modifier", reduced));
+        }
+
+        return CoSurgeryRule.Team(line) is { } team && RateOf(line)?.Team is "1" or "2"
+            ? new Reason(ReasonCodes.PricedByReport, ("what", "a team of surgeons"), ("modifier", team))
             : null;
     }
 

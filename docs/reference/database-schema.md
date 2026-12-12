@@ -936,10 +936,16 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `artifact_id` | uuid | yes |  |
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
+| `pre_op` | numeric |  |  |
+| `intra_op` | numeric |  |  |
+| `post_op` | numeric |  |  |
 
 - `PRIMARY KEY (release_id, code, modifier)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK (((intra_op >= (0)::numeric) AND (intra_op <= (1)::numeric)))`
+- `CHECK (((post_op >= (0)::numeric) AND (post_op <= (1)::numeric)))`
+- `CHECK (((pre_op >= (0)::numeric) AND (pre_op <= (1)::numeric)))`
 - `CHECK ((conversion_factor > (0)::numeric))`
 - `CHECK ((malpractice >= (0)::numeric))`
 - `CHECK ((opps_malpractice >= (0)::numeric))`

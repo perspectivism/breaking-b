@@ -44,6 +44,45 @@ public sealed class PhysicianTests
     // Synthetic: the shape of a Level I modifier, which no Level II code set has.
     private const string LevelOneShaped = "9Z";
 
+    // Synthetic rows for the payment modifiers (ADR 0021): a major surgery with a 90-day period and shares of 10, 70 and
+    // 20 percent, one whose second surgeon or team needs documentation or is not paid, and a minor procedure without shares.
+    private const string MajorSurgery = "G0101";
+    private const string DocumentedSurgery = "G0102";
+    private const string MinorProcedure = "G0103";
+
+    // Synthetic modifiers in the Level I shape, each confirmed for one payment rule as an Admin would (ADR 0021). The
+    // return to the operating room is also paid apart from the global package, as the manual lists it among those.
+    private const string Bilaterally = "9A";
+    private const string Assisting = "9C";
+    private const string TwoSurgeons = "9D";
+    private const string AsTeam = "9E";
+    private const string NoChange = "9F";
+    private const string PreoperativeOnly = "9G";
+    private const string SurgicalOnly = "9H";
+    private const string PostoperativeOnly = "9J";
+    private const string Reduced = "9K";
+    private const string Returned = "9L";
+    private const string Apart = "9M";
+    private const string Unusual = "9N";
+    private const string Multiple = "9Q";
+
+    private static readonly Dictionary<string, IReadOnlyList<string>> Confirmed = new()
+    {
+        ["assistant-at-surgery"] = ["AS", Assisting],
+        ["bilateral"] = [Bilaterally],
+        ["co-surgeons"] = [TwoSurgeons],
+        ["multiple-procedures"] = [Multiple],
+        ["no-adjustment"] = [NoChange],
+        ["postoperative-only"] = [PostoperativeOnly],
+        ["preoperative-only"] = [PreoperativeOnly],
+        ["reduced-services"] = [Reduced],
+        ["return-to-operating-room"] = [Returned],
+        ["separate-payment"] = [Apart, Returned],
+        ["surgical-care-only"] = [SurgicalOnly],
+        ["team-surgeons"] = [AsTeam],
+        ["unusual-services"] = [Unusual],
+    };
+
     private static readonly string Listed = Zip(1);
     private static readonly string Unlisted = Zip(2);
     private static readonly string Split = Zip(3);
@@ -79,6 +118,9 @@ public sealed class PhysicianTests
             (Cardiovascular, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "6")),
             (Ophthalmology, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "7")),
             (Ophthalmology, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "7")),
+            (MajorSurgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", bilateral: "1", assistant: "2", coSurgeons: "2", team: "2", globalDays: "090", shares: new(0.10m, 0.70m, 0.20m))),
+            (DocumentedSurgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", assistant: "2", coSurgeons: "1", team: "0", globalDays: "090", shares: new(0.10m, 0.70m, 0.20m))),
+            (MinorProcedure, "", Rate("A", 2, 1, 1, 0.5m, multiple: "2", coSurgeons: "0", globalDays: "000", shares: new(0, 0, 0))),
         ];
 
     private static readonly (string Contractor, string Locality, Gpci Gpci)[] Indices =
@@ -109,8 +151,9 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, Cardiovascular, Ophthalmology }.Select(c => Code(c, pricing: "11")),
-            new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped }.Select(m => Code(m))))),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
+            new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
+                .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
             [
                 (Listed, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 1)),
@@ -283,6 +326,122 @@ public sealed class PhysicianTests
     [InlineData(Visit, LevelOneShaped, ReasonCodes.ModifierRuleUnconfirmed)]
     public void A_modifier_picks_its_row_or_needs_a_confirmed_rule(string code, string modifier, string expected) =>
         Assert.Equal(expected, Single(Service(code, modifiers: [modifier]) with { Qualifying = false, Setting = "nonFacility" }).Amounts[AmountKind.FeeSchedule].Show());
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.modifiers")]
+    [InlineData(NoChange)]
+    [InlineData(Apart)]
+    [InlineData(Multiple)]
+    public void A_confirmed_modifier_that_changes_nothing_prices_the_line_and_an_unconfirmed_one_does_not(string modifier)
+    {
+        // Facility: (5 + 3 + 1) x 30 = 270.00 (synthetic row).
+        Assert.Equal("270.00", Confirming(Surgical(MajorSurgery, "1", modifier)).Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Single(Surgical(MajorSurgery, "1", modifier)).Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Confirming(Surgical(MajorSurgery, "1", modifier, LevelOneShaped)).Amounts[AmountKind.Allowed].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.modifiers")]
+    public void A_modifier_an_admin_confirmed_otherwise_than_the_manual_is_labeled()
+    {
+        var world = World with { PaymentModifiers = Confirmed, PaymentModifiersChanged = new HashSet<string> { "no-adjustment" } };
+        var estimate = Assert.IsType<Encounter>(Price(Request(Surgical(MajorSurgery, "1", NoChange)), world).Requested).Estimate();
+        Assert.Equal("270.00", estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.Contains(ReasonCodes.ModifierChangedByAdmin, estimate.Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.ModifierChangedByAdmin, Confirming(Surgical(MajorSurgery, "1", NoChange)).Facts.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.modifiers")]
+    public void Unusual_services_pay_the_fee_schedule_amount_and_reduced_services_are_priced_by_report()
+    {
+        var unusual = Confirming(Surgical(MajorSurgery, "1", Unusual));
+        Assert.Equal("270.00", unusual.Amounts[AmountKind.Allowed].Show());
+        Assert.Contains(ReasonCodes.UnusualServices, unusual.Facts.Labels.Codes());
+        Assert.Equal(ReasonCodes.PricedByReport, Confirming(Surgical(MajorSurgery, "1", Reduced)).Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.co-surgeons")]
+    public void Two_surgeons_are_paid_by_the_co_surgeons_indicator_and_a_team_by_report()
+    {
+        // Indicator 2: 270.00 x 62.5 percent = 168.75 each; 1: the same, with documentation.
+        Assert.Equal("168.75", Confirming(Surgical(MajorSurgery, "1", TwoSurgeons)).Amounts[AmountKind.Allowed].Show());
+        var documented = Confirming(Surgical(DocumentedSurgery, "1", TwoSurgeons));
+        Assert.Equal("168.75", documented.Amounts[AmountKind.Allowed].Show());
+        Assert.Contains(ReasonCodes.CoSurgeryDocumentation, documented.Facts.Labels.Codes());
+
+        // Indicator 0: the first claim in full, (2 + 1 + 0.5) x 30 = 105.00; 9: the concept does not apply.
+        var first = Confirming(Surgical(MinorProcedure, "1", TwoSurgeons));
+        Assert.Equal("105.00", first.Amounts[AmountKind.Allowed].Show());
+        Assert.Contains(ReasonCodes.SurgeonsFirstClaim, first.Facts.Labels.Codes());
+        Assert.Equal(ReasonCodes.InputInvalid, Confirming(Surgical(Surgery, "1", TwoSurgeons)).Amounts[AmountKind.FeeSchedule].Show());
+
+        // A team: by report under 1 and 2, the first claim under 0, never under 9.
+        Assert.Equal(ReasonCodes.PricedByReport, Confirming(Surgical(MajorSurgery, "1", AsTeam)).Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal("270.00", Confirming(Surgical(DocumentedSurgery, "1", AsTeam)).Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(ReasonCodes.InputInvalid, Confirming(Surgical(MinorProcedure, "1", AsTeam)).Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal(ReasonCodes.InputInvalid, Confirming(Surgical(MajorSurgery, "1", TwoSurgeons, AsTeam)).Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.global-surgery")]
+    [InlineData(PreoperativeOnly, "27.00")] // 270.00 x 10 percent
+    [InlineData(SurgicalOnly, "216.00")] // 270.00 x (10 + 70) percent
+    [InlineData(PostoperativeOnly, "54.00")] // 270.00 x 20 percent
+    [InlineData(Returned, "189.00")] // 270.00 x 70 percent, the intraoperative share
+    public void Split_care_and_a_return_to_the_operating_room_pay_their_shares_of_the_package(string modifier, string expected) =>
+        Assert.Equal(expected, Confirming(Surgical(MajorSurgery, "1", modifier)).Amounts[AmountKind.Allowed].Show());
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.global-surgery")]
+    public void Shares_apply_only_where_the_file_has_them()
+    {
+        // Postoperative care may be shared by days; a code without shares is paid in full on a return, and has no split care.
+        Assert.Contains(ReasonCodes.PostoperativeShared, Confirming(Surgical(MajorSurgery, "1", PostoperativeOnly)).Facts.Labels.Codes());
+        var full = Confirming(Surgical(MinorProcedure, "1", Returned));
+        Assert.Equal("105.00", full.Amounts[AmountKind.Allowed].Show());
+        Assert.Contains(ReasonCodes.ReturnFullValue, full.Facts.Labels.Codes());
+        Assert.Equal(ReasonCodes.InputInvalid, Confirming(Surgical(MinorProcedure, "1", SurgicalOnly)).Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal(ReasonCodes.InputInvalid, Confirming(Surgical(MajorSurgery, "1", Returned, SurgicalOnly)).Amounts[AmountKind.FeeSchedule].Show());
+
+        // A row loaded before the shares were read has none: the fee schedule amount, and no allowed amount.
+        var unread = Confirming(Surgical(Surgery, "1", SurgicalOnly));
+        Assert.Equal(["270.00", ReasonCodes.NoDataForDate], [unread.Amounts[AmountKind.FeeSchedule].Show(), unread.Amounts[AmountKind.Allowed].Show()]);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void The_bilateral_modifier_reports_both_sides_on_one_line()
+    {
+        // Indicator 1: 270.00 x 150 percent = 405.00; 3: 60.00 for each side; 0 and 2: the amount for one code, 60.00.
+        Assert.Equal(["405.00"], AllowedConfirming(Surgical(MajorSurgery, "1", Bilaterally)));
+        Assert.Equal(["120.00"], AllowedConfirming(Surgical(EachSide, "1", Bilaterally)));
+        Assert.Equal(["60.00"], AllowedConfirming(Surgical(OneSideOnly, "1", Bilaterally)));
+        Assert.Equal(["60.00"], AllowedConfirming(Surgical(BothSidesPriced, "1", Bilaterally)));
+        Assert.Equal([ReasonCodes.InputInvalid], AllowedConfirming(Surgical(MajorSurgery, "1", Bilaterally, "RT")));
+        Assert.Equal([ReasonCodes.InputInvalid], AllowedConfirming(Surgical(MajorSurgery, "1", Bilaterally) with { Units = 2 }));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Rule", "physician-fee-schedule.assistant")]
+    public void A_physician_assisting_at_surgery_is_paid_16_percent_apart_from_the_surgeon()
+    {
+        // The surgeon's 270.00; the assisting physician's 270.00 x 16 percent = 43.20, with no practitioner's share and
+        // not ranked as the surgeon's second surgery.
+        Assert.Equal(["270.00", "43.20"], AllowedConfirming(Surgical(MajorSurgery, "1"), Surgical(MajorSurgery, "2", Assisting)));
+        Assert.Equal(
+            [ReasonCodes.InputInvalid],
+            AllowedConfirming(Surgical(MajorSurgery, "1", Assisting) with { ProviderType = ProviderType.NursePractitioner, Participation = Participation.Participating }));
+    }
 
     [Fact]
     [Trait("Req", "ENG-03")]
@@ -737,7 +896,21 @@ public sealed class PhysicianTests
         Assert.Empty(Single(Surgical(Surgery, "1", "AS") with { Zip = Listed }).Bonuses);
 
     private static PhysicianRate Rate(
-        string status, decimal work, decimal peNonfacility, decimal peFacility, decimal malpractice, string pctc = "0", string multiple = "0", string bilateral = "0", string assistant = "9", OppsValues? opps = null, string? endoscopyBase = null) => new()
+        string status,
+        decimal work,
+        decimal peNonfacility,
+        decimal peFacility,
+        decimal malpractice,
+        string pctc = "0",
+        string multiple = "0",
+        string bilateral = "0",
+        string assistant = "9",
+        OppsValues? opps = null,
+        string? endoscopyBase = null,
+        string coSurgeons = "9",
+        string team = "9",
+        string globalDays = "XXX",
+        GlobalShares? shares = null) => new()
         {
             Status = status,
             Work = work,
@@ -747,12 +920,13 @@ public sealed class PhysicianTests
             FacilityNa = false,
             Malpractice = malpractice,
             Pctc = pctc,
-            GlobalDays = "XXX",
+            GlobalDays = globalDays,
+            Shares = shares,
             MultipleProcedure = multiple,
             Bilateral = bilateral,
             Assistant = assistant,
-            CoSurgeons = "9",
-            Team = "9",
+            CoSurgeons = coSurgeons,
+            Team = team,
             EndoscopyBase = endoscopyBase,
             ImagingFamily = multiple == "4" ? "88" : "99",
             ConversionFactor = 30,
@@ -770,7 +944,13 @@ public sealed class PhysicianTests
 
     private static LineRequest Imaged(string code, string id, params string[] modifiers) => Service(code, id, modifiers: modifiers) with { Qualifying = false, Setting = "nonFacility" };
 
-    private static PricingResult Price(PricingRequest request) => Synthetic.Price(request, World, new PhysicianSystem());
+    private static PricingResult Price(PricingRequest request, Snapshot? world = null) => Synthetic.Price(request, world ?? World, new PhysicianSystem());
+
+    // As an Admin confirmed the payment modifiers (ADR 0021).
+    private static LineEstimate Confirming(params LineRequest[] lines) => Assert.IsType<Encounter>(Price(Request(lines), World with { PaymentModifiers = Confirmed }).Requested).Estimate();
+
+    private static string[] AllowedConfirming(params LineRequest[] lines) =>
+        [.. Assert.IsType<Encounter>(Price(Request(lines), World with { PaymentModifiers = Confirmed }).Requested).Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show())];
 
     private static LineEstimate Single(LineRequest line) => Assert.IsType<Encounter>(Price(Request(line)).Requested).Estimate();
 }

@@ -65,6 +65,9 @@ public sealed record Snapshot
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> PaymentModifiers { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
 
+    /// <summary>The roles whose modifiers an Admin confirmed otherwise than CMS's manual names them (ADR 0021).</summary>
+    public IReadOnlySet<string> PaymentModifiersChanged { get; init; } = FrozenSet<string>.Empty;
+
     public Policy Policy { get; init; } = Policy.BuiltIn;
 
     /// <summary>The datasets whose latest update is held, and since when.</summary>

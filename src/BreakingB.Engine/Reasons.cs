@@ -70,6 +70,7 @@ public static class ReasonCodes
     public const string ChargeBelowUncapped = "charge_below_uncapped";
     public const string ChargeEqual = "charge_equal";
     public const string ChargeZero = "charge_zero";
+    public const string CoSurgeryDocumentation = "co_surgery_documentation";
     public const string CodeEnded = "code_ended";
     public const string CodeNotYet = "code_not_yet";
     public const string CodeUnknown = "code_unknown";
@@ -103,6 +104,7 @@ public static class ReasonCodes
     public const string MissingInput = "missing_input";
     public const string MixedDates = "mixed_dates";
     public const string MixedLocations = "mixed_locations";
+    public const string ModifierChangedByAdmin = "modifier_changed_by_admin";
     public const string ModifierEnded = "modifier_ended";
     public const string ModifierNotYet = "modifier_not_yet";
     public const string ModifierRuleUnconfirmed = "modifier_rule_unconfirmed";
@@ -135,6 +137,8 @@ public static class ReasonCodes
     public const string NotQpEstimate = "not_qp_estimate";
     public const string ObservedAfterCutoff = "observed_after_cutoff";
     public const string PatientResponsibilityUnknown = "patient_responsibility_unknown";
+    public const string PostoperativeShared = "postoperative_shared";
+    public const string PricedByReport = "priced_by_report";
     public const string PricedLinesOnly = "priced_lines_only";
     public const string Provisional = "provisional";
     public const string PtpBypassed = "ptp_bypassed";
@@ -158,12 +162,15 @@ public static class ReasonCodes
     public const string RequestedDate = "requested_date";
     public const string RequiresClaimHistory = "requires_claim_history";
     public const string RestrictedCoverage = "restricted_coverage";
+    public const string ReturnFullValue = "return_full_value";
     public const string SettingRarelyPerformed = "setting_rarely_performed";
     public const string SourceAuthorizationMissing = "source_authorization_missing";
     public const string SourceHeld = "source_held";
     public const string StateAmount = "state_amount";
     public const string SuppliedRate = "supplied_rate";
     public const string SuppliedRateTotal = "supplied_rate_total";
+    public const string SurgeonsFirstClaim = "surgeons_first_claim";
+    public const string UnusualServices = "unusual_services";
     public const string UnverifiedOnDate = "unverified_on_date";
     public const string ZipNeedsPlusFour = "zip_needs_plus_four";
     public const string ZipPlusFourUnknown = "zip_plus_four_unknown";

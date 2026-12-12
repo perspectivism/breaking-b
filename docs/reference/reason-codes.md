@@ -27,6 +27,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `charge_below_uncapped` | The charge is below the fee schedule amount. |  | charge |  |
 | `charge_equal` | The charge equals the fee schedule amount. |  | charge |  |
 | `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
+| `co_surgery_documentation` | Medicare pays two surgeons for this procedure only with documentation that both were medically necessary. |  | label |  |
 | `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |
 | `code_not_yet` | {code} starts on {day}, after the date of service. | The code starts after the date of service. | amount, result | Other date |
 | `code_unknown` | {code} is not in the code set for {date}. | The code is not in the code set for the date of service. | result | Enter |
@@ -60,6 +61,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `missing_input` | Enter {input}. | An input that pricing needs is missing. | amount, check, result | Enter |
 | `mixed_dates` | The lines are estimated as of different dates. |  | total |  |
 | `mixed_locations` | Some amounts are national and some are local. |  | total | Enter |
+| `modifier_changed_by_admin` | An Admin confirmed modifier {modifier} for this payment rule otherwise than CMS's manual names it. | An Admin confirmed a payment modifier otherwise than CMS's manual. | label |  |
 | `modifier_ended` | Modifier {modifier} ended on {day}, before the date of service. | A modifier ended before the date of service. | result | Enter |
 | `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | A modifier starts after the date of service. | result | Enter |
 | `modifier_rule_unconfirmed` | Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line. | A modifier has no confirmed payment rule. | amount, check, result |  |
@@ -92,6 +94,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `not_qp_estimate` | For a clinician who is not a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a clinician who is not a qualifying Alternative Payment Model participant. | label | Enter |
 | `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | label |  |
 | `patient_responsibility_unknown` | The facts given do not establish what the patient owes. |  | amount |  |
+| `postoperative_shared` | If another physician also billed postoperative care, the postoperative share is divided by the days each was responsible for the patient. |  | label |  |
+| `priced_by_report` | Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim. | A modifier's service is priced from its documentation. | amount, result | Supply a rate |
 | `priced_lines_only` | For priced lines only. Not included: line {lines}. | For priced lines only. | label |  |
 | `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | Provisional estimate as of a reference date, not the date of service. | label |  |
 | `ptp_bypassed` | Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}). | A modifier bypasses a procedure-to-procedure edit. | finding |  |
@@ -115,12 +119,15 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `requested_date` | Calculated for the requested date. |  | label |  |
 | `requires_claim_history` | It needs earlier claims that Breaking B cannot see. |  | check |  |
 | `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply, and CMS's file layout says the contractor prices the service if it is covered. This is the amount CMS publishes. |  | label |  |
+| `return_full_value` | This procedure has no preoperative, intraoperative or postoperative share, so a return to the operating room is paid in full. |  | label |  |
 | `setting_rarely_performed` | CMS marks this service as rarely or never performed in this setting. |  | label |  |
 | `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | check, fact |  |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | The latest update of a source is held. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `state_amount` | Priced for {location} as a whole: no ZIP code was given, and every ZIP code there has the same amount, so the exact location was not confirmed. | Priced for the state as a whole: no ZIP code was given, so the exact location was not confirmed. | label |  |
 | `supplied_rate` | Estimate using your supplied rate. |  | label |  |
 | `supplied_rate_total` | Includes supplied rates. |  | label |  |
+| `surgeons_first_claim` | CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others. |  | label |  |
+| `unusual_services` | With modifier {modifier}, your Medicare contractor may pay more after reviewing the documentation; without it, the fee schedule amount applies. | The contractor may pay more after reviewing the documentation. | label |  |
 | `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. |  | label |  |
 | `zip_needs_plus_four` | ZIP code {zip} spans more than one locality. Enter all nine digits. | The ZIP code spans more than one locality. | amount, result | Enter |
 | `zip_plus_four_unknown` | CMS does not list ZIP code {zip} with the four digits {plusFour}. | CMS does not list the ZIP code with those four digits. | amount, result | Enter |

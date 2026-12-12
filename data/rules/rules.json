@@ -783,7 +783,7 @@
       "system": "physician-fee-schedule",
       "name": "Bilateral procedures",
       "status": "implemented",
-      "limits": "The Level I bilateral modifier needs an Admin's confirmation (ADR 0021); RT and LT lines and 2 units are priced.",
+      "limits": "The bilateral modifier an Admin confirmed (ADR 0021) reports both sides on one line of 1 unit; RT and LT lines and 2 units are priced too.",
       "evidence": "unverified",
       "sources": [
         {
@@ -832,7 +832,7 @@
       "system": "physician-fee-schedule",
       "name": "Assistant at surgery",
       "status": "implemented",
-      "limits": "Modifier AS. The Level I assistant modifiers need an Admin's confirmation (ADR 0021).",
+      "limits": "Modifier AS, and the assistant modifiers an Admin confirmed (ADR 0021): a physician's 16 percent without the practitioner's share. A payment with two surgeons or a team is not checked.",
       "evidence": "unverified",
       "sources": [
         {
@@ -849,13 +849,17 @@
       "id": "physician-fee-schedule.co-surgeons",
       "system": "physician-fee-schedule",
       "name": "Co-surgeons and team surgery",
-      "status": "not_implemented",
-      "limits": "Their modifiers are Level I and need an Admin's confirmation (ADR 0021); such lines are not priced.",
+      "status": "implemented",
+      "limits": "By the modifiers an Admin confirmed (ADR 0021). Under indicator 0 the line is taken as the first claim. A team is priced by report, so not priced here.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-12",
           "section": "40.8"
+        },
+        {
+          "document": "rvu-layout",
+          "section": "co-surgeons and team surgery indicators"
         }
       ]
     },
@@ -958,7 +962,7 @@
       "system": "physician-fee-schedule",
       "name": "Physician fee schedule modifiers",
       "status": "partial",
-      "limits": "Others are reported, not evaluated.",
+      "limits": "Of the Level I modifiers, those an Admin confirmed (ADR 0021): those that change no amount, unusual services at the fee schedule amount, labeled, and reduced services, priced by report. Others are reported, not evaluated.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1130,13 +1134,17 @@
       "id": "physician-fee-schedule.global-surgery",
       "system": "physician-fee-schedule",
       "name": "Global surgery periods",
-      "status": "not_implemented",
-      "limits": "Needs claims history: the earlier surgery whose period covers the service.",
+      "status": "partial",
+      "limits": "Split care and a return to the operating room, by the modifiers an Admin confirmed (ADR 0021). The global period itself needs claims history; postoperative care shared by days and unlisted procedures for complications are not applied.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-12",
           "section": "40.1 to 40.4"
+        },
+        {
+          "document": "rvu-layout",
+          "section": "preoperative, intraoperative and postoperative percentages"
         }
       ]
     },
