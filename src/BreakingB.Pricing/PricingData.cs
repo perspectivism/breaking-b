@@ -65,6 +65,7 @@ public static class PricingData
             Lab = await releases.EachAsync("clinical-lab", ReadLabAsync),
             PaymentModifiers = modifiers.ToDictionary(m => m.Role, m => (IReadOnlyList<string>)m.Modifiers, StringComparer.Ordinal),
             PaymentModifiersChanged = modifiers.Where(m => m.Changed).Select(m => m.Role).ToFrozenSet(StringComparer.Ordinal),
+            WithoutLevelOne = (await connection.QueryAsync<Guid>("SELECT DISTINCT release_id FROM release.artifact WHERE filtered_sha256 IS NOT NULL")).ToFrozenSet(),
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,

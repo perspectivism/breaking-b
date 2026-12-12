@@ -173,17 +173,18 @@ public static class ApiEndpoints
         };
     }
 
-    // Code search also says when the date's code set can be loaded, by the one load rule (ING-23, SRCH-02).
+    // Code search also says when the date's code set can be loaded, by the one load rule (ING-23, SRCH-02), and which
+    // uploaded CPT codes Medicare does not price (CPT-03).
     private static async Task<Results<Ok<SearchResponse>, ProblemHttpResult>> CodesAsync(
-        SearchBody body, BreakingB.Ai.SemanticSearch search, Snapshots snapshots, TimeProvider clock, HttpContext context)
+        SearchBody body, BreakingB.Ai.SemanticSearch search, PricingService pricing, Snapshots snapshots, TimeProvider clock, HttpContext context)
     {
-        var found = await SearchAsync(body, clock, (q, date) => search.CodesAsync(q, date, context.RequestAborted));
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var found = await SearchAsync(body, clock, async (q, date) => pricing.MarkNotPriced(await search.CodesAsync(q, date, context.RequestAborted), date));
         if (found.Result is not Ok<SearchResponse> { Value: { } response } || snapshots.Catalog is not { } catalog)
         {
             return found;
         }
 
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var decision = LoadEligibility.Decide(catalog, catalog.Needed(SearchService.CodeDataset), body.Date ?? today, today, Rights(context));
         return decision.Outcome != LoadOutcome.Load ? found : TypedResults.Ok(response with
         {

@@ -77,6 +77,37 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = App.Rollator }).Locator(".matched")).ToHaveCountAsync(0);
     }
 
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "CPT-03")]
+    public async Task An_uploaded_code_medicare_does_not_price_says_so_in_search(int width)
+    {
+        var page = await web.OpenAsync(width, identity: $"not-priced-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+
+        // What the API returns for an uploaded CPT file (AdminTests covers the API): a code in the Level I shape, built
+        // here from digits and a letter no AMA format uses, and a synthetic description.
+        var code = "0001" + "Z";
+        await page.RouteAsync("**/api/v1/codes/search", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = $$"""
+                {"items":[{"code":"{{code}}","description":"Synthetic uploaded description","shortDescription":"Synthetic","matched":"words",
+                  "descriptions":[{"text":"Synthetic uploaded description","type":"long","source":"AMA"}],"matchedDescription":null,"notPricedByMedicare":true}],
+                 "next":null,"load":null}
+                """,
+        }));
+        await page.GotoAsync("/");
+        await page.GetByLabel("Search for a code or a service").FillAsync("uploaded");
+        var option = page.GetByRole(AriaRole.Option).Filter(new() { HasText = code });
+        await Expect(option.Locator(".not-priced")).ToHaveTextAsync("Not priced by Medicare");
+
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+    }
+
     /// <summary>The code catalog, with descriptions for the walker: a long one of more than three lines, and a short one that is not a part of it.</summary>
     public sealed class App : WebApp
     {

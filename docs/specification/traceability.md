@@ -94,12 +94,12 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | CODE-02 | B3 | Ingestion | ingestion | `docs/data-licensing.md` |
 | CODE-03 | B3 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | CODE-04 | B3, B4 | Engine, Catalog | engine | `docs/pricing-explanations.md` |
-| CODE-05 | B3, B7, B10 | Catalog | catalog, integration | `docs/search.md` |
+| CODE-05 | B3, B7, B10, C3 | Catalog | catalog, integration | `docs/search.md` |
 | CODE-06 | B3, B7 | Catalog, Engine | engine, browser | `docs/pricing-explanations.md` |
 | CODE-07 | C3 | Engine, Pricing, Web | engine, API, browser | `docs/payment-systems/coding-edits.md` |
 | CPT-01 | B2, B8 | Catalog, Admin | integration, API | `docs/data-licensing.md` |
 | CPT-02 | B8, C1 | Ingestion, Admin | ingestion, licensed tier | `docs/data-licensing.md` |
-| CPT-03 | B8, C1 | Admin, Catalog, Ingestion | admin, ingestion, integration | `docs/data-licensing.md` |
+| CPT-03 | B8, C1, C3 | Admin, Catalog, Ingestion, Pricing, Web | admin, ingestion, integration, browser | `docs/data-licensing.md`, `docs/search.md` |
 | CPT-04 | B8 | Admin | admin, browser | `docs/deployment/first-run.md` |
 | CPT-05 | B8, B10 | Admin, Ai | AI (fakes), admin | `docs/ai-features.md` |
 | CPT-06 | B8, B9, B10 | Admin | integration | `docs/data-licensing.md` |
@@ -192,7 +192,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | SRCH-04 | B7 | Catalog | catalog | `docs/search.md` |
 | SRCH-05 | B7, B10 | Catalog | catalog, AI (fakes) | `docs/search.md` |
 | SRCH-06 | B7 | Web | browser | `docs/search.md` |
-| DESC-01 | B7, B8, C1 | Catalog, Web | catalog, browser | `docs/search.md` |
+| DESC-01 | B7, B8, C1, C3 | Catalog, Web | catalog, browser | `docs/search.md` |
 | DESC-02 | B7 | Catalog | catalog | `docs/search.md` |
 | DESC-03 | B7 | Web | browser | `docs/search.md` |
 | DESC-04 | B7 | Web | browser | `docs/search.md` |

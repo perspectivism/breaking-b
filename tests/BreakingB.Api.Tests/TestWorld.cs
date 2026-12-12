@@ -145,6 +145,21 @@ public static class TestWorld
         SupplierUnitLimits = Dataset("ncci-mue-dme-supplier", new UnitLimits(new Dictionary<string, UnitLimit> { [Cane] = new(3, 2, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false), Always),
     };
 
+    /// <summary>
+    /// <see cref="Snapshot"/> with every fee schedule that lists Level I codes loaded, none of them listing any, except
+    /// the drug file, which also lists <paramref name="code"/> at $5.00 a unit (synthetic).
+    /// </summary>
+    public static Snapshot WithDrugCode(string code) => Snapshot with
+    {
+        Physician = Dataset("physician-fee-schedule", new PhysicianRelease([], [], []), Always),
+        Lab = Dataset("clinical-lab", new LabRelease(FrozenDictionary<(string, string), LabRate>.Empty), Always),
+        BaseUnits = Dataset("anesthesia-base-units", new BaseUnits([]), Always),
+        Drugs = Dataset(
+            "part-b-drugs",
+            new DrugRelease(new Dictionary<string, DrugLimit> { [Drug] = new(null, 10, 0.2m, Row("rate_drug", 1)), [code] = new(null, 5, 0.2m, Row("rate_drug", 2)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty),
+            Span("2026-01-01", "2026-10-01")),
+    };
+
     /// <summary><see cref="Snapshot"/> without the equipment suppliers' medically unlikely edits, which then cannot be evaluated.</summary>
     public static readonly Snapshot WithoutUnitLimits = Snapshot with { Bundle = 5, SupplierUnitLimits = new("ncci-mue-dme-supplier", "Synthetic ncci-mue-dme-supplier data", []) };
 

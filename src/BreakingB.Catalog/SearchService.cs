@@ -31,12 +31,15 @@ public sealed record SearchItem(
 
     [Description("The description that matched, when it is not the primary one (DESC-03).")]
     public string? MatchedDescription { get; init; }
+
+    [Description("For a CPT code from an uploaded file: true when no CMS pricing file loaded for the date lists it, shown as \"Not priced by Medicare\"; it is never estimated (CPT-03). False otherwise.")]
+    public bool NotPricedByMedicare { get; init; }
 }
 
 public sealed record DescriptionItem(
     string Text,
-    [property: Description("long or short.")] string Type,
-    [property: Description("Who published it: CMS.")] string Source);
+    [property: Description("long, medium or short.")] string Type,
+    [property: Description("Who published it: CMS, or AMA for a description from a CPT file an Admin uploaded (CPT-03).")] string Source);
 
 /// <summary>Descriptions shown once each (DESC-02).</summary>
 public static partial class Descriptions
@@ -80,7 +83,26 @@ public sealed class SearchService(NpgsqlDataSource database)
     /// <summary>The most results one search returns.</summary>
     public const int Most = 20;
 
-    public Task<SearchResponse> CodesAsync(string q, DateOnly date) => SearchAsync("ref.hcpcs_code", "code", q, date);
+    /// <summary>CMS's codes for the date, and the codes of CPT files an Admin uploaded (CPT-03), ranked together.</summary>
+    public async Task<SearchResponse> CodesAsync(string q, DateOnly date)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        q = q.Trim();
+        await using var connection = await database.OpenConnectionAsync();
+        var cms = await connection.QueryAsync<Found>(Sql("ref.hcpcs_code", "code"), Parameters(q, date));
+        var uploaded = await connection.QueryAsync<Uploaded>(UploadedSql, Parameters(q, date));
+        SearchMetrics.Record("code", started);
+
+        // An uploaded code is Level I, which CMS's code file does not hold (CODE-02), so each code comes from one list.
+        var tiers = new[] { "exact", "prefix", "words", "similar" };
+        return new SearchResponse(
+            [.. cms.Select(r => (Item: Item(r), r.Matched, r.Score))
+                .Concat(uploaded.Select(r => (Item: Item(r), r.Matched, r.Score)))
+                .OrderBy(r => Array.IndexOf(tiers, r.Matched)).ThenByDescending(r => r.Score).ThenBy(r => r.Item.Code, StringComparer.Ordinal)
+                .Take(Most)
+                .Select(r => r.Item)],
+            null);
+    }
 
     public Task<SearchResponse> ModifiersAsync(string q, DateOnly date) => SearchAsync("ref.hcpcs_modifier", "modifier", q, date);
 
@@ -122,12 +144,43 @@ public sealed class SearchService(NpgsqlDataSource database)
                   + word_similarity(@q, coalesce(long_description, short_description, '')) AS score
               FROM found ORDER BY tier, score DESC, code LIMIT {Most})
             SELECT code AS Code, long_description AS Long, short_description AS Short,
-              (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched,
+              (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched, score::float8 AS Score,
               to_tsvector('english', coalesce(long_description, '')) @@ websearch_to_tsquery('english', @q)
                 OR coalesce(long_description, '') %> @q AS LongMatched
             FROM best ORDER BY tier, score DESC, code
             """;
     }
+
+    /// <summary>
+    /// The search of uploaded CPT descriptions (CPT-03, CODE-05), with the parameters of <see cref="Sql"/>: each kind of
+    /// match through its own index (SearchPlanTests), then each matched code's descriptions from the newest upload that
+    /// holds it (upload IDs are UUIDv7, so they sort by time). Every type the file has is searched and shown.
+    /// </summary>
+    internal static readonly string UploadedSql =
+        $"""
+        WITH candidate AS (
+          SELECT 1 AS tier, code FROM search.cpt_description WHERE code = upper(@q)
+          UNION ALL SELECT 2, code FROM search.cpt_description WHERE code LIKE upper(@prefix) || '%'
+          UNION ALL SELECT 3, code FROM search.cpt_description WHERE to_tsvector('english', body) @@ websearch_to_tsquery('english', @q)
+          UNION ALL SELECT 4, code FROM search.cpt_description WHERE body %> @q),
+        found AS (SELECT code, min(tier) AS tier FROM candidate GROUP BY code),
+        described AS (
+          SELECT DISTINCT ON (d.code, d.type) d.code, d.type, d.body
+          FROM search.cpt_description d WHERE d.code IN (SELECT code FROM found)
+          ORDER BY d.code, d.type, d.upload_id DESC),
+        scored AS (
+          SELECT f.code, f.tier,
+            max(d.body) FILTER (WHERE d.type = 'long') AS long,
+            max(d.body) FILTER (WHERE d.type = 'medium') AS medium,
+            max(d.body) FILTER (WHERE d.type = 'short') AS short,
+            max(ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @q)) + word_similarity(@q, d.body)) AS score,
+            (array_agg(d.type ORDER BY ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @q)) + word_similarity(@q, d.body) DESC, d.type))[1] AS best
+          FROM found f JOIN described d ON d.code = f.code
+          GROUP BY f.code, f.tier)
+        SELECT code AS Code, long AS Long, medium AS Medium, short AS Short,
+          (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched, score::float8 AS Score, best AS Best
+        FROM scored ORDER BY tier, score DESC, code LIMIT {Most}
+        """;
 
     /// <summary>The parameters of <see cref="Sql"/>; a prefix search treats LIKE's wildcards as absent.</summary>
     internal static object Parameters(string q, DateOnly date) =>
@@ -136,10 +189,27 @@ public sealed class SearchService(NpgsqlDataSource database)
     // CMS publishes a long and a short description; the long one leads (DESC-01).
     private static SearchItem Item(Found row) => Item(row.Code, row.Long, row.Short, row.Matched, row.LongMatched);
 
+    // An uploaded file's descriptions, labeled AMA, the most complete first (DESC-01).
+    private static SearchItem Item(Uploaded row)
+    {
+        var descriptions = Descriptions.Distinct(
+            [new(row.Long ?? string.Empty, "long", Ama), new(row.Medium ?? string.Empty, "medium", Ama), new(row.Short ?? string.Empty, "short", Ama)]);
+        var primary = row.Long ?? row.Medium ?? row.Short;
+        var matched = row.Best switch { "long" => row.Long, "medium" => row.Medium, _ => row.Short };
+        return new SearchItem(row.Code, primary, row.Short, row.Matched)
+        {
+            Descriptions = descriptions,
+            MatchedDescription = row.Matched is "words" or "similar" && matched != primary && descriptions.Any(d => d.Text == matched) ? matched : null,
+        };
+    }
+
+    /// <summary>Who published an uploaded description.</summary>
+    public const string Ama = "AMA";
+
     /// <summary>A result from a code's descriptions; <paramref name="longMatched"/> says whether the long one matched.</summary>
     public static SearchItem Item(string code, string? longDescription, string? shortDescription, string matched, bool longMatched)
     {
-        var row = new Found(code, longDescription, shortDescription, matched, longMatched);
+        var row = new Found(code, longDescription, shortDescription, matched, 0, longMatched);
         var descriptions = Descriptions.Distinct([new(row.Long ?? string.Empty, "long", "CMS"), new(row.Short ?? string.Empty, "short", "CMS")]);
         var matchedOther = row.Matched is "words" or "similar" or "meaning" && row.Long is not null && !row.LongMatched && descriptions.Count > 1;
         return new SearchItem(row.Code, row.Long ?? row.Short, row.Short, row.Matched)
@@ -149,5 +219,7 @@ public sealed class SearchService(NpgsqlDataSource database)
         };
     }
 
-    private sealed record Found(string Code, string? Long, string? Short, string Matched, bool LongMatched);
+    private sealed record Found(string Code, string? Long, string? Short, string Matched, double Score, bool LongMatched);
+
+    private sealed record Uploaded(string Code, string? Long, string? Medium, string? Short, string Matched, double Score, string Best);
 }

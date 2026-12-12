@@ -25,7 +25,7 @@ How Breaking B uses PostgreSQL. Every column: [Database schema](../reference/dat
 | `staging` | The release being loaded; empty otherwise |
 | `ops` | Settings, audit, people's requests, source definitions, accepted licenses, alerts firing in Prometheus |
 | `job` | Bulk jobs: their pricing inputs, skipped claims and results, until deleted or expired |
-| `search` | Search data; no tables yet |
+| `search` | Search data: embeddings, and the descriptions of uploaded CPT files |
 
 Nobody's individual pricing requests are stored.
 
@@ -160,6 +160,8 @@ Code search (SRCH-01) has its own indexes on `ref.hcpcs_code`, because the [load
 | Similar words, such as a misspelling | GIN trigram index on the long description, else the short one |
 
 `SearchPlanTests` runs the search's own query for each kind of match over ten synthetic releases and fails on a sequential scan of `ref.hcpcs_code`.
+
+Uploaded CPT descriptions (CPT-03) are searched in the same four ways, each through its own index on `search.cpt_description`: a B-tree on `code` with `text_pattern_ops`, a GIN index on each description's text-search vector, and the GIN trigram index on the description. `SearchPlanTests` runs that query over two synthetic uploads of 9,999 codes, three descriptions each, and fails on a sequential scan. An upload's rows wait in the GIN indexes' pending lists until autovacuum merges them; until then, a search may read every row.
 
 ## Migrations
 

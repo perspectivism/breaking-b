@@ -6,7 +6,9 @@ using System.Text.Json;
 using BreakingB.Admin;
 using BreakingB.Api.Endpoints;
 using BreakingB.Api.Hosting;
+using BreakingB.Catalog;
 using BreakingB.Identity;
+using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
@@ -267,6 +269,53 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.NotEqual(JsonValueKind.Null, removed.GetProperty("removalPending").ValueKind);
         Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM search.cpt_description"));
         Assert.Equal(1, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.cpt_removal"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-03")]
+    [Trait("Req", "CODE-05")]
+    [Trait("Req", "DESC-01")]
+    public async Task Uploaded_descriptions_are_searched_and_a_code_no_pricing_file_lists_is_not_priced_by_medicare()
+    {
+        // The drug file lists the first synthetic code; no CMS file lists the second. Every dataset serves May 1.
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.WithDrugCode(Code(1)));
+        try
+        {
+            await AcceptUploadAsync();
+            await Ok(await Upload(File(2), 2026));
+            using var user = api.As("searcher");
+            var words = new { q = "synthetic long description", date = "2026-05-01" };
+
+            // Not served on this channel yet: left out (CPT-10).
+            Assert.Empty((await Ok(await user.Post("/api/v1/codes/search", words))).GetProperty("items").EnumerateArray());
+
+            await Ok(await Put("/cpt/channels", new { web = true }));
+            var items = (await Ok(await user.Post("/api/v1/codes/search", words))).GetProperty("items").EnumerateArray().ToList();
+            Assert.Equal([Code(1), Code(2)], items.Select(i => i.GetProperty("code").GetString()));
+            Assert.Equal("Synthetic long description 1", items[0].GetProperty("description").GetString());
+            Assert.Equal(
+                [("long", SearchService.Ama), ("short", SearchService.Ama)],
+                items[0].GetProperty("descriptions").EnumerateArray().Select(d => (d.GetProperty("type").GetString(), d.GetProperty("source").GetString())));
+            Assert.False(items[0].GetProperty("notPricedByMedicare").GetBoolean());
+            Assert.True(items[1].GetProperty("notPricedByMedicare").GetBoolean());
+
+            // By code, exactly; a match on the short description says which.
+            var exact = Assert.Single((await Ok(await user.Post("/api/v1/codes/search", new { q = Code(2), date = "2026-05-01" }))).GetProperty("items").EnumerateArray());
+            Assert.Equal("exact", exact.GetProperty("matched").GetString());
+            var shortly = (await Ok(await user.Post("/api/v1/codes/search", new { q = "Synthetic 2", date = "2026-05-01" }))).GetProperty("items")[0];
+            Assert.Equal(Code(2), shortly.GetProperty("code").GetString());
+
+            // A fee schedule loaded without its Level I rows cannot tell: nothing is marked.
+            snapshots.Use(TestWorld.WithDrugCode(Code(1)) with { WithoutLevelOne = new HashSet<Guid> { Guid.Empty } });
+            Assert.All(
+                (await Ok(await user.Post("/api/v1/codes/search", words))).GetProperty("items").EnumerateArray(),
+                i => Assert.False(i.GetProperty("notPricedByMedicare").GetBoolean()));
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
     }
 
     [Fact]

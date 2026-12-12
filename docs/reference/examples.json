@@ -27,7 +27,8 @@
                 "source": "CMS"
               }
             ],
-            "matchedDescription": null
+            "matchedDescription": null,
+            "notPricedByMedicare": false
           }
         ],
         "next": null,
@@ -63,7 +64,8 @@
                 "source": "CMS"
               }
             ],
-            "matchedDescription": null
+            "matchedDescription": null,
+            "notPricedByMedicare": false
           }
         ],
         "next": null,
@@ -8532,7 +8534,8 @@
               ],
               "matchedDescription": null
             },
-            "matched": "words"
+            "matched": "words",
+            "notPricedByMedicare": false
           }
         ]
       }
@@ -8565,7 +8568,8 @@
               ],
               "matchedDescription": null
             },
-            "matched": "words"
+            "matched": "words",
+            "notPricedByMedicare": false
           }
         ]
       }

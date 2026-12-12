@@ -6806,10 +6806,10 @@ export interface components {
       status?: string;
     };
     DescriptionItem: {
-      /** @description Who published it: CMS. */
+      /** @description Who published it: CMS, or AMA for a description from a CPT file an Admin uploaded (CPT-03). */
       source: string;
       text: string;
-      /** @description long or short. */
+      /** @description long, medium or short. */
       type: string;
     };
     DifferenceBody: {
@@ -7888,6 +7888,8 @@ export interface components {
       matched: string;
       /** @description The description that matched, when it is not the primary one (DESC-03). */
       matchedDescription?: null | string;
+      /** @description For a CPT code from an uploaded file: true when no CMS pricing file loaded for the date lists it, shown as "Not priced by Medicare"; it is never estimated (CPT-03). False otherwise. */
+      notPricedByMedicare?: boolean;
       shortDescription: null | string;
     };
     SearchResponse: {

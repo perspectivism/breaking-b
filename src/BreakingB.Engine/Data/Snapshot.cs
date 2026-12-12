@@ -53,6 +53,9 @@ public sealed record Snapshot
 
     public Dataset<AddOnEdits> AddOnEdits { get; init; } = new("ncci-add-on", "Add-on code edits", []);
 
+    /// <summary>The releases loaded without their Level I rows (CPT-09): what they leave out says nothing about Level I codes.</summary>
+    public IReadOnlySet<Guid> WithoutLevelOne { get; init; } = FrozenSet<Guid>.Empty;
+
     /// <summary>The datasets with a release that waits for its license or terms to be accepted (ING-20).</summary>
     public IReadOnlySet<string> AwaitingLicense { get; init; } = FrozenSet<string>.Empty;
 

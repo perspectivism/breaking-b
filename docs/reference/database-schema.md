@@ -1417,6 +1417,8 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((code ~ '^[0-9]{4}[0-9A-Z]$'::text))`
 - `CHECK ((type = ANY (ARRAY['long'::text, 'medium'::text, 'short'::text])))`
 - `INDEX gin (body gin_trgm_ops)`
+- `INDEX btree (code text_pattern_ops)`
+- `INDEX gin (to_tsvector('english'::regconfig, body))`
 
 ### search.document_chunk
 

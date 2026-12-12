@@ -121,7 +121,8 @@ Response `200`:
           "source": "CMS"
         }
       ],
-      "matchedDescription": null
+      "matchedDescription": null,
+      "notPricedByMedicare": false
     }
   ],
   "next": null,
@@ -163,7 +164,8 @@ Response `200`:
           "source": "CMS"
         }
       ],
-      "matchedDescription": null
+      "matchedDescription": null,
+      "notPricedByMedicare": false
     }
   ],
   "next": null,
@@ -6436,8 +6438,8 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `text` | string | yes |  |
-| `type` | string | yes | long or short. |
-| `source` | string | yes | Who published it: CMS. |
+| `type` | string | yes | long, medium or short. |
+| `source` | string | yes | Who published it: CMS, or AMA for a description from a CPT file an Admin uploaded (CPT-03). |
 
 ### DifferenceBody
 
@@ -7481,6 +7483,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `matched` | string | yes | exact, prefix, words, similar or meaning (semantic, when AI is available). |
 | `descriptions` | [DescriptionItem](#descriptionitem)[] |  | Every distinct description, the primary first, each once (DESC-02, DESC-05). |
 | `matchedDescription` | string |  | The description that matched, when it is not the primary one (DESC-03). |
+| `notPricedByMedicare` | boolean |  | For a CPT code from an uploaded file: true when no CMS pricing file loaded for the date lists it, shown as "Not priced by Medicare"; it is never estimated (CPT-03). False otherwise. |
 
 ### SearchResponse
 

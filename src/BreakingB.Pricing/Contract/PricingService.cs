@@ -115,6 +115,30 @@ public sealed class PricingService(Snapshots snapshots)
         return new PricingOutcome([], null, response) { Priced = result };
     }
 
+    /// <summary>
+    /// Marks the codes from uploaded CPT files that no CMS pricing file loaded for the date lists (CPT-03): no payment
+    /// system has the code, as pricing would find. Nothing is marked unless every fee schedule that lists Level I codes
+    /// has a release for the date loaded with its Level I rows, since otherwise the answer is not known.
+    /// </summary>
+    public SearchResponse MarkNotPriced(SearchResponse found, DateOnly date)
+    {
+        if (snapshots.Current is not { } data
+            || new[] { data.Physician.On(date)?.Release, data.Lab.On(date)?.Release, data.BaseUnits.On(date)?.Release, data.Drugs.On(date)?.Release }
+                .Any(r => r is null || data.WithoutLevelOne.Contains(r.Value)))
+        {
+            return found;
+        }
+
+        return found with
+        {
+            Items = [.. found.Items.Select(item =>
+                CodeShape.IsLevelOne(item.Code) && item.Descriptions.Any(d => d.Source == SearchService.Ama)
+                    && Engine.Inputs(new LineRequest { Id = "1", Code = item.Code, DateOfService = date }, data, dates: false).Unavailable?.Code == ReasonCodes.NoPaymentSystem
+                    ? item with { NotPricedByMedicare = true }
+                    : item)],
+        };
+    }
+
     /// <param name="dates">Whether to list the dates each line can be priced on; bulk intake does not need them.</param>
     public async Task<(RequiredInputsResponse? Result, IReadOnlyList<FieldError> Errors)> InputsAsync(PriceRequestBody body, bool dates = true)
     {

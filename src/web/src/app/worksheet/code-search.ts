@@ -69,6 +69,9 @@ type Found =
             @if (item.matchedDescription; as matched) {
               <span class="matched">matched: “{{ matched }}”</span>
             }
+            @if (item.notPricedByMedicare) {
+              <span class="not-priced">Not priced by Medicare</span>
+            }
           </li>
         }
         @if (load().length > 0) {

@@ -794,7 +794,8 @@ Structured result:
         ],
         "matchedDescription": null
       },
-      "matched": "words"
+      "matched": "words",
+      "notPricedByMedicare": false
     }
   ]
 }
@@ -843,7 +844,8 @@ Structured result:
         ],
         "matchedDescription": null
       },
-      "matched": "words"
+      "matched": "words",
+      "notPricedByMedicare": false
     }
   ]
 }
