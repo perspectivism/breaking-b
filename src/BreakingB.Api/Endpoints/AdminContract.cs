@@ -6,6 +6,25 @@ using Npgsql;
 
 namespace BreakingB.Api.Endpoints;
 
+/// <summary>The payment modifiers on the CPT content page (ADR 0021).</summary>
+public sealed record PaymentModifiersBody(
+    [property: Description("Whether CPT content is enabled. While it is not, no modifier or manual words are shown, and pricing uses none.")] bool Enabled,
+    [property: Description("Every role, in key order, with what the current manual says and what an Admin confirmed.")] IReadOnlyList<PaymentModifierState> Roles,
+    [property: Description("Roles that share a modifier in the lists in use, other than those the manual shares.")] IReadOnlyList<string> Warnings)
+{
+    public static async Task<PaymentModifiersBody> ReadAsync(NpgsqlConnection connection)
+    {
+        var states = await PaymentModifiers.ReadAsync(connection);
+        return await PaymentModifiers.EnabledAsync(connection)
+            ? new(true, states, PaymentModifiers.Warnings(PaymentModifiers.InUse(states)))
+            : new(false, [.. states.Select(s => s with { Found = [], Words = null, Confirmed = null, ConfirmedFromCms = null })], []);
+    }
+}
+
+/// <summary>Every role's payment modifiers, confirmed at once (ADR 0021).</summary>
+public sealed record PaymentModifierConfirmation(
+    [property: Description("The modifiers by role key. An empty list says the role has no modifier.")] IReadOnlyDictionary<string, IReadOnlyList<string>> Modifiers);
+
 /// <summary>The CPT content page (ADM-02): what is in force, what the Admin chose, and what they may accept.</summary>
 public sealed record CptBody(
     [property: Description("The mode in force: none, download or upload. None while no acceptance for the chosen mode holds.")] string Mode,

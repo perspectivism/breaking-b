@@ -54,6 +54,28 @@ public sealed class DocumentTests : IAsyncLifetime
         "Not a passage.",
     ];
 
+    // Chapter 12's words, with synthetic modifiers; unusual services' words are missing, so it is not found.
+    private static readonly string[] ModifierPage =
+    [
+        "Chapter 12 - Physicians",
+        "Table of Contents",
+        "(Rev. 13464; Issued: 11-14-25)",
+        "20.5 - Adjustments",
+        "40.2 - Modifiers",
+        "40.4 - Payment",
+        "20.5 - Adjustments",
+        "(Rev. 1, 10-01-03)",
+        "No adjustments are made for CPT modifiers -QA (one), -QB (two",
+        "words), and -QC (three); and",
+        "40.2 - Modifiers",
+        "(Rev. 1, 10-01-03)",
+        "A service that is significantly less than usually required may be billed with the \"-QE\" modifier.",
+        "For these, physicians use CPT modifier \"-QF\" for these return trips.",
+        "40.4 - Payment",
+        "(Rev. 1, 10-01-03)",
+        "Separate payment is allowed for visits and procedures billed with modifier \"-QF\" or \"-QG.\"",
+    ];
+
     private Bench _bench = null!;
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -290,6 +312,45 @@ public sealed class DocumentTests : IAsyncLifetime
     [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, review: { on: 2026-12-08, sha256: a, revisions: a } }")]
     [InlineData("  - { id: a, title: A, url: https://www.cms.gov/a.pdf, review: { on: 2026-12-08 } }")]
     public void List_that_makes_no_sense_is_refused(string document) => Assert.Throws<InvalidDataException>(() => Parse(1, document));
+
+    [Fact]
+    [Trait("Req", "CPT-06")]
+    [Trait("Req", "DOC-01")]
+    public async Task Payment_modifiers_are_read_only_while_cpt_content_is_enabled_and_once_for_a_version_in_use()
+    {
+        // Synthetic: the manual's words around modifiers of a shape no real modifier has here, labeled as such (ADR 0021).
+        Cms.Pdf(Manual, Pdf(ModifierPage));
+        var list = $"#1\n  - id: claims-manual-12\n    title: Chapter 12\n    url: https://www.cms.gov{Manual}\n    sections: true\n";
+        await CheckAsync(list);
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.payment_modifier_reading"));
+
+        await _bench.ExecuteAsync("INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')");
+        await CheckAsync(list);
+        Assert.Equal(2, Cms.FilesSent);
+        Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM release.document_version"));
+        Assert.Equal(
+            [
+                "no-adjustment|QA,QB,QC|20.5|1", "reduced-services|QE|40.2|1", "return-to-operating-room|QF|40.2|1",
+                "separate-payment|QF,QG|40.4|1", "unusual-services||40.2",
+            ],
+            await _bench.ListAsync<string>(
+                "SELECT concat_ws('|', role, array_to_string(modifiers, ','), section, page) FROM release.payment_modifier_reading ORDER BY role"));
+        Assert.Contains("CPT modifiers -QA", await _bench.QueryAsync<string>("SELECT words FROM release.payment_modifier_reading WHERE role = 'no-adjustment'"), StringComparison.Ordinal);
+
+        Assert.Equal(
+            ["Chapter 12 names the payment modifiers of 5 rules otherwise than an Admin confirmed: check them on the CPT content page."],
+            await _bench.ListAsync<string>("SELECT message FROM release.notice WHERE resolved_at IS NULL AND document_id = 'claims-manual-12'"));
+
+        // Read once: the next check asks only whether the file changed. Once confirmed as read, the notice is resolved.
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.payment_modifier (role, modifiers, cms_modifiers, confirmed_by)
+            SELECT role, modifiers, modifiers, 'admin' FROM release.payment_modifier_reading
+            """);
+        await CheckAsync(list);
+        Assert.Equal(2, Cms.FilesSent);
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.notice WHERE resolved_at IS NULL"));
+    }
 
     [Fact]
     public void Text_is_read_without_characters_that_cannot_be_stored()

@@ -59,6 +59,12 @@ public sealed record Snapshot
     /// <summary>Whether this instance uses CPT content (CPT-01).</summary>
     public bool CptContent { get; init; }
 
+    /// <summary>
+    /// The modifiers an Admin confirmed for each payment rule, by role (ADR 0021): CPT content, so empty while it is
+    /// not enabled. A role that is missing has not been confirmed.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> PaymentModifiers { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
     public Policy Policy { get; init; } = Policy.BuiltIn;
 
     /// <summary>The datasets whose latest update is held, and since when.</summary>

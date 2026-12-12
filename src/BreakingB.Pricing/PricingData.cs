@@ -62,6 +62,8 @@ public static class PricingData
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),
             Lab = await releases.EachAsync("clinical-lab", ReadLabAsync),
+            PaymentModifiers = (await connection.QueryAsync<(string Role, string[] Modifiers)>("SELECT role, modifiers FROM release.payment_modifier"))
+                .ToDictionary(m => m.Role, m => (IReadOnlyList<string>)m.Modifiers, StringComparer.Ordinal),
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,

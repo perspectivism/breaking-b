@@ -7742,7 +7742,8 @@
             "newValue": {
               "uploads": 0,
               "findings": 0,
-              "approvals": 0
+              "approvals": 0,
+              "modifiers": 0
             }
           },
           {

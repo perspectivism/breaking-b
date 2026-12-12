@@ -178,9 +178,9 @@ public static class CptActions
     }
 
     /// <summary>
-    /// Removes all CPT content (CPT-06): uploaded descriptions, Level I web lookup findings and agents' pending lookups
-    /// here, at once; reference rows, embeddings and unfiltered archives by ingestion, which this records the request
-    /// for. The license records stay, as the audit needs them.
+    /// Removes all CPT content (CPT-06): uploaded descriptions, Level I web lookup findings, agents' pending lookups and
+    /// the payment modifiers here, at once; reference rows, embeddings and unfiltered archives by ingestion, which this
+    /// records the request for. The license records stay, as the audit needs them.
     /// </summary>
     public static async Task RemoveAllAsync(NpgsqlConnection connection, string actor, DateOnly today)
     {
@@ -191,10 +191,13 @@ public static class CptActions
         // Web lookup findings that are or may quote Level I content, and the lookups agents asked for, which may name it.
         var findings = await connection.ExecuteAsync("DELETE FROM search.lookup_finding WHERE level_one", transaction: transaction);
         var approvals = await connection.ExecuteAsync("DELETE FROM ops.lookup_approval", transaction: transaction);
+
+        // The payment modifiers read from CMS's manuals, and their confirmation (ADR 0021).
+        var modifiers = await connection.ExecuteAsync("DELETE FROM ops.payment_modifier; DELETE FROM release.payment_modifier_reading", transaction: transaction);
         await WithdrawAllAsync(connection, actor, transaction);
         await SaveAsync(connection, actor, state.Settings, new CptSettings(), transaction);
         await connection.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by) VALUES (@actor)", new { actor }, transaction);
-        await Audit.AddAsync(connection, actor, "remove all CPT content", "cpt", null, new { uploads, findings, approvals }, transaction);
+        await Audit.AddAsync(connection, actor, "remove all CPT content", "cpt", null, new { uploads, findings, approvals, modifiers }, transaction);
         await transaction.CommitAsync();
     }
 

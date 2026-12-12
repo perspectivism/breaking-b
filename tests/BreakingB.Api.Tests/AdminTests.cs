@@ -270,6 +270,69 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     }
 
     [Fact]
+    [Trait("Req", "CPT-06")]
+    [Trait("Req", "CPT-10")]
+    public async Task Payment_modifiers_are_confirmed_all_at_once_while_cpt_content_is_enabled_and_removed_with_it()
+    {
+        // What ingestion read from a version of chapter 12: synthetic modifiers in letter-first shapes (ADR 0021).
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            DELETE FROM ops.payment_modifier; DELETE FROM release.payment_modifier_reading;
+            INSERT INTO release.document (id, title) VALUES ('claims-manual-12', 'Chapter 12') ON CONFLICT DO NOTHING;
+            WITH terms AS (
+              INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+              VALUES ('https://www.cms.gov/m', '2026-12-01', 'test', true, true, true, true, false) RETURNING id),
+            version AS (
+              INSERT INTO release.document_version (document_id, url, publisher_version, sha256, byte_length, retrieved_at, terms_id, list_version, level_one)
+              SELECT 'claims-manual-12', 'https://www.cms.gov/c12.pdf', 'Rev. 1', repeat('e', 64), 10, now(), terms.id, 1, 'unknown' FROM terms RETURNING id)
+            INSERT INTO release.payment_modifier_reading (version_id, role, modifiers, words, section, page)
+            SELECT version.id, r.role, r.modifiers, r.words, r.section, 7 FROM version, (VALUES
+              ('no-adjustment', '{QA,QB}'::text[], 'CPT modifiers -QA (a) and -QB (b)', '20.5'),
+              ('unusual-services', '{QC}', 'billed with the "-QC" modifier', '40.2')) AS r (role, modifiers, words, section);
+            """);
+
+        var hidden = await Ok(await _admin.Get(Admin + "/cpt/payment-modifiers"));
+        Assert.False(hidden.GetProperty("enabled").GetBoolean());
+        Assert.DoesNotContain("QA", hidden.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(PaymentModifiers.Roles.Count, hidden.GetProperty("roles").GetArrayLength());
+        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All() }), "Enable CPT content first");
+
+        await AcceptDownloadAsync();
+        var read = await Ok(await _admin.Get(Admin + "/cpt/payment-modifiers"));
+        var unusual = Role(read, "unusual-services");
+        Assert.Equal(["QC"], unusual.GetProperty("found").EnumerateArray().Select(m => m.GetString()));
+        Assert.Equal("toConfirm", unusual.GetProperty("status").GetString());
+        Assert.Equal("https://www.cms.gov/c12.pdf", unusual.GetProperty("url").GetString());
+        Assert.Equal(7, unusual.GetProperty("page").GetInt32());
+        Assert.Equal("notRead", Role(read, "bilateral").GetProperty("status").GetString());
+
+        // Every role at once, each modifier two letters or digits, one where the role takes one.
+        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = new Dictionary<string, string[]> { ["unusual-services"] = ["QC"] } }), "every role is confirmed at once");
+        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All(("unusual-services", ["QC", "QD"])) }), "Unusual services takes one modifier");
+        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All(("unusual-services", ["Q"])) }), "two letters or digits");
+        await Refused(await Put("/cpt/payment-modifiers", new { modifiers = All(("no-adjustment", ["QA", "QA"])) }), "given twice");
+
+        var confirmed = await Ok(await Put("/cpt/payment-modifiers", new { modifiers = All(("no-adjustment", ["QA", "QB"]), ("unusual-services", ["QA"])) }));
+        Assert.Equal("confirmed", Role(confirmed, "no-adjustment").GetProperty("status").GetString());
+        Assert.True(Role(confirmed, "unusual-services").GetProperty("changedByAdmin").GetBoolean());
+        Assert.Equal(["No change to the fee schedule amount and Unusual services share a modifier."], confirmed.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
+        var audit = await connection.QuerySingleAsync<string>("SELECT new_value::text FROM ops.audit_entry WHERE action = 'confirm payment modifiers' ORDER BY id DESC LIMIT 1");
+        Assert.DoesNotContain("QA", audit, StringComparison.Ordinal);
+        Assert.Contains("unusual-services", audit, StringComparison.Ordinal);
+        Assert.Equal(["QA"], await connection.QuerySingleAsync<string[]>("SELECT modifiers FROM release.payment_modifier WHERE role = 'unusual-services'"));
+
+        await Ok(await _admin.Post(Admin + "/cpt/removal", new { confirmation = AdminEndpoints.RemovalConfirmation }));
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT (SELECT count(*) FROM ops.payment_modifier) + (SELECT count(*) FROM release.payment_modifier_reading)"));
+
+        static JsonElement Role(JsonElement body, string role) => body.GetProperty("roles").EnumerateArray().Single(r => r.GetProperty("role").GetString() == role);
+
+        // Every role with no modifier, but those given.
+        static Dictionary<string, string[]> All(params (string Role, string[] Modifiers)[] given) =>
+            PaymentModifiers.Roles.ToDictionary(r => r.Role, r => given.FirstOrDefault(g => g.Role == r.Role).Modifiers ?? []);
+    }
+
+    [Fact]
     [Trait("Req", "CPT-03")]
     public async Task An_upload_has_its_own_body_limit()
     {

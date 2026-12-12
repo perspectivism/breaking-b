@@ -22,7 +22,7 @@ Option 3, chosen by the maintainer on 2026-12-09.
 - **Source:** the Medicare Claims Processing Manual, public on CMS's site: [chapter 23](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf) labels fee schedule fields with their modifiers, and [chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf) has others. Breaking B reads them only once CPT content is enabled, and keeps the result in the operator's database. Removing CPT content removes it, and while the permission is withdrawn (CPT-10) its rules are unpriced.
 - **Confirmation:** one administration screen lists every rule with the modifier found, the manual's words and a link to the page. The Admin can change or fill in any modifier and confirms all at once. It rejects what is not a valid modifier and warns when two rules share one. Until confirmed, or left blank, a rule's lines are unpriced.
 - **Changed by an Admin:** kept beside CMS's value, with who and when, and labeled on results. A later manual never overwrites it; if CMS's value changes, the Admin chooses. Percentages cannot be changed.
-- **Each new version of the manual** is compared with the confirmed list. A missing or changed modifier, or an unexpected one shared by two rules, holds the update; the confirmed list keeps pricing. A new payment modifier is reported.
+- **Each new version of the manual** is compared with the confirmed list. Where it names a rule's modifiers otherwise, or no longer names them, the confirmed list keeps pricing, the rule is marked as changed by CMS, and the Admins get a notice, naming no modifier, until they confirm again.
 - **A CPT modifier without a confirmed rule** is never ignored: its line is unpriced, with the reason. Modifiers that CMS says change no amount are such rules too.
 
 ### Consequences
@@ -31,7 +31,16 @@ Option 3, chosen by the maintainer on 2026-12-09.
 - Good: every modifier traces to CMS or to a named Admin.
 - Bad: reading a document can fail when CMS rewords it. It then holds the update.
 - Bad: the first reading has no earlier one to compare with. The Admin's confirmation, and the fee files where they have the same modifier, stand in for it.
+- Bad: a payment rule CMS adds is read only once the code names it and its words.
 - Bad: the manual can lag behind a final rule, so each year's rule still needs a review. Two rules need another source: terminated procedures in surgical centers (chapter 14) and the 2027 same-day reduction (the final rule).
+
+## Implementation
+
+- **Sections read:** chapter 23, section 50.6, the Physician Fee Schedule Payment Policy Indicator File record layout, whose field names carry the modifiers of the preoperative, intraoperative and postoperative percentages, multiple procedures, bilateral surgery, assistant at surgery, co-surgeons and team surgeons. Chapter 12: section 20.5 for the modifiers that change no amount, 40.2 for unusual and reduced services and a return to the operating room, and 40.4 for those paid apart from the global surgical package. The code holds the words around each modifier, never a modifier.
+- **When:** the document check reads them while it holds the file, only while CPT content is enabled. A version put in use before then is fetched again once to read them. A rule whose words are not found is kept as not found.
+- **Storage:** `release.payment_modifier_reading` per version, with the words (at most 2,000 characters), section and page; `ops.payment_modifier` for the confirmation, with the manual's modifiers when confirmed. Pricing reads only `release.payment_modifier`, a view that is empty while CPT content is off. No role that reads for people sees any of them.
+- **Screen and API:** `GET` and `PUT /api/v1/admin/cpt/payment-modifiers`. While CPT content is not enabled no modifier or words are shown and a confirmation is refused. The audit log names the rules that changed, never the modifiers.
+- **Tests:** synthetic modifiers in letter-first shapes; the local tier reads the maintainer's copies of both chapters and checks that every rule is found with the expected count of modifiers, printing none.
 
 ## Related
 

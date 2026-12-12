@@ -67,6 +67,15 @@ public sealed class SchemaTests : IAsyncLifetime
     [InlineData("app_reader", "SELECT 1 FROM search.cpt_description", true)]
     [InlineData("people_reader", "SELECT 1 FROM ops.ai_attestation", true)]
     [InlineData("ingestion_writer", "INSERT INTO ops.cpt_removal (requested_by) VALUES ('x')", false)]
+    [InlineData("people_reader", "SELECT 1 FROM release.payment_modifier_reading", false)]
+    [InlineData("people_reader", "SELECT 1 FROM release.payment_modifier", false)]
+    [InlineData("people_reader", "SELECT 1 FROM ops.payment_modifier", false)]
+    [InlineData("app_reader", "SELECT 1 FROM release.payment_modifier_reading", false)]
+    [InlineData("app_reader", "SELECT 1 FROM ops.payment_modifier", false)]
+    [InlineData("app_reader", "SELECT 1 FROM release.payment_modifier", true)]
+    [InlineData("ingestion_writer", "UPDATE release.payment_modifier_reading SET words = ''", false)]
+    [InlineData("ops_reader", "SELECT 1 FROM ops.payment_modifier", true)]
+    [InlineData("ops_reader", "UPDATE ops.payment_modifier SET modifiers = '{}'", false)]
     public async Task Roles_do_only_what_they_need(string role, string sql, bool allowed)
     {
         await using var connection = await _database.Source.OpenConnectionAsync(Cancel);

@@ -92,6 +92,12 @@ public static class AdminEndpoints
         admin.MapPost("/cpt/ai", AttestAiAsync).WithSummary("Allow CPT content to go to one AI destination (CPT-05)");
         admin.MapDelete("/cpt/ai/{destination}", WithdrawAiAsync).WithSummary("Withdraw one AI use of CPT (CPT-05)");
         admin.MapPost("/cpt/uploads", UploadAsync).DisableAntiforgery().WithSummary("Upload descriptions from an AMA data file (CPT-03)");
+        admin.MapGet("/cpt/payment-modifiers", PaymentModifiersAsync)
+            .WithSummary("The modifiers that trigger a payment rule, as CMS's manuals name them and as an Admin confirmed them (ADR 0021)")
+            .WithDescription("CPT content: while it is not enabled, no modifier is shown.");
+        admin.MapPut("/cpt/payment-modifiers", ConfirmModifiersAsync)
+            .WithSummary("Confirm every role's payment modifiers at once (ADR 0021)")
+            .WithDescription("Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. The audit log names the roles that changed, never the modifiers.");
         admin.MapPost("/cpt/removal", RemoveAsync).WithSummary("Remove all CPT content (CPT-06)");
     }
 
@@ -658,6 +664,20 @@ public static class AdminEndpoints
         await CptActions.RemoveAllAsync(connection, Caller.From(context.User).Id, Today(clock));
         await Refresh(context);
         return TypedResults.Ok(await CptBodyAsync(connection, Today(clock), context.RequestServices.GetRequiredService<IConfiguration>()));
+    }
+
+    private static async Task<Ok<PaymentModifiersBody>> PaymentModifiersAsync(NpgsqlDataSource database)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection));
+    }
+
+    private static async Task<Ok<PaymentModifiersBody>> ConfirmModifiersAsync(PaymentModifierConfirmation body, NpgsqlDataSource database, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await PaymentModifiers.ConfirmAsync(connection, Caller.From(context.User).Id, body.Modifiers);
+        await Refresh(context);
+        return TypedResults.Ok(await PaymentModifiersBody.ReadAsync(connection));
     }
 
     private static async Task<Ok<CptBody>> CptChangeAsync(NpgsqlDataSource database, TimeProvider clock, HttpContext context, Func<NpgsqlConnection, DateOnly, Task> change)

@@ -238,6 +238,18 @@ export class AdminApi {
     return this.http.post<Schemas['CptBody']>(`${admin}/cpt/uploads`, form);
   }
 
+  paymentModifiers(): Observable<Schemas['PaymentModifiersBody']> {
+    return this.http.get<Schemas['PaymentModifiersBody']>(`${admin}/cpt/payment-modifiers`);
+  }
+
+  confirmPaymentModifiers(
+    modifiers: Record<string, string[]>,
+  ): Observable<Schemas['PaymentModifiersBody']> {
+    return this.http.put<Schemas['PaymentModifiersBody']>(`${admin}/cpt/payment-modifiers`, {
+      modifiers,
+    });
+  }
+
   remove(confirmation: string): Observable<Schemas['CptBody']> {
     return this.http.post<Schemas['CptBody']>(`${admin}/cpt/removal`, { confirmation });
   }

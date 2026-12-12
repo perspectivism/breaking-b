@@ -94,7 +94,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     [Trait("Req", "ADM-02")]
     [Trait("Req", "CPT-04")]
     [Trait("Req", "CPT-10")]
-    public async Task An_admin_accepts_the_license_only_with_every_statement_and_then_chooses_channels()
+    public async Task An_admin_accepts_the_license_only_with_every_statement_and_then_chooses_channels_and_payment_modifiers()
     {
         var page = await OpenAsync("/admin/cpt");
         var accept = page.GetByRole(AriaRole.Button, new() { Name = "Accept the license" });
@@ -114,8 +114,24 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await page.GetByRole(AriaRole.Button, new() { Name = "Save channels" }).ClickAsync();
         await Expect(page.GetByText("Serving now: Web app", new() { Exact = false })).ToBeVisibleAsync();
 
+        // The payment modifiers, CPT content, show once it is in force: what the manual says, to confirm all at once.
+        var unusual = page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Unusual services" });
+        await Expect(unusual).ToContainTextAsync("QC");
+        await Expect(unusual).ToContainTextAsync("To confirm");
+        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Bilateral procedure" })).ToContainTextAsync("Not found");
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        await page.GetByLabel("Modifiers for Unusual services").FillAsync("QC, QD");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Confirm all" }).ClickAsync();
+        await Expect(page.GetByText("Unusual services takes one modifier", new() { Exact = false })).ToBeVisibleAsync();
+        await page.GetByLabel("Modifiers for Unusual services").FillAsync("qc");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Confirm all" }).ClickAsync();
+        await Expect(page.GetByText("Pricing uses them now", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(unusual).ToContainTextAsync("Confirmed by");
+
         await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).ClickAsync();
         await Expect(page.GetByText("Serving now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByText("Shown once CPT content is in force", new() { Exact = false })).ToBeVisibleAsync();
     }
 
     [Fact]

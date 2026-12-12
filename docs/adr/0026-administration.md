@@ -33,7 +33,6 @@ Spec 2 asks for one administration in the web app, a first-run setup that must f
 
 | Item | Why | Milestone |
 | --- | --- | --- |
-| The payment-modifier confirmation screen ([ADR 0021](0021-payment-modifiers.md)) | It lists the rules that read the manual, which do not exist yet | C3 ([ADR 0035](0035-physician-pricing-scope.md)) |
 | Foundry mapping proposals (ADM-05) | Foundry is not connected yet | B10 |
 | Searching and showing uploaded CPT descriptions, with "not priced by Medicare" for codes no CMS pricing file holds (CPT-03, DESC-01) | Whether CMS prices a Level I code is known only once the physician fee schedule loads; before that, the label would be wrong | C3 ([ADR 0035](0035-physician-pricing-scope.md)) |
 | Web lookup (AI-04) | Its notice states the data terms and cost of the search backend ([ADR 0012](0012-foundry.md)); turning it on saves the notice's ID, and a new backend's ID turns it off until an Admin confirms again | B10 |

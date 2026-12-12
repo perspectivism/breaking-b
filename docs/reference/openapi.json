@@ -4492,6 +4492,136 @@
         }
       }
     },
+    "/api/v1/admin/cpt/payment-modifiers": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "The modifiers that trigger a payment rule, as CMS\u0027s manuals name them and as an Admin confirmed them (ADR 0021)",
+        "description": "CPT content: while it is not enabled, no modifier is shown.",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentModifiersBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Confirm every role\u0027s payment modifiers at once (ADR 0021)",
+        "description": "Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. The audit log names the roles that changed, never the modifiers.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentModifierConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentModifiersBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/cpt/removal": {
       "post": {
         "tags": [
@@ -10522,6 +10652,162 @@
           },
           "reason": {
             "$ref": "#/components/schemas/ReasonBody"
+          }
+        }
+      },
+      "PaymentModifierConfirmation": {
+        "required": [
+          "modifiers"
+        ],
+        "type": "object",
+        "properties": {
+          "modifiers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "The modifiers by role key. An empty list says the role has no modifier."
+          }
+        }
+      },
+      "PaymentModifierState": {
+        "required": [
+          "role",
+          "name",
+          "rule",
+          "document",
+          "url",
+          "revision",
+          "section",
+          "page",
+          "found",
+          "words",
+          "confirmed",
+          "confirmedFromCms",
+          "confirmedBy",
+          "confirmedAt",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "document": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "revision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "section": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "words": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmed": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "confirmedFromCms": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "confirmedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "changedByAdmin": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PaymentModifiersBody": {
+        "required": [
+          "enabled",
+          "roles",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether CPT content is enabled. While it is not, no modifier or manual words are shown, and pricing uses none."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentModifierState"
+            },
+            "description": "Every role, in key order, with what the current manual says and what an Admin confirmed."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Roles that share a modifier in the lists in use, other than those the manual shares."
           }
         }
       },

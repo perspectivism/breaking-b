@@ -68,6 +68,21 @@ public sealed class PricingDataTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "ENG-08")]
+    public async Task Confirmed_payment_modifiers_are_read_only_while_cpt_content_is_enabled()
+    {
+        // Synthetic modifiers in a letter-first shape (ADR 0021).
+        await _bench.ExecuteAsync("INSERT INTO ops.payment_modifier (role, modifiers, cms_modifiers, confirmed_by) VALUES ('no-adjustment', '{QA,QB}', '{QA,QB}', 'admin')");
+        Assert.Empty((await CurrentAsync()).PaymentModifiers);
+
+        await _bench.ExecuteAsync("INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')");
+        var read = (await CurrentAsync()).PaymentModifiers;
+        Assert.Equal(["no-adjustment"], read.Keys);
+        Assert.Equal(["QA", "QB"], read["no-adjustment"]);
+    }
+
+    [Fact]
     [Trait("Req", "ENG-11")]
     public async Task Held_update_is_known()
     {

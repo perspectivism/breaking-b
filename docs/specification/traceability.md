@@ -471,7 +471,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | TST-01 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-02 | B4 | tests | accuracy, gate review | `docs/accuracy.md` |
 | TST-03 | B4, B6, B8 | tests | API, gate review | `docs/development.md` |
-| TST-04 | C1, C2 | tests | licensed tier | `docs/development.md` |
+| TST-04 | C1, C2, C3 | tests | licensed tier | `docs/development.md` |
 | TST-05 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-06 | B7 | Web | gate review | `docs/development.md` |
 | TST-07 | B4, F1 | tests | CI check, accuracy | `docs/accuracy.md` |

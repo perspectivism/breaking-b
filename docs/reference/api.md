@@ -3507,7 +3507,8 @@ Response `200`:
       "newValue": {
         "uploads": 0,
         "findings": 0,
-        "approvals": 0
+        "approvals": 0,
+        "modifiers": 0
       }
     },
     {
@@ -4685,6 +4686,20 @@ Response `200`:
 Upload descriptions from an AMA data file (CPT-03)
 
 **Responses:** 200 [CptBody](#cptbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/v1/admin/cpt/payment-modifiers`
+
+The modifiers that trigger a payment rule, as CMS's manuals name them and as an Admin confirmed them (ADR 0021) CPT content: while it is not enabled, no modifier is shown.
+
+**Responses:** 200 [PaymentModifiersBody](#paymentmodifiersbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### PUT `/api/v1/admin/cpt/payment-modifiers`
+
+Confirm every role's payment modifiers at once (ADR 0021) Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. The audit log names the roles that changed, never the modifiers.
+
+**Body:** [PaymentModifierConfirmation](#paymentmodifierconfirmation)
+
+**Responses:** 200 [PaymentModifiersBody](#paymentmodifiersbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
 ### POST `/api/v1/admin/cpt/removal`
 
@@ -7135,6 +7150,41 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `date` | string (date) | yes |  |
 | `split` | boolean | yes | Whether the Medicare and patient shares would be available, not only the fee schedule amount. |
 | `reason` | [ReasonBody](#reasonbody) | yes |  |
+
+### PaymentModifierConfirmation
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `modifiers` | map of string[] | yes | The modifiers by role key. An empty list says the role has no modifier. |
+
+### PaymentModifiersBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean | yes | Whether CPT content is enabled. While it is not, no modifier or manual words are shown, and pricing uses none. |
+| `roles` | [PaymentModifierState](#paymentmodifierstate)[] | yes | Every role, in key order, with what the current manual says and what an Admin confirmed. |
+| `warnings` | string[] | yes | Roles that share a modifier in the lists in use, other than those the manual shares. |
+
+### PaymentModifierState
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `role` | string | yes |  |
+| `name` | string | yes |  |
+| `rule` | string | yes |  |
+| `document` | string | yes |  |
+| `url` | string | yes |  |
+| `revision` | string | yes |  |
+| `section` | string | yes |  |
+| `page` | integer | yes |  |
+| `found` | string[] | yes |  |
+| `words` | string | yes |  |
+| `confirmed` | string[] | yes |  |
+| `confirmedFromCms` | string[] | yes |  |
+| `confirmedBy` | string | yes |  |
+| `confirmedAt` | string (date-time) | yes |  |
+| `status` | string | yes |  |
+| `changedByAdmin` | boolean |  |  |
 
 ### PointLine
 

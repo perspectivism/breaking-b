@@ -27,7 +27,7 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
             try
             {
                 await UpdateAsync(store, list, document, cancellationToken);
-                await store.NoticeAsync(document.Id, null);
+                await store.NoticeAsync(document.Id, await ModifierNoticeAsync(store, document));
                 await store.MarkCheckedAsync(document.Id, now);
             }
             catch (Exception e) when (e is ContentException or DownloadException)
@@ -41,10 +41,15 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
     {
         var current = await store.CurrentAsync(document.Id);
         var known = current?.ListVersion == list.Version ? current : null;
+
+        // The payment modifiers are read while the file is in hand and CPT content is enabled (ADR 0021); a version
+        // put in use before then is fetched again to read them.
+        var reads = PaymentModifierReader.Reads(document.Id) && await store.KeepsCptAsync();
+        var unread = reads && current is not null && !await store.HasReadingsAsync(document.Id);
         var (file, content) = document.Url is { } url
-            ? await DownloadAsync(list, new Uri(url), known, cancellationToken)
+            ? await DownloadAsync(list, new Uri(url), unread ? null : known, cancellationToken)
             : await FromReleaseAsync(store, document, cancellationToken);
-        if (file is null || file.Sha256 == known?.Sha256)
+        if (file is null || (file.Sha256 == known?.Sha256 && !unread))
         {
             return;
         }
@@ -56,10 +61,24 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
             throw new ContentException("no numbered sections were found.");
         }
 
+        var readings = reads ? PaymentModifierReader.Read(document.Id, chunks) : [];
+        if (file.Sha256 == known?.Sha256)
+        {
+            await store.AddReadingsAsync(document.Id, readings);
+            return;
+        }
+
         // A manual opens with the revision of the whole.
         var revision = document.Sections ? lines.FirstOrDefault(l => l.Text.StartsWith("(Rev", StringComparison.Ordinal))?.Text.Trim('(', ')') : null;
-        await store.ReplaceAsync(document, file with { PublisherVersion = file.PublisherVersion ?? revision }, chunks, list);
+        await store.ReplaceAsync(document, file with { PublisherVersion = file.PublisherVersion ?? revision }, chunks, list, readings);
     }
+
+    // The Admins hear of payment modifiers to confirm, or that CMS changed, until they confirm them (ADR 0021). The
+    // confirmed ones keep pricing meanwhile. The notice names no modifier: they are CPT content.
+    private static async Task<string?> ModifierNoticeAsync(DocumentStore store, DocumentDefinition document) =>
+        PaymentModifierReader.Reads(document.Id) && await store.KeepsCptAsync() && await store.UnconfirmedModifiersAsync(document.Id) is > 0 and var count
+            ? $"{document.Title} names the payment modifiers of {count} {(count == 1 ? "rule" : "rules")} otherwise than an Admin confirmed: check them on the CPT content page."
+            : null;
 
     private async Task<(DocumentFile?, byte[]?)> DownloadAsync(DocumentList list, Uri address, DocumentVersion? known, CancellationToken cancellationToken)
     {

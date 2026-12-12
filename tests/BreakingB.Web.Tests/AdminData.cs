@@ -5,7 +5,8 @@ namespace BreakingB.Web.Tests;
 
 /// <summary>
 /// What the administration screens show in the browser tests and screenshots: a synthetic license text, and a held
-/// release of the ambulance fee schedule whose file changed its columns. Nothing here is CMS content.
+/// release of the ambulance fee schedule whose file changed its columns, and payment modifiers read from a version of
+/// chapter 12 in synthetic letter-first shapes (ADR 0021). Nothing here is CMS content.
 /// </summary>
 public static class AdminData
 {
@@ -38,6 +39,21 @@ public static class AdminData
               (@held, '{"missing": ["RVU_GROUND"], "unexpected": ["GROUND_RVU"], "samples": {"GROUND_RVU": ["1.00", "1.75", "2.25"]}, "types": {"RVU_GROUND": "number", "GROUND_RVU": "number"}}');
             """,
             new { held });
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.document (id, title) VALUES ('claims-manual-12', 'Chapter 12') ON CONFLICT DO NOTHING;
+            WITH terms AS (
+              INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+              VALUES ('https://www.cms.gov/m', '2026-12-01', 'test', true, true, true, true, false) RETURNING id),
+            version AS (
+              INSERT INTO release.document_version (document_id, url, publisher_version, sha256, byte_length, retrieved_at, terms_id, list_version, level_one)
+              SELECT 'claims-manual-12', 'https://www.cms.gov/synthetic-chapter-12.pdf', 'Rev. 1', repeat('e', 64), 10, now(), terms.id, 1, 'unknown' FROM terms
+              WHERE NOT EXISTS (SELECT FROM release.document_version WHERE document_id = 'claims-manual-12') RETURNING id)
+            INSERT INTO release.payment_modifier_reading (version_id, role, modifiers, words, section, page)
+            SELECT version.id, r.role, r.modifiers, r.words, r.section, 7 FROM version, (VALUES
+              ('no-adjustment', '{QA,QB}'::text[], 'Synthetic: no adjustment for modifiers -QA (a) and -QB (b)', '20.5'),
+              ('unusual-services', '{QC}', 'Synthetic: billed with the "-QC" modifier', '40.2')) AS r (role, modifiers, words, section);
+            """);
         return held;
     }
 }

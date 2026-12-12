@@ -1,8 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { AdminApi, refusal } from './admin-api';
 import { ChannelsForm, LicenseForm, channelNames, destinationNames, modeNames } from './cpt-parts';
+import { PaymentModifiers } from './payment-modifiers';
 import { when } from '../shared/when';
 
 const removalWords = 'remove all CPT content';
@@ -14,7 +15,7 @@ const removalWords = 'remove all CPT content';
  */
 @Component({
   selector: 'app-cpt-page',
-  imports: [ChannelsForm, LicenseForm, Status],
+  imports: [ChannelsForm, LicenseForm, PaymentModifiers, Status],
   styleUrl: './admin.scss',
   template: `
     <h1>CPT content</h1>
@@ -88,6 +89,8 @@ const removalWords = 'remove all CPT content';
         </p>
       }
 
+      <app-payment-modifiers />
+
       @if (c.mode === 'upload' || c.chosen === 'upload') {
         <h2>Uploaded descriptions</h2>
         <p class="hint">
@@ -137,8 +140,9 @@ const removalWords = 'remove all CPT content';
         </p>
       } @else {
         <p>
-          Deletes CPT codes, descriptions and modifiers loaded from CMS files, uploaded
-          descriptions, and archived original files, and withdraws the license.
+          Deletes CPT codes, descriptions and modifiers loaded from CMS files, the payment modifiers
+          read from CMS’s manuals, uploaded descriptions, and archived original files, and withdraws
+          the license.
         </p>
         <div class="field">
           <label for="cpt-remove">Type “{{ removalWords }}” to confirm</label>
@@ -174,6 +178,7 @@ export class CptPage {
   protected readonly file = signal<File | null>(null);
   protected readonly year = signal(new Date().getFullYear());
   protected readonly removal = signal('');
+  private readonly modifiers = viewChild(PaymentModifiers);
   protected readonly modeNames = modeNames;
   protected readonly destinationNames = destinationNames;
   protected readonly removalWords = removalWords;
@@ -258,6 +263,7 @@ export class CptPage {
     call.subscribe({
       next: (cpt) => {
         this.show(cpt);
+        this.modifiers()?.read();
         this.notice.set(done);
       },
       error: (error: unknown) => {

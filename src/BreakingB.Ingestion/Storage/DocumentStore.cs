@@ -74,6 +74,42 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             """,
             new { document });
 
+    /// <summary>Whether CPT content is enabled, so the payment modifiers may be read and kept (ADR 0021).</summary>
+    public Task<bool> KeepsCptAsync() =>
+        connection.QuerySingleAsync<bool>("SELECT EXISTS (SELECT FROM ops.setting WHERE key = 'cpt' AND value->>'mode' IN ('download','upload'))");
+
+    /// <summary>Whether the version in use has had its payment modifiers read.</summary>
+    public Task<bool> HasReadingsAsync(string document) =>
+        connection.QuerySingleAsync<bool>(
+            """
+            SELECT EXISTS (SELECT FROM release.payment_modifier_reading r JOIN release.document_version v ON v.id = r.version_id
+              WHERE v.document_id = @document AND v.replaced_at IS NULL)
+            """,
+            new { document });
+
+    /// <summary>
+    /// How many roles the version in use names otherwise than an Admin confirmed, or names before any confirmation.
+    /// </summary>
+    public Task<int> UnconfirmedModifiersAsync(string document) =>
+        connection.QuerySingleAsync<int>(
+            """
+            SELECT count(*)::int FROM release.payment_modifier_reading r
+              JOIN release.document_version v ON v.id = r.version_id
+              LEFT JOIN ops.payment_modifier m ON m.role = r.role
+            WHERE v.document_id = @document AND v.replaced_at IS NULL AND (m.role IS NULL OR m.cms_modifiers <> r.modifiers)
+            """,
+            new { document });
+
+    /// <summary>Keeps what the version in use says about the payment modifiers, read after it was put in use.</summary>
+    public async Task AddReadingsAsync(string document, IReadOnlyList<PaymentModifierReading> readings)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        var version = await connection.QuerySingleAsync<Guid>(
+            "SELECT id FROM release.document_version WHERE document_id = @document AND replaced_at IS NULL", new { document }, transaction);
+        await InsertReadingsAsync(version, readings, transaction);
+        await transaction.CommitAsync();
+    }
+
     /// <summary>The archived file of the dataset's latest release in use.</summary>
     public Task<DocumentSource?> SourceAsync(string dataset) =>
         connection.QueryFirstOrDefaultAsync<DocumentSource>(
@@ -85,7 +121,8 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             new { dataset });
 
     /// <summary>Puts a version in use. Of the one before, only the record stays.</summary>
-    public async Task ReplaceAsync(DocumentDefinition document, DocumentFile file, IReadOnlyList<Chunk> chunks, DocumentList list)
+    public async Task ReplaceAsync(
+        DocumentDefinition document, DocumentFile file, IReadOnlyList<Chunk> chunks, DocumentList list, IReadOnlyList<PaymentModifierReading> readings)
     {
         var free = chunks.Select(c => document.IsFree(c, file.Sha256)).ToArray();
         await using var transaction = await connection.BeginTransactionAsync();
@@ -137,8 +174,19 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
                 text = free[i] ? c.Text : null,
             }),
             transaction);
+        await InsertReadingsAsync(version, readings, transaction);
         await transaction.CommitAsync();
     }
+
+    // A role whose words were not found is kept too, so the version counts as read.
+    private Task<int> InsertReadingsAsync(Guid version, IReadOnlyList<PaymentModifierReading> readings, NpgsqlTransaction transaction) =>
+        connection.ExecuteAsync(
+            """
+            INSERT INTO release.payment_modifier_reading (version_id, role, modifiers, words, section, page)
+            VALUES (@version, @Role, @modifiers, @Words, @Section, @Page) ON CONFLICT DO NOTHING
+            """,
+            readings.Select(r => new { version, r.Role, modifiers = r.Modifiers.ToArray(), r.Words, r.Section, r.Page }),
+            transaction);
 
     /// <summary>Tells the Admins about a problem with a document, or that there is none any more.</summary>
     public Task NoticeAsync(string document, string? problem) =>

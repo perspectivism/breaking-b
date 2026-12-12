@@ -383,6 +383,23 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
 - `CHECK ((expires_at > created_at))`
 
+### ops.payment_modifier
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `role` | text | yes |  |
+| `modifiers` | text[] | yes |  |
+| `cms_modifiers` | text[] | yes |  |
+| `version_id` | uuid |  |  |
+| `confirmed_by` | text | yes |  |
+| `confirmed_at` | timestamp with time zone | yes | `now()` |
+
+- `PRIMARY KEY (role)`
+- `FOREIGN KEY (version_id) REFERENCES release.document_version(id)`
+- `CHECK ((array_position(cms_modifiers, NULL::text) IS NULL))`
+- `CHECK ((array_position(modifiers, NULL::text) IS NULL))`
+- `CHECK ((role ~ '^[a-z][a-z0-9.-]*$'::text))`
+
 ### ops.policy_analysis
 
 | Column | Type | Required | Default |
@@ -1199,6 +1216,26 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((kind = ANY (ARRAY['document'::text, 'held'::text, 'landing_page'::text, 'mapping_pack'::text])))`
 - `INDEX btree (at) WHERE (resolved_at IS NULL)`
+
+### release.payment_modifier_reading
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `version_id` | uuid | yes |  |
+| `role` | text | yes |  |
+| `modifiers` | text[] | yes |  |
+| `words` | text |  |  |
+| `section` | text |  |  |
+| `page` | integer |  |  |
+| `read_at` | timestamp with time zone | yes | `now()` |
+
+- `PRIMARY KEY (version_id, role)`
+- `FOREIGN KEY (version_id) REFERENCES release.document_version(id)`
+- `CHECK (((words IS NULL) = (cardinality(modifiers) = 0)))`
+- `CHECK ((array_position(modifiers, NULL::text) IS NULL))`
+- `CHECK ((length(words) <= 2000))`
+- `CHECK ((page > 0))`
+- `CHECK ((role ~ '^[a-z][a-z0-9.-]*$'::text))`
 
 ### release.release
 

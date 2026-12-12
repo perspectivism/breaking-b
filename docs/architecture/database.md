@@ -79,8 +79,10 @@ erDiagram
   "release.dataset" ||--o{ "release.release" : dataset_id
   "release.document" ||--o{ "release.document_version" : document_id
   "release.document" ||--o{ "release.notice" : document_id
+  "release.document_version" ||--o{ "ops.payment_modifier" : version_id
   "release.document_version" ||--o{ "ops.policy_analysis" : document_version_id
   "release.document_version" ||--o{ "ops.policy_analysis" : previous_version_id
+  "release.document_version" ||--o{ "release.payment_modifier_reading" : version_id
   "release.document_version" ||--o{ "search.document_chunk" : version_id
   "release.release" ||--o{ "ops.release_command" : release_id
   "release.release" ||--o{ "ref.anesthesia_base_units" : release_id
@@ -169,15 +171,15 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 
 | Role | May |
 | --- | --- |
-| `app_reader` | Read `release`, `ref` and `search`; of the `ops` settings, only whether Current Procedural Terminology (CPT) content is enabled, through the view `release.cpt_content` |
+| `app_reader` | Read `release`, `ref` and `search`; of the `ops` settings, only whether Current Procedural Terminology (CPT) content is enabled, through the view `release.cpt_content`, and the confirmed payment modifiers while it is, through the view `release.payment_modifier`; never the modifiers read from CMS's manuals |
 | `ingestion_writer` | Write `release`, `staging`, `ref` and `search`, except uploaded CPT descriptions; add source definitions to `ops`; read and delete the files Admins supply |
 | `jobs_writer` | Write `job` |
 | `ledger_writer` | Record artificial intelligence (AI) usage and evaluation scores, and take web lookup slots in `ops` |
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
-| `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, webhooks, supplied files and the alerts it reads from Prometheus; count requests and keep idempotency keys; add to the audit log; write `search` |
+| `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, payment modifier confirmations, webhooks, supplied files and the alerts it reads from Prometheus; count requests and keep idempotency keys; add to the audit log; write `search` |
 | `queue_reader` | Read only the columns that count waiting bulk jobs and data requests, for the autoscaler: never an owner, a file name or a result |
-| `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, uploaded CPT descriptions, webhook addresses or supplied files |
+| `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, uploaded CPT descriptions, payment modifiers, webhook addresses or supplied files |
 
 The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).
 

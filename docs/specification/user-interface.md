@@ -514,7 +514,7 @@ Desktop, with the mapping screen open:
 | Status | Addresses, dataset versions, available pricing dates, last and next check, job queue, AI state, warnings | Copy an address |
 | Releases | Each release, its state and change summary | Approve, reject, roll back, import a file |
 | Mappings | Held releases and layout diffs | Apply, edit, validate, approve, export |
-| CPT content | Mode, attestations, channels | Change, upload, remove all |
+| CPT content | Mode, attestations, channels, payment modifiers | Change, upload, confirm modifiers, remove all |
 | Settings | Updates, coverage window, user loads, notices, retention, AI limits, application permissions | Save, export, import |
 | Roles | Who has which role, read-only | Open in Entra |
 | Audit | Who, when, old and new values | Filter |
@@ -541,6 +541,10 @@ CPT content
 | Accepted by <name> on <date>                              [Read] [Withdraw]  |
 | Serve in: [ ] Web [ ] REST [ ] Exports [ ] Archived files [ ] MCP            |
 | AI use:   [ ] Foundry [ ] MCP clients [ ] Web search                         |
+| Payment modifiers (while CPT content is in force)                            |
+| Rule           | CMS's manual: found, words, page | Use     | Status         |
+| <rule>         | <modifiers> "<words>" <link>     | [     ] | To confirm     |
+|                                                                [Confirm all] |
 | Upload <file>  edition <year>  ends <date or none>                           |
 |                                                   [Remove all CPT content]   |
 

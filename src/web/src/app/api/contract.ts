@@ -770,6 +770,144 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/cpt/payment-modifiers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The modifiers that trigger a payment rule, as CMS's manuals name them and as an Admin confirmed them (ADR 0021)
+     * @description CPT content: while it is not enabled, no modifier is shown.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PaymentModifiersBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    /**
+     * Confirm every role's payment modifiers at once (ADR 0021)
+     * @description Each modifier is two letters or digits; a role that takes one modifier gets at most one. Refused while CPT content is not enabled. The audit log names the roles that changed, never the modifiers.
+     */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['PaymentModifierConfirmation'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['PaymentModifiersBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/cpt/removal': {
     parameters: {
       query?: never;
@@ -7406,6 +7544,40 @@ export interface components {
       reason: components['schemas']['ReasonBody'];
       /** @description Whether the Medicare and patient shares would be available, not only the fee schedule amount. */
       split: boolean;
+    };
+    PaymentModifierConfirmation: {
+      /** @description The modifiers by role key. An empty list says the role has no modifier. */
+      modifiers: {
+        [key: string]: string[];
+      };
+    };
+    PaymentModifiersBody: {
+      /** @description Whether CPT content is enabled. While it is not, no modifier or manual words are shown, and pricing uses none. */
+      enabled: boolean;
+      /** @description Every role, in key order, with what the current manual says and what an Admin confirmed. */
+      roles: components['schemas']['PaymentModifierState'][];
+      /** @description Roles that share a modifier in the lists in use, other than those the manual shares. */
+      warnings: string[];
+    };
+    PaymentModifierState: {
+      changedByAdmin?: boolean;
+      confirmed: null | string[];
+      /** Format: date-time */
+      confirmedAt: null | string;
+      confirmedBy: null | string;
+      confirmedFromCms: null | string[];
+      document: string;
+      found: string[];
+      name: string;
+      /** Format: int32 */
+      page: null | number | string;
+      revision: null | string;
+      role: string;
+      rule: string;
+      section: null | string;
+      status: string;
+      url: null | string;
+      words: null | string;
     };
     PointLine: {
       /** @description The allowed amount; null when unavailable, never 0. */

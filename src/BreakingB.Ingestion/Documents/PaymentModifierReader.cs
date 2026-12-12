@@ -1,0 +1,94 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using BreakingB.Admin;
+
+namespace BreakingB.Ingestion.Documents;
+
+/// <summary>What a manual says about one payment modifier role: the modifiers, the words that name them and where.</summary>
+/// <param name="Modifiers">Empty when the words were not found.</param>
+public sealed record PaymentModifierReading(string Role, IReadOnlyList<string> Modifiers, string? Words, string? Section, int? Page);
+
+/// <summary>
+/// Reads the payment modifiers from CMS's manuals (ADR 0021): each role's words, in its section. The patterns hold the
+/// words around the modifiers, never a modifier. An Admin confirms what is read, so words CMS rewords are reported as
+/// not found rather than guessed.
+/// </summary>
+public static partial class PaymentModifierReader
+{
+    // In chapter 23's record layout, a field's name carries its modifiers in parentheses, which may continue past the
+    // table's header on the next page (section 50.6).
+    private static readonly Dictionary<string, Regex> Patterns = new()
+    {
+        ["assistant-at-surgery"] = Field("Assistant at Surgery"),
+        ["bilateral"] = Field("Bilateral Surgery Indicator"),
+        ["co-surgeons"] = Field("Co-Surgeons"),
+        ["multiple-procedures"] = Field("Multiple Procedure"),
+        ["no-adjustment"] = new(@"(?<words>CPT modifiers (?<list>(?:-[0-9A-Z]{2} \([^)]{1,60}\)[,;]? ?(?:and )?)+))", RegexOptions.CultureInvariant),
+        ["postoperative-only"] = Field("Postoperative Percentage"),
+        ["preoperative-only"] = Field("Preoperative Percentage"),
+        ["reduced-services"] = Quoted("significantly less than usually required may be billed with the {0} modifier"),
+        ["return-to-operating-room"] = Quoted("physicians use CPT modifier {0} for these return trips"),
+        ["separate-payment"] = new(@"(?<words>Separate payment is allowed for visits and procedures billed with modifier (?<list>[^.]{1,120})\.)", RegexOptions.CultureInvariant),
+        ["surgical-care-only"] = Field("Intraoperative Percentage"),
+        ["team-surgeons"] = Field("Team Surgeons"),
+        ["unusual-services"] = Quoted("significantly greater than usually required may be billed with the {0} modifier"),
+    };
+
+    /// <summary>The roles the reader has words for, so a test can hold it to the list of roles.</summary>
+    public static IReadOnlyCollection<string> Roles => Patterns.Keys;
+
+    /// <summary>Whether a document names payment modifiers.</summary>
+    public static bool Reads(string document) => PaymentModifiers.Roles.Any(r => r.Document == document);
+
+    /// <summary>Reads each role of the document from its section.</summary>
+    public static IReadOnlyList<PaymentModifierReading> Read(string document, IReadOnlyList<Chunk> chunks) =>
+        [.. PaymentModifiers.Roles.Where(r => r.Document == document).Select(role => ReadRole(role, chunks.Where(c => c.Section == role.Section).ToList()))];
+
+    private static PaymentModifierReading ReadRole(PaymentModifierRole role, IReadOnlyList<Chunk> section)
+    {
+        // One text for the section, with each chunk's start, so a match can say which page it is on.
+        var text = new StringBuilder();
+        var starts = new List<(int At, int Page)>();
+        foreach (var chunk in section)
+        {
+            starts.Add((text.Length, chunk.FirstPage));
+            text.Append(Clean(chunk.Text)).Append(' ');
+        }
+
+        var match = Patterns[role.Role].Match(text.ToString());
+        var modifiers = match.Success ? Modifiers(match) : [];
+        if (modifiers.Count == 0)
+        {
+            return new PaymentModifierReading(role.Role, [], null, role.Section, null);
+        }
+
+        var page = starts.Last(s => s.At <= match.Index).Page;
+        var words = match.Groups["words"].Value;
+        return new PaymentModifierReading(role.Role, modifiers, words.Length > 2000 ? words[..2000] : words, role.Section, page);
+    }
+
+    private static List<string> Modifiers(Match match) =>
+        match.Groups["modifier"].Success
+            ? [match.Groups["modifier"].Value]
+            : [.. Token().Matches(match.Groups["list"].Value).Select(m => m.Groups["modifier"].Value).Distinct()];
+
+    // The table's header and its length and position columns are layout, not words.
+    private static string Clean(string text) =>
+        Spaces().Replace(Layout().Replace(text, " "), " ").Trim();
+
+    private static Regex Field(string name) =>
+        new($@"(?<words>{Regex.Escape(name)} \(Modifiers? (?<list>[^)]{{1,60}})\))", RegexOptions.CultureInvariant);
+
+    private static Regex Quoted(string words) =>
+        new($"(?<words>{Regex.Escape(words).Replace(@"\{0}", @"[“""]-?(?<modifier>[0-9A-Z]{2})[”""]", StringComparison.Ordinal)})", RegexOptions.CultureInvariant);
+
+    [GeneratedRegex(@"FIELD NAME & DESCRIPTION LENGTH &|\bPIC\b|\bPosition\b|\b[0-9]+ Pic \([xX9]\)[0-9]+ [0-9]+(-[0-9]+)?|\b[0-9]+ Pic 9v9\([0-9]+\) [0-9]+(-[0-9]+)?", RegexOptions.CultureInvariant)]
+    private static partial Regex Layout();
+
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex Spaces();
+
+    // A modifier in a list: on its own, after a hyphen, or in quotes, never inside a longer word.
+    [GeneratedRegex(@"(?<![0-9A-Za-z])-?(?<modifier>[0-9A-Z]{2})(?![0-9A-Za-z])", RegexOptions.CultureInvariant)]
+    private static partial Regex Token();
+}
