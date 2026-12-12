@@ -11,6 +11,11 @@
       "url": "https://www.ecfr.gov/current/title-42/section-414.62",
       "retrieved": "2026-12-11"
     },
+    "cfr-416-172": {
+      "title": "42 CFR 416.172, Adjustments to national payment rates",
+      "url": "https://www.ecfr.gov/current/title-42/section-416.172",
+      "retrieved": "2026-12-12"
+    },
     "chapter-1": {
       "title": "Medicare Claims Processing Manual, chapter 1, 30.3.12",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
@@ -40,6 +45,11 @@
       "title": "Medicare Claims Processing Manual, chapter 12, 40.6 to 40.8",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
       "retrieved": "2026-12-11"
+    },
+    "chapter-14": {
+      "title": "Medicare Claims Processing Manual, chapter 14, 40.2 and 40.5",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf",
+      "retrieved": "2026-12-12"
     },
     "chapter-16": {
       "title": "Medicare Claims Processing Manual, chapter 16, 30.2",
@@ -110,6 +120,18 @@
       "from": "2017-01-01",
       "value": 15,
       "source": "chapter-12-anesthesia"
+    },
+    {
+      "name": "asc-labor-share",
+      "from": "2008-01-01",
+      "value": 0.5,
+      "source": "chapter-14"
+    },
+    {
+      "name": "asc-multiple-procedure",
+      "from": "2008-01-01",
+      "value": 0.5,
+      "source": "cfr-416-172"
     },
     {
       "name": "clfs-cost-sharing",

@@ -1,0 +1,370 @@
+using System.Collections.Frozen;
+
+namespace BreakingB.Engine;
+
+/// <summary>
+/// Ambulatory surgical center (ASC) payment system (PS-ASC): the facility payment to an ASC, beside the physician fee
+/// schedule's professional payment, never added to it (PS-04). See docs/payment-systems/asc.md.
+/// </summary>
+public sealed class AscSystem : PaymentSystem
+{
+    /// <summary>The setting of an ASC, place of service 24.</summary>
+    public const string Setting = "asc";
+
+    internal const string Ancillary = "asc.ancillary";
+    internal const string CodingEdits = "asc.coding-edits";
+    internal const string CostSharing = "asc.cost-sharing";
+    internal const string LesserOf = "asc.lesser-of";
+    internal const string Modifiers = "asc.modifiers";
+    internal const string MultipleProcedures = "asc.multiple-procedures";
+    internal const string Quality = "asc.quality-reporting";
+    internal const string Rate = "asc.rate";
+    internal const string WageIndex = "asc.wage-index";
+
+    internal const string LaborShare = "asc-labor-share";
+    internal const string DiscountShare = "asc-multiple-procedure";
+
+    // ASC payment indicators (addendum DD1). Wage adjusted: surgical procedures, and radiology and diagnostic services.
+    private static readonly FrozenSet<string> Adjusted = FrozenSet.Create("A2", "D2", "G2", "J8", "P2", "P3", "R2", "Z2", "Z3");
+
+    // Paid at the national rate everywhere: brachytherapy sources, separately paid drugs and biologicals (42 CFR
+    // 416.172(c)(2), chapter 14, 40.2), and skin substitutes (CY 2026 OPPS/ASC final rule, 90 FR 53843).
+    private static readonly FrozenSet<string> Unadjusted = FrozenSet.Create("H2", "K2", "S2");
+
+    // Priced by the contractor: corneal tissue and the hepatitis B vaccine, pass-through devices, unclassified drugs.
+    private static readonly FrozenSet<string> ByContractor = FrozenSet.Create("F4", "J7", "K7");
+
+    // Packaged into the procedure they go with: no separate payment.
+    private static readonly FrozenSet<string> Packaged = FrozenSet.Create("D1", "L1", "N1");
+
+    // No payment: an alternative code, a deleted code, or no pricing information.
+    private static readonly FrozenSet<string> NotPayable = FrozenSet.Create("B5", "D5", "K5");
+
+    // The device credit modifiers (chapter 14, 40.8) and the colorectal screening modifier (chapter 18).
+    private static readonly FrozenSet<string> DeviceCredit = FrozenSet.Create("FB", "FC");
+    private const string ScreeningBecameDiagnostic = "PT";
+
+    public override string Id => "asc";
+
+    // The wage index is no base for the rates paid everywhere alike, so a missing year is reported where it is needed.
+    public override IReadOnlyList<string> BaseDatasets { get; } = ["asc", "hcpcs"];
+
+    // The lesser of the charge and the rate, line by line (chapter 14, 40); the multiple procedure discount last (40.5).
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1, "Lesser of the charge and the ASC payment amount"), new AscMultipleProcedureRule(2), new AscAncillaryRule(3)];
+
+    // CMS's NCCI pages name tables for practitioners, outpatient hospitals and DME suppliers, not for ASCs; see Check.
+    public override EditSetting? EditSetting => null;
+
+    /// <summary>Whether CMS's ASC lists have the code: on the date, or, without a release for it, in any loaded one.</summary>
+    public static bool Lists(LineContext line) =>
+        line.Data.Asc.On(line.Day) is { } release ? release.Data.Find(line.Line.Code) is not null : line.Data.Asc.Releases.Any(r => r.Data.Find(line.Line.Code) is not null);
+
+    // Only in an ASC, for a code on its lists, or a Level I code a release left out without CPT content.
+    public override bool Applies(LineContext line) =>
+        line.Line.Setting == Setting && (Lists(line) || (CodeShape.IsLevelOne(line.Line.Code) && line.Data.Asc.On(line.Day) is { } release && line.Data.WithoutLevelOne.Contains(release.Release)));
+
+    public override TraceValue? FindRate(LineContext line, Draft draft)
+    {
+        if (line.Data.Asc.On(line.Day) is not { } release)
+        {
+            draft.Unavailable(line.Data.Missing(line.Data.Asc, line.Day));
+            return null;
+        }
+
+        if (release.Data.Find(line.Line.Code) is not { } row)
+        {
+            draft.Unavailable(CodeShape.IsLevelOne(line.Line.Code) && line.Data.WithoutLevelOne.Contains(release.Release)
+                ? new Reason(ReasonCodes.LevelOneRowsFiltered)
+                : new Reason(ReasonCodes.NoRateListed, ("source", line.Data.Asc.Title), ("code", line.Line.Code), ("date", Reason.Day(line.Day))));
+            return null;
+        }
+
+        var indicator = new TraceFact("ASC payment indicator", row.Indicator, Source(line, release, row.Row, "indicator"));
+        if (line.Line.Modifiers.FirstOrDefault(DeviceCredit.Contains) is { } credit)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"the device credit of modifier {credit}")));
+            return null;
+        }
+
+        if (Packaged.Contains(row.Indicator) || NotPayable.Contains(row.Indicator))
+        {
+            draft.Trace.Add(Rate, "ASC payment amount", Operation.Take, [new TraceValue("No separate payment", 0, new StatedByRule(Rate))], facts: [indicator]);
+            draft.NotPaid(Packaged.Contains(row.Indicator)
+                ? new Reason(ReasonCodes.NoSeparatePayment, ("status", $"ASC payment indicator {row.Indicator}, packaged into the procedure it goes with"))
+                : new Reason(ReasonCodes.MedicareDoesNotPay, ("status", $"ASC payment indicator {row.Indicator}")));
+            return null;
+        }
+
+        if (ByContractor.Contains(row.Indicator))
+        {
+            draft.Unavailable(new Reason(ReasonCodes.ContractorPriced));
+            return null;
+        }
+
+        // A non-opioid alternative's payment is limited by the outpatient amount of the procedure it goes with.
+        if (row.Marks == AscRate.NonOpioid || row.Indicator == "L6")
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the payment of a non-opioid alternative or a new technology intraocular lens")));
+            return null;
+        }
+
+        if (!Adjusted.Contains(row.Indicator) && !Unadjusted.Contains(row.Indicator))
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"ASC payment indicator {row.Indicator}")));
+            return null;
+        }
+
+        if (row.Rate is not { } amount)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NoRateListed, ("source", line.Data.Asc.Title), ("code", line.Line.Code), ("date", Reason.Day(line.Day))));
+            return null;
+        }
+
+        draft.RateSource = line.Data.Asc.Rate(release, line.Day);
+        var national = new TraceValue("National unadjusted ASC rate", amount, Source(line, release, row.Row, "rate"));
+        if (Unadjusted.Contains(row.Indicator))
+        {
+            draft.Geography = Geography.Uniform;
+            return draft.Trace.Add(WageIndex, "ASC rate for one unit, not wage adjusted", Operation.Take, [national], facts: [indicator]);
+        }
+
+        return Adjust(line, draft, national, indicator);
+    }
+
+    // Half the rate is labor-related and adjusted by the area's wage index (chapter 14, 30 and 40.2; 42 CFR 416.172(c)).
+    private static TraceValue? Adjust(LineContext line, Draft draft, TraceValue national, TraceFact indicator)
+    {
+        if (line.Line.Cbsa is not { } area)
+        {
+            // A national rate is never shown as an amount where location is part of the calculation (WS-01).
+            draft.Unavailable(new Reason(ReasonCodes.MissingInput, ("input", "the core-based statistical area (CBSA) the ASC is in"), ("field", "cbsa")));
+            return null;
+        }
+
+        if (line.Data.AscWageIndex.On(line.Day) is not { } release)
+        {
+            draft.Unavailable(line.Data.Missing(line.Data.AscWageIndex, line.Day));
+            return null;
+        }
+
+        // A state with no rural area is listed with a wage index of zero.
+        if (release.Data.GetValueOrDefault(area) is not { Value: > 0 } index)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The CBSA"), ("problem", $"CMS's ASC wage index for {line.Day.Year} has no wage index for {area}"), ("field", "cbsa")));
+            return null;
+        }
+
+        if (line.Data.Policy.Find(LaborShare, line.Day) is not { } share)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "ASC labor-related share"), ("date", Reason.Day(line.Day))));
+            return null;
+        }
+
+        draft.Geography = Geography.Local;
+        var source = line.Data.AscWageIndex.Source(release, index.Row, "wage_index", line.Day);
+        var named = new TraceFact("CBSA", $"{index.Area} {index.Name}", line.Data.AscWageIndex.Source(release, index.Row, "cbsa", line.Day));
+        var labor = draft.Trace.Add(WageIndex, "Labor-related portion", Operation.Multiply, [national, new TraceValue("Labor-related share", share.Value, new PolicySource(share), ValueFormat.Percent)], facts: [indicator]);
+        var adjusted = draft.Trace.Add(WageIndex, "Labor-related portion, wage adjusted", Operation.Multiply, [labor, new TraceValue("ASC wage index", index.Value, source, ValueFormat.Number)], facts: [named]);
+        var other = draft.Trace.Add(WageIndex, "Other portion", Operation.Multiply, [national, new TraceValue("Other share", 1 - share.Value, new PolicySource(share), ValueFormat.Percent)]);
+        return draft.Trace.Add(WageIndex, "Wage-adjusted ASC rate for one unit", Operation.Add, [adjusted, other], true);
+    }
+
+    public override void Calculate(LineContext line, Draft draft, TraceValue rate)
+    {
+        // Each unit of a discounted procedure is one procedure (chapter 14, 40.5), so only whole ones can be ranked,
+        // whoever gave the rate.
+        if (RateOf(line) is { } row && Discounted(row) && decimal.Truncate(line.Units) != line.Units)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "each unit of this procedure is one procedure, so it must be a whole number"), ("field", "units")));
+            return;
+        }
+
+        draft.Found(draft.Trace.Add(Rate, "ASC payment amount", Operation.Multiply, [rate, line.UnitsValue], true));
+    }
+
+    public override void Check(LineContext line, Draft draft)
+    {
+        // CMS's rates are for an ASC that met the quality reporting requirements; one that did not is paid lower ones
+        // (42 CFR 416.171(a)(2)(ii)), which the addenda do not list.
+        draft.Check(
+            Quality,
+            CheckStatus.Skipped,
+            new Reason(ReasonCodes.NeedsClaimInformation, ("what", "whether the ASC met the quality reporting requirements: the rates assume it did")),
+            [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+
+        // Which NCCI tables an ASC's claim is tested against is not stated where the tables are published (ENG-10).
+        draft.Check(
+            CodingEdits,
+            CheckStatus.Skipped,
+            new Reason(ReasonCodes.NotImplementedInRelease, ("what", "NCCI edits for an ASC's claim, since CMS's NCCI pages do not say which tables apply to it")),
+            Draft.AfterFee);
+
+        if (CostShare(line).Unknown is { } unknownShare)
+        {
+            draft.Check(CostSharing, CheckStatus.Skipped, unknownShare);
+        }
+        else
+        {
+            draft.Check(CostSharing, CheckStatus.Checked);
+        }
+
+        var unknown = line.Line.Modifiers.Where(m => !DeviceCredit.Contains(m) && m != ScreeningBecameDiagnostic && !CodeShape.IsLevelOneModifier(m)).Distinct().ToList();
+        if (unknown.Count == 0)
+        {
+            draft.Check(Modifiers, CheckStatus.Checked);
+        }
+        else
+        {
+            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
+        }
+    }
+
+    // After the deductible, 20 percent (chapter 14, 30); none for most preventive services, which the addenda mark;
+    // and for a drug whose coinsurance the Inflation Reduction Act lowers, the copayment the addendum lists.
+    public override CostShare CostShare(LineContext line)
+    {
+        if (line.Line.Modifiers.Contains(ScreeningBecameDiagnostic))
+        {
+            return base.CostShare(line) with
+            {
+                Unknown = new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"the cost sharing of a colorectal cancer screening that became diagnostic or therapeutic (modifier {ScreeningBecameDiagnostic})")),
+            };
+        }
+
+        if (line.Data.Asc.On(line.Day) is not { } release || release.Data.Find(line.Line.Code) is not { } row)
+        {
+            return base.CostShare(line);
+        }
+
+        if (row.Marks == AscRate.Preventive)
+        {
+            return new CostShare(false, new TraceValue("Coinsurance for a preventive service", 0, Source(line, release, row.Row, "marks"), ValueFormat.Percent));
+        }
+
+        var standard = base.CostShare(line);
+        if (standard.Coinsurance is null)
+        {
+            return standard with { Unknown = new Reason(ReasonCodes.NoDataForDate, ("source", "Coinsurance"), ("date", Reason.Day(line.Day))) };
+        }
+
+        if (row is { IraCopayment: { } copayment, Rate: { } rate } && rate > 0)
+        {
+            // The copayment for one unit, as a share of the rate: CMS states it as a percentage below 20 (addendum BB, note 1).
+            return new CostShare(true, new TraceValue("Coinsurance, as the adjusted copayment's share of the rate", copayment / rate, Source(line, release, row.Row, "ira_copayment"), ValueFormat.Percent));
+        }
+
+        return standard;
+    }
+
+    public override IEnumerable<InputNeed> Inputs(LineContext line)
+    {
+        if (line.Data.Asc.On(line.Day) is not { } release || release.Data.Find(line.Line.Code) is not { } row)
+        {
+            yield break;
+        }
+
+        var indicator = new TraceFact("ASC payment indicator", row.Indicator, Source(line, release, row.Row, "indicator"));
+        if (Adjusted.Contains(row.Indicator))
+        {
+            yield return new InputNeed("cbsa", true, "Half of the ASC rate is adjusted by the wage index of the area the ASC is in.", []) { Rule = WageIndex, Indicator = indicator };
+        }
+
+        if (row is { Surgical: true, Discounted: true } && Adjusted.Contains(row.Indicator))
+        {
+            yield return new InputNeed("session", false, "Other surgical procedures in the same operative session are paid at half their amount, after the highest.", [])
+            {
+                Rule = MultipleProcedures,
+                Indicator = new TraceFact("Multiple procedure discounting", "Y", Source(line, release, row.Row, "discounted")),
+            };
+        }
+    }
+
+    public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
+        base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
+
+    internal static AscRate? RateOf(LineContext line) => line.Data.Asc.On(line.Day)?.Data.Find(line.Line.Code);
+
+    /// <summary>Whether CMS pays the line at a rate of its own, adjusted or not.</summary>
+    internal static bool Paid(AscRate rate) => Adjusted.Contains(rate.Indicator) || Unadjusted.Contains(rate.Indicator);
+
+    /// <summary>Whether the line is a surgical procedure the multiple procedure discount applies to.</summary>
+    internal static bool Discounted(AscRate rate) => rate is { Surgical: true, Discounted: true } && Adjusted.Contains(rate.Indicator);
+
+    private static RowSource Source(LineContext line, Served<AscRelease> release, FileRow row, string field) => line.Data.Asc.Source(release, row, field, line.Day);
+}
+
+/// <summary>
+/// The multiple procedure discount (42 CFR 416.172(e); chapter 14, 40.5): of the surgical procedures in one operative
+/// session that CMS marks for discounting, the highest is paid in full and each other at 50 percent, units of one code
+/// counting as procedures. It is the last pricing step, and ranks by the lower of the charge and the amount, which the
+/// running amount already is after the charge cap. Lines on one day with the same session label, or none, and the same
+/// CBSA are one session at one ASC.
+/// </summary>
+internal sealed class AscMultipleProcedureRule(int position) : Adjustment
+{
+    public override string Rule => AscSystem.MultipleProcedures;
+
+    public override int Position => position;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        AscSystem.RateOf(line) is { } rate && AscSystem.Discounted(rate) ? $"{line.Line.DateOfService:yyyy-MM-dd}|{line.Line.Session}|{line.Line.Cbsa}" : null;
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        Link(line, encounter) is { } key && (line.Units > 1 || encounter.Any(o => o != line && Link(o, encounter) == key)) && line.Data.Policy.Find(AscSystem.DiscountShare, line.Day) is null
+            ? new Reason(ReasonCodes.NoDataForDate, ("source", "ASC multiple procedure share"), ("date", Reason.Day(line.Day)))
+            : null;
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        var parameter = linked[0].Line.Data.Policy.Find(AscSystem.DiscountShare, linked[0].Line.Day)!;
+        var share = new TraceValue("Share paid for each procedure after the first", parameter.Value, new PolicySource(parameter), ValueFormat.Percent);
+
+        // Each unit is a procedure, at its line's amount for one unit. Of equal amounts, as entered.
+        var first = linked.Select((d, i) => (Draft: d, Index: i)).OrderByDescending(x => x.Draft.Running!.Value / x.Draft.Line.Units).ThenBy(x => x.Index).First().Draft;
+        foreach (var draft in linked)
+        {
+            var units = draft.Line.Units;
+            if (draft != first)
+            {
+                draft.Change(Rule, "After the multiple procedure discount", Operation.Multiply, share, true);
+            }
+            else if (units > 1)
+            {
+                // The first unit in full, the others at the discount.
+                var paid = new TraceValue("Share paid across the units: the first in full, the others at the discount", (1 + (share.Value * (units - 1))) / units, new StatedByRule(Rule), ValueFormat.Percent);
+                draft.Change(Rule, "After the multiple procedure discount", Operation.Multiply, paid, true);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// An ancillary service is paid only with a covered surgical procedure by the same ASC on the same date (chapter 14,
+/// 40): one in the encounter, or in claims history Breaking B cannot see. Lines with different CBSAs are different
+/// ASCs; one without a CBSA, which a service paid at the national rate needs none of, can be either.
+/// </summary>
+internal sealed class AscAncillaryRule(int position) : Adjustment
+{
+    public override string Rule => AscSystem.Ancillary;
+
+    public override int Position => position;
+
+    // Each line on its own: the check changes no amount, so an ancillary service that cannot be priced takes nothing
+    // from the others, and no line shares another's date basis.
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        AscSystem.RateOf(line) is { Surgical: false } && encounter.Any(o => Surgery(o, line)) ? line.Line.Id : null;
+
+    public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        AscSystem.RateOf(line) is { Surgical: false }
+            ? new Reason(ReasonCodes.NeedsClaimInformation, ("what", "a covered surgical procedure by the same ASC on the same date, without which Medicare does not pay the ancillary service"))
+            : null;
+
+    // Nothing to change: the check is that the surgical procedure is there.
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+    }
+
+    private static bool Surgery(LineContext other, LineContext line) =>
+        AscSystem.RateOf(other) is { Surgical: true } rate && AscSystem.Paid(rate) && other.Line.DateOfService == line.Line.DateOfService
+        && (other.Line.Cbsa is null || line.Line.Cbsa is null || other.Line.Cbsa == line.Line.Cbsa);
+}

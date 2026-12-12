@@ -92,6 +92,15 @@ public sealed class SuppliedRateTests
 
     [Fact]
     [Trait("Req", "ENG-13")]
+    public void Rate_without_a_setting_fits_a_system_whose_rates_have_none_in_any_setting()
+    {
+        var system = new SyntheticSystem((B, 80, Span("2026-01-01", "2026-02-01"))) { Within = _ => [null] };
+        Assert.Null(Refused(Line("1", B) with { Setting = "facility", SuppliedRate = Rate }, system));
+        Assert.Equal(ReasonCodes.RateMismatch, Refused(Line("1", B) with { Setting = "facility", SuppliedRate = Rate with { Setting = "facility" } }, system)!.Code);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-13")]
     public void Rate_without_a_setting_does_not_fit_a_line_that_could_be_in_two()
     {
         var system = new SyntheticSystem((B, 80, Span("2026-01-01", "2026-02-01"))) { Within = _ => ["facility", "elsewhere"] };

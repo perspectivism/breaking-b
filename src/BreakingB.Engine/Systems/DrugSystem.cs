@@ -35,6 +35,12 @@ public sealed class DrugSystem : PaymentSystem
 
     public override bool Applies(LineContext line)
     {
+        // In an ASC, a drug on its lists is paid to the ASC with the procedure (chapter 14, 40), not as a Part B drug.
+        if (line.Line.Setting == AscSystem.Setting && AscSystem.Lists(line))
+        {
+            return false;
+        }
+
         // A drug CMS does not list, the contractor prices.
         var code = line.Line.Code;
         return line.Code?.Pricing == PricedAsDrug || (line.Data.Drugs.On(line.Day) is { } release ? Lists(release) : line.Data.Drugs.Releases.Any(Lists));

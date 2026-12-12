@@ -20,6 +20,8 @@ export type LineField =
 export type WorksheetField =
   | 'zip'
   | 'state'
+  | 'setting'
+  | 'cbsa'
   | 'deductible'
   | 'publishedAsOf'
   | 'providerType'
@@ -74,6 +76,10 @@ export interface Worksheet {
   readonly zip: string;
   /** A state chosen when the ZIP code is not in the CMS file (GEO-04); used instead of the ZIP code. */
   readonly state: string;
+  /** facility, nonFacility or asc (WS-03, PS-04); empty when not known, which shows facility and non-facility. */
+  readonly setting: string;
+  /** An ambulatory surgical center's core-based statistical area, as typed (PS-ASC); sent only for an ASC. */
+  readonly cbsa: string;
   /** By calendar year. */
   readonly deductible: Readonly<Record<string, Deductible>>;
   readonly publishedAsOf: string;
@@ -92,6 +98,8 @@ export const emptyWorksheet: Worksheet = {
   lines: [],
   zip: '',
   state: '',
+  setting: '',
+  cbsa: '',
   deductible: {},
   publishedAsOf: '',
   providerType: '',
@@ -296,9 +304,17 @@ export function markers(current: Worksheet, priced: Worksheet | null): Markers {
     }
   }
   const worksheet = new Set<WorksheetField>(
-    (['zip', 'state', 'deductible', 'publishedAsOf', ...clinicianFields] as const).filter(
-      (f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f]),
-    ),
+    (
+      [
+        'zip',
+        'state',
+        'setting',
+        'cbsa',
+        'deductible',
+        'publishedAsOf',
+        ...clinicianFields,
+      ] as const
+    ).filter((f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f])),
   );
   return { added, changed, worksheet, pending: !same(current, priced) };
 }
@@ -399,6 +415,9 @@ export function problems(ws: Worksheet): FieldProblem[] {
       add(null, 'remaining', inputShapes.money.message);
     }
   }
+  if (ws.setting === 'asc' && ws.cbsa.trim() !== '' && !matches(inputShapes.cbsa, ws.cbsa)) {
+    add(null, 'cbsa', inputShapes.cbsa.message);
+  }
   if (ws.mipsPercent.trim() !== '' && !holds(inputShapes.mipsPercent, ws.mipsPercent)) {
     add(null, 'mipsPercent', inputShapes.mipsPercent.message);
   }
@@ -428,22 +447,30 @@ export function request(ws: Worksheet): Priceable {
     // The line's own ZIP code first; then a state chosen for a ZIP code CMS does not list (GEO-04); then the worksheet's.
     const state = optional(l.zip) ? undefined : optional(normalize(inputShapes.state, ws.state));
     const zip = optional(l.zip) ?? (state ? undefined : optional(ws.zip));
+    // The ASC's area goes only with the ASC setting it belongs to.
+    const cbsa = ws.setting === 'asc' ? optional(ws.cbsa) : undefined;
     return {
       id: String(i + 1),
       code: normalize(inputShapes.code, l.code),
       modifiers: l.modifiers.map((m) => normalize(inputShapes.modifier, m)),
       dateOfService: l.dateOfService,
       units: optional(l.units),
-      location: zip || state ? { zip, state } : undefined,
+      location: zip || state || cbsa ? { zip, state, cbsa } : undefined,
       charge: optional(money(l.charge)),
       rentalMonth: optional(l.rentalMonth),
       patients: optional(l.patients),
       session: optional(l.session),
+      setting: optional(ws.setting),
       qpStatus: optional(l.qpStatus),
       suppliedRate: l.rateFinding
         ? { source: 'web_lookup', findingId: l.rateFinding }
         : optional(l.suppliedRate) && l.rateSystem
-          ? { amount: money(l.suppliedRate), paymentSystem: l.rateSystem, source: 'user' }
+          ? {
+              amount: money(l.suppliedRate),
+              paymentSystem: l.rateSystem,
+              source: 'user',
+              setting: rateSetting(l.rateSystem, ws.setting),
+            }
           : undefined,
       uploadMarked: l.uploadMarked.map((f) => (f === 'zip' ? 'location.zip' : f)),
     };
@@ -526,4 +553,32 @@ export function repriced(
     }
   }
   return found;
+}
+
+/** A line's inputs in the chosen setting, with the settings it can be in. */
+export function inSetting(
+  any: Schemas['LineInputs'],
+  chosen: Schemas['LineInputs'] | undefined,
+): Schemas['LineInputs'] {
+  if (chosen === undefined) {
+    return any;
+  }
+  return {
+    ...chosen,
+    optional: [
+      ...any.optional.filter((i) => i.input === 'setting'),
+      ...chosen.optional.filter((i) => i.input !== 'setting'),
+    ],
+  };
+}
+
+/**
+ * The setting a typed rate is for: only the physician fee schedule's rates have one, and an ambulatory surgical
+ * center takes its facility rate [ENG-13].
+ */
+function rateSetting(system: string, setting: string): string | undefined {
+  if (system !== 'physician-fee-schedule' || setting === '') {
+    return undefined;
+  }
+  return setting === 'asc' ? 'facility' : setting;
 }

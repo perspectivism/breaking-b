@@ -1,0 +1,293 @@
+using System.Collections.Frozen;
+using Xunit;
+using static BreakingB.Engine.Tests.Synthetic;
+
+namespace BreakingB.Engine.Tests;
+
+/// <summary>
+/// Ambulatory surgical center payment (PS-ASC). The codes are real HCPCS Level II codes; every rate, indicator, mark,
+/// wage index and area is made up, so these test how the rules in docs/payment-systems/asc.md are applied: 42 CFR
+/// 416.172 and the Medicare Claims Processing Manual, chapter 14, 30 and 40.
+/// </summary>
+public sealed class AscTests
+{
+    private const string Surgery = "C9600";
+    private const string Smaller = "C9601";
+    private const string NotDiscounted = "C9602";
+    private const string Screening = "G0105";
+    private const string Drug = "J1100";
+    private const string Lowered = "J9035";
+    private const string Skin = "Q4100";
+    private const string Packaged = "C1713";
+    private const string PassThrough = "C1882";
+    private const string Unclassified = "J3490";
+    private const string NonOpioid = "C9290";
+    private const string Asc = AscSystem.Setting;
+
+    // A made-up urban area, built at run time, and a made-up state code for a state's rural areas.
+    private static readonly string Urban = new('7', 5);
+    private const string Rural = "98";
+    private const string NoRural = "96";
+
+    private static readonly AscRelease Rates = new(new Dictionary<string, AscRate>
+    {
+        [Surgery] = Surgical("G2", 1000),
+        [Smaller] = Surgical("A2", 500),
+        [NotDiscounted] = Surgical("G2", 400) with { Discounted = false },
+        [Screening] = Surgical("A2", 600) with { Marks = AscRate.Preventive },
+        [Drug] = Ancillary("K2", 50),
+        [Lowered] = Ancillary("K2", 100) with { IraCopayment = 10 },
+        [Skin] = Ancillary("S2", 30),
+        [Packaged] = Ancillary("N1", null),
+        [PassThrough] = Ancillary("J7", null),
+        [Unclassified] = Ancillary("K7", null),
+        [NonOpioid] = Ancillary("K2", 80) with { Marks = AscRate.NonOpioid },
+    }.ToFrozenDictionary());
+
+    private static readonly FrozenDictionary<string, AscWageIndex> Index = new Dictionary<string, AscWageIndex>
+    {
+        [Urban] = new(Urban, "Synthetic Urban", 1.2m, Row("asc_wage_index", 2)),
+        [Rural] = new(Rural, "SYNTHETIC STATE", 0.8m, Row("asc_wage_index", 3)),
+        [NoRural] = new(NoRural, "STATE WITHOUT RURAL AREAS", 0, Row("asc_wage_index", 4)),
+    }.ToFrozenDictionary();
+
+    private static readonly Snapshot World = new Snapshot
+    {
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "PT", "KX" }.Select(m => Code(m))))),
+        Asc = Dataset("asc", Release(Rates)),
+        AscWageIndex = Dataset("asc-wage-index", Release(Index)),
+        Policy = new Policy(
+        [
+            .. Policy().Parameters,
+            new PolicyParameter("asc-labor-share", On("2008-01-01"), null, null, 0.5m, Source),
+            new PolicyParameter("asc-multiple-procedure", On("2008-01-01"), null, null, 0.5m, Source),
+        ]),
+    }.WithEmptyEdits();
+
+    // Chapter 14, 40.2: half the rate is labor-related and wage adjusted; 30: Medicare pays 80 percent after the
+    // deductible, and sequestration takes 2 percent of that. 1000 x 0.5 x 1.2 + 1000 x 0.5 = 1100; in the rural area,
+    // 1000 x 0.5 x 0.8 + 1000 x 0.5 = 900.
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "asc.wage-index")]
+    [Trait("Rule", "asc.rate")]
+    public void Half_the_rate_is_adjusted_by_the_area_wage_index()
+    {
+        var estimate = Estimate(Done(Surgery), DeductibleStatus.Met);
+        Assert.Equal(["1100.00", "1100.00", "862.40", "220.00"], estimate.Show());
+        Assert.Equal(Geography.Local, estimate.Facts.Geography);
+        Assert.Equal("900.00", Estimate(Done(Surgery) with { Cbsa = Rural }, DeductibleStatus.Met).Show()[1]);
+    }
+
+    // WS-01: a national base rate is never shown where location is part of the calculation.
+    [Fact]
+    [Trait("Req", "WS-01")]
+    [Trait("Req", "ENG-06")]
+    [Trait("Rule", "asc.wage-index")]
+    public void Without_an_area_the_rate_is_not_shown_and_the_area_is_asked_for()
+    {
+        Assert.Equal(ReasonCodes.MissingInput, Estimate(Done(Surgery) with { Cbsa = null }).Show()[0]);
+        var cbsa = Assert.Single(PricingEngine.Standard.Inputs(Done(Surgery) with { Cbsa = null }, World).Inputs, i => i.Input == "cbsa");
+        Assert.True(cbsa.Required);
+        Assert.Equal("G2", cbsa.Indicator!.Value);
+        Assert.Equal(ReasonCodes.InputInvalid, Estimate(Done(Surgery) with { Cbsa = "97" }).Show()[0]);
+
+        // CMS lists a state with no rural area at zero.
+        Assert.Equal(ReasonCodes.InputInvalid, Estimate(Done(Surgery) with { Cbsa = NoRural }).Show()[0]);
+    }
+
+    // 42 CFR 416.172(c)(2), chapter 14, 40.2: drugs and brachytherapy sources are not wage adjusted; nor are skin
+    // substitutes (90 FR 53843).
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "asc.wage-index")]
+    [InlineData(Drug, "100.00")]
+    [InlineData(Skin, "60.00")]
+    public void Drugs_and_skin_substitutes_are_paid_at_the_national_rate_anywhere(string code, string amount)
+    {
+        var estimate = Estimate(Done(code) with { Cbsa = null, Units = 2 });
+        Assert.Equal(amount, estimate.Show()[0]);
+        Assert.Equal(Geography.Uniform, estimate.Facts.Geography);
+    }
+
+    [Theory]
+    [Trait("Req", "PS-08")]
+    [Trait("Req", "PS-03")]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "asc.rate")]
+    [InlineData(Packaged, ReasonCodes.NoSeparatePayment)]
+    [InlineData(PassThrough, ReasonCodes.ContractorPriced)]
+    [InlineData(Unclassified, ReasonCodes.ContractorPriced)]
+    [InlineData(NonOpioid, ReasonCodes.NotImplementedInRelease)]
+    public void Indicators_without_a_rate_of_their_own_are_not_priced(string code, string reason)
+    {
+        var estimate = Estimate(Done(code));
+        Assert.Equal(reason, estimate.Show()[0]);
+        if (reason == ReasonCodes.NoSeparatePayment)
+        {
+            Assert.Equal("0.00", estimate.Show()[2]);
+        }
+    }
+
+    // PS-04: the ASC's payment is only for a line in an ASC.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "asc.rate")]
+    public void Outside_an_ambulatory_surgical_center_the_system_does_not_apply() =>
+        Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Done(Surgery) with { Setting = null }), World, new AscSystem()).Requested.Line().Unavailable!.Code);
+
+    [Fact]
+    [Trait("Req", "ADJ-09")]
+    [Trait("Rule", "asc.lesser-of")]
+    public void A_lower_charge_is_paid_instead() =>
+        Assert.Equal(["1100.00", "900.00"], Estimate(Done(Surgery) with { Charge = 900 }).Show()[..2]);
+
+    // 42 CFR 416.172(e), chapter 14, 40.5: the highest procedure in full, the others at 50 percent; 550 x 0.5 = 275.
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "asc.multiple-procedures")]
+    public void Other_procedures_in_the_session_are_paid_at_half()
+    {
+        var encounter = Price(Request(Done(Smaller), Done(Surgery, "2")), World, new AscSystem()).Requested;
+        Assert.Equal("275.00", encounter.Estimate("1").Show()[1]);
+        Assert.Equal("1100.00", encounter.Estimate("2").Show()[1]);
+
+        // Another session, or a procedure CMS does not discount, is paid in full.
+        encounter = Price(Request(Done(Smaller) with { Session = "morning" }, Done(Surgery, "2") with { Session = "afternoon" }), World, new AscSystem()).Requested;
+        Assert.Equal("550.00", encounter.Estimate("1").Show()[1]);
+        encounter = Price(Request(Done(NotDiscounted), Done(Surgery, "2")), World, new AscSystem()).Requested;
+        Assert.Equal("440.00", encounter.Estimate("1").Show()[1]);
+    }
+
+    // Chapter 14, 40.5: ranked by the lower of the charge and the amount; units of one code count as procedures.
+    // 1100 x (1 + 0.5) = 1650 for two units; with a charge of 300 the larger procedure ranks second: 300 x 0.5 = 150.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "asc.multiple-procedures")]
+    public void Units_count_and_the_charge_decides_the_rank()
+    {
+        Assert.Equal("1650.00", Estimate(Done(Surgery) with { Units = 2 }).Show()[1]);
+        var encounter = Price(Request(Done(Surgery) with { Charge = 300 }, Done(Smaller, "2")), World, new AscSystem()).Requested;
+        Assert.Equal("150.00", encounter.Estimate("1").Show()[1]);
+        Assert.Equal("550.00", encounter.Estimate("2").Show()[1]);
+    }
+
+    // Addendum AA, note 3: no deductible or coinsurance for most preventive services, which it marks.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "asc.cost-sharing")]
+    public void A_preventive_service_costs_the_patient_nothing() =>
+        Assert.Equal(["660.00", "660.00", "646.80", "0.00"], Estimate(Done(Screening), DeductibleStatus.NotMet).Show());
+
+    // Addendum BB, note 1: the patient pays the copayment it lists, a share of the rate below 20 percent: 10 of 100.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "asc.cost-sharing")]
+    public void A_drug_with_an_adjusted_copayment_costs_the_patient_that() =>
+        Assert.Equal(["100.00", "100.00", "88.20", "10.00"], Estimate(Done(Lowered), DeductibleStatus.Met).Show());
+
+    [Fact]
+    [Trait("Req", "PS-05")]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "asc.ancillary")]
+    public void An_ancillary_service_needs_a_surgical_procedure_the_same_day()
+    {
+        var alone = Assert.Single(Estimate(Done(Drug)).Checks, c => c.Rule == "asc.ancillary");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NeedsClaimInformation), (alone.Status, alone.Reasons[0].Code));
+        var encounter = Price(Request(Done(Drug), Done(Surgery, "2")), World, new AscSystem()).Requested;
+        Assert.Equal(CheckStatus.Checked, Assert.Single(encounter.Estimate("1").Checks, c => c.Rule == "asc.ancillary").Status);
+
+        // A procedure under another CBSA is another ASC's.
+        var elsewhere = Price(Request(Done(Drug), Done(Surgery, "2") with { Cbsa = Rural }), World, new AscSystem()).Requested;
+        Assert.Equal(CheckStatus.Skipped, Assert.Single(elsewhere.Estimate("1").Checks, c => c.Rule == "asc.ancillary").Status);
+
+        // A drug paid at the national rate needs no CBSA, and without one it can be the same ASC's.
+        var unplaced = Price(Request(Done(Drug) with { Cbsa = null }, Done(Surgery, "2")), World, new AscSystem()).Requested;
+        Assert.Equal(CheckStatus.Checked, Assert.Single(unplaced.Estimate("1").Checks, c => c.Rule == "asc.ancillary").Status);
+    }
+
+    // Chapter 14, 40: a drug on the ASC lists is paid to the ASC there, not as a Part B drug as well.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "asc.rate")]
+    public void In_an_ambulatory_surgical_center_a_listed_drug_is_the_centers_alone()
+    {
+        var drugs = new DrugRelease(
+            new Dictionary<string, DrugLimit> { [Drug] = new("10 MG", 5, 0.2m, Row("rate_drug", 1)) }.ToFrozenDictionary(),
+            new Dictionary<string, FileRow>().ToFrozenDictionary());
+        var world = World with { Drugs = Dataset("part-b-drugs", Release(drugs)) };
+        string[] Systems(LineRequest line) => [.. Price(Request(line), world, new DrugSystem(), new AscSystem()).Requested!.Lines[0].Estimates.Select(e => e.System)];
+        Assert.Equal(["asc"], Systems(Done(Drug)));
+        Assert.Equal(["part-b-drugs"], Systems(Done(Drug) with { Setting = null, Cbsa = null }));
+    }
+
+    // A rate typed for the contractor-priced device, with no setting, as ASC rates have none: 200 x 1.
+    [Fact]
+    [Trait("Req", "ENG-13")]
+    [Trait("Req", "PS-03")]
+    public void A_contractor_priced_service_takes_a_supplied_rate_without_a_setting()
+    {
+        var result = Price(Request(Done(PassThrough) with { SuppliedRate = new SuppliedRate { Amount = 200, System = "asc" } }), World, new AscSystem());
+        Assert.Empty(result.RefusedRates);
+        Assert.Equal("200.00", result.Supplied.Estimate().Show()[0]);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "asc.multiple-procedures")]
+    public void A_discounted_procedure_is_counted_in_whole_units()
+    {
+        Assert.Equal(ReasonCodes.InputInvalid, Estimate(Done(Surgery) with { Units = 1.5m }).Show()[0]);
+        // A drug's units are amounts of it: 50 x 1.5 = 75.
+        Assert.Equal("75.00", Estimate(Done(Drug) with { Units = 1.5m }).Show()[0]);
+    }
+
+    // The drug's rate, 50, is not wage adjusted; the pass-through device beside it is contractor priced.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "asc.ancillary")]
+    public void An_ancillary_service_that_cannot_be_priced_leaves_the_others_their_amounts()
+    {
+        var encounter = Price(Request(Done(Drug), Done(PassThrough, "2"), Done(Surgery, "3")), World, new AscSystem()).Requested;
+        Assert.Equal(["50.00", "50.00"], encounter.Estimate("1").Show()[..2]);
+        Assert.Equal(ReasonCodes.ContractorPriced, encounter.Estimate("2").Show()[0]);
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "asc.modifiers")]
+    [Trait("Rule", "asc.cost-sharing")]
+    [Trait("Rule", "asc.quality-reporting")]
+    [Trait("Rule", "asc.coding-edits")]
+    public void What_is_not_worked_out_is_said()
+    {
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Surgery, modifiers: "FB")).Show()[0]);
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Surgery, modifiers: "PT"), DeductibleStatus.Met).Amounts[AmountKind.PatientResponsibility].Reason!.Code);
+        Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Surgery, modifiers: "KX")).Checks, c => c.Rule == "asc.modifiers").Status);
+
+        var checks = Estimate(Done(Surgery)).Checks;
+        Assert.Equal(CheckStatus.Skipped, Assert.Single(checks, c => c.Rule == "asc.quality-reporting").Status);
+        Assert.Equal(CheckStatus.Skipped, Assert.Single(checks, c => c.Rule == "asc.coding-edits").Status);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "asc.wage-index")]
+    public void Without_the_wage_index_for_the_year_an_adjusted_rate_is_unavailable() =>
+        Assert.Equal(ReasonCodes.NoDataForDate, Estimate(Done(Surgery), data: World with { AscWageIndex = Dataset("asc-wage-index", Release(Index, Span("2027-01-01", "2028-01-01"))) }).Show()[0]);
+
+    private static AscRate Surgical(string indicator, decimal rate) => new(true, indicator, "none", rate, true, null, Row("rate_asc_surgical", 5));
+
+    private static AscRate Ancillary(string indicator, decimal? rate) => new(false, indicator, "none", rate, false, null, Row("rate_asc_ancillary", 5));
+
+    private static LineRequest Done(string code, string id = "1", params string[] modifiers) =>
+        new() { Id = id, Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1, Setting = Asc, Cbsa = Urban };
+
+    private static LineEstimate Estimate(LineRequest line, DeductibleStatus? deductible = null, Snapshot? data = null)
+    {
+        var request = deductible is { } status ? Request(line).With(status, year: line.DateOfService.Year) : Request(line);
+        return Price(request, data ?? World, new AscSystem()).Requested.Estimate();
+    }
+}

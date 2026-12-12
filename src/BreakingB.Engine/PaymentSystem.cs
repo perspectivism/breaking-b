@@ -53,6 +53,12 @@ public abstract class PaymentSystem
     /// <summary>Why it cannot say whether it pays for the code, if it cannot.</summary>
     public virtual Reason? NoData(LineContext line) => null;
 
+    /// <summary>
+    /// The setting entered, as it names it; none for a system whose rates have no setting, so a rate supplied for it
+    /// fits a line in any setting (ENG-13).
+    /// </summary>
+    public virtual string? EnteredSetting(LineContext line) => Settings(line) is [null] ? null : line.Line.Setting;
+
     /// <summary>The settings it pays differently for, when none is entered. They exclude each other (PS-04).</summary>
     public virtual IReadOnlyList<string?> Settings(LineContext line) => [null];
 
@@ -92,7 +98,7 @@ public abstract class PaymentSystem
     /// <summary>Why a supplied rate does not fit the line, if it does not (ENG-13).</summary>
     public virtual Reason? Refuses(SuppliedRate rate, LineContext line) =>
         rate.Represents != SuppliedRate.PerUnit ? new Reason(ReasonCodes.RateMismatch, ("what", "type of amount"))
-        : rate.Setting != line.Line.Setting ? new Reason(ReasonCodes.RateMismatch, ("what", "setting"))
+        : rate.Setting != EnteredSetting(line) ? new Reason(ReasonCodes.RateMismatch, ("what", "setting"))
         : rate.State is not null && rate.State != line.Line.State ? new Reason(ReasonCodes.RateMismatch, ("what", "state"))
         : null;
 }

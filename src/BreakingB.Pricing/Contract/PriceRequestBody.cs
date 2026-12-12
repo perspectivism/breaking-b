@@ -105,7 +105,7 @@ public sealed record LineBody
     [Description("A label; lines that share one were in the same session.")]
     public string? Session { get; init; }
 
-    [Description("facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown.")]
+    [Description("facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center's own payment, shown apart. Omitted, the facility and non-facility estimates are shown.")]
     public string? Setting { get; init; }
 
     [Description("unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10).")]
@@ -125,6 +125,9 @@ public sealed record LocationBody
 
     [Description("The postal abbreviation, for a place without a ZIP code.")]
     public string? State { get; init; }
+
+    [Description("For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them.")]
+    public string? Cbsa { get; init; }
 }
 
 public sealed record SuppliedRateBody
@@ -421,6 +424,11 @@ public static partial class RequestReader
             errors.Add(new($"{at}.location.state", InputShapes.State.Message));
         }
 
+        if (line.Location?.Cbsa is { } cbsa && !InputShapes.Cbsa.Matches(cbsa))
+        {
+            errors.Add(new($"{at}.location.cbsa", InputShapes.Cbsa.Message));
+        }
+
         var charge = Money(line.Charge, $"{at}.charge", errors);
         if (line.RentalMonth is { } month && !InputShapes.RentalMonth.Holds(month))
         {
@@ -437,9 +445,9 @@ public static partial class RequestReader
             errors.Add(new($"{at}.session", $"Keep labels to {LongestText} characters."));
         }
 
-        if (line.Setting is not (null or "facility" or "nonFacility"))
+        if (line.Setting is not (null or "facility" or "nonFacility" or AscSystem.Setting))
         {
-            errors.Add(new($"{at}.setting", "Enter facility or nonFacility, or leave the setting out."));
+            errors.Add(new($"{at}.setting", "Enter facility, nonFacility or asc, or leave the setting out."));
         }
 
         var rate = Supplied(line.SuppliedRate, $"{at}.suppliedRate", errors, findings.GetValueOrDefault(line.Id));
@@ -458,6 +466,7 @@ public static partial class RequestReader
             Units = line.Units,
             Zip = line.Location?.Zip is { } typed ? InputShapes.Zip.Normalize(typed).Replace("-", string.Empty, StringComparison.Ordinal) : null,
             State = line.Location?.State is { } place ? InputShapes.State.Normalize(place) : null,
+            Cbsa = line.Location?.Cbsa is { } area ? InputShapes.Cbsa.Normalize(area) : null,
             Charge = charge,
             RentalMonth = line.RentalMonth,
             Patients = line.Patients,

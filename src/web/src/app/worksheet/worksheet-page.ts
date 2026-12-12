@@ -140,6 +140,27 @@ export class WorksheetPage {
           typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === 'qpStatus'),
       ),
   );
+  /** Whether any line's rate depends on the setting (WS-03, PS-04), or one is already chosen. */
+  protected readonly asksSetting = computed(
+    () => this.worksheet().setting !== '' || this.settingChoices().length > 0,
+  );
+  /** The settings the lines' payment systems offer; asc only where CMS's ASC lists have a code. */
+  protected readonly settingChoices = computed(() => [
+    ...new Set(
+      [...this.store.needs().values()].flatMap((n) =>
+        typeof n.inputs === 'object'
+          ? n.inputs.optional.filter((i) => i.input === 'setting').flatMap((i) => i.choices)
+          : [],
+      ),
+    ),
+  ]);
+  /** Whether the ASC's area is asked for: the ASC setting is chosen (PS-ASC). */
+  protected readonly asksCbsa = computed(() => this.worksheet().setting === 'asc');
+  protected readonly needsCbsa = computed(() =>
+    [...this.store.needs().values()].some(
+      (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'cbsa'),
+    ),
+  );
   protected readonly needsZip = computed(() =>
     [...this.store.needs().values()].find(
       (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'zip'),
@@ -228,7 +249,10 @@ export class WorksheetPage {
     this.store.edit((ws) => setLine(ws, key, change), `${field}:${key}`);
   }
 
-  protected setWorksheet(field: 'zip' | 'state' | 'publishedAsOf', value: string): void {
+  protected setWorksheet(
+    field: 'zip' | 'state' | 'setting' | 'cbsa' | 'publishedAsOf',
+    value: string,
+  ): void {
     this.store.edit(
       (ws) =>
         field === 'zip'
@@ -236,7 +260,7 @@ export class WorksheetPage {
           : field === 'state'
             ? setPlace(ws, { state: value.toUpperCase() })
             : { ...ws, [field]: value },
-      `ws:${field}`,
+      field === 'setting' ? null : `ws:${field}`,
     );
   }
 

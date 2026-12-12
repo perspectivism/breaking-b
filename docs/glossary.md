@@ -16,6 +16,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [Assignment](#assignment)
 - [Capped rental](#capped-rental)
 - [CBA](#cba)
+- [CBSA](#cbsa)
 - [CF](#cf)
 - [CLFS](#clfs)
 - [Coinsurance](#coinsurance)
@@ -98,6 +99,12 @@ Source: [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regu
 **Competitive Bidding Area.** An area where suppliers bid for contracts to provide certain medical equipment. There have been no contracts since January 2024. Until bidding resumes, former areas have their own fees, based on the last winning prices.
 
 Source: [DMEPOS competitive bidding](https://www.cms.gov/medicare/payment/fee-schedules/dmepos-competitive-bidding) (retrieved 2026-12-08)
+
+## CBSA
+
+**Core-Based Statistical Area.** An area with a wage index of its own, which adjusts what Medicare pays an ambulatory surgical center there. Each CBSA in a state has its own index. A place outside every CBSA takes the index for its state's rural areas.
+
+Source: [Medicare Claims Processing Manual, chapter 14](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf), 40.2 (retrieved 2026-12-08)
 
 ## CF
 

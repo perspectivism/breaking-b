@@ -24,6 +24,8 @@ public sealed class LicensedSourceTests
         { "rvu27a-updated-11-24-2026.zip", "pfs_gpci", 100 },
         { "2022-anesthesia-base-units-cpt-code.zip", "anesthesia_base_units", 200 },
         { "26clabq1.zip", "rate_clfs", 2000 },
+        { "october-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_surgical|asc", 4500 },
+        { "october-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_ancillary|asc", 2500 },
         { "mpfsdb-fl03-c-2026.zip", "rate_contractor", 700 },
         { "mpfsdb-fl04-c-2026.zip", "rate_contractor", 700 },
         { "mpfsdb-fl99-c-2026.zip", "rate_contractor", 700 },

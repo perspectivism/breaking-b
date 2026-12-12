@@ -56,6 +56,8 @@ public static class PricingData
             Ambulance = await releases.EachAsync("ambulance", ReadAmbulanceAsync),
             AwaitingLicense = await ReadAwaitingLicenseAsync(connection),
             Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
+            Asc = await releases.EachAsync("asc", ReadAscAsync),
+            AscWageIndex = await releases.EachAsync("asc-wage-index", ReadAscWageIndexAsync),
             BaseUnits = await releases.EachAsync("anesthesia-base-units", ReadBaseUnitsAsync),
             Codes = reference.Codes,
             ContractorFees = await releases.EachAsync("contractor-fees-first-coast", ReadContractorFeesAsync),
@@ -247,6 +249,31 @@ public static class PricingData
         return new DrugRelease(
             limits.ToFrozenDictionary(l => l.Code, l => new DrugLimit(l.Dosage, l.Limit, l.Percent / 100, files.Row(l.Artifact, l.Member, l.Number))),
             notPayable.ToFrozenDictionary(d => d.Code, d => listFiles.Row(d.Artifact, d.Member, d.Number)));
+    }
+
+    private static async Task<AscRelease> ReadAscAsync(NpgsqlConnection connection, Guid release)
+    {
+        var (surgicalFiles, ancillaryFiles) = (new SourceFiles("rate_asc_surgical"), new SourceFiles("rate_asc_ancillary"));
+        var surgical = await connection.QueryAsync<(string Code, string Marks, string Discounted, string Indicator, decimal? Rate, Guid Artifact, string Member, int Number)>(
+            "SELECT code, marks, discounted, indicator, rate, artifact_id, source_member, source_row FROM ref.rate_asc_surgical WHERE release_id = @release",
+            new { release });
+        var ancillary = await connection.QueryAsync<(string Code, string Marks, string Indicator, decimal? Rate, decimal? Copayment, Guid Artifact, string Member, int Number)>(
+            "SELECT code, marks, indicator, rate, ira_copayment, artifact_id, source_member, source_row FROM ref.rate_asc_ancillary WHERE release_id = @release",
+            new { release });
+        return new AscRelease(surgical
+            .Select(r => (r.Code, Rate: new AscRate(true, r.Indicator, r.Marks, r.Rate, r.Discounted == "Y", null, surgicalFiles.Row(r.Artifact, r.Member, r.Number))))
+            .Concat(ancillary.Select(r => (r.Code, Rate: new AscRate(false, r.Indicator, r.Marks, r.Rate, false, r.Copayment, ancillaryFiles.Row(r.Artifact, r.Member, r.Number)))))
+            // No code is on both lists in the files read; were one, its surgical row would price it.
+            .GroupBy(r => r.Code)
+            .ToFrozenDictionary(g => g.Key, g => g.First().Rate));
+    }
+
+    private static async Task<FrozenDictionary<string, AscWageIndex>> ReadAscWageIndexAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("asc_wage_index");
+        var rows = await connection.QueryAsync<(string Cbsa, string Name, decimal WageIndex, Guid Artifact, string Member, int Number)>(
+            "SELECT cbsa, name, wage_index, artifact_id, source_member, source_row FROM ref.asc_wage_index WHERE release_id = @release", new { release });
+        return rows.ToFrozenDictionary(r => r.Cbsa, r => new AscWageIndex(r.Cbsa, r.Name, r.WageIndex, files.Row(r.Artifact, r.Member, r.Number)));
     }
 
     private static async Task<LabRelease> ReadLabAsync(NpgsqlConnection connection, Guid release)

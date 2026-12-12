@@ -52,6 +52,7 @@ erDiagram
   "ops.webhook" ||--o{ "ops.alert_delivery" : webhook_id
   "release.artifact" ||--o{ "ref.anesthesia_base_units" : artifact_id
   "release.artifact" ||--o{ "ref.anesthesia_conversion" : artifact_id
+  "release.artifact" ||--o{ "ref.asc_wage_index" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_area_zip" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_rural_zip" : artifact_id
   "release.artifact" ||--o{ "ref.drug_not_payable" : artifact_id
@@ -63,6 +64,8 @@ erDiagram
   "release.artifact" ||--o{ "ref.hpsa_zip" : artifact_id
   "release.artifact" ||--o{ "ref.pfs_gpci" : artifact_id
   "release.artifact" ||--o{ "ref.rate_ambulance" : artifact_id
+  "release.artifact" ||--o{ "ref.rate_asc_ancillary" : artifact_id
+  "release.artifact" ||--o{ "ref.rate_asc_surgical" : artifact_id
   "release.artifact" ||--o{ "ref.rate_clfs" : artifact_id
   "release.artifact" ||--o{ "ref.rate_contractor" : artifact_id
   "release.artifact" ||--o{ "ref.rate_dme" : artifact_id
@@ -88,6 +91,7 @@ erDiagram
   "release.release" ||--o{ "ops.release_command" : release_id
   "release.release" ||--o{ "ref.anesthesia_base_units" : release_id
   "release.release" ||--o{ "ref.anesthesia_conversion" : release_id
+  "release.release" ||--o{ "ref.asc_wage_index" : release_id
   "release.release" ||--o{ "ref.dmepos_area_zip" : release_id
   "release.release" ||--o{ "ref.dmepos_rural_zip" : release_id
   "release.release" ||--o{ "ref.drug_not_payable" : release_id
@@ -99,6 +103,8 @@ erDiagram
   "release.release" ||--o{ "ref.hpsa_zip" : release_id
   "release.release" ||--o{ "ref.pfs_gpci" : release_id
   "release.release" ||--o{ "ref.rate_ambulance" : release_id
+  "release.release" ||--o{ "ref.rate_asc_ancillary" : release_id
+  "release.release" ||--o{ "ref.rate_asc_surgical" : release_id
   "release.release" ||--o{ "ref.rate_clfs" : release_id
   "release.release" ||--o{ "ref.rate_contractor" : release_id
   "release.release" ||--o{ "ref.rate_dme" : release_id

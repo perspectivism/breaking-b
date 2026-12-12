@@ -224,6 +224,16 @@ public sealed class PhysicianTests
         Assert.Equal([("nonFacility", false), ("nonFacility", true), ("facility", false), ("facility", true)], totals.Select(t => (t.Setting!, t.Qualifying!.Value)));
     }
 
+    // Place of service 24 is a facility: the professional service in an ASC takes the facility rate, (2 + 0.5 + 0.1) x 30.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "physician-fee-schedule.formula")]
+    public void In_an_ambulatory_surgical_center_the_facility_rate_applies()
+    {
+        var estimate = Single(Service(Visit) with { Setting = AscSystem.Setting, Qualifying = false });
+        Assert.Equal(("facility", "78.00"), (estimate.Setting, estimate.Amounts[AmountKind.FeeSchedule].Show()));
+    }
+
     [Theory]
     [Trait("Req", "ADJ-10")]
     [Trait("Rule", "physician-fee-schedule.qualifying")]

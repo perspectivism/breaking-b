@@ -16,6 +16,8 @@ public static class InputShapes
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
     private static readonly FrozenDictionary<string, Shape> All = Load();
 
+    public static Shape Cbsa { get; } = Get("cbsa");
+
     public static Shape Code { get; } = Get("code");
 
     public static Shape MipsPercent { get; } = Get("mipsPercent");

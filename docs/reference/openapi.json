@@ -9538,7 +9538,7 @@
               "null",
               "string"
             ],
-            "description": "facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown."
+            "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown."
           },
           "qpStatus": {
             "type": [
@@ -10043,6 +10043,13 @@
               "string"
             ],
             "description": "The postal abbreviation, for a place without a ZIP code."
+          },
+          "cbsa": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them."
           }
         }
       },

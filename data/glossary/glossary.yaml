@@ -171,6 +171,11 @@ terms:
     definition: An area where suppliers bid for contracts to provide certain medical equipment.
     explanation: There have been no contracts since January 2024. Until bidding resumes, former areas have their own fees, based on the last winning prices.
     sources: [{ document: competitive-bidding }]
+  - term: CBSA
+    fullName: Core-Based Statistical Area
+    definition: An area with a wage index of its own, which adjusts what Medicare pays an ambulatory surgical center there.
+    explanation: Each CBSA in a state has its own index. A place outside every CBSA takes the index for its state's rural areas.
+    sources: [{ document: asc, section: "40.2" }]
   - term: CF
     fullName: Conversion Factor
     definition: The dollar amount that turns relative values into a price.

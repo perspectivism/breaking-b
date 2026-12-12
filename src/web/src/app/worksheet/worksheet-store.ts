@@ -13,6 +13,7 @@ import {
   emptyWorksheet,
   type FieldProblem,
   hasUploadMarks,
+  inSetting,
   type LineDraft,
   markers,
   matches,
@@ -170,7 +171,7 @@ export class WorksheetStore {
       }
     });
     effect(() => {
-      this.ask(this.worksheet().lines);
+      this.ask(this.worksheet().lines, this.worksheet().setting);
     });
     effect(() => {
       this.describe(this.worksheet().lines);
@@ -497,12 +498,14 @@ export class WorksheetStore {
     this.restored.set(false);
   }
 
-  // Asks which inputs each line needs whenever its code, modifiers or date change (WS-02).
-  private ask(lines: readonly LineDraft[]): void {
+  // Asks which inputs each line needs whenever its code, modifiers, date or the setting change (WS-02). With a
+  // setting, the line is asked about twice: without it, for the settings to choose from, which a chosen setting
+  // hides, and in it, for what that setting's payment systems need, such as an ASC's area.
+  private ask(lines: readonly LineDraft[], setting: string): void {
     const known = untracked(() => this.needs());
     const next = new Map<string, LineNeeds>();
     for (const line of lines) {
-      const asked = [line.code, line.modifiers.join(' '), line.dateOfService].join('|');
+      const asked = [line.code, line.modifiers.join(' '), line.dateOfService, setting].join('|');
       const had = known.get(line.key);
       if (had?.asked === asked) {
         next.set(line.key, had);
@@ -516,20 +519,18 @@ export class WorksheetStore {
       }
       next.set(line.key, { asked, inputs: 'loading' });
       const modifiers = line.modifiers.filter((m) => matches(inputShapes.modifier, m));
+      const free = {
+        id: '1',
+        code: normalize(inputShapes.code, line.code),
+        modifiers: modifiers.map((m) => normalize(inputShapes.modifier, m)),
+        dateOfService: line.dateOfService,
+      };
       this.api
-        .requiredInputs({
-          lines: [
-            {
-              id: '1',
-              code: normalize(inputShapes.code, line.code),
-              modifiers: modifiers.map((m) => normalize(inputShapes.modifier, m)),
-              dateOfService: line.dateOfService,
-            },
-          ],
-        })
+        .requiredInputs({ lines: setting ? [free, { ...free, id: '2', setting }] : [free] })
         .subscribe({
           next: (response) => {
-            this.answer(line.key, asked, response.lines[0] ?? 'failed');
+            const [any, chosen] = [response.lines.at(0), response.lines.at(1)];
+            this.answer(line.key, asked, any === undefined ? 'failed' : inSetting(any, chosen));
           },
           error: () => {
             this.answer(line.key, asked, 'failed');
@@ -577,6 +578,10 @@ function named(errors: readonly FieldError[], ids: ReadonlyMap<string, string>):
   const keys = new Map([...ids].map(([key, id]) => [id, key]));
   return errors.map((e) => {
     const match = /^lines\[(\d+)\]\.(.+)$/.exec(e.field);
+    // The setting and the ASC's area are entered once for the worksheet.
+    if (match && (match[2] === 'setting' || match[2] === 'location.cbsa')) {
+      return { line: null, field: match[2] === 'setting' ? 'setting' : 'cbsa', message: e.message };
+    }
     if (match) {
       const field =
         match[2] === 'location.zip'

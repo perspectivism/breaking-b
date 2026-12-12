@@ -50,6 +50,12 @@ public sealed record LineRequest
     /// <summary>The state, by its postal abbreviation, for a place without a ZIP code.</summary>
     public string? State { get; init; }
 
+    /// <summary>
+    /// For an ambulatory surgical center, the core-based statistical area (CBSA) it is in, or the two-digit state code
+    /// for a rural area, as CMS's ASC wage index lists them.
+    /// </summary>
+    public string? Cbsa { get; init; }
+
     /// <summary>The submitted charge, for the whole line.</summary>
     public decimal? Charge { get; init; }
 

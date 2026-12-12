@@ -822,12 +822,24 @@ public sealed class WebLookup(
             State = state,
             Contractor = contractor,
             Locality = locality,
-            Setting = line.Setting is { Length: > 0 } setting ? setting : Wanted.Settings.NotApplicable,
+            Setting = LookupSetting(line.Setting, fact.RateSystem),
             Modifiers = modifiers,
             PaymentSystem = fact.RateSystem,
             RateUsable = fact.RateOffered,
         }, null);
     }
+
+    /// <summary>
+    /// The setting a finding must be for. Only the physician fee schedule's rates and a provider's prices, asked for with
+    /// no payment system, have one; there an ambulatory surgical center is a facility (ADR 0038). Every other payment
+    /// system's rates, the ASC's included, have none, whatever the setting entered.
+    /// </summary>
+    internal static string LookupSetting(string? setting, string? paymentSystem) =>
+        string.IsNullOrEmpty(setting) || paymentSystem is not (null or PhysicianSystemId) ? Wanted.Settings.NotApplicable
+        : setting == AscSystem.Setting ? Wanted.Settings.Facility
+        : setting;
+
+    private const string PhysicianSystemId = "physician-fee-schedule";
 
     private (string? State, string? Contractor, string? Locality) Place(LineBody line, DateOnly date, DateOnly today)
     {
@@ -866,7 +878,7 @@ public sealed class WebLookup(
         return new PlannedField(line.Id, LookupFields.PriceReference, new Wanted(LookupFields.PriceReference, code, null, date)
         {
             State = state,
-            Setting = line.Setting is { Length: > 0 } setting ? setting : Wanted.Settings.NotApplicable,
+            Setting = LookupSetting(line.Setting, null),
             Provider = provider,
         }, null);
     }
@@ -935,7 +947,7 @@ public sealed class WebLookup(
             State = state,
             Contractor = contractor,
             Locality = locality,
-            Setting = line.Setting is { Length: > 0 } setting ? setting : Wanted.Settings.NotApplicable,
+            Setting = LookupSetting(line.Setting, engine[0].PaymentSystem),
             Modifiers = [.. line.Modifiers.Select(m => m.Trim().ToUpperInvariant()).Where(m => m.Length > 0)],
             PaymentSystem = engine[0].PaymentSystem,
         };

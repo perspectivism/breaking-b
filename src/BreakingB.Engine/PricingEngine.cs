@@ -23,7 +23,7 @@ public sealed class PricingEngine
     }
 
     /// <summary>With every payment system this version has.</summary>
-    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new AnesthesiaSystem(), new DrugSystem(), new EquipmentSystem(), new LabSystem(), new PhysicianSystem()]);
+    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new AnesthesiaSystem(), new AscSystem(), new DrugSystem(), new EquipmentSystem(), new LabSystem(), new PhysicianSystem()]);
 
     /// <summary>The build, which a result needs to be replayed (ING-19).</summary>
     public static string Version { get; } = typeof(PricingEngine).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
@@ -350,6 +350,11 @@ public sealed class PricingEngine
         if (line.Zip is { } zip && !(zip.Length is 5 or 9 && zip.All(char.IsAsciiDigit)))
         {
             yield return Invalid("The ZIP code", "it must have five or nine digits", "zip");
+        }
+
+        if (line.Cbsa is { } area && !(area.Length is 2 or 5 && area.All(char.IsAsciiDigit)))
+        {
+            yield return Invalid("The CBSA", "it must have five digits, or two for a state's rural areas", "cbsa");
         }
 
         if (line.SuppliedRate is { Amount: <= 0 or > Most })

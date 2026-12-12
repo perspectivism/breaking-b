@@ -75,6 +75,7 @@ export function scenarioName(deductible: string | null): string {
 const systemNames: Readonly<Record<string, string>> = {
   ambulance: 'Ambulance',
   anesthesia: 'Anesthesia',
+  asc: 'Ambulatory surgical center',
   'clinical-lab': 'Clinical laboratory tests',
   dmepos: 'Equipment and supplies',
   'part-b-drugs': 'Part B drugs',

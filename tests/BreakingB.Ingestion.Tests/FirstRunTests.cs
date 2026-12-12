@@ -5,6 +5,9 @@ namespace BreakingB.Ingestion.Tests;
 /// <summary>What an empty database loads by itself. Every file is made up.</summary>
 public sealed class FirstRunTests
 {
+    private const string AscPage = "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda";
+    private const string AscRules = "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices";
+
     [Fact]
     [Trait("Req", "ING-08")]
     [Trait("Req", "OBJ-01")]
@@ -15,10 +18,11 @@ public sealed class FirstRunTests
 
         // Every row of the anesthesia base units is Level I: they load only under a license (CPT-09). The laboratory
         // files and the coding edits wait for an Admin to accept the license text (ING-20, ING-21); the edits are listed
-        // here twice each, by two pages or as two parts.
+        // here twice each, by two pages or as two parts. The ASC wage index has a year on each of two rule pages.
         var expected = datasets.Where(d => d != "anesthesia-base-units").SelectMany(d =>
             d == "clinical-lab" || d == "ncci-add-on" ? [$"{d} held license"]
             : d.StartsWith("ncci-", StringComparison.Ordinal) ? [$"{d} held license", $"{d} held license"]
+            : d == "asc-wage-index" ? [$"{d} published", $"{d} published"]
             : new[] { $"{d} published" });
         Link(FakeCms.AmbulancePage, "CY 2027 File (ZIP)", "ambulance.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance()));
         Link(FakeCms.DrugPage, "October 2026 Medicare Part B Payment Limit Files", "drugs.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n")));
@@ -45,6 +49,15 @@ public sealed class FirstRunTests
         bench.Cms.Page(ContractorSourceTests.Terms, ContractorSourceTests.TermsText);
         bench.Cms.File("https://medicare.fcso.com/data/fees/2026/mpfsdb-fl04-c-2026.zip", Files.Zip(
             (ContractorSourceTests.Member, ContractorSourceTests.Text(ContractorSourceTests.Row("", "G0480", "", "12.34"))), ("padding", new byte[100_000])));
+        Link(AscPage, "October 2026 ASC Approved HCPCS Code and Payment Rates", "asc.zip", Files.Zip(
+            (AscSourceTests.SurgicalMember, AscSourceTests.Surgical("G0105,**,Synthetic,Y,G2,1,$100.00")),
+            (AscSourceTests.AncillaryMember, AscSourceTests.Ancillary("J1100,,Synthetic,,K2,0.01,$0.69 ,")), ("padding", new byte[100_000])));
+        foreach (var (rule, year) in new[] { ("cms-1834-fc", "2026"), ("cms-1850-fc", "2027") })
+        {
+            Link($"{AscRules}/{rule}", $"FY {year} Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, {year} Under the Revised ASC Payment System",
+                $"wi{year}.zip", Files.Zip(($"{year} FR ASC Wage Index.csv", AscSourceTests.WageIndex(year[2..])), ("padding", new byte[10_000])));
+        }
+
         bench.Cms.Links(CodingEditSourceTests.AddOnPage, ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/medicare-ncci-q1-add-code-edits-120126.zip"));
 
         await bench.CheckAsync();

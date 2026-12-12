@@ -163,6 +163,12 @@ public sealed class FileMapping
                 throw new InvalidDataException($"{Table}.{name}: only text continues, and only with records.next.");
             }
 
+            if (field.After is not null && (HeaderRows == 0 || Format == MappedFormat.Fixed || field.Column is null || field.Pattern is not null
+                || field.Aliases.Count > 0 || string.IsNullOrWhiteSpace(field.After) || !Fields.Values.Any(f => f.Column == field.After && f.After is null)))
+            {
+                throw new InvalidDataException($"{Table}.{name}: after is for a separated file or workbook with column names, beside a label, and names another field's column.");
+            }
+
             if (field.Pattern is not null)
             {
                 if (Format == MappedFormat.Fixed || field.Column is null)
@@ -349,6 +355,12 @@ public sealed class FieldMapping
 
     /// <summary>First character, from 1; in a separated file without column names, the column, from 1.</summary>
     public int Start { get; init; }
+
+    /// <summary>
+    /// For a column whose name is blank, such as one of marks beside the codes: the named column it follows. Its own
+    /// name must stay blank; <see cref="Column"/> then only labels it.
+    /// </summary>
+    public string? After { get; init; }
 
     public int Length { get; init; }
 

@@ -124,4 +124,20 @@ public sealed class WebFindingsTests
     {
         Assert.Null(WebFindings.CheckPrice(Price() with { Quote = quote, Amount = amount }, Asked, Page));
     }
+
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "PS-11")]
+    [InlineData("asc", "physician-fee-schedule", "facility")]
+    [InlineData("asc", "asc", "notApplicable")]
+    [InlineData("asc", null, "facility")]
+    [InlineData("nonFacility", "physician-fee-schedule", "nonFacility")]
+    [InlineData(null, "dmepos", "notApplicable")]
+    [InlineData("nonFacility", "dmepos", "notApplicable")]
+    [InlineData("asc", "part-b-drugs", "notApplicable")]
+    [InlineData("facility", null, "facility")]
+    public void Only_physician_rates_and_prices_are_asked_for_in_a_setting_an_ambulatory_surgical_center_being_a_facility(string? setting, string? system, string wanted)
+    {
+        Assert.Equal(wanted, WebLookup.LookupSetting(setting, system));
+    }
 }

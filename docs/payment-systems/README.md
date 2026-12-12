@@ -5,7 +5,7 @@ How Medicare Part B pays for each kind of service, from Centers for Medicare & M
 | System                                          | Priced by this version |
 | ----------------------------------------------- | ---------------------- |
 | [Ambulance](ambulance.md)                       | Yes                    |
-| [Ambulatory surgical centers](asc.md)           | Not yet                |
+| [Ambulatory surgical centers](asc.md)           | Yes                    |
 | [Anesthesia](anesthesia.md)                     | Yes                    |
 | [Clinical laboratory](clinical-lab.md)          | Yes                    |
 | [Hospital outpatient](opps.md)                  | Not yet                |
@@ -22,7 +22,7 @@ Other Part B systems, such as dialysis and opioid treatment, are [out of scope](
 - **No national price:** where the Medicare contractor sets the price, it is priced from [the contractor's published fees](contractor-fees.md) where they are loaded: First Coast's for Florida. Otherwise there is no estimate unless you [supply a rate](../pricing-explanations.md#your-own-rate).
 - **Payment status:** where CMS's status means no separate payment, Medicare's payment is a known $0, with the status and its source.
 - **Claims history:** a rule that needs earlier claims is listed as skipped, never guessed.
-- **Coding edits:** each line is checked against the [National Correct Coding Initiative (NCCI) edits](coding-edits.md) for its kind of claim; a denied line is allowed $0.
+- **Coding edits:** each line is checked against the [National Correct Coding Initiative (NCCI) edits](coding-edits.md) for its kind of claim; a denied line is allowed $0. An ambulatory surgical center's lines are not, since CMS does not say which tables apply to them.
 
 [Rule coverage](../reference/rule-coverage.md) lists each rule; [accuracy](../accuracy.md), what was compared with CMS's amounts.
 

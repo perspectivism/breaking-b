@@ -223,6 +223,38 @@ public sealed class MappedFileTests
         Assert.Contains("too large", Assert.Throws<ContentException>(member.ReadToEnd).Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "SEC-05")]
+    [Trait("Req", "ING-06")]
+    public void A_zip_file_inside_is_read_only_when_needed_and_within_the_limits()
+    {
+        // Not opened while the file asked for is at the top, so a damaged one beside it does no harm.
+        var damaged = Files.Zip(("a.csv", "x"u8.ToArray()), ("other.zip", [1, 2, 3]));
+        using (var archive = new SourceArchive(new MemoryStream(damaged)))
+        {
+            Assert.Equal("a.csv", archive.Find(@"a\.csv"));
+            Assert.Contains("damaged", Assert.Throws<ContentException>(() => archive.Find(@"b\.csv")).Message, StringComparison.Ordinal);
+        }
+
+        // The members inside count toward the limit on members.
+        var crowded = Files.Zip(("inner.zip", Files.Zip([.. Enumerable.Range(0, 200).Select(i => ($"{i}", Array.Empty<byte>()))])));
+        using (var archive = new SourceArchive(new MemoryStream(crowded)))
+        {
+            Assert.Contains("too many", Assert.Throws<ContentException>(() => archive.Find(@"b\.csv")).Message, StringComparison.Ordinal);
+        }
+
+        // All of them together are held to one size.
+        var inner = Files.Zip("b.csv", new string('x', 600));
+        var two = Files.Zip(("one.zip", inner), ("two.zip", inner));
+        using (var archive = new SourceArchive(new MemoryStream(two), maximumInnerBytes: inner.Length + 1))
+        {
+            Assert.Contains("too large", Assert.Throws<ContentException>(() => archive.Find(@"b\.csv")).Message, StringComparison.Ordinal);
+        }
+
+        using var fits = new SourceArchive(new MemoryStream(two), maximumInnerBytes: 2 * inner.Length);
+        Assert.Equal("one.zip!b.csv", fits.Find(@"b\.csv"));
+    }
+
     private static MappedFile Open(string dataset, byte[] zip)
     {
         var definition = SourceDefinition.Parse(Repository.Source(dataset));

@@ -16,13 +16,14 @@ The payment rules this version of Breaking B knows, and how far it applies each.
 
 **Evidence:** _verified_ means compared with an independent official amount, in the [accuracy report](../accuracy.md); _unverified_ rules have tests, but no official amount to compare with; _licensed tier_ rules are compared only where licensed files are present, and the results are not published.
 
-Abbreviations: Alternative Payment Model (APM), Centers for Medicare & Medicaid Services (CMS), Code of Federal Regulations (CFR), Geographic Practice Cost Index (GPCI), Healthcare Common Procedure Coding System (HCPCS), Merit-based Incentive Payment System (MIPS), Outpatient Prospective Payment System (OPPS), physician fee schedule (PFS).
+Abbreviations: Alternative Payment Model (APM), ambulatory surgical center (ASC), Centers for Medicare & Medicaid Services (CMS), Code of Federal Regulations (CFR), core-based statistical area (CBSA), Geographic Practice Cost Index (GPCI), Healthcare Common Procedure Coding System (HCPCS), Merit-based Incentive Payment System (MIPS), Outpatient Prospective Payment System (OPPS), physician fee schedule (PFS).
 
 `;
 
 const SYSTEMS = {
   common: "Every payment system",
   ambulance: "Ambulance services",
+  asc: "Ambulatory surgical centers",
   dmepos: "Durable medical equipment, prosthetics, orthotics and supplies",
   "part-b-drugs": "Part B drugs",
   "physician-fee-schedule": "Physician fee schedule",

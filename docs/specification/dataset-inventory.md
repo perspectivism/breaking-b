@@ -65,6 +65,7 @@ The [coding edit questions and answers](https://www.cms.gov/medicare/coding-bill
 | Dataset | Location | Cadence | Route | CPT |
 | --- | --- | --- | --- | --- |
 | Ambulatory surgical center rates ([rules](../payment-systems/asc.md)) | [Rates and addenda](https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda) | Quarterly | October 2026 direct; older through the license page | Yes |
+| ASC wage index ([rules](../payment-systems/asc.md#release-files)) | Each year's [OPPS/ASC final rule page](https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc) | Yearly | Direct link; the 2027 archive nests ZIP files | No |
 | Hospital outpatient rates ([rules](../payment-systems/opps.md)) | [Quarterly addenda](https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates) | Quarterly | Not checked | Addendum B yes; A and Q not checked |
 | Wage index | [Wage index](https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/wage-index) (linked by CMS, not opened) | Yearly | Not checked | Expected no; not checked |
 | Provider Specific File | Outpatient source unconfirmed: [text format](https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-text-format) names outpatient, [Parquet format](https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format) does not; CMS calls the [Provider Data Service](https://pds.mps.cms.gov/) (not opened) most current | Text: October 2025 last seen; Parquet: July 2026 | Not checked | Expected no; not checked |
@@ -155,6 +156,9 @@ The licensed tier needs two sets of terms accepted before its files are download
 | R2 pricing | `rvu27a-updated-11-24-2026.zip` | `745572a3d3aa15c4aa05c0e281303d71cc1fec57aef3c08902dc41058ebbf6e6` |
 | R3 pricing | `October-2026-OPPS-Addendum-B.zip` | `2fc507a1fa6715eb2c702049a18912a33017003606550f61345ae1b48b00bf5b` |
 | R3 pricing | `october-2026-asc-approved-hcpcs-code-payment-rates.zip` | `476285fa325f29dbac2f193f3a37a5bf5f3d286fb5cdb04dcfd4f9dc455f10a8` |
+| R3 pricing (public, for the licensed tier) | `2026-asc-wage-index.zip` | `9ac99fd19aa6deaaf8d51ee3d0069c03b04ee3a4bf035b5b85ba9a12e5da7564` |
+| R3 pricing (public, for the licensed tier) | `2027-asc-wage-index.zip` | `e818e7212a96b5c6213a7f0b6034a3a519e6e0d6c79a871c6b4699284ac76964` |
+| R3 contractor ASC fees (First Coast) | `asc-fl-oct-2026.xlsx` | `b1b4fd934acc5d891e27864cdd75169694e22c299bd9c82e526bb67aba5da3df` |
 
 ## Gaps
 

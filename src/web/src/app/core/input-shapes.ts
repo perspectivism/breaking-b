@@ -20,6 +20,11 @@ export interface Shape {
 
 /** What each typed field accepts, the same rule the server applies (DSN-09). */
 export const inputShapes = {
+  cbsa: {
+    pattern: '^([0-9]{2}|[0-9]{5})$',
+    maxLength: 5,
+    message: 'Enter the five-digit CBSA, or the two-digit state code for a rural area.',
+  },
   code: {
     pattern: '^[A-Z0-9]{5}$',
     maxLength: 5,

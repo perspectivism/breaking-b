@@ -133,6 +133,69 @@
       </div>
     }
   }
+  @if (asksSetting()) {
+    <div class="field">
+      <label for="setting">
+        Setting
+        @if (changedWorksheet("setting")) {
+          <app-status kind="info" class="marker">Changed</app-status>
+        }
+      </label>
+      <select
+        id="setting"
+        [disabled]="locked()"
+        [value]="worksheet().setting"
+        aria-describedby="setting-hint"
+        (change)="setWorksheet('setting', $any($event.target).value)"
+      >
+        <option value="">Not known: show both rates</option>
+        <option value="nonFacility">Office (place of service 11)</option>
+        <option value="facility">Facility, such as a hospital</option>
+        @if (settingChoices().includes("asc") || worksheet().setting === "asc") {
+          <option value="asc">Ambulatory surgical center (place of service 24)</option>
+        }
+      </select>
+      <p id="setting-hint" class="hint">
+        The physician fee schedule has a facility rate and a non-facility rate. An ambulatory
+        surgical center takes the facility rate, and the center is paid an amount of its own, shown
+        apart.
+      </p>
+    </div>
+  }
+  @if (asksCbsa()) {
+    <div class="field">
+      <label [for]="id('cbsa', null)">
+        Ambulatory surgical center's core-based statistical area (CBSA)
+        @if (needsCbsa()) {
+          <span class="need">needed for the center's amount</span>
+        } @else {
+          <span class="need">optional</span>
+        }
+        @if (changedWorksheet("cbsa")) {
+          <app-status kind="info" class="marker">Changed</app-status>
+        }
+      </label>
+      <input
+        [id]="id('cbsa', null)"
+        type="text"
+        inputmode="numeric"
+        [maxLength]="shapes.cbsa.maxLength"
+        [value]="worksheet().cbsa"
+        [readOnly]="locked()"
+        [attr.aria-invalid]="problem('cbsa', null) ? true : null"
+        [attr.aria-describedby]="describedBy('cbsa', null, 'cbsa-hint')"
+        (input)="setWorksheet('cbsa', $any($event.target).value)"
+        (blur)="leave('cbsa', null)"
+      />
+      <p id="cbsa-hint" class="hint">
+        Five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists
+        them. Half of the center's rate is adjusted by the area's wage index.
+      </p>
+      @if (problem("cbsa", null); as message) {
+        <p class="error" [id]="id('cbsa', null) + '-error'">{{ message }}</p>
+      }
+    </div>
+  }
   @if (asksDeductible()) {
     <fieldset class="deductible">
       <legend>

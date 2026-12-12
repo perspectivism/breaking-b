@@ -9,6 +9,8 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [ambulance](#ambulance)
 - [anesthesia](#anesthesia)
 - [anesthesia-base-units](#anesthesia-base-units)
+- [asc](#asc)
+- [asc-wage-index](#asc-wage-index)
 - [clinical-lab](#clinical-lab)
 - [contractor-fees-first-coast](#contractor-fees-first-coast)
 - [dmepos](#dmepos)
@@ -98,6 +100,64 @@ Anesthesia base units.
 | --- | --- | --- | --- |
 | `CODE` | `code` | code |  |
 | `2022` | `base_units` | number |  |
+
+## asc
+
+Ambulatory surgical center payment rates.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda> |
+| Link text | `(?<month>January\|April\|July\|October) (?<year>20(2[6-9]\|[3-9]\d)) ASC Approved HCPCS Code and Payment Rates( - Updated \d{1,2}/\d{1,2}/\d{4})?` |
+| License pages | `/license/ama?file=<path>`, `/apps/ama/license.asp?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`508-Version-[A-Za-z]{3}-\d{4}-ASC-AA\.csv`, comma- or tab-separated, fills `ref.rate_asc_surgical`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `Marks` | `marks` | choice | blank is none; `*` is office_based_temporary; `**` is preventive; `***` is non_opioid |
+| `Subject to Multiple Procedure Discounting` | `discounted` | choice | `Y` is Y; `N` is N |
+| `Payment Indicator` | `indicator` | choice | `A2` is A2; `B5` is B5; `D1` is D1; `D2` is D2; `D5` is D5; `F4` is F4; `G2` is G2; `H2` is H2; `J7` is J7; `J8` is J8; `K2` is K2; `K5` is K5; `K7` is K7; `L1` is L1; `L6` is L6; `N1` is N1; `P2` is P2; `P3` is P3; `R2` is R2; `S2` is S2; `Z2` is Z2; `Z3` is Z3 |
+| `Payment Rate` | `rate` | money | blank is missing |
+
+Not used: `Short Descriptor`.
+
+`508-Version-[A-Za-z]{3}-\d{4}-ASC-BB\.csv`, comma- or tab-separated, fills `ref.rate_asc_ancillary`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `Marks` | `marks` | choice | blank is none; `*` is office_based_temporary; `**` is preventive; `***` is non_opioid |
+| `Payment Indicator` | `indicator` | choice | `A2` is A2; `B5` is B5; `D1` is D1; `D2` is D2; `D5` is D5; `F4` is F4; `G2` is G2; `H2` is H2; `J7` is J7; `J8` is J8; `K2` is K2; `K5` is K5; `K7` is K7; `L1` is L1; `L6` is L6; `N1` is N1; `P2` is P2; `P3` is P3; `R2` is R2; `S2` is S2; `Z2` is Z2; `Z3` is Z3 |
+| `Payment Rate` | `rate` | money | blank is missing |
+| `IRA-22 Adjusted Copayment` | `ira_copayment` | money | blank is missing |
+
+Not used: `Short Descriptor`, `Drug and Device Pass-Through Expiration during Calendar Year`.
+
+## asc-wage-index
+
+Ambulatory surgical center wage index.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1834-fc>, <https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc> |
+| Link text | `FY \d{4} Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, (?<year>20(2[6-9]\|[3-9]\d)) Under the Revised ASC Payment System` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`\d{4} (NFRM |FR )?ASC Wage Index\.csv`, comma- or tab-separated, fills `ref.asc_wage_index`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `CBSA` | `cbsa` | text |  |
+| `CBSA Name` | `name` | text |  |
+| `WI` | `wage_index` | number |  |
 
 ## clinical-lab
 

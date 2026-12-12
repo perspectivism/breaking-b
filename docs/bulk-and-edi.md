@@ -146,6 +146,8 @@ A line priced on a state alone carries the label that the exact location was not
 
 In a CSV, the ZIP code column is the one that prices the line.
 
+Bulk jobs do not price the ambulatory surgical center (ASC) payment system: its wage index needs the ASC's core-based statistical area (CBSA), which neither file gives, and CMS publishes no ZIP code crosswalk to one ([open item 66](open-items.md)). An ASC's own 837P claim, place of service `24`, is priced as for any other place of service, without the setting the place of service implies ([open item 56](open-items.md)).
+
 ## Claims linked in a file
 
 Some rules span claims: a date of service medically unlikely edit (MUE) sums a code's units for the same provider or supplier, beneficiary and date, and denies the units on the current claim above the limit ([coding edits](payment-systems/coding-edits.md#effects-cms-documents)). In an 837P file, while it is read, Breaking B matches each claim's patient, by Medicare Beneficiary Identifier and birth date, and its billing provider, by NPI. Only numbers that count from 1 within the job are kept, never the identifiers ([ADR 0009](adr/0009-upload-privacy.md#linking-claims)).

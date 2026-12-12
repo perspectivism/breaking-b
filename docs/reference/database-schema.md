@@ -543,6 +543,26 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((conversion_factor > (0)::numeric))`
 - `CHECK ((qp_conversion_factor > (0)::numeric))`
 
+### ref.asc_wage_index
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `cbsa` | text | yes |  |
+| `name` | text | yes |  |
+| `wage_index` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, cbsa)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((cbsa ~ '^([0-9]{2}|[0-9]{5})$'::text))`
+- `CHECK ((wage_index >= (0)::numeric))`
+
 ### ref.dmepos_area_zip
 
 | Column | Type | Required | Default |
@@ -792,6 +812,52 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((rural_miles_1_to_17 >= (0)::numeric))`
 - `CHECK ((super_rural >= (0)::numeric))`
 - `CHECK ((urban >= (0)::numeric))`
+
+### ref.rate_asc_ancillary
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `marks` | text | yes |  |
+| `indicator` | text | yes |  |
+| `rate` | numeric |  |  |
+| `ira_copayment` | numeric |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((ira_copayment >= (0)::numeric))`
+- `CHECK ((marks = ANY (ARRAY['none'::text, 'office_based_temporary'::text, 'preventive'::text, 'non_opioid'::text])))`
+- `CHECK ((rate >= (0)::numeric))`
+
+### ref.rate_asc_surgical
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `marks` | text | yes |  |
+| `discounted` | text | yes |  |
+| `indicator` | text | yes |  |
+| `rate` | numeric |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((discounted = ANY (ARRAY['Y'::text, 'N'::text])))`
+- `CHECK ((marks = ANY (ARRAY['none'::text, 'office_based_temporary'::text, 'preventive'::text, 'non_opioid'::text])))`
+- `CHECK ((rate >= (0)::numeric))`
 
 ### ref.rate_clfs
 

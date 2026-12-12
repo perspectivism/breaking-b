@@ -58,12 +58,12 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | --- | --- | --- | --- | --- |
 | PS-01 | A3 | docs | gate review | `docs/payment-systems/README.md` |
 | PS-02 | B4, B7 | Engine | engine, browser | `docs/pricing-explanations.md` |
-| PS-03 | B4, C2, C4 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
-| PS-04 | B4, C1 | Engine | engine, browser | `docs/payment-systems/physician-fee-schedule.md` |
-| PS-05 | B4, C2 | Engine | engine | `docs/known-limitations.md` |
+| PS-03 | B4, C2, C4, E1 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
+| PS-04 | B4, C1, E1 | Engine | engine, browser | `docs/payment-systems/physician-fee-schedule.md` |
+| PS-05 | B4, C2, E1 | Engine | engine | `docs/known-limitations.md` |
 | PS-06 | E2 | Engine, Catalog | engine, accuracy, browser | `docs/payment-systems/opps.md` |
 | PS-07 | E2 | tests | accuracy, gate review | `docs/accuracy.md` |
-| PS-08 | B4, C1, E2 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
+| PS-08 | B4, C1, E1, E2 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
 | PS-09 | C4 | Ingestion, Engine | ingestion, engine, licensed tier | `docs/payment-systems/contractor-fees.md` |
 | PS-10 | B4, B7, C1 | Engine | engine, API, browser | `docs/pricing-explanations.md` |
 | PS-11 | B7, B10 | Ai | AI (fakes), browser | `docs/ai-features.md` |
@@ -77,10 +77,10 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ADJ-03 | C1 | Engine | engine | `docs/payment-systems/physician-fee-schedule.md` |
 | ADJ-04 | C1 | Engine | engine | `docs/payment-systems/physician-fee-schedule.md` |
 | ADJ-05 | B4 | Engine | engine | `docs/pricing-explanations.md` |
-| ADJ-06 | B4, C2, E2 | Engine | engine, accuracy | `docs/pricing-explanations.md` |
+| ADJ-06 | B4, C2, E1, E2 | Engine | engine, accuracy | `docs/pricing-explanations.md` |
 | ADJ-07 | B4, B6 | Engine | engine, API | `docs/pricing-explanations.md` |
 | ADJ-08 | B4, B5, C1, C2, E1, E2 | Engine | engine | `docs/pricing-explanations.md` |
-| ADJ-09 | B4, B5, C1, C2 | Engine | engine | `docs/pricing-explanations.md` |
+| ADJ-09 | B4, B5, C1, C2, E1 | Engine | engine | `docs/pricing-explanations.md` |
 | ADJ-10 | C1, G1 | Engine, Ingestion | engine, ingestion, accuracy | `docs/payment-systems/physician-fee-schedule.md` |
 | CHG-01 | B4, B5, B7, C1 | Engine | engine, browser | `docs/pricing-explanations.md` |
 | CHG-02 | B4, B9 | Engine | engine, bulk | `docs/pricing-explanations.md` |
@@ -105,7 +105,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | CPT-06 | B8, B9, B10 | Admin | integration | `docs/data-licensing.md` |
 | CPT-07 | B2, B11 | all modules | integration, CI check | `docs/data-licensing.md` |
 | CPT-08 | B2 | Ingestion | gate review | `docs/data-licensing.md` |
-| CPT-09 | B2, B3, B8, C3, C4 | Ingestion, Admin | ingestion, API | `docs/data-licensing.md` |
+| CPT-09 | B2, B3, B8, C3, C4, E1 | Ingestion, Admin | ingestion, API | `docs/data-licensing.md` |
 | CPT-10 | B8, B9, B10 | Admin, Catalog | integration, API | `docs/data-licensing.md` |
 | MOD-01 | B3 | Catalog | catalog | `docs/reference/dataset-inventory.md` |
 | MOD-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
@@ -140,7 +140,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ING-14 | B2, B8 | Ingestion, Admin | ingestion, browser | `docs/data-pipeline.md` |
 | ING-15 | B2, B8 | Ingestion | ingestion, deployment (Phase P) | `docs/data-pipeline.md` |
 | ING-16 | B10 | Ai, Ingestion | AI (fakes) | `docs/data-pipeline.md` |
-| ING-17 | B2, B8 | Admin, Ingestion | ingestion, admin | `docs/data-pipeline.md` |
+| ING-17 | B2, B8, E1 | Admin, Ingestion | ingestion, admin | `docs/data-pipeline.md` |
 | ING-18 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-19 | B2, B4, B6, B7 | Engine, Ingestion | engine, ingestion, API | `docs/data-pipeline.md` |
 | ING-20 | B2, C3, C4 | Ingestion | ingestion | `docs/data-licensing.md` |
@@ -154,17 +154,17 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | --- | --- | --- | --- | --- |
 | ENG-01 | B4 | Engine | architecture | `docs/architecture/overview.md` |
 | ENG-02 | B4 | Engine | engine | `docs/architecture/overview.md` |
-| ENG-03 | B4, C1, C3 | Engine | engine | `docs/payment-systems/README.md` |
+| ENG-03 | B4, C1, C3, E1 | Engine | engine | `docs/payment-systems/README.md` |
 | ENG-04 | B4 | Engine | engine, architecture | `docs/pricing-explanations.md` |
 | ENG-05 | B4, C1 | Engine | engine | `docs/pricing-explanations.md` |
-| ENG-06 | B4, B6 | Engine | engine, API, MCP | `docs/api.md` |
-| ENG-07 | B4 | Engine | engine | `docs/pricing-explanations.md` |
+| ENG-06 | B4, B6, E1 | Engine | engine, API, MCP | `docs/api.md` |
+| ENG-07 | B4, E1 | Engine | engine | `docs/pricing-explanations.md` |
 | ENG-08 | B4, B6, B12 | Pricing | integration, load | `docs/architecture/overview.md` |
-| ENG-09 | B4, B7, C3, E2 | Engine, Web | engine, API, browser | `docs/pricing-explanations.md` |
-| ENG-10 | C3 | Engine | engine, licensed tier | `docs/payment-systems/coding-edits.md` |
-| ENG-11 | B4, B6, B7, C3 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
+| ENG-09 | B4, B7, C3, E1, E2 | Engine, Web | engine, API, browser | `docs/pricing-explanations.md` |
+| ENG-10 | C3, E1 | Engine | engine, licensed tier | `docs/payment-systems/coding-edits.md` |
+| ENG-11 | B4, B6, B7, C3, E1 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
 | ENG-12 | B4, B6, B7, B9 | Engine, Pricing | engine, API, MCP, browser | `docs/pricing-explanations.md` |
-| ENG-13 | B4, B6, B7, B10 | Engine, Pricing, Web | engine, API, MCP, browser | `docs/pricing-explanations.md` |
+| ENG-13 | B4, B6, B7, B10, E1 | Engine, Pricing, Web | engine, API, MCP, browser | `docs/pricing-explanations.md` |
 
 ## Explanations
 
@@ -177,7 +177,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | EXP-05 | B6, B7, B8, B9 | Api, Mcp, Web | API, MCP, browser | `docs/pricing-explanations.md` |
 | EXP-06 | B4 | Engine | engine | `docs/pricing-explanations.md` |
 | EXP-07 | B7 | Engine, Pricing, Web | API, MCP, browser | `docs/pricing-explanations.md` |
-| EXP-08 | B4, C3 | Engine | engine, API | `docs/pricing-explanations.md` |
+| EXP-08 | B4, C3, E1 | Engine | engine, API | `docs/pricing-explanations.md` |
 | EXP-09 | B4, B6, B7, B9, B10, C4 | Engine, Web | engine, API, browser | `docs/pricing-explanations.md` |
 | EXP-10 | B7 | Web | browser, accessibility | `docs/pricing-explanations.md` |
 
@@ -197,9 +197,9 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | DESC-03 | B7 | Web | browser | `docs/search.md` |
 | DESC-04 | B7 | Web | browser | `docs/search.md` |
 | DESC-05 | B7 | Api, Mcp, Web | API, MCP, accessibility | `docs/api.md` |
-| WS-01 | B4, B6, B7, C1, E2 | Engine, Web | engine, browser | `docs/pricing-explanations.md` |
+| WS-01 | B4, B6, B7, C1, E1, E2 | Engine, Web | engine, browser | `docs/pricing-explanations.md` |
 | WS-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
-| WS-03 | B7, C1 | Web, Engine | browser, engine | `docs/pricing-explanations.md` |
+| WS-03 | B7, C1, E1 | Web, Engine | browser, engine | `docs/pricing-explanations.md` |
 | WS-04 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | WS-05 | B7, B9 | Web | browser | `docs/bulk-and-edi.md`, `docs/pricing-explanations.md` |
 | WS-06 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
@@ -284,7 +284,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | AI-01 | B10 | Ai | AI (fakes), browser | `docs/ai-features.md` |
 | AI-02 | B10 | Ai, Catalog | AI (fakes), integration | `docs/search.md` |
 | AI-03 | B10 | Ai | AI (fakes) | `docs/ai-features.md` |
-| AI-04 | B10 | Ai | AI (fakes), API, MCP, browser | `docs/ai-features.md` |
+| AI-04 | B10, E1 | Ai | AI (fakes), API, MCP, browser | `docs/ai-features.md` |
 | AI-05 | B10 | Ai, Ingestion | AI (fakes), ingestion | `docs/data-pipeline.md` |
 | AI-06 | B10 | Ai | AI (fakes) | `docs/ai-features.md` |
 | AI-07 | B10 | Ai | AI (fakes) | `docs/ai-features.md` |
@@ -471,7 +471,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | TST-01 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-02 | B4 | tests | accuracy, gate review | `docs/accuracy.md` |
 | TST-03 | B4, B6, B8 | tests | API, gate review | `docs/development.md` |
-| TST-04 | C1, C2, C3, C4 | tests | licensed tier | `docs/development.md` |
+| TST-04 | C1, C2, C3, C4, E1 | tests | licensed tier | `docs/development.md` |
 | TST-05 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-06 | B7 | Web | gate review | `docs/development.md` |
 | TST-07 | B4, F1 | tests | CI check, accuracy | `docs/accuracy.md` |

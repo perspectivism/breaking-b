@@ -1,73 +1,108 @@
 # Ambulatory surgical center payment system (PS-ASC)
 
-How Medicare Part B pays ambulatory surgical centers (ASCs), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. **Status: draft (Spec 2 A1).** Nothing here is implemented yet.
+How Medicare Part B pays ambulatory surgical centers (ASCs) for their facility services, and how Breaking B prices it. The ASC's payment is separate from the physician's: an ASC line gets both estimates, side by side, never added ([PS-04](../../specs/02-application/spec.md#4-payment-systems), [decision 0038](../adr/0038-asc-pricing.md)).
 
 ## Contents
 
 - [Sources](#sources)
 - [Release files](#release-files)
+- [Payment indicators](#payment-indicators)
 - [Payment](#payment)
 - [Multiple and terminated procedures](#multiple-and-terminated-procedures)
 - [Cost sharing](#cost-sharing)
-- [Inputs, limits and validation](#inputs-limits-and-validation)
+- [How Breaking B prices it](#how-breaking-b-prices-it)
+- [Validation](#validation)
 - [Open questions](#open-questions)
 - [Related](#related)
 
 ## Sources
 
-Retrieved 2026-12-08.
+Retrieved 2026-12-12.
 
 | Ref | Source |
 | --- | --- |
 | S1 | [ASC payment rates and addenda](https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda) |
 | S2 | [Medicare Claims Processing Manual, chapter 14](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf) |
 | S3 | [Medicare Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf) |
+| S4 | [42 Code of Federal Regulations (CFR) 416.172, Adjustments to national payment rates](https://www.ecfr.gov/current/title-42/section-416.172) |
+| S5 | [42 CFR 416.171, Determination of payment rates for ASC services](https://www.ecfr.gov/current/title-42/section-416.171) |
+| S6 | [Calendar year (CY) 2026 hospital outpatient prospective payment system (OPPS) and ASC final rule, 90 Federal Register (FR) 53448](https://www.federalregister.gov/documents/2025/11/25/2025-20907/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment) |
+| S7 | [CY 2026 final rule page](https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1834-fc) and [CY 2027 final rule page](https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc) |
+| S8 | [First Coast ASC fee schedule, Florida, October 2026](https://medicare.fcso.com/data/fees/2026/asc-fl-oct-2026.xlsx) |
+| S9 | [CY 2027 OPPS/ASC final rule, FR Doc. 2026-22739](https://www.federalregister.gov/documents/2026/11/06/2026-22739/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment) |
 
 ## Release files
 
-S1 lists quarterly files. The October 2026 file is a direct link; most older ones go through CMS's American Medical Association (AMA) license page at `/apps/ama/license.asp?file=`, a pattern ING-21 does not name yet. The files carry Current Procedural Terminology (CPT) content and have not been downloaded: they need accepted terms (CPT-09).
+- **Addenda (S1), quarterly.** A ZIP archive with a workbook and accessible comma-separated copies: addendum AA lists covered surgical procedures (code, CMS's asterisk marks, short descriptor, whether the multiple procedure discount applies, payment indicator, weight, national unadjusted rate), BB covered ancillary services (with a pass-through expiry and, for some drugs, an adjusted copayment), DD1 the payment indicators, and EE, FF and DD2 excluded codes, device offsets and comments. The asterisk column has no name; Breaking B reads it as the column after the code. Most rows are Level I, so a release without an accepted license drops them (CPT-09). October 2026 is a direct link; older quarters go through CMS's license page. Breaking B reads releases from 2026.
+- **Wage index (S7), yearly.** Each year's final rule page links a ZIP archive with the pre-reclassification wage index by core-based statistical area (CBSA), and a two-digit code for each state's rural areas: CBSA, name and the year's index. The 2027 archive holds ZIP files inside it, each with the same table twice; Breaking B reads a table inside a nested archive, and identical copies once. A new year's rule page is added as a landing page by an edit (ING-17). The archives also hold county-to-CBSA crosswalks, which are not loaded.
+
+## Payment indicators
+
+From addendum DD1 (S1):
+
+| Indicators | Meaning | Breaking B |
+| --- | --- | --- |
+| A2, D2, G2, J8, P2, P3, R2, Z2, Z3 | Surgical procedures (J8 device-intensive), and radiology and diagnostic services | Wage adjusted |
+| H2, K2, S2 | Brachytherapy sources, separately paid drugs and biologicals, skin substitutes | National rate, not wage adjusted (S4 (c)(2); S2, 40.2; S6 at 90 FR 53843; S9 at 91 FR 70652 to 70653 keeps them at outpatient rates for 2027) |
+| F4, J7, K7 | Corneal tissue and hepatitis B vaccine, pass-through devices, unclassified drugs | Contractor priced: unpriced |
+| D1, L1, N1 | Packaged | No separate payment: Medicare pays $0 |
+| B5, D5, K5 | Alternative code, deleted code, no pricing information | No payment: $0 |
+| L6 | New technology intraocular lens or non-opioid device | Not priced in this version |
+
+Codes marked `***`, non-opioid alternatives, are paid at most 18 percent of the outpatient amount of the service they go with (addendum BB, note 4), which needs outpatient data, so they are not priced. A code on neither list is not paid to an ASC, and gets no ASC estimate.
 
 ## Payment
 
-1. Start from the published ASC rate, usually a percentage of the hospital outpatient rate (S2, 40).
-2. Adjust half of it by the pre-reclassification wage index of the ASC's core-based statistical area, unlike hospitals (S2, 30): `rate x (0.5 x wage index + 0.5)` (S2, 40.2, which gives the labor share as 50 percent).
-3. Take the lesser of that and the actual charge, line by line (S2, 30 and 40). Section 40 words this as "the lower of 80 percent of actual charges or the ASC payment rate"; this document follows section 30, whose shares are consistent.
+1. The national unadjusted rate (S1).
+2. For a wage-adjusted indicator, half is labor-related and multiplied by the area's wage index: `rate x 0.5 x wage index + rate x 0.5`, rounded to the cent (S2, 30 and 40.2; S4 (c)). A place outside every CBSA takes its state's rural index (S2, 40.2). The device portion of a J8 procedure is adjusted too: First Coast's amounts (S8) match the full formula.
+3. That rate times the units.
+4. The lesser of the line's charge and that amount (S2, 30 and 40).
+5. The multiple procedure discount, last (below).
 
-Not wage-adjusted (S2, 40.2): corneal tissue acquisition, pass-through drugs and devices, brachytherapy sources, the new technology lens adjustment, and separately paid drugs and biologicals.
-
-Pass-through devices, corneal tissue and unclassified drugs are priced by the contractor (S2, 40), so they follow PS-03. Ancillary services need a covered surgical procedure by the same ASC on the same date (S2, 40).
+Medicare then pays 80 percent after the deductible, and the patient 20 percent (S2, 30). CMS's rates assume the ASC met the quality reporting requirements; one that did not is paid lower ones (S5 (a)(2)), which the addenda do not list.
 
 ## Multiple and terminated procedures
 
-| Case | Payment (S2, 40.4 and 40.5) |
+| Case | Payment (S2, 40.4 and 40.5; S4 (e) and (f)) |
 | --- | --- |
-| Several procedures subject to discounting, same session | 100 percent of the highest, 50 percent of each other one; applied last |
-| Bilateral procedure | Reported as two procedures, so the same discount applies |
+| Procedures CMS marks for discounting, same session | 100 percent of the highest, 50 percent of each other one; the last step |
+| Bilateral procedure | Two procedures, on two lines or as 2 units, so the same discount applies |
 | Ended before the patient reaches the procedure room | None |
 | Ended in the room, before anesthesia or the start | 50 percent, with no multiple procedure discount |
 | Ended after anesthesia or the start | Full, and the multiple procedure discount can apply |
 | Discontinued, no anesthesia required | 50 percent, with no multiple procedure discount |
 
-Procedures rank by the lower of the charge and the ASC amount. CPT modifiers identify the terminated cases.
+The manual ranks procedures by the lower of the charge and the ASC amount (S2, 40.5); the regulation by the highest national unadjusted rate (S4 (e)). Breaking B follows the manual, which is how contractors process claims. Current Procedural Terminology (CPT) modifiers identify the terminated cases.
 
 ## Cost sharing
 
-After the deductible, Medicare pays 80 percent of the lesser of the actual charge and the wage-adjusted rate, and the patient 20 percent of it (S2, 30). Colorectal cancer screening procedures have no deductible. When one becomes diagnostic or therapeutic, marked by modifier PT, coinsurance is 15 percent from 2023 through 2026, 10 percent from 2027 through 2029, and none from 2030 (S3).
+- **Standard:** the deductible, then 20 percent coinsurance (S2, 30; S4 (d)).
+- **Preventive services:** codes marked `**` have no deductible or coinsurance (addenda AA and BB, notes 3 and 2).
+- **Adjusted copayment:** for a drug whose coinsurance the Inflation Reduction Act lowers, addendum BB lists the copayment for one unit, a share of the rate below 20 percent (note 1). Breaking B uses that share.
+- **Colorectal screening that becomes diagnostic or therapeutic** (modifier PT): no deductible, and coinsurance of 15 percent from 2023 through 2026, 10 percent from 2027 through 2029, none from 2030 (S3). Not worked out yet.
 
-## Inputs, limits and validation
+## How Breaking B prices it
 
-- **Inputs:** code, date of service, the ASC's location, modifiers, charge, and the other procedures in the session.
-- **Needs claim information (PS-05):** when a terminated procedure ended, if no modifier states it.
-- **History:** quarterly files on S1; how far back is not checked.
-- **Validation:** published rates before wage adjustment. CMS's pricer programs are not yet evaluated (PS-07).
+- **When:** a line whose setting is **Ambulatory surgical center** (`asc`, place of service 24), for a code the addenda list on its date. The physician fee schedule then takes the facility rate, and offers the ASC setting only for codes the addenda list.
+- **Location:** the ASC's CBSA, or its state's two-digit rural code, as the wage index lists them. Without one, a wage-adjusted line is unavailable and asks for it; the national rate is never shown as an amount (WS-01). A state listed with an index of zero, as New Jersey and Rhode Island are for 2026, has no rural area. CMS publishes no ZIP code to CBSA mapping; the county crosswalks are not loaded, so the CBSA is typed in.
+- **Multiple procedures:** lines on one day with the same session label, or none, and the same CBSA are one session. Each unit counts as a procedure, so a discounted procedure's units must be whole.
+- **Ancillary services:** paid only with a covered surgical procedure by the same ASC on the same date (S2, 40); lines with different CBSAs are different ASCs, and one without a CBSA can be either. An ancillary line with none in the request has the check skipped, since one may be on another claim. The check changes no amount, so an ancillary line that cannot be priced leaves the others theirs.
+- **Drugs:** in the ASC setting, a drug the addenda list is paid to the ASC (S2, 40), so it gets the ASC estimate alone, not a Part B drug estimate as well.
+- **Supplied rates and web lookup:** ASC rates have no facility or non-facility setting, so a rate supplied for an ASC line, such as one for a contractor-priced device, has none. A rate typed for the physician fee schedule on an ASC line is its facility rate. A web lookup for an ASC line asks for the physician's facility amount, or an amount without a setting for any other payment system's rate.
+- **Not applied, and said so on the estimate:** quality reporting (assumed met), National Correct Coding Initiative (NCCI) edits (CMS's NCCI pages do not say which tables apply to an ASC's claim), payment rules for Level II modifiers other than PT, and the device credit of modifiers FB and FC (S2, 40.8), which leaves the line unpriced. A line with a Level I modifier is unpriced, as in every system without a confirmed rule ([decision 0021](../adr/0021-payment-modifiers.md)).
+- **Channels:** the worksheet, the Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server. Bulk jobs do not price ASC lines: a comma-separated values (CSV) file has no setting or CBSA, and an 837P file gives a ZIP code, not a CBSA ([bulk pricing](../bulk-and-edi.md#which-zip-code-prices-a-line)).
+
+## Validation
+
+The local licensed tier loads the October 2026 addenda under an accepted license, with the 2026 and 2027 wage indexes, and prices every row without a modifier of First Coast's October 2026 Florida ASC schedule (S8) at its CBSA: all 416 match (`AscLicensedTests`). They cover indicators G2, J8 and S2. First Coast's terms keep the comparison local, and most rows are Level I, so nothing from it is committed ([testing](../specification/testing.md)). Synthetic engine tests cover each rule with made-up rates (`AscTests`).
 
 ## Open questions
 
-1. Where the wage index file is on S1, and its terms. S2 (30.1) says the wage indices are there.
-2. The addenda's layout and payment indicators.
+Tracked in [open items](../open-items.md), 66 to 70: a ZIP code or county lookup for the CBSA, NCCI tables for ASC claims, non-opioid alternatives and indicator L6, the device credit and terminated procedures, reading each year's final rule, and the multiple procedure ranking.
 
 ## Related
 
 - [Hospital outpatient prospective payment system](opps.md)
 - [Physician fee schedule](physician-fee-schedule.md)
+- [Rule coverage](../reference/rule-coverage.md)
 - [Spec 2, section 4: payment systems](../../specs/02-application/spec.md#4-payment-systems)

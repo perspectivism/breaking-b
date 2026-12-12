@@ -118,6 +118,8 @@ A fixed-width file can also have:
 
 A file that older releases lack has `absentBefore`: from that date on, a release without it is held. One that a later file replaced has `absentFrom`: releases for dates from then on lack it. A table may be filled from different files over the years, as long as their dates do not overlap; a release with two files for one table is held.
 
+When no file at the top of the release's archive matches, a file's `member` pattern also finds one inside a ZIP archive within it, one level deep, such as the 2027 ambulatory surgical center (ASC) wage index; it is named `outer.zip!inner.csv` in messages. Those inner archives are held in memory, within one size limit for all of them, and their files count toward the limit on files. Copies with the same name, size and checksum, as some archives repeat in an accessible folder, are read once; copies that differ are an error.
+
 Any file can also have `placeholder`: a pattern for the stand-ins CMS lists for codes not yet assigned, such as a G followed by letters. Rows holding one are skipped; a value shaped like a Level I or Level II code is never taken for one.
 
 A file with column names can also have:
@@ -135,6 +137,7 @@ Each field of a file has:
 | --- | --- |
 | `column`, `aliases` | Its published names, matched without regard to case or spaces, never by position |
 | `pattern` | For a name that states a value changing each release, such as a year or a national rate: a pattern for the whole name. `column` stays its name in messages |
+| `after` | For a column published without a name, in a file with column names: the field whose column it follows, such as the ASC addenda's asterisk marks after the code. The header cell must be blank |
 | `start`, `length` | Its place in a fixed-width file; `start` alone, its column in a file without column names |
 | `value` | A constant the file does not hold, such as the contractor whose fees it lists |
 | `fromMember` | A group of the `member` pattern, for a value only the file's name holds, such as a locality |

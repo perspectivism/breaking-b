@@ -23,6 +23,12 @@ public sealed class LoadTarget
             new("qp_conversion_factor", ColumnKind.Number),
         ],
         new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
+        new("asc_wage_index",
+        [
+            new("cbsa", ColumnKind.Text, Key: true),
+            new("name", ColumnKind.Text),
+            new("wage_index", ColumnKind.Number),
+        ]),
         new("dmepos_area_zip",
         [
             new("state", ColumnKind.Text),
@@ -123,6 +129,22 @@ public sealed class LoadTarget
             new("limiting_charge", ColumnKind.Amount),
         ],
         new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
+        new("rate_asc_ancillary",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("marks", ColumnKind.Text),
+            new("indicator", ColumnKind.Text),
+            new("rate", ColumnKind.Amount, Optional: true),
+            new("ira_copayment", ColumnKind.Amount, Optional: true),
+        ]),
+        new("rate_asc_surgical",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("marks", ColumnKind.Text),
+            new("discounted", ColumnKind.Text),
+            new("indicator", ColumnKind.Text),
+            new("rate", ColumnKind.Amount, Optional: true),
+        ]),
         new("rate_clfs",
         [
             new("code", ColumnKind.Code, Key: true),

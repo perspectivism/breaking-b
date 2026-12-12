@@ -1,0 +1,121 @@
+dataset: asc
+version: 1
+title: Ambulatory surgical center payment rates
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda
+links:
+  # Quarterly releases from 2026, such as "October 2026 ASC Approved HCPCS Code and Payment Rates", the year whose
+  # layout was checked; older ones go through CMS's license page.
+  text: '(?<month>January|April|July|October) (?<year>20(2[6-9]|[3-9]\d)) ASC Approved HCPCS Code and Payment Rates( - Updated \d{1,2}/\d{1,2}/\d{4})?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+licensePages:
+  - /license/ama?file=<path>
+  - /apps/ama/license.asp?file=<path>
+download: { minimumBytes: 100000, maximumBytes: 20000000 }
+dependsOn: [hcpcs]
+terms:
+  # Most rows are Level I; they are dropped without an accepted license (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+# Addenda AA and BB as their comma-separated (Section 508) copies, checked against the October 2026 release. A title,
+# CMS's copyright line for Level I and dental codes and a blank line come above the column names; notes come below the
+# rows. The column after the code, without a name, holds CMS's asterisks: "*" a temporary office-based designation,
+# "**" a preventive service without deductible or coinsurance, "***" a non-opioid alternative. Payment indicators are
+# those of addendum DD1. Descriptors are not read.
+files:
+  - table: rate_asc_surgical
+    member: '508-Version-[A-Za-z]{3}-\d{4}-ASC-AA\.csv'
+    format: csv
+    dates: { linkQuarter: true }
+    notes: 'NOTE \d+:.*'
+    fields:
+      code: { column: HCPCS Code, type: code }
+      marks:
+        &marks {
+          column: Marks,
+          after: HCPCS Code,
+          type: choice,
+          values:
+            {
+              "": none,
+              "*": office_based_temporary,
+              "**": preventive,
+              "***": non_opioid,
+            },
+        }
+      discounted:
+        {
+          column: Subject to Multiple Procedure Discounting,
+          type: choice,
+          values: { "Y": "Y", "N": "N" },
+        }
+      indicator:
+        &indicator {
+          column: Payment Indicator,
+          pattern: '[A-Za-z]+ \d{4} Payment Indicator',
+          type: choice,
+          values:
+            {
+              "A2": "A2",
+              "B5": "B5",
+              "D1": "D1",
+              "D2": "D2",
+              "D5": "D5",
+              "F4": "F4",
+              "G2": "G2",
+              "H2": "H2",
+              "J7": "J7",
+              "J8": "J8",
+              "K2": "K2",
+              "K5": "K5",
+              "K7": "K7",
+              "L1": "L1",
+              "L6": "L6",
+              "N1": "N1",
+              "P2": "P2",
+              "P3": "P3",
+              "R2": "R2",
+              "S2": "S2",
+              "Z2": "Z2",
+              "Z3": "Z3",
+            },
+        }
+      rate:
+        &rate {
+          column: Payment Rate,
+          pattern: '[A-Za-z]+ \d{4} +Payment Rate',
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore: [Short Descriptor]
+    ignoreLike: ['[A-Za-z]+ \d{4} +Payment Weight']
+  - table: rate_asc_ancillary
+    member: '508-Version-[A-Za-z]{3}-\d{4}-ASC-BB\.csv'
+    format: csv
+    dates: { linkQuarter: true }
+    notes: 'NOTE \d+:.*'
+    fields:
+      code: { column: HCPCS Code, type: code }
+      marks: *marks
+      indicator: *indicator
+      rate: *rate
+      # Coinsurance below 20 percent under the Inflation Reduction Act, for the drugs CMS lists (note 1).
+      ira_copayment:
+        {
+          column: IRA-22 Adjusted Copayment,
+          pattern: '[A-Za-z]+ \d{4} IRA-22 Adjusted Copayment\d?',
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore:
+      [
+        Short Descriptor,
+        Drug and Device Pass-Through Expiration during Calendar Year,
+      ]
+    ignoreLike: ['[A-Za-z]+ \d{4} +Payment Weight']

@@ -1,0 +1,33 @@
+dataset: asc-wage-index
+version: 1
+title: Ambulatory surgical center wage index
+# The pre-reclassification wage index CMS publishes with each year's OPPS/ASC final rule, on that rule's page. A new
+# year's rule page is added as a landing page (ING-17).
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1834-fc
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc
+links:
+  text: 'FY \d{4} Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, (?<year>20(2[6-9]|[3-9]\d)) Under the Revised ASC Payment System'
+  name: "ASC wage index {year}"
+download: { minimumBytes: 10000, maximumBytes: 5000000 }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+# The comma-separated copy: CBSA, its name and the year's index. The 2027 archive holds it in a ZIP file of its own,
+# twice; the county crosswalks beside it are not read.
+files:
+  - table: asc_wage_index
+    member: '\d{4} (NFRM |FR )?ASC Wage Index\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      cbsa: { column: CBSA, type: text }
+      name: { column: CBSA Name, type: text }
+      wage_index: { column: WI, pattern: 'WI\d{2}', type: number }

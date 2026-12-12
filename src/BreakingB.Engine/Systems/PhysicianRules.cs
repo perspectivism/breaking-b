@@ -19,7 +19,7 @@ internal static class PhysicianLines
     /// one of them.
     /// </summary>
     public static bool ContractorPriced(LineContext line) =>
-        PhysicianSystem.RateOf(line)?.Status == PhysicianSystem.ContractorStatus && PhysicianSystem.Contractor(line, line.Line.Setting ?? PhysicianSystem.Facility).Fee is not null;
+        PhysicianSystem.RateOf(line)?.Status == PhysicianSystem.ContractorStatus && PhysicianSystem.Contractor(line, PhysicianSystem.SettingOf(line) ?? PhysicianSystem.Facility).Fee is not null;
 
     /// <summary>RT or LT, when the line has one of them only.</summary>
     public static string? Side(LineContext line) =>

@@ -4,6 +4,7 @@ import {
   addLine,
   duplicateLine,
   emptyWorksheet,
+  inSetting,
   markers,
   money,
   newLine,
@@ -209,6 +210,45 @@ describe('The request', () => {
     expect(request(own).body.lines?.[0].location).toEqual({ zip: '00501', state: undefined });
   });
 
+  it('sends the setting, and the ASC area only for an ambulatory surgical center [WS-03] [PS-04]', () => {
+    const area = '7'.repeat(5);
+    const asc = { ...sheet(cane), setting: 'asc', cbsa: ` ${area} ` };
+    expect(request(asc).body.lines?.[0]).toEqual(
+      expect.objectContaining({ setting: 'asc', location: { cbsa: area } }),
+    );
+    const office = { ...asc, setting: 'nonFacility' };
+    expect(request(office).body.lines?.[0].location).toBeUndefined();
+    expect(request(office).body.lines?.[0].setting).toBe('nonFacility');
+    expect(problems({ ...asc, cbsa: '123' }).map((p) => p.field)).toEqual(['cbsa']);
+    expect(problems({ ...asc, cbsa: '98' })).toEqual([]);
+  });
+
+  it('keeps the settings to choose from beside what the chosen setting needs [WS-02] [WS-03]', () => {
+    const input = (name: string, choices: string[] = []) => ({
+      input: name,
+      choices,
+      reason: 'Synthetic.',
+    });
+    const answer = (
+      required: string[],
+      optional: ReturnType<typeof input>[],
+    ): Parameters<typeof inSetting>[0] => ({
+      line: '1',
+      required: required.map((r) => input(r)),
+      optional,
+      availablePricingDates: [],
+      edits: [],
+      paymentSystems: [],
+      unavailable: null,
+    });
+    const any = answer([], [input('setting', ['facility', 'nonFacility', 'asc']), input('units')]);
+    const chosen = answer(['cbsa'], [input('session'), input('units')]);
+    const merged = inSetting(any, chosen);
+    expect(merged.required.map((i) => i.input)).toEqual(['cbsa']);
+    expect(merged.optional.map((i) => i.input)).toEqual(['setting', 'session', 'units']);
+    expect(inSetting(any, undefined)).toBe(any);
+  });
+
   // A synthetic typed rate (labeled synthetic); nothing is priced.
   it('sends a typed rate only with its payment system, and a new code clears it [ENG-13]', () => {
     const rated = { ...cane, suppliedRate: '$1,012.5', rateSystem: 'dmepos' };
@@ -222,6 +262,18 @@ describe('The request', () => {
     expect(problems(sheet(unchosen)).map((p) => p.message)).toEqual([
       'Choose the payment system your rate is for.',
     ]);
+    // A setting goes only with a physician fee schedule rate, the ASC's being the facility one.
+    expect(
+      request({ ...sheet(rated), setting: 'asc' }).body.lines?.[0].suppliedRate?.setting,
+    ).toBeUndefined();
+    const physician = { ...rated, rateSystem: 'physician-fee-schedule' };
+    expect(
+      request({ ...sheet(physician), setting: 'asc' }).body.lines?.[0].suppliedRate?.setting,
+    ).toBe('facility');
+    expect(
+      request({ ...sheet(physician), setting: 'nonFacility' }).body.lines?.[0].suppliedRate
+        ?.setting,
+    ).toBe('nonFacility');
     const recoded = setCode(sheet(rated), rated.key, 'E0105').lines[0];
     expect([recoded.suppliedRate, recoded.rateSystem]).toEqual(['', '']);
   });

@@ -436,7 +436,7 @@ public sealed class MappedFile
 
     private bool IsUnnamed(int column) => _mapping.HeaderRows == 0
         ? !_columns.ContainsValue(column)
-        : column >= _top[_headerRow - 1].Length || string.IsNullOrWhiteSpace(_top[_headerRow - 1][column]);
+        : (column >= _top[_headerRow - 1].Length || string.IsNullOrWhiteSpace(_top[_headerRow - 1][column])) && !_columns.ContainsValue(column);
 
     // Without column names: the separator that splits the first row with a value into the most cells.
     private char Separator()
@@ -494,6 +494,7 @@ public sealed class MappedFile
             _separator = separator;
             return Rows().Take(DeepestHeader)
                 .Select((cells, i) => (Row: i + 1, Hits: cells.Select(Normalize).Distinct().Count(names.Contains) + patterns.Count(p => cells.Any(c => p.IsMatch(Clean(c))))))
+                .DefaultIfEmpty((Row: 0, Hits: 0))
                 .MaxBy(x => x.Hits);
         }
     }
@@ -505,7 +506,7 @@ public sealed class MappedFile
         var positions = new List<FieldPosition>();
         var missing = new List<string>();
         var used = new HashSet<int>();
-        foreach (var (name, field) in _mapping.Fields.Where(f => f.Value.Value is null && f.Value.FromMember is null))
+        foreach (var (name, field) in _mapping.Fields.Where(f => f.Value.Value is null && f.Value.FromMember is null && f.Value.After is null))
         {
             var candidates = field.Pattern is { } pattern
                 ? [(Name: field.Column!, Found: Enumerable.Range(0, header.Length).Where(i => WholeName(pattern).IsMatch(Clean(header[i]))).ToList())]
@@ -521,6 +522,22 @@ public sealed class MappedFile
             else if (candidates.Count > 0 || field.AbsentBefore is not { } day || StatedDates().From >= day)
             {
                 // Absent, or ambiguous: two columns that could each be it.
+                missing.Add(field.Column!);
+            }
+        }
+
+        // A column without a name, found by the named one before it; its name must stay blank.
+        foreach (var (name, field) in _mapping.Fields.Where(f => f.Value.After is not null))
+        {
+            var before = _mapping.Fields.Values.First(f => f.Column == field.After && f.After is null);
+            if (_columns.TryGetValue(_mapping.Fields.First(f => f.Value == before).Key, out var previous) && previous + 1 < header.Length
+                && normalized[previous + 1].Length == 0 && used.Add(previous + 1))
+            {
+                _columns[name] = previous + 1;
+                positions.Add(new FieldPosition(name, field.Column!, previous + 2, null, false));
+            }
+            else
+            {
                 missing.Add(field.Column!);
             }
         }

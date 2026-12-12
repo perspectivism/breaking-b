@@ -7229,7 +7229,7 @@ export interface components {
       rentalMonth?: null | number | string;
       /** @description A label; lines that share one were in the same session. */
       session?: null | string;
-      /** @description facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown. */
+      /** @description facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center's own payment, shown apart. Omitted, the facility and non-facility estimates are shown. */
       setting?: null | string;
       suppliedRate?: null | components['schemas']['SuppliedRateBody'];
       /**
@@ -7353,6 +7353,8 @@ export interface components {
       };
     };
     LocationBody: {
+      /** @description For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. */
+      cbsa?: null | string;
       /** @description The postal abbreviation, for a place without a ZIP code. */
       state?: null | string;
       /** @description Five digits, or nine. */

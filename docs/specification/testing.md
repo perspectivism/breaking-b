@@ -60,7 +60,8 @@ WCAG is the Web Content Accessibility Guidelines.
 | Anesthesia | Published factors reproduced by formula | Yes, without codes | Factors only |
 | Laboratory | Published rates | Level II rows | No |
 | Contractor schedule | The contractor's published amounts | No: local licensed tier only (First Coast's terms) | Partly: non-participating amounts and limiting charges by formula |
-| ASC, OPPS | Published rates before wage adjustment; CMS pricers, if usable | Level II rows | If a pricer is usable |
+| ASC | First Coast's published ASC amounts for Florida | No: local licensed tier only (First Coast's terms, and most rows are Level I) | Yes: CMS's national rates wage adjusted by formula |
+| OPPS | Published rates before wage adjustment; CMS pricers, if usable | Level II rows | If a pricer is usable |
 
 _Independent_ means the check could catch a wrong calculation. Comparing a loaded value with the file it came from catches only loading and selection mistakes, and the accuracy report says so. Where the manual's own worked examples are used (the [outpatient copayment](../payment-systems/opps.md#copayment) and [limiting charge](../payment-systems/physician-fee-schedule.md#participation-and-the-limiting-charge)), they count as verified; the physician formula example is never used, since it contradicts its formula.
 
