@@ -97,7 +97,8 @@ button.link {
   max-width: 16rem;
 }
 
-.deductible {
+.deductible,
+.clinician {
   display: grid;
   gap: var(--space-2);
   margin: 0;

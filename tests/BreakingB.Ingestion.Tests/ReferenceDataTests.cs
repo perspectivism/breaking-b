@@ -104,8 +104,9 @@ public sealed class ReferenceDataTests : IAsyncLifetime
         Assert.Equal((1, "zip_locality", Files.ZipMember), (places.RowOf("ZIPCD").Number, places.RowOf("ZIPCD").File.Table, places.RowOf("ZIPCD").File.Member));
         Assert.Null(equipment.FormerBiddingArea("ZIPCD"));
 
-        Assert.Equal(["ZIPPC"], data.PrimaryCareShortage.On(Autumn)!.Data);
-        Assert.Equal(["ZIPMH"], data.MentalHealthShortage.On(Autumn)!.Data);
+        Assert.Equal(["ZIPPC"], data.PrimaryCareShortage.On(Autumn)!.Data.Keys);
+        Assert.Equal("hpsa_zip", data.PrimaryCareShortage.On(Autumn)!.Data["ZIPPC"].File.Table);
+        Assert.Equal(["ZIPMH"], data.MentalHealthShortage.On(Autumn)!.Data.Keys);
     }
 
     [Theory]

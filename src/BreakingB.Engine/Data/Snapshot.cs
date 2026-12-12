@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace BreakingB.Engine;
 
 /// <param name="Dates">The dates of service it is for.</param>
@@ -28,6 +30,18 @@ public sealed record Snapshot
 
     public Dataset<EquipmentRelease> Equipment { get; init; } = new("dmepos", "Equipment fee schedule", []);
 
+    public Dataset<PhysicianRelease> Physician { get; init; } = new("physician-fee-schedule", "Physician fee schedule", []);
+
+    public Dataset<AnesthesiaFactors> Anesthesia { get; init; } = new("anesthesia", "Anesthesia conversion factors", []);
+
+    public Dataset<BaseUnits> BaseUnits { get; init; } = new("anesthesia-base-units", "Anesthesia base units", []);
+
+    /// <summary>ZIP codes that earn a physician the primary care shortage area bonus, and where CMS lists them.</summary>
+    public Dataset<FrozenDictionary<string, FileRow>> PrimaryCareShortage { get; init; } = new("hpsa-primary-care", "Primary care shortage area ZIP codes", []);
+
+    /// <summary>ZIP codes that earn a psychiatrist the mental health shortage area bonus, and where CMS lists them.</summary>
+    public Dataset<FrozenDictionary<string, FileRow>> MentalHealthShortage { get; init; } = new("hpsa-mental-health", "Mental health shortage area ZIP codes", []);
+
     public Policy Policy { get; init; } = Policy.BuiltIn;
 
     /// <summary>The datasets whose latest update is held, and since when.</summary>
@@ -41,11 +55,20 @@ public sealed record Snapshot
         _ when dataset == Ambulance.Id => Ambulance.Releases.SelectMany(r => r.Serves),
         _ when dataset == Drugs.Id => Drugs.Releases.SelectMany(r => r.Serves),
         _ when dataset == Equipment.Id => Equipment.Releases.SelectMany(r => r.Serves),
+        _ when dataset == Physician.Id => Physician.Releases.SelectMany(r => r.Serves),
+        _ when dataset == Anesthesia.Id => Anesthesia.Releases.SelectMany(r => r.Serves),
+        _ when dataset == BaseUnits.Id => BaseUnits.Releases.SelectMany(r => r.Serves),
+        _ when dataset == PrimaryCareShortage.Id => PrimaryCareShortage.Releases.SelectMany(r => r.Serves),
+        _ when dataset == MentalHealthShortage.Id => MentalHealthShortage.Releases.SelectMany(r => r.Serves),
         _ => [],
     };
 
     /// <summary>The days on which something in it changes.</summary>
-    internal IEnumerable<DateOnly> Changes => [.. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Policy.Changes];
+    internal IEnumerable<DateOnly> Changes =>
+    [
+        .. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Physician.Changes, .. Anesthesia.Changes,
+        .. BaseUnits.Changes, .. PrimaryCareShortage.Changes, .. MentalHealthShortage.Changes, .. Policy.Changes,
+    ];
 
     /// <summary>
     /// The days from <paramref name="from"/> to <paramref name="to"/> on which an estimate of these codes and

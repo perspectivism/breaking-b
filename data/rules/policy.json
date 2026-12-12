@@ -6,6 +6,46 @@
       "url": "https://www.ecfr.gov/current/title-42/section-410.152",
       "retrieved": "2026-12-09"
     },
+    "cfr-414-62": {
+      "title": "42 CFR 414.62, Fee schedule for clinical psychologist services",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.62",
+      "retrieved": "2026-12-11"
+    },
+    "chapter-1": {
+      "title": "Medicare Claims Processing Manual, chapter 1, 30.3.12",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
+      "retrieved": "2026-12-08"
+    },
+    "chapter-12-anesthesia": {
+      "title": "Medicare Claims Processing Manual, chapter 12, 50 and 140",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-11"
+    },
+    "chapter-12-assistant": {
+      "title": "Medicare Claims Processing Manual, chapter 12, 20.4.3, 110.2 and 120.1",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-11"
+    },
+    "chapter-12-nonparticipating": {
+      "title": "Medicare Claims Processing Manual, chapter 12, 20.4.1",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-11"
+    },
+    "chapter-12-practitioners": {
+      "title": "Medicare Claims Processing Manual, chapter 12, 110 to 250",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-11"
+    },
+    "chapter-12-surgery": {
+      "title": "Medicare Claims Processing Manual, chapter 12, 40.6 to 40.8",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-11"
+    },
+    "chapter-5": {
+      "title": "Medicare Claims Processing Manual, chapter 5, 20.1",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c05.pdf",
+      "retrieved": "2026-12-11"
+    },
     "deductible-2023-2024": {
       "title": "2024 Medicare Parts A and B Premiums and Deductibles",
       "url": "https://www.cms.gov/newsroom/fact-sheets/2024-medicare-parts-b-premiums-and-deductibles",
@@ -26,10 +66,20 @@
       "url": "https://www.federalregister.gov/d/2026-23601",
       "retrieved": "2026-12-09"
     },
+    "hpsa": {
+      "title": "Physician bonuses in Health Professional Shortage Areas",
+      "url": "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas",
+      "retrieved": "2026-12-08"
+    },
     "insulin": {
       "title": "Medicare Claims Processing Manual, chapter 20, 140.1.1",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
       "retrieved": "2026-12-09"
+    },
+    "rvu-layout": {
+      "title": "PFS relative value file record layout (RVU27A.pdf), multiple procedure indicator",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files",
+      "retrieved": "2026-12-11"
     },
     "sequestration": {
       "title": "2 U.S.C. 901a(6)",
@@ -38,6 +88,24 @@
     }
   },
   "parameters": [
+    {
+      "name": "anesthesia-medical-direction",
+      "from": "2017-01-01",
+      "value": 0.5,
+      "source": "chapter-12-anesthesia"
+    },
+    {
+      "name": "anesthesia-supervision-base-units",
+      "from": "2017-01-01",
+      "value": 3,
+      "source": "chapter-12-anesthesia"
+    },
+    {
+      "name": "anesthesia-time-unit-minutes",
+      "from": "2017-01-01",
+      "value": 15,
+      "source": "chapter-12-anesthesia"
+    },
     {
       "name": "coinsurance",
       "from": "2023-01-01",
@@ -88,6 +156,114 @@
       "from": "2023-07-01",
       "value": 35,
       "source": "insulin"
+    },
+    {
+      "name": "pfs-assistant",
+      "from": "2026-01-01",
+      "value": 0.16,
+      "source": "chapter-12-assistant"
+    },
+    {
+      "name": "pfs-bilateral",
+      "from": "2026-01-01",
+      "value": 1.5,
+      "source": "chapter-12-surgery"
+    },
+    {
+      "name": "pfs-cardiovascular-tc",
+      "from": "2013-01-01",
+      "value": 0.75,
+      "source": "rvu-layout"
+    },
+    {
+      "name": "pfs-hpsa-bonus",
+      "from": "2026-01-01",
+      "value": 0.1,
+      "source": "hpsa"
+    },
+    {
+      "name": "pfs-imaging-pc",
+      "from": "2017-01-01",
+      "value": 0.95,
+      "source": "rvu-layout"
+    },
+    {
+      "name": "pfs-imaging-tc",
+      "from": "2010-07-01",
+      "value": 0.5,
+      "source": "rvu-layout"
+    },
+    {
+      "name": "pfs-limiting-charge",
+      "from": "2026-01-01",
+      "value": 1.15,
+      "source": "chapter-1"
+    },
+    {
+      "name": "pfs-multiple-surgery",
+      "from": "1995-01-01",
+      "value": 0.5,
+      "source": "chapter-12-surgery"
+    },
+    {
+      "name": "pfs-nonparticipating",
+      "from": "1994-01-01",
+      "value": 0.95,
+      "source": "chapter-12-nonparticipating"
+    },
+    {
+      "name": "pfs-ophthalmology-tc",
+      "from": "2013-01-01",
+      "value": 0.8,
+      "source": "rvu-layout"
+    },
+    {
+      "name": "pfs-practitioner-cnm",
+      "from": "2011-01-01",
+      "value": 1,
+      "source": "chapter-12-practitioners"
+    },
+    {
+      "name": "pfs-practitioner-cp",
+      "from": "2026-01-01",
+      "value": 1,
+      "source": "cfr-414-62"
+    },
+    {
+      "name": "pfs-practitioner-csw",
+      "from": "2026-01-01",
+      "value": 0.75,
+      "source": "chapter-12-practitioners"
+    },
+    {
+      "name": "pfs-practitioner-mft",
+      "from": "2026-01-01",
+      "value": 0.75,
+      "source": "chapter-12-practitioners"
+    },
+    {
+      "name": "pfs-practitioner-mhc",
+      "from": "2026-01-01",
+      "value": 0.75,
+      "source": "chapter-12-practitioners"
+    },
+    {
+      "name": "pfs-practitioner-npp",
+      "from": "2026-01-01",
+      "value": 0.85,
+      "source": "chapter-12-practitioners"
+    },
+    {
+      "name": "pfs-therapy-assistant",
+      "from": "2022-01-01",
+      "value": 0.85,
+      "source": "chapter-5"
+    },
+    {
+      "name": "pfs-therapy-pe",
+      "from": "2026-01-01",
+      "value": 0.5,
+      "source": "rvu-layout"
     },
     {
       "name": "sequestration",

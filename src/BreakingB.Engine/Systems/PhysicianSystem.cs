@@ -1,0 +1,498 @@
+using System.Collections.Frozen;
+using System.Globalization;
+
+namespace BreakingB.Engine;
+
+/// <summary>Physician fee schedule (PS-PFS). See docs/payment-systems/physician-fee-schedule.md.</summary>
+public sealed class PhysicianSystem : PaymentSystem
+{
+    internal const string AssistantRule = "physician-fee-schedule.assistant";
+    internal const string BilateralRule = "physician-fee-schedule.bilateral";
+    internal const string Formula = "physician-fee-schedule.formula";
+    internal const string Hpsa = "physician-fee-schedule.hpsa";
+    internal const string ImagingCap = "physician-fee-schedule.imaging-cap";
+    internal const string Injection = "physician-fee-schedule.injection";
+    internal const string LesserOf = "physician-fee-schedule.lesser-of";
+    internal const string Limiting = "physician-fee-schedule.limiting-charge";
+    internal const string Mips = "physician-fee-schedule.mips";
+    internal const string Modifiers = "physician-fee-schedule.modifiers";
+    internal const string MultipleProcedures = "physician-fee-schedule.multiple-procedures";
+    internal const string ParticipationRule = "physician-fee-schedule.participation";
+    internal const string Practitioner = "physician-fee-schedule.practitioner";
+    internal const string QualifyingRule = "physician-fee-schedule.qualifying";
+    internal const string Status = "physician-fee-schedule.status";
+    internal const string TherapyAssistant = "physician-fee-schedule.therapy-assistant";
+
+    public const string Facility = "facility";
+    public const string NonFacility = "nonFacility";
+
+    internal const string TechnicalComponent = "TC";
+    internal const string Right = "RT";
+    internal const string Left = "LT";
+    private const string AssistantModifier = "AS";
+    private const string ShortageModifier = "AQ";
+
+    // HCPCS pricing indicator: "Price established using national RVU's" (HCPCS record layout).
+    private const string PricedByRvus = "11";
+
+    // Status codes this fee schedule owns (RVU file layout, attachment A). E and X are other systems' services,
+    // J anesthesia's.
+    private static readonly FrozenSet<string> Own = new[] { "A", "B", "C", "I", "M", "N", "P", "R", "T" }.ToFrozenSet();
+
+    // Paid from the relative values.
+    internal static readonly FrozenSet<string> Priced = new[] { "A", "R", "T" }.ToFrozenSet();
+
+    // Paid as part of another service.
+    private static readonly FrozenSet<string> Bundled = new[] { "B", "P" }.ToFrozenSet();
+
+    // Physical and occupational therapy furnished in whole or in part by an assistant (Claims Processing Manual, chapter 5, 20.1).
+    private static readonly FrozenSet<string> TherapyAssistants = new[] { "CO", "CQ" }.ToFrozenSet();
+
+    // Plans of care for therapy (chapter 5, 20.1); they change no amount.
+    private static readonly FrozenSet<string> TherapyPlans = new[] { "GN", "GO", "GP" }.ToFrozenSet();
+
+    private static readonly FrozenSet<string> KnownModifiers =
+        new[] { AssistantModifier, Left, Right, ShortageModifier, TechnicalComponent }.Concat(TherapyAssistants).Concat(TherapyPlans).ToFrozenSet();
+
+    // Practitioners whose claims are always assigned (chapter 12, 110.4, 120.3, 130.1, 150, 170.1, 240 and 250).
+    private static readonly FrozenSet<ProviderType> AlwaysAssigned = Enum.GetValues<ProviderType>().Where(t => t != ProviderType.Physician).ToFrozenSet();
+
+    public override string Id => "physician-fee-schedule";
+
+    public override bool ReadsLevelOneModifiers => true;
+
+    // A ZIP code is optional: without one, the amount is national.
+    public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs", "physician-fee-schedule", "zip-locality"];
+
+    public override IReadOnlyList<Adjustment> Adjustments { get; } =
+    [
+        new InjectionRule(1),
+        new BilateralRule(2),
+        new MultipleProcedureRule(3),
+        new ImagingCapRule(4),
+        new AssistantRule(5),
+        new PractitionerRule(6),
+        new ParticipationRule(7),
+        // Both sides of a bilateral procedure pay the lesser of their total charge and its amount, except under
+        // indicator 3, which pays each side on its own (RVU file layout, bilateral surgery indicator).
+        new ChargeCap(LesserOf, 8, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
+    ];
+
+    /// <summary>The release and the row that price the line, or why there is none.</summary>
+    internal static (Served<PhysicianRelease>? Release, PhysicianRate? Rate, string Modifier, Reason? Problem) Find(LineContext line)
+    {
+        if (line.Data.Physician.On(line.Day) is not { } release)
+        {
+            return (null, null, string.Empty, line.Data.Missing(line.Data.Physician, line.Day));
+        }
+
+        // A modifier that has a row of its own picks it, such as the technical component.
+        var code = line.Line.Code;
+        var picking = line.Line.Modifiers.Distinct().Where(m => release.Data.Find(code, m) is not null).ToList();
+        if (picking.Count > 1)
+        {
+            return (release, null, string.Empty, new Reason(
+                ReasonCodes.InputInvalid, ("input", "The set of modifiers"), ("problem", $"enter only one of {string.Join(", ", picking)}"), ("field", "modifiers")));
+        }
+
+        if (picking is [var modifier])
+        {
+            return (release, release.Data.Find(code, modifier), modifier, null);
+        }
+
+        return line.Line.Modifiers.Contains(TechnicalComponent) || release.Data.Find(code) is null
+            ? (release, null, string.Empty, new Reason(ReasonCodes.ModifiersNotPublished, ("code", code), ("modifiers", string.Join(" ", line.Line.Modifiers.DefaultIfEmpty("no modifier"))), ("field", "modifiers")))
+            : (release, release.Data.Find(code), string.Empty, null);
+    }
+
+    /// <summary>The row a line is priced from, when it has one with a payment status.</summary>
+    internal static PhysicianRate? RateOf(LineContext line) => Find(line).Rate;
+
+    public override bool Applies(LineContext line)
+    {
+        var code = line.Line.Code;
+        return line.Data.Physician.On(line.Day) is { } release ? Owns(release) : line.Code?.Pricing == PricedByRvus || line.Data.Physician.Releases.Any(Owns);
+
+        bool Owns(Served<PhysicianRelease> r) => r.Data.Find(code) is { } global ? Own.Contains(global.Status) : r.Data.Codes.Contains(code) && line.Code?.Pricing == PricedByRvus;
+    }
+
+    public override Reason? NoData(LineContext line) =>
+        line.Code?.Pricing == PricedByRvus && line.Data.Physician.On(line.Day) is null ? line.Data.Missing(line.Data.Physician, line.Day) : null;
+
+    public override IReadOnlyList<string?> Settings(LineContext line)
+    {
+        if (line.Line.Setting is { } entered)
+        {
+            return [entered];
+        }
+
+        // Both, even where they are the same, so that every priced line of an encounter has an estimate in each.
+        return RateOf(line) is { } rate && Priced.Contains(rate.Status) ? [NonFacility, Facility] : [null];
+    }
+
+    // Whether the settings have different rates.
+    private static bool SettingsDiffer(LineContext line) =>
+        RateOf(line) is { } rate && Priced.Contains(rate.Status) && (rate.PeFacility != rate.PeNonfacility || rate.Opps.PeFacility != rate.Opps.PeNonfacility);
+
+    // Two factors only where the loaded release publishes one for qualifying participants: from 2026 (ADJ-10).
+    public override IReadOnlyList<bool?> Qualifying(LineContext line) =>
+        Find(line) is not { Release: { } release, Rate: { } rate } || !Priced.Contains(rate.Status) || !release.Data.HasQualifying ? [null]
+        : line.Line.Qualifying is { } entered ? [entered]
+        : [false, true];
+
+    public override TraceValue? FindRate(LineContext line, Draft draft)
+    {
+        var (release, rate, _, problem) = Find(line);
+        if (problem is not null)
+        {
+            draft.Unavailable(problem);
+            return null;
+        }
+
+        var served = release!;
+        var row = rate!;
+        if (NotPriced(line) is { } why)
+        {
+            draft.Unavailable(why);
+            return null;
+        }
+
+        var status = new TraceFact("Payment status", row.Status, Source(line, served, row.Row, "status"));
+        if (Bundled.Contains(row.Status) || row.Status is "I" or "M" or "N")
+        {
+            draft.Trace.Add(Status, "Estimated Medicare payment", Operation.Take, [new TraceValue("Under this payment status", 0, Source(line, served, row.Row, "status"))], facts: [status]);
+            var meaning = StatusMeaning(row.Status);
+            draft.NotPaid(new Reason(Bundled.Contains(row.Status) ? ReasonCodes.NoSeparatePayment : ReasonCodes.MedicareDoesNotPay, ("status", meaning)));
+            draft.Reference(new ReferenceAmount(new Reason(ReasonCodes.ReferenceNonePublished), row.Status, null, false, Source(line, served, row.Row, "status")));
+            return null;
+        }
+
+        if (row.Status == "C")
+        {
+            draft.Unavailable(new Reason(ReasonCodes.ContractorPriced));
+            return null;
+        }
+
+        if (Locate(line) is { Missing: { } missing })
+        {
+            draft.Unavailable(missing);
+            return null;
+        }
+
+        var factor = ConversionFactor(line, draft, served, row);
+        if (factor is null)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "Conversion factor for qualifying Alternative Payment Model participants"), ("date", Reason.Day(line.Day))));
+            return null;
+        }
+
+        if (row.Status == "R")
+        {
+            draft.Label(new Reason(ReasonCodes.RestrictedCoverage));
+        }
+
+        if (draft.Setting == Facility ? row.FacilityNa : draft.Setting == NonFacility && row.NonfacilityNa)
+        {
+            draft.Label(new Reason(ReasonCodes.SettingRarelyPerformed));
+        }
+
+        if (line.Line.Qualifying is null && draft.Qualifying is { } qualifying)
+        {
+            draft.Label(new Reason(qualifying ? ReasonCodes.QpEstimate : ReasonCodes.NotQpEstimate, ("factor", factor.Value.ToString(CultureInfo.InvariantCulture))));
+        }
+
+        if (line.Line.ProviderType is null && !line.Line.Modifiers.Contains(AssistantModifier))
+        {
+            draft.Label(new Reason(ReasonCodes.DefaultPractitioner, ("field", "providerType")));
+        }
+
+        draft.RateSource = line.Data.Physician.Rate(served, line.Day);
+        var (work, practice, malpractice) = (Rvu(line, served, row, "Work RVU", row.Work, "work"), PracticeRvu(line, draft, served, row), Rvu(line, served, row, "Malpractice RVU", row.Malpractice, "malpractice"));
+        return Amount(line, draft, work, practice, malpractice, factor, "Amount for one unit", [status]);
+    }
+
+    public override void Calculate(LineContext line, Draft draft, TraceValue rate) =>
+        draft.Found(line.Units == 1 ? draft.Trace.Add(Formula, "Fee schedule amount", Operation.Take, [rate]) : draft.Trace.Add(Formula, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
+
+    public override void Check(LineContext line, Draft draft)
+    {
+        var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m) && !CodeShape.IsLevelOneModifier(m) && Find(line).Modifier != m).Distinct().ToList();
+        if (unknown.Count == 0)
+        {
+            draft.Check(Modifiers, CheckStatus.Checked);
+        }
+        else
+        {
+            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
+        }
+    }
+
+    // The therapy assistant's 15 percent "is taken last ... right before sequestration" (chapter 5, 20.1).
+    public override IEnumerable<PaymentFactor> PaymentFactors(Draft draft)
+    {
+        var line = draft.Line;
+        if (MipsFactor(draft, Mips) is { } mips)
+        {
+            yield return mips;
+        }
+
+        if (line.Line.Modifiers.FirstOrDefault(TherapyAssistants.Contains) is { } assistant && line.Data.Policy.Find("pfs-therapy-assistant", line.Day) is { } share)
+        {
+            yield return new PaymentFactor(TherapyAssistant, "Payment for a therapy assistant's service", new TraceValue($"Share with modifier {assistant}", share.Value, new PolicySource(share), ValueFormat.Percent));
+        }
+    }
+
+    /// <summary>
+    /// The entered MIPS payment adjustment, applied to the Medicare paid amount (CMS, 2019). A qualifying APM participant
+    /// is not a MIPS eligible clinician, so none applies (42 CFR 414.1310(b)(1)(i) and (d)).
+    /// </summary>
+    internal static PaymentFactor? MipsFactor(Draft draft, string rule)
+    {
+        if (draft.Line.Line.MipsPercent is not { } percent || percent == 0 || draft.Qualifying == true)
+        {
+            return null;
+        }
+
+        draft.Label(new Reason(ReasonCodes.MipsEntered, ("percent", percent.ToString("0.##", CultureInfo.InvariantCulture))));
+        return new PaymentFactor(rule, "Payment after the Merit-based Incentive Payment System adjustment", new TraceValue("Merit-based Incentive Payment System adjustment", 1 + (percent / 100), new EntrySource("mipsPercent"), ValueFormat.Percent));
+    }
+
+    public override IEnumerable<BonusRule> Bonuses(Draft draft)
+    {
+        var line = draft.Line;
+        if (draft.PaysNothing is not null || draft.Fee is null || PractitionerRule.Of(line) != ProviderType.Physician || Find(line) is not { Rate: { } rate } found)
+        {
+            yield break;
+        }
+
+        // Professional services earn it, by the PC/TC indicator (chapter 12, 90.4.5): a global service only for its
+        // professional component, which the claim does not show apart.
+        if (found.Modifier == TechnicalComponent || rate.Pctc is "3" or "5" or "7" or "9")
+        {
+            yield break;
+        }
+
+        var professional = found.Modifier.Length > 0 || rate.Pctc is "0" or "2" or "6" or "8";
+
+        yield return Shortage(line, professional);
+    }
+
+    public override IEnumerable<InputNeed> Inputs(LineContext line)
+    {
+        yield return new InputNeed("zip", false, "The amount depends on the locality where the service was provided. Without a ZIP code it is national.", []) { Rule = Formula };
+
+        // The indicators that make a modifier change the amount (ENG-06; RVU file layout).
+        if (Find(line) is { Release: { } release, Rate: { } rate } && line.Line.Modifiers.Count == 0)
+        {
+            if (rate.Bilateral is "0" or "1" or "2" or "3")
+            {
+                yield return new InputNeed("modifiers", false, rate.Bilateral == "0" ? "Both sides, entered as RT and LT lines, share the amount for one." : "Both sides, entered as RT and LT lines or as 2 units, are paid as the bilateral indicator says.", [Left, Right])
+                {
+                    Rule = BilateralRule,
+                    Indicator = new TraceFact("Bilateral indicator", rate.Bilateral, Source(line, release, rate.Row, "bilateral")),
+                };
+            }
+
+            if (rate.Pctc is "1" or "6" && release.Data.Find(line.Line.Code, TechnicalComponent) is not null)
+            {
+                yield return new InputNeed("modifiers", false, "The technical component alone has its own amount.", [TechnicalComponent])
+                {
+                    Rule = Formula,
+                    Indicator = new TraceFact("PC/TC indicator", rate.Pctc, Source(line, release, rate.Row, "pctc")),
+                };
+            }
+        }
+        if (line.Line.Setting is null && SettingsDiffer(line))
+        {
+            yield return new InputNeed("setting", false, "Facilities and offices have different rates.", [Facility, NonFacility]) { Rule = Formula };
+        }
+
+        if (line.Line.Qualifying is null && Qualifying(line).Count > 1)
+        {
+            yield return new InputNeed("qpStatus", false, "Qualifying Alternative Payment Model participants have a different conversion factor.", ["qp", "notQp"]) { Rule = QualifyingRule };
+        }
+
+        yield return new InputNeed("providerType", false, "Other practitioners are paid a share of the physician amount.", [.. Enum.GetValues<ProviderType>().Select(ProviderName)]) { Rule = Practitioner };
+        yield return new InputNeed("participation", false, "A provider who does not participate is paid less, and can charge up to the limiting charge.", ["participating", "nonParticipating", "nonAssigned"]) { Rule = ParticipationRule };
+    }
+
+    public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
+        base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
+
+    /// <summary>How the API names a practitioner type.</summary>
+    public static string ProviderName(ProviderType type) => JsonNamingPolicyLike(type.ToString());
+
+    internal static RowSource Source(LineContext line, Served<PhysicianRelease> release, FileRow row, string field) => line.Data.Physician.Source(release, row, field, line.Day);
+
+    /// <summary>The three indices of the place the service was provided, and the facts that name it; national ones without a ZIP code.</summary>
+    internal static (TraceValue Work, TraceValue Practice, TraceValue Malpractice, IReadOnlyList<TraceFact> Facts, Reason? Missing) Locate(LineContext line)
+    {
+        var national = new StatedByRule(Formula);
+        if (line.Line.Zip is not { } zip)
+        {
+            return (new("Work GPCI", 1, national, ValueFormat.Number), new("Practice expense GPCI", 1, national, ValueFormat.Number), new("Malpractice GPCI", 1, national, ValueFormat.Number), [], null);
+        }
+
+        var none = (new TraceValue("Work GPCI", 0, national), new TraceValue("Practice expense GPCI", 0, national), new TraceValue("Malpractice GPCI", 0, national), Array.Empty<TraceFact>());
+        var (place, facts, missing) = PlaceOf(line, zip);
+        if (missing is not null)
+        {
+            return (none.Item1, none.Item2, none.Item3, none.Item4, missing);
+        }
+
+        var release = line.Data.Physician.On(line.Day)!;
+        if (release.Data.Indices(place!) is not { } gpci)
+        {
+            return (none.Item1, none.Item2, none.Item3, none.Item4, new Reason(ReasonCodes.LocationNotPublished, ("location", $"contractor {place!.Contractor}, locality {place.Locality}")));
+        }
+
+        return (
+            new("Work GPCI", gpci.Work, Source(line, release, gpci.Row, "work"), ValueFormat.Number),
+            new("Practice expense GPCI", gpci.PracticeExpense, Source(line, release, gpci.Row, "practice_expense"), ValueFormat.Number),
+            new("Malpractice GPCI", gpci.Malpractice, Source(line, release, gpci.Row, "malpractice"), ValueFormat.Number),
+            facts,
+            null);
+    }
+
+    /// <summary>The fee schedule area of a ZIP code, which needs the last four digits where the code spans two.</summary>
+    internal static (Place? Place, IReadOnlyList<TraceFact> Facts, Reason? Missing) PlaceOf(LineContext line, string zip)
+    {
+        if (line.Data.Places.On(line.Day) is not { } places)
+        {
+            return (null, [], line.Data.Missing(line.Data.Places, line.Day));
+        }
+
+        var (five, plusFour) = (zip[..5], zip.Length == 9 ? zip[5..] : null);
+        var (outcome, place) = places.Data.Find(five, plusFour);
+        Reason? missing = outcome switch
+        {
+            PlaceOutcome.NeedsPlusFour => new Reason(ReasonCodes.ZipNeedsPlusFour, ("zip", five), ("field", "zip")),
+            PlaceOutcome.UnknownPlusFour => new Reason(ReasonCodes.ZipPlusFourUnknown, ("zip", five), ("plusFour", plusFour ?? string.Empty), ("field", "zip")),
+            PlaceOutcome.Unknown => new Reason(ReasonCodes.ZipUnknown, ("zip", five), ("date", Reason.Day(line.Day)), ("field", "zip")),
+            _ => null,
+        };
+        if (missing is not null)
+        {
+            return (null, [], missing);
+        }
+
+        TraceFact Fact(string name, string value, string field) => new(name, value, line.Data.Places.Source(places, places.Data.RowOf(five), field, line.Day));
+        return (place, [Fact("Contractor", place!.Contractor, "contractor"), Fact("Locality", place.Locality, "locality")], null);
+    }
+
+    /// <summary>The conversion factor for the estimate's qualifying APM participant status (ADJ-10); null when there is none.</summary>
+    internal static TraceValue? ConversionFactor(LineContext line, Draft draft, Served<PhysicianRelease> release, PhysicianRate rate)
+    {
+        if (draft.Qualifying != true)
+        {
+            return new TraceValue("Conversion factor", rate.ConversionFactor, Source(line, release, rate.Row, "conversion_factor"), ValueFormat.Number);
+        }
+
+        var modifier = Find(line).Modifier;
+        return release.Data.Qualifying(line.Line.Code, modifier) is { } qp
+            ? new TraceValue("Conversion factor for qualifying Alternative Payment Model participants", qp.ConversionFactor, line.Data.Physician.Source(release, qp.Row, "conversion_factor", line.Day), ValueFormat.Number)
+            : null;
+    }
+
+    /// <summary>The formula of chapter 12, 20.1, rounded once, to the cent (checked against CMS's payment amount file).</summary>
+    internal static TraceValue Amount(LineContext line, Draft draft, TraceValue work, TraceValue practice, TraceValue malpractice, TraceValue factor, string name, IReadOnlyList<TraceFact> facts)
+    {
+        var (workIndex, practiceIndex, malpracticeIndex, place, _) = Locate(line);
+        draft.Geography = line.Line.Zip is null ? Geography.National : Geography.Local;
+        var trace = draft.Trace;
+        var adjusted = trace.Add(
+            Formula,
+            "Geographically adjusted RVUs",
+            Operation.Add,
+            [
+                trace.Add(Formula, "Adjusted work RVU", Operation.Multiply, [work, workIndex]),
+                trace.Add(Formula, "Adjusted practice expense RVU", Operation.Multiply, [practice, practiceIndex]),
+                trace.Add(Formula, "Adjusted malpractice RVU", Operation.Multiply, [malpractice, malpracticeIndex]),
+            ],
+            facts: [.. facts, .. place]);
+        return trace.Add(Formula, name, Operation.Multiply, [adjusted, factor], true);
+    }
+
+    internal static TraceValue Rvu(LineContext line, Served<PhysicianRelease> release, PhysicianRate rate, string name, decimal value, string field) =>
+        new(name, value, Source(line, release, rate.Row, field), ValueFormat.Number);
+
+    private static TraceValue PracticeRvu(LineContext line, Draft draft, Served<PhysicianRelease> release, PhysicianRate rate) => draft.Setting == Facility
+        ? Rvu(line, release, rate, "Facility practice expense RVU", rate.PeFacility, "pe_facility")
+        : Rvu(line, release, rate, "Non-facility practice expense RVU", rate.PeNonfacility, "pe_nonfacility");
+
+    // The status, in the words of the file layout's attachment A.
+    private static string StatusMeaning(string status) => status switch
+    {
+        "B" => "status B, bundled into the payment for other services",
+        "P" => "status P, bundled or excluded",
+        "I" => "status I, not valid for Medicare, which uses another code",
+        "M" => "status M, a measurement code for reporting only",
+        _ => "status N, not covered by Medicare",
+    };
+
+    // Why a line has no price whatever its rate.
+    private static Reason? NotPriced(LineContext line)
+    {
+        if (line.Line.Setting is { } setting && setting is not (Facility or NonFacility))
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The setting"), ("problem", $"enter {Facility} or {NonFacility}"), ("field", "setting"));
+        }
+
+        // Modifier AS alone says a physician assistant, nurse practitioner or clinical nurse specialist assisted.
+        if (line.Line.Participation == Participation.NonAssigned && AlwaysAssigned.Contains(PractitionerRule.Of(line)))
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The participation"), ("problem", "this practitioner's claims are always assigned"), ("field", "participation"));
+        }
+
+        // Medicare returns a claim whose CQ is not paired with GP, or CO with GO, as unprocessable (chapter 5, 20.1).
+        if ((line.Line.Modifiers.Contains("CQ") && !line.Line.Modifiers.Contains("GP")) || (line.Line.Modifiers.Contains("CO") && !line.Line.Modifiers.Contains("GO")))
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The modifiers"), ("problem", "CQ goes with GP and CO with GO, or Medicare returns the claim as unprocessable"), ("field", "modifiers"));
+        }
+
+        // A modifier that CMS's manual ties to a payment rule needs an Admin's confirmation first (ADR 0021).
+        var picked = Find(line).Modifier;
+        return line.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && m != picked) is { } modifier
+            ? new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", modifier), ("field", "modifiers"))
+            : null;
+    }
+
+    // The shortage area bonus (ADJ-03): 10 percent of what Medicare pays, automatic for a listed ZIP code, claimed with
+    // modifier AQ otherwise (chapter 12, 90.4.1 and 90.4.4).
+    /// <summary>The shortage area bonus for a physician's service (chapter 12, 90.4.5), under the rule that grants it.</summary>
+    internal static BonusRule Shortage(LineContext line, bool professional, string rule = Hpsa)
+    {
+        BonusRule Undetermined(string why) => new(rule, new Reason(ReasonCodes.HpsaBonusUndetermined, ("why", why), ("field", "zip")), null);
+        if (!professional)
+        {
+            return Undetermined("only the professional component earns it, and a global service does not show that component's payment");
+        }
+
+        if (line.Line.Zip?[..5] is not { } zip)
+        {
+            return Undetermined("enter the ZIP code where the service was provided");
+        }
+
+        if (line.Data.PrimaryCareShortage.On(line.Day) is not { } listed || line.Data.Policy.Find("pfs-hpsa-bonus", line.Day) is not { } bonus)
+        {
+            return Undetermined($"Breaking B has no list of shortage areas for {Reason.Day(line.Day)}");
+        }
+
+        var share = new TraceValue("Bonus share", bonus.Value, new PolicySource(bonus), ValueFormat.Percent);
+        if (listed.Data.TryGetValue(zip, out var row))
+        {
+            return new BonusRule(rule, new Reason(ReasonCodes.HpsaBonus), share, [new TraceFact("Primary care shortage area ZIP code", zip, line.Data.PrimaryCareShortage.Source(listed, row, "zip", line.Day))]);
+        }
+
+        if (line.Line.Modifiers.Contains(ShortageModifier))
+        {
+            return new BonusRule(rule, new Reason(ReasonCodes.HpsaBonusClaimed, ("zip", zip)), share);
+        }
+
+        return line.Data.MentalHealthShortage.On(line.Day)?.Data.ContainsKey(zip) == true
+            ? Undetermined($"ZIP code {zip} is in a mental health shortage area, whose bonus is for psychiatrists")
+            : Undetermined($"CMS does not list ZIP code {zip}; a location in a shortage area claims the bonus with modifier {ShortageModifier}");
+    }
+
+    private static string JsonNamingPolicyLike(string name) => char.ToLowerInvariant(name[0]) + name[1..];
+}

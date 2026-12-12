@@ -1,0 +1,776 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using Xunit;
+using static BreakingB.Engine.Tests.Synthetic;
+
+namespace BreakingB.Engine.Tests;
+
+/// <summary>
+/// Physician fee schedule (PS-PFS). The codes are real HCPCS Level II codes; every relative value, index, factor and
+/// ZIP code is made up, so these test how the rules in docs/payment-systems/physician-fee-schedule.md are applied.
+/// The shares (95 percent, 16 percent and so on) are the built-in policy values; deductible, coinsurance and
+/// sequestration are the synthetic ones. Expected amounts are worked out in the comments.
+/// </summary>
+public sealed class PhysicianTests
+{
+    private const string Visit = "G0402";
+    private const string Restricted = "G0127";
+    private const string Injection = "G0008";
+    private const string Bundled = "G0181";
+    private const string ByContractor = "G0068";
+    private const string NotCovered = "G0428";
+    private const string Excluded = "A0428";
+    private const string Surgery = "G0268";
+    private const string SmallSurgery = "G0269";
+    private const string NoAssistant = "G0289";
+    private const string Imaging = "G0130";
+    private const string LargeImaging = "G0279";
+    private const string Therapy = "G0283";
+
+    // Synthetic endoscopy family (the rows, not the codes, are made up): a base whose row names itself, and two members.
+    private const string EndoscopyBase = "G0104";
+    private const string Endoscopy = "G0105";
+    private const string LargeEndoscopy = "G0121";
+
+    // Synthetic rows for the other bilateral indicators: 0, 2 and 3.
+    private const string OneSideOnly = "G0247";
+    private const string BothSidesPriced = "G0186";
+    private const string EachSide = "G0168";
+
+    // Synthetic rows for the diagnostic cardiovascular (6) and ophthalmology (7) reductions.
+    private const string Cardiovascular = "G0403";
+    private const string Ophthalmology = "G0117";
+
+    // Synthetic: the shape of a Level I modifier, which no Level II code set has.
+    private const string LevelOneShaped = "9Z";
+
+    private static readonly string Listed = Zip(1);
+    private static readonly string Unlisted = Zip(2);
+    private static readonly string Split = Zip(3);
+    private static readonly string MentalHealthOnly = Zip(4);
+
+    private static readonly OppsValues NoCap = new(0, 0, 0);
+
+    // Locality 01: work 1.2, practice expense 0.9, malpractice 0.5. Locality 02: 1.0, 1.2, 0.8.
+    private static readonly (string Code, string Modifier, PhysicianRate Rate)[] Rates =
+        [
+            (Visit, "", Rate("A", 2, 1.5m, 0.5m, 0.1m)),
+            (Restricted, "", Rate("R", 2, 1.5m, 0.5m, 0.1m)),
+            (Injection, "", Rate("T", 0.1m, 0.4m, 0.4m, 0.01m)),
+            (Bundled, "", Rate("B", 1, 1, 1, 0.1m)),
+            (ByContractor, "", Rate("C", 0, 0, 0, 0)),
+            (NotCovered, "", Rate("N", 1, 1, 1, 0.1m)),
+            (Excluded, "", Rate("X", 0, 0, 0, 0)),
+            (Surgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", bilateral: "1", assistant: "2")),
+            (SmallSurgery, "", Rate("A", 2, 1, 1, 0.5m, multiple: "2", assistant: "0")),
+            (NoAssistant, "", Rate("A", 2, 1, 1, 0.5m, multiple: "2", assistant: "1")),
+            (Imaging, "", Rate("A", 0.2m, 1, 1, 0.05m, pctc: "1", multiple: "4")),
+            (Imaging, "TC", Rate("A", 0, 0.9m, 0.9m, 0.03m, pctc: "1", multiple: "4")),
+            (LargeImaging, "", Rate("A", 0.5m, 2, 2, 0.1m, pctc: "1", multiple: "4")),
+            (LargeImaging, "TC", Rate("A", 0, 1.8m, 1.8m, 0.05m, pctc: "1", multiple: "4", opps: new OppsValues(1.5m, 1.5m, 0.05m))),
+            (Therapy, "", Rate("A", 0.2m, 0.3m, 0.3m, 0.01m, multiple: "5")),
+            (EndoscopyBase, "", Rate("A", 1, 1, 1, 0, multiple: "3", endoscopyBase: EndoscopyBase)),
+            (Endoscopy, "", Rate("A", 2, 2, 2, 0, multiple: "3", endoscopyBase: EndoscopyBase)),
+            (LargeEndoscopy, "", Rate("A", 3, 2, 2, 0, multiple: "3", endoscopyBase: EndoscopyBase)),
+            (OneSideOnly, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "0")),
+            (BothSidesPriced, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "2")),
+            (EachSide, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "3")),
+            (Cardiovascular, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "6")),
+            (Cardiovascular, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "6")),
+            (Ophthalmology, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "7")),
+            (Ophthalmology, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "7")),
+        ];
+
+    private static readonly (string Contractor, string Locality, Gpci Gpci)[] Indices =
+        [
+            ("00001", "01", new Gpci(1.2m, 0.9m, 0.5m, Row("pfs_gpci", 1))),
+            ("00001", "02", new Gpci(1.0m, 1.2m, 0.8m, Row("pfs_gpci", 2))),
+        ];
+
+    private static readonly PhysicianRelease Fees = new(
+        Rates,
+        [
+            (Visit, "", Qp()),
+            (Restricted, "", Qp()),
+            (Injection, "", Qp()),
+            (Surgery, "", Qp()),
+            (SmallSurgery, "", Qp()),
+            (NoAssistant, "", Qp()),
+            (Imaging, "", Qp()),
+            (Imaging, "TC", Qp()),
+            (LargeImaging, "", Qp()),
+            (LargeImaging, "TC", Qp(new OppsValues(1.5m, 1.5m, 0.05m))),
+            (Therapy, "", Qp()),
+        ],
+        Indices);
+
+    private static readonly Snapshot World = new()
+    {
+        // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
+        Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, Cardiovascular, Ophthalmology }.Select(c => Code(c, pricing: "11")),
+            new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped }.Select(m => Code(m))))),
+        Places = Dataset("zip-locality", Release(new Places(
+            [
+                (Listed, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 1)),
+                (Unlisted, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 2)),
+                (Split, new Place("XX", "00001", "01", "urban"), true, Row("zip_locality", 3)),
+                (MentalHealthOnly, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 4)),
+            ],
+            [(Split, "0001", new Place("XX", "00001", "02", "urban"))]))),
+        PrimaryCareShortage = Dataset("hpsa-primary-care", Release(new Dictionary<string, FileRow> { [Listed] = Row("hpsa_zip", 1) }.ToFrozenDictionary())),
+        MentalHealthShortage = Dataset("hpsa-mental-health", Release(new Dictionary<string, FileRow> { [MentalHealthOnly] = Row("hpsa_zip", 2) }.ToFrozenDictionary())),
+        Policy = new Policy([.. Policy().Parameters, .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name.StartsWith("pfs-", StringComparison.Ordinal))]),
+    };
+
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Rule", "physician-fee-schedule.formula")]
+    public void Settings_and_qualifying_statuses_are_shown_side_by_side_each_with_its_totals()
+    {
+        // National: non-facility (2 + 1.5 + 0.1) x 30 = 108.00, facility (2 + 0.5 + 0.1) x 30 = 78.00; x 31 for qualifying participants.
+        var encounter = Price(Request(Service(Visit))).Requested;
+        var estimates = encounter.Line().Estimates;
+        Assert.Equal(
+            [("nonFacility", false, "108.00"), ("nonFacility", true, "111.60"), ("facility", false, "78.00"), ("facility", true, "80.60")],
+            estimates.Select(e => (e.Setting!, e.Qualifying!.Value, e.Amounts[AmountKind.FeeSchedule].Show())));
+        Assert.All(estimates, e => Assert.Equal(Geography.National, e.Facts.Geography));
+        Assert.Contains(ReasonCodes.NationalAmount, estimates[0].Facts.Labels.Codes());
+        Assert.Equal("For a qualifying Alternative Payment Model participant: conversion factor 31.", Assert.Single(estimates[1].Facts.Labels, l => l.Code == ReasonCodes.QpEstimate).Text);
+
+        var totals = Assert.IsType<Encounter>(encounter).Totals.Where(t => t.Kind == AmountKind.Allowed).ToList();
+        Assert.Equal([("nonFacility", false), ("nonFacility", true), ("facility", false), ("facility", true)], totals.Select(t => (t.Setting!, t.Qualifying!.Value)));
+    }
+
+    [Theory]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Rule", "physician-fee-schedule.qualifying")]
+    [InlineData(true, "111.60")]
+    [InlineData(false, "108.00")]
+    public void An_entered_status_gives_one_estimate(bool qualifying, string expected)
+    {
+        var estimate = Single(Service(Visit) with { Qualifying = qualifying, Setting = "nonFacility" });
+        Assert.Equal(expected, estimate.Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal(qualifying, estimate.Qualifying);
+        Assert.DoesNotContain(estimate.Facts.Labels, l => l.Code is ReasonCodes.QpEstimate or ReasonCodes.NotQpEstimate);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Rule", "physician-fee-schedule.qualifying")]
+    public void Before_2026_one_conversion_factor_applies()
+    {
+        var estimate = Single(Service(Visit) with { DateOfService = On("2025-08-10"), Setting = "nonFacility" });
+        Assert.Null(estimate.Qualifying);
+        Assert.Equal("108.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "ADJ-07")]
+    public void Each_qualifying_estimate_carries_its_own_deductible_scenarios()
+    {
+        var estimates = Price(Request(Service(Visit) with { Setting = "nonFacility" })).Requested.Line().Estimates;
+        Assert.Equal(2, estimates.Count);
+        Assert.All(estimates, e => Assert.Equal(AmountStatus.Scenarios, e.Amounts[AmountKind.MedicarePayment].Status));
+        Assert.NotEqual(estimates[0].Amounts[AmountKind.MedicarePayment].IfNotMet, estimates[1].Amounts[AmountKind.MedicarePayment].IfNotMet);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "CHG-01")]
+    public void Each_qualifying_estimate_has_its_own_charge_review()
+    {
+        // A 110.00 charge: above the 108.00 for others, below the 111.60 for qualifying participants, which it caps.
+        var estimates = Price(Request(Service(Visit, charge: 110) with { Setting = "nonFacility" }).With(DeductibleStatus.Met)).Requested.Line().Estimates;
+        Assert.Equal(
+            [(false, ChargeStatus.AboveFeeSchedule, 2m, "108.00"), (true, ChargeStatus.BelowFeeSchedule, -1.6m, "110.00")],
+            estimates.Select(e => (e.Qualifying!.Value, e.Facts.ChargeReview.Status, e.Facts.ChargeReview.Difference!.Value, e.Amounts[AmountKind.Allowed].Show())));
+    }
+
+    [Theory]
+    [Trait("Req", "GEO-03")]
+    [Trait("Rule", "physician-fee-schedule.formula")]
+    [InlineData(1, null, "114.00")]
+    [InlineData(3, "0001", "116.40")]
+    [InlineData(3, null, ReasonCodes.ZipNeedsPlusFour)]
+    [InlineData(3, "0002", ReasonCodes.ZipPlusFourUnknown)]
+    [InlineData(9, null, ReasonCodes.ZipUnknown)]
+    public void Locality_decides_the_indices(int zip, string? plusFour, string expected)
+    {
+        // Locality 01: (2 x 1.2 + 1.5 x 0.9 + 0.1 x 0.5) x 30 = 3.8 x 30 = 114.00.
+        // Locality 02: (2 x 1.0 + 1.5 x 1.2 + 0.1 x 0.8) x 30 = 3.88 x 30 = 116.40.
+        var estimate = Single(Service(Visit) with { Zip = Zip(zip) + plusFour, Setting = "nonFacility", Qualifying = false });
+        Assert.Equal(expected, estimate.Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Rule", "physician-fee-schedule.formula")]
+    public void Each_value_is_traced_to_its_row_and_rounded_once()
+    {
+        var estimate = Single(Service(Visit) with { Zip = Listed, Setting = "facility", Qualifying = false });
+
+        // (2 x 1.2 + 0.5 x 0.9 + 0.1 x 0.5) x 30 = 2.9 x 30 = 87.00.
+        Assert.Equal("87.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+        var inputs = estimate.Trace.SelectMany(s => s.Inputs).Select(i => i.Source).OfType<RowSource>().Select(s => (s.Row.File.Table, s.Field)).ToList();
+        Assert.Contains(("rate_pfs", "pe_facility"), inputs);
+        Assert.Contains(("pfs_gpci", "practice_expense"), inputs);
+        Assert.Contains(("rate_pfs", "conversion_factor"), inputs);
+        Assert.Single(estimate.Trace, s => s.RoundedToCents && s.Rule == "physician-fee-schedule.formula");
+        Assert.Contains(estimate.Trace.SelectMany(s => s.Facts), f => f is { Name: "Locality", Value: "01" });
+    }
+
+    [Theory]
+    [Trait("Req", "PS-08")]
+    [Trait("Req", "PS-10")]
+    [Trait("Rule", "physician-fee-schedule.status")]
+    [InlineData(Bundled, ReasonCodes.NoSeparatePayment)]
+    [InlineData(NotCovered, ReasonCodes.MedicareDoesNotPay)]
+    public void A_status_Medicare_does_not_pay_is_a_known_zero_with_no_reference_value(string code, string reason)
+    {
+        var estimate = Single(Service(code, charge: 50));
+        Assert.Equal("0.00", estimate.Amounts[AmountKind.MedicarePayment].Show());
+        Assert.Equal(reason, estimate.Facts.ChargeReview.Reason.Code);
+        var reference = Assert.Single(estimate.References);
+        Assert.Equal((ReasonCodes.ReferenceNonePublished, null), (reference.Label.Code, reference.Amount));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-03")]
+    [Trait("Rule", "physician-fee-schedule.status")]
+    public void Status_C_is_left_to_the_contractor() =>
+        Assert.Equal(ReasonCodes.ContractorPriced, Single(Service(ByContractor)).Amounts[AmountKind.FeeSchedule].Show());
+
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "physician-fee-schedule.status")]
+    public void Status_X_is_not_this_fee_schedule() =>
+        Assert.Equal(ReasonCodes.NoPaymentSystem, Assert.IsType<Encounter>(Price(Request(Service(Excluded))).Requested).Line().Unavailable!.Code);
+
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "physician-fee-schedule.status")]
+    public void Status_R_is_priced_and_labeled()
+    {
+        var estimate = Single(Service(Restricted) with { Setting = "nonFacility", Qualifying = false });
+        Assert.Equal("108.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Contains(ReasonCodes.RestrictedCoverage, estimate.Facts.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "physician-fee-schedule.injection")]
+    public void An_injection_is_paid_only_without_another_service_that_day()
+    {
+        // (0.1 + 0.4 + 0.01) x 30 = 15.30.
+        var alone = Single(Service(Injection) with { Qualifying = false, Setting = "nonFacility" });
+        Assert.Equal("15.30", alone.Amounts[AmountKind.Allowed].Show());
+        Assert.Contains(alone.Checks, c => c.Rule == "physician-fee-schedule.injection" && c.Status == CheckStatus.Skipped && c.Reasons[0].Code == ReasonCodes.AssumedAlone);
+
+        var encounter = Price(Request(Service(Injection, charge: 50) with { Qualifying = false, Setting = "nonFacility" }, Service(Visit, "2") with { Qualifying = false, Setting = "nonFacility" })).Requested;
+        Assert.Equal("0.00", encounter.Estimate().Amounts[AmountKind.MedicarePayment].Show());
+        Assert.Equal(ReasonCodes.NoSeparatePayment, encounter.Estimate().Facts.ChargeReview.Reason.Code);
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.modifiers")]
+    [InlineData(Imaging, "TC", "27.90")]
+    [InlineData(Visit, "TC", ReasonCodes.ModifiersNotPublished)]
+    [InlineData(Visit, LevelOneShaped, ReasonCodes.ModifierRuleUnconfirmed)]
+    public void A_modifier_picks_its_row_or_needs_a_confirmed_rule(string code, string modifier, string expected) =>
+        Assert.Equal(expected, Single(Service(code, modifiers: [modifier]) with { Qualifying = false, Setting = "nonFacility" }).Amounts[AmountKind.FeeSchedule].Show());
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void Both_sides_pay_150_percent()
+    {
+        // Facility: (5 + 3 + 1) x 30 = 270.00 for one side; 150 percent is 405.00, half of it each line's.
+        var pair = Price(Request(Surgical(Surgery, "1", "RT"), Surgical(Surgery, "2", "LT"))).Requested;
+        Assert.Equal(["202.50", "202.50"], pair!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        var units = Single(Surgical(Surgery, "1") with { Units = 2 });
+        Assert.Equal(["540.00", "405.00"], [units.Amounts[AmountKind.FeeSchedule].Show(), units.Amounts[AmountKind.Allowed].Show()]);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void Each_bilateral_indicator_pays_as_the_layout_says()
+    {
+        // Facility: (1 + 1 + 0) x 30 = 60.00 for one side (synthetic rows).
+        string[] Allowed(params LineRequest[] lines) => [.. Price(Request(lines)).Requested!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show())];
+
+        // 0: both sides share the amount for one; 2: the amount is for both already; 3: each side pays in full.
+        Assert.Equal(["30.00", "30.00"], Allowed(Surgical(OneSideOnly, "1", "RT"), Surgical(OneSideOnly, "2", "LT")));
+        Assert.Equal(["60.00"], Allowed(Surgical(BothSidesPriced, "1") with { Units = 2 }));
+        Assert.Equal(["60.00", "60.00"], Allowed(Surgical(EachSide, "1", "RT"), Surgical(EachSide, "2", "LT")));
+
+        // Under 3, both sides on one line are one procedure of 120.00, priced before the multiple surgery rule:
+        // the other surgery, (2 + 1 + 0.5) x 30 = 105.00, is the one halved.
+        Assert.Equal(["120.00", "52.50"], Allowed(Surgical(EachSide, "1") with { Units = 2 }, Surgical(SmallSurgery, "2")));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void A_side_entered_with_its_own_status_still_pairs_and_counts_in_each_total()
+    {
+        // The right side is not a qualifying participant's; the left side's status is unknown. Facility: 202.50 a side
+        // at factor 30; the left side's qualifying estimate is 9 x 31 = 279.00 x 150 percent / 2 = 209.25.
+        var encounter = Assert.IsType<Encounter>(Price(Request(Surgical(Surgery, "1", "RT"), Surgical(Surgery, "2", "LT") with { Qualifying = null })).Requested);
+        Assert.Equal(
+            [("1", false, "202.50"), ("2", false, "202.50"), ("2", true, "209.25")],
+            encounter.Lines.SelectMany(l => l.Estimates.Select(e => (l.Line.Id, e.Qualifying!.Value, e.Amounts[AmountKind.Allowed].Show()))));
+
+        // The right side counts in both totals, as it draws on both deductible balances.
+        Assert.Equal(
+            [(false, "405.00"), (true, "411.75")],
+            encounter.Totals.Where(t => t.Kind == AmountKind.Allowed).Select(t => (t.Qualifying!.Value, t.Amount.Show())));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Rule", "physician-fee-schedule.assistant")]
+    public void An_assistants_lines_are_not_ranked_or_paired_with_the_surgeons()
+    {
+        // The surgeon's 270.00 in full; the assistant's 270.00 x 16 percent x 85 percent = 36.72, not halved as a second surgery.
+        var one = Price(Request(Surgical(Surgery, "1"), Surgical(Surgery, "2", "AS"))).Requested;
+        Assert.Equal(["270.00", "36.72"], one!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        // Both sides by each: the surgeon's 202.50 a side; the assistant's 202.50 x 16 percent x 85 percent = 27.54 a side.
+        var both = Price(Request(Surgical(Surgery, "1", "RT"), Surgical(Surgery, "2", "LT"), Surgical(Surgery, "3", "RT", "AS"), Surgical(Surgery, "4", "LT", "AS"))).Requested;
+        Assert.Equal(["202.50", "202.50", "27.54", "27.54"], both!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Req", "ENG-09")]
+    public void Each_setting_total_counts_every_line()
+    {
+        // A line entered as facility, and one contractor priced in any setting: each setting's total names both.
+        var encounter = Assert.IsType<Encounter>(Price(Request(
+            Service(Visit) with { Qualifying = false },
+            Service(Visit, "2") with { Qualifying = false, Setting = "facility" },
+            Service(ByContractor, "3") with { Qualifying = false })).Requested);
+        Assert.Equal(
+            [("nonFacility", "1, 2", "3"), ("facility", "1, 2", "3")],
+            encounter.Totals.Where(t => t.Kind == AmountKind.Allowed)
+                .Select(t => (t.Setting!, string.Join(", ", t.Lines.Included), string.Join(", ", t.Lines.Excluded.Select(e => e.Line)))));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void A_side_entered_with_its_own_setting_still_pairs()
+    {
+        // Non-facility, (5 + 4 + 1) x 30 = 300.00 x 150 percent / 2 = 225.00 for the left side.
+        var encounter = Price(Request(Surgical(Surgery, "1", "RT"), Surgical(Surgery, "2", "LT") with { Setting = null })).Requested;
+        Assert.Equal(["nonFacility 225.00", "facility 202.50", "facility 202.50"], encounter!.Lines[1].Estimates.Select(e => $"{e.Setting} {e.Amounts[AmountKind.Allowed].Show()}").Concat([$"facility {encounter.Lines[0].Estimates[0].Amounts[AmountKind.Allowed].Show()}"]));
+    }
+
+    [Theory]
+    [Trait("Req", "CHG-01")]
+    [Trait("Rule", "physician-fee-schedule.lesser-of")]
+    // Each side's amount is 202.50 (Both_sides_pay_150_percent); the pair pays the lesser of 405.00 and the total charge.
+    [InlineData(100, 250, "147.50", "202.50")] // 350.00 in all: the right side uses the left's 47.50 above its amount.
+    [InlineData(150, 300, "202.50", "202.50")] // 450.00 is above 405.00.
+    [InlineData(100, 100, "100.00", "100.00")]
+    public void Both_sides_pay_the_lesser_of_their_total_charge(int right, int left, string rightAllowed, string leftAllowed)
+    {
+        var encounter = Price(Request(Surgical(Surgery, "1", "RT") with { Charge = right }, Surgical(Surgery, "2", "LT") with { Charge = left })).Requested;
+        Assert.Equal([rightAllowed, leftAllowed], encounter!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Every_surgery_after_the_highest_pays_half()
+    {
+        // 270.00 in full; (2 + 1 + 0.5) x 30 = 105.00 halved to 52.50.
+        var two = Price(Request(Surgical(SmallSurgery, "1"), Surgical(Surgery, "2"))).Requested;
+        Assert.Equal(["52.50", "270.00"], two!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        // Three units: 105.00 + 52.50 + 52.50.
+        Assert.Equal("210.00", Single(Surgical(SmallSurgery, "1") with { Units = 3 }).Amounts[AmountKind.Allowed].Show());
+
+        // A bilateral pair ranks as one procedure of 405.00.
+        var bilateral = Price(Request(Surgical(Surgery, "1", "RT"), Surgical(Surgery, "2", "LT"), Surgical(SmallSurgery, "3"))).Requested;
+        Assert.Equal(["202.50", "202.50", "52.50"], bilateral!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    // Facility: the base (1 + 1 + 0) x 30 = 60.00, G0105 (2 + 2) x 30 = 120.00, G0121 (3 + 2) x 30 = 150.00 (synthetic rows).
+    [InlineData(new[] { EndoscopyBase }, new[] { "60.00" })] // A base alone pays in full.
+    [InlineData(new[] { EndoscopyBase, Endoscopy }, new[] { "0.00", "120.00" })] // With a member of its family, the base pays nothing (40.6.C.14).
+    [InlineData(new[] { Endoscopy, LargeEndoscopy }, new[] { "60.00", "150.00" })] // The highest in full; the other what it adds to the base: 120.00 - 60.00.
+    [InlineData(new[] { Endoscopy }, new[] { "120.00" })]
+    public void Endoscopies_of_one_family_pay_what_each_adds_to_the_base(string[] codes, string[] expected)
+    {
+        var encounter = Price(Request([.. codes.Select((c, i) => Surgical(c, (i + 1).ToString(CultureInfo.InvariantCulture)))])).Requested;
+        Assert.Equal(expected, encounter!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    // A technical component of 1 x 30 = 30.00: the second unit keeps 75 percent (22.50) or 80 percent (24.00).
+    [InlineData(Cardiovascular, "52.50")]
+    [InlineData(Ophthalmology, "54.00")]
+    public void Diagnostic_tests_reduce_the_lesser_technical_component(string code, string expected) =>
+        Assert.Equal(expected, Single(Imaged(code, "1", "TC") with { Units = 2 }).Amounts[AmountKind.Allowed].Show());
+
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void The_indicators_that_make_a_modifier_matter_are_asked_for_with_the_value()
+    {
+        var engine = new PricingEngine([new PhysicianSystem()]);
+        IEnumerable<(string, string?, string?)> Modifiers(string code) => engine.Inputs(Line("1", code), World).Inputs
+            .Where(n => n.Input == "modifiers").Select(n => (n.Rule!, n.Indicator?.Name, n.Indicator?.Value));
+        Assert.Equal([("physician-fee-schedule.bilateral", "Bilateral indicator", "1")], Modifiers(Surgery));
+        Assert.Equal([("physician-fee-schedule.bilateral", "Bilateral indicator", "0"), ("physician-fee-schedule.formula", "PC/TC indicator", "1")], Modifiers(LargeImaging));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Surgeries_entered_with_different_settings_rank_together()
+    {
+        // The facility surgery, 270.00, ranks first; the non-facility one, (2 + 1 + 0.5) x 30 = 105.00, is halved to 52.50.
+        var encounter = Assert.IsType<Encounter>(Price(Request(Surgical(Surgery, "1"), Surgical(SmallSurgery, "2") with { Setting = "nonFacility" })).Requested);
+        Assert.Equal(["facility 270.00", "nonFacility 52.50"], encounter.Lines.Select(l => $"{l.Estimates[0].Setting} {l.Estimates[0].Amounts[AmountKind.Allowed].Show()}"));
+
+        // Every setting was entered: one total, as entered.
+        Assert.Equal(
+            [((string?)null, "322.50")],
+            encounter.Totals.Where(t => t.Kind == AmountKind.Allowed).Select(t => (t.Setting, t.Amount.Show())));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Surgeries_of_equal_amount_in_different_settings_rank_in_the_order_entered()
+    {
+        // Both 105.00 in either setting, with no charge: line 1 pays in full and line 2 half in both totals.
+        var encounter = Assert.IsType<Encounter>(Price(Request(Surgical(SmallSurgery, "1"), Surgical(SmallSurgery, "2") with { Setting = "nonFacility" })).Requested);
+        Assert.Equal(["105.00", "52.50"], encounter.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+        Assert.Equal(["157.50"], encounter.Totals.Where(t => t.Kind == AmountKind.Allowed).Select(t => t.Amount.Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void A_surgery_whose_rank_depends_on_another_lines_unentered_setting_is_not_priced()
+    {
+        // Facility, both 270.00: line 1, billed higher, ranks first and line 2 is halved to 135.00. Non-facility, line 2's
+        // 300.00 ranks first, so line 1 would be halved: its amount depends on line 2's setting, not on the visit's.
+        var encounter = Assert.IsType<Encounter>(Price(Request(
+            Surgical(Surgery, "1") with { Charge = 500 },
+            Surgical(Surgery, "2") with { Setting = null, Charge = 400 },
+            Service(Visit, "3") with { Qualifying = false })).Requested);
+        var first = encounter.Lines[0].Estimates[0].Amounts[AmountKind.Allowed];
+        Assert.Equal(AmountStatus.Unavailable, first.Status);
+        Assert.Equal((ReasonCodes.DependsOnLines, "2"), (first.Reason!.Code, first.Reason.Details["lines"]));
+        Assert.Equal(["nonFacility 300.00", "facility 135.00"], encounter.Lines[1].Estimates.Select(e => $"{e.Setting} {e.Amounts[AmountKind.Allowed].Show()}"));
+
+        // Nothing from one combination stands for the line: its charge is not compared, and no limiting charge is shown.
+        var unassigned = Assert.IsType<Encounter>(Price(Request(
+            Surgical(Surgery, "1") with { Charge = 500, Participation = Participation.NonAssigned },
+            Surgical(Surgery, "2") with { Setting = null, Charge = 400, Participation = Participation.NonAssigned })).Requested).Lines[0].Estimates[0];
+        Assert.Equal(ChargeStatus.NotCompared, unassigned.Facts.ChargeReview.Status);
+        Assert.Null(unassigned.Facts.ChargeReview.LimitingCharge);
+        Assert.DoesNotContain(ReasonCodes.LimitingCharge, unassigned.Facts.Labels.Codes());
+
+        // Capped at its charge of 100.00 either way, the amount stands; what the charge is compared with does not.
+        var capped = Assert.IsType<Encounter>(Price(Request(
+            Surgical(Surgery, "1") with { Charge = 100, Participation = Participation.NonAssigned },
+            Surgical(Surgery, "2") with { Setting = null, Charge = 90, Participation = Participation.NonAssigned })).Requested).Lines[0].Estimates[0];
+        Assert.Equal(AmountStatus.Available, capped.Amounts[AmountKind.Allowed].Status);
+        Assert.Equal((ChargeStatus.NotCompared, ReasonCodes.DependsOnLines), (capped.Facts.ChargeReview.Status, capped.Facts.ChargeReview.Reason.Code));
+        Assert.DoesNotContain(ReasonCodes.LimitingCharge, capped.Facts.Labels.Codes());
+        Assert.Contains(ReasonCodes.DependsOnLines, capped.Facts.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "PS-04")]
+    public void A_setting_entered_on_one_line_alone_is_not_a_combination_of_its_own()
+    {
+        // Line 2's setting is not one of the fee schedule's: it is not priced, and the totals stay those of line 1.
+        var encounter = Assert.IsType<Encounter>(Price(Request(Service(Visit) with { Qualifying = false }, Service(Visit, "2") with { Qualifying = false, Setting = "office" })).Requested);
+        Assert.Equal(["nonFacility", "facility"], encounter.Totals.Where(t => t.Kind == AmountKind.Allowed).Select(t => t.Setting!));
+        Assert.All(encounter.Totals, t => Assert.DoesNotContain("1, 1", string.Join(", ", t.Lines.Included)));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void A_surgery_whose_status_is_unknown_ranks_with_one_whose_status_was_entered()
+    {
+        // The second surgery's qualifying estimate, (2 + 1 + 0.5) x 31 = 108.50, ranks after the first's 270.00 and is halved.
+        var encounter = Assert.IsType<Encounter>(Price(Request(Surgical(Surgery, "1"), Surgical(SmallSurgery, "2") with { Qualifying = null })).Requested);
+        Assert.Equal(
+            [("1", false, "270.00"), ("2", false, "52.50"), ("2", true, "54.25")],
+            encounter.Lines.SelectMany(l => l.Estimates.Select(e => (l.Line.Id, e.Qualifying!.Value, e.Amounts[AmountKind.Allowed].Show()))));
+        Assert.Equal(
+            [(false, "322.50"), (true, "324.25")],
+            encounter.Totals.Where(t => t.Kind == AmountKind.Allowed).Select(t => (t.Qualifying!.Value, t.Amount.Show())));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Surgeries_of_equal_amount_rank_by_charge()
+    {
+        // Both 105.00; the one billed higher pays in full (chapter 12, 40.6.C.15), the other 52.50.
+        var encounter = Price(Request(Surgical(SmallSurgery, "1") with { Charge = 100 }, Surgical(SmallSurgery, "2") with { Charge = 200 })).Requested;
+        Assert.Equal(["52.50", "105.00"], encounter!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void The_sixth_surgery_is_paid_by_report()
+    {
+        var lines = Enumerable.Range(1, 6).Select(i => Surgical(SmallSurgery, i.ToString(CultureInfo.InvariantCulture))).ToArray();
+        var encounter = Price(Request(lines)).Requested;
+        Assert.Equal(ReasonCodes.ByReport, encounter.Estimate("6").Amounts[AmountKind.Allowed].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Imaging_reduces_the_lesser_technical_and_professional_components()
+    {
+        // G0279 is 2.6 x 30 = 78.00, its technical component 1.85 x 30 = 55.50 and so its professional one 22.50.
+        // G0130 is 1.25 x 30 = 37.50: technical 0.93 x 30 = 27.90, less half (13.95); professional 9.60, less 5 percent (0.48).
+        var encounter = Price(Request(Imaged(Imaging, "1"), Imaged(LargeImaging, "2"))).Requested;
+        Assert.Equal(["23.07", "78.00"], encounter!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        // Different sessions reduce nothing.
+        var apart = Price(Request(Imaged(Imaging, "1") with { Session = "a" }, Imaged(LargeImaging, "2") with { Session = "b" })).Requested;
+        Assert.Equal(["37.50", "78.00"], apart!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.imaging-cap")]
+    public void The_OPPS_amount_caps_imaging()
+    {
+        // 55.50 against (0 + 1.5 + 0.05) x 30 = 46.50.
+        var estimate = Single(Imaged(LargeImaging, "1", "TC"));
+        Assert.Equal(["55.50", "46.50"], [estimate.Amounts[AmountKind.FeeSchedule].Show(), estimate.Amounts[AmountKind.Allowed].Show()]);
+
+        // For a qualifying participant, both at its factor: 1.85 x 31 = 57.35 against 1.55 x 31 = 48.05.
+        var qualifying = Single(Imaged(LargeImaging, "1", "TC") with { Qualifying = true });
+        Assert.Equal(["57.35", "48.05"], [qualifying.Amounts[AmountKind.FeeSchedule].Show(), qualifying.Amounts[AmountKind.Allowed].Show()]);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Therapy_units_after_the_first_pay_half_their_practice_expense()
+    {
+        // One unit: (0.2 + 0.3 + 0.01) x 30 = 15.30; another: (0.2 + 0.15 + 0.01) x 30 = 10.80.
+        var estimate = Single(Service(Therapy) with { Units = 2, Qualifying = false, Setting = "nonFacility" });
+        Assert.Equal(["30.60", "26.10"], [estimate.Amounts[AmountKind.FeeSchedule].Show(), estimate.Amounts[AmountKind.Allowed].Show()]);
+    }
+
+    [Theory]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Rule", "physician-fee-schedule.practitioner")]
+    [InlineData(ProviderType.NursePractitioner, "91.80")]
+    [InlineData(ProviderType.ClinicalSocialWorker, "81.00")]
+    [InlineData(ProviderType.CertifiedNurseMidwife, "108.00")]
+    [InlineData(ProviderType.ClinicalPsychologist, "108.00")]
+    [InlineData(ProviderType.MarriageAndFamilyTherapist, "81.00")]
+    [InlineData(ProviderType.MentalHealthCounselor, "81.00")]
+    public void Other_practitioners_are_paid_a_share(ProviderType type, string expected)
+    {
+        var estimate = Single(Service(Visit) with { ProviderType = type, Setting = "nonFacility", Qualifying = false });
+        Assert.Equal(expected, estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.DoesNotContain(ReasonCodes.DefaultPractitioner, estimate.Facts.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Rule", "physician-fee-schedule.assistant")]
+    public void An_assistant_at_surgery_is_paid_16_percent_and_a_practitioner_85_percent_of_that()
+    {
+        // 270.00 x 16 percent = 43.20, x 85 percent = 36.72.
+        Assert.Equal("36.72", Single(Surgical(Surgery, "1", "AS")).Amounts[AmountKind.Allowed].Show());
+
+        var documented = Single(Surgical(SmallSurgery, "1", "AS"));
+        Assert.Equal("14.28", documented.Amounts[AmountKind.Allowed].Show());
+        Assert.Contains(ReasonCodes.AssistantDocumentation, documented.Facts.Labels.Codes());
+
+        var never = Single(Surgical(NoAssistant, "1", "AS") with { Charge = 50 });
+        Assert.Equal(["0.00", ReasonCodes.MedicareDoesNotPay], [never.Amounts[AmountKind.MedicarePayment].Show(), never.Facts.ChargeReview.Reason.Code]);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-02")]
+    [Trait("Rule", "physician-fee-schedule.participation")]
+    public void A_provider_who_does_not_participate_is_paid_95_percent()
+    {
+        var estimate = Single(Service(Visit) with { Participation = Participation.NonParticipating, Setting = "nonFacility", Qualifying = false });
+        Assert.Equal("102.60", estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.DoesNotContain(ReasonCodes.DefaultAssignment, estimate.Facts.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-02")]
+    [Trait("Req", "ADJ-08")]
+    [Trait("Req", "CHG-01")]
+    [Trait("Rule", "physician-fee-schedule.limiting-charge")]
+    public void Not_assigned_the_patient_owes_up_to_the_limiting_charge()
+    {
+        // 102.60 allowed; limiting charge 102.60 x 115 percent = 117.99. Medicare: 102.60 less 20.52 coinsurance is 82.08,
+        // less 1.64 sequestration is 80.44. The patient owes up to 117.99 - 80.44 = 37.55.
+        var request = Request(Service(Visit, charge: 130) with { Participation = Participation.NonAssigned, Setting = "nonFacility", Qualifying = false }).With(DeductibleStatus.Met);
+        var estimate = Assert.IsType<Encounter>(Price(request).Requested).Estimate();
+        Assert.Equal(["108.00", "102.60", "80.44", "37.55"], estimate.Show());
+        Assert.Equal((ChargeStatus.AboveLimitingCharge, 117.99m), (estimate.Facts.ChargeReview.Status, estimate.Facts.ChargeReview.LimitingCharge));
+        Assert.Contains(ReasonCodes.LimitingCharge, estimate.Facts.Labels.Codes());
+
+        var within = Assert.IsType<Encounter>(Price(request with { Lines = [request.Lines[0] with { Charge = 110 }] }).Requested).Estimate();
+        Assert.Equal((ChargeStatus.AboveFeeSchedule, "29.56"), (within.Facts.ChargeReview.Status, within.Amounts[AmountKind.PatientResponsibility].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-02")]
+    [Trait("Rule", "physician-fee-schedule.participation")]
+    public void A_practitioner_whose_claims_are_assigned_cannot_be_unassigned()
+    {
+        Assert.Equal(ReasonCodes.InputInvalid, Single(Service(Visit) with { ProviderType = ProviderType.NursePractitioner, Participation = Participation.NonAssigned, Setting = "nonFacility", Qualifying = false })
+            .Amounts[AmountKind.FeeSchedule].Show());
+
+        // Modifier AS alone names such a practitioner.
+        Assert.Equal(ReasonCodes.InputInvalid, Single(Surgical(Surgery, "1", "AS") with { Participation = Participation.NonAssigned }).Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-09")]
+    [Trait("Req", "CHG-01")]
+    [Trait("Rule", "physician-fee-schedule.lesser-of")]
+    public void A_lower_charge_caps_the_allowed_amount()
+    {
+        var estimate = Single(Service(Visit, charge: 100) with { Setting = "nonFacility", Qualifying = false });
+        Assert.Equal(["108.00", "100.00"], [estimate.Amounts[AmountKind.FeeSchedule].Show(), estimate.Amounts[AmountKind.Allowed].Show()]);
+        Assert.Equal(ChargeStatus.BelowFeeSchedule, estimate.Facts.ChargeReview.Status);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-05")]
+    [Trait("Rule", "physician-fee-schedule.therapy-assistant")]
+    public void A_therapy_assistant_reduces_Medicare_payment_only()
+    {
+        // 15.30 allowed, 3.06 coinsurance; 12.24 x 85 percent = 10.40, less 0.21 sequestration = 10.19.
+        var request = Request(Service(Therapy, modifiers: ["CQ", "GP"]) with { Qualifying = false, Setting = "nonFacility" }).With(DeductibleStatus.Met);
+        Assert.Equal(["15.30", "15.30", "10.19", "3.06"], Assert.IsType<Encounter>(Price(request).Requested).Estimate().Show());
+
+        // Without GP, Medicare returns the claim as unprocessable (chapter 5, 20.1).
+        Assert.Equal(ReasonCodes.InputInvalid, Single(Service(Therapy, modifiers: ["CQ"]) with { Qualifying = false, Setting = "nonFacility" }).Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-04")]
+    [Trait("Rule", "physician-fee-schedule.mips")]
+    public void An_entered_MIPS_adjustment_changes_Medicare_payment_and_not_for_a_qualifying_participant()
+    {
+        // 108.00 allowed, 21.60 coinsurance; 86.40 x 98 percent = 84.67, less 1.69 sequestration = 82.98.
+        var request = Request(Service(Visit) with { MipsPercent = -2, Setting = "nonFacility" }).With(DeductibleStatus.Met);
+        var estimates = Assert.IsType<Encounter>(Price(request).Requested).Line().Estimates;
+        Assert.Equal(["108.00", "108.00", "82.98", "21.60"], estimates.Single(e => e.Qualifying == false).Show());
+        Assert.Contains(ReasonCodes.MipsEntered, estimates.Single(e => e.Qualifying == false).Facts.Labels.Codes());
+        Assert.DoesNotContain(estimates.Single(e => e.Qualifying == true).Trace, s => s.Rule == "physician-fee-schedule.mips");
+    }
+
+    [Theory]
+    [Trait("Req", "ADJ-03")]
+    [Trait("Rule", "physician-fee-schedule.hpsa")]
+    [InlineData(1, "", ReasonCodes.HpsaBonus, "8.94")]
+    [InlineData(2, "AQ", ReasonCodes.HpsaBonusClaimed, "8.94")]
+    [InlineData(2, "", ReasonCodes.HpsaBonusUndetermined, ReasonCodes.HpsaBonusUndetermined)]
+    [InlineData(4, "", ReasonCodes.HpsaBonusUndetermined, ReasonCodes.HpsaBonusUndetermined)]
+    public void The_shortage_area_bonus_is_shown_apart(int zip, string modifier, string label, string expected)
+    {
+        // Medicare pays 114.00 - 22.80 - 1.82 = 89.38; 10 percent is 8.94.
+        var request = Request(Service(Visit, modifiers: modifier.Length > 0 ? [modifier] : []) with { Zip = Zip(zip), Setting = "nonFacility", Qualifying = false }).With(DeductibleStatus.Met);
+        var encounter = Assert.IsType<Encounter>(Price(request).Requested);
+        var bonus = Assert.Single(encounter.Estimate().Bonuses);
+        Assert.Equal((label, expected), (bonus.Label.Code, bonus.Amount.Show()));
+        Assert.Equal("89.38", encounter.Total(AmountKind.MedicarePayment).Amount.Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-03")]
+    [Trait("Rule", "physician-fee-schedule.hpsa")]
+    public void A_technical_component_earns_no_bonus() => Assert.Empty(Single(Imaged(LargeImaging, "1", "TC") with { Zip = Listed }).Bonuses);
+
+    [Fact]
+    [Trait("Req", "ADJ-03")]
+    [Trait("Rule", "physician-fee-schedule.hpsa")]
+    public void A_global_service_with_components_leaves_the_bonus_undetermined() =>
+        Assert.Equal(ReasonCodes.HpsaBonusUndetermined, Assert.Single(Single(Imaged(Imaging, "1") with { Zip = Listed }).Bonuses).Label.Code);
+
+    [Fact]
+    [Trait("Req", "ADJ-03")]
+    [Trait("Rule", "physician-fee-schedule.hpsa")]
+    public void The_bonus_cites_the_row_that_lists_the_place()
+    {
+        var estimate = Price(Request(Service(Visit) with { Zip = Listed, Setting = "nonFacility", Qualifying = false }).With(DeductibleStatus.Met)).Requested.Estimate();
+        var fact = Assert.Single(estimate.Trace.Where(s => s.Rule == "physician-fee-schedule.hpsa").SelectMany(s => s.Facts));
+        Assert.Equal("hpsa-primary-care", Assert.IsType<RowSource>(fact.Source).Dataset);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-03")]
+    [Trait("Rule", "physician-fee-schedule.hpsa")]
+    public void An_assistant_at_surgery_who_is_not_a_physician_earns_no_bonus() =>
+        Assert.Empty(Single(Surgical(Surgery, "1", "AS") with { Zip = Listed }).Bonuses);
+
+    private static PhysicianRate Rate(
+        string status, decimal work, decimal peNonfacility, decimal peFacility, decimal malpractice, string pctc = "0", string multiple = "0", string bilateral = "0", string assistant = "9", OppsValues? opps = null, string? endoscopyBase = null) => new()
+        {
+            Status = status,
+            Work = work,
+            PeNonfacility = peNonfacility,
+            NonfacilityNa = false,
+            PeFacility = peFacility,
+            FacilityNa = false,
+            Malpractice = malpractice,
+            Pctc = pctc,
+            GlobalDays = "XXX",
+            MultipleProcedure = multiple,
+            Bilateral = bilateral,
+            Assistant = assistant,
+            CoSurgeons = "9",
+            Team = "9",
+            EndoscopyBase = endoscopyBase,
+            ImagingFamily = multiple == "4" ? "88" : "99",
+            ConversionFactor = 30,
+            Opps = opps ?? NoCap,
+            Row = Row("rate_pfs", 1),
+        };
+
+    private static QpRate Qp(OppsValues? opps = null) => new(31, opps ?? NoCap, Row("rate_pfs_qp", 1));
+
+    private static string Zip(int number) => number.ToString("D5", CultureInfo.InvariantCulture);
+
+    private static LineRequest Service(string code, string id = "1", decimal? charge = null, params string[] modifiers) => Line(id, code, charge: charge) with { Modifiers = modifiers };
+
+    private static LineRequest Surgical(string code, string id, params string[] modifiers) => Service(code, id, modifiers: modifiers) with { Setting = "facility", Qualifying = false };
+
+    private static LineRequest Imaged(string code, string id, params string[] modifiers) => Service(code, id, modifiers: modifiers) with { Qualifying = false, Setting = "nonFacility" };
+
+    private static PricingResult Price(PricingRequest request) => Synthetic.Price(request, World, new PhysicianSystem());
+
+    private static LineEstimate Single(LineRequest line) => Assert.IsType<Encounter>(Price(Request(line)).Requested).Estimate();
+}

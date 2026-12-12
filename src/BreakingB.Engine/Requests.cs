@@ -46,7 +46,41 @@ public sealed record LineRequest
 
     public string? Setting { get; init; }
 
+    /// <summary>Who provided the service (ADJ-01); null for a physician, which is assumed and labeled.</summary>
+    public ProviderType? ProviderType { get; init; }
+
+    /// <summary>Null when not entered: participating is assumed and labeled (ADJ-02).</summary>
+    public Participation? Participation { get; init; }
+
+    /// <summary>Whether the clinician is a qualifying APM participant; null when unknown (ADJ-10).</summary>
+    public bool? Qualifying { get; init; }
+
+    /// <summary>The MIPS payment adjustment as a signed percentage, such as -2.5, as the user entered it (ADJ-04).</summary>
+    public decimal? MipsPercent { get; init; }
+
     public SuppliedRate? SuppliedRate { get; init; }
+}
+
+/// <summary>Who provided a physician fee schedule service (ADJ-01).</summary>
+public enum ProviderType
+{
+    Physician,
+    PhysicianAssistant,
+    NursePractitioner,
+    ClinicalNurseSpecialist,
+    CertifiedNurseMidwife,
+    ClinicalSocialWorker,
+    ClinicalPsychologist,
+    MarriageAndFamilyTherapist,
+    MentalHealthCounselor,
+}
+
+/// <summary>Whether the provider participates in Medicare, and whether a provider who does not accepts assignment (ADJ-02).</summary>
+public enum Participation
+{
+    Participating,
+    NonParticipating,
+    NonAssigned,
 }
 
 public enum DeductibleStatus

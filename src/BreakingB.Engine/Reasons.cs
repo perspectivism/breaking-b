@@ -52,9 +52,14 @@ public static class ReasonCatalog
 public static class ReasonCodes
 {
     public const string AmountUnavailable = "amount_unavailable";
+    public const string AnesthesiaSupervised = "anesthesia_supervised";
+    public const string AssistantDocumentation = "assistant_documentation";
+    public const string AssumedAlone = "assumed_alone";
     public const string BeforeEdits = "before_edits";
     public const string BeforeFirstRelease = "before_first_release";
+    public const string ByReport = "by_report";
     public const string ChargeAbove = "charge_above";
+    public const string ChargeAboveLimiting = "charge_above_limiting";
     public const string ChargeBelow = "charge_below";
     public const string ChargeBelowUncapped = "charge_below_uncapped";
     public const string ChargeEqual = "charge_equal";
@@ -71,22 +76,30 @@ public static class ReasonCodes
     public const string DefaultCharge = "default_charge";
     public const string DefaultDeductible = "default_deductible";
     public const string DefaultDeductibleOrder = "default_deductible_order";
+    public const string DefaultPractitioner = "default_practitioner";
     public const string DefaultUnits = "default_units";
+    public const string DependsOnLines = "depends_on_lines";
     public const string DrugNotPayable = "drug_not_payable";
     public const string FirstRentalMonths = "first_rental_months";
+    public const string HpsaBonus = "hpsa_bonus";
+    public const string HpsaBonusClaimed = "hpsa_bonus_claimed";
+    public const string HpsaBonusUndetermined = "hpsa_bonus_undetermined";
     public const string InformationalAmounts = "informational_amounts";
     public const string InputInvalid = "input_invalid";
     public const string LevelOneRowsFiltered = "level_i_rows_filtered";
+    public const string LimitingCharge = "limiting_charge";
     public const string LineUnavailable = "line_unavailable";
     public const string LinesConflict = "lines_conflict";
     public const string LinkedLineUnavailable = "linked_line_unavailable";
     public const string LocationNotPublished = "location_not_published";
     public const string MedicareDoesNotPay = "medicare_does_not_pay";
+    public const string MipsEntered = "mips_entered";
     public const string MissingInput = "missing_input";
     public const string MixedDates = "mixed_dates";
     public const string MixedLocations = "mixed_locations";
     public const string ModifierEnded = "modifier_ended";
     public const string ModifierNotYet = "modifier_not_yet";
+    public const string ModifierRuleUnconfirmed = "modifier_rule_unconfirmed";
     public const string ModifierUnknown = "modifier_unknown";
     public const string ModifiersConflict = "modifiers_conflict";
     public const string ModifiersNotPublished = "modifiers_not_published";
@@ -104,11 +117,13 @@ public static class ReasonCodes
     public const string NotCoveredIndicator = "not_covered_indicator";
     public const string NotImplementedInRelease = "not_implemented_in_release";
     public const string NotPublishedByCms = "not_published_by_cms";
+    public const string NotQpEstimate = "not_qp_estimate";
     public const string ObservedAfterCutoff = "observed_after_cutoff";
     public const string PatientResponsibilityUnknown = "patient_responsibility_unknown";
     public const string PricedLinesOnly = "priced_lines_only";
     public const string Provisional = "provisional";
     public const string PublishedAsOf = "published_as_of";
+    public const string QpEstimate = "qp_estimate";
     public const string RateCodeUnknown = "rate_code_unknown";
     public const string RateMismatch = "rate_mismatch";
     public const string RateNotNeeded = "rate_not_needed";
@@ -123,11 +138,15 @@ public static class ReasonCodes
     public const string RentalEnded = "rental_ended";
     public const string RequestedDate = "requested_date";
     public const string RequiresClaimHistory = "requires_claim_history";
+    public const string RestrictedCoverage = "restricted_coverage";
+    public const string SettingRarelyPerformed = "setting_rarely_performed";
     public const string SourceAuthorizationMissing = "source_authorization_missing";
     public const string SourceHeld = "source_held";
     public const string StateAmount = "state_amount";
     public const string SuppliedRate = "supplied_rate";
     public const string SuppliedRateTotal = "supplied_rate_total";
     public const string UnverifiedOnDate = "unverified_on_date";
+    public const string ZipNeedsPlusFour = "zip_needs_plus_four";
+    public const string ZipPlusFourUnknown = "zip_plus_four_unknown";
     public const string ZipUnknown = "zip_unknown";
 }

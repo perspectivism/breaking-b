@@ -117,6 +117,24 @@ public sealed class ResultTests
     }
 
     [Fact]
+    [Trait("Req", "MOD-03")]
+    public void A_Level_I_modifier_waits_for_a_confirmed_rule_where_the_system_does_not_read_them()
+    {
+        // Synthetic: the shape of a Level I modifier, which no Level II code set has, so the code set cannot refuse it.
+        var estimate = Price(Request(Line("1") with { Modifiers = ["9Z"] }), Data(), Capped()).Requested.Estimate();
+        Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, estimate.Amounts[AmountKind.Allowed].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    public void An_entered_participation_the_system_does_not_read_leaves_the_assumption_labeled()
+    {
+        // The synthetic system asks for no participation, so it still prices the line as assigned.
+        var estimate = Price(Request(Line("1") with { Participation = Participation.NonAssigned }), Data(), Capped()).Requested.Estimate();
+        Assert.Contains(ReasonCodes.DefaultAssignment, estimate.Facts.Labels.Codes());
+    }
+
+    [Fact]
     [Trait("Req", "RES-05")]
     public void Every_result_carries_the_note() =>
         Assert.Equal("Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.", PricingResult.Note);
@@ -155,7 +173,7 @@ public sealed class ResultTests
     {
         var named = typeof(ReasonCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (string)f.GetRawConstantValue()!);
         Assert.Equal(ReasonCatalog.All.Keys.Order(StringComparer.Ordinal), named.Order(StringComparer.Ordinal));
-        string[] kinds = ["amount", "charge", "check", "label", "offer", "rate", "reference", "request", "result", "total"];
+        string[] kinds = ["amount", "bonus", "charge", "check", "label", "offer", "rate", "reference", "request", "result", "total"];
         string[] steps = ["enterInput", "load", "lookUp", "otherDate", "referenceDate", "suppliedRate"];
         Assert.All(ReasonCatalog.All.Values, r =>
         {

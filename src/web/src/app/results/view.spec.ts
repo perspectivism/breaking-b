@@ -174,6 +174,49 @@ describe('The breakdown bar (DSN-08)', () => {
 });
 
 describe('The attention list (RES-06)', () => {
+  it('groups by qualifying status, with a line in each status it has no estimate for [ADJ-10]', () => {
+    const totals = [
+      { ...total('allowed', available('1.00')), qpStatus: 'notQp' },
+      { ...total('allowed', available('2.00')), qpStatus: 'qp' },
+    ];
+    const both = line('1', []);
+    const qp = line('2', []);
+    const shown = groups(
+      [both, { ...qp, estimates: [{ ...qp.estimates[0], qpStatus: 'qp' }] }],
+      totals,
+    );
+    expect(shown.map((g) => [g.qpStatus, g.entries.map((e) => e.line.id)])).toEqual([
+      ['notQp', ['1', '2']],
+      ['qp', ['1', '2']],
+    ]);
+  });
+
+  it('puts a line whose setting was entered in each setting group [PS-04]', () => {
+    const totals = [
+      { ...total('allowed', available('1.00')), setting: 'facility' },
+      { ...total('allowed', available('2.00')), setting: 'nonFacility' },
+    ];
+    const entered = line('1', []);
+    const both = line('2', []);
+    const shown = groups(
+      [
+        { ...entered, estimates: [{ ...entered.estimates[0], setting: 'facility' }] },
+        {
+          ...both,
+          estimates: [
+            { ...both.estimates[0], setting: 'facility' },
+            { ...both.estimates[0], setting: 'nonFacility' },
+          ],
+        },
+      ],
+      totals,
+    );
+    expect(shown.map((g) => [g.setting, g.entries.map((e) => e.line.id)])).toEqual([
+      ['facility', ['1', '2']],
+      ['nonFacility', ['1', '2']],
+    ]);
+  });
+
   it('lists an item once with every line it applies to', () => {
     const item = {
       reason: 'not_implemented_in_release',

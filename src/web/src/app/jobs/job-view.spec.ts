@@ -5,6 +5,7 @@ import {
   claimWorksheet,
   countOf,
   resultRow,
+  shownEstimate,
   stateKind,
   stateName,
   statusName,
@@ -62,6 +63,19 @@ describe('job view', () => {
       allowed: '',
       chargeReview: '',
     });
+  });
+
+  it('shows the non-facility, not-qualifying estimate of a line that has several [BULK-11]', () => {
+    // Only the setting and status matter here; the rest of each estimate is left out.
+    const estimate = (setting: string | null, qpStatus: string | null) =>
+      ({ setting, qpStatus }) as unknown as Schemas['EstimateBody'];
+    const facilityQp = estimate('facility', 'qp');
+    const nonFacilityNotQp = estimate('nonFacility', 'notQp');
+    expect(shownEstimate([facilityQp, nonFacilityNotQp])).toBe(nonFacilityNotQp);
+    const plain = estimate(null, null);
+    expect(shownEstimate([plain])).toBe(plain);
+    expect(shownEstimate([facilityQp])).toBe(facilityQp);
+    expect(shownEstimate([])).toBeUndefined();
   });
 
   it('opens a claim as a worksheet with every uploaded value marked [BULK-01] [WS-05]', () => {

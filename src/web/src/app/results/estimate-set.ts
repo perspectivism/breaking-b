@@ -31,7 +31,9 @@ import {
   groups,
   lineNames,
   linesOf,
+  qpStatusName,
   scenarioName,
+  settingName,
   systemName,
   totalKinds,
 } from './view';
@@ -40,8 +42,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
   charge: 'the charge',
   dateOfService: 'the date of service',
   location: 'a ZIP code',
+  mipsPercent: 'the Merit-based Incentive Payment System adjustment',
   modifiers: 'the modifiers',
+  participation: 'the Medicare participation',
   patients: 'the number of patients',
+  providerType: 'the practitioner',
+  qpStatus: 'whether the clinician is a qualifying Alternative Payment Model participant',
   rentalMonth: 'the rental month',
   session: 'the session',
   units: 'the units',
@@ -91,7 +97,10 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       <h3 [id]="prefix() + group.key + '-heading'">
         {{ systemName(group.system) }}
         @if (group.setting) {
-          <span class="setting">{{ group.setting }}</span>
+          <span class="setting">{{ settingName(group.setting) }}</span>
+        }
+        @if (group.qpStatus) {
+          <span class="setting">{{ qpStatusName(group.qpStatus) }}</span>
         }
       </h3>
     </ng-template>
@@ -246,6 +255,8 @@ export class EstimateSet {
   protected readonly dollars = dollars;
   protected readonly scenarioName = scenarioName;
   protected readonly systemName = systemName;
+  protected readonly settingName = settingName;
+  protected readonly qpStatusName = qpStatusName;
   protected readonly groups = computed(() => groups(this.lines(), this.totals()));
   protected readonly unpriced = computed(() =>
     this.lines().filter((l) => l.estimates.length === 0),

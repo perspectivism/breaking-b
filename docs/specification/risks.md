@@ -56,7 +56,7 @@ In [Known limitations](../known-limitations.md).
 | Web search display terms | Web lookup | Before B10 |
 | Local Foundry sign-in | Local AI | Before B10 |
 | Outpatient Provider Specific File | R3 hospital pricing | E2 |
-| Which values carry CMS reference amounts (PS-10) | That feature | C1 |
+| Which values carry CMS reference amounts (PS-10) | That feature | C1: for the physician fee schedule, none ([how it prices](../payment-systems/physician-fee-schedule.md#how-breaking-b-prices-it)) |
 
 The full list, with sources: [Phase A questions](phase-a-questions.md).
 

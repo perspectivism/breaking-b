@@ -141,6 +141,8 @@ public sealed class CatalogService(NpgsqlDataSource database)
         DatasetItem[] items =
         [
             Item(snapshot.Codes), Item(snapshot.Places), Item(snapshot.Ambulance), Item(snapshot.Drugs), Item(snapshot.Equipment),
+            Item(snapshot.Physician), Item(snapshot.Anesthesia), Item(snapshot.BaseUnits), Item(snapshot.PrimaryCareShortage),
+            Item(snapshot.MentalHealthShortage),
         ];
         return new DatasetsResponse(snapshot.Bundle?.ToString(System.Globalization.CultureInfo.InvariantCulture), [.. items.OrderBy(i => i.Dataset, StringComparer.Ordinal)]);
 

@@ -107,6 +107,9 @@ public sealed record EstimateBody
 
     public string? Setting { get; init; }
 
+    [Description("qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount.")]
+    public string? QpStatus { get; init; }
+
     [Description("feeSchedule, allowed, medicarePayment and patientResponsibility.")]
     public required IReadOnlyDictionary<string, AmountBody> Amounts { get; init; }
 
@@ -117,6 +120,9 @@ public sealed record EstimateBody
 
     [Description("CMS reference amounts; never in a total (PS-10).")]
     public required IReadOnlyList<ReferenceBody> References { get; init; }
+
+    [Description("What Medicare pays apart from the claim, such as the shortage area bonus (ADJ-03); never in a total.")]
+    public IReadOnlyList<BonusBody> Bonuses { get; init; } = [];
 
     [Description("The step-by-step math, when the request includes \"trace\".")]
     public IReadOnlyList<StepBody>? Trace { get; init; }
@@ -162,7 +168,7 @@ public sealed record FactsBody
 
 public sealed record ChargeReviewBody
 {
-    [Description("chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule or notCompared.")]
+    [Description("chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule, chargeAboveLimitingCharge (on a claim that is not assigned) or notCompared.")]
     public required string Status { get; init; }
 
     public required ReasonBody Reason { get; init; }
@@ -176,6 +182,9 @@ public sealed record ChargeReviewBody
 
     [Description("The charge less the fee schedule amount.")]
     public string? Difference { get; init; }
+
+    [Description("On a claim that is not assigned, the most the provider may charge (ADJ-02).")]
+    public string? LimitingCharge { get; init; }
 }
 
 public sealed record RateSourceBody(
@@ -221,6 +230,10 @@ public sealed record LoadBody
 
 public sealed record ReferenceBody(ReasonBody Label, string Status, string? Amount, bool Calculated, SourceBody? Source);
 
+/// <param name="Rule">Its ID in the rule catalog.</param>
+/// <param name="Label">What it is, or why its amount is unknown.</param>
+public sealed record BonusBody(string Rule, ReasonBody Label, AmountBody Amount);
+
 public sealed record CheckBody(string Check, string Status, IReadOnlyList<ReasonBody> Reasons, IReadOnlyList<string> Affects);
 
 public sealed record StepBody
@@ -244,6 +257,9 @@ public sealed record StepBody
     public required ValueBody Result { get; init; }
 
     public required bool RoundedToCents { get; init; }
+
+    [Description("Whether the result was rounded to one decimal, as anesthesia time units are.")]
+    public bool RoundedToTenths { get; init; }
 
     [Description("met or notMet when the step belongs to one deductible case.")]
     public string? Case { get; init; }
@@ -305,6 +321,9 @@ public sealed record TotalBody
 
     public string? Setting { get; init; }
 
+    [Description("qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount.")]
+    public string? QpStatus { get; init; }
+
     [Description("feeSchedule, allowed, medicarePayment or patientResponsibility.")]
     public required string Amount { get; init; }
 
@@ -365,11 +384,11 @@ public sealed record PolicyEvaluationResponse(string? BundleId, IReadOnlyList<Li
 
 public sealed record LineChecks(string Line, ReasonBody? Unavailable, IReadOnlyList<EstimateChecks> Estimates);
 
-public sealed record EstimateChecks(string PaymentSystem, string? Setting, IReadOnlyList<CheckBody> Checks);
+public sealed record EstimateChecks(string PaymentSystem, string? Setting, IReadOnlyList<CheckBody> Checks, string? QpStatus = null);
 
 /// <summary>The trace of each estimate.</summary>
 public sealed record ExplanationResponse(string? BundleId, string EngineVersion, IReadOnlyList<LineSteps> Lines);
 
 public sealed record LineSteps(string Line, IReadOnlyList<EstimateSteps> Estimates);
 
-public sealed record EstimateSteps(string PaymentSystem, string? Setting, IReadOnlyList<StepBody> Trace);
+public sealed record EstimateSteps(string PaymentSystem, string? Setting, IReadOnlyList<StepBody> Trace, string? QpStatus = null);

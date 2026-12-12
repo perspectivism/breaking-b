@@ -9,6 +9,15 @@ namespace BreakingB.Bulk.Pricing;
 /// <summary>Turns stored inputs into pricing requests, and decides which lines wait for review (EDI-07, MOD-03).</summary>
 public static class JobLines
 {
+    /// <summary>
+    /// The one estimate a line's row and the job's totals report. A file gives no setting or qualifying APM participant
+    /// status (open item 56), so where they change the amount, the non-facility rate for a clinician who is not a
+    /// qualifying participant, named in the row's own columns; the worksheet shows every alternative.
+    /// </summary>
+    public static EstimateBody? Shown(IReadOnlyList<EstimateBody>? estimates) =>
+        estimates is null or [] ? null
+        : estimates.FirstOrDefault(e => e.Setting is null or "nonFacility" && e.QpStatus is null or "notQp") ?? estimates[0];
+
     /// <summary>Reasons that mean a line's code or modifiers are not in the date-effective catalogs, or conflict (EDI-07).</summary>
     public static readonly IReadOnlySet<string> ReviewReasons = new HashSet<string>(StringComparer.Ordinal)
     {

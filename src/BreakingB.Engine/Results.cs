@@ -78,6 +78,9 @@ public sealed record LineEstimate
 
     public string? Setting { get; init; }
 
+    /// <summary>Whether it is for a qualifying APM participant; null when that does not matter (ADJ-10).</summary>
+    public bool? Qualifying { get; init; }
+
     public required IReadOnlyDictionary<AmountKind, Amount> Amounts { get; init; }
 
     public required EstimateFacts Facts { get; init; }
@@ -85,6 +88,9 @@ public sealed record LineEstimate
     public required IReadOnlyList<AttentionItem> Attention { get; init; }
 
     public required IReadOnlyList<ReferenceAmount> References { get; init; }
+
+    /// <summary>What Medicare pays apart from the claim (ADJ-03). Never in a total.</summary>
+    public IReadOnlyList<BonusAmount> Bonuses { get; init; } = [];
 
     public required IReadOnlyList<TraceStep> Trace { get; init; }
 
@@ -186,12 +192,16 @@ public enum ChargeStatus
     BelowFeeSchedule,
     EqualToFeeSchedule,
     AboveFeeSchedule,
+
+    /// <summary>On a claim that is not assigned, above what a provider who does not participate may charge (ADJ-02).</summary>
+    AboveLimitingCharge,
     NotCompared,
 }
 
 /// <param name="FeeSchedule">Before any cap by the charge.</param>
 /// <param name="Difference">The charge less the fee schedule amount.</param>
-public sealed record ChargeReview(ChargeStatus Status, Reason Reason, decimal? Charge, decimal? FeeSchedule = null, decimal? Allowed = null, decimal? Difference = null);
+/// <param name="LimitingCharge">On a claim that is not assigned, the most the provider may charge.</param>
+public sealed record ChargeReview(ChargeStatus Status, Reason Reason, decimal? Charge, decimal? FeeSchedule = null, decimal? Allowed = null, decimal? Difference = null, decimal? LimitingCharge = null);
 
 public enum CheckStatus
 {
@@ -221,16 +231,25 @@ public enum NextAction
 /// <param name="System">The payment system a supplied rate is for.</param>
 public sealed record NextStep(NextAction Action, string? Input = null, DateOnly? Date = null, string? System = null);
 
+/// <summary>A payment Medicare makes apart from the claim, such as the shortage area bonus (ADJ-03). Never part of a total.</summary>
+/// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
+/// <param name="Amount">Unavailable, with the reason, when it cannot be worked out.</param>
+public sealed record BonusAmount(string Rule, Reason Label, Amount Amount);
+
 /// <summary>An amount CMS publishes for something Medicare does not pay. Never part of a total (PS-10).</summary>
 /// <param name="Label">Says so, or why there is no amount.</param>
 /// <param name="Status">The payment status it belongs to, as published.</param>
 /// <param name="Calculated">Whether a formula CMS documents for the purpose gave it.</param>
 public sealed record ReferenceAmount(Reason Label, string Status, decimal? Amount, bool Calculated, ValueSource? Source);
 
-/// <summary>The sum of one amount over an encounter's lines in one payment system and setting.</summary>
+/// <summary>The sum of one amount over an encounter's lines in one payment system, setting and qualifying APM participant status.</summary>
 /// <param name="Amount">Unavailable when a line is missing or the lines do not add up.</param>
 /// <param name="Subtotals">When it is unavailable, of the lines that do.</param>
-public sealed record Total(string System, string? Setting, AmountKind Kind, Amount Amount, LinesIncluded Lines, IReadOnlyList<Subtotal> Subtotals, IReadOnlyList<Reason> Labels);
+public sealed record Total(string System, string? Setting, AmountKind Kind, Amount Amount, LinesIncluded Lines, IReadOnlyList<Subtotal> Subtotals, IReadOnlyList<Reason> Labels)
+{
+    /// <summary>Whether it is for a qualifying APM participant; null when that does not matter (ADJ-10).</summary>
+    public bool? Qualifying { get; init; }
+}
 
 public sealed record Subtotal(Amount Amount, DateBasis? DateBasis, Geography Geography, LinesIncluded Lines, IReadOnlyList<Reason> Labels);
 

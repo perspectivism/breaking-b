@@ -23,7 +23,7 @@ public sealed class PricingEngine
     }
 
     /// <summary>With every payment system this version has.</summary>
-    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new DrugSystem(), new EquipmentSystem()]);
+    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new AnesthesiaSystem(), new DrugSystem(), new EquipmentSystem(), new PhysicianSystem()]);
 
     /// <summary>The build, which a result needs to be replayed (ING-19).</summary>
     public static string Version { get; } = typeof(PricingEngine).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
@@ -240,6 +240,7 @@ public sealed class PricingEngine
         }
 
         return system.Settings(context).Count > 1 ? new Reason(ReasonCodes.RateMismatch, ("what", "setting"))
+            : system.Qualifying(context).Count > 1 ? new Reason(ReasonCodes.RateMismatch, ("what", "qualifying Alternative Payment Model participant status"))
             : Evaluation.Unimplemented(system, line) is { } change ? new Reason(ReasonCodes.RateRulesMissing, ("what", change.Text))
             : null;
     }

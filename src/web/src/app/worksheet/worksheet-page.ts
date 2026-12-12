@@ -14,6 +14,8 @@ import { ModifierPicker } from './modifier-picker';
 import { PasteRows } from './paste-rows';
 import {
   blankLine,
+  type ClinicianField,
+  clinicianFields,
   type Deductible,
   type DeductibleStatus,
   duplicateLine,
@@ -107,6 +109,35 @@ export class WorksheetPage {
       [...this.store.needs().values()].some(
         (n) =>
           typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === 'deductible'),
+      ),
+  );
+  /** Whether any line's code depends on who provided it (WS-03), or a setting is already set. */
+  protected readonly asksClinician = computed(
+    () =>
+      clinicianFields.some((f) => this.worksheet()[f] !== '') ||
+      [...this.store.needs().values()].some(
+        (n) =>
+          typeof n.inputs === 'object' &&
+          n.inputs.optional.some((i) => (clinicianFields as readonly string[]).includes(i.input)),
+      ),
+  );
+  /** Whether a setting is set, or any line's payment system reads it: anesthesia ignores the practitioner (ADJ-01). */
+  protected asks(field: ClinicianField): boolean {
+    return (
+      this.worksheet()[field] !== '' ||
+      [...this.store.needs().values()].some(
+        (n) => typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === field),
+      )
+    );
+  }
+
+  /** Whether any line's code has a different conversion factor for qualifying APM participants (ADJ-10). */
+  protected readonly asksQualifying = computed(
+    () =>
+      this.worksheet().qpStatus !== '' ||
+      [...this.store.needs().values()].some(
+        (n) =>
+          typeof n.inputs === 'object' && n.inputs.optional.some((i) => i.input === 'qpStatus'),
       ),
   );
   protected readonly needsZip = computed(() =>
@@ -206,6 +237,13 @@ export class WorksheetPage {
             ? setPlace(ws, { state: value.toUpperCase() })
             : { ...ws, [field]: value },
       `ws:${field}`,
+    );
+  }
+
+  protected setClinician(field: ClinicianField, value: string): void {
+    this.store.edit(
+      (ws) => ({ ...ws, [field]: value }),
+      field === 'mipsPercent' ? 'ws:mipsPercent' : null,
     );
   }
 

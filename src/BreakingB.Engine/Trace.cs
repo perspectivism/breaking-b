@@ -78,6 +78,9 @@ public enum DeductibleCase
 public sealed record TraceStep(
     int Number, string Rule, Operation Operation, IReadOnlyList<TraceValue> Inputs, IReadOnlyList<TraceFact> Facts, TraceValue Result, bool RoundedToCents, DeductibleCase? Case)
 {
+    /// <summary>Whether the result was rounded to one decimal, half up, as CMS does with anesthesia time units.</summary>
+    public bool RoundedToTenths { get; init; }
+
     /// <summary>With names: "Fee × Units".</summary>
     public string Formula => Write(Inputs.Select(i => i.Name));
 
@@ -101,11 +104,27 @@ public sealed class Trace
     /// <summary>Forgets the steps: what they led to does not stand.</summary>
     internal void Clear() => _steps.Clear();
 
+    /// <summary>A copy whose later steps leave this one as it is.</summary>
+    internal Trace Copy()
+    {
+        var copy = new Trace();
+        copy._steps.AddRange(_steps);
+        return copy;
+    }
+
     /// <summary>Calculates a step and returns its result, for the next ones.</summary>
     public TraceValue Add(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs, bool round = false, IReadOnlyList<TraceFact>? facts = null, DeductibleCase? when = null)
     {
         var result = new TraceValue(name, Calculate(operation, inputs.Select(i => i.Value), round), new StepSource(_steps.Count + 1));
         _steps.Add(new TraceStep(_steps.Count + 1, rule, operation, inputs, facts ?? [], result, round, when));
+        return result;
+    }
+
+    /// <summary>Calculates a step whose result is rounded to one decimal, half up.</summary>
+    public TraceValue AddRoundedToTenths(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs)
+    {
+        var result = new TraceValue(name, Math.Round(Calculate(operation, inputs.Select(i => i.Value), false), 1, MidpointRounding.AwayFromZero), new StepSource(_steps.Count + 1), ValueFormat.Number);
+        _steps.Add(new TraceStep(_steps.Count + 1, rule, operation, inputs, [], result, false, null) { RoundedToTenths = true });
         return result;
     }
 

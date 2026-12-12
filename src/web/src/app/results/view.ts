@@ -74,8 +74,10 @@ export function scenarioName(deductible: string | null): string {
 
 const systemNames: Readonly<Record<string, string>> = {
   ambulance: 'Ambulance',
+  anesthesia: 'Anesthesia',
   dmepos: 'Equipment and supplies',
   'part-b-drugs': 'Part B drugs',
+  'physician-fee-schedule': 'Physician fee schedule',
 };
 
 const dataTexts: Readonly<Partial<Record<string, string>>> = {
@@ -91,8 +93,13 @@ export function dataText(outcome: string | null | undefined): string {
   return (outcome && dataTexts[outcome]) || '';
 }
 
-/** The payment systems Breaking B prices, by ID. */
-export const paymentSystems: readonly string[] = Object.keys(systemNames).sort();
+/**
+ * The payment systems a supplied rate can be for, by ID. A supplied rate is for one unit, and an anesthesia line's
+ * units are minutes, so anesthesia takes none (ENG-13).
+ */
+export const paymentSystems: readonly string[] = Object.keys(systemNames)
+  .filter((s) => s !== 'anesthesia')
+  .sort();
 
 /** A payment system's plain-language name. */
 export function systemName(system: string): string {
@@ -151,45 +158,92 @@ export function lineNames(ids: readonly string[]): string {
   return `${ids.length === 1 ? 'Line' : 'Lines'} ${listing(ids)}`;
 }
 
-/** One payment system, and setting where it has one: its totals and the line estimates under it (RES-06). */
+/**
+ * One payment system, with the setting and qualifying APM participant status where they change the amount: its totals
+ * and the line estimates under it (RES-06, ADJ-10).
+ */
 export interface Group {
   readonly key: string;
   readonly system: string;
   readonly setting: string | null;
+  readonly qpStatus: string | null;
   readonly totals: ReadonlyMap<string, Total>;
   readonly entries: readonly { readonly line: Line; readonly estimate: Estimate }[];
 }
 
-/** Estimates grouped by payment system and setting, in the order the totals come. */
+/** Estimates grouped by payment system, setting and qualifying status, in the order the totals come. */
 export function groups(lines: readonly Line[], totals: readonly Total[]): Group[] {
-  const key = (system: string, setting: string | null | undefined) => `${system}|${setting ?? ''}`;
+  type Of = { paymentSystem: string; setting?: string | null; qpStatus?: string | null };
+  const key = (of: Of) => `${of.paymentSystem}|${of.setting ?? ''}|${of.qpStatus ?? ''}`;
   const found = new Map<
     string,
     {
       system: string;
       setting: string | null;
+      qpStatus: string | null;
       totals: Map<string, Total>;
       entries: Group['entries'][number][];
     }
   >();
-  const group = (system: string, setting: string | null | undefined) => {
-    const k = key(system, setting);
+  const group = (of: Of) => {
+    const k = key(of);
     let g = found.get(k);
     if (!g) {
-      g = { system, setting: setting ?? null, totals: new Map(), entries: [] };
+      g = {
+        system: of.paymentSystem,
+        setting: of.setting ?? null,
+        qpStatus: of.qpStatus ?? null,
+        totals: new Map(),
+        entries: [],
+      };
       found.set(k, g);
     }
     return g;
   };
   for (const total of totals) {
-    group(total.paymentSystem, total.setting).totals.set(total.amount, total);
+    group(total).totals.set(total.amount, total);
   }
   for (const line of lines) {
     for (const estimate of line.estimates) {
-      group(estimate.paymentSystem, estimate.setting).entries.push({ line, estimate });
+      // Each setting with each status of a payment system has its own group. An estimate belongs with each its line
+      // has no estimate for: one for which the setting or status does not matter, or a line whose setting or status
+      // was entered, as the totals count it (ADJ-10, PS-04).
+      const system = totals.filter((t) => t.paymentSystem === estimate.paymentSystem);
+      const own = line.estimates.filter((o) => o.paymentSystem === estimate.paymentSystem);
+      const values = (of: (o: Of) => string | null | undefined) => {
+        const found = [...new Set(system.map((t) => of(t) ?? null).filter((v) => v !== null))];
+        return found.length > 0 ? found : [null];
+      };
+      const fits = (of: (o: Of) => string | null | undefined, value: string | null) =>
+        (of(estimate) ?? null) === null ||
+        (of(estimate) ?? null) === value ||
+        !own.some((o) => (of(o) ?? null) === value);
+      const settings = values((o) => o.setting).filter((v) => fits((o) => o.setting, v));
+      const statuses = values((o) => o.qpStatus).filter((v) => fits((o) => o.qpStatus, v));
+      for (const setting of settings.length > 0 ? settings : [estimate.setting ?? null]) {
+        for (const qpStatus of statuses.length > 0 ? statuses : [estimate.qpStatus ?? null]) {
+          group({ ...estimate, setting, qpStatus }).entries.push({ line, estimate });
+        }
+      }
     }
   }
   return [...found].map(([k, g]) => ({ key: k, ...g }));
+}
+
+/** The plain name of a setting the physician fee schedule pays differently for (WS-03, PS-04). */
+export function settingName(setting: string): string {
+  return setting === 'facility'
+    ? 'Facility rate'
+    : setting === 'nonFacility'
+      ? 'Non-facility rate'
+      : setting;
+}
+
+/** The plain name of a qualifying Alternative Payment Model (APM) participant status (ADJ-10). */
+export function qpStatusName(status: string): string {
+  return status === 'qp'
+    ? 'Qualifying Alternative Payment Model participant'
+    : 'Not a qualifying Alternative Payment Model participant';
 }
 
 /** The facts beside a group's amounts: date of service and date basis, geographic basis, defaults (RES-06). */
@@ -418,7 +472,11 @@ export function calculation(
   out.push(
     `Line ${line.id}: ${input.code ?? ''}${modifiers ? ` ${modifiers}` : ''}, date of service ${estimate.facts.dateOfService}`,
   );
-  out.push(systemName(estimate.paymentSystem) + (estimate.setting ? `, ${estimate.setting}` : ''));
+  out.push(
+    systemName(estimate.paymentSystem) +
+      (estimate.setting ? `, ${settingName(estimate.setting)}` : '') +
+      (estimate.qpStatus ? `, ${qpStatusName(estimate.qpStatus)}` : ''),
+  );
   for (const kind of amountKinds) {
     const amount = estimate.amounts[kind] as Schemas['AmountBody'] | undefined;
     if (!amount) {
@@ -446,7 +504,7 @@ export function calculation(
       out.push(`${String(step.step)}. ${ruleName(step.rule)}${scenario}`);
       out.push(`   ${step.formula}`);
       out.push(
-        `   ${step.substituted} = ${shown(step.result)}${step.roundedToCents ? ', rounded to cents' : ''}`,
+        `   ${step.substituted} = ${shown(step.result)}${step.roundedToCents ? ', rounded to cents' : ''}${step.roundedToTenths ? ', rounded to one decimal' : ''}`,
       );
       for (const value of [...step.inputs, ...step.facts]) {
         if (value.source.kind !== 'step') {

@@ -590,7 +590,9 @@ function named(errors: readonly FieldError[], ids: ReadonlyMap<string, string>):
         message: e.message,
       } as FieldProblem;
     }
-    const field = e.field.startsWith('settings.deductible') ? 'remaining' : e.field;
+    const field = e.field.startsWith('settings.deductible')
+      ? 'remaining'
+      : e.field.replace(/^settings\./, '');
     return { line: null, field, message: e.message } as FieldProblem;
   });
 }

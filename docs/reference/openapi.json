@@ -6842,6 +6842,25 @@
           }
         }
       },
+      "BonusBody": {
+        "required": [
+          "rule",
+          "label",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "label": {
+            "$ref": "#/components/schemas/ReasonBody"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/AmountBody"
+          }
+        }
+      },
       "CatalogItem": {
         "required": [
           "releaseId",
@@ -7008,6 +7027,20 @@
           "text": {
             "type": "string",
             "description": "From the two estimates\u0027 math, never from AI."
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The setting, when the payment system has several (PS-04)."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "qp or notQp, when the status changes the amount (ADJ-10)."
           }
         }
       },
@@ -7020,7 +7053,7 @@
         "properties": {
           "status": {
             "type": "string",
-            "description": "chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule or notCompared."
+            "description": "chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule, chargeAboveLimitingCharge (on a claim that is not assigned) or notCompared."
           },
           "reason": {
             "$ref": "#/components/schemas/ReasonBody"
@@ -7050,6 +7083,13 @@
               "string"
             ],
             "description": "The charge less the fee schedule amount."
+          },
+          "limitingCharge": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "On a claim that is not assigned, the most the provider may charge (ADJ-02)."
           }
         }
       },
@@ -7785,6 +7825,20 @@
               "string"
             ],
             "description": "The change as a percentage of the first amount, to one decimal place; null when that is 0."
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The setting, when the payment system has several (PS-04)."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "qp or notQp, when the status changes the amount (ADJ-10)."
           }
         }
       },
@@ -7894,6 +7948,13 @@
               "string"
             ]
           },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount."
+          },
           "amounts": {
             "type": "object",
             "additionalProperties": {
@@ -7917,6 +7978,13 @@
               "$ref": "#/components/schemas/ReferenceBody"
             },
             "description": "CMS reference amounts; never in a total (PS-10)."
+          },
+          "bonuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BonusBody"
+            },
+            "description": "What Medicare pays apart from the claim, such as the shortage area bonus (ADJ-03); never in a total."
           },
           "trace": {
             "type": [
@@ -7958,6 +8026,12 @@
             "items": {
               "$ref": "#/components/schemas/CheckBody"
             }
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7983,6 +8057,12 @@
             "items": {
               "$ref": "#/components/schemas/StepBody"
             }
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -9237,7 +9317,15 @@
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10)."
           },
           "suppliedRate": {
             "oneOf": [
@@ -10387,6 +10475,20 @@
               "type": "string"
             },
             "description": "The releases its math used."
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The setting, when the payment system has several (PS-04)."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "qp or notQp, when the status changes the amount (ADJ-10)."
           }
         }
       },
@@ -10410,6 +10512,20 @@
               "null",
               "string"
             ]
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The setting, when the payment system has several (PS-04)."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "qp or notQp, when the status changes the amount (ADJ-10)."
           }
         }
       },
@@ -11483,6 +11599,34 @@
               "type": "string"
             },
             "description": "The settings that came from an upload (WS-05). The web app always sends it."
+          },
+          "providerType": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Who provided the services, where the payment system pays practitioners differently (ADJ-01): physician (the default), physicianAssistant, nursePractitioner, clinicalNurseSpecialist, certifiedNurseMidwife, clinicalSocialWorker, clinicalPsychologist, marriageAndFamilyTherapist or mentalHealthCounselor."
+          },
+          "participation": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider\u0027s claim that is not assigned (ADJ-02)."
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it."
+          },
+          "mipsPercent": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified."
           }
         }
       },
@@ -12078,6 +12222,10 @@
           "roundedToCents": {
             "type": "boolean"
           },
+          "roundedToTenths": {
+            "type": "boolean",
+            "description": "Whether the result was rounded to one decimal, as anesthesia time units are."
+          },
           "case": {
             "type": [
               "null",
@@ -12298,6 +12446,13 @@
               "null",
               "string"
             ]
+          },
+          "qpStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount."
           },
           "amount": {
             "type": "string",

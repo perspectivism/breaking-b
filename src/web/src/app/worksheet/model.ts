@@ -12,11 +12,30 @@ export type LineField =
   | 'rentalMonth'
   | 'patients'
   | 'session'
+  | 'qpStatus'
   | 'suppliedRate'
   | 'rateFinding';
 
 /** The worksheet's own fields, which apply to every line. */
-export type WorksheetField = 'zip' | 'state' | 'deductible' | 'publishedAsOf';
+export type WorksheetField =
+  | 'zip'
+  | 'state'
+  | 'deductible'
+  | 'publishedAsOf'
+  | 'providerType'
+  | 'participation'
+  | 'qpStatus'
+  | 'mipsPercent';
+
+/** The worksheet's settings about who provided the services, sent as typed; empty when not set (WS-03). */
+export const clinicianFields = [
+  'providerType',
+  'participation',
+  'qpStatus',
+  'mipsPercent',
+] as const;
+
+export type ClinicianField = (typeof clinicianFields)[number];
 
 export type DeductibleStatus = 'unknown' | 'met' | 'notMet' | 'partlyMet';
 
@@ -38,6 +57,8 @@ export interface LineDraft {
   readonly rentalMonth: string;
   readonly patients: string;
   readonly session: string;
+  /** qp or notQp for this line alone (ADJ-10); empty for the worksheet's. */
+  readonly qpStatus: string;
   /** A rate the user typed for one unit, used only in a separate, labeled estimate (ENG-13). */
   readonly suppliedRate: string;
   /** The payment system that rate is for, from the result that offered it. */
@@ -56,6 +77,14 @@ export interface Worksheet {
   /** By calendar year. */
   readonly deductible: Readonly<Record<string, Deductible>>;
   readonly publishedAsOf: string;
+  /** Who provided the services (ADJ-01): an API name, or empty for a physician. */
+  readonly providerType: string;
+  /** participating, nonParticipating or nonAssigned (ADJ-02); empty for participating. */
+  readonly participation: string;
+  /** qp or notQp (ADJ-10); empty when unknown. */
+  readonly qpStatus: string;
+  /** The clinician's MIPS adjustment in percent, as typed (ADJ-04). */
+  readonly mipsPercent: string;
   readonly uploadMarked: readonly WorksheetField[];
 }
 
@@ -65,6 +94,10 @@ export const emptyWorksheet: Worksheet = {
   state: '',
   deductible: {},
   publishedAsOf: '',
+  providerType: '',
+  participation: '',
+  qpStatus: '',
+  mipsPercent: '',
   uploadMarked: [],
 };
 
@@ -99,6 +132,7 @@ export function newLine(fields: Partial<LineDraft> = {}): LineDraft {
     rentalMonth: '',
     patients: '',
     session: '',
+    qpStatus: '',
     suppliedRate: '',
     rateSystem: '',
     rateFinding: '',
@@ -238,6 +272,7 @@ const lineFields: readonly LineField[] = [
   'rentalMonth',
   'patients',
   'session',
+  'qpStatus',
   'suppliedRate',
   'rateFinding',
 ];
@@ -261,7 +296,7 @@ export function markers(current: Worksheet, priced: Worksheet | null): Markers {
     }
   }
   const worksheet = new Set<WorksheetField>(
-    (['zip', 'state', 'deductible', 'publishedAsOf'] as const).filter(
+    (['zip', 'state', 'deductible', 'publishedAsOf', ...clinicianFields] as const).filter(
       (f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f]),
     ),
   );
@@ -290,7 +325,7 @@ export function matches(shape: Shape, text: string): boolean {
 /** Whether typed text is a number within the field's bounds and precision. */
 export function holds(shape: Shape, text: string): boolean {
   const trimmed = text.trim();
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+  if (!/^-?\d+(\.\d+)?$/.test(trimmed)) {
     return false;
   }
   const value = Number(trimmed);
@@ -364,6 +399,9 @@ export function problems(ws: Worksheet): FieldProblem[] {
       add(null, 'remaining', inputShapes.money.message);
     }
   }
+  if (ws.mipsPercent.trim() !== '' && !holds(inputShapes.mipsPercent, ws.mipsPercent)) {
+    add(null, 'mipsPercent', inputShapes.mipsPercent.message);
+  }
   return found;
 }
 
@@ -401,6 +439,7 @@ export function request(ws: Worksheet): Priceable {
       rentalMonth: optional(l.rentalMonth),
       patients: optional(l.patients),
       session: optional(l.session),
+      qpStatus: optional(l.qpStatus),
       suppliedRate: l.rateFinding
         ? { source: 'web_lookup', findingId: l.rateFinding }
         : optional(l.suppliedRate) && l.rateSystem
@@ -423,7 +462,14 @@ export function request(ws: Worksheet): Priceable {
     ids,
     body: {
       lines,
-      settings: { deductible, uploadMarked: [...ws.uploadMarked] },
+      settings: {
+        deductible,
+        uploadMarked: [...ws.uploadMarked],
+        providerType: optional(ws.providerType),
+        participation: optional(ws.participation),
+        qpStatus: optional(ws.qpStatus),
+        mipsPercent: optional(ws.mipsPercent),
+      },
       publishedAsOf: optional(ws.publishedAsOf),
       // The math is shown one click away (RES-06), so every result carries its trace.
       include: ['trace'],

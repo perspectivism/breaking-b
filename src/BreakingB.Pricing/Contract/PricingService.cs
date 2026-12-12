@@ -143,7 +143,7 @@ public sealed class PricingService(Snapshots snapshots)
             [.. Lines(result).Select(l => new LineChecks(
                 l.Line.Id,
                 l.Unavailable is { } reason ? ResultWriter.Reason(reason) : null,
-                [.. l.Estimates.Select(e => new EstimateChecks(e.System, e.Setting, [.. e.Checks.Select(ResultWriter.Check)]))]))]), []);
+                [.. l.Estimates.Select(e => new EstimateChecks(e.System, e.Setting, [.. e.Checks.Select(ResultWriter.Check)], ResultWriter.QpStatus(e.Qualifying)))]))]), []);
     }
 
     public async Task<(ExplanationResponse? Result, IReadOnlyList<FieldError> Errors)> ExplainAsync(PriceRequestBody body)
@@ -154,7 +154,7 @@ public sealed class PricingService(Snapshots snapshots)
             result.EngineVersion,
             [.. Lines(result).Select(l => new LineSteps(
                 l.Line.Id,
-                [.. l.Estimates.Select(e => new EstimateSteps(e.System, e.Setting, [.. e.Trace.Select(ResultWriter.Step)]))]))]), []);
+                [.. l.Estimates.Select(e => new EstimateSteps(e.System, e.Setting, [.. e.Trace.Select(ResultWriter.Step)], ResultWriter.QpStatus(e.Qualifying)))]))]), []);
     }
 
     private static UnpricedBody Unpriced(

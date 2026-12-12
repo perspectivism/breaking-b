@@ -183,6 +183,23 @@ public sealed class BulkReaderTests
         Assert.Equal(written, ResultFiles.Cell(value));
 
     [Fact]
+    [Trait("Req", "BULK-11")]
+    public void A_line_with_several_estimates_reports_the_non_facility_not_qualifying_one_in_named_columns()
+    {
+        // Only the setting and status matter to the choice; the rest of each estimate is left empty.
+        static EstimateBody Estimate(string? setting, string? status) =>
+            new() { PaymentSystem = "physicianFeeSchedule", Setting = setting, QpStatus = status, Amounts = new Dictionary<string, AmountBody>(), Facts = null!, Attention = [], References = [], Checks = [] };
+        var shown = Estimate("nonFacility", "notQp");
+        Assert.Same(shown, JobLines.Shown([Estimate("facility", "qp"), Estimate("facility", "notQp"), Estimate("nonFacility", "qp"), shown]));
+        var only = Estimate("facility", "qp");
+        Assert.Same(only, JobLines.Shown([only]));
+        Assert.Null(JobLines.Shown([]));
+
+        var system = ResultFiles.Columns.ToList().IndexOf("Payment system");
+        Assert.Equal(["Setting", "Qualifying Alternative Payment Model participant"], ResultFiles.Columns.Skip(system + 1).Take(2));
+    }
+
+    [Fact]
     [Trait("Req", "EDI-12")]
     public async Task Service_facility_and_pickup_addresses_are_read_for_the_claim_and_each_line_and_a_lines_own_take_precedence()
     {

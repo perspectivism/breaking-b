@@ -89,6 +89,14 @@
                 ]
               },
               "setting": {
+                "description": "facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "qpStatus": {
+                "description": "unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10).",
                 "type": [
                   "string",
                   "null"
@@ -202,6 +210,34 @@
                   "null"
                 ]
               }
+            },
+            "providerType": {
+              "description": "Who provided the services, where the payment system pays practitioners differently (ADJ-01): physician (the default), physicianAssistant, nursePractitioner, clinicalNurseSpecialist, certifiedNurseMidwife, clinicalSocialWorker, clinicalPsychologist, marriageAndFamilyTherapist or mentalHealthCounselor.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "participation": {
+              "description": "participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider\u0027s claim that is not assigned (ADJ-02).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qpStatus": {
+              "description": "Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mipsPercent": {
+              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "default": null
@@ -620,6 +656,10 @@
                           "roundedToCents": {
                             "type": "boolean"
                           },
+                          "roundedToTenths": {
+                            "description": "Whether the result was rounded to one decimal, as anesthesia time units are.",
+                            "type": "boolean"
+                          },
                           "case": {
                             "description": "met or notMet when the step belongs to one deductible case.",
                             "type": [
@@ -640,6 +680,13 @@
                           "roundedToCents"
                         ]
                       }
+                    },
+                    "qpStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
                     }
                   },
                   "required": [
@@ -1033,6 +1080,14 @@
                 ]
               },
               "setting": {
+                "description": "facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "qpStatus": {
+                "description": "unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10).",
                 "type": [
                   "string",
                   "null"
@@ -1772,6 +1827,14 @@
                 ]
               },
               "setting": {
+                "description": "facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "qpStatus": {
+                "description": "unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10).",
                 "type": [
                   "string",
                   "null"
@@ -1881,6 +1944,34 @@
                   "null"
                 ]
               }
+            },
+            "providerType": {
+              "description": "Who provided the services, where the payment system pays practitioners differently (ADJ-01): physician (the default), physicianAssistant, nursePractitioner, clinicalNurseSpecialist, certifiedNurseMidwife, clinicalSocialWorker, clinicalPsychologist, marriageAndFamilyTherapist or mentalHealthCounselor.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "participation": {
+              "description": "participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider\u0027s claim that is not assigned (ADJ-02).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qpStatus": {
+              "description": "Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mipsPercent": {
+              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "default": null
@@ -2133,6 +2224,14 @@
                         ]
                       },
                       "setting": {
+                        "description": "facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "qpStatus": {
+                        "description": "unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10).",
                         "type": [
                           "string",
                           "null"
@@ -2677,6 +2776,13 @@
                             "null"
                           ]
                         },
+                        "qpStatus": {
+                          "description": "qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "amounts": {
                           "description": "feeSchedule, allowed, medicarePayment and patientResponsibility.",
                           "type": "object",
@@ -2798,7 +2904,7 @@
                               "type": "object",
                               "properties": {
                                 "status": {
-                                  "description": "chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule or notCompared.",
+                                  "description": "chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule, chargeAboveLimitingCharge (on a claim that is not assigned) or notCompared.",
                                   "type": "string"
                                 },
                                 "reason": {
@@ -2837,6 +2943,13 @@
                                 },
                                 "difference": {
                                   "description": "The charge less the fee schedule amount.",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "limitingCharge": {
+                                  "description": "On a claim that is not assigned, the most the provider may charge (ADJ-02).",
                                   "type": [
                                     "string",
                                     "null"
@@ -3083,6 +3196,71 @@
                               "amount",
                               "calculated",
                               "source"
+                            ]
+                          }
+                        },
+                        "bonuses": {
+                          "description": "What Medicare pays apart from the claim, such as the shortage area bonus (ADJ-03); never in a total.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "rule": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "object",
+                                "properties": {
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "text"
+                                ]
+                              },
+                              "amount": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "description": "available, scenarios or unavailable.",
+                                    "type": "string"
+                                  },
+                                  "value": {
+                                    "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "scenarios": {
+                                    "description": "One amount if the deductible is met, another if not.",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/scenarios",
+                                    "items": {}
+                                  },
+                                  "reason": {
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/reason"
+                                  },
+                                  "beforeEdits": {
+                                    "description": "The coding edits that could change it and were not evaluated (\u0022Before edits\u0022).",
+                                    "$ref": "#/properties/estimate/properties/lines/items/properties/estimates/items/properties/amounts/additionalProperties/properties/beforeEdits",
+                                    "items": {}
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "beforeEdits"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "rule",
+                              "label",
+                              "amount"
                             ]
                           }
                         },
@@ -3406,6 +3584,10 @@
                               "roundedToCents": {
                                 "type": "boolean"
                               },
+                              "roundedToTenths": {
+                                "description": "Whether the result was rounded to one decimal, as anesthesia time units are.",
+                                "type": "boolean"
+                              },
                               "case": {
                                 "description": "met or notMet when the step belongs to one deductible case.",
                                 "type": [
@@ -3490,6 +3672,13 @@
                     "type": "string"
                   },
                   "setting": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "qpStatus": {
+                    "description": "qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount.",
                     "type": [
                       "string",
                       "null"
@@ -3870,6 +4059,22 @@
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "setting": {
+                              "description": "The setting, when the payment system has several (PS-04).",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "default": null
+                            },
+                            "qpStatus": {
+                              "description": "qp or notQp, when the status changes the amount (ADJ-10).",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
@@ -3899,6 +4104,22 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "setting": {
+                              "description": "The setting, when the payment system has several (PS-04).",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "default": null
+                            },
+                            "qpStatus": {
+                              "description": "qp or notQp, when the status changes the amount (ADJ-10).",
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
@@ -3944,6 +4165,22 @@
                           "string",
                           "null"
                         ]
+                      },
+                      "setting": {
+                        "description": "The setting, when the payment system has several (PS-04).",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "qpStatus": {
+                        "description": "qp or notQp, when the status changes the amount (ADJ-10).",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
                       }
                     },
                     "required": [
@@ -3971,6 +4208,22 @@
                       "text": {
                         "description": "From the two estimates\u0027 math, never from AI.",
                         "type": "string"
+                      },
+                      "setting": {
+                        "description": "The setting, when the payment system has several (PS-04).",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "qpStatus": {
+                        "description": "qp or notQp, when the status changes the amount (ADJ-10).",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
                       }
                     },
                     "required": [
@@ -4617,6 +4870,14 @@
                 ]
               },
               "setting": {
+                "description": "facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "qpStatus": {
+                "description": "unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10).",
                 "type": [
                   "string",
                   "null"
@@ -4742,6 +5003,34 @@
                   "null"
                 ]
               }
+            },
+            "providerType": {
+              "description": "Who provided the services, where the payment system pays practitioners differently (ADJ-01): physician (the default), physicianAssistant, nursePractitioner, clinicalNurseSpecialist, certifiedNurseMidwife, clinicalSocialWorker, clinicalPsychologist, marriageAndFamilyTherapist or mentalHealthCounselor.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "participation": {
+              "description": "participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider\u0027s claim that is not assigned (ADJ-02).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qpStatus": {
+              "description": "Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mipsPercent": {
+              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "default": null

@@ -18,6 +18,8 @@ public static class InputShapes
 
     public static Shape Code { get; } = Get("code");
 
+    public static Shape MipsPercent { get; } = Get("mipsPercent");
+
     public static Shape Modifier { get; } = Get("modifier");
 
     public static Shape Money { get; } = Get("money");

@@ -18,11 +18,11 @@ public sealed class ReferenceData
 
     public required Dataset<EquipmentAreas> Equipment { get; init; }
 
-    /// <summary>ZIP codes that earn a physician the primary care bonus.</summary>
-    public required Dataset<FrozenSet<string>> PrimaryCareShortage { get; init; }
+    /// <summary>ZIP codes that earn a physician the primary care bonus, and where CMS lists them.</summary>
+    public required Dataset<FrozenDictionary<string, FileRow>> PrimaryCareShortage { get; init; }
 
-    /// <summary>ZIP codes that earn a psychiatrist the mental health bonus.</summary>
-    public required Dataset<FrozenSet<string>> MentalHealthShortage { get; init; }
+    /// <summary>ZIP codes that earn a psychiatrist the mental health bonus, and where CMS lists them.</summary>
+    public required Dataset<FrozenDictionary<string, FileRow>> MentalHealthShortage { get; init; }
 
     /// <summary>The newest bundle; null before anything is published.</summary>
     public static async Task<long?> NewestAsync(NpgsqlConnection connection) =>
@@ -119,8 +119,13 @@ public sealed class ReferenceData
         _ => published,
     };
 
-    private static async Task<FrozenSet<string>> ReadShortageAsync(NpgsqlConnection connection, Guid release) =>
-        (await connection.QueryAsync<string>("SELECT zip FROM ref.hpsa_zip WHERE release_id = @release", new { release })).ToFrozenSet();
+    private static async Task<FrozenDictionary<string, FileRow>> ReadShortageAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("hpsa_zip");
+        var rows = await connection.QueryAsync<(string Zip, Guid Artifact, string Member, int Row)>(
+            "SELECT zip, artifact_id, source_member, source_row FROM ref.hpsa_zip WHERE release_id = @release", new { release });
+        return rows.ToFrozenDictionary(r => r.Zip, r => files.Row(r.Artifact, r.Member, r.Row));
+    }
 
     private sealed class CodeRow
     {

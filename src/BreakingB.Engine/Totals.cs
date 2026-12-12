@@ -12,13 +12,33 @@ internal static class Totals
 
     public static IReadOnlyList<Total> Of(IReadOnlyList<LineResult> lines)
     {
-        var groups = lines.SelectMany(l => l.Estimates.Select(e => (l.Line.Id, Estimate: e))).GroupBy(e => (e.Estimate.System, e.Estimate.Setting));
+        var estimates = lines.SelectMany(l => l.Estimates.Select(e => (l.Line.Id, Estimate: e))).ToList();
+
+        // Each alternative of a payment system (each setting with each status, ADJ-10, PS-04) has its own totals. An
+        // estimate counts in each alternative its line has no estimate for, as cost sharing draws it: one for which the
+        // setting or status does not matter, or a line whose setting or status was entered.
+        var alternatives = estimates.GroupBy(e => e.Estimate.System).ToDictionary(
+            g => g.Key,
+            g =>
+            {
+                var lines = g.GroupBy(e => e.Id).ToList();
+                return (Settings: Alternatives.Settings(lines, e => e.Estimate.Setting), Statuses: Alternatives.Statuses(lines, e => e.Estimate.Qualifying));
+            });
+        var groups =
+            from e in estimates
+            let own = estimates.Where(o => o.Id == e.Id && o.Estimate.System == e.Estimate.System).ToList()
+            let alternative = alternatives[e.Estimate.System]
+            from setting in alternative.Settings
+            where Alternatives.Fits(e, own, o => o.Estimate.Setting, setting)
+            from status in alternative.Statuses
+            where Alternatives.Fits(e, own, o => o.Estimate.Qualifying, status)
+            group (e.Id, e.Estimate) by (e.Estimate.System, Setting: setting, Status: status);
         var unavailable = lines.Where(l => l.Unavailable is not null).ToList();
         return
         [
             .. from g in groups
                from kind in Enum.GetValues<AmountKind>()
-               select Add(g.Key.System, g.Key.Setting, kind, [.. g.Select(e => new Item(e.Id, e.Estimate, e.Estimate.Amounts[kind]))], unavailable),
+               select Add(g.Key.System, g.Key.Setting, kind, [.. g.Select(e => new Item(e.Id, e.Estimate, e.Estimate.Amounts[kind]))], unavailable) with { Qualifying = g.Key.Status },
         ];
     }
 

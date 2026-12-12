@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Jobs;
+using BreakingB.Bulk.Pricing;
 using BreakingB.Pricing.Contract;
 
 namespace BreakingB.Bulk.Results;
@@ -18,7 +19,7 @@ public static class ResultFiles
     public static readonly IReadOnlyList<string> Columns =
     [
         "Claim", "Line", "Claim control number", "Code", "Modifiers", "Units", "Date of service", "ZIP code", "State", "Charge",
-        "Status", "Reason code", "Reason", "Flagged", "Edited before pricing", "Payment system", "Priced as of",
+        "Status", "Reason code", "Reason", "Flagged", "Edited before pricing", "Payment system", "Setting", "Qualifying Alternative Payment Model participant", "Priced as of",
         "Allowed", "Medicare payment, deductible met", "Medicare payment, deductible not met",
         "Patient responsibility, deductible met", "Patient responsibility, deductible not met", "Charge review", "Charge review reason", "Bundle",
     ];
@@ -44,7 +45,7 @@ public static class ResultFiles
     public static string LineRow(JobLineResult line)
     {
         var used = line.Status == "provisional" ? line.Provisional : line.Requested;
-        var estimate = used?.Estimates is [var first, ..] ? first : null;
+        var estimate = JobLines.Shown(used?.Estimates);
         string? Amount(string kind, string? deductible = null)
         {
             if (estimate?.Amounts.TryGetValue(kind, out var amount) != true)
@@ -73,6 +74,8 @@ public static class ResultFiles
             line.Flag is null ? "no" : "yes",
             line.EditedBeforePricing ? "yes" : "no",
             estimate?.PaymentSystem,
+            estimate?.Setting,
+            estimate?.QpStatus,
             line.Status == "provisional" ? used?.DateBasis.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
             Amount("allowed"),
             Amount("medicarePayment", "met"),

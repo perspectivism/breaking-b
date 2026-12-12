@@ -47,7 +47,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal("1", result.GetProperty("bundleId").GetString());
         Assert.Equal("Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.", result.GetProperty("note").GetString());
         var estimate = Estimate(result.GetProperty("lines"));
-        Assert.Equal(["amounts", "attention", "checks", "facts", "paymentSystem", "references", "setting", "trace"], estimate.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["amounts", "attention", "bonuses", "checks", "facts", "paymentSystem", "qpStatus", "references", "setting", "trace"], estimate.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(JsonValueKind.Null, estimate.GetProperty("trace").ValueKind);
 
         // Deductible unknown: $100.00 allowed; met, Medicare pays 80 percent less 2 percent sequestration.
@@ -128,6 +128,18 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal("chargeBelowFeeSchedule", review.GetProperty("status").GetString());
         Assert.Equal("charge_below", review.GetProperty("reason").GetProperty("reason").GetString());
         Assert.Equal(["80.00", "100.00", "80.00", "-20.00"], ReviewFields.Select(f => review.GetProperty(f).GetString()));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-02")]
+    [Trait("Req", "CHG-01")]
+    public void A_charge_above_the_limiting_charge_is_shown_with_the_limit()
+    {
+        // The engine's review of an unassigned claim (synthetic amounts); the API writes its own status for it.
+        var review = ResultWriter.Review(new Engine.ChargeReview(
+            Engine.ChargeStatus.AboveLimitingCharge, new Engine.Reason(Engine.ReasonCodes.ChargeAboveLimiting, ("amount", "$117.99")), 130, 108, 102.6m, 22, 117.99m));
+        Assert.Equal(("chargeAboveLimitingCharge", "117.99"), (review.Status, review.LimitingCharge));
+        Assert.Equal("The charge is above the limiting charge of $117.99.", review.Reason.Text);
     }
 
     [Fact]
@@ -357,6 +369,29 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     }
 
     [Fact]
+    [Trait("Req", "WS-03")]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Req", "ADJ-02")]
+    [Trait("Req", "ADJ-04")]
+    [Trait("Req", "ADJ-10")]
+    public async Task Clinician_settings_are_checked_by_name()
+    {
+        var wrong = new { providerType = "nurse", participation = "maybe", qpStatus = "yes", mipsPercent = "0.5%" };
+        Assert.Equal(
+            ["lines[0].qpStatus", "settings.mipsPercent", "settings.participation", "settings.providerType", "settings.qpStatus"],
+            await ErrorsAsync(new { lines = new[] { Line(CaneLine, qpStatus: "maybe") }, settings = wrong }));
+        Assert.Equal(["settings.mipsPercent"], await ErrorsAsync(new { lines = new[] { CaneLine }, settings = new { mipsPercent = "51" } }));
+
+        var miscased = Line(CaneLine);
+        miscased["setting"] = "Facility";
+        Assert.Equal(["lines[0].setting"], await ErrorsAsync(new { lines = new[] { miscased } }));
+
+        var right = new { providerType = "nursePractitioner", participation = "nonAssigned", qpStatus = "qp", mipsPercent = "-2.25" };
+        var response = await _client.Post("/api/v1/price", new { lines = new[] { Line(CaneLine, qpStatus: "notQp") }, settings = right });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     [Trait("Req", "ADJ-07")]
     [Trait("Req", "DSN-09")]
     [Trait("Req", "ENG-12")]
@@ -511,9 +546,14 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
 
     private static object DrugLine(string id, string date) => new { id, code = Drug, dateOfService = date, units = 3 };
 
-    private static Dictionary<string, object?> Line(object line, string? id = null, string? date = null, string? charge = null)
+    private static Dictionary<string, object?> Line(object line, string? id = null, string? date = null, string? charge = null, string? qpStatus = null)
     {
         var fields = JsonSerializer.SerializeToElement(line, ApiFactory.Json).EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value);
+        if (qpStatus is not null)
+        {
+            fields["qpStatus"] = qpStatus;
+        }
+
         fields["id"] = id ?? fields["id"];
         fields["dateOfService"] = date ?? fields["dateOfService"];
         if (charge is not null)

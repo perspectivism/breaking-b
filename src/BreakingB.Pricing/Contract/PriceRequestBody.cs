@@ -54,6 +54,18 @@ public sealed record SettingsBody
 
     [Description("The settings that came from an upload (WS-05). The web app always sends it.")]
     public IReadOnlyList<string> UploadMarked { get; init; } = [];
+
+    [Description("Who provided the services, where the payment system pays practitioners differently (ADJ-01): physician (the default), physicianAssistant, nursePractitioner, clinicalNurseSpecialist, certifiedNurseMidwife, clinicalSocialWorker, clinicalPsychologist, marriageAndFamilyTherapist or mentalHealthCounselor.")]
+    public string? ProviderType { get; init; }
+
+    [Description("participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider's claim that is not assigned (ADJ-02).")]
+    public string? Participation { get; init; }
+
+    [Description("Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it.")]
+    public string? QpStatus { get; init; }
+
+    [Description("The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \"-2.5\", as a decimal string (ADJ-04). Not verified.")]
+    public string? MipsPercent { get; init; }
 }
 
 public sealed record DeductibleBody
@@ -93,7 +105,11 @@ public sealed record LineBody
     [Description("A label; lines that share one were in the same session.")]
     public string? Session { get; init; }
 
+    [Description("facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown.")]
     public string? Setting { get; init; }
+
+    [Description("unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10).")]
+    public string? QpStatus { get; init; }
 
     [Description("A rate to use where Breaking B has none (ENG-13).")]
     public SuppliedRateBody? SuppliedRate { get; init; }
@@ -185,7 +201,8 @@ public static partial class RequestReader
         }
 
         var deductibles = Deductibles(body.Settings, errors);
-        var lines = body.Lines.Select((l, i) => Line(l, $"lines[{i}]", errors, body.Findings)).ToList();
+        var clinician = Clinician(body.Settings, errors);
+        var lines = body.Lines.Select((l, i) => Line(l, $"lines[{i}]", errors, body.Findings, clinician)).ToList();
         if (lines.OfType<LineRequest>().GroupBy(l => l.Id).Any(g => g.Count() > 1))
         {
             errors.Add(new("lines", "Give each line its own ID."));
@@ -283,7 +300,90 @@ public static partial class RequestReader
         return deductibles;
     }
 
-    private static LineRequest? Line(LineBody line, string at, List<FieldError> errors, IReadOnlyDictionary<string, WebFindingRate> findings)
+    /// <summary>The worksheet's settings about who provided the services (WS-03).</summary>
+    private sealed record ClinicianSettings(ProviderType? ProviderType, Participation? Participation, bool? Qualifying, decimal? MipsPercent);
+
+    /// <summary>How the API names each practitioner type.</summary>
+    public static IReadOnlyDictionary<string, ProviderType> ProviderTypes { get; } =
+        Enum.GetValues<ProviderType>().ToDictionary(PhysicianSystem.ProviderName);
+
+    /// <summary>How the API names each participation.</summary>
+    public static IReadOnlyDictionary<string, Participation> Participations { get; } = new Dictionary<string, Participation>
+    {
+        ["nonAssigned"] = Participation.NonAssigned,
+        ["nonParticipating"] = Participation.NonParticipating,
+        ["participating"] = Participation.Participating,
+    };
+
+    private static ClinicianSettings Clinician(SettingsBody? settings, List<FieldError> errors)
+    {
+        if (settings is null)
+        {
+            return new(null, null, null, null);
+        }
+
+        ProviderType? type = null;
+        if (settings.ProviderType is { } typed)
+        {
+            if (ProviderTypes.TryGetValue(typed, out var found))
+            {
+                type = found;
+            }
+            else
+            {
+                errors.Add(new("settings.providerType", $"Use one of {string.Join(", ", ProviderTypes.Keys)}."));
+            }
+        }
+
+        Participation? participation = null;
+        if (settings.Participation is { } entered)
+        {
+            if (Participations.TryGetValue(entered, out var known))
+            {
+                participation = known;
+            }
+            else
+            {
+                errors.Add(new("settings.participation", "Use participating, nonParticipating or nonAssigned."));
+            }
+        }
+
+        decimal? mips = null;
+        if (settings.MipsPercent is { } text)
+        {
+            // The bounds only catch mistakes, such as a fraction entered as a percent; they are not a regulatory limit.
+            if (!decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
+                || !InputShapes.MipsPercent.Holds(percent))
+            {
+                errors.Add(new("settings.mipsPercent", InputShapes.MipsPercent.Message));
+            }
+            else
+            {
+                mips = percent;
+            }
+        }
+
+        return new(type, participation, QpStatus(settings.QpStatus, "settings.qpStatus", errors), mips);
+    }
+
+    // unknown, qp or notQp; null when absent or wrong.
+    private static bool? QpStatus(string? status, string field, List<FieldError> errors)
+    {
+        switch (status)
+        {
+            case null or "unknown":
+                return null;
+            case "qp":
+                return true;
+            case "notQp":
+                return false;
+            default:
+                errors.Add(new(field, "Use unknown, qp or notQp."));
+                return null;
+        }
+    }
+
+    private static LineRequest? Line(LineBody line, string at, List<FieldError> errors, IReadOnlyDictionary<string, WebFindingRate> findings, ClinicianSettings clinician)
     {
         var before = errors.Count;
         if (line.Id.Length is 0 or > LongestText)
@@ -337,12 +437,13 @@ public static partial class RequestReader
             errors.Add(new($"{at}.session", $"Keep labels to {LongestText} characters."));
         }
 
-        if (line.Setting?.Length > LongestText)
+        if (line.Setting is not (null or "facility" or "nonFacility"))
         {
-            errors.Add(new($"{at}.setting", $"Keep the setting to {LongestText} characters."));
+            errors.Add(new($"{at}.setting", "Enter facility or nonFacility, or leave the setting out."));
         }
 
         var rate = Supplied(line.SuppliedRate, $"{at}.suppliedRate", errors, findings.GetValueOrDefault(line.Id));
+        var qualifying = line.QpStatus is null ? clinician.Qualifying : QpStatus(line.QpStatus, $"{at}.qpStatus", errors);
         if (errors.Count > before)
         {
             return null;
@@ -363,6 +464,10 @@ public static partial class RequestReader
             Session = line.Session,
             Setting = line.Setting,
             SuppliedRate = rate,
+            ProviderType = clinician.ProviderType,
+            Participation = clinician.Participation,
+            Qualifying = qualifying,
+            MipsPercent = clinician.MipsPercent,
         };
     }
 

@@ -170,6 +170,38 @@ describe('The request', () => {
     });
   });
 
+  it('sends who provided the services, leaving out what is not set [WS-03] [ADJ-10]', () => {
+    const { body } = request({
+      ...sheet(cane),
+      providerType: 'nursePractitioner',
+      qpStatus: 'qp',
+      mipsPercent: ' -2.25 ',
+    });
+    expect(body.settings?.providerType).toBe('nursePractitioner');
+    expect(body.settings?.participation).toBeUndefined();
+    expect(body.settings?.qpStatus).toBe('qp');
+    expect(body.settings?.mipsPercent).toBe('-2.25');
+  });
+
+  it("sends a line's own qualifying status over the worksheet's [ADJ-10]", () => {
+    const { body } = request({
+      ...sheet({ ...cane, qpStatus: 'notQp' }, cane),
+      qpStatus: 'qp',
+    });
+    expect(body.lines?.map((l) => l.qpStatus)).toEqual(['notQp', undefined]);
+    expect(body.settings?.qpStatus).toBe('qp');
+  });
+
+  it('checks the MIPS adjustment against its shape [ADJ-04]', () => {
+    expect(problems({ ...sheet(cane), mipsPercent: '0.5%' }).map((p) => p.field)).toEqual([
+      'mipsPercent',
+    ]);
+    expect(problems({ ...sheet(cane), mipsPercent: '51' }).map((p) => p.field)).toEqual([
+      'mipsPercent',
+    ]);
+    expect(problems({ ...sheet(cane), mipsPercent: '-2.25' })).toEqual([]);
+  });
+
   it('prices by the state chosen for a ZIP code CMS does not list, never by that ZIP code (GEO-04)', () => {
     const ws = { ...sheet(cane), zip: '99999', state: 'xx' };
     expect(request(ws).body.lines?.[0].location).toEqual({ zip: undefined, state: 'XX' });

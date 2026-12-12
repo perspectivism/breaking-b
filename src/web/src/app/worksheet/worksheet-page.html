@@ -181,6 +181,111 @@
     </fieldset>
   }
 
+  @if (asksClinician()) {
+    <fieldset class="clinician">
+      <legend>Who provided the services</legend>
+      @if (asks("providerType")) {
+        <div class="field">
+          <label for="provider-type">
+            Practitioner
+            @if (changedWorksheet("providerType")) {
+              <app-status kind="info" class="marker">Changed</app-status>
+            }
+          </label>
+          <select
+            id="provider-type"
+            [disabled]="locked()"
+            [value]="worksheet().providerType"
+            (change)="setClinician('providerType', $any($event.target).value)"
+          >
+            <option value="">Physician (assumed)</option>
+            <option value="physician">Physician</option>
+            <option value="physicianAssistant">Physician assistant</option>
+            <option value="nursePractitioner">Nurse practitioner</option>
+            <option value="clinicalNurseSpecialist">Clinical nurse specialist</option>
+            <option value="certifiedNurseMidwife">Certified nurse-midwife</option>
+            <option value="clinicalSocialWorker">Clinical social worker</option>
+            <option value="clinicalPsychologist">Clinical psychologist</option>
+            <option value="marriageAndFamilyTherapist">Marriage and family therapist</option>
+            <option value="mentalHealthCounselor">Mental health counselor</option>
+          </select>
+        </div>
+      }
+      @if (asks("participation")) {
+        <div class="field">
+          <label for="participation">
+            Medicare participation
+            @if (changedWorksheet("participation")) {
+              <app-status kind="info" class="marker">Changed</app-status>
+            }
+          </label>
+          <select
+            id="participation"
+            [disabled]="locked()"
+            [value]="worksheet().participation"
+            (change)="setClinician('participation', $any($event.target).value)"
+          >
+            <option value="">Participating (assumed)</option>
+            <option value="participating">Participating</option>
+            <option value="nonParticipating">Not participating, claim assigned</option>
+            <option value="nonAssigned">Not participating, claim not assigned</option>
+          </select>
+        </div>
+      }
+      @if (asksQualifying()) {
+        <div class="field">
+          <label for="qp-status">
+            Qualifying Alternative Payment Model participant
+            @if (changedWorksheet("qpStatus")) {
+              <app-status kind="info" class="marker">Changed</app-status>
+            }
+          </label>
+          <select
+            id="qp-status"
+            [disabled]="locked()"
+            [value]="worksheet().qpStatus"
+            aria-describedby="qp-hint"
+            (change)="setClinician('qpStatus', $any($event.target).value)"
+          >
+            <option value="">Not known: show both</option>
+            <option value="qp">Yes</option>
+            <option value="notQp">No</option>
+          </select>
+          <p id="qp-hint" class="hint">
+            From 2026, Medicare pays clinicians in an Advanced Alternative Payment Model who qualify
+            for the year with a different conversion factor.
+          </p>
+        </div>
+      }
+      <div class="field">
+        <label [for]="id('mipsPercent', null)">
+          Merit-based Incentive Payment System (MIPS) adjustment, percent
+          <span class="need">optional, not verified</span>
+          @if (changedWorksheet("mipsPercent")) {
+            <app-status kind="info" class="marker">Changed</app-status>
+          }
+        </label>
+        <input
+          [id]="id('mipsPercent', null)"
+          type="text"
+          inputmode="decimal"
+          [value]="worksheet().mipsPercent"
+          [readOnly]="locked()"
+          [attr.aria-invalid]="problem('mipsPercent', null) ? true : null"
+          [attr.aria-describedby]="describedBy('mipsPercent', null, 'mips-hint')"
+          (input)="setClinician('mipsPercent', $any($event.target).value)"
+          (blur)="leave('mipsPercent', null)"
+        />
+        <p id="mips-hint" class="hint">
+          The percent on the clinician's payments this year, such as -2.25.
+        </p>
+        @if (problem("mipsPercent", null); as message) {
+          <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>
+        }
+      </div>
+    </fieldset>
+  }
+
   <details class="advanced">
     <summary>Advanced pricing</summary>
     <div class="field">
@@ -525,6 +630,30 @@
                           <p class="error" [id]="id(field, line.key) + '-error'">{{ message }}</p>
                         }
                       </div>
+                    }
+                  </div>
+                }
+                @if (need(line.key, "qpStatus") || line.qpStatus !== "") {
+                  <div class="field">
+                    <label [for]="id('qpStatus', line.key)">
+                      Qualifying Alternative Payment Model participant for this line
+                      @if (changed(line.key, "qpStatus")) {
+                        <app-status kind="info" class="marker">Changed</app-status>
+                      }
+                    </label>
+                    <select
+                      [id]="id('qpStatus', line.key)"
+                      [disabled]="locked()"
+                      [value]="line.qpStatus"
+                      [attr.aria-describedby]="describedBy('qpStatus', line.key)"
+                      (change)="set(line.key, 'qpStatus', $any($event.target).value)"
+                    >
+                      <option value="">As for the worksheet</option>
+                      <option value="qp">Yes</option>
+                      <option value="notQp">No</option>
+                    </select>
+                    @if (problem("qpStatus", line.key); as message) {
+                      <p class="error" [id]="id('qpStatus', line.key) + '-error'">{{ message }}</p>
                     }
                   </div>
                 }

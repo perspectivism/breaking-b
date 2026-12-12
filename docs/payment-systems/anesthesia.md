@@ -1,6 +1,6 @@
 # Anesthesia (PS-ANE)
 
-How Medicare Part B pays for anesthesia services, and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. **Status: draft (Spec 2 A1).** Nothing here is implemented yet.
+How Medicare Part B pays for anesthesia services, how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files, and how it prices from them. **Status: implemented in Spec 2 C1**, as [How Breaking B prices it](#how-breaking-b-prices-it) describes; what each rule covers is in [rule coverage](../reference/rule-coverage.md#anesthesia). Every anesthesia code is Current Procedural Terminology (CPT) content, so it prices only with licensed base units.
 
 ## Contents
 
@@ -10,6 +10,7 @@ How Medicare Part B pays for anesthesia services, and how Breaking B reads the C
 - [Who performs the service](#who-performs-the-service)
 - [Cost sharing](#cost-sharing)
 - [Formula check](#formula-check)
+- [How Breaking B prices it](#how-breaking-b-prices-it)
 - [Inputs, limits and validation](#inputs-limits-and-validation)
 - [Open questions](#open-questions)
 - [Related](#related)
@@ -27,7 +28,7 @@ Retrieved 2026-12-08.
 
 S1 links one conversion factor file per year. The 2026 and 2027 files have 109 rows, one per contractor and locality, with the three Geographic Practice Cost Indices (GPCIs) and two conversion factors: one for Qualifying Alternative Payment Model (APM) Participants (QPs) and one for everyone else. They contain no procedure codes. Breaking B loads them from 2026, the first year with two factors, reading the comma-separated copy of the first sheet ([source definition](../../data/sources/anesthesia.yaml)). The column headings state the year and the national factors, and change each year, so they are matched by pattern; the GPCI columns are not read.
 
-Base units are in a separate file, keyed by Current Procedural Terminology (CPT) code and last posted for 2022; S1 says they are unchanged through 2027. Breaking B reads its tab-separated copy, whose column names take three rows ([source definition](../../data/sources/anesthesia-base-units.yaml)). The release prices from the year in its link until a later one, since CMS posts the file again only when it changes. Every row is CPT content, so without an accepted license nothing is loaded and the release is held, until an Admin who holds a license uploads the file (CPT-09).
+Base units are in a separate file, keyed by CPT code and last posted for 2022; S1 says they are unchanged through 2027. Breaking B reads its tab-separated copy, whose column names take three rows ([source definition](../../data/sources/anesthesia-base-units.yaml)). The release prices from the year in its link until a later one, since CMS posts the file again only when it changes. Every row is CPT content, so without an accepted license nothing is loaded and the release is held, until an Admin who holds a license uploads the file (CPT-09).
 
 ## Formula
 
@@ -59,19 +60,30 @@ Each file's second sheet gives the work, practice expense and malpractice shares
 
 No 2026 row has a work GPCI below 1.0; 49 rows in 2027 do. A later change in law could make CMS republish the 2027 file.
 
+## How Breaking B prices it
+
+- **Which codes.** Those in the base unit file, or with physician fee schedule (PFS) status J.
+- **Amount.** `(base units + time units) x the locality's conversion factor`, rounded to the cent once; S2 does not state the rounding. The units of a line are its minutes; the time units are minutes divided by 15, rounded to one decimal, which the trace shows as its own step.
+- **Location.** A ZIP code is required: the factors are by locality, and CMS publishes no national one in these files.
+- **QP status.** From 2026, when unknown, both estimates, as for the [physician fee schedule](physician-fee-schedule.md#how-breaking-b-prices-it).
+- **Modifiers.** One payment modifier is required. AA and QZ pay the full amount; QK, QY and QX 50 percent; AD three base units without time units, labeled that the contractor may allow one more for presence at induction. QS, G8, G9 and GC change nothing; AQ claims the shortage area bonus.
+- **Not implemented,** each unpriced with its reason or labeled: payment to a nonparticipating provider; several procedures in one case, which are billed as one line (S2, 50.E), so each line is priced as entered; and the code S2 (50.G) gives no time units, which public software cannot name, so its minutes count like any other's.
+- **Not used.** The practitioner type: the payment modifier says who furnished the service. A supplied rate: it is per unit, and an anesthesia line's units are minutes.
+- **After the amount:** the lesser of the charge, the deductible and coinsurance, an entered Merit-based Incentive Payment System (MIPS) adjustment and sequestration, as for the physician fee schedule.
+- **Shortage area bonus.** A physician's anesthesia (AA, AD, QK or QY) in a primary care Health Professional Shortage Area (HPSA) earns the [physician fee schedule's bonus](physician-fee-schedule.md#how-breaking-b-prices-it), shown apart from the totals (S2, 90.4.5.B). QX and QZ, an anesthetist's, earn none.
+
 ## Inputs, limits and validation
 
-- **Inputs:** base units (from the code), minutes, date of service, locality or ZIP code, payment modifier, QP status, charge.
+- **Inputs:** base units (from the code), minutes, date of service, ZIP code, payment modifier, QP status, charge, MIPS adjustment.
 - **Needs claim information (PS-05):** concurrent procedures, when no modifier states them.
 - **History:** one conversion factor file per year; only 2026 and 2027 were opened.
 - **Validation:** the formula check above covers the factors only. No published amounts per service were found.
 
 ## Open questions
 
-1. How to round the final amount; S2 does not say.
-2. Deductible, coinsurance and lesser-of rules for anesthesiologists.
-3. The exact QZ amount, which S2 states only as a ceiling.
-4. Teaching anesthesiologist rules (S2, 100.1.4 and 140.5).
+1. How to round the final amount; S2 does not say. Breaking B rounds once, to the cent.
+2. The exact QZ amount, which S2 states only as a ceiling; Breaking B uses the full amount.
+3. Teaching anesthesiologist rules (S2, 100.1.4 and 140.5).
 
 ## Related
 

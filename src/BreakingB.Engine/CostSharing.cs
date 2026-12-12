@@ -4,18 +4,21 @@ namespace BreakingB.Engine;
 internal static class CostSharing
 {
     /// <summary>
-    /// What is left of a deductible. Settings that exclude each other can leave different amounts to a
+    /// What is left of a deductible. Settings, or qualifying Alternative Payment Model participant statuses, that exclude each other can leave different amounts to a
     /// later line: the least and the most. What a line draws can only grow with it, so the two ends
     /// tell whether the difference matters.
     /// </summary>
     private sealed record Balance(TraceValue Least, TraceValue Most);
 
-    private sealed record Key(int Year, int DataYear, string? Setting);
+    private sealed record Key(int Year, int DataYear, string? Setting, bool? Qualifying);
 
     public static void Apply(IReadOnlyList<EvaluatedLine> lines, PricingRequest request)
     {
-        // One balance for each year and alternative.
-        var settings = lines.SelectMany(l => l.Drafts).Select(d => d.Setting).OfType<string>().Distinct().Cast<string?>().DefaultIfEmpty().ToList();
+        // One balance for each year and alternative: each setting with each qualifying APM participant status (ADJ-10).
+        var drafts = lines.SelectMany(l => l.Drafts).ToList();
+        var byLine = drafts.GroupBy(d => d.Line.Line.Id).ToList();
+        var settings = Alternatives.Settings(byLine, d => d.Setting);
+        var statuses = Alternatives.Statuses(byLine, d => d.Qualifying);
         var balances = new Dictionary<Key, Balance>();
         var drawn = new Dictionary<int, HashSet<string>>();
 
@@ -25,8 +28,12 @@ internal static class CostSharing
             var left = new Dictionary<Key, List<Balance>>();
             foreach (var draft in line.Drafts)
             {
-                var keys = settings.Where(s => draft.Setting is null || draft.Setting == s || line.Drafts.All(d => d.Setting != s))
-                    .Select(s => new Key(line.Request.DateOfService.Year, draft.Line.Day.Year, s)).ToList();
+                // A line without an estimate for an alternative draws on its balance with those it has.
+                var keys = (from s in settings
+                            where Alternatives.Fits(draft, line.Drafts, d => d.Setting, s)
+                            from q in statuses
+                            where Alternatives.Fits(draft, line.Drafts, d => d.Qualifying, q)
+                            select new Key(line.Request.DateOfService.Year, draft.Line.Day.Year, s, q)).ToList();
                 foreach (var (key, balance) in Split(draft, request, keys, balances))
                 {
                     (left.TryGetValue(key, out var found) ? found : left[key] = []).Add(balance);
@@ -156,21 +163,49 @@ internal static class CostSharing
             coinsurance = trace.Add(cap.Rule, "Coinsurance after its limit", Operation.LesserOf, [coinsurance, most], when: when);
         }
 
+        // Not assigned, what the patient owes comes later, from the limiting charge.
+        var owed = draft.Ceiling is null ? "Estimated patient responsibility" : "Deductible and coinsurance";
         var patient = applied is null
-            ? trace.Add(CommonRules.Coinsurance, "Estimated patient responsibility", Operation.Take, [coinsurance], when: when)
-            : trace.Add(CommonRules.Coinsurance, "Estimated patient responsibility", Operation.Add, [applied, coinsurance], when: when);
-        draft.Patient = Join(draft.Patient, patient.Value, when);
+            ? trace.Add(CommonRules.Coinsurance, owed, Operation.Take, [coinsurance], when: when)
+            : trace.Add(CommonRules.Coinsurance, owed, Operation.Add, [applied, coinsurance], when: when);
+        if (draft.Ceiling is null)
+        {
+            draft.Patient = Join(draft.Patient, patient.Value, when);
+        }
 
         if (draft.Line.Data.Policy.Find(Policy.Sequestration, draft.Line.Day) is not { } sequestration)
         {
             draft.Medicare = Amount.None(NoParameter("Sequestration", draft.Line.Day));
+            draft.Patient = draft.Ceiling is null ? draft.Patient : draft.Medicare;
             return left;
         }
 
         var before = trace.Add(CommonRules.Coinsurance, "Medicare payment before sequestration", Operation.Subtract, [after, coinsurance], when: when);
+        foreach (var factor in draft.System.PaymentFactors(draft))
+        {
+            before = trace.Add(factor.Rule, factor.Name, Operation.Multiply, [before, factor.Factor], true, when: when);
+        }
+
         var cut = trace.Add(
             CommonRules.Sequestration, "Sequestration", Operation.Multiply, [before, new TraceValue("Sequestration", sequestration.Value, new PolicySource(sequestration), ValueFormat.Percent)], true, when: when);
-        draft.Medicare = Join(draft.Medicare, trace.Add(CommonRules.Sequestration, "Estimated Medicare payment", Operation.Subtract, [before, cut], when: when).Value, when);
+        var medicare = trace.Add(CommonRules.Sequestration, "Estimated Medicare payment", Operation.Subtract, [before, cut], when: when);
+        draft.Medicare = Join(draft.Medicare, medicare.Value, when);
+
+        // Not assigned: Medicare pays the patient, after sequestration ("Medicare's payment to beneficiaries for unassigned
+        // claims is subject to the 2 percent reduction", CMS, March 8, 2013), and the patient can owe the provider up to the
+        // limiting charge (ADJ-08; ADR 0035).
+        if (draft.Ceiling is { } ceiling)
+        {
+            draft.Patient = Join(draft.Patient, trace.Add(PhysicianSystem.Limiting, "Estimated patient responsibility", Operation.Subtract, [ceiling, medicare], when: when).Value, when);
+        }
+
+        foreach (var bonus in draft.System.Bonuses(draft))
+        {
+            draft.BonusAmounts[bonus.Rule] = new BonusAmount(bonus.Rule, bonus.Label, bonus.Share is { } bonusShare
+                ? Join(draft.BonusAmounts.GetValueOrDefault(bonus.Rule)?.Amount, trace.Add(bonus.Rule, "Bonus Medicare pays quarterly", Operation.Multiply, [medicare, bonusShare], true, bonus.Facts, when).Value, when)
+                : Amount.None(bonus.Label));
+        }
+
         return left;
     }
 

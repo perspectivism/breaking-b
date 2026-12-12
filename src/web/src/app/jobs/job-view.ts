@@ -1,5 +1,5 @@
 import type { Schemas } from '../api/api';
-import { systemName } from '../results/view';
+import { qpStatusName, settingName, systemName } from '../results/view';
 import type { StatusKind } from '../shared/status';
 import {
   type LineDraft,
@@ -71,6 +71,7 @@ export function statusKind(status: string): StatusKind {
 
 const chargeReviewNames: Readonly<Record<string, string>> = {
   chargeAboveFeeSchedule: 'Charge above fee schedule',
+  chargeAboveLimitingCharge: 'Charge above limiting charge',
   chargeBelowFeeSchedule: 'Charge below fee schedule',
   chargeEqualsFeeSchedule: 'Charge equals fee schedule',
   notCompared: 'Not compared',
@@ -106,9 +107,26 @@ export interface ResultRow {
   readonly chargeReview: string;
 }
 
+/**
+ * The estimate a job row shows, as the job's files do: the non-facility, not-qualifying alternative when a
+ * line has several, labeled with its setting and status (open item 56).
+ */
+export function shownEstimate(
+  estimates: readonly Schemas['EstimateBody'][] | null | undefined,
+): Schemas['EstimateBody'] | undefined {
+  if (!estimates?.length) return undefined;
+  return (
+    estimates.find(
+      (e) =>
+        (e.setting == null || e.setting === 'nonFacility') &&
+        (e.qpStatus == null || e.qpStatus === 'notQp'),
+    ) ?? estimates[0]
+  );
+}
+
 export function resultRow(line: Schemas['JobLineResult']): ResultRow {
   const used = line.status === 'provisional' ? line.provisional : line.requested;
-  const estimate = used?.estimates[0];
+  const estimate = shownEstimate(used?.estimates);
   return {
     key: `${String(line.claim)}.${String(line.line)}`,
     claim: Number(line.claim),
@@ -125,7 +143,11 @@ export function resultRow(line: Schemas['JobLineResult']): ResultRow {
     reason: line.flag?.text ?? line.reason?.text ?? used?.unavailable?.text ?? '',
     flagged: !!line.flag,
     edited: line.editedBeforePricing ?? false,
-    paymentSystem: estimate ? systemName(estimate.paymentSystem) : '',
+    paymentSystem: estimate
+      ? systemName(estimate.paymentSystem) +
+        (estimate.setting ? `, ${settingName(estimate.setting)}` : '') +
+        (estimate.qpStatus ? `, ${qpStatusName(estimate.qpStatus)}` : '')
+      : '',
     pricedAsOf: line.status === 'provisional' ? (used?.dateBasis.date ?? '') : '',
     allowed: estimate?.amounts['allowed']?.value ?? '',
     // Not compared says why, as the worksheet does: no charge, or a zero charge (CHG-02).

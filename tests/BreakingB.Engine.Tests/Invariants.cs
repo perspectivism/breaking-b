@@ -56,12 +56,19 @@ internal static class Invariants
         All([estimate.Facts.ChargeReview.Reason], "charge");
         All(estimate.Checks.SelectMany(c => c.Reasons), "check");
         All(estimate.References.Select(r => r.Label), "reference");
+        All(estimate.Bonuses.Select(b => b.Label), "bonus");
+        foreach (var bonus in estimate.Bonuses)
+        {
+            Hold(bonus.Amount, "bonus", "amount");
+        }
+
         Assert.All(estimate.Checks, c => Assert.Equal(c.Status == CheckStatus.Checked, c.Reasons.Count == 0));
 
         // Every step can be worked out again from what it shows.
         foreach (var step in estimate.Trace)
         {
-            Assert.Equal(step.Result.Value, Trace.Calculate(step.Operation, step.Inputs.Select(i => i.Value), step.RoundedToCents));
+            var value = Trace.Calculate(step.Operation, step.Inputs.Select(i => i.Value), step.RoundedToCents);
+            Assert.Equal(step.Result.Value, step.RoundedToTenths ? Math.Round(value, 1, MidpointRounding.AwayFromZero) : value);
             Assert.Equal(new StepSource(step.Number), step.Result.Source);
             foreach (var input in step.Inputs.Where(i => i.Source is StepSource { Line: null }))
             {
@@ -73,12 +80,12 @@ internal static class Invariants
         }
     }
 
-    private static void Hold(Amount amount, string kind)
+    private static void Hold(Amount amount, params string[] kinds)
     {
         Assert.Equal(amount.Status == AmountStatus.Available, amount.Value is not null);
         Assert.Equal(amount.Status == AmountStatus.Scenarios, amount is { IfMet: not null, IfNotMet: not null });
         Assert.Equal(amount.Status == AmountStatus.Unavailable, amount.Reason is not null);
-        All(amount.Reason is null ? [] : [amount.Reason], kind);
+        All(amount.Reason is null ? [] : [amount.Reason], kinds);
     }
 
     private static void All(IEnumerable<Reason> reasons, params string[] kinds) => Assert.All(reasons, r =>

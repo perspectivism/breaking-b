@@ -6368,6 +6368,11 @@ export interface components {
        */
       next: null | number | string;
     };
+    BonusBody: {
+      amount: components['schemas']['AmountBody'];
+      label: components['schemas']['ReasonBody'];
+      rule: string;
+    };
     CatalogItem: {
       dataset: string;
       /**
@@ -6418,6 +6423,10 @@ export interface components {
     ChangeBody: {
       line: string;
       paymentSystem: string;
+      /** @description qp or notQp, when the status changes the amount (ADJ-10). */
+      qpStatus?: null | string;
+      /** @description The setting, when the payment system has several (PS-04). */
+      setting?: null | string;
       /** @description From the two estimates' math, never from AI. */
       text: string;
     };
@@ -6428,8 +6437,10 @@ export interface components {
       difference?: null | string;
       /** @description The fee schedule amount before any cap by the charge. */
       feeSchedule?: null | string;
+      /** @description On a claim that is not assigned, the most the provider may charge (ADJ-02). */
+      limitingCharge?: null | string;
       reason: components['schemas']['ReasonBody'];
-      /** @description chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule or notCompared. */
+      /** @description chargeBelowFeeSchedule, chargeEqualsFeeSchedule, chargeAboveFeeSchedule, chargeAboveLimitingCharge (on a claim that is not assigned) or notCompared. */
       status: string;
     };
     ChargeReviewCount: {
@@ -6663,6 +6674,10 @@ export interface components {
       paymentSystem: string;
       /** @description The change as a percentage of the first amount, to one decimal place; null when that is 0. */
       percent: null | string;
+      /** @description qp or notQp, when the status changes the amount (ADJ-10). */
+      qpStatus?: null | string;
+      /** @description The setting, when the payment system has several (PS-04). */
+      setting?: null | string;
       to: string;
     };
     DocumentBody: {
@@ -6691,9 +6706,13 @@ export interface components {
       };
       /** @description Only what could change an amount or leave it incomplete, with next steps. */
       attention: components['schemas']['AttentionBody'][];
+      /** @description What Medicare pays apart from the claim, such as the shortage area bonus (ADJ-03); never in a total. */
+      bonuses?: components['schemas']['BonusBody'][];
       checks: components['schemas']['CheckBody'][];
       facts: components['schemas']['FactsBody'];
       paymentSystem: string;
+      /** @description qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount. */
+      qpStatus?: null | string;
       /** @description CMS reference amounts; never in a total (PS-10). */
       references: components['schemas']['ReferenceBody'][];
       setting?: null | string;
@@ -6703,10 +6722,12 @@ export interface components {
     EstimateChecks: {
       checks: components['schemas']['CheckBody'][];
       paymentSystem: string;
+      qpStatus?: null | string;
       setting: null | string;
     };
     EstimateSteps: {
       paymentSystem: string;
+      qpStatus?: null | string;
       setting: null | string;
       trace: components['schemas']['StepBody'][];
     };
@@ -7044,10 +7065,13 @@ export interface components {
        * @description How many patients were in the ambulance.
        */
       patients?: null | number | string;
+      /** @description unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10). */
+      qpStatus?: null | string;
       /** Format: int32 */
       rentalMonth?: null | number | string;
       /** @description A label; lines that share one were in the same session. */
       session?: null | string;
+      /** @description facility or nonFacility: the physician fee schedule rate (PS-04). Omitted, both estimates are shown. */
       setting?: null | string;
       suppliedRate?: null | components['schemas']['SuppliedRateBody'];
       /**
@@ -7367,15 +7391,23 @@ export interface components {
       line: string;
       /** @description Null when the line has no estimate at all. */
       paymentSystem: null | string;
+      /** @description qp or notQp, when the status changes the amount (ADJ-10). */
+      qpStatus?: null | string;
       reason: null | components['schemas']['ReasonBody'];
       /** @description The releases its math used. */
       releases: string[];
+      /** @description The setting, when the payment system has several (PS-04). */
+      setting?: null | string;
       /** @description available or unavailable: the allowed amount's status. */
       status: string;
     };
     PointTotal: {
       allowed: null | string;
       paymentSystem: string;
+      /** @description qp or notQp, when the status changes the amount (ADJ-10). */
+      qpStatus?: null | string;
+      /** @description The setting, when the payment system has several (PS-04). */
+      setting?: null | string;
       /** @description complete, subtotal or unavailable. */
       status: string;
     };
@@ -7676,6 +7708,14 @@ export interface components {
       deductible?: {
         [key: string]: components['schemas']['DeductibleBody'];
       };
+      /** @description The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as "-2.5", as a decimal string (ADJ-04). Not verified. */
+      mipsPercent?: null | string;
+      /** @description participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider's claim that is not assigned (ADJ-02). */
+      participation?: null | string;
+      /** @description Who provided the services, where the payment system pays practitioners differently (ADJ-01): physician (the default), physicianAssistant, nursePractitioner, clinicalNurseSpecialist, certifiedNurseMidwife, clinicalSocialWorker, clinicalPsychologist, marriageAndFamilyTherapist or mentalHealthCounselor. */
+      providerType?: null | string;
+      /** @description Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it. */
+      qpStatus?: null | string;
       /** @description The settings that came from an upload (WS-05). The web app always sends it. */
       uploadMarked?: string[];
     };
@@ -7838,6 +7878,8 @@ export interface components {
       operation: string;
       result: components['schemas']['ValueBody'];
       roundedToCents: boolean;
+      /** @description Whether the result was rounded to one decimal, as anesthesia time units are. */
+      roundedToTenths?: boolean;
       rule: string;
       /** Format: int32 */
       step: number | string;
@@ -7902,6 +7944,8 @@ export interface components {
       /** Format: int32 */
       linesTotal: number | string;
       paymentSystem: string;
+      /** @description qp or notQp: whether it is for a qualifying Alternative Payment Model (APM) participant (ADJ-10). Omitted when that does not change the amount. */
+      qpStatus?: null | string;
       setting?: null | string;
       /** @description When the total is unavailable, of the lines that add up. */
       subtotals: components['schemas']['SubtotalBody'][];

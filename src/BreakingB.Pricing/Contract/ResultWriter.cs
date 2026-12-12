@@ -104,6 +104,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
         Facts = [.. step.Facts.Select(f => new FactBody(f.Name, f.Value, Source(f.Source)))],
         Result = Value(step.Result),
         RoundedToCents = step.RoundedToCents,
+        RoundedToTenths = step.RoundedToTenths,
         Case = step.Case switch { DeductibleCase.Met => "met", DeductibleCase.NotMet => "notMet", _ => null },
     };
 
@@ -158,6 +159,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
     {
         PaymentSystem = total.System,
         Setting = total.Setting,
+        QpStatus = QpStatus(total.Qualifying),
         Amount = Kind(total.Kind),
         Value = Amount(total.Amount),
         LinesIncluded = total.Lines.Included,
@@ -171,6 +173,14 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             s.Lines.Included,
             [.. s.Labels.Select(Reason)]))],
         Labels = [.. total.Labels.Select(Reason)],
+    };
+
+    /// <summary>How the API names a qualifying APM participant status (ADJ-10).</summary>
+    public static string? QpStatus(bool? qualifying) => qualifying switch
+    {
+        true => "qp",
+        false => "notQp",
+        null => null,
     };
 
     private static string Geography(Geography geography) => geography switch
@@ -204,6 +214,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
     {
         PaymentSystem = estimate.System,
         Setting = estimate.Setting,
+        QpStatus = QpStatus(estimate.Qualifying),
         Amounts = estimate.Amounts.OrderBy(a => a.Key).ToDictionary(a => Kind(a.Key), a => Amount(a.Value)),
         Facts = new FactsBody
         {
@@ -225,17 +236,20 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
         Attention = [.. estimate.Attention.Select(a => Attention(a, load))],
         References = [.. estimate.References.Select(r => new ReferenceBody(
             Reason(r.Label), r.Status, r.Amount is { } amount ? Money(amount) : null, r.Calculated, r.Source is { } source ? Source(source) : null))],
+        Bonuses = [.. estimate.Bonuses.Select(b => new BonusBody(b.Rule, Reason(b.Label), Amount(b.Amount)))],
         Trace = Trace ? [.. estimate.Trace.Select(Step)] : null,
         Checks = [.. estimate.Checks.Select(Check)],
     };
 
-    private static ChargeReviewBody Review(ChargeReview review) => new()
+    /// <summary>How the charge compares, as the API, MCP and bulk jobs show it (CHG-01, ADJ-02).</summary>
+    public static ChargeReviewBody Review(ChargeReview review) => new()
     {
         Status = review.Status switch
         {
             ChargeStatus.BelowFeeSchedule => "chargeBelowFeeSchedule",
             ChargeStatus.EqualToFeeSchedule => "chargeEqualsFeeSchedule",
             ChargeStatus.AboveFeeSchedule => "chargeAboveFeeSchedule",
+            ChargeStatus.AboveLimitingCharge => "chargeAboveLimitingCharge",
             _ => "notCompared",
         },
         Reason = Reason(review.Reason),
@@ -243,5 +257,6 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
         FeeSchedule = review.FeeSchedule is { } fee ? Money(fee) : null,
         Allowed = review.Allowed is { } allowed ? Money(allowed) : null,
         Difference = review.Difference is { } difference ? Money(difference) : null,
+        LimitingCharge = review.LimitingCharge is { } limiting ? Money(limiting) : null,
     };
 }

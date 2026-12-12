@@ -90,6 +90,9 @@ interface FileRow {
               @if (step.roundedToCents) {
                 <span class="rounded">rounded to cents</span>
               }
+              @if (step.roundedToTenths) {
+                <span class="rounded">rounded to one decimal</span>
+              }
             </p>
             <p class="substituted">{{ step.substituted }} =&nbsp;{{ shown(step.result) }}</p>
             @if (step.facts.length > 0) {

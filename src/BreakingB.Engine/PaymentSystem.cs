@@ -38,11 +38,26 @@ public abstract class PaymentSystem
     /// <summary>Whether it pays for the code. Without data for the day, whether it does on any other.</summary>
     public abstract bool Applies(LineContext line);
 
+    /// <summary>
+    /// Whether it decides on Level I modifiers itself, from its own files and confirmed rules (ADR 0021). Elsewhere a line
+    /// with one is unpriced until an Admin confirms its rule.
+    /// </summary>
+    public virtual bool ReadsLevelOneModifiers => false;
+
+    /// <summary>Whether the line's units change its amount; when not, no default for them is assumed.</summary>
+    public virtual bool UsesUnits(LineContext line) => true;
+
     /// <summary>Why it cannot say whether it pays for the code, if it cannot.</summary>
     public virtual Reason? NoData(LineContext line) => null;
 
     /// <summary>The settings it pays differently for, when none is entered. They exclude each other (PS-04).</summary>
     public virtual IReadOnlyList<string?> Settings(LineContext line) => [null];
+
+    /// <summary>
+    /// Whether the clinician is a qualifying APM participant, for each estimate it gives when that changes the amount
+    /// and is unknown (ADJ-10); null when it does not matter. They exclude each other like settings.
+    /// </summary>
+    public virtual IReadOnlyList<bool?> Qualifying(LineContext line) => [null];
 
     /// <summary>The rate for one unit. Null after telling the draft why there is none, or that Medicare pays nothing.</summary>
     public abstract TraceValue? FindRate(LineContext line, Draft draft);
@@ -59,6 +74,15 @@ public abstract class PaymentSystem
     public virtual CostShare CostShare(LineContext line) =>
         new(true, line.Data.Policy.Find(Policy.Coinsurance, line.Day) is { } standard ? new TraceValue("Coinsurance", standard.Value, new PolicySource(standard), ValueFormat.Percent) : null);
 
+    /// <summary>
+    /// What changes Medicare's payment alone, after the deductible and coinsurance and before sequestration, in order
+    /// (ADJ-04). The patient's share stays as it was.
+    /// </summary>
+    public virtual IEnumerable<PaymentFactor> PaymentFactors(Draft draft) => [];
+
+    /// <summary>What Medicare pays apart from the claim, as a share of its payment (ADJ-03). Never in a total.</summary>
+    public virtual IEnumerable<BonusRule> Bonuses(Draft draft) => [];
+
     /// <summary>The inputs that matter for the line, beyond those that always do (ENG-06).</summary>
     public virtual IEnumerable<InputNeed> Inputs(LineContext line) => [];
 
@@ -69,6 +93,16 @@ public abstract class PaymentSystem
         : rate.State is not null && rate.State != line.Line.State ? new Reason(ReasonCodes.RateMismatch, ("what", "state"))
         : null;
 }
+
+/// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
+/// <param name="Name">What the step gives.</param>
+public sealed record PaymentFactor(string Rule, string Name, TraceValue Factor);
+
+/// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
+/// <param name="Label">What it is, or why its amount is unknown.</param>
+/// <param name="Share">Of Medicare's payment; null when the amount is unknown.</param>
+/// <param name="Facts">What makes the line earn it, such as the row that lists the place.</param>
+public sealed record BonusRule(string Rule, Reason Label, TraceValue? Share, IReadOnlyList<TraceFact>? Facts = null);
 
 /// <param name="Deductible">Whether the deductible applies, or may when <paramref name="Unknown"/>.</param>
 /// <param name="Coinsurance">Null when the parameter is missing for the date.</param>
@@ -103,7 +137,7 @@ public abstract class Adjustment
     /// Which lines it links: those with the same key, by the scope CMS documents. A null key means it
     /// does not apply.
     /// </summary>
-    /// <param name="encounter">Every line of the encounter in the same payment system and setting.</param>
+    /// <param name="encounter">Every line of the encounter in the same payment system, whatever its setting or status.</param>
     public abstract string? Link(LineContext line, IReadOnlyList<LineContext> encounter);
 
     /// <summary>What it lacks to apply, if anything.</summary>
@@ -121,20 +155,36 @@ public abstract class Adjustment
 
 /// <summary>The lesser of the charge and the running amount (ADJ-09). A charge of zero caps nothing (CHG-02).</summary>
 /// <param name="name">What the step gives, as the rule is named.</param>
-public sealed class ChargeCap(string rule, int position, string name = "Lesser of the charge and the fee schedule amount") : Adjustment
+/// <param name="otherSide">
+/// For a payment system that pays both sides of a bilateral procedure on the lesser of their total charge and its amount,
+/// the line for the other side, if any.
+/// </param>
+public sealed class ChargeCap(string rule, int position, string name = "Lesser of the charge and the fee schedule amount", Func<LineContext, IReadOnlyList<LineContext>, LineContext?>? otherSide = null) : Adjustment
 {
     public override string Rule => rule;
 
     public override int Position => position;
 
-    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => line.Line.Charge > 0 ? line.Line.Id : null;
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) => line.Line.Charge > 0
+        ? otherSide?.Invoke(line, encounter) is { Line.Charge: > 0 } other ? string.Join("|", new[] { line.Line.Id, other.Line.Id }.Order(StringComparer.Ordinal)) : line.Line.Id
+        : null;
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {
+        var before = linked.ToDictionary(d => d, d => d.Running?.Value);
         foreach (var draft in linked)
         {
-            draft.BeforeCap = draft.Running?.Value;
-            draft.Change(rule, name, Operation.LesserOf, new TraceValue("Charge", draft.Line.Line.Charge!.Value, new EntrySource("charge")));
+            draft.BeforeCap = before[draft];
+            var charge = new TraceValue("Charge", draft.Line.Line.Charge!.Value, new EntrySource("charge"));
+            if (linked.Count == 2 && linked.First(d => d != draft) is var other && before[other] is { } amount)
+            {
+                // Either side may use the other's charge above its amount, so the two together pay the lesser of the total
+                // charge and the total amount.
+                var spare = new TraceValue("Other side's charge above its amount", Math.Max(0, other.Line.Line.Charge!.Value - amount), new StatedByRule(rule));
+                charge = draft.Trace.Add(rule, "Charge, with the other side's charge above its amount", Operation.Add, [charge, spare]);
+            }
+
+            draft.Change(rule, name, Operation.LesserOf, charge);
         }
     }
 }

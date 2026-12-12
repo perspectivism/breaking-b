@@ -1,6 +1,6 @@
 # Physician fee schedule (PS-PFS)
 
-How Medicare Part B pays under the Physician Fee Schedule (PFS), and how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files. **Status: draft (Spec 2 A1).** Nothing here is implemented yet.
+How Medicare Part B pays under the Physician Fee Schedule (PFS), how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) files, and how it prices from them. **Status: implemented in Spec 2 C1**, as [How Breaking B prices it](#how-breaking-b-prices-it) describes; what each rule covers is in [rule coverage](../reference/rule-coverage.md#physician-fee-schedule).
 
 Current Procedural Terminology (CPT) modifiers are described in words and never listed. Breaking B will read them [from CMS's manual](../adr/0021-payment-modifiers.md).
 
@@ -18,6 +18,7 @@ Current Procedural Terminology (CPT) modifiers are described in words and never 
 - [Practitioner type](#practitioner-type)
 - [Participation and the limiting charge](#participation-and-the-limiting-charge)
 - [Shortage area bonus](#shortage-area-bonus)
+- [How Breaking B prices it](#how-breaking-b-prices-it)
 - [Inputs, limits and validation](#inputs-limits-and-validation)
 - [Open questions](#open-questions)
 - [Related](#related)
@@ -39,16 +40,19 @@ Retrieved 2026-12-08.
 | S9 | [Change request 7442](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r995otn.pdf) (2011): imaging reduction |
 | S10 | [Change request 7848](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1149otn.pdf) (2012): cardiovascular and ophthalmology reductions |
 | S11 | [Change request 7050](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r826otn.pdf) (2010): therapy reduction |
+| S12 | [Title 42 of the Code of Federal Regulations (CFR), section 414.62](https://www.ecfr.gov/current/title-42/section-414.62): clinical psychologists (retrieved 2026-12-11) |
+| S13 | [PFS national payment amount file](https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file) |
+| S14 | [Mandatory Payment Reductions in the Medicare Fee-for-Service Program, "Sequestration"](https://www.cms.gov/outreach-and-education/outreach/ffsprovpartprog/downloads/2013-03-08-standalone.pdf) (CMS, March 8, 2013; retrieved 2026-12-11) |
 
 ## Release files
 
 S1 lists releases by year and letter: `RVU26A` to `RVU26D` for 2026, and `RVU27A`. The letter is the quarter the release takes effect: A January, B April, C July, D October. File names carry an update date, so a corrected file can have a new name. Releases from 2026 are loaded, the first year with a conversion factor for Qualifying Alternative Payment Model (APM) Participants (QPs).
 
-Each release is a ZIP archive with the relative value file in three formats, the GPCI file, the localities, the anesthesia factors, the OPPS cap amounts and the record layout (`RVU26D.pdf`, `RVU27A.pdf`). Breaking B reads, as described in its [source definition](../../data/sources/physician-fee-schedule.yaml):
+Each release is a ZIP archive with the relative value file in three formats, the Geographic Practice Cost Index (GPCI) file, the localities, the anesthesia factors, the amounts for the cap at the Outpatient Prospective Payment System (OPPS) rate and the record layout (`RVU26D.pdf`, `RVU27A.pdf`). Breaking B reads, as described in its [source definition](../../data/sources/physician-fee-schedule.yaml):
 
 | File | Read | 2026 | From 2027 |
 | --- | --- | --- | --- |
-| Relative values, fixed-width text | Each code and modifier: status, the three RVUs and both NA indicators, the policy indicators, the endoscopic base code, the imaging family, the conversion factor and the three values for the OPPS imaging cap | `PPRRVU<year>_<month>_nonQPP.txt` | `PPRRVU<year>_<month>.txt` |
+| Relative values, fixed-width text | Each code and modifier: status, the three relative value units (RVUs) and both "not applicable" (NA) indicators, the policy indicators, the endoscopic base code, the imaging family, the conversion factor and the three values for the OPPS imaging cap | `PPRRVU<year>_<month>_nonQPP.txt` | `PPRRVU<year>_<month>.txt` |
 | Values for QPs | The QP conversion factor and the QP values for the imaging cap | `PPRRVU<year>_<month>_QPP.txt`: only the codes with status A, C, R or T | Columns of the same file |
 | `GPCI<year>.csv` | The three GPCIs of each contractor and locality | With the 1.0 work floor | Without it |
 
@@ -62,7 +66,7 @@ Each release is a ZIP archive with the relative value file in three formats, the
 
 `[(work RVU x work GPCI) + (PE RVU x PE GPCI) + (MP RVU x MP GPCI)] x conversion factor` (S2, 20.1)
 
-RVU is a relative value unit, GPCI a Geographic Practice Cost Index, PE practice expense and MP malpractice. The PE RVU is the facility or the non-facility one.
+PE is practice expense and MP malpractice. The PE RVU is the facility or the non-facility one.
 
 The worked example in S2 (20.1.B) contradicts its own formula, so it is never a test value.
 
@@ -132,7 +136,7 @@ Which services reduce each other, and which one is paid in full:
 | --- | --- | --- |
 | 2, 3 | Physician or group, session or day (S2, 40.6) | The highest fee schedule amount |
 | 4 | Physician, session and day (S9) | The highest technical component and, separately, the highest professional one |
-| 5 | Billing provider and day, across therapy disciplines (S11); units of one code count as well (S8, 10.7) | The unit with the highest practice expense RVU; of equals, the highest total |
+| 5 | Billing provider and day, across therapy disciplines (S11); units of one code count as well (S8, 10.7) | The unit with the highest practice expense RVU; of equals, the higher charge, then the first entered (an assumption: [open items](../open-items.md)) |
 | 6, 7 | Physician or group, and day, each indicator apart (S10) | The highest technical component |
 
 - The facility or non-facility rate is chosen first (S2, 40.6.A).
@@ -166,6 +170,7 @@ From S5, for services from January 1, 2027:
 | Physician assistant | 85 (S2, 110) |
 | Nurse practitioner, clinical nurse specialist | 85 (S2, 120) |
 | Certified nurse-midwife | 100 since 2011 (S2, 130.1) |
+| Clinical psychologist | 100 (S12) |
 | Clinical social worker | 75 (S2, 150) |
 | Marriage and family therapist, mental health counselor | 75 of the clinical psychologist amount (S2, 240 and 250) |
 
@@ -183,9 +188,23 @@ Since January 1, 2022, therapy provided wholly or partly by an assistant (modifi
 
 A physician's professional service in a primary care Health Professional Shortage Area (HPSA), or a psychiatrist's in a mental health one, earns 10 percent of the amount Medicare pays, quarterly. Only one bonus applies per service. ZIP codes on CMS's yearly lists earn it automatically; other qualifying locations need modifier AQ (S7).
 
+## How Breaking B prices it
+
+- **Row.** A modifier with its own row, such as TC, picks that row; otherwise the global row prices the line. A technical component without a row of its own, or a code without a global row, is unpriced with the reason.
+- **Status.** A and T are priced; R is priced from the published values and labeled, as CMS's national payment amount file prices it (S13); the layout adds that coverage is restricted. B and P give no separate payment and I, M and N no payment, each with its reason; C is contractor priced (PS-03). J goes to [anesthesia](anesthesia.md); E and X to other payment systems.
+- **Reference amounts (PS-10).** The layout documents no status's values for reference use: where status B shows RVUs, "they are not used for Medicare payment", and status P has none. So a line Medicare does not pay says that CMS publishes no reference value.
+- **Status T.** Not paid when the same day has another line priced under this fee schedule. Another injection does not count as such a service: the layout does not say, so this is an assumption ([open items](../open-items.md)).
+- **Formula.** Rounded to the cent once, at the end. Without a ZIP code, every GPCI is 1 and the amount is labeled national. A ZIP code that spans localities needs its last four digits.
+- **Settings.** When none is entered, every priced line has a facility and a non-facility estimate, labeled where CMS marks the setting as rarely used. The place of service does not yet choose one ([known limitations](../known-limitations.md)).
+- **QP status.** When the release has values for QPs, as CMS's do from 2026, and the status is unknown: a QP and a not-QP estimate, each with its own totals and deductible scenarios (ADJ-10). A line can override the worksheet's status.
+- **Reductions,** in order: status T, bilateral, multiple procedures, the imaging cap, the assistant, the practitioner's share, participation, and the lesser of the charge. The lines entered for the day are taken as one practitioner's, except that AS marks an assistant's, which the surgeon's reductions do not count. Bilateral pairs are RT and LT lines of one unit each, or, under indicators 1 to 3, one line of 2 units; the Level I bilateral modifier and the other Level I modifiers wait for an Admin's confirmation ([decision 0021](../adr/0021-payment-modifiers.md)), so such lines are unpriced with the reason. Under indicators 0, 1 and 2, the two sides together pay the lesser of their total charge and the bilateral amount: each side can use the other's charge above its amount. Under indicator 3, each side is capped by its own charge, and 2 units are one procedure for the multiple procedure ranking. Lines entered with different settings or qualifying statuses are still ranked, paired and capped together, in each combination of setting and status that the totals show, with ties broken in the order the lines were entered. A line whose amount differs between those combinations, because another line's setting or status is not entered, is left unpriced with that reason. If only its amount before the charge cap or its limiting charge differs, the line is priced, but its charge is not compared and no limiting charge is shown, with that reason. Co-surgeons, team surgery, global periods and the 2027 rules are not implemented.
+- **Participation.** Nonparticipating: 95 percent. On a claim that is not assigned, the limiting charge is 115 percent of that, rounded to the cent; the patient owes the lesser of the charge and the limiting charge, less what Medicare pays, and charge review shows a charge above the limiting charge (CHG-01).
+- **Payment factors.** An entered Merit-based Incentive Payment System (MIPS) adjustment and then CQ or CO (85 percent) change Medicare's payment after the deductible and coinsurance and before sequestration, never the patient's cost sharing. On a claim that is not assigned, Medicare pays the patient, so these factors and sequestration reduce what the patient gets back and raise what they owe on balance: CMS's sequestration notice says "Medicare's payment to beneficiaries for unassigned claims is subject to the 2 percent reduction" (S14); for MIPS, see the [open items](../open-items.md). CQ needs GP and CO needs GO, or Medicare returns the claim as unprocessable (S8, 20.1), so such a line is unpriced. A QP is not MIPS eligible (42 CFR 414.1310(b)(1)(i)), so the QP estimate has no MIPS adjustment.
+- **Shortage area bonus.** For a physician's professional service, not one with AS alone: 10 percent of Medicare's payment after sequestration, shown apart and never in a total (ADJ-03). By the professional and technical component indicator (S2, 90.4.5), a technical component and indicators 3, 5, 7 and 9 earn none; a global service of indicator 1 or 4 is undetermined, since only its professional part earns it. A listed ZIP code earns it; AQ on an unlisted one is labeled claimed, not verified; a mental health shortage area alone is undetermined, since that bonus is for psychiatrists.
+
 ## Inputs, limits and validation
 
-- **Inputs:** code, date of service, locality or ZIP code, place of service, modifiers, units, charge, practitioner type, participation, QP status, and the other lines that day.
+- **Inputs:** code, date of service, locality or ZIP code, setting, modifiers, units, charge, practitioner type, participation, QP status, MIPS adjustment, and the other lines that day.
 - **Needs claim history (PS-05):** earlier surgery whose global period covers the service, and therapy thresholds.
 - **History:** releases by year on S1; how far back is not checked.
 - **Validation:** CMS's [national payment amount file](https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file), once its terms are accepted.
@@ -194,10 +213,9 @@ A physician's professional service in a primary care Health Professional Shortag
 
 1. How the 2027 same-day reduction combines with the multiple procedure reductions.
 2. Which status values carry reference amounts (PS-10), and any value added since S3 was revised in 2019.
-3. The remaining practitioner types.
-4. Rounding inside the formula.
-5. Whether imaging, like indicators 6 and 7, now also counts a group's other physicians.
-6. Where the nonparticipating percentage falls against the reductions.
+3. Whether imaging, like indicators 6 and 7, now also counts a group's other physicians.
+4. Where the nonparticipating percentage falls against the reductions; Breaking B applies it after them.
+5. Whether the MIPS adjustment comes before sequestration, and whether the shortage area bonus is 10 percent of the payment before or after it ([open items](../open-items.md)).
 
 ## Related
 

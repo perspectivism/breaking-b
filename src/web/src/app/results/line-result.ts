@@ -106,6 +106,21 @@ import { sourceText } from '../shared/source-text';
           }
         </div>
       }
+      @for (bonus of e.bonuses; track bonus.rule) {
+        <div class="reference">
+          <p>
+            {{ bonus.label.text }}
+            @if (bonus.amount.status === 'available' && bonus.amount.value) {
+              <span class="amount">{{ dollars(bonus.amount.value) }}</span>
+            }
+            @for (scenario of bonus.amount.scenarios ?? []; track scenario.deductible) {
+              <span class="amount"
+                >{{ scenarioName(scenario.deductible) }}: {{ dollars(scenario.value) }}</span
+              >
+            }
+          </p>
+        </div>
+      }
       @if (e.facts.chargeReview.status !== 'notCompared') {
         <p class="charge">Charge review: {{ e.facts.chargeReview.reason.text }}</p>
       }

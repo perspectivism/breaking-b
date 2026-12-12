@@ -343,7 +343,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             await using var command = Database.Source.CreateCommand(
                 """
                 INSERT INTO release.dataset (id, title, loadable, may_retrieve)
-                SELECT id, id, true, true FROM unnest(ARRAY['ambulance', 'dmepos', 'hcpcs', 'part-b-drugs', 'zip-locality']) AS id
+                SELECT id, id, true, true FROM unnest(ARRAY['ambulance', 'anesthesia', 'anesthesia-base-units', 'dmepos', 'hcpcs', 'part-b-drugs', 'physician-fee-schedule', 'zip-locality']) AS id
                 ON CONFLICT DO NOTHING;
                 UPDATE release.dataset SET checked_at = '2026-05-01T06:00:00Z';
                 """);

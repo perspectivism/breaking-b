@@ -74,6 +74,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
         {
             System = draft.System.Id,
             Setting = draft.Setting,
+            Qualifying = draft.Qualifying,
             Amounts = amounts,
             Facts = new EstimateFacts
             {
@@ -86,10 +87,18 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             },
             Attention = Finish(Collect(draft, amounts, labels, checks), line, draft.System.Id),
             References = draft.References,
+            Bonuses = Bonuses(draft),
             Trace = draft.Trace.Steps,
             Checks = checks,
         };
     }
+
+    // A bonus whose share is known has an amount when Medicare's payment has one.
+    private static List<BonusAmount> Bonuses(Draft draft) =>
+    [
+        .. draft.System.Bonuses(draft).Select(b => draft.BonusAmounts.GetValueOrDefault(b.Rule)
+            ?? new BonusAmount(b.Rule, b.Label, Amount.None(b.Share is null ? b.Label : draft.Medicare?.Reason ?? b.Label))),
+    ];
 
     private static CheckResult Validity(EvaluatedLine line) => line.Basis.Provisional
         ? new CheckResult(CommonRules.Validity, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.NearestPriorRelease)], [])
@@ -118,7 +127,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             labels.Add(new Reason(ReasonCodes.NationalAmount, ("field", "zip")));
         }
 
-        if (line.Request.Units is null && !draft.System.Inputs(draft.Line).Any(i => i is { Input: "units", Required: true }))
+        if (line.Request.Units is null && draft.System.UsesUnits(draft.Line) && !draft.System.Inputs(draft.Line).Any(i => i is { Input: "units", Required: true }))
         {
             labels.Add(new Reason(ReasonCodes.DefaultUnits, ("field", "units")));
         }
@@ -128,7 +137,9 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             labels.Add(new Reason(ReasonCodes.DefaultCharge, ("field", "charge")));
         }
 
-        if (draft.Running is not null)
+        // An entered participation replaces the assumption only where the payment system reads it; elsewhere the line
+        // is still priced as assigned (ENG-07).
+        if (draft.Running is not null && (line.Request.Participation is null || !draft.System.Inputs(draft.Line).Any(i => i.Input == "participation")))
         {
             labels.Add(new Reason(ReasonCodes.DefaultAssignment));
         }
@@ -146,6 +157,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             : charge == 0 ? new Reason(ReasonCodes.ChargeZero, ("field", "charge"))
             : draft.Fee is null ? draft.FeeGap?.Code == ReasonCodes.ContractorPriced ? draft.FeeGap : new Reason(ReasonCodes.AmountUnavailable)
             : draft.BeforeEdits.Count > 0 ? BeforeEdits(draft.BeforeEdits)
+            : draft.Unsettled is { } unsettled ? unsettled
             : IsCapped(draft) && draft.BeforeCap is null ? new Reason(ReasonCodes.AmountUnavailable)
             : null;
         if (why is not null)
@@ -156,13 +168,19 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
         // The fee schedule amount before the cap, after any reduction CMS applies to the amount itself.
         var fee = draft.BeforeCap ?? draft.Fee!.Value;
         var difference = charge!.Value - fee;
+        if (draft.LimitingCharge is { } limiting && charge > limiting)
+        {
+            return new ChargeReview(
+                ChargeStatus.AboveLimitingCharge, new Reason(ReasonCodes.ChargeAboveLimiting, ("amount", limiting.ToString("$0.00", System.Globalization.CultureInfo.InvariantCulture))), charge, fee, draft.Running?.Value, difference, limiting);
+        }
+
         var (status, code) = difference switch
         {
             > 0 => (ChargeStatus.AboveFeeSchedule, ReasonCodes.ChargeAbove),
             < 0 => (ChargeStatus.BelowFeeSchedule, IsCapped(draft) ? ReasonCodes.ChargeBelow : ReasonCodes.ChargeBelowUncapped),
             _ => (ChargeStatus.EqualToFeeSchedule, ReasonCodes.ChargeEqual),
         };
-        return new ChargeReview(status, new Reason(code), charge, fee, draft.Running?.Value, difference);
+        return new ChargeReview(status, new Reason(code), charge, fee, draft.Running?.Value, difference, draft.LimitingCharge);
     }
 
     private static Attention Collect(Draft draft, Dictionary<AmountKind, Amount> amounts, IReadOnlyList<Reason> labels, IReadOnlyList<CheckResult> checks)

@@ -5,6 +5,11 @@
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files",
       "retrieved": "2026-12-08"
     },
+    "anesthesia-center": {
+      "title": "Anesthesiologists center: base units and anesthesia conversion factors",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center",
+      "retrieved": "2026-12-11"
+    },
     "benefit-chapter-10": {
       "title": "Medicare Benefit Policy Manual, chapter 10",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
@@ -19,6 +24,11 @@
       "title": "42 CFR 410.160, Part B annual deductible",
       "url": "https://www.ecfr.gov/current/title-42/section-410.160",
       "retrieved": "2026-12-09"
+    },
+    "cfr-414-1310": {
+      "title": "42 CFR 414.1310, Applicability (MIPS)",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.1310",
+      "retrieved": "2026-12-11"
     },
     "cfr-414-210": {
       "title": "42 CFR 414.210, General payment rules",
@@ -40,10 +50,25 @@
       "url": "https://www.ecfr.gov/current/title-42/section-414.610",
       "retrieved": "2026-12-09"
     },
+    "cfr-414-62": {
+      "title": "42 CFR 414.62, Fee schedule for clinical psychologist services",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.62",
+      "retrieved": "2026-12-11"
+    },
     "cfr-414-904": {
       "title": "42 CFR 414.904, Average sales price as the basis for payment",
       "url": "https://www.ecfr.gov/current/title-42/section-414.904",
       "retrieved": "2026-12-09"
+    },
+    "chapter-1": {
+      "title": "Medicare Claims Processing Manual, chapter 1",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
+      "retrieved": "2026-12-08"
+    },
+    "chapter-12": {
+      "title": "Medicare Claims Processing Manual, chapter 12",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
+      "retrieved": "2026-12-11"
     },
     "chapter-15": {
       "title": "Medicare Claims Processing Manual, chapter 15",
@@ -59,6 +84,11 @@
       "title": "Medicare Claims Processing Manual, chapter 20",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
       "retrieved": "2026-12-08"
+    },
+    "chapter-5": {
+      "title": "Medicare Claims Processing Manual, chapter 5",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c05.pdf",
+      "retrieved": "2026-12-11"
     },
     "covid-monoclonal": {
       "title": "COVID-19 monoclonal antibodies",
@@ -80,10 +110,35 @@
       "url": "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update",
       "retrieved": "2026-12-08"
     },
+    "hpsa": {
+      "title": "Physician bonuses in Health Professional Shortage Areas",
+      "url": "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas",
+      "retrieved": "2026-12-08"
+    },
+    "mips-2019": {
+      "title": "Fact Sheet: 2019 MIPS Payment Adjustments based on 2017 MIPS Scores",
+      "url": "https://www.cms.gov/files/document/2019-mips-payment-adjustment-fact-sheet2018-11-29pdf",
+      "retrieved": "2026-12-11"
+    },
     "mue": {
       "title": "Medically Unlikely Edits",
       "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits",
       "retrieved": "2026-12-08"
+    },
+    "pfs-2027": {
+      "title": "CY 2027 Medicare Physician Fee Schedule final rule fact sheet",
+      "url": "https://www.cms.gov/newsroom/fact-sheets/calendar-year-cy-2027-medicare-physician-fee-schedule-final-rule",
+      "retrieved": "2026-12-08"
+    },
+    "pfs-2027-rule": {
+      "title": "CY 2027 Physician Fee Schedule final rule",
+      "url": "https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other",
+      "retrieved": "2026-12-08"
+    },
+    "rvu-layout": {
+      "title": "PFS relative value file record layout (RVU27A.pdf)",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files",
+      "retrieved": "2026-12-11"
     },
     "sequestration": {
       "title": "CMS notice of March 8, 2013, Mandatory Payment Reductions",
@@ -607,6 +662,449 @@
       "sources": [
         {
           "document": "mue"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.status",
+      "system": "physician-fee-schedule",
+      "name": "Payment status",
+      "status": "implemented",
+      "limits": "Status R is priced from the published relative values and labeled restricted coverage. Status C is contractor priced.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "rvu-layout",
+          "section": "attachment A"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.formula",
+      "system": "physician-fee-schedule",
+      "name": "Fee schedule amount from relative values, GPCIs and the conversion factor",
+      "status": "implemented",
+      "limits": "Rounded to the cent once. National indices of 1 without a ZIP code.",
+      "evidence": "licensed_tier",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "20.1"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.qualifying",
+      "system": "physician-fee-schedule",
+      "name": "Conversion factor for qualifying APM participants",
+      "status": "implemented",
+      "limits": "From 2026. Both estimates when the status is unknown.",
+      "evidence": "licensed_tier",
+      "sources": [
+        {
+          "document": "rvu-layout"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.injection",
+      "system": "physician-fee-schedule",
+      "name": "Status T: paid only without another fee schedule service that day",
+      "status": "implemented",
+      "limits": "Sees only the lines entered; another injection does not count.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "rvu-layout",
+          "section": "attachment A"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.bilateral",
+      "system": "physician-fee-schedule",
+      "name": "Bilateral procedures",
+      "status": "implemented",
+      "limits": "The Level I bilateral modifier needs an Admin's confirmation (ADR 0021); RT and LT lines and 2 units are priced.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "40.7"
+        },
+        {
+          "document": "rvu-layout",
+          "section": "bilateral indicator"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.multiple-procedures",
+      "system": "physician-fee-schedule",
+      "name": "Multiple procedure reductions",
+      "status": "implemented",
+      "limits": "Sees only the lines entered, as one practitioner's services.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "40.6"
+        },
+        {
+          "document": "rvu-layout",
+          "section": "multiple procedure indicator"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.imaging-cap",
+      "system": "physician-fee-schedule",
+      "name": "Imaging capped at the outpatient amount",
+      "status": "implemented",
+      "evidence": "licensed_tier",
+      "sources": [
+        {
+          "document": "rvu-layout",
+          "section": "OPPS payment amounts"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.assistant",
+      "system": "physician-fee-schedule",
+      "name": "Assistant at surgery",
+      "status": "implemented",
+      "limits": "Modifier AS. The Level I assistant modifiers need an Admin's confirmation (ADR 0021).",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "20.4.3, 110.2, 120.1"
+        },
+        {
+          "document": "rvu-layout",
+          "section": "assistant at surgery indicator"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.co-surgeons",
+      "system": "physician-fee-schedule",
+      "name": "Co-surgeons and team surgery",
+      "status": "not_implemented",
+      "limits": "Their modifiers are Level I and need an Admin's confirmation (ADR 0021); such lines are not priced.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "40.8"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.practitioner",
+      "system": "physician-fee-schedule",
+      "name": "Nonphysician practitioners' share",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "110 to 250"
+        },
+        {
+          "document": "cfr-414-62"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.participation",
+      "system": "physician-fee-schedule",
+      "name": "Nonparticipating providers",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "20.4.1"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.limiting-charge",
+      "system": "physician-fee-schedule",
+      "name": "Limiting charge on claims that are not assigned",
+      "status": "implemented",
+      "limits": "The patient owes up to the limiting charge less what Medicare pays them, after sequestration.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-1",
+          "section": "30.3.12"
+        },
+        {
+          "document": "sequestration"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.therapy-assistant",
+      "system": "physician-fee-schedule",
+      "name": "Therapy furnished by an assistant",
+      "status": "implemented",
+      "limits": "Applied to Medicare's payment before sequestration.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-5",
+          "section": "20.1"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.mips",
+      "system": "physician-fee-schedule",
+      "name": "MIPS payment adjustment as entered",
+      "status": "implemented",
+      "limits": "The adjustment is entered, not looked up. Applied before sequestration; no CMS source found states that order.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "mips-2019"
+        },
+        {
+          "document": "cfr-414-1310",
+          "section": "(b)(1)(i), (d)"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.hpsa",
+      "system": "physician-fee-schedule",
+      "name": "Health Professional Shortage Area bonus",
+      "status": "partial",
+      "limits": "Shown apart from the totals. Undetermined for a global service and for mental health shortage areas.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "90.4.1, 90.4.4, 90.4.5"
+        },
+        {
+          "document": "hpsa"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.modifiers",
+      "system": "physician-fee-schedule",
+      "name": "Physician fee schedule modifiers",
+      "status": "partial",
+      "limits": "Others are reported, not evaluated.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "40"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.lesser-of",
+      "system": "physician-fee-schedule",
+      "name": "Lesser of the charge and the fee schedule amount",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "20"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.formula",
+      "system": "anesthesia",
+      "name": "Base and time units times the anesthesia conversion factor",
+      "status": "implemented",
+      "limits": "Needs a ZIP code. Rounded to the cent once; no CMS source found states the rounding.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "50.A, 140.3"
+        },
+        {
+          "document": "anesthesia-center"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.time-units",
+      "system": "anesthesia",
+      "name": "Time units from anesthesia minutes",
+      "status": "implemented",
+      "limits": "Every code gets time units, including the one that chapter 12, 50.G excludes, which public software cannot name.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "50.G"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.qualifying",
+      "system": "anesthesia",
+      "name": "Anesthesia conversion factor for qualifying APM participants",
+      "status": "implemented",
+      "limits": "From 2026. Both estimates when the status is unknown.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "anesthesia-center"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.medical-direction",
+      "system": "anesthesia",
+      "name": "Medically directed rate",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "50.C, 140.4.2"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.supervision",
+      "system": "anesthesia",
+      "name": "Medically supervised rate",
+      "status": "implemented",
+      "limits": "Three base units; the extra unit for presence at induction is left to the contractor.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "50.D"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.multiple-procedures",
+      "system": "anesthesia",
+      "name": "Multiple anesthesia procedures",
+      "status": "not_implemented",
+      "limits": "Billed as one line with the highest base units and the total time; each line is priced as entered.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "50.E"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.mips",
+      "system": "anesthesia",
+      "name": "MIPS payment adjustment as entered",
+      "status": "implemented",
+      "limits": "The adjustment is entered, not looked up. Applied before sequestration; no CMS source found states that order.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "mips-2019"
+        },
+        {
+          "document": "cfr-414-1310",
+          "section": "(b)(1)(i), (d)"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.modifiers",
+      "system": "anesthesia",
+      "name": "Anesthesia modifiers",
+      "status": "partial",
+      "limits": "Payment modifiers are evaluated; QS, G8, G9 and GC are informational; others are reported, not evaluated.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "50.I, 140.3.3"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.hpsa",
+      "system": "anesthesia",
+      "name": "Health Professional Shortage Area bonus",
+      "status": "partial",
+      "limits": "For a physician's anesthesia (AA, AD, QK or QY), shown apart from the totals. Undetermined for mental health shortage areas.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "90.4.4, 90.4.5.B"
+        },
+        {
+          "document": "hpsa"
+        }
+      ]
+    },
+    {
+      "id": "anesthesia.lesser-of",
+      "system": "anesthesia",
+      "name": "Lesser of the charge and the fee schedule amount",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "20"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.global-surgery",
+      "system": "physician-fee-schedule",
+      "name": "Global surgery periods",
+      "status": "not_implemented",
+      "limits": "Needs claims history: the earlier surgery whose period covers the service.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-12",
+          "section": "40.1 to 40.4"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.same-day-reduction",
+      "system": "physician-fee-schedule",
+      "name": "Same-day visit and procedure reduction, from 2027",
+      "status": "not_implemented",
+      "limits": "The visit is marked by a Level I modifier, which needs an Admin's confirmation (ADR 0021).",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "pfs-2027-rule"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.visit-complexity",
+      "system": "physician-fee-schedule",
+      "name": "Visit complexity modifiers B1 and B2, from 2027",
+      "status": "not_implemented",
+      "limits": "Lines with them are priced without the increase, and the modifier check reports them as not evaluated.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "pfs-2027"
         }
       ]
     }

@@ -1,7 +1,7 @@
 namespace BreakingB.Engine;
 
 /// <summary>An estimate while it is being worked out.</summary>
-public sealed class Draft(PaymentSystem system, string? setting, LineContext line)
+public sealed class Draft(PaymentSystem system, string? setting, LineContext line, bool? qualifying = null)
 {
     internal static readonly AmountKind[] AfterFee = [AmountKind.Allowed, AmountKind.MedicarePayment, AmountKind.PatientResponsibility];
 
@@ -13,9 +13,12 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     public string? Setting => setting;
 
+    /// <summary>Whether it is for a qualifying APM participant; null when that does not matter (ADJ-10).</summary>
+    public bool? Qualifying => qualifying;
+
     public LineContext Line => line;
 
-    public Trace Trace { get; } = new();
+    public Trace Trace { get; private init; } = new();
 
     /// <summary>The amount so far; null when unavailable.</summary>
     public TraceValue? Running { get; private set; }
@@ -39,6 +42,14 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     internal Amount? Medicare { get; set; }
 
+    /// <summary>On a claim that is not assigned, the most the patient can owe in all (ADJ-02, ADJ-08); null otherwise.</summary>
+    public TraceValue? Ceiling { get; set; }
+
+    /// <summary>On a claim that is not assigned, the most a provider who does not participate may charge (ADJ-02).</summary>
+    public decimal? LimitingCharge { get; set; }
+
+    internal Dictionary<string, BonusAmount> BonusAmounts { get; } = [];
+
     internal Amount? Patient { get; set; }
 
     internal IReadOnlyList<Reason> Labels => _labels;
@@ -54,6 +65,23 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     /// <summary>The reasons for whatever is unavailable.</summary>
     internal IEnumerable<Reason> Gaps => new[] { PaysNothing is null ? FeeGap : null, AllowedGap, Medicare?.Reason, Patient?.Reason }.OfType<Reason>();
+
+    /// <summary>
+    /// A copy as it stands, for the rules of another combination of setting and status to work out: the estimate
+    /// itself keeps only what its own combination does to it.
+    /// </summary>
+    internal Draft Shadow() => new(system, setting, line, qualifying)
+    {
+        Trace = Trace.Copy(),
+        Running = Running,
+        Geography = Geography,
+        RateSource = RateSource,
+        Fee = Fee,
+        FeeGap = FeeGap,
+        AllowedGap = AllowedGap,
+        PaysNothing = PaysNothing,
+        BeforeCap = BeforeCap,
+    };
 
     /// <summary>The fee schedule amount for the line, units included.</summary>
     public void Found(TraceValue fee) => Fee = Running = fee;
@@ -71,6 +99,31 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     {
         AllowedGap ??= reason;
         Running = null;
+    }
+
+    /// <summary>
+    /// The amount differs between combinations of setting and status: nothing worked out from it in one stands, such as
+    /// the limiting charge or the amount the charge is compared with.
+    /// </summary>
+    internal void Depends(Reason reason)
+    {
+        Incomplete(reason);
+        Unsettle(reason);
+        Ceiling = null;
+    }
+
+    /// <summary>Why the charge is not compared, when the amount stands but what it is compared with does not.</summary>
+    internal Reason? Unsettled { get; private set; }
+
+    /// <summary>
+    /// The amount is the same in every combination of setting and status, but the amount before the charge cap or the
+    /// limiting charge is not: the charge review and the limiting charge do not stand.
+    /// </summary>
+    internal void Unsettle(Reason reason)
+    {
+        Unsettled = reason;
+        (BeforeCap, LimitingCharge) = (null, null);
+        _labels.RemoveAll(l => l.Code == ReasonCodes.LimitingCharge);
     }
 
     /// <summary>A verified rule says Medicare pays nothing for the line (PS-08). That is a known $0, not a missing amount.</summary>

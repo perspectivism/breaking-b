@@ -1,0 +1,256 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using Xunit;
+using static BreakingB.Engine.Tests.Synthetic;
+
+namespace BreakingB.Engine.Tests;
+
+/// <summary>
+/// Anesthesia (PS-ANE). Every anesthesia code is HCPCS Level I, so the code here is synthetic, in a format no real code
+/// has. Its base units, the conversion factors and the ZIP codes are made up; the time unit, the medically directed share
+/// and the supervision base units are the built-in policy values (chapter 12, 50). Expected amounts are worked out in
+/// the comments.
+/// </summary>
+public sealed class AnesthesiaTests
+{
+    // Synthetic: an anesthesia code with 5 base units.
+    private const string Anesthesia = "TEST-0001";
+
+    // Synthetic: the shape of a Level I modifier, which no Level II code set has.
+    private const string LevelOneShaped = "9Z";
+
+    private static readonly string[] Required = ["modifiers", "units", "zip"];
+
+    private static readonly string Local = Zip(1);
+    private static readonly string Unpublished = Zip(2);
+
+    private static readonly Snapshot World = new()
+    {
+        BaseUnits = Dataset("anesthesia-base-units", Release(new BaseUnits([(Anesthesia, 5m, Row("anesthesia_base_units", 1))]))),
+        // 2025's factors have none for qualifying participants, as before 2026.
+        Anesthesia = Dataset(
+            "anesthesia",
+            Release(new AnesthesiaFactors([("00001", "01", new AnesthesiaFactor(20m, null, Row("anesthesia_conversion", 1)))]), Span("2025-01-01", "2026-01-01")),
+            Release(new AnesthesiaFactors([("00001", "01", new AnesthesiaFactor(20m, 20.2m, Row("anesthesia_conversion", 1)))]), Span("2026-01-01", "2028-01-01"))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(
+            [Code(Anesthesia, pricing: "12")],
+            new[] { "AA", "AD", "AQ", "KX", "QK", "QS", "QX", "QY", "QZ", LevelOneShaped }.Select(m => Code(m))))),
+        Places = Dataset("zip-locality", Release(new Places(
+            [
+                (Local, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 1)),
+                (Unpublished, new Place("XX", "00001", "99", "urban"), false, Row("zip_locality", 2)),
+            ],
+            []))),
+        PrimaryCareShortage = Dataset("hpsa-primary-care", Release(new Dictionary<string, FileRow> { [Local] = Row("hpsa_zip", 1) }.ToFrozenDictionary())),
+        Policy = new Policy([
+            .. Policy().Parameters,
+            .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name.StartsWith("anesthesia-", StringComparison.Ordinal) || p.Name == "pfs-hpsa-bonus"),
+        ]),
+    };
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "anesthesia.formula")]
+    [Trait("Rule", "anesthesia.time-units")]
+    public void Base_and_time_units_times_the_conversion_factor()
+    {
+        // 60 / 15 = 4 time units; (5 + 4) x 20 = 180.00.
+        var estimate = Single(Case(60, "AA"));
+        Assert.Equal("180.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Equal(Geography.Local, estimate.Facts.Geography);
+        Assert.Single(estimate.Trace, s => s.RoundedToTenths && s.Rule == "anesthesia.time-units");
+        Assert.Single(estimate.Trace, s => s.RoundedToCents && s.Rule == "anesthesia.formula");
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "anesthesia.time-units")]
+    [InlineData(70, "194.00")]
+    [InlineData(52, "170.00")]
+    [InlineData(1, "102.00")]
+    public void Time_units_are_rounded_to_one_decimal(int minutes, string expected)
+    {
+        // 70 / 15 = 4.67 -> 4.7, (5 + 4.7) x 20 = 194.00; 52 / 15 = 3.47 -> 3.5, 8.5 x 20 = 170.00; 1 / 15 = 0.07 -> 0.1, 5.1 x 20 = 102.00.
+        Assert.Equal(expected, Single(Case(minutes, "AA")).Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Rule", "anesthesia.qualifying")]
+    public void An_unknown_qualifying_status_gives_both_estimates()
+    {
+        // 9 units x 20 = 180.00; x 20.2 = 181.80.
+        var estimates = Price(Request(Case(60, "AA") with { Qualifying = null })).Requested.Line().Estimates;
+        Assert.Equal([(false, "180.00"), (true, "181.80")], estimates.Select(e => (e.Qualifying!.Value, e.Amounts[AmountKind.FeeSchedule].Show())));
+        Assert.Equal("For a qualifying Alternative Payment Model participant: conversion factor 20.2.", Assert.Single(estimates[1].Facts.Labels, l => l.Code == ReasonCodes.QpEstimate).Text);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Rule", "anesthesia.qualifying")]
+    public void Each_qualifying_estimate_carries_its_own_deductible_scenarios()
+    {
+        var estimates = Price(Request(Case(60, "AA") with { Qualifying = null })).Requested.Line().Estimates;
+        Assert.Equal(2, estimates.Count);
+        Assert.All(estimates, e => Assert.Equal(AmountStatus.Scenarios, e.Amounts[AmountKind.MedicarePayment].Status));
+        Assert.NotEqual(estimates[0].Amounts[AmountKind.MedicarePayment].IfNotMet, estimates[1].Amounts[AmountKind.MedicarePayment].IfNotMet);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "CHG-01")]
+    [Trait("Rule", "anesthesia.lesser-of")]
+    public void Each_qualifying_estimate_has_its_own_charge_review()
+    {
+        // A 181.00 charge: above the 180.00 for others, below the 181.80 for qualifying participants, which it caps.
+        var estimates = Price(Request(Case(60, "AA") with { Qualifying = null, Charge = 181 }).With(DeductibleStatus.Met)).Requested.Line().Estimates;
+        Assert.Equal(
+            [(false, ChargeStatus.AboveFeeSchedule, 1m, "180.00"), (true, ChargeStatus.BelowFeeSchedule, -0.8m, "181.00")],
+            estimates.Select(e => (e.Qualifying!.Value, e.Facts.ChargeReview.Status, e.Facts.ChargeReview.Difference!.Value, e.Amounts[AmountKind.Allowed].Show())));
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Rule", "anesthesia.qualifying")]
+    public void Before_2026_one_conversion_factor_applies()
+    {
+        var estimate = Single(Case(60, "AA") with { Qualifying = null, DateOfService = On("2025-08-10") });
+        Assert.Null(estimate.Qualifying);
+        Assert.Equal("180.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "anesthesia.medical-direction")]
+    [InlineData("AA", "180.00")]
+    [InlineData("QZ", "180.00")]
+    [InlineData("QK", "90.00")]
+    [InlineData("QY", "90.00")]
+    [InlineData("QX", "90.00")]
+    public void The_medically_directed_rate_is_half(string modifier, string expected)
+    {
+        // 180.00 x 50% = 90.00 for the directing physician and for the directed anesthetist.
+        var estimate = Single(Case(60, modifier, "QS"));
+        Assert.Equal(expected, estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal("180.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "anesthesia.supervision")]
+    public void Medical_supervision_allows_three_base_units()
+    {
+        // 3 x 20 = 60.00, with no time units, so no minutes are needed.
+        var estimate = Single(Case(null, "AD"));
+        Assert.Equal("60.00", estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.StartsWith("Medically supervised (modifier AD): 3 base units", Assert.Single(estimate.Facts.Labels, l => l.Code == ReasonCodes.AnesthesiaSupervised).Text);
+        Assert.DoesNotContain(estimate.Trace, s => s.Rule == "anesthesia.time-units");
+        Assert.DoesNotContain(ReasonCodes.DefaultUnits, estimate.Facts.Labels.Codes());
+    }
+
+    [Theory]
+    [Trait("Req", "ADJ-03")]
+    [Trait("Rule", "anesthesia.hpsa")]
+    // Medicare pays 180.00 - 36.00 - 2.88 = 141.12; 10 percent is 14.11. Directed, 90.00 - 18.00 - 1.44 = 70.56; 7.06.
+    [InlineData("AA", "14.11")]
+    [InlineData("QK", "7.06")]
+    [InlineData("QZ", null)] // An anesthetist's service earns none.
+    public void A_physicians_anesthesia_in_a_shortage_area_earns_the_bonus(string modifier, string? expected)
+    {
+        var estimate = Price(Request(Case(60, modifier)).With(DeductibleStatus.Met)).Requested.Estimate();
+        Assert.Equal(expected, estimate.Bonuses.SingleOrDefault()?.Amount.Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "anesthesia.lesser-of")]
+    public void The_charge_caps_the_allowed_amount()
+    {
+        var estimate = Single(Case(60, "AA") with { Charge = 100 });
+        Assert.Equal(["180.00", "100.00"], [estimate.Amounts[AmountKind.FeeSchedule].Show(), estimate.Amounts[AmountKind.Allowed].Show()]);
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "anesthesia.formula")]
+    [InlineData(null, new string[0], ReasonCodes.MissingInput, "modifiers")]
+    [InlineData(60.0, new[] { "AA", "QK" }, ReasonCodes.InputInvalid, "modifiers")]
+    [InlineData(null, new[] { "AA" }, ReasonCodes.MissingInput, "units")]
+    [InlineData(60.5, new[] { "AA" }, ReasonCodes.InputInvalid, "units")]
+    [InlineData(60.0, new[] { "AA", LevelOneShaped }, ReasonCodes.ModifierRuleUnconfirmed, "modifiers")]
+    public void What_the_line_lacks_is_named(double? minutes, string[] modifiers, string code, string field)
+    {
+        var reason = Single(Case(minutes is { } m ? (decimal)m : null, modifiers)).Amounts[AmountKind.FeeSchedule].Reason!;
+        Assert.Equal((code, field), (reason.Code, reason.Details["field"]));
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "anesthesia.formula")]
+    [InlineData(null, ReasonCodes.MissingInput)]
+    [InlineData(2, ReasonCodes.LocationNotPublished)]
+    public void The_locality_needs_a_published_factor(int? zip, string expected) =>
+        Assert.Equal(expected, Single(Case(60, "AA") with { Zip = zip is { } z ? Zip(z) : null }).Amounts[AmountKind.FeeSchedule].Show());
+
+    [Fact]
+    [Trait("Req", "ADJ-01")]
+    public void The_payment_modifier_not_the_provider_type_says_who_furnished_it() =>
+        Assert.Equal("180.00", Single(Case(60, "QZ") with { ProviderType = ProviderType.Physician }).Amounts[AmountKind.FeeSchedule].Show());
+
+    [Fact]
+    [Trait("Req", "ADJ-04")]
+    [Trait("Rule", "anesthesia.mips")]
+    public void An_entered_MIPS_adjustment_changes_Medicare_payment_and_not_for_a_qualifying_participant()
+    {
+        // 180.00 allowed, 36.00 coinsurance; 144.00 x 98 percent = 141.12, less 2.82 sequestration = 138.30.
+        var request = Request(Case(60, "AA") with { MipsPercent = -2, Qualifying = null }).With(DeductibleStatus.Met);
+        var estimates = Assert.IsType<Encounter>(Price(request).Requested).Line().Estimates;
+        Assert.Equal(["180.00", "180.00", "138.30", "36.00"], estimates.Single(e => e.Qualifying == false).Show());
+        Assert.DoesNotContain(estimates.Single(e => e.Qualifying == true).Trace, s => s.Rule == "anesthesia.mips");
+    }
+
+    [Theory]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "anesthesia.modifiers")]
+    [InlineData("QS", CheckStatus.Checked)]
+    [InlineData("KX", CheckStatus.PartiallyChecked)]
+    public void Modifiers_without_a_rule_here_are_reported(string modifier, CheckStatus expected) =>
+        Assert.Equal(expected, Single(Case(60, "AA", modifier)).Checks.Single(c => c.Rule == "anesthesia.modifiers").Status);
+
+    [Fact]
+    [Trait("Req", "ENG-13")]
+    public void A_supplied_rate_does_not_fit_minutes()
+    {
+        var result = Price(Request(Case(60, "AA") with { Zip = Unpublished, SuppliedRate = new SuppliedRate { Amount = 50, System = "anesthesia" } }));
+        Assert.Equal(ReasonCodes.RateMismatch, result.RefusedRates["1"].Code);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-06")]
+    public void It_asks_for_the_time_the_modifier_and_the_location()
+    {
+        var engine = new PricingEngine([new AnesthesiaSystem()]);
+        var needs = engine.Inputs(Line("1", Anesthesia, on: Day), World).Inputs;
+        Assert.All(Required, input => Assert.True(needs.Single(n => n.Input == input).Required));
+        Assert.False(engine.Inputs(Line("1", Anesthesia, on: Day) with { Modifiers = ["AD"] }, World).Inputs.Single(n => n.Input == "units").Required);
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-02")]
+    public void The_level_two_code_set_does_not_decide_level_one_codes()
+    {
+        // Synthetic: a code with the shape of a Level I code, built at runtime; no fee schedule lists it.
+        var shaped = string.Concat(Enumerable.Repeat("0", 4)) + "1";
+        Assert.Equal(ReasonCodes.NoPaymentSystem, Assert.IsType<Encounter>(Price(Request(Line("1", shaped, on: Day))).Requested).Line().Unavailable!.Code);
+    }
+
+    private static LineRequest Case(decimal? minutes, params string[] modifiers) =>
+        Line("1", Anesthesia, on: Day) with { Units = minutes, Modifiers = modifiers, Zip = Local, Qualifying = false };
+
+    private static string Zip(int number) => number.ToString("D5", CultureInfo.InvariantCulture);
+
+    private static PricingResult Price(PricingRequest request) => Synthetic.Price(request, World, new AnesthesiaSystem());
+
+    private static LineEstimate Single(LineRequest line) => Assert.IsType<Encounter>(Price(Request(line)).Requested).Estimate();
+}

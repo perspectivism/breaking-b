@@ -70,9 +70,9 @@ internal sealed class Evaluation
     public static Evaluation Of(IReadOnlyList<PaymentSystem> systems, PricingRequest request, Snapshot data, EvaluationOptions? options = null)
     {
         var evaluation = new Evaluation(systems, request.Lines, data, options ?? EvaluationOptions.Default);
-        foreach (var group in evaluation.Groups())
+        foreach (var system in evaluation.Lines.SelectMany(l => l.Drafts).GroupBy(d => d.System))
         {
-            Adjust(group);
+            Adjust([.. system], evaluation.Encounter(system.Key));
         }
 
         foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts))
@@ -85,9 +85,13 @@ internal sealed class Evaluation
     }
 
     /// <summary>Whether a code or modifier of the line is known not to be valid on a day; null when all are.</summary>
+    /// <remarks>
+    /// The code set is HCPCS Level II (CODE-02), so it cannot show that a Level I code or modifier is unknown: the
+    /// payment systems' own files, which list Level I rows only under a license (CPT-02, CPT-09), decide those.
+    /// </remarks>
     public static Reason? Invalid(LineRequest line, CodeSet codes, DateOnly day)
     {
-        if (codes.Check(line.Code, day) is not CodeValidity.Valid and var code)
+        if (codes.Check(line.Code, day) is not CodeValidity.Valid and var code && !(code == CodeValidity.Unknown && CodeShape.IsLevelOne(line.Code)))
         {
             var entry = codes.Codes.GetValueOrDefault(line.Code);
             return code switch
@@ -107,7 +111,7 @@ internal sealed class Evaluation
                     return new Reason(ReasonCodes.ModifierNotYet, ("modifier", modifier), ("day", Reason.Day(entry!.Added)), ("field", "modifiers"));
                 case CodeValidity.Ended:
                     return new Reason(ReasonCodes.ModifierEnded, ("modifier", modifier), ("day", Reason.Day(entry!.LastDay!.Value)), ("field", "modifiers"));
-                case CodeValidity.Unknown:
+                case CodeValidity.Unknown when !CodeShape.IsLevelOneModifier(modifier):
                     return new Reason(ReasonCodes.ModifierUnknown, ("modifier", modifier), ("date", Reason.Day(day)), ("field", "modifiers"));
                 default:
                     break;
@@ -123,7 +127,7 @@ internal sealed class Evaluation
         var set = Lines.ToDictionary(l => l.Request.Id, l => l.Request.Id);
         foreach (var group in Groups())
         {
-            var all = group.Select(d => d.Line).ToList();
+            var all = Encounter(group[0].System);
             foreach (var adjustment in group[0].System.Adjustments)
             {
                 foreach (var linked in all.Select(l => (l.Line.Id, Key: adjustment.Link(l, all))).Where(l => l.Key is not null).GroupBy(l => l.Key))
@@ -140,33 +144,92 @@ internal sealed class Evaluation
         return [.. Lines.GroupBy(l => set[l.Request.Id]).Select(g => g.ToList())];
     }
 
-    private static void Adjust(IReadOnlyList<Draft> group)
+    // Rules see every line of the system, whatever its setting or status. Each combination of setting and status that
+    // the totals show (Alternatives) is worked out from start to finish over every line's estimate that it counts: an
+    // estimate on itself in its own combination, on a copy taken before any rule in each other one. Where a copy ends
+    // different, the estimate depends on the setting or status of a linked line that was not entered.
+    private static void Adjust(IReadOnlyList<Draft> drafts, IReadOnlyList<LineContext> all)
     {
-        var all = group.Select(d => d.Line).ToList();
-        foreach (var adjustment in group[0].System.Adjustments.OrderBy(a => a.Position))
+        var lines = drafts.GroupBy(d => d.Line.Line.Id).ToList();
+        var settings = Alternatives.Settings(lines, d => d.Setting);
+        var statuses = Alternatives.Statuses(lines, d => d.Qualifying);
+        (string?, bool?) Own(Draft d) => (settings.Contains(d.Setting) ? d.Setting : settings[0], statuses.Contains(d.Qualifying) ? d.Qualifying : statuses[0]);
+        var runs =
+            (from setting in settings
+             from status in statuses
+             select lines
+                 .Select(line => line.FirstOrDefault(d =>
+                     Alternatives.Fits(d, line, o => o.Setting, setting) && Alternatives.Fits(d, line, o => o.Qualifying, status)))
+                 .OfType<Draft>()
+                 .Select(d => (Draft: d, Run: Own(d) == (setting, status) ? d : d.Shadow()))
+                 .ToList()).ToList();
+        var order = all.Select((line, index) => (line.Line.Id, index)).ToDictionary(l => l.Id, l => l.index);
+        var adjustments = drafts[0].System.Adjustments.OrderBy(a => a.Position).ToList();
+        foreach (var run in runs)
         {
-            var links = new List<(Draft Draft, string Key)>();
-            foreach (var draft in group.Where(d => adjustment.Dates.Contains(d.Line.Day)))
+            foreach (var adjustment in adjustments)
             {
-                if (adjustment.Lacks(draft.Line, all) is { } lacks)
-                {
-                    draft.Incomplete(lacks);
-                    draft.Check(adjustment.Rule, CheckStatus.Skipped, lacks.Definition.AnotherDate ? new Reason(ReasonCodes.NoDatasetForDateOrSetting) : lacks, Draft.AfterFee);
-                }
-                else if (adjustment.Link(draft.Line, all) is { } key)
-                {
-                    links.Add((draft, key));
-                }
-                else if (adjustment.Assumes(draft.Line, all) is { } assumes)
-                {
-                    draft.Check(adjustment.Rule, CheckStatus.Skipped, assumes, Draft.AfterFee);
-                }
+                Adjust(adjustment, [.. run.Select(r => r.Run)], all, order);
+            }
+        }
+
+        var open = lines.Where(l => l.Count() > 1).Select(l => l.Key).ToHashSet();
+        foreach (var (draft, copies) in runs.SelectMany(r => r).Where(r => r.Draft != r.Run).GroupBy(r => r.Draft, r => r.Run).Select(g => (g.Key, g.ToList())))
+        {
+            // The amounts the patient's share comes from must agree; what the charge is compared with only explains.
+            var amounts = copies.Any(c => c.Running?.Value != draft.Running?.Value || c.Ceiling?.Value != draft.Ceiling?.Value);
+            if (!amounts && copies.All(c => c.BeforeCap == draft.BeforeCap && c.LimitingCharge == draft.LimitingCharge))
+            {
+                continue;
             }
 
-            foreach (var linked in links.GroupBy(l => l.Key, l => l.Draft))
+            var linked = all
+                .Where(l => l.Line.Id != draft.Line.Line.Id && open.Contains(l.Line.Id)
+                    && adjustments.Any(a => a.Link(draft.Line, all) is { } key && a.Link(l, all) == key))
+                .Select(l => l.Line.Id)
+                .ToList();
+            var reason = new Reason(ReasonCodes.DependsOnLines, ("lines", string.Join(", ", linked.Count > 0 ? linked : open.Where(id => id != draft.Line.Line.Id))));
+            if (!amounts)
             {
-                Apply(adjustment, [.. linked]);
+                draft.Unsettle(reason);
+                draft.Label(reason);
             }
+            else if (draft.Running is not null)
+            {
+                draft.Depends(reason);
+            }
+            else
+            {
+                draft.Label(reason);
+            }
+        }
+    }
+
+    // One rule over one alternative's estimates. Linked estimates are taken in the order the lines were entered, which
+    // breaks the rules' remaining ties the same way in every alternative.
+    private static void Adjust(Adjustment adjustment, IReadOnlyList<Draft> group, IReadOnlyList<LineContext> all, Dictionary<string, int> order)
+    {
+        var links = new List<(Draft Draft, string Key)>();
+        foreach (var draft in group.Where(d => adjustment.Dates.Contains(d.Line.Day)).OrderBy(d => order[d.Line.Line.Id]))
+        {
+            if (adjustment.Lacks(draft.Line, all) is { } lacks)
+            {
+                draft.Incomplete(lacks);
+                draft.Check(adjustment.Rule, CheckStatus.Skipped, lacks.Definition.AnotherDate ? new Reason(ReasonCodes.NoDatasetForDateOrSetting) : lacks, Draft.AfterFee);
+            }
+            else if (adjustment.Link(draft.Line, all) is { } key)
+            {
+                links.Add((draft, key));
+            }
+            else if (adjustment.Assumes(draft.Line, all) is { } assumes)
+            {
+                draft.Check(adjustment.Rule, CheckStatus.Skipped, assumes, Draft.AfterFee);
+            }
+        }
+
+        foreach (var linked in links.GroupBy(l => l.Key, l => l.Draft))
+        {
+            Apply(adjustment, [.. linked]);
         }
     }
 
@@ -212,8 +275,12 @@ internal sealed class Evaluation
         }
     }
 
+    // Every line one payment system prices, once each.
+    private List<LineContext> Encounter(PaymentSystem system) =>
+        [.. Lines.SelectMany(l => l.Drafts).Where(d => d.System == system).Select(d => d.Line).DistinctBy(l => l.Line.Id)];
+
     // The estimates that adjustments see together.
-    private IEnumerable<IReadOnlyList<Draft>> Groups() => Lines.SelectMany(l => l.Drafts).GroupBy(d => (d.System, d.Setting)).Select(g => g.ToList());
+    private IEnumerable<IReadOnlyList<Draft>> Groups() => Lines.SelectMany(l => l.Drafts).GroupBy(d => (d.System, d.Setting, d.Qualifying)).Select(g => g.ToList());
 
     private EvaluatedLine Start(LineRequest request)
     {
@@ -249,7 +316,10 @@ internal sealed class Evaluation
         {
             foreach (var setting in system.Settings(context))
             {
-                line.Drafts.Add(Estimate(system, setting, context, system.Id == supplied?.System ? supplied : null));
+                foreach (var qualifying in system.Qualifying(context))
+                {
+                    line.Drafts.Add(Estimate(system, setting, qualifying, context, system.Id == supplied?.System ? supplied : null));
+                }
             }
         }
 
@@ -261,13 +331,17 @@ internal sealed class Evaluation
         }
     }
 
-    private static Draft Estimate(PaymentSystem system, string? setting, LineContext context, SuppliedRate? supplied)
+    private static Draft Estimate(PaymentSystem system, string? setting, bool? qualifying, LineContext context, SuppliedRate? supplied)
     {
-        var draft = new Draft(system, setting, context);
+        var draft = new Draft(system, setting, context, qualifying);
         system.Check(context, draft);
         if (Unimplemented(system, context.Line) is { } change)
         {
             draft.Unavailable(change);
+        }
+        else if (!system.ReadsLevelOneModifiers && context.Line.Modifiers.FirstOrDefault(CodeShape.IsLevelOneModifier) is { } modifier)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", modifier), ("field", "modifiers")));
         }
         else if (supplied is not null)
         {

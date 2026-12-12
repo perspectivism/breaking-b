@@ -9,9 +9,14 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | Code | Text | In summaries | Applies to | Next steps |
 | --- | --- | --- | --- | --- |
 | `amount_unavailable` | Not compared: the fee schedule amount is unavailable. |  | charge |  |
+| `anesthesia_supervised` | Medically supervised (modifier AD): {units} base units and no time units. The contractor may allow one more unit when the physician documents being present at induction. | Medically supervised: base units only. | label |  |
+| `assistant_documentation` | Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary. |  | label |  |
+| `assumed_alone` | Assumes no other fee schedule service by the same practitioner that day. Such a service would leave none for this one. |  | check | Enter |
 | `before_edits` | Before edits: {edits} could change this amount and could not be evaluated. | Edits that could change the amount were not evaluated. | amount, charge |  |
 | `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | Breaking B has no release published by the date asked for. | request | Enter |
+| `by_report` | Medicare pays this procedure by report, from the contractor's review of the claim: {why}. | Medicare pays the procedure by report. | amount, result |  |
 | `charge_above` | The charge is above the fee schedule amount. |  | charge |  |
+| `charge_above_limiting` | The charge is above the limiting charge of {amount}. | The charge is above the limiting charge. | charge |  |
 | `charge_below` | The charge is below the fee schedule amount. Medicare pays based on your charge. |  | charge |  |
 | `charge_below_uncapped` | The charge is below the fee schedule amount. |  | charge |  |
 | `charge_equal` | The charge equals the fee schedule amount. |  | charge |  |
@@ -28,22 +33,30 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_charge` | Fee schedule amount; assumes the charge is at least this amount. |  | label | Enter |
 | `default_deductible` | Whether the deductible is met is unknown, so both are shown. |  | label | Enter |
 | `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. |  | label |  |
+| `default_practitioner` | Priced as a physician's service. Enter the practitioner type if someone else provided it. |  | label | Enter |
 | `default_units` | Assumes 1 unit. |  | label | Enter |
+| `depends_on_lines` | It depends on the setting or qualifying status of line {lines}, which is not entered. | It depends on another line's setting or qualifying status, which is not entered. | amount, charge, label |  |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
+| `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
+| `hpsa_bonus_claimed` | Shortage area bonus claimed by modifier AQ, not verified: CMS does not list ZIP code {zip}. Medicare pays it quarterly, not on the claim. It is not in the totals. | Shortage area bonus claimed by modifier, not verified. | bonus |  |
+| `hpsa_bonus_undetermined` | Shortage area bonus undetermined: {why}. | Shortage area bonus undetermined. | bonus | Enter |
 | `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. |  | label |  |
 | `input_invalid` | {input} is not valid: {problem}. | An input is not valid. | amount, request | Enter |
 | `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | check |  |
+| `limiting_charge` | Not assigned: the patient can owe up to the limiting charge of {amount}, less what Medicare pays. | Not assigned: the patient can owe up to the limiting charge. | label |  |
 | `line_unavailable` | Line {lines}: unavailable. | A line is unavailable. | total |  |
 | `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | Lines cannot be billed together as entered. | amount | Enter |
 | `linked_line_unavailable` | It depends on line {lines}, which is unavailable. | It depends on a line that is unavailable. | amount, check |  |
 | `location_not_published` | CMS publishes no amounts for {location}. | CMS publishes no amounts for the location. | amount, result | Supply a rate |
 | `medicare_does_not_pay` | Medicare does not pay for this service: {status}. | Medicare does not pay for the service. | amount, charge, result |  |
+| `mips_entered` | Includes a Merit-based Incentive Payment System (MIPS) adjustment of {percent} percent as entered, not verified. On an assigned claim it changes what Medicare pays, not what the patient pays. | Includes a Merit-based Incentive Payment System adjustment as entered, not verified. | label |  |
 | `missing_input` | Enter {input}. | An input that pricing needs is missing. | amount, check, result | Enter |
 | `mixed_dates` | The lines are estimated as of different dates. |  | total |  |
 | `mixed_locations` | Some amounts are national and some are local. |  | total | Enter |
 | `modifier_ended` | Modifier {modifier} ended on {day}, before the date of service. | A modifier ended before the date of service. | result | Enter |
 | `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | A modifier starts after the date of service. | result | Enter |
+| `modifier_rule_unconfirmed` | Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line. | A modifier has no confirmed payment rule. | amount, result |  |
 | `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | A modifier is not in the code set for the date of service. | result | Enter |
 | `modifiers_conflict` | Modifiers {modifiers} cannot be used together. | The modifiers cannot be used together. | amount, result | Enter |
 | `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | CMS publishes no amount for the code with these modifiers. | amount, result | Enter |
@@ -61,11 +74,13 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `not_covered_indicator` | CMS's code file says: {indicator}. This is general information, not a coverage decision. | CMS's code file has a coverage note. This is general information, not a coverage decision. | label |  |
 | `not_implemented_in_release` | This version of Breaking B does not do this yet: {what}. | This version of Breaking B does not do this yet. | amount, check, offer, result |  |
 | `not_published_by_cms` | CMS does not publish what is needed. |  | check |  |
+| `not_qp_estimate` | For a clinician who is not a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a clinician who is not a qualifying Alternative Payment Model participant. | label | Enter |
 | `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | label |  |
 | `patient_responsibility_unknown` | The facts given do not establish what the patient owes. |  | amount |  |
 | `priced_lines_only` | For priced lines only. Not included: line {lines}. | For priced lines only. | label |  |
 | `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | Provisional estimate as of a reference date, not the date of service. | label |  |
 | `published_as_of` | Priced with what CMS had published by {cutoff}, as far as Breaking B has seen it: a version replaced before Breaking B first saw it is not included. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim. | Priced with what CMS had published by the date asked for. | label |  |
+| `qp_estimate` | For a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a qualifying Alternative Payment Model participant. | label | Enter |
 | `rate_code_unknown` | The supplied rate was not used: the code is not valid on the date of service. |  | rate | Enter |
 | `rate_mismatch` | The supplied rate was not used: its {what} does not match the line. | The supplied rate was not used: it does not match the line. | rate | Enter |
 | `rate_not_needed` | The supplied rate was not used: Breaking B has a rate for this line. |  | rate |  |
@@ -80,12 +95,16 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `rental_ended` | Medicare pays rent for at most {months} months. | Medicare pays rent for a limited number of months. | amount, charge |  |
 | `requested_date` | Calculated for the requested date. |  | label |  |
 | `requires_claim_history` | It needs earlier claims that Breaking B cannot see. |  | check |  |
+| `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply, and CMS's file layout says the contractor prices the service if it is covered. This is the amount CMS publishes. |  | label |  |
+| `setting_rarely_performed` | CMS marks this service as rarely or never performed in this setting. |  | label |  |
 | `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | check |  |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | The latest update of a source is held. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `state_amount` | Priced for {location} as a whole: no ZIP code was given, and every ZIP code there has the same amount, so the exact location was not confirmed. | Priced for the state as a whole: no ZIP code was given, so the exact location was not confirmed. | label |  |
 | `supplied_rate` | Estimate using your supplied rate. |  | label |  |
 | `supplied_rate_total` | Includes supplied rates. |  | label |  |
 | `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. |  | label |  |
+| `zip_needs_plus_four` | ZIP code {zip} spans more than one locality. Enter all nine digits. | The ZIP code spans more than one locality. | amount, result | Enter |
+| `zip_plus_four_unknown` | CMS does not list ZIP code {zip} with the four digits {plusFour}. | CMS does not list the ZIP code with those four digits. | amount, result | Enter |
 | `zip_unknown` | CMS's ZIP code file for {date} does not list {zip}. New ZIP codes can be missing from it. | CMS's ZIP code file does not list the ZIP code. | amount, result | Enter |
 
 A next step is offered only where it is available:

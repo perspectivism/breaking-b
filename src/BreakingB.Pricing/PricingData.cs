@@ -51,12 +51,89 @@ public static class PricingData
         return new Snapshot
         {
             Ambulance = await releases.EachAsync("ambulance", ReadAmbulanceAsync),
+            Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
+            BaseUnits = await releases.EachAsync("anesthesia-base-units", ReadBaseUnitsAsync),
             Codes = reference.Codes,
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),
+            MentalHealthShortage = reference.MentalHealthShortage,
+            Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,
+            PrimaryCareShortage = reference.PrimaryCareShortage,
         };
+    }
+
+    private static async Task<PhysicianRelease> ReadPhysicianAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("rate_pfs");
+        var rates = await connection.QueryAsync<PhysicianRow>(
+            """
+            SELECT code AS Code, modifier AS Modifier, status AS Status, work AS Work, pe_nonfacility AS PeNonfacility, nonfacility_na IS NOT NULL AS NonfacilityNa,
+              pe_facility AS PeFacility, facility_na IS NOT NULL AS FacilityNa, malpractice AS Malpractice, pctc AS Pctc, global_days AS GlobalDays,
+              multiple_procedure AS MultipleProcedure, bilateral AS Bilateral, assistant AS Assistant, co_surgeons AS CoSurgeons, team AS Team,
+              endoscopy_base AS EndoscopyBase, imaging_family AS ImagingFamily, conversion_factor AS ConversionFactor,
+              opps_pe_nonfacility AS OppsPeNonfacility, opps_pe_facility AS OppsPeFacility, opps_malpractice AS OppsMalpractice,
+              artifact_id AS Artifact, source_member AS Member, source_row AS Number
+            FROM ref.rate_pfs WHERE release_id = @release
+            """,
+            new { release });
+        var qpFiles = new SourceFiles("rate_pfs_qp");
+        var qualifying = await connection.QueryAsync<(string Code, string Modifier, decimal Factor, decimal PeNonfacility, decimal PeFacility, decimal Malpractice, Guid Artifact, string Member, int Number)>(
+            """
+            SELECT code, modifier, conversion_factor, opps_pe_nonfacility, opps_pe_facility, opps_malpractice, artifact_id, source_member, source_row
+            FROM ref.rate_pfs_qp WHERE release_id = @release
+            """,
+            new { release });
+        var gpciFiles = new SourceFiles("pfs_gpci");
+        var indices = await connection.QueryAsync<(string Contractor, string Locality, decimal Work, decimal PracticeExpense, decimal Malpractice, Guid Artifact, string Member, int Number)>(
+            "SELECT contractor, locality, work, practice_expense, malpractice, artifact_id, source_member, source_row FROM ref.pfs_gpci WHERE release_id = @release",
+            new { release });
+        return new PhysicianRelease(
+            rates.Select(r => (r.Code, r.Modifier, new PhysicianRate
+            {
+                Status = r.Status,
+                Work = r.Work,
+                PeNonfacility = r.PeNonfacility,
+                NonfacilityNa = r.NonfacilityNa,
+                PeFacility = r.PeFacility,
+                FacilityNa = r.FacilityNa,
+                Malpractice = r.Malpractice,
+                Pctc = r.Pctc,
+                GlobalDays = r.GlobalDays,
+                MultipleProcedure = r.MultipleProcedure,
+                Bilateral = r.Bilateral,
+                Assistant = r.Assistant,
+                CoSurgeons = r.CoSurgeons,
+                Team = r.Team,
+                EndoscopyBase = r.EndoscopyBase,
+                ImagingFamily = r.ImagingFamily,
+                ConversionFactor = r.ConversionFactor,
+                Opps = new OppsValues(r.OppsPeNonfacility, r.OppsPeFacility, r.OppsMalpractice),
+                Row = files.Row(r.Artifact, r.Member, r.Number),
+            })),
+            qualifying.Select(q => (q.Code, q.Modifier, new QpRate(q.Factor, new OppsValues(q.PeNonfacility, q.PeFacility, q.Malpractice), qpFiles.Row(q.Artifact, q.Member, q.Number)))),
+            indices.Select(g => (g.Contractor, g.Locality, new Gpci(g.Work, g.PracticeExpense, g.Malpractice, gpciFiles.Row(g.Artifact, g.Member, g.Number)))));
+    }
+
+    private static async Task<AnesthesiaFactors> ReadAnesthesiaAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("anesthesia_conversion");
+        var rows = await connection.QueryAsync<(string Contractor, string Locality, decimal Standard, decimal Qualifying, Guid Artifact, string Member, int Number)>(
+            """
+            SELECT contractor, locality, conversion_factor, qp_conversion_factor, artifact_id, source_member, source_row
+            FROM ref.anesthesia_conversion WHERE release_id = @release
+            """,
+            new { release });
+        return new AnesthesiaFactors(rows.Select(r => (r.Contractor, r.Locality, new AnesthesiaFactor(r.Standard, r.Qualifying, files.Row(r.Artifact, r.Member, r.Number)))));
+    }
+
+    private static async Task<BaseUnits> ReadBaseUnitsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("anesthesia_base_units");
+        var rows = await connection.QueryAsync<(string Code, decimal Units, Guid Artifact, string Member, int Number)>(
+            "SELECT code, base_units, artifact_id, source_member, source_row FROM ref.anesthesia_base_units WHERE release_id = @release", new { release });
+        return new BaseUnits(rows.Select(r => (r.Code, r.Units, files.Row(r.Artifact, r.Member, r.Number))));
     }
 
     // The datasets with a held release at least as new as any published, and since when.
@@ -158,6 +235,59 @@ public static class PricingData
             Areas = Areas.ToFrozenDictionary(),
             MailOrder = MailOrder,
         };
+    }
+
+    private sealed class PhysicianRow
+    {
+        public string Code { get; init; } = string.Empty;
+
+        public string Modifier { get; init; } = string.Empty;
+
+        public string Status { get; init; } = string.Empty;
+
+        public decimal Work { get; init; }
+
+        public decimal PeNonfacility { get; init; }
+
+        public bool NonfacilityNa { get; init; }
+
+        public decimal PeFacility { get; init; }
+
+        public bool FacilityNa { get; init; }
+
+        public decimal Malpractice { get; init; }
+
+        public string Pctc { get; init; } = string.Empty;
+
+        public string GlobalDays { get; init; } = string.Empty;
+
+        public string MultipleProcedure { get; init; } = string.Empty;
+
+        public string Bilateral { get; init; } = string.Empty;
+
+        public string Assistant { get; init; } = string.Empty;
+
+        public string CoSurgeons { get; init; } = string.Empty;
+
+        public string Team { get; init; } = string.Empty;
+
+        public string? EndoscopyBase { get; init; }
+
+        public string ImagingFamily { get; init; } = string.Empty;
+
+        public decimal ConversionFactor { get; init; }
+
+        public decimal OppsPeNonfacility { get; init; }
+
+        public decimal OppsPeFacility { get; init; }
+
+        public decimal OppsMalpractice { get; init; }
+
+        public Guid Artifact { get; init; }
+
+        public string Member { get; init; } = string.Empty;
+
+        public int Number { get; init; }
     }
 
     private sealed class AmbulanceRow

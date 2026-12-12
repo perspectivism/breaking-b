@@ -33,9 +33,9 @@ Spec 2 asks for one administration in the web app, a first-run setup that must f
 
 | Item | Why | Milestone |
 | --- | --- | --- |
-| The payment-modifier confirmation screen ([ADR 0021](0021-payment-modifiers.md)) | It lists the rules that read the manual, which do not exist yet | C1, C3 |
+| The payment-modifier confirmation screen ([ADR 0021](0021-payment-modifiers.md)) | It lists the rules that read the manual, which do not exist yet | C3 ([ADR 0035](0035-physician-pricing-scope.md)) |
 | Foundry mapping proposals (ADM-05) | Foundry is not connected yet | B10 |
-| Searching and showing uploaded CPT descriptions, with "not priced by Medicare" for codes no CMS pricing file holds (CPT-03, DESC-01) | Whether CMS prices a Level I code is known only once the physician fee schedule loads; before that, the label would be wrong | C1 |
+| Searching and showing uploaded CPT descriptions, with "not priced by Medicare" for codes no CMS pricing file holds (CPT-03, DESC-01) | Whether CMS prices a Level I code is known only once the physician fee schedule loads; before that, the label would be wrong | C3 ([ADR 0035](0035-physician-pricing-scope.md)) |
 | Web lookup (AI-04) | Its notice states the data terms and cost of the search backend ([ADR 0012](0012-foundry.md)); turning it on saves the notice's ID, and a new backend's ID turns it off until an Admin confirms again | B10 |
 | Job counts on the status page (ADM-06) | Batch jobs do not exist yet | B9 |
 | The no-Admin metric for the alert, and the runbook for restoring Admin access (IAM-06) | The warning banner is built; the alert and its runbook come with the dashboards | B11 |

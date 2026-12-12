@@ -162,6 +162,7 @@ Structured result:
                 }
               },
               "roundedToCents": false,
+              "roundedToTenths": false,
               "case": null
             },
             {
@@ -243,10 +244,12 @@ Structured result:
                 }
               },
               "roundedToCents": true,
+              "roundedToTenths": false,
               "case": null
             },
             "… 14 more"
-          ]
+          ],
+          "qpStatus": null
         }
       ]
     }
@@ -287,24 +290,13 @@ Structured result:
       "releases": []
     },
     {
-      "dataset": "dmepos",
-      "title": "Synthetic dmepos data",
+      "dataset": "anesthesia",
+      "title": "Anesthesia conversion factors",
       "checkedAt": null,
       "heldSince": null,
-      "releases": [
-        {
-          "releaseId": "00000000-0000-4000-8000-000000000001",
-          "name": "Synthetic release",
-          "pricingDates": [
-            {
-              "from": "2026-01-01",
-              "to": "2026-06-30"
-            }
-          ]
-        }
-      ]
+      "releases": []
     },
-    "… 3 more"
+    "… 8 more"
   ]
 }
 ```
