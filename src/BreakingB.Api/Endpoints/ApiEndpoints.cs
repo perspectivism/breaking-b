@@ -501,7 +501,10 @@ public static class ApiEndpoints
 
     private static bool HasFindings(PriceRequestBody body) => body.Lines.Any(l => l.SuppliedRate?.Source == "web_lookup");
 
-    /// <summary>Level I content only where the caller's channel serves it (CPT-10): lines are refused, search leaves it out.</summary>
+    /// <summary>
+    /// Level I content only where the caller's channel serves it (CPT-10): lines are refused, and search and the codes'
+    /// own edits leave it out.
+    /// </summary>
     private static async ValueTask<object?> LevelOneAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var lines = context.Arguments.OfType<PriceRequestBody>().FirstOrDefault()?.Lines;
@@ -519,9 +522,12 @@ public static class ApiEndpoints
         }
 
         var result = await next(context);
-        return result is Results<Ok<SearchResponse>, ProblemHttpResult> { Result: Ok<SearchResponse> { Value: { } found } }
-            ? TypedResults.Ok(LevelOneGate.Without(found))
-            : result;
+        return result switch
+        {
+            Results<Ok<SearchResponse>, ProblemHttpResult> { Result: Ok<SearchResponse> { Value: { } found } } => TypedResults.Ok(LevelOneGate.Without(found)),
+            Results<Ok<RequiredInputsResponse>, ProblemHttpResult> { Result: Ok<RequiredInputsResponse> { Value: { } inputs } } => TypedResults.Ok(LevelOneGate.Without(inputs)),
+            _ => result,
+        };
     }
 
     /// <summary>

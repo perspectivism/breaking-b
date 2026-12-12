@@ -11,6 +11,7 @@ How the National Correct Coding Initiative (NCCI) edits affect Medicare Part B c
 - [Check completeness](#check-completeness)
 - [A code's own edits](#a-codes-own-edits)
 - [Limits](#limits)
+- [Entry points](#entry-points)
 - [Open questions](#open-questions)
 - [Related](#related)
 
@@ -44,16 +45,16 @@ A PTP row has a column one code, a column two code, effective and deletion dates
 
 ## Effects CMS documents
 
-- **PTP (S4, section E; S5):** when both codes of a pair are reported for one beneficiary on one date by the same provider, the column two code is denied. A modifier indicator of 0 means no modifier bypasses the edit; 1 means an NCCI PTP-associated modifier may, where the clinical circumstances justify it. The associated modifiers that are Healthcare Common Procedure Coding System (HCPCS) Level II are the anatomic modifiers and XE, XP, XS and XU; the others are CPT modifiers.
+- **PTP (S4, section E; S5):** when both codes of a pair are reported for one beneficiary on one date by the same provider, the column two code is denied. A modifier indicator of 0 means no modifier bypasses the edit; 1 means an NCCI PTP-associated modifier may, where the clinical circumstances justify it; 9 is used for pairs deleted on their effective date, so never in effect, and Breaking B applies no such row. The associated modifiers that are Healthcare Common Procedure Coding System (HCPCS) Level II are the anatomic modifiers and XE, XP, XS and XU; the others are CPT modifiers.
 - **MUE (S4, section V; S6):** with MAI 1, units on a claim line above the MUE deny every unit on the line. With MAI 2 or 3, the units of the code reported by the same provider or supplier for the same beneficiary on the date of service are summed, across claims, and above the MUE every unit of the code on the current claim is denied. A contractor may bypass an MAI 3 edit on evidence that the units were provided and necessary. CMS keeps some MUE values confidential.
 - **Patient:** PTP and MUE denials cannot be billed to the beneficiary, and an Advance Beneficiary Notice cannot be used (S5).
 - **Add-on codes (S4, section W):** an add-on code is "rarely eligible" for payment alone. Type 1 lists every acceptable primary code; for type 2 the contractor lists them; type 3 lists some, and the contractor may accept others.
 
 ## How Breaking B applies them
 
-- **Which table.** A payment system names the edit setting its claims go to: DME and supplies use the DME supplier MUEs and no PTP edits; every other system priced today uses the practitioner tables.
+- **Which table.** A payment system names the edit setting its claims go to: DME and supplies use the DME supplier MUEs and no PTP or add-on code edits, so their lines list only the MUE check; every other system priced today uses the practitioner tables.
 - **When.** Before the reductions and other rules across lines, as claims processing does: a denied line takes no part in ranking ([ADR 0036](../adr/0036-coding-edits.md)).
-- **Which lines.** The other lines of the request on the same date of service. A line without an estimate is still on the claim; a line whose code or modifier is not valid on its date is not. In an uploaded 837P file, a date of service MUE also counts the lines of earlier claims for the same patient and billing provider ([claims linked in a file](../bulk-and-edi.md#claims-linked-in-a-file)).
+- **Which lines.** The other lines of the request on the same date of service and of the same provider: a line with another practitioner type, or an assistant at surgery's line (AS or a confirmed assistant modifier), is another provider's, as for the reductions across lines. The lines of one 837P claim are one provider's, since its rendering providers are not read. A line without an estimate is still on the claim; a line whose code or modifier is not valid on its date is not. In an uploaded 837P file, a date of service MUE also counts the lines of earlier claims for the same patient and billing provider ([claims linked in a file](../bulk-and-edi.md#claims-linked-in-a-file)).
 - **PTP.** For a line in column two of a pair in effect on the day: indicator 0 denies it; indicator 1 denies it unless the line carries a Level II associated modifier; a CPT modifier, or an associated modifier only on the column one line, leaves the edit undetermined. The column one line is paid.
 - **MUE.** By the indicator, per line or per date of service. A denial needs the published limit, the units and the code on the request; nothing else. Units above the limit on the request alone are denied whatever other claims add. With the earlier claims of an uploaded file, units above the limit are denied on the later claim for a supplier's claims, whose billing provider is the supplier; for a practitioner's claims the file's rendering provider is not read, and one billing provider can bill for several clinicians, so the finding is undetermined and the amounts are before edits.
 - **Denied.** The fee schedule amount stands. The allowed amount, Medicare's payment and the patient's responsibility are $0, with a trace step that cites the edit's row, a label at the top of the estimate, and the charge not compared.
@@ -63,7 +64,7 @@ A PTP row has a column one code, a column two code, effective and deletion dates
 
 ## Check completeness
 
-Each line lists the three families as `checked`, `partially_checked` or `skipped`, with the reason codes of [EXP-08](../../specs/02-application/spec.md) ([reason codes](../reference/reason-codes.md)):
+Each practitioner line lists the three families, and each DME supplier line the MUE family alone, as `checked`, `partially_checked` or `skipped`, with the reason codes of [EXP-08](../../specs/02-application/spec.md) ([reason codes](../reference/reason-codes.md)):
 
 | Case | Status and reason | Amounts |
 | --- | --- | --- |
@@ -86,7 +87,7 @@ Add-on code edits change no amount, so missing add-on data leaves the amounts as
 
 Once a worksheet line has a code and a date of service, it lists the code's own edits for that date in each setting that pays for it (CODE-07), from the same tables: the MUE, per claim line or per day by its MAI, with CMS's rationale; and, for the practitioner setting, whether it is an add-on code, its type and the primary codes CMS lists, under **Primary codes**. Each names its table, release and row, or why it is not known, with the reasons above. They are reference information and change no amount: the priced line's checks decide. The REST API and the Model Context Protocol (MCP) tool return them with the line's required inputs (`edits` in the [API reference](../reference/api.md)).
 
-PTP pairs are not listed per code: a code can have thousands, and one matters only with the other code on the claim, which pricing checks. Level I codes and primary codes are shown only while CPT content is enabled (CPT-09).
+PTP pairs are not listed per code: a code can have thousands, and one matters only with the other code on the claim, which pricing checks. Level I codes and primary codes are shown only while CPT content is enabled (CPT-09), and only on a channel that serves it (CPT-10): elsewhere a Level II add-on code's Level I primary codes are left out, with the note `level_i_not_served`.
 
 ## Limits
 
@@ -96,6 +97,14 @@ PTP pairs are not listed per code: a code can have thousands, and one matters on
 - Whether a modifier is clinically justified is not checked: a Level II associated modifier on the column two line is taken to bypass the edit, as claims processing does.
 - A CPT modifier leaves a PTP edit undetermined: which of them bypass an edit is listed in the NCCI policy manual, which Breaking B does not read yet ([open items](../open-items.md)).
 - Evidence: no independent official reference for a priced claim with an edit was found, so the rules are [unverified](../accuracy.md); the tests use made-up codes and edits.
+
+## Entry points
+
+Against the canonical list in [Spec 2 section 3](../../specs/02-application/spec.md#3-canonical-entry-points):
+
+- **Edits evaluated:** the worksheet (EP-02), CSV and 837P uploads (EP-03, EP-04; only 837P files link claims, since a CSV has no patient or provider fields), the REST API (EP-07) and the MCP server (EP-08), all through one engine. A code's own edits (CODE-07) show on the worksheet line and in the REST and MCP required inputs.
+- **Edit tables loaded:** scheduled and requested ingestion (EP-09) of CMS's files (EP-10), shown in the catalog (EP-17). Files with Level I rows wait for an Admin's license acceptance on the CPT content page (EP-06), where an Admin also confirms the payment modifiers (ADR 0021).
+- **Not affected:** search (EP-01) lists no edits; _Ask about this price_ (EP-05) sees the checks only as part of a priced result; web lookups (EP-11) supply no edits; deployment, Grafana, database access, mapping packs and AI setup (EP-12 to EP-16) do not touch them.
 
 ## Open questions
 

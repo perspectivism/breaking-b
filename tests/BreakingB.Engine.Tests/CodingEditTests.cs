@@ -109,6 +109,38 @@ public sealed class CodingEditTests
     }
 
     [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void A_pair_whose_modifier_indicator_is_9_does_not_apply()
+    {
+        // Medicare NCCI Policy Manual, chapter I, section E: indicator 9 is used for pairs deleted on their effective date.
+        var result = Price(Request(Line("1", A), Line("2", B)).With(DeductibleStatus.Met), Edits(Pairs(edits: (A, B, '9'))), Rates).Requested;
+        Assert.Equal("200.00", result.Estimate("2").Amounts[AmountKind.Allowed].Show());
+        var check = Assert.Single(result.Estimate("2").Checks, c => c.Rule == "common.ptp-edits");
+        Assert.Equal((CheckStatus.Checked, ReasonCodes.NoEditMatched), (check.Status, Assert.Single(check.Findings).Reason.Code));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    [Trait("Rule", "common.mue")]
+    public void Edits_apply_to_one_providers_lines_and_not_across_practitioners()
+    {
+        // NCCI edits are for one provider's services (Medicare NCCI Policy Manual, introduction): the nurse practitioner's
+        // and the social worker's lines are other providers', so neither the pair nor the day's units join them with
+        // the physician's.
+        var data = Edits(Pairs(edits: (A, B, '0')), practitioner: Limits(limits: (A, 1, 2)));
+        var other = new[] { Line("1", A), Line("2", B) with { ProviderType = ProviderType.NursePractitioner }, Line("3", A) with { ProviderType = ProviderType.ClinicalSocialWorker } };
+        var result = Price(Request(other).With(DeductibleStatus.Met), data, Rates).Requested;
+        Assert.All(["1", "2", "3"], id => Assert.NotEqual("0.00", result.Estimate(id).Amounts[AmountKind.Allowed].Show()));
+        Assert.All(["1", "2", "3"], id => Assert.All(result.Estimate(id).Checks.Where(c => c.Rule is "common.ptp-edits" or "common.mue"), c => Assert.All(c.Findings, f => Assert.Equal(ReasonCodes.NoEditMatched, f.Reason.Code))));
+
+        // The same lines as one practitioner's: line 2 is column two to line 1, and lines 1 and 3 add up to 2 units.
+        var one = Price(Request(Line("1", A), Line("2", B), Line("3", A)).With(DeductibleStatus.Met), data, Rates).Requested;
+        Assert.All(["1", "2", "3"], id => Assert.Equal("0.00", one.Estimate(id).Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Fact]
     [Trait("Req", "ENG-09")]
     [Trait("Req", "ENG-10")]
     [Trait("Rule", "common.mue")]
@@ -207,9 +239,8 @@ public sealed class CodingEditTests
         var result = Price(Request(Line("1", A, units: 2), Line("2", B)), data, rates).Requested;
         Assert.Equal(ReasonCodes.MueLineDenied, Assert.Single(Assert.Single(result.Estimate("1").Checks, c => c.Rule == "common.mue").Findings).Reason.Code);
 
-        // DME MACs use no PTP edits.
-        var pairs = Assert.Single(result.Estimate("2").Checks, c => c.Rule == "common.ptp-edits");
-        Assert.Equal((CheckStatus.Checked, ReasonCodes.NoEditMatched), (pairs.Status, Assert.Single(pairs.Findings).Reason.Code));
+        // DME MACs use no PTP or add-on code edits, so those checks are not listed, and none ran.
+        Assert.DoesNotContain(result.Estimate("2").Checks, c => c.Rule is "common.ptp-edits" or "common.add-on-edits");
         Assert.Equal("200.00", result.Estimate("2").Amounts[AmountKind.Allowed].Show());
     }
 

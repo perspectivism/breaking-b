@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using BreakingB.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit;
@@ -78,6 +79,38 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         var expected = await (await rest.Post("/api/v1/required-inputs", new { lines })).JsonAsync();
         Assert.True(JsonElement.DeepEquals(expected.GetProperty("lines")[0].GetProperty("edits"), result.GetProperty("lines")[0].GetProperty("edits")));
         Assert.NotEmpty(result.GetProperty("lines")[0].GetProperty("edits").EnumerateArray());
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-07")]
+    [Trait("Req", "CPT-10")]
+    public async Task A_level_two_add_on_codes_level_one_primary_codes_are_left_out_where_the_channel_does_not_serve_them()
+    {
+        // CPT content is enabled on the instance, but neither channel here serves it. A Level I shape built here. Synthetic.
+        var levelOne = 1.ToString("D4", System.Globalization.CultureInfo.InvariantCulture) + "Z";
+        var snapshots = api.Services.GetRequiredService<BreakingB.Pricing.Snapshots>();
+        snapshots.Use(WithAddOnPrimaries(levelOne));
+        try
+        {
+            var lines = new[] { new { id = "1", code = Drug, dateOfService = "2026-08-01" } };
+            await using var client = await ConnectAsync("mcp-add-on");
+            var result = await CallAsync(client, "get_required_inputs", new { lines });
+            using var rest = api.As("mcp-add-on");
+            var expected = await (await rest.Post("/api/v1/required-inputs", new { lines })).JsonAsync();
+            foreach (var response in new[] { result, expected })
+            {
+                var edit = response.GetProperty("lines")[0].GetProperty("edits").EnumerateArray().Single(e => e.GetProperty("rule").GetString() == "common.add-on-edits");
+                Assert.Equal([Cane], edit.GetProperty("primaries").EnumerateArray().Select(p => p.GetString()));
+                Assert.Contains("level_i_not_served", edit.GetProperty("notes").EnumerateArray().Select(n => n.GetProperty("reason").GetString()));
+            }
+
+            Assert.DoesNotContain(levelOne, result.GetRawText(), StringComparison.Ordinal);
+            Assert.DoesNotContain(levelOne, expected.GetRawText(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
     }
 
     [Fact]

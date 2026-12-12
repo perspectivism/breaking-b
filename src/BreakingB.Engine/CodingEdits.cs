@@ -61,11 +61,18 @@ internal static class CodingEdits
             {
                 var drafts = line.Drafts.Where(d => d.System.EditSetting == setting).ToList();
                 var context = drafts[0].Line;
+                // NCCI edits apply to one provider's services: an assistant's lines, or another practitioner type's, are
+                // another provider's, as they are for the reductions across lines.
                 var sameDay = billed
                     .Where(b => b.Context.Line.Id != context.Line.Id && b.Context.Line.DateOfService == context.Line.DateOfService && (b.Settings.Count == 0 || b.Settings.Contains(setting)))
+                    .Where(b => PhysicianLines.SamePractitioner(b.Context, context))
                     .Select(b => b.Context)
                     .ToList();
-                Outcome[] outcomes = [PairOutcome(setting, context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data), AddOnOutcome(setting, context, sameDay, data)];
+                // CMS publishes PTP and add-on code edits for practitioners and outpatient hospitals; DME MACs use only
+                // their MUEs, so for a supplier's line those families do not apply and are not listed (EXP-08).
+                Outcome[] outcomes = setting == EditSetting.Practitioner
+                    ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data), AddOnOutcome(context, sameDay, data)]
+                    : [UnitOutcome(setting, context, sameDay, request, data)];
                 foreach (var draft in drafts)
                 {
                     foreach (var outcome in outcomes)
@@ -91,15 +98,9 @@ internal static class CodingEdits
         }
     }
 
-    private static Outcome PairOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
+    private static Outcome PairOutcome(LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
     {
         const string name = PairsName;
-        if (setting != EditSetting.Practitioner)
-        {
-            // CMS publishes PTP edits for practitioners and outpatient hospitals; DME MACs use none.
-            return new Outcome(Pairs, name, CheckStatus.Checked, [], [None(line)]);
-        }
-
         var dataset = data.PractitionerPairs;
         var parts = dataset.AllOn(line.Day);
         if (parts.Count == 0)
@@ -114,7 +115,9 @@ internal static class CodingEdits
         {
             // This line in column two may be denied. In column one, the other line is the one CMS denies, and its own
             // check reports that.
-            if (Find(parts, other.Line.Code, line.Line.Code, line.Day) is not { } found)
+            // A modifier indicator of 9 marks a pair deleted on its effective date, never in effect (NCCI Policy Manual,
+            // chapter I, section E).
+            if (Find(parts, other.Line.Code, line.Line.Code, line.Day) is not { } found || found.Edit.Modifier == '9')
             {
                 continue;
             }
@@ -260,14 +263,9 @@ internal static class CodingEdits
     private static string Lines(IEnumerable<LinkedLine> lines) =>
         string.Join(", ", lines.Select(l => string.Create(CultureInfo.InvariantCulture, $"claim {l.Claim} line {l.Line}")));
 
-    private static Outcome AddOnOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
+    private static Outcome AddOnOutcome(LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
     {
         const string name = AddOnsName;
-        if (setting != EditSetting.Practitioner)
-        {
-            return new Outcome(AddOns, name, CheckStatus.Checked, [], [None(line)]);
-        }
-
         var dataset = data.AddOnEdits;
         if (dataset.On(line.Day) is not { } release)
         {

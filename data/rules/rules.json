@@ -962,7 +962,7 @@
       "system": "physician-fee-schedule",
       "name": "Physician fee schedule modifiers",
       "status": "partial",
-      "limits": "Of the Level I modifiers, those an Admin confirmed (ADR 0021): those that change no amount, unusual services at the fee schedule amount, labeled, and reduced services, priced by report. Others are reported, not evaluated.",
+      "limits": "Of the Level I modifiers, those an Admin confirmed (ADR 0021): those that change no amount, unusual services at the fee schedule amount, labeled, and reduced services, priced by report. Others are reported, not evaluated; chapter 12 sets no physician fee schedule payment for discontinued procedures.",
       "evidence": "unverified",
       "sources": [
         {

@@ -278,6 +278,12 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "level_i_not_served",
+      "text": "CPT codes are left out here because CPT content is not enabled for this channel.",
+      "appliesTo": ["fact"],
+      "nextSteps": []
+    },
+    {
       "code": "level_i_rows_filtered",
       "text": "Breaking B left out the parts of the file that need a CPT license.",
       "appliesTo": ["check", "fact"],

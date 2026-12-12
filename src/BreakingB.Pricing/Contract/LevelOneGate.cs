@@ -19,6 +19,21 @@ public static class LevelOneGate
     public static SearchResponse Without(SearchResponse found) =>
         found with { Items = [.. found.Items.Where(i => !IsLevelOne(i.Code))] };
 
+    /// <summary>
+    /// The inputs without Level I primary codes in the codes' own edits (CODE-07), each list that loses one noting so.
+    /// A Level II add-on code can list Level I primary codes.
+    /// </summary>
+    public static RequiredInputsResponse Without(RequiredInputsResponse inputs) =>
+        inputs with { Lines = [.. inputs.Lines.Select(line => line with { Edits = [.. line.Edits.Select(Without)] })] };
+
+    private static EditFactBody Without(EditFactBody edit) => edit.Primaries.Any(IsLevelOne)
+        ? edit with
+        {
+            Primaries = [.. edit.Primaries.Where(p => !IsLevelOne(p))],
+            Notes = [.. edit.Notes, ResultWriter.Reason(new Reason(ReasonCodes.LevelOneNotServed))],
+        }
+        : edit;
+
     private static IEnumerable<FieldError> Line(LineBody line, string path)
     {
         if (CodeShape.IsLevelOne(line.Code.Trim()))

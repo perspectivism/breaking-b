@@ -160,6 +160,22 @@ public static class TestWorld
             Span("2026-01-01", "2026-10-01")),
     };
 
+    /// <summary>
+    /// <see cref="Snapshot"/> with CPT content enabled on the instance, and the drug listed as an add-on code whose
+    /// primary codes are the cane and <paramref name="levelOne"/> (synthetic).
+    /// </summary>
+    public static Snapshot WithAddOnPrimaries(string levelOne) => Snapshot with
+    {
+        CptContent = true,
+        AddOnEdits = Dataset(
+            "ncci-add-on",
+            new AddOnEdits(new Dictionary<string, AddOnEdit[]>
+            {
+                [Drug] = [new(1, Cane, On("2026-01-01"), null, Row("edit_add_on", 1)), new(1, levelOne, On("2026-01-01"), null, Row("edit_add_on", 2))],
+            }.ToFrozenDictionary(), false),
+            Always),
+    };
+
     /// <summary><see cref="Snapshot"/> without the equipment suppliers' medically unlikely edits, which then cannot be evaluated.</summary>
     public static readonly Snapshot WithoutUnitLimits = Snapshot with { Bundle = 5, SupplierUnitLimits = new("ncci-mue-dme-supplier", "Synthetic ncci-mue-dme-supplier data", []) };
 

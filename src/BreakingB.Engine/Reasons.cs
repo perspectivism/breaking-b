@@ -94,6 +94,7 @@ public static class ReasonCodes
     public const string HpsaBonusUndetermined = "hpsa_bonus_undetermined";
     public const string InformationalAmounts = "informational_amounts";
     public const string InputInvalid = "input_invalid";
+    public const string LevelOneNotServed = "level_i_not_served";
     public const string LevelOneRowsFiltered = "level_i_rows_filtered";
     public const string LimitingCharge = "limiting_charge";
     public const string LineUnavailable = "line_unavailable";

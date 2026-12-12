@@ -202,7 +202,7 @@ internal sealed class BilateralRule(int position) : Adjustment
 /// chapter 12, 40.6): surgeries and endoscopies, diagnostic imaging, therapy, and diagnostic cardiovascular and
 /// ophthalmology services. Units of one code count as procedures too. Surgeries on one day rank together whatever their
 /// session (40.6.A), except a return to the operating room for complications, which the complications rule alone prices
-/// (40.4.C).
+/// (40.4.C, and 40.6.D).
 /// </summary>
 internal sealed class MultipleProcedureRule(int position) : Adjustment
 {
@@ -227,7 +227,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
     {
         // A single procedure, with nothing to rank against, is reduced by nothing and needs no share (ENG-11).
-        if (Link(line, encounter) is not { } key || (line.Line.Units <= 1 && !encounter.Any(o => o != line && Link(o, encounter) == key)))
+        if (Link(line, encounter) is not { } key || (line.Units <= 1 && !encounter.Any(o => o != line && Link(o, encounter) == key)))
         {
             return null;
         }

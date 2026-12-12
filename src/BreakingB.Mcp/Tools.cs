@@ -97,7 +97,13 @@ public sealed class Tools(
     {
         await RefuseLevelOneAsync(lines, cancellationToken);
         var (result, errors) = await pricing.InputsAsync(new PriceRequestBody { Lines = lines });
-        return result ?? throw Invalid(errors);
+        if (result is null)
+        {
+            throw Invalid(errors);
+        }
+
+        // A Level II add-on code can list Level I primary codes (CPT-10).
+        return await levelOne(cancellationToken) ? result : LevelOneGate.Without(result);
     }
 
     [McpServerTool(Name = "price", Title = "Price", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
