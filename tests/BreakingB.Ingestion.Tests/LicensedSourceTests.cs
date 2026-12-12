@@ -24,6 +24,9 @@ public sealed class LicensedSourceTests
         { "rvu27a-updated-11-24-2026.zip", "pfs_gpci", 100 },
         { "2022-anesthesia-base-units-cpt-code.zip", "anesthesia_base_units", 200 },
         { "26clabq1.zip", "rate_clfs", 2000 },
+        { "mpfsdb-fl03-c-2026.zip", "rate_contractor", 700 },
+        { "mpfsdb-fl04-c-2026.zip", "rate_contractor", 700 },
+        { "mpfsdb-fl99-c-2026.zip", "rate_contractor", 700 },
         { "26clabq2.zip", "rate_clfs", 2000 },
         { "26clabq3.zip", "rate_clfs", 2000 },
         { "26clabq4.zip", "rate_clfs", 2000 },
@@ -57,6 +60,7 @@ public sealed class LicensedSourceTests
         {
             "anesthesia_base_units" => "anesthesia-base-units",
             "rate_clfs" => "clinical-lab",
+            "rate_contractor" => "contractor-fees-first-coast",
             _ => "physician-fee-schedule",
         };
         var definition = SourceDefinition.Parse(Repository.Source(dataset));

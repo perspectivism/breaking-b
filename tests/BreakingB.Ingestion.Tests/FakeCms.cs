@@ -36,7 +36,9 @@ internal sealed class FakeCms : HttpMessageHandler
     public void Links(string address, params (string Text, string Href)[] links) =>
         Page(address, string.Concat(links.Select(l => $"<ul><li><a href=\"{l.Href}\">{l.Text}</a></li></ul>")));
 
-    public void File(string path, byte[] content) => _answers["https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/zip", content);
+    /// <param name="path">A path on www.cms.gov, or a whole address on another host.</param>
+    public void File(string path, byte[] content) =>
+        _answers[path.StartsWith("https:", StringComparison.Ordinal) ? path : "https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/zip", content);
 
     public void Pdf(string path, byte[] content) => _answers["https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/pdf", content);
 

@@ -30,7 +30,10 @@ public sealed class FileMapping
     /// <summary>For a grid with a column for each place: how every other column becomes rows of its own.</summary>
     public SpreadRule? Spread { get; init; }
 
-    /// <summary>How many rows the column names take: the row with the names, and those below it that go on with them.</summary>
+    /// <summary>
+    /// How many rows the column names take: the row with the names, and those below it that go on with them. Zero for
+    /// a separated file without names, whose fields then each give their column's position as <c>start</c>.
+    /// </summary>
     public int HeaderRows { get; init; } = 1;
 
     /// <summary>Columns known and not used. Any other unmapped column is a layout change.</summary>
@@ -91,9 +94,14 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table}: layout and records are for fixed-width files.");
         }
 
-        if (HeaderRows < 1 || (HeaderRows > 1 && Format == MappedFormat.Fixed))
+        if (HeaderRows < 0 || (HeaderRows != 1 && Format == MappedFormat.Fixed) || (HeaderRows == 0 && Format != MappedFormat.Csv))
         {
-            throw new InvalidDataException($"The mapping for {Table}: headerRows is at least 1, and only for a file with column names.");
+            throw new InvalidDataException($"The mapping for {Table}: headerRows is at least 1 for a file with column names, or 0 for a separated file without them.");
+        }
+
+        if (HeaderRows == 0 && (Spread is not null || Notes is not null || IgnoreLike.Count > 0 || Ignore.Count > 0))
+        {
+            throw new InvalidDataException($"The mapping for {Table}: spread, notes, ignore and ignoreLike are for files with column names.");
         }
 
         // A file that may be absent cannot be the one that states the dates.
@@ -118,6 +126,23 @@ public sealed class FileMapping
             }
 
             var positioned = field.Start > 0 && field.Length > 0;
+            if (field.Value is not null || field.FromMember is not null)
+            {
+                // A fact the file states only in its name, or not at all: it has no column.
+                if ((field.Value is null) == (field.FromMember is null) || field.Column is not null || field.Start > 0 || field.Length > 0
+                    || field.Pattern is not null || field.Aliases.Count > 0 || field.Type != FieldType.Text || string.IsNullOrWhiteSpace(field.Value ?? field.FromMember))
+                {
+                    throw new InvalidDataException($"{Table}.{name}: value or fromMember, one of them alone, is for a text field without a column.");
+                }
+
+                if (field.FromMember is { } group && !Sources.SourceDefinition.Pattern(Member).GetGroupNames().Contains(group))
+                {
+                    throw new InvalidDataException($"{Table}.{name}: the member pattern has no ({group}) group.");
+                }
+
+                continue;
+            }
+
             if (field.AbsentBefore is not null && (Dates.Text is null || !field.BlankIsMissing))
             {
                 throw new InvalidDataException($"{Table}.{name}: absentBefore needs dates.text and blankIsMissing.");
@@ -148,10 +173,22 @@ public sealed class FileMapping
                 _ = Sources.SourceDefinition.Pattern(field.Pattern);
             }
 
-            if (Format == MappedFormat.Fixed ? !positioned : positioned || field.Column is null)
+            if (HeaderRows == 0)
+            {
+                if (field.Start < 1 || field.Length > 0 || field.Pattern is not null || field.Aliases.Count > 0)
+                {
+                    throw new InvalidDataException($"{Table}.{name} needs start only: its column's position, from 1.");
+                }
+            }
+            else if (Format == MappedFormat.Fixed ? !positioned : positioned || field.Column is null)
             {
                 throw new InvalidDataException($"{Table}.{name} needs {(Format == MappedFormat.Fixed ? "start and length" : "column only")}.");
             }
+        }
+
+        if (HeaderRows == 0 && Fields.Values.Where(f => f.Start > 0).GroupBy(f => f.Start).Any(g => g.Count() > 1))
+        {
+            throw new InvalidDataException($"The mapping for {Table} reads one column twice.");
         }
 
         if (Fields.Values.Count(f => f.Type is FieldType.Year or FieldType.YearQuarter) > 1)
@@ -310,7 +347,7 @@ public sealed class FieldMapping
     /// </summary>
     public string? Pattern { get; init; }
 
-    /// <summary>First character, from 1.</summary>
+    /// <summary>First character, from 1; in a separated file without column names, the column, from 1.</summary>
     public int Start { get; init; }
 
     public int Length { get; init; }
@@ -337,6 +374,12 @@ public sealed class FieldMapping
 
     /// <summary>For a <see cref="FieldType.Choice"/>: each published value, with what to store.</summary>
     public Dictionary<string, string> Values { get; init; } = [];
+
+    /// <summary>The same text on every row, for a fact the file does not state, such as which contractor a file is from.</summary>
+    public string? Value { get; init; }
+
+    /// <summary>A named group of the mapping's member pattern, for a fact the file states only in its name, such as a locality.</summary>
+    public string? FromMember { get; init; }
 }
 
 public enum FieldType

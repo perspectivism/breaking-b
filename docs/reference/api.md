@@ -3899,14 +3899,14 @@ Response `200`:
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 15 more"
+    "… 16 more"
   ]
 }
 ```
 
 ### PUT `/api/v1/admin/sources/{dataset}/landing-pages`
 
-Move a dataset to the publisher's new landing pages, on the official sites only (ING-17)
+Move a dataset to the publisher's new landing pages, on the official site it is published on (ING-17)
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
@@ -3955,7 +3955,7 @@ Response `200`:
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 15 more"
+    "… 16 more"
   ]
 }
 ```
@@ -6815,7 +6815,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `landingPages` | string[] | yes | The new landing pages, each an https:// address on an official site. |
+| `landingPages` | string[] | yes | The new landing pages, each an https:// address on the official site the dataset is published on. |
 
 ### LicenseText
 
@@ -7332,11 +7332,11 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `kind` | string | yes | cmsDataset, user or web_lookup. |
+| `kind` | string | yes | cmsDataset, contractorDataset (a Medicare contractor's fees), user or web_lookup. |
 | `dataset` | string | yes |  |
 | `release` | string | yes |  |
 | `verified` | boolean | yes | Whether the amount was found in official data. |
-| `title` | string |  | For cmsDataset: the dataset's name. |
+| `title` | string |  | For cmsDataset and contractorDataset: the dataset's name. |
 | `effective` | [DateRangeBody](#daterangebody) |  |  |
 
 ### ReadySpan

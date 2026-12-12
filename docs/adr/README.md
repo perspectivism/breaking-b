@@ -42,6 +42,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0034: Reading licensed CMS files to learn their layouts](0034-licensed-file-layouts.md) | Accepted | CPT-09, ING-04, ING-11, TST-04, PS-PFS, PS-ANE, PS-CLFS, ADJ-10; C1, C2, C3, C4 |
 | [0035: What C1 prices on the physician fee schedule and for anesthesia](0035-physician-pricing-scope.md) | Accepted | PS-PFS, PS-ANE, PS-10, ADJ-01 to ADJ-05, ADJ-08, ADJ-10, CPT-03, CODE-02, MOD-03, TST-04, WS-03; C1, C3 |
 | [0036: Coding edits in memory, applied before the rules across lines](0036-coding-edits.md) | Accepted | CODE-07, ENG-08, ENG-09, ENG-10, ENG-11, EXP-08, ING-20, EDI-14, DB-03; C3 |
+| [0037: A Medicare contractor's fees price its status C codes](0037-contractor-fees.md) | Accepted | PS-03, PS-09, EXP-09, ING-02, ING-20, CPT-09, TST-04; C4 |
 
 ## Related
 

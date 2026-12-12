@@ -2675,7 +2675,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Move a dataset to the publisher's new landing pages, on the official sites only (ING-17) */
+    /** Move a dataset to the publisher's new landing pages, on the official site it is published on (ING-17) */
     put: {
       parameters: {
         query?: never;
@@ -7195,7 +7195,7 @@ export interface components {
     };
     JsonElement: unknown;
     LandingPagesBody: {
-      /** @description The new landing pages, each an https:// address on an official site. */
+      /** @description The new landing pages, each an https:// address on the official site the dataset is published on. */
       landingPages: string[];
     };
     LicenseText: {
@@ -7762,10 +7762,10 @@ export interface components {
     RateSourceBody: {
       dataset: null | string;
       effective?: null | components['schemas']['DateRangeBody'];
-      /** @description cmsDataset, user or web_lookup. */
+      /** @description cmsDataset, contractorDataset (a Medicare contractor's fees), user or web_lookup. */
       kind: string;
       release: null | string;
-      /** @description For cmsDataset: the dataset's name. */
+      /** @description For cmsDataset and contractorDataset: the dataset's name. */
       title?: null | string;
       /** @description Whether the amount was found in official data. */
       verified: boolean;

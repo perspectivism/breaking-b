@@ -144,9 +144,10 @@ public sealed class SourceDefinition
 
         var groups = Pattern(Links.Text).GetGroupNames();
         var effective = Links.Effective is { } e ? Pattern(e).GetGroupNames() : [];
-        if (!groups.Contains("year") && !effective.Contains("year"))
+        var inAddress = Links.Address is { } addressPattern ? Pattern(addressPattern).GetGroupNames() : [];
+        if (!groups.Contains("year") && !effective.Contains("year") && !inAddress.Contains("year"))
         {
-            throw new InvalidDataException("links.text has no (?<year>) group, and no links.effective gives one.");
+            throw new InvalidDataException("links.text has no (?<year>) group, and neither links.effective nor links.address gives one.");
         }
 
         foreach (var pattern in new[] { Links.Exclude, Links.Published, Links.Address, ReleasePage }.OfType<string>())
@@ -229,7 +230,10 @@ public sealed class LinkRule
     /// </summary>
     public string? Effective { get; init; }
 
-    /// <summary>In the link's address, more groups for <see cref="Name"/> and <see cref="PartOf"/>, such as a part number.</summary>
+    /// <summary>
+    /// In the link's address, more groups for <see cref="Name"/> and <see cref="PartOf"/>, such as a part number, and the
+    /// <c>year</c> where neither the link text nor the text around it gives one.
+    /// </summary>
     public string? Address { get; init; }
 
     /// <summary>

@@ -9,7 +9,7 @@ What Breaking B does not do. Each [payment system](payment-systems/README.md) li
 - Percentages are rounded to the cent on each line, because no source states how Medicare rounds.
 - Prices go back only as far as files the Centers for Medicare & Medicaid Services (CMS) still lists.
 - Ambulance amounts come from files CMS calls informational.
-- One contractor's schedule at first; other contractor-priced services stay unpriced.
+- One contractor's schedule: First Coast's 2026 fees for Florida, Level II codes only ([contractor fees](payment-systems/contractor-fees.md)); other contractor-priced services stay unpriced.
 - Uploaded files are read for pricing, not checked for conformance.
 - A ZIP code CMS does not list is reported and never replaced by another one. You can price by state, typed as its two-letter abbreviation; counties and nearby ZIP codes are not offered yet.
 - Without AI, search matches codes and the words of their descriptions; abbreviations and everyday words that no description uses are not matched. With AI, they are matched by meaning only as well as the embedding model allows ([search by meaning](search.md#by-meaning)).

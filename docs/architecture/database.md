@@ -64,6 +64,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.pfs_gpci" : artifact_id
   "release.artifact" ||--o{ "ref.rate_ambulance" : artifact_id
   "release.artifact" ||--o{ "ref.rate_clfs" : artifact_id
+  "release.artifact" ||--o{ "ref.rate_contractor" : artifact_id
   "release.artifact" ||--o{ "ref.rate_dme" : artifact_id
   "release.artifact" ||--o{ "ref.rate_dme_area" : artifact_id
   "release.artifact" ||--o{ "ref.rate_dme_mail_order" : artifact_id
@@ -99,6 +100,7 @@ erDiagram
   "release.release" ||--o{ "ref.pfs_gpci" : release_id
   "release.release" ||--o{ "ref.rate_ambulance" : release_id
   "release.release" ||--o{ "ref.rate_clfs" : release_id
+  "release.release" ||--o{ "ref.rate_contractor" : release_id
   "release.release" ||--o{ "ref.rate_dme" : release_id
   "release.release" ||--o{ "ref.rate_dme_area" : release_id
   "release.release" ||--o{ "ref.rate_dme_mail_order" : release_id

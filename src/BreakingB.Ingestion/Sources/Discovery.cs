@@ -57,9 +57,12 @@ public static class Discovery
                 continue;
             }
 
-            // The year and month from the link text, or else from the date it takes effect.
-            var dated = match.Groups["year"].Success ? match : effective?.Match(around);
+            // The year and month from the link text, or else from the date it takes effect, or else from the address.
             var inAddress = address?.Match(link.PathAndQuery);
+            var dated = match.Groups["year"].Success ? match
+                : effective?.Match(around) is { Success: true } takesEffect ? takesEffect
+                : inAddress is { Success: true } && inAddress.Groups["year"].Success ? inAddress
+                : null;
             if (dated is not { Success: true } || (address is not null && inAddress is not { Success: true }))
             {
                 continue;

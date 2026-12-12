@@ -97,7 +97,7 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | `version` | Raised with every change; the highest version in use wins |
 | `landingPages`, `links` | The pages, and patterns for the link text, which must match all of it. The text becomes the release name only if it is at most 80 letters, digits, spaces and plain punctuation. File addresses are never stored here |
 | `links.effective` | For link text with no year: a pattern for the date the release takes effect in the text around the link |
-| `links.address` | A pattern for the link's address, which must match, giving more values for the name, such as a part number |
+| `links.address` | A pattern for the link's address, which must match, giving more values for the name, such as a part number, and the year where neither the link text nor `links.effective` gives one |
 | `links.name` | The release name, built from values the patterns found, where the link text is not a name to show, for example because it quotes codes |
 | `links.partOf` | For a release CMS publishes as several files: the name of the whole each file is part of |
 | `releasePage` | For releases that each have a page of their own, a pattern for its address |
@@ -125,7 +125,7 @@ A file with column names can also have:
 | Field | Says |
 | --- | --- |
 | `notes` | How the notes below the last row begin |
-| `headerRows` | How many rows the column names take, when names go on below them |
+| `headerRows` | How many rows the column names take, when names go on below them. 0 for a comma- or tab-separated file without names: each field then gives its column's position in `start`, and `column` names it in messages |
 | `ignoreLike` | Patterns for the whole names of unused columns whose names change each release, such as one naming the year |
 | `spread` | For a grid with a column for each place: where the column's name and its amount go. Every column neither mapped nor ignored becomes rows; `none` is what a cell without an amount holds |
 
@@ -135,7 +135,9 @@ Each field of a file has:
 | --- | --- |
 | `column`, `aliases` | Its published names, matched without regard to case or spaces, never by position |
 | `pattern` | For a name that states a value changing each release, such as a year or a national rate: a pattern for the whole name. `column` stays its name in messages |
-| `start`, `length` | Its place in a fixed-width file |
+| `start`, `length` | Its place in a fixed-width file; `start` alone, its column in a file without column names |
+| `value` | A constant the file does not hold, such as the contractor whose fees it lists |
+| `fromMember` | A group of the `member` pattern, for a value only the file's name holds, such as a locality |
 | `continues` | Its text goes on in the lines that continue the row |
 | `type` | `choice`, `code`, `date` (YYYYMMDD), `julianDate` (YYYYDDD), `description`, `modifier`, `money`, `number`, `text`, `year` or `yearQuarter`. A `description` is text that could quote [licensed content](#licensed-content) |
 | `blankIsMissing`, `zeroIsMissing`, `notApplicable` | Values that are not amounts. Otherwise a blank is an error, and zero is zero |
@@ -147,7 +149,7 @@ Every loaded row keeps its file, archive member and row number, and each file th
 
 ## Downloads
 
-- Only from `www.cms.gov` over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too. A plain `http://` link to the host of the page that lists it, on the default port, as some CMS pages still write for their license pages, is read over HTTPS; any other is refused.
+- Only from `www.cms.gov`, and `medicare.fcso.com` for [First Coast's fees](payment-systems/contractor-fees.md), over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too. A dataset's landing pages stay on the site it is published on. A plain `http://` link to the host of the page that lists it, on the default port, as some CMS pages still write for their license pages, is read over HTTPS; any other is refused.
 - One request a second at most, identified as Breaking B, and unchanged files are not sent again.
 - A server error or timeout is retried up to three times, waiting as long as CMS asks, up to five minutes.
 - The content type, file signature and size must fit. A web page instead of the file is never parsed.

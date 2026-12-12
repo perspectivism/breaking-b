@@ -6513,6 +6513,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "contractor-fees-first-coast",
+            "title": "First Coast contractor-priced fees, Florida",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://medicare.fcso.com/fees"
+            ],
+            "termsSource": "https://medicare.fcso.com/help-and-references/terms-use",
+            "pageProblem": null
+          },
+          {
             "dataset": "dmepos",
             "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
             "version": 4,
@@ -6738,6 +6750,18 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "contractor-fees-first-coast",
+            "title": "First Coast contractor-priced fees, Florida",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://medicare.fcso.com/fees"
+            ],
+            "termsSource": "https://medicare.fcso.com/help-and-references/terms-use",
             "pageProblem": null
           },
           {

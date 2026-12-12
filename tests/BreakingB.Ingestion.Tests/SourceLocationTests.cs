@@ -39,6 +39,18 @@ public sealed class SourceLocationTests
         Assert.Equal("rejected", SourceLocations.Check(Ambulance, new Uri(candidate), Listing).Status);
     }
 
+    [Fact]
+    [Trait("Req", "AI-15")]
+    [Trait("Req", "ING-02")]
+    public void A_candidate_on_another_official_site_is_rejected()
+    {
+        // A Medicare contractor's site is official for its own fees only (PS-09).
+        var candidate = new Uri("https://medicare.fcso.com/ambulance/located");
+        Assert.True(SourceLocations.Official(candidate));
+        Assert.False(SourceLocations.OwnSite(Ambulance, candidate));
+        Assert.Equal("rejected", SourceLocations.Check(Ambulance, candidate, Listing).Status);
+    }
+
     [Theory]
     [Trait("Req", "AI-15")]
     [Trait("Req", "ING-20")]

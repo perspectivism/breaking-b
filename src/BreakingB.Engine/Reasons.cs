@@ -76,6 +76,7 @@ public static class ReasonCodes
     public const string CodeNotYet = "code_not_yet";
     public const string CodeUnknown = "code_unknown";
     public const string ContractorDependent = "contractor_dependent";
+    public const string ContractorOppsCap = "contractor_opps_cap";
     public const string ContractorPriced = "contractor_priced";
     public const string CptContentDisabled = "cpt_content_disabled";
     public const string DeductibleNotTheSame = "deductible_not_the_same";
@@ -92,6 +93,7 @@ public static class ReasonCodes
     public const string HpsaBonus = "hpsa_bonus";
     public const string HpsaBonusClaimed = "hpsa_bonus_claimed";
     public const string HpsaBonusUndetermined = "hpsa_bonus_undetermined";
+    public const string IndividualConsideration = "individual_consideration";
     public const string InformationalAmounts = "informational_amounts";
     public const string InputInvalid = "input_invalid";
     public const string LevelOneNotServed = "level_i_not_served";

@@ -8,6 +8,16 @@ internal static class PhysicianLines
     /// <summary>The row of a line that is priced from the relative values, if it is.</summary>
     public static PhysicianRate? Priced(LineContext line) => PhysicianSystem.RateOf(line) is { } rate && PhysicianSystem.Priced.Contains(rate.Status) ? rate : null;
 
+    /// <summary>
+    /// The row whose indicators the rules across lines follow: that of a line priced from the relative values, or of one
+    /// priced from its Medicare contractor's fees, whose amount they change as any fee schedule amount (ADR 0037).
+    /// </summary>
+    public static PhysicianRate? Indicated(LineContext line) => Priced(line) ?? (ContractorPriced(line) ? PhysicianSystem.RateOf(line) : null);
+
+    /// <summary>Whether the line is priced from its Medicare contractor's fees (PS-09).</summary>
+    public static bool ContractorPriced(LineContext line) =>
+        PhysicianSystem.RateOf(line)?.Status == PhysicianSystem.ContractorStatus && PhysicianSystem.Contractor(line, null).Fee is not null;
+
     /// <summary>RT or LT, when the line has one of them only.</summary>
     public static string? Side(LineContext line) =>
         (line.Line.Modifiers.Contains(PhysicianSystem.Right), line.Line.Modifiers.Contains(PhysicianSystem.Left)) switch
@@ -105,7 +115,7 @@ internal sealed class BilateralRule(int position) : Adjustment
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter)
     {
-        if (PhysicianLines.Priced(line) is not { } rate)
+        if (PhysicianLines.Indicated(line) is not { } rate)
         {
             return null;
         }
@@ -131,14 +141,14 @@ internal sealed class BilateralRule(int position) : Adjustment
             return null;
         }
 
-        var rate = PhysicianLines.Priced(line)!;
+        var rate = PhysicianLines.Indicated(line)!;
         return rate.Bilateral == "1" && PhysicianLines.Percent(line, "pfs-bilateral", "Bilateral share") is null ? PhysicianLines.NoParameter(line, "Bilateral share") : null;
     }
 
     /// <summary>What is wrong with the bilateral modifier on the line, if anything.</summary>
     internal static Reason? Invalid(LineContext line)
     {
-        if (PhysicianLines.BilateralModifier(line) is not { } modifier || PhysicianLines.Priced(line) is not { } rate)
+        if (PhysicianLines.BilateralModifier(line) is not { } modifier || PhysicianLines.Indicated(line) is not { } rate)
         {
             return null;
         }
@@ -160,7 +170,7 @@ internal sealed class BilateralRule(int position) : Adjustment
         foreach (var draft in linked)
         {
             var line = draft.Line;
-            var rate = PhysicianLines.Priced(line)!;
+            var rate = PhysicianLines.Indicated(line)!;
 
             // One line for both sides: 150 percent under indicator 1, each side in full under 3, and the amount for one
             // code under 0 and 2 (RVU file layout, bilateral surgery indicator).
@@ -220,7 +230,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
     public override int Position => position;
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        PhysicianLines.Priced(line) is { } rate && Category(rate) is { } category && !(category == Surgery && PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom))
+        PhysicianLines.Indicated(line) is { } rate && Category(rate) is { } category && !(category == Surgery && PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom))
             ? $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}"
             : null;
 
@@ -232,13 +242,19 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             return null;
         }
 
-        var category = Category(PhysicianLines.Priced(line)!)!;
+        // The diagnostic and therapy reductions take apart relative values, which a contractor's fee has none of.
+        var category = Category(PhysicianLines.Indicated(line)!)!;
+        if (category != Surgery && encounter.Any(o => Link(o, encounter) == key && PhysicianLines.ContractorPriced(o)))
+        {
+            return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the multiple procedure reduction of a diagnostic or therapy service whose amount the Medicare contractor sets"));
+        }
+
         return Parameters(category).Where(p => line.Data.Policy.Find(p.Parameter, line.Day) is null).Select(p => PhysicianLines.NoParameter(line, p.Name)).FirstOrDefault();
     }
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {
-        switch (Category(PhysicianLines.Priced(linked[0].Line)!))
+        switch (Category(PhysicianLines.Indicated(linked[0].Line)!))
         {
             case Surgery:
                 Surgeries(linked);
@@ -310,7 +326,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             else if (!done.Contains(draft))
             {
                 // A bilateral line is one procedure, under indicator 3 too (RVU file layout); otherwise each unit is.
-                var bilateral = draft.Trace.Steps.Any(s => s.Rule == PhysicianSystem.BilateralRule) || (PhysicianLines.Priced(draft.Line)?.Bilateral == "3" && PhysicianLines.BothSides(draft.Line));
+                var bilateral = draft.Trace.Steps.Any(s => s.Rule == PhysicianSystem.BilateralRule) || (PhysicianLines.Indicated(draft.Line)?.Bilateral == "3" && PhysicianLines.BothSides(draft.Line));
                 var units = bilateral ? 1 : (int)decimal.Ceiling(draft.Line.Units);
 
                 // One side whose other side is not ranked with it, as when that side lacks this rule's data, ranks as the pair it is half of.
@@ -363,7 +379,10 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             var basis = BaseAmount(draft, baseCode);
             if (basis is null)
             {
-                draft.Incomplete(new Reason(ReasonCodes.ModifiersNotPublished, ("code", baseCode), ("modifiers", "no modifier"), ("field", "code")));
+                var line = draft.Line;
+                draft.Incomplete(line.Data.Physician.On(line.Day)!.Data.Find(baseCode)?.Status == PhysicianSystem.ContractorStatus
+                    ? new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the multiple procedure reduction of an endoscopy whose base amount the Medicare contractor sets"))
+                    : new Reason(ReasonCodes.ModifiersNotPublished, ("code", baseCode), ("modifiers", "no modifier"), ("field", "code")));
                 continue;
             }
 
@@ -489,7 +508,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
     private static decimal PracticeExpense(Draft draft) =>
         PhysicianLines.Priced(draft.Line) is { } rate ? draft.Setting == PhysicianSystem.Facility ? rate.PeFacility : rate.PeNonfacility : 0;
 
-    private static string? Base(Draft draft) => PhysicianLines.Priced(draft.Line) is { MultipleProcedure: "3", EndoscopyBase: { Length: > 0 } code } ? code : null;
+    private static string? Base(Draft draft) => PhysicianLines.Indicated(draft.Line) is { MultipleProcedure: "3", EndoscopyBase: { Length: > 0 } code } ? code : null;
 
     // The base endoscopy's amount, at the same place, setting and factor.
     private static TraceValue? BaseAmount(Draft draft, string code)
@@ -589,7 +608,7 @@ internal sealed class AssistantRule(int position) : Adjustment
         line.Line.Modifiers.Contains(Modifier) ? Modifier : PaymentModifierRoles.On(line, PaymentModifierRoles.AssistantAtSurgery);
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        ModifierOf(line) is not null && PhysicianLines.Priced(line) is not null ? line.Line.Id : null;
+        ModifierOf(line) is not null && PhysicianLines.Indicated(line) is not null ? line.Line.Id : null;
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
     {
@@ -604,7 +623,7 @@ internal sealed class AssistantRule(int position) : Adjustment
     /// <summary>What is wrong with the line's assistant modifier, if anything.</summary>
     internal static Reason? Invalid(LineContext line)
     {
-        if (ModifierOf(line) is not { } modifier || PhysicianLines.Priced(line) is not { } rate)
+        if (ModifierOf(line) is not { } modifier || PhysicianLines.Indicated(line) is not { } rate)
         {
             return null;
         }
@@ -629,7 +648,7 @@ internal sealed class AssistantRule(int position) : Adjustment
         foreach (var draft in linked)
         {
             var line = draft.Line;
-            var indicator = PhysicianLines.Priced(line)!.Assistant;
+            var indicator = PhysicianLines.Indicated(line)!.Assistant;
             if (indicator == "1")
             {
                 draft.Trace.Add(Rule, "Estimated Medicare payment", Operation.Take, [new TraceValue("Assistant at surgery for this procedure", 0, new StatedByRule(Rule))]);
@@ -662,7 +681,7 @@ internal sealed class GlobalShareRule(int position) : Adjustment
     public override int Position => position;
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        PhysicianLines.Priced(line) is not null && (Returns(line) is not null || SplitModifiers(line).Count > 0) ? line.Line.Id : null;
+        PhysicianLines.Indicated(line) is not null && (Returns(line) is not null || SplitModifiers(line).Count > 0) ? line.Line.Id : null;
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
     {
@@ -671,13 +690,13 @@ internal sealed class GlobalShareRule(int position) : Adjustment
             return null;
         }
 
-        return PhysicianLines.Priced(line)!.Shares is null ? PhysicianLines.NoParameter(line, "Shares of the global surgical package") : null;
+        return PhysicianLines.Indicated(line)!.Shares is null ? PhysicianLines.NoParameter(line, "Shares of the global surgical package") : null;
     }
 
     /// <summary>What is wrong with the line's split care or return modifiers, if anything.</summary>
     internal static Reason? Invalid(LineContext line)
     {
-        if (PhysicianLines.Priced(line) is not { } rate)
+        if (PhysicianLines.Indicated(line) is not { } rate)
         {
             return null;
         }
@@ -759,7 +778,7 @@ internal sealed class CoSurgeryRule(int position) : Adjustment
     public override int Position => position;
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        PhysicianLines.Priced(line) is not null && (Co(line) is not null || Team(line) is not null) ? line.Line.Id : null;
+        PhysicianLines.Indicated(line) is not null && (Co(line) is not null || Team(line) is not null) ? line.Line.Id : null;
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
     {
@@ -768,7 +787,7 @@ internal sealed class CoSurgeryRule(int position) : Adjustment
             return null;
         }
 
-        var rate = PhysicianLines.Priced(line)!;
+        var rate = PhysicianLines.Indicated(line)!;
         return Co(line) is not null && rate.CoSurgeons is "1" or "2" && PhysicianLines.Percent(line, "pfs-co-surgeons", "Co-surgeon share") is null
             ? PhysicianLines.NoParameter(line, "Co-surgeon share")
             : null;
@@ -779,7 +798,7 @@ internal sealed class CoSurgeryRule(int position) : Adjustment
         foreach (var draft in linked)
         {
             var line = draft.Line;
-            var rate = PhysicianLines.Priced(line)!;
+            var rate = PhysicianLines.Indicated(line)!;
             var indicator = Co(line) is not null ? rate.CoSurgeons : rate.Team;
             if (indicator == "0")
             {
@@ -799,7 +818,7 @@ internal sealed class CoSurgeryRule(int position) : Adjustment
     /// <summary>What is wrong with the line's co-surgeon or team modifier, if anything.</summary>
     internal static Reason? Invalid(LineContext line)
     {
-        if (PhysicianLines.Priced(line) is not { } rate || (Co(line) is null && Team(line) is null))
+        if (PhysicianLines.Indicated(line) is not { } rate || (Co(line) is null && Team(line) is null))
         {
             return null;
         }

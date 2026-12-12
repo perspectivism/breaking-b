@@ -33,6 +33,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `code_not_yet` | {code} starts on {day}, after the date of service. | The code starts after the date of service. | amount, result | Other date |
 | `code_unknown` | {code} is not in the code set for {date}. | The code is not in the code set for the date of service. | result | Enter |
 | `contractor_dependent` | It depends on the Medicare contractor. |  | check |  |
+| `contractor_opps_cap` | The Medicare contractor's amount already caps the technical component at the OPPS amount. |  | label |  |
 | `contractor_priced` | No national price; set by the Medicare contractor. |  | amount, charge, offer, result | Supply a rate |
 | `cpt_content_disabled` | CPT content is not enabled on this instance. |  | check, fact |  |
 | `deductible_not_the_same` | How much of the deductible other lines leave to this one is not certain. |  | amount |  |
@@ -49,10 +50,11 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
 | `hpsa_bonus_claimed` | Shortage area bonus claimed by modifier AQ, not verified: CMS does not list ZIP code {zip}. Medicare pays it quarterly, not on the claim. It is not in the totals. | Shortage area bonus claimed by modifier, not verified. | bonus |  |
 | `hpsa_bonus_undetermined` | Shortage area bonus undetermined: {why}. | Shortage area bonus undetermined. | bonus | Enter |
+| `individual_consideration` | The Medicare contractor lists no fee for this service here: it prices each claim from the medical record. |  | amount, charge, offer, result | Supply a rate |
 | `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. |  | label |  |
 | `input_invalid` | {input} is not valid: {problem}. | An input is not valid. | amount, request | Enter |
 | `level_i_not_served` | CPT codes are left out here because CPT content is not enabled for this channel. |  | fact |  |
-| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | check, fact |  |
+| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | amount, check, fact |  |
 | `limiting_charge` | Not assigned: the patient can owe up to the limiting charge of {amount}, less what Medicare pays. | Not assigned: the patient can owe up to the limiting charge. | label |  |
 | `line_unavailable` | Line {lines}: unavailable. | A line is unavailable. | total |  |
 | `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | Lines cannot be billed together as entered. | amount | Enter |

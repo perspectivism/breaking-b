@@ -18,12 +18,19 @@ public static class SourceLocations
     /// <summary>Whether a candidate is on the official-host allowlist, so it may be fetched at all.</summary>
     public static bool Official(Uri page) => Definitions.Hosts.Allows(page);
 
+    /// <summary>
+    /// Whether a candidate is on the official site the dataset is published on: a CMS dataset never moves to a Medicare
+    /// contractor's site, nor a contractor's to CMS's (ING-02).
+    /// </summary>
+    public static bool OwnSite(SourceDefinition definition, Uri page) =>
+        Official(page) && definition.LandingPages.Any(l => new Uri(l).IdnHost.Equals(page.IdnHost, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The verdict on a candidate page Breaking B fetched; <paramref name="html"/> is null when it was not a web page.</summary>
     public static LocationVerdict Check(SourceDefinition definition, Uri page, string? html)
     {
-        if (!Official(page))
+        if (!OwnSite(definition, page))
         {
-            return new("rejected", "Not an official CMS page over HTTPS.");
+            return new("rejected", "Not an official page over HTTPS on the site the dataset is published on.");
         }
 
         if (Discovery.LooksLikeLicensePage(page) || page.PathAndQuery.Contains("agreement", StringComparison.OrdinalIgnoreCase))

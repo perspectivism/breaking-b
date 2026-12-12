@@ -1,0 +1,50 @@
+dataset: contractor-fees-first-coast
+version: 1
+title: First Coast contractor-priced fees, Florida
+landingPages:
+  - https://medicare.fcso.com/fees
+links:
+  # The contractor-priced table links each locality's file as "Download"; the year and the locality are only in its
+  # address (PS-09). Years before 2026 have one Florida file without a locality, which is not read (open item 63).
+  text: "Download"
+  address: '^/data/fees/(?<year>\d{4})/mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.zip$'
+  name: "First Coast contractor-priced fees {year}, Florida locality {locality}"
+  partOf: "First Coast contractor-priced fees {year}, Florida"
+download: { minimumBytes: 50000, maximumBytes: 10000000 }
+dependsOn: [zip-locality]
+terms:
+  # Medicare, noncommercial use; the files hold CPT content, dropped without an accepted license (CPT-09).
+  source: https://medicare.fcso.com/help-and-references/terms-use
+  quote: You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+# The tab-separated copy, which has no column names; they are those of the workbook and the PDF beside it. The PDF of
+# First Coast's physician fee schedule gives the notes: "# - These amounts apply when service is performed in a facility
+# setting" and "C - The payment for the technical component is capped at the OPPS amount"
+# (https://medicare.fcso.com/data/fees/2027/mpfsdb-fl03-jan-2027.pdf). Florida is contractor 09102 in CMS's ZIP code file.
+files:
+  - table: rate_contractor
+    member: 'mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.txt'
+    format: csv
+    headerRows: 0
+    dates: { linkYear: true }
+    fields:
+      contractor: { value: "09102", type: text }
+      locality: { fromMember: locality, type: text }
+      note:
+        {
+          column: NOTE,
+          start: 1,
+          type: choice,
+          values: { "": none, "#": facility, "C": opps_cap },
+        }
+      code: { column: PROCEDURE CODE, start: 2, type: code }
+      modifier:
+        { column: MODIFIER, start: 3, type: modifier, blankIsNone: true }
+      par: { column: PAR AMOUNT, start: 4, type: money }
+      nonpar: { column: NON-PAR AMOUNT, start: 5, type: money }
+      limiting_charge: { column: LIMITING CHARGE, start: 6, type: money }

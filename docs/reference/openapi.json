@@ -3145,7 +3145,7 @@
         "tags": [
           "Administration"
         ],
-        "summary": "Move a dataset to the publisher\u0027s new landing pages, on the official sites only (ING-17)",
+        "summary": "Move a dataset to the publisher\u0027s new landing pages, on the official site it is published on (ING-17)",
         "parameters": [
           {
             "name": "dataset",
@@ -9423,7 +9423,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The new landing pages, each an https:// address on an official site."
+            "description": "The new landing pages, each an https:// address on the official site the dataset is published on."
           }
         }
       },
@@ -11476,7 +11476,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "cmsDataset, user or web_lookup."
+            "description": "cmsDataset, contractorDataset (a Medicare contractor\u0027s fees), user or web_lookup."
           },
           "dataset": {
             "type": [
@@ -11499,7 +11499,7 @@
               "null",
               "string"
             ],
-            "description": "For cmsDataset: the dataset\u0027s name."
+            "description": "For cmsDataset and contractorDataset: the dataset\u0027s name."
           },
           "effective": {
             "oneOf": [
@@ -11507,7 +11507,7 @@
                 "type": "null"
               },
               {
-                "description": "For cmsDataset: the dates of service the release is effective for, around the one priced.",
+                "description": "For cmsDataset and contractorDataset: the dates of service the release is effective for, around the one priced.",
                 "$ref": "#/components/schemas/DateRangeBody"
               }
             ]

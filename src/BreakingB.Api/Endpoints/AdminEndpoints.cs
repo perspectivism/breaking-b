@@ -67,7 +67,7 @@ public static class AdminEndpoints
             .WithSummary("Policy change analyses, newest first (AI-06)");
         admin.MapPost("/policy-analyses/{id:guid}/dismiss", DismissAnalysisAsync).WithSummary("Set aside a reviewed analysis (AI-06)");
         admin.MapGet("/sources", SourcesAsync).WithSummary("Where each dataset's releases are listed, and which definition version is in use (ING-17)");
-        admin.MapPut("/sources/{dataset}/landing-pages", MoveAsync).WithSummary("Move a dataset to the publisher's new landing pages, on the official sites only (ING-17)");
+        admin.MapPut("/sources/{dataset}/landing-pages", MoveAsync).WithSummary("Move a dataset to the publisher's new landing pages, on the official site it is published on (ING-17)");
         admin.MapPost("/sources/{dataset}/location-search", LocateAsync)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Search the web for a dataset's moved landing page, and propose the first official page that lists its releases (AI-15)")
@@ -427,9 +427,9 @@ public static class AdminEndpoints
         var results = new List<LocateCandidate>();
         foreach (var candidate in candidates)
         {
-            if (!SourceLocations.Official(candidate))
+            if (!SourceLocations.OwnSite(definition, candidate))
             {
-                results.Add(new LocateCandidate(null, "rejected", "Not an official CMS page over HTTPS; it was not fetched.", null));
+                results.Add(new LocateCandidate(null, "rejected", "Not an official page over HTTPS on the site the dataset is published on; it was not fetched.", null));
                 continue;
             }
 
@@ -806,7 +806,7 @@ public sealed record SourceItem(
     [property: Description("The page whose terms are checked before each download (ING-20).")] string TermsSource,
     [property: Description("Why the landing pages cannot be read now (ING-14); null when they can. Then a web search for the moved page can be offered (AI-15).")] string? PageProblem = null);
 
-public sealed record LandingPagesBody([property: Description("The new landing pages, each an https:// address on an official site.")] IReadOnlyList<string> LandingPages);
+public sealed record LandingPagesBody([property: Description("The new landing pages, each an https:// address on the official site the dataset is published on.")] IReadOnlyList<string> LandingPages);
 
 public sealed record MappingsResponse(IReadOnlyList<WaitingDefinition> Waiting);
 

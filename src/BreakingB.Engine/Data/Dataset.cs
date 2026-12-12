@@ -34,9 +34,9 @@ public sealed record Dataset<T>(string Id, string Title, IReadOnlyList<Served<T>
             Effective = Effective(release, day),
         };
 
-    /// <summary>A rate taken from the release (EXP-09).</summary>
-    public RateSource Rate(Served<T> release, DateOnly day) =>
-        new(RateOrigin.CmsDataset, Id, release.Name, true) { Title = Title, Effective = Effective(release, day) };
+    /// <summary>A rate taken from the release (EXP-09): CMS's, or a Medicare contractor's (PS-09).</summary>
+    public RateSource Rate(Served<T> release, DateOnly day, RateOrigin origin = RateOrigin.CmsDataset) =>
+        new(origin, Id, release.Name, true) { Title = Title, Effective = Effective(release, day) };
 
     /// <summary>The days from which another release, or none, prices.</summary>
     public IEnumerable<DateOnly> Changes => Releases.SelectMany(r => r.Serves).SelectMany(s => new[] { s.From, s.Until });

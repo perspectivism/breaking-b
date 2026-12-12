@@ -452,6 +452,8 @@ export function rateText(rate: Schemas['RateSourceBody'] | null | undefined): st
   switch (rate.kind) {
     case 'cmsDataset':
       return releaseText(rate.title, rate.dataset, rate.release, rate.effective);
+    case 'contractorDataset':
+      return `Medicare contractor's fees: ${releaseText(rate.title, rate.dataset, rate.release, rate.effective)}`;
     case 'user':
       return 'Your supplied rate';
     default:

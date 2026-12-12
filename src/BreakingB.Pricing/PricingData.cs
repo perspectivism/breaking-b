@@ -58,6 +58,7 @@ public static class PricingData
             Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
             BaseUnits = await releases.EachAsync("anesthesia-base-units", ReadBaseUnitsAsync),
             Codes = reference.Codes,
+            ContractorFees = await releases.EachAsync("contractor-fees-first-coast", ReadContractorFeesAsync),
             CptContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.cpt_content"),
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
@@ -257,6 +258,18 @@ public static class PricingData
         return new LabRelease(rates.ToFrozenDictionary(
             r => (r.Code, r.Modifier),
             r => new LabRate(r.Effective, r.Indicator, r.Rate, files.Row(r.Artifact, r.Member, r.Number))));
+    }
+
+    private static async Task<ContractorFees> ReadContractorFeesAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("rate_contractor");
+        var rows = await connection.QueryAsync<(string Contractor, string Locality, string Code, string Modifier, string Note, decimal Par, decimal Nonpar, decimal LimitingCharge, Guid Artifact, string Member, int Number)>(
+            """
+            SELECT contractor, locality, code, modifier, note, par, nonpar, limiting_charge, artifact_id, source_member, source_row
+            FROM ref.rate_contractor WHERE release_id = @release
+            """,
+            new { release });
+        return new ContractorFees(rows.Select(r => (r.Contractor, r.Locality, r.Code, r.Modifier, r.Note, r.Par, r.Nonpar, r.LimitingCharge, files.Row(r.Artifact, r.Member, r.Number))));
     }
 
     private static async Task<EquipmentRates> ReadEquipmentAsync(NpgsqlConnection connection, Guid release)

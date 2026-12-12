@@ -165,6 +165,12 @@
       "nextSteps": []
     },
     {
+      "code": "contractor_opps_cap",
+      "text": "The Medicare contractor's amount already caps the technical component at the OPPS amount.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "contractor_priced",
       "text": "No national price; set by the Medicare contractor.",
       "appliesTo": ["amount", "charge", "offer", "result"],
@@ -265,6 +271,12 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "individual_consideration",
+      "text": "The Medicare contractor lists no fee for this service here: it prices each claim from the medical record.",
+      "appliesTo": ["amount", "charge", "offer", "result"],
+      "nextSteps": ["suppliedRate"]
+    },
+    {
       "code": "informational_amounts",
       "text": "CMS publishes these amounts for information. The Medicare contractor's own can differ slightly.",
       "appliesTo": ["label"],
@@ -286,7 +298,7 @@
     {
       "code": "level_i_rows_filtered",
       "text": "Breaking B left out the parts of the file that need a CPT license.",
-      "appliesTo": ["check", "fact"],
+      "appliesTo": ["amount", "check", "fact"],
       "nextSteps": []
     },
     {

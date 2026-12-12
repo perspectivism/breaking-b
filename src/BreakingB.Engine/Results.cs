@@ -172,6 +172,9 @@ public sealed record EstimateFacts
 public enum RateOrigin
 {
     CmsDataset,
+
+    /// <summary>A Medicare contractor's published fees (PS-09).</summary>
+    ContractorDataset,
     User,
     WebLookup,
 }
@@ -180,10 +183,10 @@ public enum RateOrigin
 /// <param name="Verified">Whether the amount was found in official data; choosing a rate never changes it.</param>
 public sealed record RateSource(RateOrigin Origin, string? Dataset, string? Release, bool Verified)
 {
-    /// <summary>The CMS dataset's name.</summary>
+    /// <summary>The dataset's name.</summary>
     public string? Title { get; init; }
 
-    /// <summary>The dates of service the CMS release is effective for, around the day priced.</summary>
+    /// <summary>The dates of service the release is effective for, around the day priced.</summary>
     public DateRange? Effective { get; init; }
 }
 

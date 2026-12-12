@@ -225,7 +225,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             Defaults = [.. estimate.Facts.Labels.Select(Reason)],
             ChargeReview = Review(estimate.Facts.ChargeReview),
             RateSource = estimate.Facts.RateSource is { } rate ? new RateSourceBody(
-                rate.Origin switch { RateOrigin.CmsDataset => "cmsDataset", RateOrigin.User => "user", _ => "web_lookup" },
+                rate.Origin switch { RateOrigin.CmsDataset => "cmsDataset", RateOrigin.ContractorDataset => "contractorDataset", RateOrigin.User => "user", _ => "web_lookup" },
                 rate.Dataset,
                 rate.Release,
                 rate.Verified)

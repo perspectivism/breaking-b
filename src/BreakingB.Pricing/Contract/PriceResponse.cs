@@ -188,15 +188,15 @@ public sealed record ChargeReviewBody
 }
 
 public sealed record RateSourceBody(
-    [property: Description("cmsDataset, user or web_lookup.")] string Kind,
+    [property: Description("cmsDataset, contractorDataset (a Medicare contractor's fees), user or web_lookup.")] string Kind,
     string? Dataset,
     string? Release,
     [property: Description("Whether the amount was found in official data.")] bool Verified)
 {
-    [Description("For cmsDataset: the dataset's name.")]
+    [Description("For cmsDataset and contractorDataset: the dataset's name.")]
     public string? Title { get; init; }
 
-    [Description("For cmsDataset: the dates of service the release is effective for, around the one priced.")]
+    [Description("For cmsDataset and contractorDataset: the dates of service the release is effective for, around the one priced.")]
     public DateRangeBody? Effective { get; init; }
 }
 

@@ -815,6 +815,34 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((indicator = ANY (ARRAY['L'::text, 'N'::text])))`
 - `CHECK ((rate >= (0)::numeric))`
 
+### ref.rate_contractor
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `contractor` | text | yes |  |
+| `locality` | text | yes |  |
+| `code` | text | yes |  |
+| `modifier` | text | yes |  |
+| `note` | text | yes |  |
+| `par` | numeric | yes |  |
+| `nonpar` | numeric | yes |  |
+| `limiting_charge` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, contractor, locality, code, modifier, note)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((limiting_charge >= (0)::numeric))`
+- `CHECK ((nonpar >= (0)::numeric))`
+- `CHECK ((note = ANY (ARRAY['none'::text, 'facility'::text, 'opps_cap'::text])))`
+- `CHECK ((par >= (0)::numeric))`
+- `UNIQUE INDEX btree (release_id, contractor, locality, code, modifier, ((note = 'facility'::text)))`
+
 ### ref.rate_dme
 
 | Column | Type | Required | Default |

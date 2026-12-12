@@ -11,6 +11,7 @@ import {
   lineNames,
   linesOf,
   percent,
+  rateText,
   referenceLabel,
   referenceNote,
   shown,
@@ -262,6 +263,22 @@ describe('Repricing (WS-07, ENG-12)', () => {
       { date: '2026-09-30', lines: ['1'] },
     ]);
     expect(referenceDates([{ date: '2026-09-30', keys: [a.key] }], ids)).toEqual([]);
+  });
+});
+
+describe('Rate sources (EXP-09)', () => {
+  const release = {
+    dataset: 'd',
+    release: 'Synthetic release',
+    verified: true,
+    title: 'Synthetic fees',
+  };
+
+  it("names a Medicare contractor's fees apart from CMS's [PS-09]", () => {
+    expect(rateText({ kind: 'cmsDataset', ...release })).toBe('Synthetic fees, Synthetic release');
+    expect(rateText({ kind: 'contractorDataset', ...release })).toBe(
+      "Medicare contractor's fees: Synthetic fees, Synthetic release",
+    );
   });
 });
 

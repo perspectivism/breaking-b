@@ -111,6 +111,18 @@ public sealed class LoadTarget
             new("rural_miles_1_to_17", ColumnKind.Amount, Optional: true),
         ],
         new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
+        new("rate_contractor",
+        [
+            new("contractor", ColumnKind.Text, Key: true),
+            new("locality", ColumnKind.Text, Key: true),
+            new("code", ColumnKind.Code, Key: true),
+            new("modifier", ColumnKind.Modifier, Key: true),
+            new("note", ColumnKind.Text, Key: true),
+            new("par", ColumnKind.Amount),
+            new("nonpar", ColumnKind.Amount),
+            new("limiting_charge", ColumnKind.Amount),
+        ],
+        new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
         new("rate_clfs",
         [
             new("code", ColumnKind.Code, Key: true),

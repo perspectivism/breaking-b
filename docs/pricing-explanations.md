@@ -97,6 +97,7 @@ Each step shows its formula, the same formula with the numbers, whether the resu
 | Source            | Shows                                                 |
 | ----------------- | ----------------------------------------------------- |
 | A CMS file        | Dataset, release, file, row and field                 |
+| A contractor file | The same, for a Medicare contractor's own fees        |
 | Your entry        | Which input                                           |
 | An earlier step   | Which step, and which line if another                 |
 | Law or CMS notice | The document and the day it was read                  |

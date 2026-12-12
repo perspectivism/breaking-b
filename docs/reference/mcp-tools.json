@@ -3152,7 +3152,7 @@
                               ],
                               "properties": {
                                 "kind": {
-                                  "description": "cmsDataset, user or web_lookup.",
+                                  "description": "cmsDataset, contractorDataset (a Medicare contractor\u0027s fees), user or web_lookup.",
                                   "type": "string"
                                 },
                                 "dataset": {
@@ -3172,14 +3172,14 @@
                                   "type": "boolean"
                                 },
                                 "title": {
-                                  "description": "For cmsDataset: the dataset\u0027s name.",
+                                  "description": "For cmsDataset and contractorDataset: the dataset\u0027s name.",
                                   "type": [
                                     "string",
                                     "null"
                                   ]
                                 },
                                 "effective": {
-                                  "description": "For cmsDataset: the dates of service the release is effective for, around the one priced.",
+                                  "description": "For cmsDataset and contractorDataset: the dates of service the release is effective for, around the one priced.",
                                   "type": [
                                     "object",
                                     "null"

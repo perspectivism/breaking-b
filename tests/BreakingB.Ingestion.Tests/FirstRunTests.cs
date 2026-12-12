@@ -22,7 +22,9 @@ public sealed class FirstRunTests
             : new[] { $"{d} published" });
         Link(FakeCms.AmbulancePage, "CY 2027 File (ZIP)", "ambulance.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance()));
         Link(FakeCms.DrugPage, "October 2026 Medicare Part B Payment Limit Files", "drugs.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n")));
-        Link(FakeCms.ZipPage, LocationTests.ZipLink, "zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal)));
+        Link(FakeCms.ZipPage, LocationTests.ZipLink, "zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal),
+            // First Coast's locality 04, which its fees name.
+            Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCF0910204", StringComparison.Ordinal)));
         Link(HcpcsTests.Page, "January 2027 Alpha-Numeric HCPCS File (ZIP)", "hcpcs.zip", HcpcsTests.Release(HcpcsTests.Typical));
         Link($"{LocationTests.EquipmentPage}/dme26-d", "DME26-D", "dme26-d.zip", LocationTests.Equipment());
         bench.Cms.Links(LocationTests.EquipmentPage, ("DME26-D", "/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d"));
@@ -39,6 +41,10 @@ public sealed class FirstRunTests
         bench.Cms.Page(CodingEditSourceTests.MueArchive, CodingEditSourceTests.MueArchiveLinks);
         bench.Cms.Page(CodingEditSourceTests.PtpPage, string.Concat(Enumerable.Range(1, 2).SelectMany(p =>
             new[] { CodingEditSourceTests.PtpLink("Practitioner", "ccipra", "v330r0", p), CodingEditSourceTests.PtpLink("Hospital", "ccioph", "v330r0", p) })));
+        bench.Cms.Page(ContractorSourceTests.Page, """<p>Loc 04 <a href="/data/fees/2026/mpfsdb-fl04-c-2026.zip">Download</a></p>""");
+        bench.Cms.Page(ContractorSourceTests.Terms, ContractorSourceTests.TermsText);
+        bench.Cms.File("https://medicare.fcso.com/data/fees/2026/mpfsdb-fl04-c-2026.zip", Files.Zip(
+            (ContractorSourceTests.Member, ContractorSourceTests.Text(ContractorSourceTests.Row("", "G0480", "", "12.34"))), ("padding", new byte[100_000])));
         bench.Cms.Links(CodingEditSourceTests.AddOnPage, ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/medicare-ncci-q1-add-code-edits-120126.zip"));
 
         await bench.CheckAsync();

@@ -19,7 +19,7 @@ Other Part B systems, such as dialysis and opioid treatment, are [out of scope](
 
 - **Several systems:** a code that more than one pays is priced in each, side by side. They are never added together.
 - **Order of rules:** each system has its own, in [rule precedence](../specification/pricing-engine.md#rule-precedence). Two rules with no stated order stop the engine from starting.
-- **No national price:** where the Medicare contractor sets the price, there is no estimate unless you [supply a rate](../pricing-explanations.md#your-own-rate).
+- **No national price:** where the Medicare contractor sets the price, it is priced from [the contractor's published fees](contractor-fees.md) where they are loaded: First Coast's for Florida. Otherwise there is no estimate unless you [supply a rate](../pricing-explanations.md#your-own-rate).
 - **Payment status:** where CMS's status means no separate payment, Medicare's payment is a known $0, with the status and its source.
 - **Claims history:** a rule that needs earlier claims is listed as skipped, never guessed.
 - **Coding edits:** each line is checked against the [National Correct Coding Initiative (NCCI) edits](coding-edits.md) for its kind of claim; a denied line is allowed $0.
@@ -28,6 +28,7 @@ Other Part B systems, such as dialysis and opioid treatment, are [out of scope](
 
 ## Related
 
+- [Medicare contractor fees](contractor-fees.md)
 - [Known limitations](../known-limitations.md)
 - [Pricing engine](../specification/pricing-engine.md)
 - [Pricing explanations](../pricing-explanations.md)

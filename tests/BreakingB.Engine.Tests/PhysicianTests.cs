@@ -18,6 +18,11 @@ public sealed class PhysicianTests
     private const string Injection = "G0008";
     private const string Bundled = "G0181";
     private const string ByContractor = "G0068";
+
+    // Synthetic status C rows the contractor's fees price (PS-09): a surgery, a code it lists no fee for, and an imaging service.
+    private const string ContractorSurgery = "G0069";
+    private const string NoContractorFee = "G0070";
+    private const string ContractorImaging = "G0071";
     private const string NotCovered = "G0428";
     private const string Excluded = "A0428";
     private const string Surgery = "G0268";
@@ -97,7 +102,11 @@ public sealed class PhysicianTests
             (Restricted, "", Rate("R", 2, 1.5m, 0.5m, 0.1m)),
             (Injection, "", Rate("T", 0.1m, 0.4m, 0.4m, 0.01m)),
             (Bundled, "", Rate("B", 1, 1, 1, 0.1m)),
-            (ByContractor, "", Rate("C", 0, 0, 0, 0)),
+            (ByContractor, "", Rate("C", 0, 0, 0, 0, pctc: "1")),
+            (ByContractor, "TC", Rate("C", 0, 0, 0, 0, pctc: "1")),
+            (ContractorSurgery, "", Rate("C", 0, 0, 0, 0, multiple: "2", bilateral: "1", assistant: "2")),
+            (NoContractorFee, "", Rate("C", 0, 0, 0, 0)),
+            (ContractorImaging, "", Rate("C", 0, 0, 0, 0, multiple: "4")),
             (NotCovered, "", Rate("N", 1, 1, 1, 0.1m)),
             (Excluded, "", Rate("X", 0, 0, 0, 0)),
             (Surgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", bilateral: "1", assistant: "2")),
@@ -151,7 +160,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -162,6 +171,18 @@ public sealed class PhysicianTests
                 (MentalHealthOnly, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 4)),
             ],
             [(Split, "0001", new Place("XX", "00001", "02", "urban"))]))),
+        // Locality 01 of contractor 00001 in 2026 only; locality 02 has none. Each non-participating amount is 95 percent of
+        // the participating one, rounded, and each limiting charge 115 percent of that, as First Coast's are.
+        ContractorFees = Dataset("contractor-fees-first-coast", Release(
+            new ContractorFees(
+            [
+                ("00001", "01", ByContractor, "", "none", 100m, 95m, 109.25m, Row("rate_contractor", 1)),
+                ("00001", "01", ByContractor, "", "facility", 80m, 76m, 87.40m, Row("rate_contractor", 2)),
+                ("00001", "01", ByContractor, "TC", "opps_cap", 40m, 38m, 43.70m, Row("rate_contractor", 3)),
+                ("00001", "01", ContractorSurgery, "", "none", 200m, 190m, 218.50m, Row("rate_contractor", 4)),
+                ("00001", "01", ContractorImaging, "", "none", 50m, 47.50m, 54.63m, Row("rate_contractor", 5)),
+            ]),
+            Span("2026-01-01", "2027-01-01"))),
         PrimaryCareShortage = Dataset("hpsa-primary-care", Release(new Dictionary<string, FileRow> { [Listed] = Row("hpsa_zip", 1) }.ToFrozenDictionary())),
         MentalHealthShortage = Dataset("hpsa-mental-health", Release(new Dictionary<string, FileRow> { [MentalHealthOnly] = Row("hpsa_zip", 2) }.ToFrozenDictionary())),
         Policy = new Policy([.. Policy().Parameters, .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name.StartsWith("pfs-", StringComparison.Ordinal))]),
@@ -286,6 +307,94 @@ public sealed class PhysicianTests
     [Trait("Rule", "physician-fee-schedule.status")]
     public void Status_C_is_left_to_the_contractor() =>
         Assert.Equal(ReasonCodes.ContractorPriced, Single(Service(ByContractor)).Amounts[AmountKind.FeeSchedule].Show());
+
+    [Fact]
+    [Trait("Req", "PS-03")]
+    [Trait("Req", "PS-09")]
+    [Trait("Req", "EXP-09")]
+    [Trait("Rule", "physician-fee-schedule.contractor-fee")]
+    public void Status_C_is_priced_from_the_contractors_fees_for_the_place_and_setting()
+    {
+        // The facility row in a facility, the other row elsewhere: 100.00 and 80.00, as listed.
+        var estimates = Assert.IsType<Encounter>(Price(Request(Service(ByContractor) with { Zip = Listed })).Requested).Line().Estimates;
+        Assert.Equal([("nonFacility", "100.00"), ("facility", "80.00")], estimates.Select(e => (e.Setting!, e.Amounts[AmountKind.FeeSchedule].Show())));
+        var estimate = estimates[0];
+        Assert.Equal(Geography.Local, estimate.Facts.Geography);
+        Assert.Equal(new RateSource(RateOrigin.ContractorDataset, "contractor-fees-first-coast", "Synthetic release", true), estimate.Facts.RateSource! with { Title = null, Effective = null });
+        var step = Assert.Single(estimate.Trace, s => s.Rule == "physician-fee-schedule.contractor-fee");
+        Assert.Equal(("rate_contractor", "par", 1), Assert.IsType<RowSource>(Assert.Single(step.Inputs).Source) is var source ? (source.Row.File.Table, source.Field, source.Row.Number) : default);
+        Assert.Contains(step.Facts, f => f is { Name: "Locality", Value: "01" });
+        Assert.Contains(step.Facts, f => f is { Name: "Payment status", Value: "C" });
+        Assert.Equal(("facility", 2), (estimates[1].Setting!, Assert.IsType<RowSource>(Assert.Single(estimates[1].Trace, s => s.Rule == "physician-fee-schedule.contractor-fee").Inputs[0].Source).Row.Number));
+    }
+
+    [Theory]
+    [Trait("Req", "PS-03")]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.contractor-fee")]
+    [InlineData(ByContractor, null, "2026-08-10", ReasonCodes.ContractorPriced)]
+    [InlineData(ByContractor, "split", "2026-08-10", ReasonCodes.ContractorPriced)]
+    [InlineData(ByContractor, "listed", "2027-03-01", ReasonCodes.NoDataForDate)]
+    [InlineData(NoContractorFee, "listed", "2026-08-10", ReasonCodes.IndividualConsideration)]
+    public void Status_C_without_a_fee_for_the_place_date_and_code_is_unpriced_with_the_reason(string code, string? zip, string day, string reason)
+    {
+        // No ZIP code; a locality the fees do not cover; a date they do not cover; a code they list no fee for.
+        var line = Service(code) with { Zip = zip switch { "listed" => Listed, "split" => Split + "0001", _ => null }, DateOfService = On(day) };
+        Assert.All(Assert.IsType<Encounter>(Price(Request(line)).Requested).Line().Estimates, e => Assert.Equal(reason, e.Amounts[AmountKind.FeeSchedule].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.contractor-fee")]
+    [Trait("Rule", "physician-fee-schedule.imaging-cap")]
+    public void A_technical_component_the_contractor_capped_is_labeled_and_not_capped_again()
+    {
+        var estimate = Single(Service(ByContractor, modifiers: "TC") with { Zip = Listed });
+        Assert.Null(estimate.Setting);
+        Assert.Equal("40.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Contains(ReasonCodes.ContractorOppsCap, estimate.Facts.Labels.Codes());
+        Assert.DoesNotContain(estimate.Trace, s => s.Rule == "physician-fee-schedule.imaging-cap");
+    }
+
+    [Theory]
+    [Trait("Req", "PS-09")]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Req", "ADJ-02")]
+    [Trait("Rule", "physician-fee-schedule.participation")]
+    [Trait("Rule", "physician-fee-schedule.limiting-charge")]
+    [InlineData(Participation.NonParticipating, null, "95.00", null)]
+    [InlineData(Participation.NonAssigned, null, "95.00", "109.25")]
+    [InlineData(Participation.Participating, ProviderType.NursePractitioner, "85.00", null)]
+    public void A_contractors_amount_is_adjusted_for_participation_and_practitioner_as_any_fee(Participation participation, ProviderType? provider, string allowed, string? limiting)
+    {
+        // 95 percent of 100.00, and 115 percent of that, are the amounts the contractor lists beside it; 85 percent for a
+        // nurse practitioner (chapter 12, 120.1).
+        var estimate = Single(Service(ByContractor, charge: 120) with { Zip = Listed, Setting = "nonFacility", Participation = participation, ProviderType = provider });
+        Assert.Equal(allowed, estimate.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(limiting, estimate.Facts.ChargeReview.LimitingCharge?.ToString("0.00", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Req", "ENG-05")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void A_contractor_priced_surgery_ranks_with_the_others_by_its_amount()
+    {
+        // Surgery: (5 x 1.2 + 3 x 0.9 + 1 x 0.5) x 30 = 276.00 ranks first; the contractor's 200.00 then pays 50 percent.
+        var lines = Assert.IsType<Encounter>(Price(Request(Surgical(Surgery, "1") with { Zip = Listed }, Surgical(ContractorSurgery, "2") with { Zip = Listed })).Requested).Lines;
+        Assert.Equal(["276.00", "100.00"], lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void A_diagnostic_reduction_with_a_contractor_priced_service_is_not_estimated()
+    {
+        // The reduction takes the technical component apart from relative values, which the contractor's amount has none of.
+        var lines = Assert.IsType<Encounter>(Price(Request(Imaged(Imaging, "1") with { Zip = Listed }, Imaged(ContractorImaging, "2") with { Zip = Listed })).Requested).Lines;
+        Assert.All(lines, l => Assert.Equal(ReasonCodes.NotImplementedInRelease, l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+        Assert.Equal("50.00", Single(Imaged(ContractorImaging, "1") with { Zip = Listed }).Amounts[AmountKind.Allowed].Show());
+    }
 
     [Fact]
     [Trait("Req", "PS-08")]

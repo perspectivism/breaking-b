@@ -34,6 +34,9 @@ public sealed record Snapshot
 
     public Dataset<PhysicianRelease> Physician { get; init; } = new("physician-fee-schedule", "Physician fee schedule", []);
 
+    /// <summary>A Medicare contractor's fees for the services it prices (PS-09), in a part for each locality.</summary>
+    public Dataset<ContractorFees> ContractorFees { get; init; } = new("contractor-fees-first-coast", "First Coast contractor-priced fees", []);
+
     public Dataset<AnesthesiaFactors> Anesthesia { get; init; } = new("anesthesia", "Anesthesia conversion factors", []);
 
     public Dataset<BaseUnits> BaseUnits { get; init; } = new("anesthesia-base-units", "Anesthesia base units", []);
@@ -86,6 +89,7 @@ public sealed record Snapshot
         _ when dataset == Equipment.Id => Equipment.Releases.SelectMany(r => r.Serves),
         _ when dataset == Physician.Id => Physician.Releases.SelectMany(r => r.Serves),
         _ when dataset == Anesthesia.Id => Anesthesia.Releases.SelectMany(r => r.Serves),
+        _ when dataset == ContractorFees.Id => ContractorFees.Releases.SelectMany(r => r.Serves),
         _ when dataset == BaseUnits.Id => BaseUnits.Releases.SelectMany(r => r.Serves),
         _ when dataset == PrimaryCareShortage.Id => PrimaryCareShortage.Releases.SelectMany(r => r.Serves),
         _ when dataset == MentalHealthShortage.Id => MentalHealthShortage.Releases.SelectMany(r => r.Serves),
@@ -101,7 +105,7 @@ public sealed record Snapshot
     [
         .. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Physician.Changes, .. Anesthesia.Changes,
         .. BaseUnits.Changes, .. PrimaryCareShortage.Changes, .. MentalHealthShortage.Changes, .. PractitionerPairs.Changes, .. PractitionerUnitLimits.Changes,
-        .. SupplierUnitLimits.Changes, .. AddOnEdits.Changes, .. Policy.Changes,
+        .. SupplierUnitLimits.Changes, .. AddOnEdits.Changes, .. ContractorFees.Changes, .. Policy.Changes,
     ];
 
     /// <summary>

@@ -50,7 +50,9 @@ Every source definition records what its terms allow: retrieve, store, use, and 
 
 How a file is linked never decides. A source without verified terms is not downloaded. Before each download Breaking B reads the terms page again; if the recorded words are gone, the release is held.
 
-The datasets so far rest on CMS's statement that its site "is a public domain web site" ([Link to us](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us), read 2026-12-08). That does not extend to CPT content on it.
+The CMS datasets rest on CMS's statement that its site "is a public domain web site" ([Link to us](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us), read 2026-12-08). That does not extend to CPT content on it.
+
+First Coast's contractor-priced fees ([contractor fees](payment-systems/contractor-fees.md)) rest on its [terms of use](https://medicare.fcso.com/help-and-references/terms-use), read 2026-12-12: "You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only", keeping the notices; other copying needs First Coast's written permission. Its files hold CPT rows and no license page gates them, so those rows are dropped (open item 63). Deciding whether a deployment's use is Medicare, noncommercial use under these terms is the operator's responsibility.
 
 ## License pages
 

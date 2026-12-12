@@ -115,6 +115,16 @@
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d",
       "retrieved": "2026-12-08"
     },
+    "first-coast-fees": {
+      "title": "First Coast Service Options, contractor priced fees",
+      "url": "https://medicare.fcso.com/fees",
+      "retrieved": "2026-12-12"
+    },
+    "first-coast-mpfs": {
+      "title": "First Coast Service Options, Medicare physician fee schedule, Florida locality 03, January 2027",
+      "url": "https://medicare.fcso.com/data/fees/2027/mpfsdb-fl03-jan-2027.pdf",
+      "retrieved": "2026-12-12"
+    },
     "hcpcs": {
       "title": "Alpha-Numeric HCPCS file, October 2026",
       "url": "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update",
@@ -728,7 +738,7 @@
       "system": "physician-fee-schedule",
       "name": "Payment status",
       "status": "implemented",
-      "limits": "Status R is priced from the published relative values and labeled restricted coverage. Status C is contractor priced.",
+      "limits": "Status R is priced from the published relative values and labeled restricted coverage. Status C is priced from a Medicare contractor's fees where they are loaded (physician-fee-schedule.contractor-fee), and otherwise left to the contractor.",
       "evidence": "unverified",
       "sources": [
         {
@@ -860,6 +870,27 @@
         {
           "document": "rvu-layout",
           "section": "co-surgeons and team surgery indicators"
+        }
+      ]
+    },
+    {
+      "id": "physician-fee-schedule.contractor-fee",
+      "system": "physician-fee-schedule",
+      "name": "Contractor's fees for contractor-priced services",
+      "status": "implemented",
+      "limits": "Status C codes are priced from First Coast's contractor-priced fees for Florida localities 03, 04 and 99, for the year each file covers; elsewhere they stay unpriced. A code it lists no fee for stays unpriced: the contractor prices it from the medical record. The rules across lines change its amount as any fee schedule amount, except the diagnostic and therapy reductions and an endoscopy base the contractor prices, which need relative values and leave the allowed amount unestimated.",
+      "evidence": "licensed_tier",
+      "sources": [
+        {
+          "document": "rvu-layout",
+          "section": "attachment A"
+        },
+        {
+          "document": "first-coast-fees"
+        },
+        {
+          "document": "first-coast-mpfs",
+          "section": "legend"
         }
       ]
     },

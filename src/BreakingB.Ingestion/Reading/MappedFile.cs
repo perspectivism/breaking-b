@@ -55,7 +55,17 @@ public sealed class MappedFile
         if (mapping.Format == MappedFormat.Fixed)
         {
             CheckPublishedLayout();
-            Positions = [.. mapping.Fields.Select(f => new FieldPosition(f.Key, f.Value.Column ?? f.Key, f.Value.Start, f.Value.Length, false))];
+            Positions = [.. mapping.Fields.Where(f => f.Value.Start > 0).Select(f => new FieldPosition(f.Key, f.Value.Column ?? f.Key, f.Value.Start, f.Value.Length, false))];
+        }
+        else if (mapping.HeaderRows == 0)
+        {
+            _separator = Separator();
+            foreach (var (name, field) in mapping.Fields.Where(f => f.Value.Start > 0))
+            {
+                _columns[name] = field.Start - 1;
+            }
+
+            Positions = [.. mapping.Fields.Where(f => f.Value.Start > 0).Select(f => new FieldPosition(f.Key, f.Value.Column ?? f.Key, f.Value.Start, null, false))];
         }
         else
         {
@@ -388,6 +398,16 @@ public sealed class MappedFile
 
     private string Cell(string[] cells, string field)
     {
+        if (_mapping.Fields[field] is { Value: { } value })
+        {
+            return value;
+        }
+
+        if (_mapping.Fields[field] is { FromMember: { } group })
+        {
+            return WholeName(_mapping.Member).Match(Member).Groups[group].Value;
+        }
+
         if (_mapping.Format != MappedFormat.Fixed)
         {
             return _columns.TryGetValue(field, out var column) && column < cells.Length ? cells[column].Trim() : string.Empty;
@@ -414,12 +434,28 @@ public sealed class MappedFile
     private bool IsWithheld(FieldMapping field, string text) =>
         field.Type == FieldType.Description && _mayHoldLevelOne && !_keepLevelOne && CodeShape.MayQuoteLevelOne(text);
 
-    private bool IsUnnamed(int column) => column >= _top[_headerRow - 1].Length || string.IsNullOrWhiteSpace(_top[_headerRow - 1][column]);
+    private bool IsUnnamed(int column) => _mapping.HeaderRows == 0
+        ? !_columns.ContainsValue(column)
+        : column >= _top[_headerRow - 1].Length || string.IsNullOrWhiteSpace(_top[_headerRow - 1][column]);
+
+    // Without column names: the separator that splits the first row with a value into the most cells.
+    private char Separator()
+    {
+        var best = (Separator: ',', Cells: 0);
+        foreach (var separator in "\t,")
+        {
+            _separator = separator;
+            var cells = Rows().FirstOrDefault(r => r.Any(c => c.Trim().Length > 0))?.Length ?? 0;
+            best = cells > best.Cells ? (separator, cells) : best;
+        }
+
+        return best.Separator;
+    }
 
     private int FindHeader()
     {
         // The row with the most mapped column names is the header, whole or damaged.
-        var names = _mapping.Fields.Values.SelectMany(f => f.Aliases.Prepend(f.Column!)).Select(Normalize).ToHashSet();
+        var names = _mapping.Fields.Values.Where(f => f.Column is not null).SelectMany(f => f.Aliases.Prepend(f.Column!)).Select(Normalize).ToHashSet();
         var patterns = _mapping.Fields.Values.Where(f => f.Pattern is not null).Select(f => WholeName(f.Pattern!)).ToList();
         var best = (Separator: ',', Row: 0, Hits: 0);
         ContentException? malformed = null;
@@ -448,9 +484,9 @@ public sealed class MappedFile
             ? best.Row
             : throw new LayoutException(
                 $"{Member}: none of the expected columns was found.",
-                new LayoutDiff([.. _mapping.Fields.Values.Select(f => f.Column!)], [], new Dictionary<string, IReadOnlyList<string>>())
+                new LayoutDiff([.. _mapping.Fields.Values.Where(f => f.Column is not null).Select(f => f.Column!)], [], new Dictionary<string, IReadOnlyList<string>>())
                 {
-                    Types = _mapping.Fields.Values.DistinctBy(f => f.Column).ToDictionary(f => f.Column!, f => LayoutDiff.Spelled(f.Type)),
+                    Types = _mapping.Fields.Values.Where(f => f.Column is not null).DistinctBy(f => f.Column).ToDictionary(f => f.Column!, f => LayoutDiff.Spelled(f.Type)),
                 });
 
         (int Row, int Hits) Best(char separator)
@@ -469,7 +505,7 @@ public sealed class MappedFile
         var positions = new List<FieldPosition>();
         var missing = new List<string>();
         var used = new HashSet<int>();
-        foreach (var (name, field) in _mapping.Fields)
+        foreach (var (name, field) in _mapping.Fields.Where(f => f.Value.Value is null && f.Value.FromMember is null))
         {
             var candidates = field.Pattern is { } pattern
                 ? [(Name: field.Column!, Found: Enumerable.Range(0, header.Length).Where(i => WholeName(pattern).IsMatch(Clean(header[i]))).ToList())]
@@ -574,7 +610,7 @@ public sealed class MappedFile
 
     private List<string> LayoutLines(LayoutRule rule)
     {
-        var places = _mapping.Fields.Values.Select(f => (f.Column, f.Start, f.Length));
+        var places = _mapping.Fields.Values.Where(f => f.Start > 0).Select(f => (f.Column, f.Start, f.Length));
         if (_mapping.Records is { } records)
         {
             places = places.Append((records.Column, records.Start, records.Length));

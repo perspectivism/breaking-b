@@ -16,7 +16,7 @@ public sealed class DiscoveryTests
     {
         var definition = Load(dataset);
         Assert.Equal(dataset, definition.Dataset);
-        Assert.All(definition.LandingPages, p => Assert.StartsWith("https://www.cms.gov/", p, StringComparison.Ordinal));
+        Assert.All(definition.LandingPages, p => Assert.True(Definitions.Hosts.Allows(new Uri(p)), p));
     }
 
     [Theory]

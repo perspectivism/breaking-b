@@ -9,6 +9,7 @@ public sealed class PhysicianSystem : PaymentSystem
     internal const string AssistantRule = "physician-fee-schedule.assistant";
     internal const string BilateralRule = "physician-fee-schedule.bilateral";
     internal const string CoSurgeons = "physician-fee-schedule.co-surgeons";
+    internal const string ContractorFee = "physician-fee-schedule.contractor-fee";
     internal const string Formula = "physician-fee-schedule.formula";
     internal const string GlobalSurgery = "physician-fee-schedule.global-surgery";
     internal const string Hpsa = "physician-fee-schedule.hpsa";
@@ -43,6 +44,9 @@ public sealed class PhysicianSystem : PaymentSystem
 
     // Paid from the relative values.
     internal static readonly FrozenSet<string> Priced = new[] { "A", "R", "T" }.ToFrozenSet();
+
+    // Priced by the Medicare contractor (RVU file layout, attachment A).
+    internal const string ContractorStatus = "C";
 
     // Paid as part of another service.
     private static readonly FrozenSet<string> Bundled = new[] { "B", "P" }.ToFrozenSet();
@@ -130,13 +134,18 @@ public sealed class PhysicianSystem : PaymentSystem
             return [entered];
         }
 
-        // Both, even where they are the same, so that every priced line of an encounter has an estimate in each.
-        return RateOf(line) is { } rate && Priced.Contains(rate.Status) ? [NonFacility, Facility] : [null];
+        // Both, even where they are the same, so that every priced line of an encounter has an estimate in each; for the
+        // contractor's fees, where it lists an amount for a facility apart.
+        return (RateOf(line) is { } rate && Priced.Contains(rate.Status)) || ContractorFacilityFee(line) ? [NonFacility, Facility] : [null];
     }
 
     // Whether the settings have different rates.
     private static bool SettingsDiffer(LineContext line) =>
-        RateOf(line) is { } rate && Priced.Contains(rate.Status) && (rate.PeFacility != rate.PeNonfacility || rate.Opps.PeFacility != rate.Opps.PeNonfacility);
+        (RateOf(line) is { } rate && Priced.Contains(rate.Status) && (rate.PeFacility != rate.PeNonfacility || rate.Opps.PeFacility != rate.Opps.PeNonfacility))
+        || ContractorFacilityFee(line);
+
+    private static bool ContractorFacilityFee(LineContext line) =>
+        Contractor(line, Facility) is { Release: { } release, Fee: { } fee, Place: { } place } && fee.Facility && release.Data.Find(place, line.Line.Code, Find(line).Modifier, false) is not null;
 
     // Two factors only where the loaded release publishes one for qualifying participants: from 2026 (ADJ-10).
     public override IReadOnlyList<bool?> Qualifying(LineContext line) =>
@@ -171,10 +180,9 @@ public sealed class PhysicianSystem : PaymentSystem
             return null;
         }
 
-        if (row.Status == "C")
+        if (row.Status == ContractorStatus)
         {
-            draft.Unavailable(new Reason(ReasonCodes.ContractorPriced));
-            return null;
+            return ContractorRate(line, draft, status);
         }
 
         if (Locate(line) is { Missing: { } missing })
@@ -205,6 +213,15 @@ public sealed class PhysicianSystem : PaymentSystem
             draft.Label(new Reason(qualifying ? ReasonCodes.QpEstimate : ReasonCodes.NotQpEstimate, ("factor", factor.Value.ToString(CultureInfo.InvariantCulture))));
         }
 
+        Labels(line, draft);
+        draft.RateSource = line.Data.Physician.Rate(served, line.Day);
+        var (work, practice, malpractice) = (Rvu(line, served, row, "Work RVU", row.Work, "work"), PracticeRvu(line, draft, served, row), Rvu(line, served, row, "Malpractice RVU", row.Malpractice, "malpractice"));
+        return Amount(line, draft, work, practice, malpractice, factor, "Amount for one unit", [status]);
+    }
+
+    // What every priced line says about its modifiers and practitioner.
+    private static void Labels(LineContext line, Draft draft)
+    {
         foreach (var changed in PaymentModifierRoles.ChangedByAdmin(line))
         {
             draft.Label(new Reason(ReasonCodes.ModifierChangedByAdmin, ("modifier", changed)));
@@ -220,10 +237,68 @@ public sealed class PhysicianSystem : PaymentSystem
         {
             draft.Label(new Reason(ReasonCodes.DefaultPractitioner, ("field", "providerType")));
         }
+    }
 
-        draft.RateSource = line.Data.Physician.Rate(served, line.Day);
-        var (work, practice, malpractice) = (Rvu(line, served, row, "Work RVU", row.Work, "work"), PracticeRvu(line, draft, served, row), Rvu(line, served, row, "Malpractice RVU", row.Malpractice, "malpractice"));
-        return Amount(line, draft, work, practice, malpractice, factor, "Amount for one unit", [status]);
+    /// <summary>
+    /// The contractor's amount for a participating provider, for a code whose status leaves the price to it (PS-03,
+    /// PS-09). The rules across lines then apply to it as to any fee schedule amount, except those that need the
+    /// relative values it has none of (docs/payment-systems/contractor-fees.md).
+    /// </summary>
+    private static TraceValue? ContractorRate(LineContext line, Draft draft, TraceFact status)
+    {
+        var (release, fee, _, facts, problem) = Contractor(line, draft.Setting);
+        if (problem is not null)
+        {
+            draft.Unavailable(problem);
+            return null;
+        }
+
+        Labels(line, draft);
+        if (fee!.CappedAtOpps)
+        {
+            draft.Label(new Reason(ReasonCodes.ContractorOppsCap));
+        }
+
+        var dataset = line.Data.ContractorFees;
+        draft.Geography = Geography.Local;
+        draft.RateSource = dataset.Rate(release!, line.Day, RateOrigin.ContractorDataset);
+        var amount = new TraceValue(fee.Facility ? "Contractor's amount in a facility" : "Contractor's amount", fee.Par, dataset.Source(release!, fee.Row, "par", line.Day));
+        return draft.Trace.Add(ContractorFee, "Amount for one unit", Operation.Take, [amount], facts: [status, .. facts]);
+    }
+
+    /// <summary>
+    /// For a line the contractor prices, its fee for the place and setting, or why there is none: no ZIP code, a place no
+    /// loaded release covers on the day, or a service the contractor lists no fee for, which it prices from the claim.
+    /// </summary>
+    internal static (Served<ContractorFees>? Release, ContractorFee? Fee, Place? Place, IReadOnlyList<TraceFact> Facts, Reason? Problem) Contractor(LineContext line, string? setting)
+    {
+        if (line.Line.Zip is not { } zip)
+        {
+            return (null, null, null, [], new Reason(ReasonCodes.ContractorPriced));
+        }
+
+        var (place, facts, missing) = PlaceOf(line, zip);
+        if (missing is not null)
+        {
+            return (null, null, null, [], missing);
+        }
+
+        var dataset = line.Data.ContractorFees;
+        if (dataset.AllOn(line.Day).FirstOrDefault(r => r.Data.Covers(place!)) is not { } release)
+        {
+            // Fees for the place on other dates only: the day has none loaded.
+            return (null, null, place, facts, dataset.Releases.Any(r => r.Data.Covers(place!)) ? line.Data.Missing(dataset, line.Day) : new Reason(ReasonCodes.ContractorPriced));
+        }
+
+        var (code, modifier) = (line.Line.Code, Find(line).Modifier);
+        if (release.Data.Find(place!, code, modifier, setting == Facility) is { } fee)
+        {
+            return (release, fee, place, facts, null);
+        }
+
+        // A release loaded without its Level I rows says nothing about a Level I code (CPT-09).
+        var filtered = line.Data.WithoutLevelOne.Contains(release.Release) && (CodeShape.IsLevelOne(code) || CodeShape.IsLevelOneModifier(modifier));
+        return (release, null, place, facts, filtered ? new Reason(ReasonCodes.LevelOneRowsFiltered) : new Reason(ReasonCodes.IndividualConsideration));
     }
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate) =>
@@ -294,7 +369,9 @@ public sealed class PhysicianSystem : PaymentSystem
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)
     {
-        yield return new InputNeed("zip", false, "The amount depends on the locality where the service was provided. Without a ZIP code it is national.", []) { Rule = Formula };
+        yield return RateOf(line)?.Status == ContractorStatus
+            ? new InputNeed("zip", true, "The Medicare contractor for the place where the service was provided sets the amount.", []) { Rule = ContractorFee }
+            : new InputNeed("zip", false, "The amount depends on the locality where the service was provided. Without a ZIP code it is national.", []) { Rule = Formula };
 
         // The indicators that make a modifier change the amount (ENG-06; RVU file layout).
         if (Find(line) is { Release: { } release, Rate: { } rate } && line.Line.Modifiers.Count == 0)

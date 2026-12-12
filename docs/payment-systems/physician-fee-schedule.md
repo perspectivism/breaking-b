@@ -110,7 +110,7 @@ Status values (S3, 30.2.2):
 | T | Paid only when the same provider bills no other fee schedule service that day |
 | B | Bundled: no separate payment |
 | P | Bundled when incident to a physician service that day; otherwise paid under another system, if covered |
-| C | Priced by the contractor (PS-03) |
+| C | Priced by the contractor (PS-03): from its [published fees](contractor-fees.md) where loaded |
 | J | Anesthesia: see [Anesthesia](anesthesia.md) |
 | E, X | Not paid under this fee schedule; another system may pay |
 | I | Medicare uses another code |
@@ -211,7 +211,7 @@ A physician's professional service in a primary care Health Professional Shortag
 ## How Breaking B prices it
 
 - **Row.** A modifier with its own row, such as TC, picks that row; otherwise the global row prices the line. A technical component without a row of its own, or a code without a global row, is unpriced with the reason.
-- **Status.** A and T are priced; R is priced from the published values and labeled, as CMS's national payment amount file prices it (S13); the layout adds that coverage is restricted. B and P give no separate payment and I, M and N no payment, each with its reason; C is contractor priced (PS-03). J goes to [anesthesia](anesthesia.md); E and X to other payment systems.
+- **Status.** A and T are priced; R is priced from the published values and labeled, as CMS's national payment amount file prices it (S13); the layout adds that coverage is restricted. B and P give no separate payment and I, M and N no payment, each with its reason; C is priced from the [contractor's published fees](contractor-fees.md) for the place where they are loaded, and otherwise left to the contractor (PS-03, PS-09). J goes to [anesthesia](anesthesia.md); E and X to other payment systems.
 - **Reference amounts (PS-10).** The layout documents no status's values for reference use: where status B shows RVUs, "they are not used for Medicare payment", and status P has none. So a line Medicare does not pay says that CMS publishes no reference value.
 - **Status T.** Not paid when the same day has another line priced under this fee schedule. Another injection does not count as such a service: the layout does not say, so this is an assumption ([open items](../open-items.md)).
 - **Formula.** Rounded to the cent once, at the end. Without a ZIP code, every GPCI is 1 and the amount is labeled national. A ZIP code that spans localities needs its last four digits.

@@ -47,9 +47,10 @@ public static class DefinitionStore
             throw new InvalidDataException($"The version must be above {active.Definition.Version}.");
         }
 
-        if (!definition.LandingPages.All(p => Definitions.Hosts.Allows(new Uri(p))))
+        // On the site the dataset is published on: an edit never moves it to another official site (ING-02).
+        if (!definition.LandingPages.All(p => SourceLocations.OwnSite(active.Definition, new Uri(p))))
         {
-            throw new InvalidDataException("Landing pages must be on an official site.");
+            throw new InvalidDataException("Landing pages must be on the official site the dataset is published on.");
         }
 
         // Absent Level I content turns its filtering off (CPT-09); only the project's mapping packs may say so.

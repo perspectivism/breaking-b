@@ -10,6 +10,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [anesthesia](#anesthesia)
 - [anesthesia-base-units](#anesthesia-base-units)
 - [clinical-lab](#clinical-lab)
+- [contractor-fees-first-coast](#contractor-fees-first-coast)
 - [dmepos](#dmepos)
 - [hcpcs](#hcpcs)
 - [hpsa-mental-health](#hpsa-mental-health)
@@ -123,6 +124,32 @@ Clinical laboratory fee schedule.
 | `RATE` | `rate` | money |  |
 
 Not used: `EXTENDEDLONGDESC`, `LONGDESC`, `SHORTDESC`, `YEAR`.
+
+## contractor-fees-first-coast
+
+First Coast contractor-priced fees, Florida.
+
+| | |
+| --- | --- |
+| Listed on | <https://medicare.fcso.com/fees> |
+| Link text | `Download` |
+| Terms | [Read 2026-12-12](https://medicare.fcso.com/help-and-references/terms-use). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | zip-locality |
+| Definition | version 1 |
+
+`mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.txt`, comma- or tab-separated, fills `ref.rate_contractor`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `undefined` | `contractor` | text |  |
+| `undefined` | `locality` | text |  |
+| `NOTE`, character NaN | `note` | choice | blank is none; `#` is facility; `C` is opps_cap |
+| `PROCEDURE CODE`, character NaN | `code` | code |  |
+| `MODIFIER`, character NaN | `modifier` | modifier | blank is none |
+| `PAR AMOUNT`, character NaN | `par` | money |  |
+| `NON-PAR AMOUNT`, character NaN | `nonpar` | money |  |
+| `LIMITING CHARGE`, character NaN | `limiting_charge` | money |  |
 
 ## dmepos
 

@@ -41,8 +41,8 @@ public static class Definitions
 {
     public static IReadOnlyList<SourceDefinition> BuiltIn { get; } = LoadBuiltIn();
 
-    /// <summary>The hosts releases come from (ING-02).</summary>
-    public static OfficialHosts Hosts { get; } = new(["www.cms.gov"]);
+    /// <summary>The hosts releases come from (ING-02): CMS, and the Medicare contractors whose fees are read (PS-09).</summary>
+    public static OfficialHosts Hosts { get; } = new(["medicare.fcso.com", "www.cms.gov"]);
 
     private static List<SourceDefinition> LoadBuiltIn()
     {

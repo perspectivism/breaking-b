@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 332 requirements will be built, tested and documented. **Verified so far:** ADJ-02 to ADJ-05, ADJ-07, ADM-01 to ADM-11, AI-01 to AI-16, API-02 to API-05, ARC-01, ARC-03 to ARC-05, BULK-01 to BULK-04, BULK-06 to BULK-11, CHG-01, CHG-02, CI-01, CI-07, CI-08, CODE-01 to CODE-07, CPT-01, CPT-03 to CPT-10, DB-02 to DB-04, DB-06 to DB-10, DEP-02 to DEP-08, DESC-01 to DESC-05, DOC-02, DOCS-06, DSN-01 to DSN-07, EDI-03, EDI-05, EDI-08, EDI-09, EDI-14, ENG-01 to ENG-04, ENG-06 to ENG-08, ENG-10 to ENG-13, EXP-01, EXP-02, EXP-04 to EXP-08, EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01 to IAM-07, INF-01 to INF-05, ING-01 to ING-09, ING-11 to ING-23, LIC-05, LIC-06, MCP-01 to MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-06, OBS-01, OBS-03, OBS-05, OBS-07, PS-01, PS-02, PS-05, PS-10, PS-11, QUAL-01, RES-02 to RES-06, RESP-01 to RESP-05, SCL-01 to SCL-10, SCL-12 to SCL-14, SEC-02 to SEC-04, SEC-06, SEC-07, SEC-11, SEC-12, SEC-14, SEC-15, SRCH-01 to SRCH-06, TDN-01 to TDN-03, TST-02 to TST-04, TST-06, TST-09, TST-10, UI-00, WS-02 and WS-04 to WS-07; every other row is planned. ARC-02, CI-10, DB-05, IAM-08 (for its Compose credentials), ING-10, K8S-01 to K8S-04, LIC-01 (its image labels), LIC-07, LOC-01, LOC-03, OBS-02, OBS-04, SCL-11 and SEC-08 wait for the host test at milestone F1; CI-02 to CI-06, LIC-08 (the base image in the release SBOM), SEC-05 and SEC-13 wait for their first runs on GitHub ([open item 49](../open-items.md)). A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 332 requirements will be built, tested and documented. **Verified so far:** ADJ-02 to ADJ-05, ADJ-07, ADM-01 to ADM-11, AI-01 to AI-16, API-02 to API-05, ARC-01, ARC-03 to ARC-05, BULK-01 to BULK-04, BULK-06 to BULK-11, CHG-01, CHG-02, CI-01, CI-07, CI-08, CODE-01 to CODE-07, CPT-01, CPT-03 to CPT-10, DB-02 to DB-04, DB-06 to DB-10, DEP-02 to DEP-08, DESC-01 to DESC-05, DOC-02, DOCS-06, DSN-01 to DSN-07, EDI-03, EDI-05, EDI-08, EDI-09, EDI-14, ENG-01 to ENG-04, ENG-06 to ENG-08, ENG-10 to ENG-13, EXP-01, EXP-02, EXP-04 to EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01 to IAM-07, INF-01 to INF-05, ING-01 to ING-09, ING-11 to ING-23, LIC-05, LIC-06, MCP-01 to MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-06, OBS-01, OBS-03, OBS-05, OBS-07, PS-01 to PS-03, PS-05, PS-09 to PS-11, QUAL-01, RES-02 to RES-06, RESP-01 to RESP-05, SCL-01 to SCL-10, SCL-12 to SCL-14, SEC-02 to SEC-04, SEC-06, SEC-07, SEC-11, SEC-12, SEC-14, SEC-15, SRCH-01 to SRCH-06, TDN-01 to TDN-03, TST-02 to TST-04, TST-06, TST-09, TST-10, UI-00, WS-02 and WS-04 to WS-07; every other row is planned. ARC-02, CI-10, DB-05, IAM-08 (for its Compose credentials), ING-10, K8S-01 to K8S-04, LIC-01 (its image labels), LIC-07, LOC-01, LOC-03, OBS-02, OBS-04, SCL-11 and SEC-08 wait for the host test at milestone F1; CI-02 to CI-06, LIC-08 (the base image in the release SBOM), SEC-05 and SEC-13 wait for their first runs on GitHub ([open item 49](../open-items.md)). A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -64,7 +64,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | PS-06 | E2 | Engine, Catalog | engine, accuracy, browser | `docs/payment-systems/opps.md` |
 | PS-07 | E2 | tests | accuracy, gate review | `docs/accuracy.md` |
 | PS-08 | B4, C1, E2 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
-| PS-09 | C4 | Ingestion, Engine | ingestion, accuracy | `docs/payment-systems/README.md` |
+| PS-09 | C4 | Ingestion, Engine | ingestion, engine, licensed tier | `docs/payment-systems/contractor-fees.md` |
 | PS-10 | B4, B7, C1 | Engine | engine, API, browser | `docs/pricing-explanations.md` |
 | PS-11 | B7, B10 | Ai | AI (fakes), browser | `docs/ai-features.md` |
 
@@ -105,7 +105,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | CPT-06 | B8, B9, B10 | Admin | integration | `docs/data-licensing.md` |
 | CPT-07 | B2, B11 | all modules | integration, CI check | `docs/data-licensing.md` |
 | CPT-08 | B2 | Ingestion | gate review | `docs/data-licensing.md` |
-| CPT-09 | B2, B3, B8, C3 | Ingestion, Admin | ingestion, API | `docs/data-licensing.md` |
+| CPT-09 | B2, B3, B8, C3, C4 | Ingestion, Admin | ingestion, API | `docs/data-licensing.md` |
 | CPT-10 | B8, B9, B10 | Admin, Catalog | integration, API | `docs/data-licensing.md` |
 | MOD-01 | B3 | Catalog | catalog | `docs/reference/dataset-inventory.md` |
 | MOD-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
@@ -125,7 +125,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
 | ING-01 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
-| ING-02 | B2, B12, C2 | Ingestion | ingestion | `docs/data-pipeline.md` |
+| ING-02 | B2, B12, C2, C4 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-03 | B2, B3 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-04 | B2 | Ingestion | ingestion, integration | `docs/data-pipeline.md` |
 | ING-05 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
@@ -143,7 +143,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ING-17 | B2, B8 | Admin, Ingestion | ingestion, admin | `docs/data-pipeline.md` |
 | ING-18 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-19 | B2, B4, B6, B7 | Engine, Ingestion | engine, ingestion, API | `docs/data-pipeline.md` |
-| ING-20 | B2, C3 | Ingestion | ingestion | `docs/data-licensing.md` |
+| ING-20 | B2, C3, C4 | Ingestion | ingestion | `docs/data-licensing.md` |
 | ING-21 | B2, B8, C2 | Ingestion | ingestion, admin | `docs/data-pipeline.md` |
 | ING-22 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-23 | B2, B6, B7 | Ingestion, Api, Mcp, Web | ingestion, API, MCP, browser | `docs/data-pipeline.md` |
@@ -471,7 +471,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | TST-01 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-02 | B4 | tests | accuracy, gate review | `docs/accuracy.md` |
 | TST-03 | B4, B6, B8 | tests | API, gate review | `docs/development.md` |
-| TST-04 | C1, C2, C3 | tests | licensed tier | `docs/development.md` |
+| TST-04 | C1, C2, C3, C4 | tests | licensed tier | `docs/development.md` |
 | TST-05 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-06 | B7 | Web | gate review | `docs/development.md` |
 | TST-07 | B4, F1 | tests | CI check, accuracy | `docs/accuracy.md` |

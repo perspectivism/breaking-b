@@ -453,7 +453,7 @@ public sealed class PipelineTests : IAsyncLifetime
         Cms.Links(Moved, ("CY 2028 File (ZIP)", "/files/zip/cy-2028-file.zip"), (Cy2027, "/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
         await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
 
-        foreach (var page in new[] { "https://example.com/ambulance", "http://www.cms.gov/x" })
+        foreach (var page in new[] { "https://example.com/ambulance", "http://www.cms.gov/x", "https://medicare.fcso.com/ambulance" })
         {
             await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.MoveLandingPagesAsync(connection, "ambulance", [page], "ann"));
         }
