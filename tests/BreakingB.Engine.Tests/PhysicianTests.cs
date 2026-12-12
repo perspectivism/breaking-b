@@ -693,6 +693,37 @@ public sealed class PhysicianTests
     }
 
     [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    [Trait("Rule", "physician-fee-schedule.global-surgery")]
+    public void Surgeries_on_one_day_rank_together_in_any_session_except_a_return_to_the_operating_room()
+    {
+        // Chapter 12, 40.6.A: the same session or the same day. 270.00 in full; 105.00 halved to 52.50.
+        var apart = Price(Request(Surgical(SmallSurgery, "1") with { Session = "a" }, Surgical(Surgery, "2") with { Session = "b" })).Requested;
+        Assert.Equal(["52.50", "270.00"], apart!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        // 40.4.C: a return the same day for complications is priced by the complications rule alone, 270.00 x 70 percent,
+        // and the multiple surgery rule does not also apply, to it or to the first surgery.
+        Assert.Equal(["105.00", "189.00"], AllowedConfirming(Surgical(SmallSurgery, "1") with { Session = "a" }, Surgical(MajorSurgery, "2", Returned) with { Session = "b" }));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void A_missing_multiple_surgery_share_withholds_only_the_amounts_it_reduces()
+    {
+        var world = World with { Policy = new Policy([.. World.Policy.Parameters.Where(p => p.Name != "pfs-multiple-surgery")]) };
+        var two = Assert.IsType<Encounter>(Price(Request(Surgical(SmallSurgery, "1"), Surgical(Surgery, "2")), world).Requested);
+        Assert.Equal(["105.00", "270.00"], two.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.FeeSchedule].Show()));
+        Assert.All(two.Lines, l => Assert.Equal(ReasonCodes.NoDataForDate, l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+        Assert.All(two.Lines, l => Assert.Equal(CheckStatus.Skipped, Assert.Single(l.Estimates[0].Checks, c => c.Rule == "physician-fee-schedule.multiple-procedures").Status));
+
+        // One surgery alone is reduced by nothing, so it is priced in full.
+        var alone = Assert.IsType<Encounter>(Price(Request(Surgical(Surgery, "1")), world).Requested).Estimate();
+        Assert.Equal("270.00", alone.Amounts[AmountKind.Allowed].Show());
+    }
+
+    [Fact]
     [Trait("Req", "ENG-03")]
     [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
     public void The_sixth_surgery_is_paid_by_report()

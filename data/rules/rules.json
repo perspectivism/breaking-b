@@ -801,7 +801,7 @@
       "system": "physician-fee-schedule",
       "name": "Multiple procedure reductions",
       "status": "implemented",
-      "limits": "Sees only the lines entered, as one practitioner's services.",
+      "limits": "Sees only the lines entered, as one practitioner's services. Surgeries on one day rank together in any session; a return to the operating room for complications is left out of the ranking, as the complications rule alone prices it.",
       "evidence": "unverified",
       "sources": [
         {

@@ -200,7 +200,9 @@ internal sealed class BilateralRule(int position) : Adjustment
 /// <summary>
 /// Multiple procedure reductions, by the multiple procedure indicator (RVU file layout; Claims Processing Manual,
 /// chapter 12, 40.6): surgeries and endoscopies, diagnostic imaging, therapy, and diagnostic cardiovascular and
-/// ophthalmology services. Units of one code count as procedures too.
+/// ophthalmology services. Units of one code count as procedures too. Surgeries on one day rank together whatever their
+/// session (40.6.A), except a return to the operating room for complications, which the complications rule alone prices
+/// (40.4.C).
 /// </summary>
 internal sealed class MultipleProcedureRule(int position) : Adjustment
 {
@@ -218,17 +220,19 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
     public override int Position => position;
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        PhysicianLines.Priced(line) is { } rate && Category(rate) is { } category
+        PhysicianLines.Priced(line) is { } rate && Category(rate) is { } category && !(category == Surgery && PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom))
             ? $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}"
             : null;
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
     {
-        if (PhysicianLines.Priced(line) is not { } rate || Category(rate) is not { } category)
+        // A single procedure, with nothing to rank against, is reduced by nothing and needs no share (ENG-11).
+        if (Link(line, encounter) is not { } key || (line.Line.Units <= 1 && !encounter.Any(o => o != line && Link(o, encounter) == key)))
         {
             return null;
         }
 
+        var category = Category(PhysicianLines.Priced(line)!)!;
         return Parameters(category).Where(p => line.Data.Policy.Find(p.Parameter, line.Day) is null).Select(p => PhysicianLines.NoParameter(line, p.Name)).FirstOrDefault();
     }
 
