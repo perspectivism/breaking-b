@@ -31,7 +31,7 @@ A new installation uses Level II only, until an Admin chooses [CPT content](#cpt
 | --- | --- |
 | Holds no CPT content | Downloaded, archived and used whole |
 | Holds some, or might, and its terms permit retrieval | Read without its CPT rows. Only the filtered copy is archived, with the checksums of both |
-| Needs a license accepted | Listed, not downloaded |
+| Needs a license accepted, by its license page or its definition | Listed, not downloaded |
 
 Without a license, a row is kept only if its code has the shape of Level II. A code of neither shape holds the release, and nothing of it is archived. The archived copy keeps only the fields that are loaded, because notes can quote CPT content. Two datasets are filtered:
 
@@ -53,6 +53,8 @@ The datasets so far rest on CMS's statement that its site "is a public domain we
 ## License pages
 
 CMS puts some files behind a page that shows the AMA's license. Breaking B reads the text on that page, keeps it verbatim with its checksum and address, and downloads the file only if an Admin has accepted exactly that text. One acceptance covers every file that shows it; a changed text must be accepted again. The file's address must be on `www.cms.gov` under `/files/`. Agents and automation never accept.
+
+A direct link does not establish permission (ING-20). CMS links the medically unlikely edit (MUE) and add-on code edit tables directly, though they hold CPT content, and whether its license covers them is an open question ([Phase A](specification/phase-a-questions.md), item 10). Their definitions say so (`licenseRequired`): such a file is downloaded only once an Admin has accepted the license text CMS shows for its path on the same license page, the one it shows for the procedure-to-procedure (PTP) edit files. Without it, the release waits as `held` with the reason `license`.
 
 ## CPT content
 

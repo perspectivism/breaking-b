@@ -132,7 +132,7 @@ public sealed class SourceDefinition
 
         // The parser lets a list have empty entries.
         if (new[] { DependsOn, LicensePages }.Any(l => l.Any(string.IsNullOrWhiteSpace)) || Files.Any(f => f is null)
-            || new[] { Links.Exclude, Links.Published, ReleasePage }.Any(p => p is not null && string.IsNullOrWhiteSpace(p)))
+            || new[] { Links.Exclude, Links.Published, Links.Effective, Links.Address, Links.Name, Links.PartOf, ReleasePage }.Any(p => p is not null && string.IsNullOrWhiteSpace(p)))
         {
             throw new InvalidDataException("The source definition has a blank entry.");
         }
@@ -143,14 +143,30 @@ public sealed class SourceDefinition
         }
 
         var groups = Pattern(Links.Text).GetGroupNames();
-        if (!groups.Contains("year"))
+        var effective = Links.Effective is { } e ? Pattern(e).GetGroupNames() : [];
+        if (!groups.Contains("year") && !effective.Contains("year"))
         {
-            throw new InvalidDataException("links.text has no (?<year>) group.");
+            throw new InvalidDataException("links.text has no (?<year>) group, and no links.effective gives one.");
         }
 
-        foreach (var pattern in new[] { Links.Exclude, Links.Published, ReleasePage }.OfType<string>())
+        foreach (var pattern in new[] { Links.Exclude, Links.Published, Links.Address, ReleasePage }.OfType<string>())
         {
             _ = Pattern(pattern);
+        }
+
+        // A template may name only groups a pattern has.
+        var known = groups.Concat(effective).Concat(Links.Address is { } a ? Pattern(a).GetGroupNames() : []).Append("quarter").ToHashSet();
+        foreach (var template in new[] { Links.Name, Links.PartOf }.OfType<string>())
+        {
+            if (LinkRule.Placeholder.Matches(template).Select(m => m.Groups["group"].Value).FirstOrDefault(g => !known.Contains(g)) is { } unknown)
+            {
+                throw new InvalidDataException($"links has no ({unknown}) group for {{{unknown}}}.");
+            }
+        }
+
+        if (Links.PartOf is not null && Links.Name is null)
+        {
+            throw new InvalidDataException("links.partOf needs links.name, so each part has a name of its own.");
         }
 
         if (Download.MinimumBytes <= 0 || Download.MaximumBytes <= Download.MinimumBytes)
@@ -184,6 +200,11 @@ public sealed class SourceDefinition
         {
             throw new InvalidDataException("A license page must look like /page?name=<path>.");
         }
+
+        if (Terms.LicenseRequired && LicensePages.Count == 0)
+        {
+            throw new InvalidDataException("terms.licenseRequired needs a license page.");
+        }
     }
 }
 
@@ -199,8 +220,31 @@ public sealed class LinkRule
     /// <summary>Found in the link's address or the text around it: not a release, such as a preliminary file.</summary>
     public string? Exclude { get; init; }
 
-    /// <summary>The publication date in the text around the link, as a <c>date</c> group (month/day/year).</summary>
+    /// <summary>The publication date in the text around the link, as a <c>date</c> group (month/day/year or "Month d, yyyy").</summary>
     public string? Published { get; init; }
+
+    /// <summary>
+    /// In the text around the link, the date the release takes effect, as <c>year</c> and <c>month</c> groups (a name, an
+    /// abbreviation or a number), for links whose text has no year.
+    /// </summary>
+    public string? Effective { get; init; }
+
+    /// <summary>In the link's address, more groups for <see cref="Name"/> and <see cref="PartOf"/>, such as a part number.</summary>
+    public string? Address { get; init; }
+
+    /// <summary>
+    /// The release's name, from <c>{group}</c> placeholders of the patterns and <c>{quarter}</c>, where the link text is not a
+    /// name to show, for example because it quotes codes. Without it, the link text is the name.
+    /// </summary>
+    public string? Name { get; init; }
+
+    /// <summary>
+    /// For a release published as several files, each a part of one whole: the whole's name, from the same placeholders. A
+    /// part serves only when every part listed under the same whole is published (ING-20: no part stands in for the whole).
+    /// </summary>
+    public string? PartOf { get; init; }
+
+    internal static readonly Regex Placeholder = new(@"\{(?<group>[a-z]+)\}", RegexOptions.CultureInvariant);
 }
 
 /// <summary>What a download must look like (ING-21).</summary>
@@ -229,6 +273,12 @@ public sealed class TermsRule
     public bool MayUse { get; init; }
 
     public bool MayServeFile { get; init; }
+
+    /// <summary>
+    /// Whether retrieval needs an accepted license whatever the link's route (ING-20): for a file linked directly, the
+    /// license page of the first <see cref="SourceDefinition.LicensePages"/> form for its path is the one accepted.
+    /// </summary>
+    public bool LicenseRequired { get; init; }
 
     internal bool Permits => VerifiedOn is not null && MayRetrieve && MayStore && MayUse;
 

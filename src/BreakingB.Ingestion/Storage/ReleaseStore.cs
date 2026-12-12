@@ -52,11 +52,12 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             link = listed.Link.AbsoluteUri,
             file = listed.File?.AbsoluteUri,
             listed.NeedsLicense,
+            listed.PartOf,
             now = now.UtcDateTime,
         };
         var known = await connection.ExecuteAsync(
             """
-            UPDATE release.release r SET landing_url = @landing, link = @link, file_url = @file, needs_license = @NeedsLicense, last_listed_at = @now,
+            UPDATE release.release r SET landing_url = @landing, link = @link, file_url = @file, needs_license = @NeedsLicense, part_of = @PartOf, last_listed_at = @now,
               publisher_date = CASE
                 WHEN published_at IS NULL AND (revision = 1 OR @Published IS DISTINCT FROM (
                   SELECT before.publisher_date FROM release.release before
@@ -71,8 +72,8 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             await connection.ExecuteAsync(
                 """
                 WITH added AS (
-                  INSERT INTO release.release (dataset_id, name, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, last_listed_at)
-                  VALUES (@dataset, @Name, @Year, @Month, @StatedYear, @Published, @landing, @link, @file, @NeedsLicense, @now) RETURNING id)
+                  INSERT INTO release.release (dataset_id, name, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, part_of, last_listed_at)
+                  VALUES (@dataset, @Name, @Year, @Month, @StatedYear, @Published, @landing, @link, @file, @NeedsLicense, @PartOf, @now) RETURNING id)
                 INSERT INTO release.release_event (release_id, to_status, cause, actor) SELECT id, 'discovered', 'listed by the publisher', 'system' FROM added
                 """,
                 values);
@@ -130,12 +131,12 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
         connection.QuerySingleAsync<Guid>(
             """
             WITH added AS (
-              INSERT INTO release.release (dataset_id, name, revision, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, last_listed_at)
+              INSERT INTO release.release (dataset_id, name, revision, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, part_of, last_listed_at)
               SELECT dataset_id, name, revision + 1, year, month, stated_year,
                 nullif(@published, (SELECT before.publisher_date FROM release.release before
                   WHERE before.dataset_id = r.dataset_id AND before.name = r.name AND before.revision <= r.revision AND before.publisher_date IS NOT NULL
                   ORDER BY before.revision DESC LIMIT 1)),
-                landing_url, link, file_url, needs_license, last_listed_at
+                landing_url, link, file_url, needs_license, part_of, last_listed_at
               FROM release.release r WHERE id = @Id RETURNING id),
             recorded AS (
               INSERT INTO release.release_event (release_id, to_status, cause, actor)

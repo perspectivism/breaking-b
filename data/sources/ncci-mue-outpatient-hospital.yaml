@@ -1,0 +1,48 @@
+dataset: ncci-mue-outpatient-hospital
+version: 1
+title: Medically unlikely edits for outpatient hospitals
+landingPages:
+  - https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues
+  - https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive
+links:
+  # The current table's link names the setting, with the date it takes effect beside it; the archive's links give only
+  # that date, and their addresses the setting. A revision adds _R or _R1 and keeps the release's name.
+  text: '(Facility Outpatient Hospital Services MUE Table(_R\d*)?|Effective (?<month>[A-Za-z]+)\.? ?(\d{1,2}), (?<year>\d{4})) \(ZIP\)'
+  effective: 'Effective (?<month>[A-Za-z]+)\.? ?(\d{1,2}), (?<year>\d{4})'
+  address: "outpatient-hospital-services-mue-table"
+  name: "Outpatient Hospital Services MUE Table {year} Q{quarter}"
+  published: 'Posted (?<date>[A-Za-z]+ \d{1,2}, \d{4})'
+download: { minimumBytes: 100000, maximumBytes: 20000000 }
+dependsOn: [hcpcs]
+terms:
+  # Linked directly, but the table holds CPT content: retrieved only under the license CMS shows for its path (ING-20).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  licenseRequired: true
+  levelOne: present
+licensePages:
+  - /license/ama?file=<path>
+# Layout from the table's own column names, below CMS's copyright notice. Confidential MUEs are not listed.
+files:
+  - table: edit_mue
+    member: 'MCR_MUE_OutpatientHospitalServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv'
+    format: csv
+    dates: { linkQuarter: true }
+    fields:
+      code: { column: HCPCS/CPT Code, type: code }
+      units: { column: Outpatient Hospital Services MUE Values, type: number }
+      indicator:
+        column: MUE Adjudication Indicator
+        type: choice
+        values:
+          {
+            "1 Line Edit": "1",
+            "2 Date of Service Edit: Policy": "2",
+            "3 Date of Service Edit: Clinical": "3",
+          }
+      rationale: { column: MUE Rationale, type: text }

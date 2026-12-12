@@ -19,11 +19,11 @@ internal static class Validation
     {
         var results = new List<CheckResult> { await DatesAsync(connection, dataset, release, dates) };
 
-        var baseline = await NearestAsync(connection, dataset, dates);
+        var baseline = await BaselineAsync(connection, dataset, release, dates);
         foreach (var table in tables)
         {
-            results.AddRange(table.Target.IsShortList ? [] : baseline is { } id
-                ? await ChangesAsync(connection, table, id, bounds)
+            results.AddRange(table.Target.IsShortList ? [] : baseline.Length > 0
+                ? await ChangesAsync(connection, table, baseline, await IsPartAsync(connection, release), bounds)
                 : [new CheckResult($"{table.Target.Table}: change", true, "The first release; nothing to compare with.")]);
             if (table.Target.Reference is { } reference)
             {
@@ -34,6 +34,28 @@ internal static class Validation
 
         return results;
     }
+
+    /// <summary>
+    /// The release to compare with: the one in use nearest the dates (<see cref="NearestAsync"/>), with the other parts of its
+    /// whole, if it is one part of several. The release's own unfinished whole is not in use, so it is never the baseline.
+    /// </summary>
+    private static async Task<Guid[]> BaselineAsync(NpgsqlConnection connection, string dataset, Guid release, DateSpan dates)
+    {
+        if (await NearestAsync(connection, dataset, dates) is not { } nearest)
+        {
+            return [];
+        }
+
+        return [.. await connection.QueryAsync<Guid>(
+            """
+            SELECT a.id FROM release.active_releases() a JOIN release.release r USING (id)
+            WHERE a.id = @nearest OR (r.dataset_id, r.part_of) = (SELECT dataset_id, part_of FROM release.release WHERE id = @nearest)
+            """,
+            new { nearest })];
+    }
+
+    private static Task<bool> IsPartAsync(NpgsqlConnection connection, Guid release) =>
+        connection.ExecuteScalarAsync<bool>("SELECT part_of IS NOT NULL FROM release.release WHERE id = @release", new { release });
 
     /// <summary>The release in use that starts last by then, or else first after.</summary>
     private static Task<Guid?> NearestAsync(NpgsqlConnection connection, string dataset, DateSpan dates) =>
@@ -110,15 +132,20 @@ internal static class Validation
         return new CheckResult("dates", true, "No gap or partial overlap.");
     }
 
+    /// <param name="part">
+    /// Whether the release is one part of several. A part holds the rows of a range of the first key column, as CMS splits
+    /// its tables, so only the baseline's rows in that range are compared.
+    /// </param>
     private static async Task<IEnumerable<CheckResult>> ChangesAsync(
-        NpgsqlConnection connection, StagingTable table, Guid baseline, PublicationBounds bounds)
+        NpgsqlConnection connection, StagingTable table, Guid[] baseline, bool part, PublicationBounds bounds)
     {
         var target = table.Target;
-        var keys = string.Join(", ", target.Keys);
+        var first = target.Keys.First();
+        var range = part ? $"AND {first} BETWEEN (SELECT min({first}) FROM {table.Name}) AND (SELECT max({first}) FROM {table.Name})" : "";
         var (added, removed, before) = await connection.QuerySingleAsync<(long, long, long)>(
             $"""
             SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL), count(o.release_id)
-            FROM {table.Name} n FULL JOIN (SELECT * FROM ref.{target.Table} WHERE release_id = @baseline) o USING ({keys})
+            FROM {table.Name} n FULL JOIN (SELECT * FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {range}) o ON {Same(target)}
             """,
             new { baseline },
             commandTimeout: 0);
@@ -133,7 +160,7 @@ internal static class Validation
 
         // An amount that appears or disappears counts as a large change.
         var pairs = string.Join(" UNION ALL ", target.Amounts.Select(a =>
-            $"SELECT n.{a} AS new, o.{a} AS old FROM {table.Name} n JOIN ref.{target.Table} o USING ({keys}) WHERE o.release_id = @baseline"));
+            $"SELECT n.{a} AS new, o.{a} AS old FROM {table.Name} n JOIN ref.{target.Table} o ON {Same(target)} WHERE o.release_id = ANY(@baseline)"));
         var (total, extreme, large) = await connection.QuerySingleAsync<(long, long, long)>(
             $"""
             SELECT count(*), count(*) FILTER (WHERE new > old * @ExtremeRatio OR new * @ExtremeRatio < old),
@@ -151,4 +178,9 @@ internal static class Validation
                 $"{target.Table}: amounts", large * 100 <= total * bounds.LargeChangeShare, $"{large} of {total} amounts moved more than {bounds.LargeChangePercent:0.##} percent."),
         ];
     }
+
+    // The same key. A key column that may be missing matches a missing value, as the staging table's unique index does;
+    // as text, so the join stays one PostgreSQL can hash or merge.
+    private static string Same(LoadTarget target) => string.Join(" AND ", target.Columns.Where(c => c.Key).Select(c =>
+        c.Optional ? $"coalesce(n.{c.Name}::text, '') = coalesce(o.{c.Name}::text, '')" : $"n.{c.Name} = o.{c.Name}"));
 }

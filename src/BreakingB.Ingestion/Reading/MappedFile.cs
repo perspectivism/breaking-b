@@ -139,10 +139,10 @@ public sealed class MappedFile
             return new DateSpan(new DateOnly(link.Year, 1, 1), Onward);
         }
 
-        if (_mapping.Dates.LinkQuarter)
+        if (_mapping.Dates.LinkQuarter || _mapping.Dates.LinkQuarterOnward)
         {
             return link.Month is 1 or 4 or 7 or 10
-                ? new DateSpan(new DateOnly(link.Year, link.Month.Value, 1), new DateOnly(link.Year, link.Month.Value, 1).AddMonths(3))
+                ? new DateSpan(new DateOnly(link.Year, link.Month.Value, 1), _mapping.Dates.LinkQuarterOnward ? Onward : new DateOnly(link.Year, link.Month.Value, 1).AddMonths(3))
                 : throw new ContentException($"The link to {Member} does not name the first month of a quarter.");
         }
 
@@ -625,6 +625,12 @@ public sealed class MappedFile
                 return DateOnly.TryParseExact(text, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                     ? FieldValue.Of(date)
                     : throw Bad("is not a date");
+            case FieldType.JulianDate:
+                return text.Length == 7 && int.TryParse(text.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var julianYear)
+                    && int.TryParse(text.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var day)
+                    && julianYear is >= 1900 and <= 2100 && day >= 1 && day <= (DateTime.IsLeapYear(julianYear) ? 366 : 365)
+                    ? FieldValue.Of(new DateOnly(julianYear, 1, 1).AddDays(day - 1))
+                    : throw Bad("is not a year and day");
             case FieldType.Year:
                 return text.Length == 4 && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var year) ? FieldValue.Of(year) : throw Bad("is not a year");
             case FieldType.YearQuarter:

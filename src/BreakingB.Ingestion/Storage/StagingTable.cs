@@ -93,7 +93,7 @@ internal sealed class StagingTable
         try
         {
             await _connection.ExecuteAsync(
-                $"ALTER TABLE {Name} ADD UNIQUE ({string.Join(", ", Target.Keys)}); ANALYZE {Name}",
+                $"ALTER TABLE {Name} ADD UNIQUE NULLS NOT DISTINCT ({string.Join(", ", Target.Keys)}); ANALYZE {Name}",
                 commandTimeout: 0);
         }
         catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)

@@ -1,0 +1,53 @@
+dataset: ncci-ptp-practitioner
+version: 1
+title: Procedure-to-procedure edits for practitioners
+landingPages:
+  - https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits
+links:
+  # The complete table, in four files, each a part of one release, such as "Practitioner PTP Edits v330r0", with the date it
+  # takes effect beside it. The link text quotes the first and last code pairs, so it is not the name. The quarterly
+  # additions, deletions and revisions files never stand in for it (ING-20).
+  text: 'Practitioner PTP Edits (?<version>v\d+r\d+) \([\d,]+ Records\) [^ ]+ -- [^ ]+'
+  effective: 'Effective (?<month>[A-Za-z]+)\.? ?(\d{1,2}), (?<year>\d{4})'
+  address: '-ccipra-v\d+r\d+-f(?<part>[1-9])\.zip$'
+  name: "Practitioner PTP Edits {version} part {part}"
+  partOf: "Practitioner PTP Edits {version}"
+  published: 'Posted (?<date>[A-Za-z]+ \d{1,2}, \d{4})'
+licensePages:
+  - /license/ama?file=<path>
+download: { minimumBytes: 1000000, maximumBytes: 200000000 }
+dependsOn: [hcpcs]
+terms:
+  # Behind CMS's license page for CPT content.
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  licenseRequired: true
+  levelOne: present
+# Layout from the file's own column names, which take four rows below CMS's copyright notice. Some pairs are listed
+# more than once, with different dates, so every value is part of a row's key.
+files:
+  - table: edit_ptp
+    member: 'ccipra-v\d+r\d+-f[1-9]\.txt'
+    format: csv
+    dates: { linkQuarter: true }
+    headerRows: 4
+    fields:
+      column_one: { column: Column 1, type: code }
+      column_two: { column: Column 2, type: code }
+      effective: { column: Effective, type: date }
+      # * means the edit is still in effect.
+      deletion: { column: Deletion, type: date, notApplicable: "*" }
+      # 0: no modifier lets both codes be paid. 1: an NCCI-associated modifier does. 9: not applicable.
+      modifier_indicator:
+        {
+          column: Modifier,
+          type: choice,
+          values: { "0": "0", "1": "1", "9": "9" },
+        }
+      rationale: { column: PTP Edit Rationale, type: text }
+    ignore: ["*=in existence"]

@@ -55,6 +55,9 @@ erDiagram
   "release.artifact" ||--o{ "ref.dmepos_area_zip" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_rural_zip" : artifact_id
   "release.artifact" ||--o{ "ref.drug_not_payable" : artifact_id
+  "release.artifact" ||--o{ "ref.edit_add_on" : artifact_id
+  "release.artifact" ||--o{ "ref.edit_mue" : artifact_id
+  "release.artifact" ||--o{ "ref.edit_ptp" : artifact_id
   "release.artifact" ||--o{ "ref.hcpcs_code" : artifact_id
   "release.artifact" ||--o{ "ref.hcpcs_modifier" : artifact_id
   "release.artifact" ||--o{ "ref.hpsa_zip" : artifact_id
@@ -85,6 +88,9 @@ erDiagram
   "release.release" ||--o{ "ref.dmepos_area_zip" : release_id
   "release.release" ||--o{ "ref.dmepos_rural_zip" : release_id
   "release.release" ||--o{ "ref.drug_not_payable" : release_id
+  "release.release" ||--o{ "ref.edit_add_on" : release_id
+  "release.release" ||--o{ "ref.edit_mue" : release_id
+  "release.release" ||--o{ "ref.edit_ptp" : release_id
   "release.release" ||--o{ "ref.hcpcs_code" : release_id
   "release.release" ||--o{ "ref.hcpcs_modifier" : release_id
   "release.release" ||--o{ "ref.hpsa_zip" : release_id

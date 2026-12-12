@@ -36,6 +36,33 @@ public sealed class LoadTarget
             new("zip", ColumnKind.Text, Key: true),
         ]),
         new("drug_not_payable", [new("code", ColumnKind.Code, Key: true)], isShortList: true),
+        new("edit_add_on",
+        [
+            new("type", ColumnKind.Text),
+            new("add_on", ColumnKind.Code, Key: true),
+            new("add_on_deletion", ColumnKind.Date, Optional: true),
+            new("primary_code", ColumnKind.Code, Key: true, Optional: true),
+            new("primary_deletion", ColumnKind.Date, Optional: true),
+            new("effective", ColumnKind.Date, Key: true),
+            new("deletion", ColumnKind.Date, Optional: true),
+            new("notes", ColumnKind.Text, Optional: true),
+        ]),
+        new("edit_mue",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("units", ColumnKind.Number),
+            new("indicator", ColumnKind.Text),
+            new("rationale", ColumnKind.Text),
+        ]),
+        new("edit_ptp",
+        [
+            new("column_one", ColumnKind.Code, Key: true),
+            new("column_two", ColumnKind.Code, Key: true),
+            new("effective", ColumnKind.Date, Key: true),
+            new("deletion", ColumnKind.Date, Key: true, Optional: true),
+            new("modifier_indicator", ColumnKind.Text, Key: true),
+            new("rationale", ColumnKind.Text, Key: true),
+        ]),
         new("hcpcs_code",
         [
             new("code", ColumnKind.Code, Key: true),
@@ -217,7 +244,7 @@ public sealed class LoadTarget
             {
                 // Level I rows are recognized by their code, so a code is never read as plain text.
                 ColumnKind.Code => field.Type == FieldType.Code,
-                ColumnKind.Date => field.Type == FieldType.Date,
+                ColumnKind.Date => field.Type is FieldType.Date or FieldType.JulianDate,
                 ColumnKind.Modifier => field.Type == FieldType.Modifier,
                 ColumnKind.Text => field.Type is FieldType.Choice or FieldType.Description or FieldType.Text,
                 _ => field.Type is FieldType.Money or FieldType.Number,

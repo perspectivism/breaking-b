@@ -578,6 +578,74 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 
+### ref.edit_add_on
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `type` | text | yes |  |
+| `add_on` | text | yes |  |
+| `add_on_deletion` | date |  |  |
+| `primary_code` | text |  |  |
+| `primary_deletion` | date |  |  |
+| `effective` | date | yes |  |
+| `deletion` | date |  |  |
+| `notes` | text |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `UNIQUE NULLS NOT DISTINCT (release_id, add_on, primary_code, effective)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((type = ANY (ARRAY['1'::text, '2'::text, '3'::text])))`
+
+### ref.edit_mue
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `units` | numeric | yes |  |
+| `indicator` | text | yes |  |
+| `rationale` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK (((units >= (0)::numeric) AND (units = trunc(units))))`
+- `CHECK ((indicator = ANY (ARRAY['1'::text, '2'::text, '3'::text])))`
+
+### ref.edit_ptp
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `column_one` | text | yes |  |
+| `column_two` | text | yes |  |
+| `effective` | date | yes |  |
+| `deletion` | date |  |  |
+| `modifier_indicator` | text | yes |  |
+| `rationale` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((deletion >= effective))`
+- `CHECK ((modifier_indicator = ANY (ARRAY['0'::text, '1'::text, '9'::text])))`
+- `INDEX btree (release_id, column_one, column_two)`
+
 ### ref.hcpcs_code
 
 | Column | Type | Required | Default |
@@ -1159,6 +1227,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `held_detail` | text |  |  |
 | `definition_version` | integer |  |  |
 | `duplicate_of` | uuid |  |  |
+| `part_of` | text |  |  |
 
 - `PRIMARY KEY (id)`
 - `UNIQUE (dataset_id, name, revision)`
@@ -1172,6 +1241,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((NOT isempty(service_dates)))`
 - `CHECK ((held_reason = ANY (ARRAY['approval'::text, 'error'::text, 'file'::text, 'layout'::text, 'license'::text, 'link'::text, 'terms'::text, 'validation'::text])))`
 - `CHECK ((held_stage = ANY (ARRAY['discovered'::text, 'downloaded'::text, 'parsed'::text, 'validated'::text, 'staged'::text])))`
+- `CHECK ((part_of <> ''::text))`
 - `CHECK ((revision > 0))`
 - `CHECK ((status = ANY (ARRAY['discovered'::text, 'downloaded'::text, 'parsed'::text, 'validated'::text, 'staged'::text, 'published'::text, 'held'::text, 'rejected'::text, 'rolled_back'::text])))`
 - `INDEX btree (dataset_id, year)`

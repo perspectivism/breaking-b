@@ -277,10 +277,16 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             return false;
         }
 
+        // A direct link does not establish permission: where the terms say a license is needed, the license page CMS
+        // shows for the file's path is the one to accept.
+        var page = Discovery.LooksLikeLicensePage(new Uri(release.Link)) ? release.Link
+            : release.FileUrl is { } file && LicensePageLink.For(definition.LicensePages[0], new Uri(file)) is { } shown ? shown.AbsoluteUri
+            : throw new HoldException(ReleaseStatus.Discovered, HeldReason.Link, $"No license page has a form for {release.Link}.");
+
         // The text is kept so an Admin reads exactly what they accept (CPT-04); one acceptance releases every file showing it.
-        var license = await ReadTermsAsync(release.Link, HeldReason.License, cancellationToken);
+        var license = await ReadTermsAsync(page, HeldReason.License, cancellationToken);
         var sha256 = PageText.Sha256(license);
-        await store.RecordLicenseTextAsync(sha256, release.Link, license);
+        await store.RecordLicenseTextAsync(sha256, page, license);
         return await store.IsAcceptedAsync(sha256)
             ? await store.KeepsLevelOneAsync()
             : throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted its license.");

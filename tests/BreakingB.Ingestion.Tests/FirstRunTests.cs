@@ -14,8 +14,12 @@ public sealed class FirstRunTests
         await using var bench = await Bench.CreateAsync(datasets);
 
         // Every row of the anesthesia base units is Level I: they load only under a license (CPT-09). The laboratory
-        // files are behind a license page, so they wait for an Admin to accept its text (ING-21).
-        var expected = datasets.Where(d => d != "anesthesia-base-units").Select(d => d == "clinical-lab" ? $"{d} held license" : $"{d} published");
+        // files and the coding edits wait for an Admin to accept the license text (ING-20, ING-21); the edits are listed
+        // here twice each, by two pages or as two parts.
+        var expected = datasets.Where(d => d != "anesthesia-base-units").SelectMany(d =>
+            d == "clinical-lab" || d == "ncci-add-on" ? [$"{d} held license"]
+            : d.StartsWith("ncci-", StringComparison.Ordinal) ? [$"{d} held license", $"{d} held license"]
+            : new[] { $"{d} published" });
         Link(FakeCms.AmbulancePage, "CY 2027 File (ZIP)", "ambulance.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance()));
         Link(FakeCms.DrugPage, "October 2026 Medicare Part B Payment Limit Files", "drugs.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n")));
         Link(FakeCms.ZipPage, LocationTests.ZipLink, "zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal)));
@@ -31,6 +35,11 @@ public sealed class FirstRunTests
         bench.Cms.Links($"{FakeCms.LabPage}/26clabq4", ("26CLABQ4", "/apps/ama/license.asp?file=/files/zip/26clabq4.zip"));
         bench.Cms.Page("https://www.cms.gov/apps/ama/license.asp?file=/files/zip/26clabq4.zip", "<h1>The terms.</h1>");
         Link(PhysicianLoadTests.AnesthesiaPage, "2027 Anesthesia Conversion Factors", "anesthesia.zip", PhysicianLoadTests.AnesthesiaRelease());
+        bench.Cms.Page(CodingEditSourceTests.MuePage, CodingEditSourceTests.MueLinks());
+        bench.Cms.Page(CodingEditSourceTests.MueArchive, CodingEditSourceTests.MueArchiveLinks);
+        bench.Cms.Page(CodingEditSourceTests.PtpPage, string.Concat(Enumerable.Range(1, 2).SelectMany(p =>
+            new[] { CodingEditSourceTests.PtpLink("Practitioner", "ccipra", "v330r0", p), CodingEditSourceTests.PtpLink("Hospital", "ccioph", "v330r0", p) })));
+        bench.Cms.Links(CodingEditSourceTests.AddOnPage, ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/medicare-ncci-q1-add-code-edits-120126.zip"));
 
         await bench.CheckAsync();
         Assert.Equal(expected, await bench.ListAsync<string>("SELECT concat_ws(' ', dataset_id, status, held_reason) FROM release.release ORDER BY dataset_id"));

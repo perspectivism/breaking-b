@@ -39,4 +39,11 @@ public static class LicensePageLink
 
         return new UriBuilder(Uri.UriSchemeHttps, Host) { Path = path }.Uri;
     }
+
+    /// <summary>The license page of the pattern for a file linked directly, which CMS shows for any file's path.</summary>
+    public static Uri? For(string pattern, Uri file)
+    {
+        var page = new Uri($"https://{Host}{pattern[..^Placeholder.Length]}{file.AbsolutePath}");
+        return Resolve(pattern, page) == file ? page : null;
+    }
 }

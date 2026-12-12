@@ -253,6 +253,12 @@ public sealed class DateRule
     /// <summary>The month and year in the release's link: the file covers the quarter they start.</summary>
     public bool LinkQuarter { get; init; }
 
+    /// <summary>
+    /// The month and year in the release's link: the file covers the quarter they start and every later one, until a later
+    /// release does. For data the publisher posts in a quarter only when it changes, as CMS does add-on code edits.
+    /// </summary>
+    public bool LinkQuarterOnward { get; init; }
+
     /// <summary>Every row's year and quarter: the file covers that quarter.</summary>
     public bool Quarter { get; init; }
 
@@ -264,7 +270,7 @@ public sealed class DateRule
 
     internal void Check(FileMapping mapping)
     {
-        if ((Text is null ? 0 : 1) + (LinkQuarter ? 1 : 0) + (LinkYear ? 1 : 0) + (LinkYearOnward ? 1 : 0) + (OtherFiles ? 1 : 0) + (Quarter ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
+        if ((Text is null ? 0 : 1) + (LinkQuarter ? 1 : 0) + (LinkQuarterOnward ? 1 : 0) + (LinkYear ? 1 : 0) + (LinkYearOnward ? 1 : 0) + (OtherFiles ? 1 : 0) + (Quarter ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
         {
             throw new InvalidDataException($"{mapping.Table} needs exactly one rule for its dates.");
         }
@@ -343,6 +349,9 @@ public enum FieldType
 
     /// <summary>YYYYMMDD.</summary>
     Date,
+
+    /// <summary>YYYYDDD: the year and the day of the year, from 1.</summary>
+    JulianDate,
 
     /// <summary>Text that could quote Level I content. Without a license it is left out if it seems to (CPT-09).</summary>
     Description,

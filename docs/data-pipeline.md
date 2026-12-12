@@ -84,7 +84,7 @@ One process works on a dataset at a time, under a database lock that ends with i
 
 **Corrections.** Every check asks whether files already retrieved have changed, in any year, while CMS lists them. A replaced file becomes a new revision beside the old one. A version CMS replaced before Breaking B first saw it cannot be recovered.
 
-**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later, but an end-of-year ZIP code file before any other; a correction keeps its original's place. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. Service dates come from the file or its link, never from an assumed quarter. A ZIP code file is taken to cover its whole year up to the quarter it names, since [Medicare keeps one for each year](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf) and updates it every quarter (Claims Processing Manual, chapter 1, 10.1.1.1).
+**Which release prices a date.** The published release that covers the date; of two, the one CMS listed later, but an end-of-year ZIP code file before any other; a correction keeps its original's place. So a file that takes effect in the middle of a quarter prices the rest of it, and the first file the days before. The files of a release published in parts, such as the procedure-to-procedure (PTP) edit tables, each load as a release of their own and price together, only once every part listed under the whole is published: a part never stands in for the whole (ING-20). Until then the previous whole keeps pricing. Service dates come from the file or its link, never from an assumed quarter. A ZIP code file is taken to cover its whole year up to the quarter it names, since [Medicare keeps one for each year](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf) and updates it every quarter (Claims Processing Manual, chapter 1, 10.1.1.1).
 
 **First run.** On an empty database, `ingest check` loads everything in the window that needs no license, and each dataset can be used as soon as it is published. Fee schedules load after the datasets they are checked against.
 
@@ -96,14 +96,18 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | --- | --- |
 | `version` | Raised with every change; the highest version in use wins |
 | `landingPages`, `links` | The pages, and patterns for the link text, which must match all of it. The text becomes the release name only if it is at most 80 letters, digits, spaces and plain punctuation. File addresses are never stored here |
+| `links.effective` | For link text with no year: a pattern for the date the release takes effect in the text around the link |
+| `links.address` | A pattern for the link's address, which must match, giving more values for the name, such as a part number |
+| `links.name` | The release name, built from values the patterns found, where the link text is not a name to show, for example because it quotes codes |
+| `links.partOf` | For a release CMS publishes as several files: the name of the whole each file is part of |
 | `releasePage` | For releases that each have a page of their own, a pattern for its address |
 | `licensePages` | The license page addresses CMS is known to use; any other form is held |
 | `download` | The smallest and largest plausible file |
 | `dependsOn` | Other datasets needed to price with this one |
-| `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on |
+| `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on; `licenseRequired` when even a direct link needs [an accepted license](data-licensing.md#license-pages) |
 | `files` | For each table: the archive member, its format (comma- or tab-separated, Excel or fixed-width), where its service dates come from, and its fields. Without it, releases are listed but not loaded |
 
-Service dates come from the text above the column names, every row's quarter, the link's year or quarter, the release's other files, or, for data CMS posts again only when it changes, the link's year onward (`linkYearOnward`): until a later release covers the date.
+Service dates come from the text above the column names, every row's quarter, the link's year or quarter, the release's other files, or, for data CMS posts again only when it changes, the link's year or quarter onward (`linkYearOnward`, `linkQuarterOnward`): until a later release covers the date.
 
 A fixed-width file can also have:
 
@@ -133,7 +137,7 @@ Each field of a file has:
 | `pattern` | For a name that states a value changing each release, such as a year or a national rate: a pattern for the whole name. `column` stays its name in messages |
 | `start`, `length` | Its place in a fixed-width file |
 | `continues` | Its text goes on in the lines that continue the row |
-| `type` | `choice`, `code`, `date`, `description`, `modifier`, `money`, `number`, `text`, `year` or `yearQuarter`. A `description` is text that could quote [licensed content](#licensed-content) |
+| `type` | `choice`, `code`, `date` (YYYYMMDD), `julianDate` (YYYYDDD), `description`, `modifier`, `money`, `number`, `text`, `year` or `yearQuarter`. A `description` is text that could quote [licensed content](#licensed-content) |
 | `blankIsMissing`, `zeroIsMissing`, `notApplicable` | Values that are not amounts. Otherwise a blank is an error, and zero is zero |
 | `blankIsNone` | A blank modifier means there is none |
 | `absentBefore` | Files for earlier dates lack the column |

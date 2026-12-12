@@ -14,6 +14,12 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [hcpcs](#hcpcs)
 - [hpsa-mental-health](#hpsa-mental-health)
 - [hpsa-primary-care](#hpsa-primary-care)
+- [ncci-add-on](#ncci-add-on)
+- [ncci-mue-dme-supplier](#ncci-mue-dme-supplier)
+- [ncci-mue-outpatient-hospital](#ncci-mue-outpatient-hospital)
+- [ncci-mue-practitioner](#ncci-mue-practitioner)
+- [ncci-ptp-outpatient-hospital](#ncci-ptp-outpatient-hospital)
+- [ncci-ptp-practitioner](#ncci-ptp-practitioner)
 - [part-b-drugs](#part-b-drugs)
 - [physician-fee-schedule](#physician-fee-schedule)
 - [zip-locality](#zip-locality)
@@ -262,6 +268,156 @@ Primary care shortage area ZIP codes.
 | --- | --- | --- | --- |
 | `STATE` | `state` | text |  |
 | `ZIP` | `zip` | text |  |
+
+## ncci-add-on
+
+Add-on code edits.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits> |
+| Link text | `Add-On Code Edits for Medicare Effective (?<month>0[1-9]\|1[0-2])\d{2}(?<year>202[6-9]\|20[3-9]\d) \(ZIP\)` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`AOC_V\d{4}Q[1-4]-F-MCR\.txt`, fixed-width, fills `ref.edit_add_on`. Service dates: undefined.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `AOC Edit Type`, character 1 | `type` | choice | `1` is 1; `2` is 2; `3` is 3 |
+| `AOC`, characters 2 to 6 | `add_on` | code |  |
+| `AOC Deletion Date`, characters 7 to 13 | `add_on_deletion` | julianDate | blank is missing |
+| `Primary Code`, characters 14 to 18 | `primary_code` | code | `CCCCC` is not applicable |
+| `Primary Code Deletion Date`, characters 19 to 25 | `primary_deletion` | julianDate | blank is missing |
+| `AOC Edit Effective Date`, characters 26 to 32 | `effective` | julianDate |  |
+| `AOC Edit Deletion Date`, characters 33 to 39 | `deletion` | julianDate | blank is missing |
+| `Special Instruction Notes`, characters 40 to 97 | `notes` | description | blank is missing |
+
+## ncci-mue-dme-supplier
+
+Medically unlikely edits for DME suppliers.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues>, <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive> |
+| Link text | `(DME Supplier Services MUE Table(_R\d*)?\|Effective (?<month>[A-Za-z]+)\.? ?(\d{1,2}), (?<year>\d{4})) \(ZIP\)` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`MCR_MUE_DMESupplierServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, comma- or tab-separated, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS/CPT Code` | `code` | code |  |
+| `DME Supplier Services MUE Values` | `units` | number |  |
+| `MUE Adjudication Indicator` | `indicator` | choice | `1 Line Edit` is 1; `2 Date of Service Edit: Policy` is 2; `3 Date of Service Edit: Clinical` is 3 |
+| `MUE Rationale` | `rationale` | text |  |
+
+## ncci-mue-outpatient-hospital
+
+Medically unlikely edits for outpatient hospitals.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues>, <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive> |
+| Link text | `(Facility Outpatient Hospital Services MUE Table(_R\d*)?\|Effective (?<month>[A-Za-z]+)\.? ?(\d{1,2}), (?<year>\d{4})) \(ZIP\)` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`MCR_MUE_OutpatientHospitalServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, comma- or tab-separated, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS/CPT Code` | `code` | code |  |
+| `Outpatient Hospital Services MUE Values` | `units` | number |  |
+| `MUE Adjudication Indicator` | `indicator` | choice | `1 Line Edit` is 1; `2 Date of Service Edit: Policy` is 2; `3 Date of Service Edit: Clinical` is 3 |
+| `MUE Rationale` | `rationale` | text |  |
+
+## ncci-mue-practitioner
+
+Medically unlikely edits for practitioners.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues>, <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive> |
+| Link text | `(Practitioner Services MUE Table(_R\d*)?\|Effective (?<month>[A-Za-z]+)\.? ?(\d{1,2}), (?<year>\d{4})) \(ZIP\)` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`MCR_MUE_PractitionerServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, comma- or tab-separated, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS/CPT Code` | `code` | code |  |
+| `Practitioner Services MUE Values` | `units` | number |  |
+| `MUE Adjudication Indicator` | `indicator` | choice | `1 Line Edit` is 1; `2 Date of Service Edit: Policy` is 2; `3 Date of Service Edit: Clinical` is 3 |
+| `MUE Rationale` | `rationale` | text |  |
+
+## ncci-ptp-outpatient-hospital
+
+Procedure-to-procedure edits for outpatient hospitals.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits> |
+| Link text | `Hospital PTP Edits (?<version>v\d+r\d+) \([\d,]+ Records\) [^ ]+ -- [^ ]+` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`ccioph-v\d+r\d+-f[1-9]\.txt`, comma- or tab-separated, fills `ref.edit_ptp`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Column 1` | `column_one` | code |  |
+| `Column 2` | `column_two` | code |  |
+| `Effective` | `effective` | date |  |
+| `Deletion` | `deletion` | date | `*` is not applicable |
+| `Modifier` | `modifier_indicator` | choice | `0` is 0; `1` is 1; `9` is 9 |
+| `PTP Edit Rationale` | `rationale` | text |  |
+
+Not used: `*=in existence`.
+
+## ncci-ptp-practitioner
+
+Procedure-to-procedure edits for practitioners.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits> |
+| Link text | `Practitioner PTP Edits (?<version>v\d+r\d+) \([\d,]+ Records\) [^ ]+ -- [^ ]+` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`ccipra-v\d+r\d+-f[1-9]\.txt`, comma- or tab-separated, fills `ref.edit_ptp`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Column 1` | `column_one` | code |  |
+| `Column 2` | `column_two` | code |  |
+| `Effective` | `effective` | date |  |
+| `Deletion` | `deletion` | date | `*` is not applicable |
+| `Modifier` | `modifier_indicator` | choice | `0` is 0; `1` is 1; `9` is 9 |
+| `PTP Edit Rationale` | `rationale` | text |  |
+
+Not used: `*=in existence`.
 
 ## part-b-drugs
 

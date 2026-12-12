@@ -1,0 +1,91 @@
+dataset: ncci-add-on
+version: 1
+title: Add-on code edits
+landingPages:
+  - https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits
+links:
+  # Complete files from the second quarter of 2026, the first in the layout read here, such as "Add-On Code Edits for
+  # Medicare effective 01012027". CMS posts a quarter only when the edits change.
+  text: 'Add-On Code Edits for Medicare Effective (?<month>0[1-9]|1[0-2])\d{2}(?<year>202[6-9]|20[3-9]\d) \(ZIP\)'
+  published: 'Posted (?<date>[A-Za-z]+ \d{1,2}, \d{4})'
+download: { minimumBytes: 50000, maximumBytes: 10000000 }
+dependsOn: [hcpcs]
+terms:
+  # Linked directly, but the file holds CPT content: retrieved only under the license CMS shows for its path (ING-20).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  licenseRequired: true
+  levelOne: present
+licensePages:
+  - /license/ama?file=<path>
+# Layout from CMS's record layout for the enhanced format, effective in the second quarter of 2026:
+# https://www.cms.gov/files/document/add-code-file-enhanced-format-document.pdf
+files:
+  - table: edit_add_on
+    member: 'AOC_V\d{4}Q[1-4]-F-MCR\.txt'
+    format: fixed
+    dates: { linkQuarterOnward: true }
+    fields:
+      # 1: the primary codes are listed. 2: the contractor decides them. 3: some are listed, and the contractor may add others.
+      type:
+        {
+          column: AOC Edit Type,
+          start: 1,
+          length: 1,
+          type: choice,
+          values: { "1": "1", "2": "2", "3": "3" },
+        }
+      add_on: { column: AOC, start: 2, length: 5, type: code }
+      add_on_deletion:
+        {
+          column: AOC Deletion Date,
+          start: 7,
+          length: 7,
+          type: julianDate,
+          blankIsMissing: true,
+        }
+      # CCCCC: the contractor defines the primary codes.
+      primary_code:
+        {
+          column: Primary Code,
+          start: 14,
+          length: 5,
+          type: code,
+          notApplicable: CCCCC,
+        }
+      primary_deletion:
+        {
+          column: Primary Code Deletion Date,
+          start: 19,
+          length: 7,
+          type: julianDate,
+          blankIsMissing: true,
+        }
+      effective:
+        {
+          column: AOC Edit Effective Date,
+          start: 26,
+          length: 7,
+          type: julianDate,
+        }
+      deletion:
+        {
+          column: AOC Edit Deletion Date,
+          start: 33,
+          length: 7,
+          type: julianDate,
+          blankIsMissing: true,
+        }
+      notes:
+        {
+          column: Special Instruction Notes,
+          start: 40,
+          length: 58,
+          type: description,
+          blankIsMissing: true,
+        }

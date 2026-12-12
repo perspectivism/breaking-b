@@ -13,9 +13,13 @@ namespace BreakingB.Ingestion.Sources;
 /// <param name="File">The file, or null when the link is to a page or is not a form Breaking B knows.</param>
 /// <param name="Month">The month in the link, when it names one.</param>
 /// <param name="StatedYear">The year the link says the data is for, when it says so.</param>
-/// <param name="NeedsLicense">Whether the link goes through a license page.</param>
+/// <param name="NeedsLicense">Whether the file needs an accepted license: its link goes through a license page, or its terms say so.</param>
 public sealed record ListedRelease(
-    string Name, int Year, int? Month, int? StatedYear, DateOnly? Published, Uri LandingPage, Uri Link, Uri? File, bool NeedsLicense);
+    string Name, int Year, int? Month, int? StatedYear, DateOnly? Published, Uri LandingPage, Uri Link, Uri? File, bool NeedsLicense)
+{
+    /// <summary>For one part of a release published as several files, the whole it is part of.</summary>
+    public string? PartOf { get; init; }
+}
 
 /// <summary>Finds releases on landing pages, so moved and renamed files are still found (ING-11).</summary>
 public static class Discovery
@@ -30,14 +34,16 @@ public static class Discovery
         var text = SourceDefinition.Pattern(definition.Links.Text);
         var exclude = definition.Links.Exclude is { } e ? SourceDefinition.Pattern(e) : null;
         var published = definition.Links.Published is { } p ? SourceDefinition.Pattern(p) : null;
+        var effective = definition.Links.Effective is { } f ? SourceDefinition.Pattern(f) : null;
+        var address = definition.Links.Address is { } a ? SourceDefinition.Pattern(a) : null;
         var releasePage = definition.ReleasePage is { } r ? SourceDefinition.Pattern(r) : null;
 
         var releases = new List<ListedRelease>();
         foreach (var anchor in new HtmlParser().ParseDocument(html).QuerySelectorAll("a[href]"))
         {
-            var name = PageText.Clean(anchor.TextContent);
-            var match = text.Match(name);
-            if (!match.Success || match.Length != name.Length || !Label.IsMatch(name)
+            var linkText = PageText.Clean(anchor.TextContent);
+            var match = text.Match(linkText);
+            if (!match.Success || match.Length != linkText.Length || (definition.Links.Name is null && !Label.IsMatch(linkText))
                 || !Uri.TryCreate(page, anchor.GetAttribute("href"), out var found))
             {
                 continue;
@@ -51,17 +57,40 @@ public static class Discovery
                 continue;
             }
 
+            // The year and month from the link text, or else from the date it takes effect.
+            var dated = match.Groups["year"].Success ? match : effective?.Match(around);
+            var inAddress = address?.Match(link.PathAndQuery);
+            if (dated is not { Success: true } || (address is not null && inAddress is not { Success: true }))
+            {
+                continue;
+            }
+
+            var (year, month) = (Year(dated.Groups["year"].Value), Month(dated.Groups["month"].Value) ?? FirstMonth(dated.Groups["quarter"].Value));
+            string? Fill(string? template) => template is null ? null : PageText.Clean(LinkRule.Placeholder.Replace(template, m => m.Groups["group"].Value switch
+            {
+                "quarter" when month is { } first => ((first + 2) / 3).ToString(CultureInfo.InvariantCulture),
+                var g => new[] { match, dated, inAddress }.Select(x => x?.Groups[g]).FirstOrDefault(x => x is { Success: true })?.Value ?? "",
+            }));
+            var name = Fill(definition.Links.Name) ?? linkText;
+            if (!Label.IsMatch(name))
+            {
+                continue;
+            }
+
             var isReleasePage = releasePage?.IsMatch(link.AbsolutePath) == true;
             releases.Add(new ListedRelease(
                 name,
-                Year(match.Groups["year"].Value),
-                Month(match.Groups["month"].Value) ?? FirstMonth(match.Groups["quarter"].Value),
+                year,
+                month,
                 match.Groups["stated"] is { Success: true } stated ? Year(stated.Value) : null,
                 Date(published?.Match(around).Groups["date"].Value),
                 page,
                 link,
                 isReleasePage ? null : FileOf(definition, link),
-                !isReleasePage && LooksLikeLicensePage(link)));
+                !isReleasePage && NeedsLicense(definition, link))
+            {
+                PartOf = Fill(definition.Links.PartOf),
+            });
         }
 
         // Two files under one name are told apart by their paths, or where a path is not plain, by a short hash of
@@ -87,7 +116,7 @@ public static class Discovery
             {
                 Link = link,
                 File = FileOf(definition, link),
-                NeedsLicense = LooksLikeLicensePage(link),
+                NeedsLicense = NeedsLicense(definition, link),
                 Published = Date(published?.Match(text).Groups["date"].Value) ?? release.Published,
             }
             : release;
@@ -104,6 +133,8 @@ public static class Discovery
     private static Uri? FileOf(SourceDefinition definition, Uri link) =>
         LooksLikeLicensePage(link) ? definition.LicensePages.Select(l => LicensePageLink.Resolve(l, link)).FirstOrDefault(u => u is not null) : link;
 
+    private static bool NeedsLicense(SourceDefinition definition, Uri link) => LooksLikeLicensePage(link) || definition.Terms.LicenseRequired;
+
     // Anything that looks like a license page but has no known form is never taken for the file itself.
     internal static bool LooksLikeLicensePage(Uri link) =>
         link.PathAndQuery.Contains("license", StringComparison.OrdinalIgnoreCase)
@@ -116,13 +147,15 @@ public static class Discovery
     }
 
     private static int? Month(string value) =>
-        DateOnly.TryParseExact(value, ["MMMM", "MMM"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date.Month : null;
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number is >= 1 and <= 12 ? number
+        : DateOnly.TryParseExact(value.TrimEnd('.'), ["MMMM", "MMM"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date.Month
+        : null;
 
     private static int? FirstMonth(string quarter) =>
         quarter.Length == 1 && "ABCD1234".IndexOf(char.ToUpperInvariant(quarter[0]), StringComparison.Ordinal) is >= 0 and var i ? 1 + (3 * (i % 4)) : null;
 
     private static DateOnly? Date(string? value) =>
-        DateOnly.TryParseExact(value, ["M/d/yyyy", "M/d/yy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+        DateOnly.TryParseExact(value, ["M/d/yyyy", "M/d/yy", "MMMM d, yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date
             : null;
 }

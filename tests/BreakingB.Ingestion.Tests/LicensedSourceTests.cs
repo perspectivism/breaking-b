@@ -27,6 +27,19 @@ public sealed class LicensedSourceTests
         { "26clabq2.zip", "rate_clfs", 2000 },
         { "26clabq3.zip", "rate_clfs", 2000 },
         { "26clabq4.zip", "rate_clfs", 2000 },
+        { "medicare-ncci-q1-2027-practitioner-services-mue-table.zip", "edit_mue|ncci-mue-practitioner", 10000 },
+        { "medicare-ncci-q1-2027-facility-outpatient-hospital-services-mue-table.zip", "edit_mue|ncci-mue-outpatient-hospital", 10000 },
+        { "medicare-ncci-q1-2027-dme-supplier-services-mue-table.zip", "edit_mue|ncci-mue-dme-supplier", 2000 },
+        { "medicare-ncci-q1-add-code-edits-120126.zip", "edit_add_on|ncci-add-on", 5000 },
+        { "add-code-edits-medicare-effective-10012026.zip", "edit_add_on|ncci-add-on", 5000 },
+        { "medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f1.zip", "edit_ptp|ncci-ptp-practitioner", 500000 },
+        { "medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f2.zip", "edit_ptp|ncci-ptp-practitioner", 500000 },
+        { "medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f3.zip", "edit_ptp|ncci-ptp-practitioner", 500000 },
+        { "medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f4.zip", "edit_ptp|ncci-ptp-practitioner", 500000 },
+        { "medicare-ncci-q1-2027-hospital-ptp-edits-ccioph-v330r0-f1.zip", "edit_ptp|ncci-ptp-outpatient-hospital", 400000 },
+        { "medicare-ncci-q1-2027-hospital-ptp-edits-ccioph-v330r0-f2.zip", "edit_ptp|ncci-ptp-outpatient-hospital", 400000 },
+        { "medicare-ncci-q1-2027-hospital-ptp-edits-ccioph-v330r0-f3.zip", "edit_ptp|ncci-ptp-outpatient-hospital", 400000 },
+        { "medicare-ncci-q1-2027-hospital-ptp-edits-ccioph-v330r0-f4.zip", "edit_ptp|ncci-ptp-outpatient-hospital", 400000 },
     };
 
     [Theory]
@@ -37,7 +50,10 @@ public sealed class LicensedSourceTests
     {
         var path = Path.Combine(Folder, file);
         Assert.SkipUnless(File.Exists(path), "No licensed files here.");
-        var dataset = table switch
+        // A table several datasets fill names its dataset too.
+        var named = table.Split('|') is [var t, var d] ? d : null;
+        table = named is null ? table : table.Split('|')[0];
+        var dataset = named ?? table switch
         {
             "anesthesia_base_units" => "anesthesia-base-units",
             "rate_clfs" => "clinical-lab",
