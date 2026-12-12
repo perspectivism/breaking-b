@@ -1,0 +1,123 @@
+using System.Collections.Frozen;
+
+namespace BreakingB.Engine;
+
+/// <summary>Clinical laboratory fee schedule (PS-CLFS). See docs/payment-systems/clinical-lab.md.</summary>
+public sealed class LabSystem : PaymentSystem
+{
+    internal const string CostSharing = "clinical-lab.cost-sharing";
+    internal const string LesserOf = "clinical-lab.lesser-of";
+    internal const string Modifiers = "clinical-lab.modifiers";
+    internal const string Outpatient = "clinical-lab.hospital-outpatient";
+    internal const string Rate = "clinical-lab.rate";
+    internal const string SpecimenCollection = "clinical-lab.specimen-collection";
+
+    // The Level II specimen collection codes (chapter 16, 60.1.2), priced from the file like tests.
+    private static readonly FrozenSet<string> CollectionCodes = FrozenSet.Create("G0471", "P9612", "P9615");
+
+    // A test waived under the Clinical Laboratory Improvement Amendments: the file lists it as a row of its own.
+    private const string Waived = "QW";
+
+    // HCPCS pricing indicator: "Price subject to national limitation amount", under "Clinical Lab Fee Schedule" (HCPCS record layout).
+    private const string LabSchedule = "21";
+
+    public override string Id => "clinical-lab";
+
+    // The rates are national, so no location is needed.
+    public override IReadOnlyList<string> BaseDatasets { get; } = ["clinical-lab", "hcpcs"];
+
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1)];
+
+    // A code the code set puts on this fee schedule, or one the file lists, on the date or, without a release for the
+    // date, in any loaded one; so a missing or held release is reported as such.
+    public override bool Applies(LineContext line) =>
+        line.Code?.Pricing == LabSchedule
+        || (line.Data.Lab.On(line.Day) is { } release ? release.Data.Lists(line.Line.Code) : line.Data.Lab.Releases.Any(r => r.Data.Lists(line.Line.Code)));
+
+    // Assignment is mandatory; an unassigned claim is processed as assigned (chapter 16, 30.1).
+    public override bool AssignmentRequired => true;
+
+    public override TraceValue? FindRate(LineContext line, Draft draft)
+    {
+        if (line.Data.Lab.On(line.Day) is not { } release)
+        {
+            draft.Unavailable(line.Data.Missing(line.Data.Lab, line.Day));
+            return null;
+        }
+
+        var waived = line.Line.Modifiers.Contains(Waived) ? release.Data.Find(line.Line.Code, Waived) : null;
+        // The code set may put a code on the schedule that the quarter's file has no rate for; no source says who prices it.
+        if ((waived ?? release.Data.Find(line.Line.Code)) is not { } rate)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NoRateListed, ("source", line.Data.Lab.Title.ToLowerInvariant()), ("code", line.Line.Code), ("date", Reason.Day(line.Day))));
+            return null;
+        }
+
+        if (rate.Effective > line.Day)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.CodeNotYet, ("code", line.Line.Code), ("day", Reason.Day(rate.Effective))));
+            return null;
+        }
+
+        if (!rate.National)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.ContractorPriced));
+            return null;
+        }
+
+        draft.Geography = Geography.Uniform;
+        draft.RateSource = line.Data.Lab.Rate(release, line.Day);
+        return draft.Trace.Add(Rate, "Amount for one test", Operation.Take, [new TraceValue("Fee schedule rate", rate.Rate, Source(line, release, rate.Row, "rate"))]);
+    }
+
+    public override void Calculate(LineContext line, Draft draft, TraceValue rate) =>
+        draft.Found(draft.Trace.Add(Rate, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
+
+    public override void Check(LineContext line, Draft draft)
+    {
+        // A hospital's outpatient test is packaged, paid at another rate or with cost sharing, depending on the hospital
+        // and the other services that day (chapter 16, 30.3), which a line cannot show.
+        draft.Check(Outpatient, CheckStatus.Skipped, new Reason(ReasonCodes.NeedsClaimInformation, ("what", "whether a hospital bills the test for an outpatient, and what kind of hospital")), Draft.AfterFee);
+
+        // Without the parameter for the date, the patient's share is unknown, as the amounts say.
+        if (line.Data.Policy.Find(Policy.LabCostSharing, line.Day) is not null)
+        {
+            draft.Check(CostSharing, CheckStatus.Checked);
+        }
+        else
+        {
+            draft.Check(CostSharing, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "cost sharing for dates before the earliest one its rules record")));
+        }
+
+        // A collection fee is paid only for some patients and specimens, and once a type for an encounter (60.1).
+        if (CollectionCodes.Contains(line.Line.Code))
+        {
+            draft.Check(
+                SpecimenCollection,
+                CheckStatus.Skipped,
+                new Reason(ReasonCodes.NeedsClaimInformation, ("what", "whether the patient, the specimen and the encounter qualify for a collection fee")),
+                Draft.AfterFee);
+        }
+
+        var unknown = line.Line.Modifiers.Where(m => m != Waived).Distinct().ToList();
+        if (unknown.Count == 0)
+        {
+            draft.Check(Modifiers, CheckStatus.Checked);
+        }
+        else
+        {
+            draft.Check(Modifiers, CheckStatus.PartiallyChecked, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"payment rules for modifier {string.Join(", ", unknown)}")), Draft.AfterFee);
+        }
+    }
+
+    // Neither the deductible nor coinsurance applies to tests paid on the fee schedule; assignment is mandatory (S2, 30.1, 30.2).
+    public override CostShare CostShare(LineContext line) =>
+        line.Data.Policy.Find(Policy.LabCostSharing, line.Day) is { } none
+            ? new CostShare(false, new TraceValue("Coinsurance", none.Value, new PolicySource(none), ValueFormat.Percent))
+            : base.CostShare(line) with { Unknown = new Reason(ReasonCodes.NoDataForDate, ("source", "Coinsurance"), ("date", Reason.Day(line.Day))) };
+
+    public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
+        base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
+
+    private static RowSource Source(LineContext line, Served<LabRelease> release, FileRow row, string field) => line.Data.Lab.Source(release, row, field, line.Day);
+}

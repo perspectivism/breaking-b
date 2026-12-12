@@ -140,7 +140,7 @@ public sealed class CatalogService(NpgsqlDataSource database)
             .ToDictionary(d => d.Id, d => d.CheckedAt);
         DatasetItem[] items =
         [
-            Item(snapshot.Codes), Item(snapshot.Places), Item(snapshot.Ambulance), Item(snapshot.Drugs), Item(snapshot.Equipment),
+            Item(snapshot.Codes), Item(snapshot.Places), Item(snapshot.Ambulance), Item(snapshot.Drugs), Item(snapshot.Equipment), Item(snapshot.Lab),
             Item(snapshot.Physician), Item(snapshot.Anesthesia), Item(snapshot.BaseUnits), Item(snapshot.PrimaryCareShortage),
             Item(snapshot.MentalHealthShortage),
         ];

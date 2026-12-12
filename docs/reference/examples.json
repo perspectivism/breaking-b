@@ -3713,6 +3713,13 @@
             "releases": []
           },
           {
+            "dataset": "clinical-lab",
+            "title": "Clinical laboratory fee schedule",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
             "dataset": "dmepos",
             "title": "Synthetic dmepos data",
             "checkedAt": null,
@@ -5663,6 +5670,13 @@
               "releases": []
             },
             {
+              "dataset": "clinical-lab",
+              "title": "Clinical laboratory fee schedule",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
+            },
+            {
               "dataset": "dmepos",
               "title": "Synthetic dmepos data",
               "checkedAt": null,
@@ -5773,6 +5787,14 @@
               "anesthesia",
               "anesthesia-base-units",
               "zip-locality"
+            ],
+            "spans": []
+          },
+          {
+            "system": "clinical-lab",
+            "datasets": [
+              "clinical-lab",
+              "hcpcs"
             ],
             "spans": []
           },
@@ -6354,6 +6376,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "clinical-lab",
+            "title": "Clinical laboratory fee schedule",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "dmepos",
             "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
             "version": 4,
@@ -6490,6 +6524,18 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "clinical-lab",
+            "title": "Clinical laboratory fee schedule",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -9691,6 +9737,13 @@
           {
             "dataset": "anesthesia-base-units",
             "title": "Anesthesia base units",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
+            "dataset": "clinical-lab",
+            "title": "Clinical laboratory fee schedule",
             "checkedAt": null,
             "heldSince": null,
             "releases": []

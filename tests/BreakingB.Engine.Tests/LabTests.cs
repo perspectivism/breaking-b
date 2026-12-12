@@ -1,0 +1,176 @@
+using System.Collections.Frozen;
+using Xunit;
+using static BreakingB.Engine.Tests.Synthetic;
+
+namespace BreakingB.Engine.Tests;
+
+/// <summary>
+/// Clinical laboratory tests (PS-CLFS). The codes are real HCPCS Level II codes; every rate and date is made up, so
+/// these test how the rules in docs/payment-systems/clinical-lab.md are applied.
+/// </summary>
+public sealed class LabTests
+{
+    private const string Test = "G0103";
+    private const string Waivable = "G0328";
+    private const string Local = "G0327";
+    private const string Later = "G0567";
+    private const string Collection = "G0471";
+    private const string Unlisted = "G0144";
+    private const string Elsewhere = "G0145";
+
+    private static readonly LabRelease Lab = new(new Dictionary<(string, string), LabRate>
+    {
+        [(Test, "")] = Rate(12.34m),
+        [(Waivable, "")] = Rate(18),
+        [(Waivable, "QW")] = Rate(17),
+        [(Local, "")] = new(On("2026-01-01"), "L", 0, Row("rate_clfs", 4)),
+        [(Later, "")] = Rate(30) with { Effective = On("2026-09-01") },
+        [(Collection, "")] = Rate(9),
+    }.ToFrozenDictionary());
+
+    private static readonly Snapshot World = new()
+    {
+        Codes = Dataset("hcpcs", Release(new CodeSet([Code(Test), Code(Waivable), Code(Local), Code(Later), Code(Collection), Code(Unlisted, pricing: "21"), Code(Elsewhere)], new[] { "QW", "KX" }.Select(m => Code(m))))),
+        Lab = Dataset("clinical-lab", Release(Lab)),
+        Policy = new Policy([.. Policy().Parameters, new PolicyParameter(Engine.Policy.LabCostSharing, On("2013-04-01"), null, null, 0, Source)]),
+    };
+
+    // Chapter 16, 30.2: neither the deductible nor coinsurance; sequestration takes 2 percent of Medicare's payment.
+    [Theory]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "clinical-lab.cost-sharing")]
+    [InlineData(DeductibleStatus.Met)]
+    [InlineData(DeductibleStatus.NotMet)]
+    public void A_test_costs_the_patient_nothing(DeductibleStatus deductible) =>
+        Assert.Equal(["37.02", "37.02", "36.28", "0.00"], Estimate(Ordered(Test) with { Units = 3 }, deductible).Show());
+
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Rule", "clinical-lab.cost-sharing")]
+    public void A_test_draws_nothing_from_the_deductible()
+    {
+        var result = Price(Request(Ordered(Test), Ordered(Waivable) with { Id = "2" }).With(DeductibleStatus.NotMet), World, new LabSystem());
+        Assert.All(Assert.IsType<Encounter>(result.Requested).Lines, l => Assert.Equal("0.00", Assert.Single(l.Estimates).Show()[3]));
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Rule", "clinical-lab.rate")]
+    public void The_rate_is_traced_to_its_row_and_a_waived_test_to_its_own()
+    {
+        var estimate = Estimate(Ordered(Waivable, "QW"));
+        Assert.Equal("17.00", estimate.Show()[0]);
+        var rate = Assert.IsType<RowSource>(estimate.Trace[0].Inputs[0].Source);
+        Assert.Equal(("clinical-lab", "rate"), (rate.Dataset, rate.Field));
+        Assert.Equal("18.00", Estimate(Ordered(Waivable)).Show()[0]);
+
+        // A waived test the file lists only once uses that row.
+        Assert.Equal("12.34", Estimate(Ordered(Test, "QW")).Show()[0]);
+    }
+
+    [Fact]
+    [Trait("Req", "PS-03")]
+    [Trait("Rule", "clinical-lab.rate")]
+    public void A_test_priced_locally_is_left_to_the_contractor() =>
+        Assert.Equal(ReasonCodes.ContractorPriced, Estimate(Ordered(Local)).Show()[0]);
+
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "clinical-lab.rate")]
+    public void A_row_that_starts_after_the_date_of_service_does_not_price_it()
+    {
+        Assert.Equal(ReasonCodes.CodeNotYet, Estimate(Ordered(Later) with { DateOfService = On("2026-08-31") }).Show()[0]);
+        Assert.Equal("30.00", Estimate(Ordered(Later) with { DateOfService = On("2026-09-01") }).Show()[0]);
+    }
+
+    // Chapter 16, 30.3: the lesser of the actual charge and the fee schedule amount.
+    [Theory]
+    [Trait("Req", "ADJ-09")]
+    [Trait("Rule", "clinical-lab.lesser-of")]
+    [InlineData(10, "10.00")]
+    [InlineData(20, "12.34")]
+    public void Medicare_pays_on_the_lesser_of_the_charge_and_the_rate(int charge, string allowed) =>
+        Assert.Equal(["12.34", allowed], Estimate(Ordered(Test) with { Charge = charge }).Show()[..2]);
+
+    [Theory]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "clinical-lab.modifiers")]
+    [InlineData("QW", CheckStatus.Checked)]
+    [InlineData("KX", CheckStatus.PartiallyChecked)]
+    public void Modifiers_other_than_qw_are_not_read(string modifier, CheckStatus expected) =>
+        Assert.Equal(expected, Assert.Single(Estimate(Ordered(Waivable, modifier)).Checks, c => c.Rule == "clinical-lab.modifiers").Status);
+
+    // Chapter 16, 30.3: a hospital's test is packaged unless it is the only outpatient service that day.
+    [Fact]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "clinical-lab.hospital-outpatient")]
+    public void Whether_a_hospital_packages_the_test_needs_claim_information()
+    {
+        var check = Assert.Single(Estimate(Ordered(Test)).Checks, c => c.Rule == "clinical-lab.hospital-outpatient");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NeedsClaimInformation), (check.Status, Assert.Single(check.Reasons).Code));
+    }
+
+    // Chapter 16, 60.1 and 60.1.2: a collection fee is priced from the file, for some patients and specimens only.
+    [Fact]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "clinical-lab.specimen-collection")]
+    public void A_collection_fee_is_priced_like_a_test_and_its_conditions_need_claim_information()
+    {
+        var estimate = Estimate(Ordered(Collection));
+        Assert.Equal("9.00", estimate.Show()[0]);
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "clinical-lab.specimen-collection");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NeedsClaimInformation), (check.Status, Assert.Single(check.Reasons).Code));
+        Assert.DoesNotContain(Estimate(Ordered(Test)).Checks, c => c.Rule == "clinical-lab.specimen-collection");
+    }
+
+    // HCPCS record layout: pricing indicator 21 puts a code on the clinical laboratory fee schedule.
+    [Fact]
+    [Trait("Req", "PS-03")]
+    [Trait("Rule", "clinical-lab.rate")]
+    public void A_code_the_code_set_puts_on_the_fee_schedule_and_the_file_omits_has_no_rate()
+    {
+        Assert.Equal(ReasonCodes.NoRateListed, Estimate(Ordered(Unlisted)).Show()[0]);
+        Assert.Equal(ReasonCodes.NoPaymentSystem, Price(Request(Ordered(Elsewhere)), World, new LabSystem()).Requested.Line().Unavailable!.Code);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "clinical-lab.rate")]
+    public void With_no_release_loaded_a_code_on_the_fee_schedule_says_the_data_is_missing() =>
+        Assert.Equal(ReasonCodes.NoDataForDate, Estimate(Ordered(Unlisted), data: World with { Lab = Dataset<LabRelease>("clinical-lab") }).Show()[0]);
+
+    // Chapter 16, 30.1: assignment is mandatory, so it is no assumption; 30.2: the cost sharing rule is reported.
+    [Fact]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "clinical-lab.cost-sharing")]
+    public void Assignment_is_not_assumed_and_the_cost_sharing_rule_is_reported()
+    {
+        var estimate = Estimate(Ordered(Test));
+        Assert.DoesNotContain(ReasonCodes.DefaultAssignment, estimate.Facts.Labels.Codes());
+        Assert.Equal(CheckStatus.Checked, Assert.Single(estimate.Checks, c => c.Rule == "clinical-lab.cost-sharing").Status);
+
+        // Without the parameter for the date, the patient's share is unknown and the rule is reported as skipped.
+        var unknown = Estimate(Ordered(Test), data: World with { Policy = Policy() });
+        var skipped = Assert.Single(unknown.Checks, c => c.Rule == "clinical-lab.cost-sharing");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (skipped.Status, Assert.Single(skipped.Reasons).Code));
+        Assert.Null(unknown.Amounts[AmountKind.PatientResponsibility].Value);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "clinical-lab.rate")]
+    public void Without_a_release_for_the_date_the_test_is_not_priced() =>
+        Assert.Equal(
+            ReasonCodes.NoDataForDate,
+            Estimate(Ordered(Test), data: World with { Lab = Dataset("clinical-lab", Release(Lab, Span("2026-10-01", "2027-01-01"))) }).Show()[0]);
+
+    private static LabRate Rate(decimal rate) => new(On("2026-01-01"), "N", rate, Row("rate_clfs", 3));
+
+    private static LineRequest Ordered(string code, params string[] modifiers) => new() { Id = "1", Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1 };
+
+    private static LineEstimate Estimate(LineRequest line, DeductibleStatus? deductible = null, Snapshot? data = null)
+    {
+        var request = deductible is { } status ? Request(line).With(status, year: line.DateOfService.Year) : Request(line);
+        return Price(request, data ?? World, new LabSystem()).Requested.Estimate();
+    }
+}

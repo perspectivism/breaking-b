@@ -75,6 +75,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
       "retrieved": "2026-12-08"
     },
+    "chapter-16": {
+      "title": "Medicare Claims Processing Manual, chapter 16",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf",
+      "retrieved": "2026-12-12"
+    },
     "chapter-17": {
       "title": "Medicare Claims Processing Manual, chapter 17",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf",
@@ -114,6 +119,11 @@
       "title": "Physician bonuses in Health Professional Shortage Areas",
       "url": "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas",
       "retrieved": "2026-12-08"
+    },
+    "lab-files": {
+      "title": "Clinical laboratory fee schedule files",
+      "url": "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files",
+      "retrieved": "2026-12-12"
     },
     "mips-2019": {
       "title": "Fact Sheet: 2019 MIPS Payment Adjustments based on 2017 MIPS Scores",
@@ -1105,6 +1115,104 @@
       "sources": [
         {
           "document": "pfs-2027"
+        }
+      ]
+    },
+    {
+      "id": "clinical-lab.rate",
+      "system": "clinical-lab",
+      "name": "Fee schedule rate for each test",
+      "status": "implemented",
+      "limits": "A test the file marks for local pricing is left to the contractor; one the HCPCS code set puts on this fee schedule that the file has no rate for on its date is not priced.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "lab-files"
+        },
+        {
+          "document": "chapter-16",
+          "section": "20.3"
+        }
+      ]
+    },
+    {
+      "id": "clinical-lab.lesser-of",
+      "system": "clinical-lab",
+      "name": "Lesser of the charge and the fee schedule amount",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-16",
+          "section": "30.3"
+        }
+      ]
+    },
+    {
+      "id": "clinical-lab.cost-sharing",
+      "system": "clinical-lab",
+      "name": "No deductible or coinsurance, and claims paid as assigned",
+      "status": "implemented",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-16",
+          "section": "30.1, 30.2"
+        }
+      ]
+    },
+    {
+      "id": "clinical-lab.modifiers",
+      "system": "clinical-lab",
+      "name": "Waived tests (QW) and other modifiers",
+      "status": "partial",
+      "limits": "QW uses the row the file lists for it, or the code's own row where the file lists none; whether the test is waived for the laboratory is not checked. Other modifiers are not read.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "lab-files"
+        }
+      ]
+    },
+    {
+      "id": "clinical-lab.panels",
+      "system": "clinical-lab",
+      "name": "Panels and automated tests billed on several lines",
+      "status": "not_implemented",
+      "limits": "From 2019, when every part of a panel with a code of its own is performed, the panel code must be billed, and a claim billing the parts instead is returned; lines are priced alone, without that edit. Since 2018, panels without a code of their own are not recognized.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-16",
+          "section": "90.1.1, 90.2, 90.3"
+        }
+      ]
+    },
+    {
+      "id": "clinical-lab.hospital-outpatient",
+      "system": "clinical-lab",
+      "name": "Tests a hospital bills with other outpatient services",
+      "status": "not_implemented",
+      "limits": "Needs claim information: a hospital's outpatient tests are packaged under the outpatient prospective payment system unless they are the only outpatient services that day; a critical access hospital is paid reasonable cost, and a hospital in a waiver state such as Maryland outside the fee schedule, with cost sharing.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-16",
+          "section": "30.3"
+        }
+      ]
+    },
+    {
+      "id": "clinical-lab.specimen-collection",
+      "system": "clinical-lab",
+      "name": "Specimen collection fee and travel allowance",
+      "status": "partial",
+      "limits": "Collection fees are priced from the file like tests; for the HCPCS Level II collection codes, whether the patient, specimen and encounter qualify needs claim information. The travel allowance, which the file does not list, is not priced.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-16",
+          "section": "60.1, 60.2"
         }
       ]
     }

@@ -27,6 +27,7 @@ const SYSTEMS = {
   "part-b-drugs": "Part B drugs",
   "physician-fee-schedule": "Physician fee schedule",
   anesthesia: "Anesthesia",
+  "clinical-lab": "Clinical laboratory tests",
 };
 const STATUS = {
   implemented: "Implemented",

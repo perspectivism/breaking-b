@@ -9,6 +9,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [ambulance](#ambulance)
 - [anesthesia](#anesthesia)
 - [anesthesia-base-units](#anesthesia-base-units)
+- [clinical-lab](#clinical-lab)
 - [dmepos](#dmepos)
 - [hcpcs](#hcpcs)
 - [hpsa-mental-health](#hpsa-mental-health)
@@ -90,6 +91,32 @@ Anesthesia base units.
 | --- | --- | --- | --- |
 | `CODE` | `code` | code |  |
 | `2022` | `base_units` | number |  |
+
+## clinical-lab
+
+Clinical laboratory fee schedule.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files>, through a page for each release (`clinical-laboratory-fee-schedule-clfs/files/\d{2}clabq[1-4](v\d+)?$`) |
+| Link text | `(?<year>2[6-9]\|[3-9]\d)CLABQ(?<quarter>[1-4])(V\d+)?` |
+| License pages | `/license/ama?file=<path>`, `/apps/ama/license.asp?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`(PUF_)?CLFS[ _](CY)?\d{4}[ _]Q[1-4]V\d+\.csv`, comma- or tab-separated, fills `ref.rate_clfs`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS` | `code` | code |  |
+| `MOD` | `modifier` | modifier | blank is none |
+| `EFF_DATE` | `effective` | date |  |
+| `INDICATOR` | `indicator` | choice | `L` is L; `N` is N |
+| `RATE` | `rate` | money |  |
+
+Not used: `EXTENDEDLONGDESC`, `LONGDESC`, `SHORTDESC`, `YEAR`.
 
 ## dmepos
 

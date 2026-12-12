@@ -41,6 +41,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
       "retrieved": "2026-12-11"
     },
+    "chapter-16": {
+      "title": "Medicare Claims Processing Manual, chapter 16, 30.2",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf",
+      "retrieved": "2026-12-12"
+    },
     "chapter-5": {
       "title": "Medicare Claims Processing Manual, chapter 5, 20.1",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c05.pdf",
@@ -105,6 +110,12 @@
       "from": "2017-01-01",
       "value": 15,
       "source": "chapter-12-anesthesia"
+    },
+    {
+      "name": "clfs-cost-sharing",
+      "from": "2013-04-01",
+      "value": 0,
+      "source": "chapter-16"
     },
     {
       "name": "coinsurance",

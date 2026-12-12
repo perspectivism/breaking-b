@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-11
-- **Affected scope:** CPT-09, ING-04, ING-11, TST-04, PS-PFS, PS-ANE, ADJ-10; C1, C2, C3, C4
+- **Affected scope:** CPT-09, ING-04, ING-11, TST-04, PS-PFS, PS-ANE, PS-CLFS, ADJ-10; C1, C2, C3, C4
 
 ## Contents
 
@@ -30,7 +30,7 @@ Option 3, chosen by the maintainer on 2026-12-11, who holds the licenses ("it's 
 - **What is read:** member names, header and layout text, the values an indicator takes and how often, the rows of Level II codes, and counts. Level I codes, CPT modifiers and descriptions are masked before anything is shown.
 - **What never leaves:** no CPT code, modifier or description goes into the repository, a test, a fixture, a document, a log or a commit, nor to an AI model or web search ([CPT rules](../data-licensing.md#cpt-content)). The license does not permit those.
 - **Licensed tier (TST-04):** tests that read the files run only where they are present, are skipped in public continuous integration, and report counts only.
-- **What the files showed**, now in the source definitions: the fixed-width layouts of 2026 and 2027, the separate and the combined QP files, stand-ins for unassigned codes, the indicator values, and the GPCI and base-unit headers ([physician fee schedule](../payment-systems/physician-fee-schedule.md#release-files), [anesthesia](../payment-systems/anesthesia.md#release-files)).
+- **What the files showed**, now in the source definitions: the fixed-width layouts of 2026 and 2027, the separate and the combined QP files, stand-ins for unassigned codes, the indicator values, and the GPCI and base-unit headers ([physician fee schedule](../payment-systems/physician-fee-schedule.md#release-files), [anesthesia](../payment-systems/anesthesia.md#release-files)); in C2, the laboratory files' member names, title rows, columns, and indicator and modifier values ([clinical laboratory](../payment-systems/clinical-lab.md#release-files)).
 
 ### Consequences
 

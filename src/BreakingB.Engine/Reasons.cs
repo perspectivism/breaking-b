@@ -105,6 +105,7 @@ public static class ReasonCodes
     public const string ModifiersNotPublished = "modifiers_not_published";
     public const string NationalAmount = "national_amount";
     public const string NearestPriorRelease = "nearest_prior_release";
+    public const string NeedsClaimInformation = "needs_claim_information";
     public const string NoAmountPublished = "no_amount_published";
     public const string NoCharge = "no_charge";
     public const string NoCommonDate = "no_common_date";
@@ -112,6 +113,7 @@ public static class ReasonCodes
     public const string NoDatasetForDateOrSetting = "no_dataset_for_date_or_setting";
     public const string NoMileageAfterDeath = "no_mileage_after_death";
     public const string NoPaymentSystem = "no_payment_system";
+    public const string NoRateListed = "no_rate_listed";
     public const string NoReferenceDate = "no_reference_date";
     public const string NoSeparatePayment = "no_separate_payment";
     public const string NotCoveredIndicator = "not_covered_indicator";

@@ -22,7 +22,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `charge_equal` | The charge equals the fee schedule amount. |  | charge |  |
 | `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
 | `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |
-| `code_not_yet` | {code} starts on {day}, after the date of service. | The code starts after the date of service. | result | Other date |
+| `code_not_yet` | {code} starts on {day}, after the date of service. | The code starts after the date of service. | amount, result | Other date |
 | `code_unknown` | {code} is not in the code set for {date}. | The code is not in the code set for the date of service. | result | Enter |
 | `contractor_dependent` | It depends on the Medicare contractor. |  | check |  |
 | `contractor_priced` | No national price; set by the Medicare contractor. |  | amount, charge, offer, result | Supply a rate |
@@ -62,6 +62,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | CMS publishes no amount for the code with these modifiers. | amount, result | Enter |
 | `national_amount` | National fee schedule amount. Add a service location for a local estimate. |  | label | Enter |
 | `nearest_prior_release` | The estimate uses data from before the date of service, as you asked. |  | check |  |
+| `needs_claim_information` | It depends on {what}, which the line does not say. | It depends on claim information the line does not give. | check |  |
 | `no_amount_published` | CMS lists this item without an amount for {location}. | CMS lists the item without an amount for the location. | amount, result | Supply a rate |
 | `no_charge` | Not compared: no charge supplied. |  | charge | Enter |
 | `no_common_date` | It depends on lines estimated as of different dates. |  | amount, check |  |
@@ -69,6 +70,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. |  | check | Load data |
 | `no_mileage_after_death` | Medicare pays no mileage when the patient is pronounced dead before being loaded. |  | amount, charge |  |
 | `no_payment_system` | No fee schedule that Breaking B prices from lists {code}. | No fee schedule that Breaking B prices from lists the code. | result | Supply a rate, Look up |
+| `no_rate_listed` | The {source} lists no rate for {code} on {date}. | The fee schedule lists no rate for the code on the date. | amount, result | Supply a rate |
 | `no_reference_date` | There is no earlier date that Breaking B can price this on. |  | offer |  |
 | `no_separate_payment` | Medicare makes no separate payment for this service: {status}. | Medicare makes no separate payment for the service. | amount, charge |  |
 | `not_covered_indicator` | CMS's code file says: {indicator}. This is general information, not a coverage decision. | CMS's code file has a coverage note. This is general information, not a coverage decision. | label |  |

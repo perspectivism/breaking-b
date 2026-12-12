@@ -23,7 +23,7 @@ public sealed class PricingEngine
     }
 
     /// <summary>With every payment system this version has.</summary>
-    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new AnesthesiaSystem(), new DrugSystem(), new EquipmentSystem(), new PhysicianSystem()]);
+    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new AnesthesiaSystem(), new DrugSystem(), new EquipmentSystem(), new LabSystem(), new PhysicianSystem()]);
 
     /// <summary>The build, which a result needs to be replayed (ING-19).</summary>
     public static string Version { get; } = typeof(PricingEngine).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;

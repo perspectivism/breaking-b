@@ -1,0 +1,42 @@
+dataset: clinical-lab
+version: 1
+title: Clinical laboratory fee schedule
+landingPages:
+  - https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files
+releasePage: 'clinical-laboratory-fee-schedule-clfs/files/\d{2}clabq[1-4](v\d+)?$'
+links:
+  # Quarterly releases from 2026, such as 26CLABQ4, the first year whose layout was checked; a revised one adds a
+  # version, such as V2.
+  text: '(?<year>2[6-9]|[3-9]\d)CLABQ(?<quarter>[1-4])(V\d+)?'
+licensePages:
+  - /license/ama?file=<path>
+  - /apps/ama/license.asp?file=<path>
+download: { minimumBytes: 100000, maximumBytes: 20000000 }
+dependsOn: [hcpcs]
+terms:
+  # Most rows are Level I; they are dropped without an accepted license (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+# Layout from the release's read-me file (Attachment A-1). The comma-separated copy, since the text copy's lines above
+# the column names differ from one quarter to the next.
+files:
+  - table: rate_clfs
+    member: '(PUF_)?CLFS[ _](CY)?\d{4}[ _]Q[1-4]V\d+\.csv'
+    format: csv
+    dates: { linkQuarter: true }
+    fields:
+      code: { column: HCPCS, type: code }
+      # QW marks a test waived under the Clinical Laboratory Improvement Amendments (CLIA).
+      modifier: { column: MOD, type: modifier, blankIsNone: true }
+      effective: { column: EFF_DATE, type: date }
+      # N: a national rate. L: priced locally, by the contractor, with a rate of zero.
+      indicator:
+        { column: INDICATOR, type: choice, values: { "L": "L", "N": "N" } }
+      rate: { column: RATE, type: money }
+    ignore: [EXTENDEDLONGDESC, LONGDESC, SHORTDESC, YEAR]

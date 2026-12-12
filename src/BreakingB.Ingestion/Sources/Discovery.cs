@@ -38,10 +38,12 @@ public static class Discovery
             var name = PageText.Clean(anchor.TextContent);
             var match = text.Match(name);
             if (!match.Success || match.Length != name.Length || !Label.IsMatch(name)
-                || !Uri.TryCreate(page, anchor.GetAttribute("href"), out var link))
+                || !Uri.TryCreate(page, anchor.GetAttribute("href"), out var found))
             {
                 continue;
             }
+
+            var link = Secure(page, found);
 
             var around = PageText.Clean((anchor.Closest("li, td, p") ?? anchor).TextContent);
             if (exclude is not null && (exclude.IsMatch(link.AbsoluteUri) || exclude.IsMatch(around)))
@@ -77,7 +79,7 @@ public static class Discovery
         var published = definition.Links.Published is { } p ? SourceDefinition.Pattern(p) : null;
         var links = new HtmlParser().ParseDocument(html).QuerySelectorAll("main a[href]")
             .Where(a => PageText.Clean(a.TextContent).StartsWith(release.Name, StringComparison.OrdinalIgnoreCase))
-            .Select(a => (Text: PageText.Clean(a.TextContent), Link: Uri.TryCreate(release.Link, a.GetAttribute("href"), out var link) ? link : release.Link))
+            .Select(a => (Text: PageText.Clean(a.TextContent), Link: Uri.TryCreate(release.Link, a.GetAttribute("href"), out var link) ? Secure(release.Link, link) : release.Link))
             .Where(a => !SourceDefinition.Pattern(definition.ReleasePage!).IsMatch(a.Link.AbsolutePath))
             .DistinctBy(a => a.Link).ToList();
         return links is [var (text, link)]
@@ -90,6 +92,14 @@ public static class Discovery
             }
             : release;
     }
+
+    // Some pages still write plain HTTP addresses for their own host, such as a license page; those are read over HTTPS
+    // like the page itself. Any other plain HTTP address stays as written, so the fetcher refuses it (ING-02).
+    private static Uri Secure(Uri page, Uri link) =>
+        link.Scheme == Uri.UriSchemeHttp && link.IsDefaultPort && link.UserInfo.Length == 0
+            && page.Scheme == Uri.UriSchemeHttps && link.IdnHost.Equals(page.IdnHost, StringComparison.OrdinalIgnoreCase)
+            ? new UriBuilder(link) { Scheme = Uri.UriSchemeHttps, Port = -1 }.Uri
+            : link;
 
     private static Uri? FileOf(SourceDefinition definition, Uri link) =>
         LooksLikeLicensePage(link) ? definition.LicensePages.Select(l => LicensePageLink.Resolve(l, link)).FirstOrDefault(u => u is not null) : link;

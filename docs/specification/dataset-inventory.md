@@ -52,7 +52,7 @@ Layout notes:
 | Physician national payment amounts | [National payment file](https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file) | `PFREV27A` listed | Not checked | Yes |
 | Anesthesia conversion factors ([rules](../payment-systems/anesthesia.md)) | [Anesthesiologists center](https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center) | Yearly; 2027 out | Direct | No |
 | Anesthesia base units | Same page | Last posted 2022 | Direct | Yes |
-| Clinical laboratory ([rules](../payment-systems/clinical-lab.md)) | [Files](https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files) | Quarterly | Not checked | Yes |
+| Clinical laboratory ([rules](../payment-systems/clinical-lab.md)) | [Files](https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files) | Quarterly (`26CLABQ1` to `26CLABQ4`) | License page, linked from each quarter's page | Yes: 2,195 of 2,243 rows in the fourth quarter of 2026 |
 | Coding edits: procedure pairs | [Procedure to procedure edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits) | Quarterly | License page; quarterly changes direct | Yes |
 | Coding edits: unit limits | [Medically unlikely edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits) | Quarterly; revisions end in `_R` or `_R1` | Direct | Yes |
 | Coding edits: add-on codes | [Add-on code edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits) | Quarterly; new format since the second quarter of 2026 | Direct | Yes |
@@ -82,7 +82,8 @@ File types are those in the archives opened; "unopened" means no file was read.
 | Part B drugs | csv, xls | The quarter, in its latest revision |
 | Anesthesia factors | csv, xlsx | The calendar year |
 | Shortage areas | xlsx | The calendar year |
-| Physician, laboratory, coding edits, surgical center, hospital outpatient, wage index | Unopened | Expected by quarter or year; not confirmed |
+| Clinical laboratory | csv, pdf, txt, and xls or xlsx; layout included | The quarter; within it, each row carries its own effective date |
+| Physician, coding edits, surgical center, hospital outpatient, wage index | Unopened | Expected by quarter or year; not confirmed |
 | Provider Specific File | Unopened | Not confirmed |
 
 ## Parameters

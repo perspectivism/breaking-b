@@ -47,6 +47,9 @@ public abstract class PaymentSystem
     /// <summary>Whether the line's units change its amount; when not, no default for them is assumed.</summary>
     public virtual bool UsesUnits(LineContext line) => true;
 
+    /// <summary>Whether every claim is paid as assigned, so assignment is no assumption.</summary>
+    public virtual bool AssignmentRequired => false;
+
     /// <summary>Why it cannot say whether it pays for the code, if it cannot.</summary>
     public virtual Reason? NoData(LineContext line) => null;
 

@@ -143,7 +143,7 @@ Every loaded row keeps its file, archive member and row number, and each file th
 
 ## Downloads
 
-- Only from `www.cms.gov` over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too.
+- Only from `www.cms.gov` over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too. A plain `http://` link to the host of the page that lists it, on the default port, as some CMS pages still write for their license pages, is read over HTTPS; any other is refused.
 - One request a second at most, identified as Breaking B, and unchanged files are not sent again.
 - A server error or timeout is retried up to three times, waiting as long as CMS asks, up to five minutes.
 - The content type, file signature and size must fit. A web page instead of the file is never parsed.

@@ -16,6 +16,7 @@ internal sealed class FakeCms : HttpMessageHandler
     public const string Terms = "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us";
     public const string AmbulancePage = "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files";
     public const string DrugPage = "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files";
+    public const string LabPage = "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files";
     public const string ZipPage = "https://www.cms.gov/medicare/payment/fee-schedules";
 
     private readonly Dictionary<string, Action> _before = [];

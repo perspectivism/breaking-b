@@ -94,7 +94,7 @@
       "code": "code_not_yet",
       "text": "{code} starts on {day}, after the date of service.",
       "summary": "The code starts after the date of service.",
-      "appliesTo": ["result"],
+      "appliesTo": ["amount", "result"],
       "nextSteps": ["otherDate"]
     },
     {
@@ -352,6 +352,13 @@
       "nextSteps": []
     },
     {
+      "code": "needs_claim_information",
+      "text": "It depends on {what}, which the line does not say.",
+      "summary": "It depends on claim information the line does not give.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
       "code": "no_amount_published",
       "text": "CMS lists this item without an amount for {location}.",
       "summary": "CMS lists the item without an amount for the location.",
@@ -396,6 +403,13 @@
       "summary": "No fee schedule that Breaking B prices from lists the code.",
       "appliesTo": ["result"],
       "nextSteps": ["suppliedRate", "lookUp"]
+    },
+    {
+      "code": "no_rate_listed",
+      "text": "The {source} lists no rate for {code} on {date}.",
+      "summary": "The fee schedule lists no rate for the code on the date.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["suppliedRate"]
     },
     {
       "code": "no_reference_date",

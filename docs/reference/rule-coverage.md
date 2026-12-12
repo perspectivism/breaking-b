@@ -16,6 +16,7 @@ Abbreviations: Alternative Payment Model (APM), Centers for Medicare & Medicaid 
 - [Part B drugs](#part-b-drugs)
 - [Physician fee schedule](#physician-fee-schedule)
 - [Anesthesia](#anesthesia)
+- [Clinical laboratory tests](#clinical-laboratory-tests)
 - [Related](#related)
 
 ## Every payment system
@@ -112,6 +113,18 @@ Abbreviations: Alternative Payment Model (APM), Centers for Medicare & Medicaid 
 | `anesthesia.qualifying` | Anesthesia conversion factor for qualifying APM participants | Implemented | From 2026. Both estimates when the status is unknown. | Unverified | [Anesthesiologists center: base units and anesthesia conversion factors](https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center) | [AnesthesiaTests](../../tests/BreakingB.Engine.Tests/AnesthesiaTests.cs) |
 | `anesthesia.supervision` | Medically supervised rate | Implemented | Three base units; the extra unit for presence at induction is left to the contractor. | Unverified | [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 50.D | [AnesthesiaTests](../../tests/BreakingB.Engine.Tests/AnesthesiaTests.cs) |
 | `anesthesia.time-units` | Time units from anesthesia minutes | Implemented | Every code gets time units, including the one that chapter 12, 50.G excludes, which public software cannot name. | Unverified | [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 50.G | [AnesthesiaTests](../../tests/BreakingB.Engine.Tests/AnesthesiaTests.cs) |
+
+## Clinical laboratory tests
+
+| Rule | What | Status | Limits | Evidence | Source | Tests |
+| --- | --- | --- | --- | --- | --- | --- |
+| `clinical-lab.cost-sharing` | No deductible or coinsurance, and claims paid as assigned | Implemented |  | Unverified | [Medicare Claims Processing Manual, chapter 16](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf), 30.1, 30.2 | [LabTests](../../tests/BreakingB.Engine.Tests/LabTests.cs) |
+| `clinical-lab.hospital-outpatient` | Tests a hospital bills with other outpatient services | Not implemented | Needs claim information: a hospital's outpatient tests are packaged under the outpatient prospective payment system unless they are the only outpatient services that day; a critical access hospital is paid reasonable cost, and a hospital in a waiver state such as Maryland outside the fee schedule, with cost sharing. | Unverified | [Medicare Claims Processing Manual, chapter 16](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf), 30.3 | [LabTests](../../tests/BreakingB.Engine.Tests/LabTests.cs) |
+| `clinical-lab.lesser-of` | Lesser of the charge and the fee schedule amount | Implemented |  | Unverified | [Medicare Claims Processing Manual, chapter 16](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf), 30.3 | [LabTests](../../tests/BreakingB.Engine.Tests/LabTests.cs) |
+| `clinical-lab.modifiers` | Waived tests (QW) and other modifiers | Partly implemented | QW uses the row the file lists for it, or the code's own row where the file lists none; whether the test is waived for the laboratory is not checked. Other modifiers are not read. | Unverified | [Clinical laboratory fee schedule files](https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files) | [LabTests](../../tests/BreakingB.Engine.Tests/LabTests.cs) |
+| `clinical-lab.panels` | Panels and automated tests billed on several lines | Not implemented | From 2019, when every part of a panel with a code of its own is performed, the panel code must be billed, and a claim billing the parts instead is returned; lines are priced alone, without that edit. Since 2018, panels without a code of their own are not recognized. | Unverified | [Medicare Claims Processing Manual, chapter 16](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf), 90.1.1, 90.2, 90.3 |  |
+| `clinical-lab.rate` | Fee schedule rate for each test | Implemented | A test the file marks for local pricing is left to the contractor; one the HCPCS code set puts on this fee schedule that the file has no rate for on its date is not priced. | Unverified | [Clinical laboratory fee schedule files](https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files); [Medicare Claims Processing Manual, chapter 16](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf), 20.3 | [LabLicensedTests](../../tests/BreakingB.Accuracy.Tests/LabLicensedTests.cs), [LabTests](../../tests/BreakingB.Engine.Tests/LabTests.cs) |
+| `clinical-lab.specimen-collection` | Specimen collection fee and travel allowance | Partly implemented | Collection fees are priced from the file like tests; for the HCPCS Level II collection codes, whether the patient, specimen and encounter qualify needs claim information. The travel allowance, which the file does not list, is not priced. | Unverified | [Medicare Claims Processing Manual, chapter 16](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf), 60.1, 60.2 | [LabTests](../../tests/BreakingB.Engine.Tests/LabTests.cs) |
 
 ## Related
 

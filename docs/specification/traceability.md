@@ -58,9 +58,9 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | --- | --- | --- | --- | --- |
 | PS-01 | A3 | docs | gate review | `docs/payment-systems/README.md` |
 | PS-02 | B4, B7 | Engine | engine, browser | `docs/pricing-explanations.md` |
-| PS-03 | B4, C4 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
+| PS-03 | B4, C2, C4 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
 | PS-04 | B4, C1 | Engine | engine, browser | `docs/payment-systems/physician-fee-schedule.md` |
-| PS-05 | B4 | Engine | engine | `docs/known-limitations.md` |
+| PS-05 | B4, C2 | Engine | engine | `docs/known-limitations.md` |
 | PS-06 | E2 | Engine, Catalog | engine, accuracy, browser | `docs/payment-systems/opps.md` |
 | PS-07 | E2 | tests | accuracy, gate review | `docs/accuracy.md` |
 | PS-08 | B4, C1, E2 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
@@ -80,7 +80,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ADJ-06 | B4, C2, E2 | Engine | engine, accuracy | `docs/pricing-explanations.md` |
 | ADJ-07 | B4, B6 | Engine | engine, API | `docs/pricing-explanations.md` |
 | ADJ-08 | B4, B5, C1, C2, E1, E2 | Engine | engine | `docs/pricing-explanations.md` |
-| ADJ-09 | B4, B5, C1 | Engine | engine | `docs/pricing-explanations.md` |
+| ADJ-09 | B4, B5, C1, C2 | Engine | engine | `docs/pricing-explanations.md` |
 | ADJ-10 | C1, G1 | Engine, Ingestion | engine, ingestion, accuracy | `docs/payment-systems/physician-fee-schedule.md` |
 | CHG-01 | B4, B5, B7, C1 | Engine | engine, browser | `docs/pricing-explanations.md` |
 | CHG-02 | B4, B9 | Engine | engine, bulk | `docs/pricing-explanations.md` |
@@ -124,7 +124,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ID | Milestone | Planned code | Planned tests | Planned document |
 | --- | --- | --- | --- | --- |
 | ING-01 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
-| ING-02 | B2, B12 | Ingestion | ingestion | `docs/data-pipeline.md` |
+| ING-02 | B2, B12, C2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-03 | B2, B3 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-04 | B2 | Ingestion | ingestion, integration | `docs/data-pipeline.md` |
 | ING-05 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
@@ -143,7 +143,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ING-18 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-19 | B2, B4, B6, B7 | Engine, Ingestion | engine, ingestion, API | `docs/data-pipeline.md` |
 | ING-20 | B2 | Ingestion | ingestion | `docs/data-licensing.md` |
-| ING-21 | B2, B8 | Ingestion | ingestion, admin | `docs/data-pipeline.md` |
+| ING-21 | B2, B8, C2 | Ingestion | ingestion, admin | `docs/data-pipeline.md` |
 | ING-22 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-23 | B2, B6, B7 | Ingestion, Api, Mcp, Web | ingestion, API, MCP, browser | `docs/data-pipeline.md` |
 
@@ -470,7 +470,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | TST-01 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-02 | B4 | tests | accuracy, gate review | `docs/accuracy.md` |
 | TST-03 | B4, B6, B8 | tests | API, gate review | `docs/development.md` |
-| TST-04 | C1 | tests | licensed tier | `docs/development.md` |
+| TST-04 | C1, C2 | tests | licensed tier | `docs/development.md` |
 | TST-05 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-06 | B7 | Web | gate review | `docs/development.md` |
 | TST-07 | B4, F1 | tests | CI check, accuracy | `docs/accuracy.md` |

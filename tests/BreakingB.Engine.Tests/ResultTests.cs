@@ -196,7 +196,7 @@ public sealed class ResultTests
     {
         static IEnumerable<string> Constants(Type type) =>
             type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static).Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()!).Where(v => v.Contains('.', StringComparison.Ordinal));
-        Assert.All(Constants(typeof(CommonRules)).Concat(Constants(typeof(EquipmentSystem))), r => Assert.Contains(r, RuleCatalog.All.Keys));
+        Assert.All(Constants(typeof(CommonRules)).Concat(Constants(typeof(EquipmentSystem))).Concat(Constants(typeof(LabSystem))), r => Assert.Contains(r, RuleCatalog.All.Keys));
         Assert.All(RuleCatalog.All.Values, r =>
         {
             Assert.StartsWith(r.System + ".", r.Id, StringComparison.Ordinal);

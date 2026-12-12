@@ -1,0 +1,57 @@
+using BreakingB.Ingestion.Download;
+using Xunit;
+
+namespace BreakingB.Ingestion.Tests;
+
+/// <summary>Clinical laboratory fee schedule releases through the pipeline. Every amount is made up.</summary>
+public sealed class LabLoadTests : IAsyncLifetime
+{
+    private const string Name = "26CLABQ4";
+    private const string License = "https://www.cms.gov/apps/ama/license.asp?file=/files/zip/26clabq4.zip";
+
+    private Bench _bench = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        _bench = await Bench.CreateAsync("clinical-lab");
+        _bench.Cms.Links(FakeCms.LabPage, (Name, "/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files/26clabq4"));
+
+        // As published: the release page links its file through a license page, by a plain HTTP address.
+        _bench.Cms.Links($"{FakeCms.LabPage}/26clabq4", (Name, License.Replace("https:", "http:", StringComparison.Ordinal)));
+        _bench.Cms.Page(License, "<h1>The terms.</h1><form action=\"/files/zip/26clabq4.zip\"><button>Accept</button></form>");
+        _bench.Cms.File("/files/zip/26clabq4.zip", Files.Zip(
+            (LabSourceTests.Member, LabSourceTests.Csv(
+                LabSourceTests.Row("G0480"),
+                LabSourceTests.Row("G0480", "QW"),
+                LabSourceTests.Row("G0476", effective: "20261101", indicator: "L", rate: "00000.00"),
+                LabSourceTests.Row(Files.LevelOneShape))),
+            ("padding", new byte[100_000])));
+    }
+
+    public ValueTask DisposeAsync() => _bench.DisposeAsync();
+
+    [Fact]
+    [Trait("Req", "ING-04")]
+    [Trait("Req", "ING-21")]
+    [Trait("Req", "CPT-09")]
+    public async Task A_quarter_waits_for_its_license_and_then_loads_without_level_one_rows_unless_kept()
+    {
+        await _bench.CheckAsync();
+        Assert.Equal("held license", await _bench.StatusAsync(Name));
+        Assert.Equal(0, _bench.Cms.FilesSent);
+
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'none'), 'admin')
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+            """,
+            new { sha = PageText.Sha256("The terms.") });
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(Name));
+        Assert.Equal(
+            ["G0480||2026-10-01|N|12.34|[2026-10-01,2027-01-01)", "G0480|QW|2026-10-01|N|12.34|[2026-10-01,2027-01-01)", "G0476||2026-11-01|L|0.00|[2026-10-01,2027-01-01)"],
+            await _bench.ListAsync<string>("SELECT concat_ws('|', code, modifier, effective, indicator, rate, service_dates) FROM ref.rate_clfs ORDER BY source_row"));
+    }
+}

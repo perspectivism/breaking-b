@@ -57,6 +57,7 @@ public static class PricingData
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),
+            Lab = await releases.EachAsync("clinical-lab", ReadLabAsync),
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,
@@ -176,6 +177,17 @@ public static class PricingData
         return new DrugRelease(
             limits.ToFrozenDictionary(l => l.Code, l => new DrugLimit(l.Dosage, l.Limit, l.Percent / 100, files.Row(l.Artifact, l.Member, l.Number))),
             notPayable.ToFrozenDictionary(d => d.Code, d => listFiles.Row(d.Artifact, d.Member, d.Number)));
+    }
+
+    private static async Task<LabRelease> ReadLabAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("rate_clfs");
+        var rates = await connection.QueryAsync<(string Code, string Modifier, DateOnly Effective, string Indicator, decimal Rate, Guid Artifact, string Member, int Number)>(
+            "SELECT code, modifier, effective, indicator, rate, artifact_id, source_member, source_row FROM ref.rate_clfs WHERE release_id = @release",
+            new { release });
+        return new LabRelease(rates.ToFrozenDictionary(
+            r => (r.Code, r.Modifier),
+            r => new LabRate(r.Effective, r.Indicator, r.Rate, files.Row(r.Artifact, r.Member, r.Number))));
     }
 
     private static async Task<EquipmentRates> ReadEquipmentAsync(NpgsqlConnection connection, Guid release)
