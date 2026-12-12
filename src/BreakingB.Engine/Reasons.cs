@@ -51,6 +51,9 @@ public static class ReasonCatalog
 /// <summary>The codes in the catalog.</summary>
 public static class ReasonCodes
 {
+    public const string AddOnContractorPrimary = "add_on_contractor_primary";
+    public const string AddOnWithPrimary = "add_on_with_primary";
+    public const string AddOnWithoutPrimary = "add_on_without_primary";
     public const string AmountUnavailable = "amount_unavailable";
     public const string AnesthesiaSupervised = "anesthesia_supervised";
     public const string AssistantDocumentation = "assistant_documentation";
@@ -103,6 +106,9 @@ public static class ReasonCodes
     public const string ModifierUnknown = "modifier_unknown";
     public const string ModifiersConflict = "modifiers_conflict";
     public const string ModifiersNotPublished = "modifiers_not_published";
+    public const string MueDayDenied = "mue_day_denied";
+    public const string MueLineDenied = "mue_line_denied";
+    public const string MueNotPublished = "mue_not_published";
     public const string NationalAmount = "national_amount";
     public const string NearestPriorRelease = "nearest_prior_release";
     public const string NeedsClaimInformation = "needs_claim_information";
@@ -111,6 +117,7 @@ public static class ReasonCodes
     public const string NoCommonDate = "no_common_date";
     public const string NoDataForDate = "no_data_for_date";
     public const string NoDatasetForDateOrSetting = "no_dataset_for_date_or_setting";
+    public const string NoEditMatched = "no_edit_matched";
     public const string NoMileageAfterDeath = "no_mileage_after_death";
     public const string NoPaymentSystem = "no_payment_system";
     public const string NoRateListed = "no_rate_listed";
@@ -124,6 +131,10 @@ public static class ReasonCodes
     public const string PatientResponsibilityUnknown = "patient_responsibility_unknown";
     public const string PricedLinesOnly = "priced_lines_only";
     public const string Provisional = "provisional";
+    public const string PtpBypassed = "ptp_bypassed";
+    public const string PtpDenied = "ptp_denied";
+    public const string PtpDeniedWithoutModifier = "ptp_denied_without_modifier";
+    public const string PtpUndetermined = "ptp_undetermined";
     public const string PublishedAsOf = "published_as_of";
     public const string QpEstimate = "qp_estimate";
     public const string RateCodeUnknown = "rate_code_unknown";

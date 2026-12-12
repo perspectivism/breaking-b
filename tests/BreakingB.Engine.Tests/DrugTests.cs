@@ -33,12 +33,12 @@ public sealed class DrugTests
         }.ToFrozenDictionary(),
         new[] { NotPayable }.ToFrozenDictionary(c => c, _ => Row("drug_not_payable", 7)));
 
-    private static readonly Snapshot World = new()
+    private static readonly Snapshot World = new Snapshot
     {
         Codes = Dataset("hcpcs", Release(new CodeSet([.. Drugs.Limits.Keys.Append(NotPayable).Append(Unlisted).Select(c => Code(c, pricing: "51")), Code("E0100", pricing: "32")], new[] { "JK", "JL", "JW", "JZ", "KX" }.Select(m => Code(m))), Years)),
         Drugs = Dataset("part-b-drugs", Release(Drugs, Years)),
         Policy = new Policy([.. Policy(Years).Parameters, new PolicyParameter(Engine.Policy.InsulinCoinsurance, On("2023-07-01"), null, null, 35, Source)]),
-    };
+    }.WithEmptyEdits();
 
     // Claims Processing Manual, chapter 17, 20.1: three decimals for the line, then two.
     [Theory]

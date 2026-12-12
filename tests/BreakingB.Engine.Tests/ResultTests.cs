@@ -173,7 +173,7 @@ public sealed class ResultTests
     {
         var named = typeof(ReasonCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (string)f.GetRawConstantValue()!);
         Assert.Equal(ReasonCatalog.All.Keys.Order(StringComparer.Ordinal), named.Order(StringComparer.Ordinal));
-        string[] kinds = ["amount", "bonus", "charge", "check", "label", "offer", "rate", "reference", "request", "result", "total"];
+        string[] kinds = ["amount", "bonus", "charge", "check", "finding", "label", "offer", "rate", "reference", "request", "result", "total"];
         string[] steps = ["enterInput", "load", "lookUp", "otherDate", "referenceDate", "suppliedRate"];
         Assert.All(ReasonCatalog.All.Values, r =>
         {

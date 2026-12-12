@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using Xunit;
 
@@ -60,15 +61,47 @@ internal static class Synthetic
         Policy = policy ?? Policy(),
     };
 
-    public static LineRequest Line(string id, string code = A, DateOnly? on = null, decimal? charge = null, string? session = null) => new()
+    public static LineRequest Line(string id, string code = A, DateOnly? on = null, decimal? charge = null, string? session = null, decimal units = 1, params string[] modifiers) => new()
     {
         Id = id,
         Code = code,
         DateOfService = on ?? Day,
-        Units = 1,
+        Units = units,
         Charge = charge,
         Session = session,
+        Modifiers = modifiers,
     };
+
+    /// <summary>The NCCI edit datasets: each table given is loaded for <paramref name="dates"/>; the edits are made up.</summary>
+    public static Snapshot WithEdits(this Snapshot data, PairEdits? pairs = null, UnitLimits? practitioner = null, UnitLimits? supplier = null, AddOnEdits? addOns = null, DateRange? dates = null) => data with
+    {
+        PractitionerPairs = pairs is null ? data.PractitionerPairs : Dataset(data.PractitionerPairs.Id, Release(pairs, dates ?? Always) with { Name = "Synthetic PTP part 1" }),
+        PractitionerUnitLimits = practitioner is null ? data.PractitionerUnitLimits : Dataset(data.PractitionerUnitLimits.Id, Release(practitioner, dates ?? Always)),
+        SupplierUnitLimits = supplier is null ? data.SupplierUnitLimits : Dataset(data.SupplierUnitLimits.Id, Release(supplier, dates ?? Always)),
+        AddOnEdits = addOns is null ? data.AddOnEdits : Dataset(data.AddOnEdits.Id, Release(addOns, dates ?? Always)),
+    };
+
+    /// <summary>The NCCI edit datasets loaded, with no edit in them: every edit check runs and matches nothing.</summary>
+    public static Snapshot WithEmptyEdits(this Snapshot data) => data.WithEdits(Pairs(), Limits(), Limits(), AddOns());
+
+    /// <summary>Every NCCI edit dataset waits for its license to be accepted.</summary>
+    public static Snapshot AwaitingLicense(this Snapshot data, bool cptContent) => data with
+    {
+        AwaitingLicense = new HashSet<string> { data.AddOnEdits.Id, data.PractitionerPairs.Id, data.PractitionerUnitLimits.Id, data.SupplierUnitLimits.Id },
+        CptContent = cptContent,
+    };
+
+    /// <summary>Synthetic PTP edits in effect from 2025: column one, column two and the modifier indicator.</summary>
+    public static PairEdits Pairs(bool filtered = false, params (string One, string Two, char Modifier)[] edits) =>
+        new(new SourceFile(Guid.Empty, "edit_ptp", "ptp.txt"), edits.Select((e, i) => (e.One, e.Two, On("2025-01-01"), (DateOnly?)null, e.Modifier, "Synthetic rationale", i + 1)), filtered);
+
+    /// <summary>Synthetic MUEs: the code, its units and its adjudication indicator.</summary>
+    public static UnitLimits Limits(bool filtered = false, params (string Code, decimal Units, int Indicator)[] limits) =>
+        new(limits.Select((l, i) => (l.Code, Limit: new UnitLimit(l.Units, l.Indicator, "Synthetic rationale", Row("edit_mue", i + 1)))).ToFrozenDictionary(l => l.Code, l => l.Limit), filtered);
+
+    /// <summary>Synthetic add-on code edits in effect from 2025: the add-on code, its type and a primary code.</summary>
+    public static AddOnEdits AddOns(params (string AddOn, int Type, string? Primary)[] edits) =>
+        new(edits.Select((e, i) => (e.AddOn, Edit: new AddOnEdit(e.Type, e.Primary, On("2025-01-01"), null, Row("edit_add_on", i + 1)))).GroupBy(e => e.AddOn).ToFrozenDictionary(g => g.Key, g => g.Select(e => e.Edit).ToArray()), false);
 
     public static PricingRequest Request(params LineRequest[] lines) => new() { Lines = lines };
 
@@ -113,7 +146,8 @@ internal sealed class SyntheticSystem(params (string Code, decimal Rate, DateRan
 
     public List<Adjustment> Rules { get; init; } = [];
 
-    public List<CodingEdit> CodingEdits { get; init; } = [];
+    /// <summary>The NCCI edit tables its lines are tested against; none unless a test sets them.</summary>
+    public EditSetting? Edits { get; init; }
 
     public List<MethodChange> Methods { get; init; } = [];
 
@@ -136,7 +170,7 @@ internal sealed class SyntheticSystem(params (string Code, decimal Rate, DateRan
 
     public override IReadOnlyList<Adjustment> Adjustments => Rules;
 
-    public override IReadOnlyList<CodingEdit> Edits => CodingEdits;
+    public override EditSetting? EditSetting => Edits;
 
     public override IReadOnlyList<MethodChange> MethodChanges => Methods;
 
@@ -217,18 +251,4 @@ internal sealed class Reduction(DateRange data) : Adjustment
 
     public override void Apply(IReadOnlyList<Draft> linked) =>
         linked[0].Change(Rule, "Reduced", Operation.Multiply, new TraceValue("Reduction", 0.9m, new StatedByRule(Rule), ValueFormat.Percent), true);
-}
-
-/// <summary>A synthetic coding edit on one code that cannot be evaluated.</summary>
-internal sealed class BlockedEdit(string code, bool changes, string reason = ReasonCodes.CptContentDisabled) : CodingEdit
-{
-    public override string Rule => "synthetic.edit";
-
-    public override string Name => "synthetic edits";
-
-    public override bool ChangesAmounts => changes;
-
-    public override bool Applies(LineContext line) => line.Line.Code == code;
-
-    public override Reason? Lacks(LineContext line) => new(reason);
 }

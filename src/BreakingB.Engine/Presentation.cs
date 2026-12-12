@@ -7,7 +7,11 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
 {
     // The labels that belong with what could change an amount (RES-06).
     private static readonly FrozenSet<string> ForAttention =
-        new[] { ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.ReferenceYear, ReasonCodes.SuppliedRate, ReasonCodes.UnverifiedOnDate }.ToFrozenSet();
+        new[]
+        {
+            ReasonCodes.MueDayDenied, ReasonCodes.MueLineDenied, ReasonCodes.NotCoveredIndicator, ReasonCodes.Provisional, ReasonCodes.PtpDenied, ReasonCodes.PtpDeniedWithoutModifier,
+            ReasonCodes.ReferenceYear, ReasonCodes.SuppliedRate, ReasonCodes.UnverifiedOnDate,
+        }.ToFrozenSet();
 
     private readonly Dictionary<string, IReadOnlyList<DateRange>> _available = [];
 
@@ -154,6 +158,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
         var charge = draft.Line.Line.Charge;
         var why = charge is null ? new Reason(ReasonCodes.NoCharge, ("field", "charge"))
             : draft.PaysNothing is { } nothing ? nothing
+            : draft.Denied is { } denied ? denied
             : charge == 0 ? new Reason(ReasonCodes.ChargeZero, ("field", "charge"))
             : draft.Fee is null ? draft.FeeGap?.Code == ReasonCodes.ContractorPriced ? draft.FeeGap : new Reason(ReasonCodes.AmountUnavailable)
             : draft.BeforeEdits.Count > 0 ? BeforeEdits(draft.BeforeEdits)
@@ -197,7 +202,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
         }
 
         // An edit that the item above names already needs no second one.
-        var named = draft.System.Edits.Where(e => draft.BeforeEdits.Contains(e.Name)).Select(e => e.Rule).ToHashSet();
+        var named = CodingEdits.Names.Where(n => draft.BeforeEdits.Contains(n.Value)).Select(n => n.Key).ToHashSet();
         foreach (var check in checks.Where(c => c.Status != CheckStatus.Checked && c.Affects.Count > 0 && !named.Contains(c.Rule)))
         {
             foreach (var reason in check.Reasons)

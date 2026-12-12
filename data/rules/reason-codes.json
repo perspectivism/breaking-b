@@ -1,6 +1,27 @@
 {
   "reasons": [
     {
+      "code": "add_on_contractor_primary",
+      "text": "Add-on code {code} has none of the primary codes CMS lists on this date; the Medicare contractor decides which other primary codes it accepts ({release}).",
+      "summary": "An add-on code's primary code depends on the Medicare contractor.",
+      "appliesTo": ["finding"],
+      "nextSteps": []
+    },
+    {
+      "code": "add_on_with_primary",
+      "text": "Add-on code {code} is reported with its primary code {primary} on line {primaryLine} ({release}).",
+      "summary": "An add-on code is reported with its primary code.",
+      "appliesTo": ["finding"],
+      "nextSteps": []
+    },
+    {
+      "code": "add_on_without_primary",
+      "text": "Add-on code {code} is paid only with one of its primary codes, and none is on this date ({release}).",
+      "summary": "An add-on code has no primary code on the date.",
+      "appliesTo": ["finding"],
+      "nextSteps": []
+    },
+    {
       "code": "amount_unavailable",
       "text": "Not compared: the fee schedule amount is unavailable.",
       "appliesTo": ["charge"],
@@ -315,7 +336,7 @@
       "code": "modifier_rule_unconfirmed",
       "text": "Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line.",
       "summary": "A modifier has no confirmed payment rule.",
-      "appliesTo": ["amount", "result"],
+      "appliesTo": ["amount", "check", "result"],
       "nextSteps": []
     },
     {
@@ -338,6 +359,26 @@
       "summary": "CMS publishes no amount for the code with these modifiers.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "mue_day_denied",
+      "text": "Medically unlikely edit: {units} units of {code} on {date}, on lines {lines}, are more than the {limit} allowed. Medicare denies all of them, and the patient cannot be billed for them ({release}).",
+      "summary": "Units above a medically unlikely edit for the day: denied.",
+      "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_line_denied",
+      "text": "Medically unlikely edit: {units} units of {code} on one line are more than the {limit} allowed. Medicare denies all units on the line, and the patient cannot be billed for them ({release}).",
+      "summary": "Units above a medically unlikely edit on a line: denied.",
+      "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_not_published",
+      "text": "No published MUE was found for this code; CMS keeps some MUE values confidential.",
+      "appliesTo": ["check"],
+      "nextSteps": []
     },
     {
       "code": "national_amount",
@@ -390,6 +431,12 @@
       "text": "Breaking B has no data for the date or setting.",
       "appliesTo": ["check"],
       "nextSteps": ["load"]
+    },
+    {
+      "code": "no_edit_matched",
+      "text": "No published edit matched the checks performed.",
+      "appliesTo": ["finding"],
+      "nextSteps": []
     },
     {
       "code": "no_mileage_after_death",
@@ -476,6 +523,34 @@
       "text": "Provisional estimate as of {reference}, not your date of service {date}.",
       "summary": "Provisional estimate as of a reference date, not the date of service.",
       "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "ptp_bypassed",
+      "text": "Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}).",
+      "summary": "A modifier bypasses a procedure-to-procedure edit.",
+      "appliesTo": ["finding"],
+      "nextSteps": []
+    },
+    {
+      "code": "ptp_denied",
+      "text": "Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine}, and no modifier bypasses this edit. The patient cannot be billed for it ({release}).",
+      "summary": "Denied by a procedure-to-procedure edit.",
+      "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "ptp_denied_without_modifier",
+      "text": "Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine} without a modifier that bypasses the edit. The patient cannot be billed for it ({release}).",
+      "summary": "Denied by a procedure-to-procedure edit without a modifier.",
+      "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "ptp_undetermined",
+      "text": "Procedure-to-procedure edit: {two} with {one} on line {oneLine}. Whether modifier {modifier} bypasses the edit is not confirmed ({release}).",
+      "summary": "Whether a modifier bypasses a procedure-to-procedure edit is not confirmed.",
+      "appliesTo": ["finding"],
       "nextSteps": []
     },
     {

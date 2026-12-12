@@ -58,7 +58,7 @@ public sealed class EquipmentTests
         Item("A4216", string.Empty, "OS", 0.5m),
     ]);
 
-    private static readonly Snapshot World = new()
+    private static readonly Snapshot World = new Snapshot
     {
         Codes = Dataset("hcpcs", Release(new CodeSet(
             Rates.Items.Keys.Append("E1399").Append("E0170").Append("B9998").Append("J0120").Select(c => Code(c, pricing: c is "E1399" or "B9998" ? "46" : c == "J0120" ? "51" : null)),
@@ -69,7 +69,7 @@ public sealed class EquipmentTests
             Rates,
             new EquipmentAreas([(RuralZip, Row("dmepos_rural_zip", 1)), (BothZip, Row("dmepos_rural_zip", 2))], [(AreaZip, new EquipmentArea("Near, XX", "Nearby"), Row("dmepos_area_zip", 1)), (BothZip, new EquipmentArea("Near, XX", "Nearby"), Row("dmepos_area_zip", 2))])))),
         Policy = Policy(),
-    };
+    }.WithEmptyEdits();
 
     [Theory]
     [Trait("Req", "GEO-02")]
@@ -188,15 +188,16 @@ public sealed class EquipmentTests
     [Trait("Req", "EXP-08")]
     [Trait("Req", "PS-05")]
     [Trait("Req", "RES-06")]
-    [Trait("Rule", "dmepos.mue")]
+    [Trait("Rule", "common.mue")]
     [Trait("Rule", "dmepos.rental-history")]
     public void Checks_that_did_not_run_are_listed()
     {
         var bought = Estimate(Item(Cane, "NU"));
-        var mue = Check(bought, "dmepos.mue");
-        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (mue.Status, mue.Reasons[0].Code));
+        var mue = Check(bought, "common.mue");
+        Assert.Equal(CheckStatus.PartiallyChecked, mue.Status);
+        Assert.Equal([ReasonCodes.NotPublishedByCms, ReasonCodes.MueNotPublished], mue.Reasons.Codes());
         Assert.Empty(bought.Amounts[AmountKind.Allowed].BeforeEdits);
-        Assert.Contains(bought.Attention, a => a.Reason == mue.Reasons[0]);
+        Assert.DoesNotContain(bought.Attention, a => a.Reason == mue.Reasons[0]);
         Assert.DoesNotContain(bought.Checks, c => c.Rule == "dmepos.rental-history");
         Assert.Equal(ReasonCodes.RequiresClaimHistory, Check(Estimate(Item(Cane, "RR")), "dmepos.rental-history").Reasons[0].Code);
         Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU") with { Charge = 5 }), "dmepos.lesser-of").Status);
@@ -609,7 +610,7 @@ public sealed class EquipmentTests
         PricingResult Priced(LineRequest line, string? state = "XX") => PricingEngine.Standard.Price(Request(line with { SuppliedRate = rate with { State = state } }), World);
         Assert.Equal("40.00", Priced(Item("E1399", "NU")).Supplied.Estimate().Show()[0]);
         Assert.Equal("dmepos.lesser-of", Priced(Item("E1399", "NU") with { Charge = 30 }).Supplied.Estimate().Trace.First(s => s.Operation == Operation.LesserOf).Rule);
-        Assert.Contains(Priced(Item("E1399", "NU")).Supplied.Estimate().Checks, c => c.Rule == "dmepos.mue");
+        Assert.Contains(Priced(Item("E1399", "NU")).Supplied.Estimate().Checks, c => c.Rule == "common.mue");
 
         // It replaces a missing rate, not an input, a rule or another payment system.
         Assert.Equal(ReasonCodes.RateRulesMissing, Priced(Item(Cane, "NU") with { Zip = null }, null).RefusedRates["1"].Code);

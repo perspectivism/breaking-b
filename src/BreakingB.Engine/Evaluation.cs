@@ -70,14 +70,12 @@ internal sealed class Evaluation
     public static Evaluation Of(IReadOnlyList<PaymentSystem> systems, PricingRequest request, Snapshot data, EvaluationOptions? options = null)
     {
         var evaluation = new Evaluation(systems, request.Lines, data, options ?? EvaluationOptions.Default);
-        foreach (var system in evaluation.Lines.SelectMany(l => l.Drafts).GroupBy(d => d.System))
+
+        // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
+        CodingEdits.Apply(evaluation.Lines, data);
+        foreach (var system in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => d.System))
         {
             Adjust([.. system], evaluation.Encounter(system.Key));
-        }
-
-        foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts))
-        {
-            Edit(draft);
         }
 
         CostSharing.Apply(evaluation.Lines, request);
@@ -262,22 +260,9 @@ internal sealed class Evaluation
         }
     }
 
-    private static void Edit(Draft draft)
-    {
-        foreach (var edit in draft.System.Edits.Where(e => e.Applies(draft.Line)))
-        {
-            var lacks = edit.Lacks(draft.Line);
-            draft.Check(edit.Rule, lacks is null ? CheckStatus.Checked : CheckStatus.Skipped, lacks, lacks is not null && edit.ChangesAmounts ? Draft.AfterFee : []);
-            if (lacks is not null && edit.ChangesAmounts)
-            {
-                draft.BeforeEdits.Add(edit.Name);
-            }
-        }
-    }
-
-    // Every line one payment system prices, once each.
+    // Every line one payment system prices, once each, that no coding edit denies.
     private List<LineContext> Encounter(PaymentSystem system) =>
-        [.. Lines.SelectMany(l => l.Drafts).Where(d => d.System == system).Select(d => d.Line).DistinctBy(l => l.Line.Id)];
+        [.. Lines.SelectMany(l => l.Drafts).Where(d => d.System == system && d.Denied is null).Select(d => d.Line).DistinctBy(l => l.Line.Id)];
 
     // The estimates that adjustments see together.
     private IEnumerable<IReadOnlyList<Draft>> Groups() => Lines.SelectMany(l => l.Drafts).GroupBy(d => (d.System, d.Setting, d.Qualifying)).Select(g => g.ToList());

@@ -11,7 +11,6 @@ public sealed class DrugSystem : PaymentSystem
     internal const string Limit = "part-b-drugs.limit";
     internal const string Modifiers = "part-b-drugs.modifiers";
     internal const string NotPayable = "part-b-drugs.not-payable";
-    internal const string UnlikelyEdits = "part-b-drugs.mue";
 
     // HCPCS pricing indicator.
     private const string PricedAsDrug = "51";
@@ -87,7 +86,6 @@ public sealed class DrugSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        draft.Check(UnlikelyEdits, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[UnlikelyEdits].Name)), Draft.AfterFee);
         var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m)).Distinct().ToList();
         if (unknown.Count == 0)
         {

@@ -28,12 +28,12 @@ public sealed class LabTests
         [(Collection, "")] = Rate(9),
     }.ToFrozenDictionary());
 
-    private static readonly Snapshot World = new()
+    private static readonly Snapshot World = new Snapshot
     {
         Codes = Dataset("hcpcs", Release(new CodeSet([Code(Test), Code(Waivable), Code(Local), Code(Later), Code(Collection), Code(Unlisted, pricing: "21"), Code(Elsewhere)], new[] { "QW", "KX" }.Select(m => Code(m))))),
         Lab = Dataset("clinical-lab", Release(Lab)),
         Policy = new Policy([.. Policy().Parameters, new PolicyParameter(Engine.Policy.LabCostSharing, On("2013-04-01"), null, null, 0, Source)]),
-    };
+    }.WithEmptyEdits();
 
     // Chapter 16, 30.2: neither the deductible nor coinsurance; sequestration takes 2 percent of Medicare's payment.
     [Theory]

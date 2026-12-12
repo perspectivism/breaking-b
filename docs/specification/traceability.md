@@ -160,7 +160,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ENG-07 | B4 | Engine | engine | `docs/pricing-explanations.md` |
 | ENG-08 | B4, B6, B12 | Pricing | integration, load | `docs/architecture/overview.md` |
 | ENG-09 | B4, B7, C3, E2 | Engine, Web | engine, API, browser | `docs/pricing-explanations.md` |
-| ENG-10 | C3 | Engine | engine, licensed tier | `docs/pricing-explanations.md` |
+| ENG-10 | C3 | Engine | engine, licensed tier | `docs/payment-systems/coding-edits.md` |
 | ENG-11 | B4, B6, B7, C3 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
 | ENG-12 | B4, B6, B7, B9 | Engine, Pricing | engine, API, MCP, browser | `docs/pricing-explanations.md` |
 | ENG-13 | B4, B6, B7, B10 | Engine, Pricing, Web | engine, API, MCP, browser | `docs/pricing-explanations.md` |

@@ -44,6 +44,21 @@ public sealed record Snapshot
     /// <summary>ZIP codes that earn a psychiatrist the mental health shortage area bonus, and where CMS lists them.</summary>
     public Dataset<FrozenDictionary<string, FileRow>> MentalHealthShortage { get; init; } = new("hpsa-mental-health", "Mental health shortage area ZIP codes", []);
 
+    /// <summary>The PTP edits for practitioners, in the parts CMS publishes each quarter in (ENG-10).</summary>
+    public Dataset<PairEdits> PractitionerPairs { get; init; } = new("ncci-ptp-practitioner", "Procedure-to-procedure edits for practitioners", []);
+
+    public Dataset<UnitLimits> PractitionerUnitLimits { get; init; } = new("ncci-mue-practitioner", "Medically unlikely edits for practitioners", []);
+
+    public Dataset<UnitLimits> SupplierUnitLimits { get; init; } = new("ncci-mue-dme-supplier", "Medically unlikely edits for DME suppliers", []);
+
+    public Dataset<AddOnEdits> AddOnEdits { get; init; } = new("ncci-add-on", "Add-on code edits", []);
+
+    /// <summary>The datasets with a release that waits for its license or terms to be accepted (ING-20).</summary>
+    public IReadOnlySet<string> AwaitingLicense { get; init; } = FrozenSet<string>.Empty;
+
+    /// <summary>Whether this instance uses CPT content (CPT-01).</summary>
+    public bool CptContent { get; init; }
+
     public Policy Policy { get; init; } = Policy.BuiltIn;
 
     /// <summary>The datasets whose latest update is held, and since when.</summary>
@@ -62,6 +77,10 @@ public sealed record Snapshot
         _ when dataset == BaseUnits.Id => BaseUnits.Releases.SelectMany(r => r.Serves),
         _ when dataset == PrimaryCareShortage.Id => PrimaryCareShortage.Releases.SelectMany(r => r.Serves),
         _ when dataset == MentalHealthShortage.Id => MentalHealthShortage.Releases.SelectMany(r => r.Serves),
+        _ when dataset == PractitionerPairs.Id => PractitionerPairs.Releases.SelectMany(r => r.Serves),
+        _ when dataset == PractitionerUnitLimits.Id => PractitionerUnitLimits.Releases.SelectMany(r => r.Serves),
+        _ when dataset == SupplierUnitLimits.Id => SupplierUnitLimits.Releases.SelectMany(r => r.Serves),
+        _ when dataset == AddOnEdits.Id => AddOnEdits.Releases.SelectMany(r => r.Serves),
         _ => [],
     };
 
@@ -69,7 +88,8 @@ public sealed record Snapshot
     internal IEnumerable<DateOnly> Changes =>
     [
         .. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Physician.Changes, .. Anesthesia.Changes,
-        .. BaseUnits.Changes, .. PrimaryCareShortage.Changes, .. MentalHealthShortage.Changes, .. Policy.Changes,
+        .. BaseUnits.Changes, .. PrimaryCareShortage.Changes, .. MentalHealthShortage.Changes, .. PractitionerPairs.Changes, .. PractitionerUnitLimits.Changes,
+        .. SupplierUnitLimits.Changes, .. AddOnEdits.Changes, .. Policy.Changes,
     ];
 
     /// <summary>

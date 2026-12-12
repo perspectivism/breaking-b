@@ -1,5 +1,10 @@
 {
   "sources": {
+    "add-on-edits": {
+      "title": "Medicare NCCI Add-on Code Edits",
+      "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits",
+      "retrieved": "2026-12-12"
+    },
     "ambulance-file": {
       "title": "Ambulance fee schedule public use files",
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files",
@@ -132,8 +137,18 @@
     },
     "mue": {
       "title": "Medically Unlikely Edits",
-      "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits",
-      "retrieved": "2026-12-08"
+      "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues",
+      "retrieved": "2026-12-12"
+    },
+    "ncci-manual-1": {
+      "title": "Medicare NCCI Policy Manual, 2027, chapter I",
+      "url": "https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-ch1.pdf",
+      "retrieved": "2026-12-12"
+    },
+    "ncci-manual-intro": {
+      "title": "Medicare NCCI Policy Manual, 2027, introduction",
+      "url": "https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-introduction.pdf",
+      "retrieved": "2026-12-12"
     },
     "pfs-2027": {
       "title": "CY 2027 Medicare Physician Fee Schedule final rule fact sheet",
@@ -144,6 +159,11 @@
       "title": "CY 2027 Physician Fee Schedule final rule",
       "url": "https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other",
       "retrieved": "2026-12-08"
+    },
+    "ptp-edits": {
+      "title": "Medicare NCCI Procedure to Procedure (PTP) Edits",
+      "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits",
+      "retrieved": "2026-12-12"
     },
     "rvu-layout": {
       "title": "PFS relative value file record layout (RVU27A.pdf)",
@@ -166,6 +186,58 @@
       "sources": [
         {
           "document": "hcpcs"
+        }
+      ]
+    },
+    {
+      "id": "common.ptp-edits",
+      "system": "common",
+      "name": "Procedure-to-procedure edits",
+      "status": "partial",
+      "limits": "The practitioner edits; outpatient hospital edits are not applied. A Level II NCCI-associated modifier on the column two line bypasses an edit that allows one; a CPT modifier, or one only on the column one line, leaves the edit undetermined. Only the lines of the request are seen.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "ptp-edits"
+        },
+        {
+          "document": "ncci-manual-1",
+          "section": "E"
+        },
+        {
+          "document": "ncci-manual-intro"
+        }
+      ]
+    },
+    {
+      "id": "common.mue",
+      "system": "common",
+      "name": "Medically unlikely edits",
+      "status": "partial",
+      "limits": "The practitioner and DME supplier tables; outpatient hospital MUEs are not applied. Units for a date of service are summed over the lines of the request; claims Breaking B cannot see are not counted.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "mue"
+        },
+        {
+          "document": "ncci-manual-intro"
+        }
+      ]
+    },
+    {
+      "id": "common.add-on-edits",
+      "system": "common",
+      "name": "Add-on code edits",
+      "status": "partial",
+      "limits": "Findings only: no amount changes. A primary code is looked for on the same date of service.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "add-on-edits"
+        },
+        {
+          "document": "ncci-manual-1"
         }
       ]
     },
@@ -531,18 +603,6 @@
       ]
     },
     {
-      "id": "dmepos.mue",
-      "system": "dmepos",
-      "name": "Medically unlikely edits for equipment suppliers",
-      "status": "not_implemented",
-      "evidence": "unverified",
-      "sources": [
-        {
-          "document": "mue"
-        }
-      ]
-    },
-    {
       "id": "dmepos.maintenance",
       "system": "dmepos",
       "name": "Maintenance and servicing fees",
@@ -660,18 +720,6 @@
         {
           "document": "chapter-17",
           "section": "40"
-        }
-      ]
-    },
-    {
-      "id": "part-b-drugs.mue",
-      "system": "part-b-drugs",
-      "name": "Medically unlikely edits for drugs",
-      "status": "not_implemented",
-      "evidence": "unverified",
-      "sources": [
-        {
-          "document": "mue"
         }
       ]
     },

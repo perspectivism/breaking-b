@@ -36,6 +36,9 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     /// <summary>Why Medicare's payment is known to be zero.</summary>
     internal Reason? PaysNothing { get; private set; }
 
+    /// <summary>The coding edit that denies the line (ENG-10): nothing is allowed, and the patient cannot be billed.</summary>
+    internal Reason? Denied { get; private set; }
+
     /// <summary>Whether the charge was below what Medicare would have paid on.</summary>
     /// <summary>The amount a charge cap compared with the charge (CHG-01); null until one has.</summary>
     internal decimal? BeforeCap { get; set; }
@@ -80,6 +83,7 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
         FeeGap = FeeGap,
         AllowedGap = AllowedGap,
         PaysNothing = PaysNothing,
+        Denied = Denied,
         BeforeCap = BeforeCap,
     };
 
@@ -143,6 +147,22 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     public void Check(string rule, CheckStatus status, Reason? reason = null, params AmountKind[] affects) =>
         _checks.Add(new CheckResult(rule, status, reason is null ? [] : [reason], affects));
+
+    internal void Check(CheckResult check) => _checks.Add(check);
+
+    /// <summary>
+    /// A coding edit denies the line (ENG-10): Medicare allows nothing for it, and the patient cannot be billed for it
+    /// (Medicare NCCI Policy Manual, introduction). The fee schedule amount stands.
+    /// </summary>
+    /// <param name="edit">The published value that decides it, for the trace.</param>
+    internal void Deny(string rule, Reason reason, TraceValue edit)
+    {
+        Denied = reason;
+        AllowedGap = null;
+        var share = new TraceValue("Share allowed after a denial", 0, new StatedByRule(rule), ValueFormat.Percent);
+        Running = Trace.Add(rule, "Allowed amount after the edit", Operation.Multiply, [Running ?? Fee!, share], facts: [new TraceFact(edit.Name, edit.ToString(), edit.Source)]);
+        Label(reason);
+    }
 
     public void Reference(ReferenceAmount amount) => _references.Add(amount);
 

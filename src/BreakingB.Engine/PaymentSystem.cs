@@ -26,8 +26,8 @@ public abstract class PaymentSystem
     /// <summary>What changes a line's running amount, after the fee: reductions, caps and rules across lines.</summary>
     public virtual IReadOnlyList<Adjustment> Adjustments => [];
 
-    /// <summary>The coding edits whose documented effect on payment could change the amounts (ENG-10).</summary>
-    public virtual IReadOnlyList<CodingEdit> Edits => [];
+    /// <summary>The NCCI edit tables its claims are tested against (ENG-10); null for none.</summary>
+    public virtual EditSetting? EditSetting => Engine.EditSetting.Practitioner;
 
     /// <summary>When the method of calculating changed or will change (ENG-12).</summary>
     public virtual IReadOnlyList<MethodChange> MethodChanges => [];
@@ -190,21 +190,4 @@ public sealed class ChargeCap(string rule, int position, string name = "Lesser o
             draft.Change(rule, name, Operation.LesserOf, charge);
         }
     }
-}
-
-/// <summary>A coding edit (ENG-10).</summary>
-public abstract class CodingEdit
-{
-    public abstract string Rule { get; }
-
-    /// <summary>What a person would call it.</summary>
-    public abstract string Name { get; }
-
-    /// <summary>Whether a match changes an amount; otherwise the edit only informs.</summary>
-    public abstract bool ChangesAmounts { get; }
-
-    public abstract bool Applies(LineContext line);
-
-    /// <summary>Why it cannot be evaluated, if it cannot.</summary>
-    public abstract Reason? Lacks(LineContext line);
 }

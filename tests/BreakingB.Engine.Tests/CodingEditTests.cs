@@ -1,0 +1,267 @@
+using Xunit;
+using static BreakingB.Engine.Tests.Synthetic;
+
+namespace BreakingB.Engine.Tests;
+
+/// <summary>
+/// The NCCI edits (ENG-10) and how complete their checks are (EXP-08). The codes, rates and edits are made up, so a
+/// pair or limit here says nothing about CMS's tables; what an edit does follows the Medicare NCCI Policy Manual, 2027
+/// (introduction; chapter I, section E) and CMS's MUE and add-on code edit pages.
+/// </summary>
+public sealed class CodingEditTests
+{
+    // Built here, so no file holds a Level I code (CPT-09).
+    private static readonly string LevelOne = new('9', 5);
+
+    private static readonly SyntheticSystem Rates = new((A, 100, Always), (B, 200, Always), (C, 50, Always), (LevelOne, 70, Always)) { Edits = EditSetting.Practitioner };
+
+    private static readonly PairEdits NoPairs = Pairs();
+
+    private static readonly UnitLimits NoLimits = Limits();
+
+    private static readonly AddOnEdits NoAddOns = AddOns();
+
+    private static readonly string[] Families = ["common.ptp-edits", "common.mue", "common.add-on-edits"];
+
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void Column_two_line_is_denied_when_no_modifier_bypasses_the_edit()
+    {
+        var data = Edits(Pairs(edits: (A, B, '0')));
+        var result = Price(Request(Line("1", A), Line("2", B, charge: 300)).With(DeductibleStatus.Met), data, Rates).Requested;
+
+        // Column one is paid; column two is allowed nothing, and the patient cannot be billed for it.
+        Assert.Equal(["100.00", "100.00", "78.40", "20.00"], result.Estimate("1").Show());
+        var denied = result.Estimate("2");
+        Assert.Equal(["200.00", "0.00", "0.00", "0.00"], denied.Show());
+
+        var check = Assert.Single(denied.Checks, c => c.Rule == "common.ptp-edits");
+        Assert.Equal(CheckStatus.Checked, check.Status);
+        var finding = Assert.Single(check.Findings);
+        Assert.Equal(ReasonCodes.PtpDenied, finding.Reason.Code);
+        Assert.Equal(
+            "Procedure-to-procedure edit: TEST-0002 is not paid with TEST-0001 on line 1, and no modifier bypasses this edit. The patient cannot be billed for it (Synthetic PTP part 1).",
+            finding.Reason.Text);
+        Assert.Equal(["2", "1"], finding.Lines);
+        Assert.Equal(("ncci-ptp-practitioner", 1, "column_two"), (finding.Source!.Dataset, finding.Source.Row.Number, finding.Source.Field));
+
+        // The step that takes it to zero, the label at the top and the charge review all say why.
+        var step = Assert.Single(denied.Trace, s => s.Rule == "common.ptp-edits");
+        Assert.Equal(0, step.Result.Value);
+        Assert.Equal(finding.Source, step.Facts[0].Source);
+        Assert.Contains(denied.Attention, a => a.Reason == finding.Reason);
+        Assert.Equal((ChargeStatus.NotCompared, ReasonCodes.PtpDenied), (denied.Facts.ChargeReview.Status, denied.Facts.ChargeReview.Reason.Code));
+        Assert.Equal(ReasonCodes.NoEditMatched, Assert.Single(Assert.Single(result.Estimate("1").Checks, c => c.Rule == "common.ptp-edits").Findings).Reason.Code);
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    [InlineData(new string[0], new string[0], ReasonCodes.PtpDeniedWithoutModifier, "0.00")]
+    [InlineData(new string[0], new[] { "XU" }, ReasonCodes.PtpBypassed, "200.00")]
+    [InlineData(new string[0], new[] { "LT" }, ReasonCodes.PtpBypassed, "200.00")]
+    [InlineData(new[] { "XU" }, new string[0], ReasonCodes.PtpUndetermined, "200.00")]
+    [InlineData(new string[0], new[] { "ZA" }, ReasonCodes.PtpDeniedWithoutModifier, "0.00")]
+    public void Associated_modifier_on_column_two_bypasses_an_edit_that_allows_one(string[] one, string[] two, string finding, string allowed)
+    {
+        var data = Edits(Pairs(edits: (A, B, '1')));
+        var estimate = Price(Request(Line("1", A, modifiers: one), Line("2", B, modifiers: two)), data, Rates).Requested.Estimate("2");
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "common.ptp-edits");
+        Assert.Equal(finding, Assert.Single(check.Findings).Reason.Code);
+        Assert.Equal(allowed, estimate.Amounts[AmountKind.Allowed].Show());
+
+        // A modifier whose effect is not settled leaves the edit undetermined: the amounts are before edits.
+        var undetermined = finding == ReasonCodes.PtpUndetermined;
+        Assert.Equal(undetermined ? CheckStatus.PartiallyChecked : CheckStatus.Checked, check.Status);
+        Assert.Equal(undetermined ? [ReasonCodes.ModifierRuleUnconfirmed] : [], check.Reasons.Codes());
+        Assert.Equal(undetermined ? ["Procedure-to-procedure edits"] : [], estimate.Amounts[AmountKind.Allowed].BeforeEdits);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void Denied_line_takes_no_part_in_rules_across_lines()
+    {
+        // Of one session, every line but the highest is paid at half: line 2 would rank first, but it is denied.
+        var rates = new SyntheticSystem((A, 100, Always), (B, 200, Always)) { Edits = EditSetting.Practitioner, Rules = [new HalfAfterFirst()] };
+        var result = Price(Request(Line("1", A, session: "x"), Line("2", B, session: "x")).With(DeductibleStatus.Met), Edits(Pairs(edits: (A, B, '0'))), rates).Requested;
+        Assert.Equal("100.00", result.Estimate("1").Amounts[AmountKind.Allowed].Show());
+        Assert.Equal("0.00", result.Estimate("2").Amounts[AmountKind.Allowed].Show());
+        Assert.DoesNotContain(result.Estimate("2").Checks, c => c.Rule == "synthetic.half");
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [InlineData(2, "100.00", CheckStatus.Checked, null)]
+    [InlineData(3, "0.00", CheckStatus.Checked, ReasonCodes.MueLineDenied)]
+    public void Line_mue_denies_every_unit_of_a_line_above_it(int units, string allowed, CheckStatus status, string? finding)
+    {
+        var data = Edits(practitioner: Limits(limits: (A, 2, 1)));
+        var estimate = Price(Request(Line("1", A, units: units)), data, new SyntheticSystem((A, 50, Always)) { Edits = EditSetting.Practitioner }).Requested.Estimate();
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "common.mue");
+        Assert.Equal(status, check.Status);
+        Assert.Equal(finding ?? ReasonCodes.NoEditMatched, Assert.Single(check.Findings).Reason.Code);
+        Assert.Equal(allowed, estimate.Amounts[AmountKind.Allowed].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    public void Date_of_service_mue_sums_the_units_of_the_code_that_day()
+    {
+        var data = Edits(practitioner: Limits(limits: (A, 2, 2)));
+        var above = Price(Request(Line("1", A), Line("2", A, units: 2), Line("3", A, on: On("2026-08-11"), units: 2)), data, Rates).Requested;
+        foreach (var id in new[] { "1", "2" })
+        {
+            var finding = Assert.Single(Assert.Single(above.Estimate(id).Checks, c => c.Rule == "common.mue").Findings);
+            Assert.Equal(ReasonCodes.MueDayDenied, finding.Reason.Code);
+            Assert.Equal(["1", "2"], finding.Lines.Order(StringComparer.Ordinal));
+            Assert.Equal("0.00", above.Estimate(id).Amounts[AmountKind.Allowed].Show());
+        }
+
+        // Another day is its own: within the limit, though claims Breaking B cannot see may add units.
+        var other = Assert.Single(above.Estimate("3").Checks, c => c.Rule == "common.mue");
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.RequiresClaimHistory), (other.Status, Assert.Single(other.Reasons).Code));
+        Assert.Empty(other.Affects);
+        Assert.Equal("200.00", above.Estimate("3").Amounts[AmountKind.Allowed].Show());
+        Assert.Empty(above.Estimate("3").Attention);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void Equipment_lines_are_tested_against_the_dme_supplier_table()
+    {
+        var rates = new SyntheticSystem((A, 100, Always), (B, 200, Always)) { Edits = EditSetting.Supplier };
+        var data = Edits(Pairs(edits: (A, B, '0')), practitioner: Limits(limits: (A, 5, 1)), supplier: Limits(limits: (A, 1, 1)));
+        var result = Price(Request(Line("1", A, units: 2), Line("2", B)), data, rates).Requested;
+        Assert.Equal(ReasonCodes.MueLineDenied, Assert.Single(Assert.Single(result.Estimate("1").Checks, c => c.Rule == "common.mue").Findings).Reason.Code);
+
+        // DME MACs use no PTP edits.
+        var pairs = Assert.Single(result.Estimate("2").Checks, c => c.Rule == "common.ptp-edits");
+        Assert.Equal((CheckStatus.Checked, ReasonCodes.NoEditMatched), (pairs.Status, Assert.Single(pairs.Findings).Reason.Code));
+        Assert.Equal("200.00", result.Estimate("2").Amounts[AmountKind.Allowed].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "common.add-on-edits")]
+    public void Add_on_code_without_a_primary_code_is_a_finding_that_changes_no_amount()
+    {
+        var data = Edits(addOns: AddOns((C, 1, A), (B, 2, null)));
+        var alone = Price(Request(Line("1", C)).With(DeductibleStatus.Met), data, Rates).Requested.Estimate();
+        var check = Assert.Single(alone.Checks, c => c.Rule == "common.add-on-edits");
+        Assert.Equal((CheckStatus.Checked, ReasonCodes.AddOnWithoutPrimary), (check.Status, Assert.Single(check.Findings).Reason.Code));
+        Assert.Equal(["50.00", "50.00", "39.20", "10.00"], alone.Show());
+
+        var paired = Price(Request(Line("1", C), Line("2", A)), data, Rates).Requested.Estimate("1");
+        var found = Assert.Single(Assert.Single(paired.Checks, c => c.Rule == "common.add-on-edits").Findings);
+        Assert.Equal(ReasonCodes.AddOnWithPrimary, found.Reason.Code);
+        Assert.Equal(["1", "2"], found.Lines);
+
+        // Type 2: the contractor decides the primary codes, so the check is undetermined, not a match or a pass.
+        var contractor = Assert.Single(Price(Request(Line("1", B)), data, Rates).Requested.Estimate().Checks, c => c.Rule == "common.add-on-edits");
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.ContractorDependent), (contractor.Status, contractor.Reasons[0].Code));
+        Assert.Equal(ReasonCodes.AddOnContractorPrimary, Assert.Single(contractor.Findings).Reason.Code);
+    }
+
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "common.mue")]
+    public void Code_without_a_published_mue_is_never_reported_as_unlimited()
+    {
+        var check = Assert.Single(Price(Request(Line("1", A, units: 40)), Edits(), Rates).Requested.Estimate().Checks, c => c.Rule == "common.mue");
+        Assert.Equal(CheckStatus.PartiallyChecked, check.Status);
+        Assert.Equal([ReasonCodes.NotPublishedByCms, ReasonCodes.MueNotPublished], check.Reasons.Codes());
+        Assert.Equal("No published MUE was found for this code; CMS keeps some MUE values confidential.", check.Reasons[1].Text);
+        Assert.Empty(check.Findings);
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-11")]
+    [Trait("Req", "EXP-08")]
+    [Trait("Req", "ING-20")]
+    [Trait("Rule", "common.ptp-edits")]
+    [Trait("Rule", "common.mue")]
+    [Trait("Rule", "common.add-on-edits")]
+    [InlineData(false, false, ReasonCodes.NoDatasetForDateOrSetting)]
+    [InlineData(true, false, ReasonCodes.CptContentDisabled)]
+    [InlineData(true, true, ReasonCodes.SourceAuthorizationMissing)]
+    public void Edits_without_data_are_skipped_and_the_amounts_are_before_edits(bool awaiting, bool cptContent, string reason)
+    {
+        var data = awaiting ? Data().AwaitingLicense(cptContent) : Data();
+        var estimate = Price(Request(Line("1", A, charge: 120)).With(DeductibleStatus.Met), data, Rates).Requested.Estimate();
+        Assert.All(Families, rule =>
+        {
+            var check = Assert.Single(estimate.Checks, c => c.Rule == rule);
+            Assert.Equal((CheckStatus.Skipped, reason), (check.Status, Assert.Single(check.Reasons).Code));
+        });
+
+        // The fee schedule amount stands; what an edit could deny is before edits. Add-on code edits only inform.
+        Assert.Equal(["100.00", "100.00", "78.40", "20.00"], estimate.Show());
+        Assert.Empty(estimate.Amounts[AmountKind.FeeSchedule].BeforeEdits);
+        Assert.Equal(["Procedure-to-procedure edits", "Medically unlikely edits"], estimate.Amounts[AmountKind.PatientResponsibility].BeforeEdits);
+        Assert.Equal(ReasonCodes.BeforeEdits, estimate.Facts.ChargeReview.Reason.Code);
+        Assert.Equal([ReasonCodes.BeforeEdits], estimate.Attention.Select(a => a.Reason).Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "common.ptp-edits")]
+    [Trait("Rule", "common.mue")]
+    public void Data_without_its_level_one_rows_checks_level_two_lines_in_full()
+    {
+        var data = Edits(Pairs(filtered: true, edits: (A, B, '0')), practitioner: Limits(filtered: true, limits: (A, 3, 1)));
+        var levelTwo = Price(Request(Line("1", A), Line("2", B)), data, Rates).Requested;
+        Assert.Equal(CheckStatus.Checked, Assert.Single(levelTwo.Estimate("2").Checks, c => c.Rule == "common.ptp-edits").Status);
+        Assert.Equal("0.00", levelTwo.Estimate("2").Amounts[AmountKind.Allowed].Show());
+
+        // With a Level I line on the claim, the pairs it is in are not loaded: partly checked, and before edits.
+        var mixed = Price(Request(Line("1", A), Line("2", LevelOne)), data, Rates).Requested;
+        var pairs = Assert.Single(mixed.Estimate("1").Checks, c => c.Rule == "common.ptp-edits");
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.LevelOneRowsFiltered), (pairs.Status, Assert.Single(pairs.Reasons).Code));
+        Assert.Equal(["Procedure-to-procedure edits"], mixed.Estimate("1").Amounts[AmountKind.Allowed].BeforeEdits);
+        var units = Assert.Single(mixed.Estimate("2").Checks, c => c.Rule == "common.mue");
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.LevelOneRowsFiltered), (units.Status, Assert.Single(units.Reasons).Code));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-12")]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "common.ptp-edits")]
+    [Trait("Rule", "common.mue")]
+    [Trait("Rule", "common.add-on-edits")]
+    public void Estimate_as_of_a_reference_date_uses_the_edits_of_that_date()
+    {
+        // The rates and the edits end with June; the estimate for August uses June's, and says so on every check.
+        var june = Span("2026-01-01", "2026-07-01");
+        var rates = new SyntheticSystem((A, 100, june), (B, 200, june)) { Edits = EditSetting.Practitioner };
+        var data = Data().WithEdits(Pairs(edits: (A, B, '0')), Limits(), Limits(), AddOns(), june);
+        var result = Price(Request(Line("1", A), Line("2", B)).Accept("2026-06-30"), data, rates).Provisional;
+        Assert.Equal("0.00", result.Estimate("2").Amounts[AmountKind.Allowed].Show());
+        Assert.All(Families, rule =>
+        {
+            var check = Assert.Single(result.Estimate("1").Checks, c => c.Rule == rule);
+            Assert.Equal(CheckStatus.PartiallyChecked, check.Status);
+            Assert.Contains(ReasonCodes.NearestPriorRelease, check.Reasons.Codes());
+        });
+    }
+
+    private static Snapshot Edits(PairEdits? pairs = null, UnitLimits? practitioner = null, UnitLimits? supplier = null, AddOnEdits? addOns = null)
+    {
+        var data = Data().WithEdits(pairs ?? NoPairs, practitioner ?? NoLimits, supplier ?? NoLimits, addOns ?? NoAddOns);
+        var codes = data.Codes.Releases[0].Data;
+        return data with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet(codes.Codes.Values, [.. codes.Modifiers.Values, Code("LT"), Code("XU")]))),
+        };
+    }
+}

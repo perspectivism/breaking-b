@@ -7118,7 +7118,8 @@
           "check",
           "status",
           "reasons",
-          "affects"
+          "affects",
+          "findings"
         ],
         "type": "object",
         "properties": {
@@ -7139,6 +7140,45 @@
             "items": {
               "type": "string"
             }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckFindingBody"
+            }
+          }
+        }
+      },
+      "CheckFindingBody": {
+        "required": [
+          "reason",
+          "text",
+          "lines",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SourceBody"
+              }
+            ]
           }
         }
       },

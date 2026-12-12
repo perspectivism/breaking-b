@@ -8,6 +8,9 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 
 | Code | Text | In summaries | Applies to | Next steps |
 | --- | --- | --- | --- | --- |
+| `add_on_contractor_primary` | Add-on code {code} has none of the primary codes CMS lists on this date; the Medicare contractor decides which other primary codes it accepts ({release}). | An add-on code's primary code depends on the Medicare contractor. | finding |  |
+| `add_on_with_primary` | Add-on code {code} is reported with its primary code {primary} on line {primaryLine} ({release}). | An add-on code is reported with its primary code. | finding |  |
+| `add_on_without_primary` | Add-on code {code} is paid only with one of its primary codes, and none is on this date ({release}). | An add-on code has no primary code on the date. | finding |  |
 | `amount_unavailable` | Not compared: the fee schedule amount is unavailable. |  | charge |  |
 | `anesthesia_supervised` | Medically supervised (modifier AD): {units} base units and no time units. The contractor may allow one more unit when the physician documents being present at induction. | Medically supervised: base units only. | label |  |
 | `assistant_documentation` | Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary. |  | label |  |
@@ -56,10 +59,13 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `mixed_locations` | Some amounts are national and some are local. |  | total | Enter |
 | `modifier_ended` | Modifier {modifier} ended on {day}, before the date of service. | A modifier ended before the date of service. | result | Enter |
 | `modifier_not_yet` | Modifier {modifier} starts on {day}, after the date of service. | A modifier starts after the date of service. | result | Enter |
-| `modifier_rule_unconfirmed` | Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line. | A modifier has no confirmed payment rule. | amount, result |  |
+| `modifier_rule_unconfirmed` | Breaking B has no confirmed payment rule for modifier {modifier}, so it does not price this line. | A modifier has no confirmed payment rule. | amount, check, result |  |
 | `modifier_unknown` | Modifier {modifier} is not in the code set for {date}. | A modifier is not in the code set for the date of service. | result | Enter |
 | `modifiers_conflict` | Modifiers {modifiers} cannot be used together. | The modifiers cannot be used together. | amount, result | Enter |
 | `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | CMS publishes no amount for the code with these modifiers. | amount, result | Enter |
+| `mue_day_denied` | Medically unlikely edit: {units} units of {code} on {date}, on lines {lines}, are more than the {limit} allowed. Medicare denies all of them, and the patient cannot be billed for them ({release}). | Units above a medically unlikely edit for the day: denied. | charge, finding, label |  |
+| `mue_line_denied` | Medically unlikely edit: {units} units of {code} on one line are more than the {limit} allowed. Medicare denies all units on the line, and the patient cannot be billed for them ({release}). | Units above a medically unlikely edit on a line: denied. | charge, finding, label |  |
+| `mue_not_published` | No published MUE was found for this code; CMS keeps some MUE values confidential. |  | check |  |
 | `national_amount` | National fee schedule amount. Add a service location for a local estimate. |  | label | Enter |
 | `nearest_prior_release` | The estimate uses data from before the date of service, as you asked. |  | check |  |
 | `needs_claim_information` | It depends on {what}, which the line does not say. | It depends on claim information the line does not give. | check |  |
@@ -68,6 +74,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_common_date` | It depends on lines estimated as of different dates. |  | amount, check |  |
 | `no_data_for_date` | Breaking B has no data for {date} from this source: {source}. | Breaking B has no data for the date of service from a source. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. |  | check | Load data |
+| `no_edit_matched` | No published edit matched the checks performed. |  | finding |  |
 | `no_mileage_after_death` | Medicare pays no mileage when the patient is pronounced dead before being loaded. |  | amount, charge |  |
 | `no_payment_system` | No fee schedule that Breaking B prices from lists {code}. | No fee schedule that Breaking B prices from lists the code. | result | Supply a rate, Look up |
 | `no_rate_listed` | The {source} lists no rate for {code} on {date}. | The fee schedule lists no rate for the code on the date. | amount, result | Supply a rate |
@@ -81,6 +88,10 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `patient_responsibility_unknown` | The facts given do not establish what the patient owes. |  | amount |  |
 | `priced_lines_only` | For priced lines only. Not included: line {lines}. | For priced lines only. | label |  |
 | `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | Provisional estimate as of a reference date, not the date of service. | label |  |
+| `ptp_bypassed` | Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}). | A modifier bypasses a procedure-to-procedure edit. | finding |  |
+| `ptp_denied` | Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine}, and no modifier bypasses this edit. The patient cannot be billed for it ({release}). | Denied by a procedure-to-procedure edit. | charge, finding, label |  |
+| `ptp_denied_without_modifier` | Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine} without a modifier that bypasses the edit. The patient cannot be billed for it ({release}). | Denied by a procedure-to-procedure edit without a modifier. | charge, finding, label |  |
+| `ptp_undetermined` | Procedure-to-procedure edit: {two} with {one} on line {oneLine}. Whether modifier {modifier} bypasses the edit is not confirmed ({release}). | Whether a modifier bypasses a procedure-to-procedure edit is not confirmed. | finding |  |
 | `published_as_of` | Priced with what CMS had published by {cutoff}, as far as Breaking B has seen it: a version replaced before Breaking B first saw it is not included. A release's effective date, its publication date and the date a contractor put it to use can differ, so this does not show what a contractor used on a particular claim. | Priced with what CMS had published by the date asked for. | label |  |
 | `qp_estimate` | For a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a qualifying Alternative Payment Model participant. | label | Enter |
 | `rate_code_unknown` | The supplied rate was not used: the code is not valid on the date of service. |  | rate | Enter |

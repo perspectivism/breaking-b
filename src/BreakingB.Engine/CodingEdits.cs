@@ -1,0 +1,295 @@
+using System.Collections.Frozen;
+using System.Globalization;
+
+namespace BreakingB.Engine;
+
+/// <summary>
+/// The National Correct Coding Initiative (NCCI) edits (ENG-10): procedure-to-procedure (PTP), medically unlikely (MUE)
+/// and add-on code edits, over the lines of one request, before any rule across lines. A match is a finding on the
+/// check. It denies a line only where CMS documents that effect and every input is there (docs/payment-systems/coding-edits.md).
+/// </summary>
+internal static class CodingEdits
+{
+    internal const string Pairs = "common.ptp-edits";
+    internal const string Units = "common.mue";
+    internal const string AddOns = "common.add-on-edits";
+
+    private const string PairsName = "Procedure-to-procedure edits";
+    private const string UnitsName = "Medically unlikely edits";
+    private const string AddOnsName = "Add-on code edits";
+
+    /// <summary>What a person calls each family, as "Before edits" names it (RES-04).</summary>
+    internal static readonly FrozenDictionary<string, string> Names =
+        new Dictionary<string, string> { [AddOns] = AddOnsName, [Pairs] = PairsName, [Units] = UnitsName }.ToFrozenDictionary();
+
+    // The NCCI PTP-associated modifiers that are HCPCS Level II (Medicare NCCI Policy Manual, 2027, chapter I, section
+    // E). The others are CPT modifiers, whose rules an Admin confirms (ADR 0021).
+    private static readonly FrozenSet<string> Bypass = new[]
+    {
+        "E1", "E2", "E3", "E4", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "FA", "LC", "LD", "LM", "LT", "RC", "RI", "RT",
+        "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "TA", "XE", "XP", "XS", "XU",
+    }.ToFrozenSet();
+
+    // A line that is not valid on its date is not on a claim the edits could see.
+    private static readonly FrozenSet<string> Invalid = new[]
+    {
+        ReasonCodes.CodeEnded, ReasonCodes.CodeNotYet, ReasonCodes.CodeUnknown, ReasonCodes.ModifierEnded, ReasonCodes.ModifierNotYet, ReasonCodes.ModifierUnknown,
+    }.ToFrozenSet();
+
+    // What an edit family found for a line.
+    private sealed record Outcome(string Rule, string Name, CheckStatus Status, IReadOnlyList<Reason> Reasons, IReadOnlyList<Finding> Findings)
+    {
+        /// <summary>Whether an edit that could change the amounts was not fully evaluated: the amounts are before edits.</summary>
+        public bool Unevaluated { get; init; }
+
+        /// <summary>The finding that denies the line, with the published value that decides it.</summary>
+        public (Reason Reason, TraceValue Edit)? Denial { get; init; }
+    }
+
+    /// <summary>Evaluates the edits for every line with an estimate, and denies what CMS denies.</summary>
+    public static void Apply(IReadOnlyList<EvaluatedLine> lines, Snapshot data)
+    {
+        // A line without an estimate is on the claim too; its setting is unknown, so every setting's edits see it.
+        var billed = lines
+            .Where(l => l.Gap is null || !Invalid.Contains(l.Gap.Code))
+            .Select(l => (Context: l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data), Settings: l.Drafts.Select(d => d.System.EditSetting).OfType<EditSetting>().ToHashSet()))
+            .ToList();
+        foreach (var line in lines.Where(l => l.Gap is null))
+        {
+            foreach (var setting in line.Drafts.Select(d => d.System.EditSetting).OfType<EditSetting>().Distinct())
+            {
+                var drafts = line.Drafts.Where(d => d.System.EditSetting == setting).ToList();
+                var context = drafts[0].Line;
+                var sameDay = billed
+                    .Where(b => b.Context.Line.Id != context.Line.Id && b.Context.Line.DateOfService == context.Line.DateOfService && (b.Settings.Count == 0 || b.Settings.Contains(setting)))
+                    .Select(b => b.Context)
+                    .ToList();
+                Outcome[] outcomes = [PairOutcome(setting, context, sameDay, data), UnitOutcome(setting, context, sameDay, data), AddOnOutcome(setting, context, sameDay, data)];
+                foreach (var draft in drafts)
+                {
+                    foreach (var outcome in outcomes)
+                    {
+                        Record(draft, outcome);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void Record(Draft draft, Outcome outcome)
+    {
+        draft.Check(new CheckResult(outcome.Rule, outcome.Status, outcome.Reasons, outcome.Unevaluated ? Draft.AfterFee : []) { Findings = outcome.Findings });
+        if (outcome.Unevaluated)
+        {
+            draft.BeforeEdits.Add(outcome.Name);
+        }
+
+        if (outcome.Denial is { } denial && draft.Fee is not null && draft.PaysNothing is null && draft.Denied is null)
+        {
+            draft.Deny(outcome.Rule, denial.Reason, denial.Edit);
+        }
+    }
+
+    private static Outcome PairOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
+    {
+        const string name = PairsName;
+        if (setting != EditSetting.Practitioner)
+        {
+            // CMS publishes PTP edits for practitioners and outpatient hospitals; DME MACs use none.
+            return new Outcome(Pairs, name, CheckStatus.Checked, [], [None(line)]);
+        }
+
+        var dataset = data.PractitionerPairs;
+        var parts = dataset.AllOn(line.Day);
+        if (parts.Count == 0)
+        {
+            return new Outcome(Pairs, name, CheckStatus.Skipped, [Missing(data, dataset.Id)], []) { Unevaluated = true };
+        }
+
+        var findings = new List<Finding>();
+        (Reason, TraceValue)? denial = null;
+        string? unsettled = null;
+        foreach (var other in others)
+        {
+            // This line in column two may be denied. In column one, the other line is the one CMS denies, and its own
+            // check reports that.
+            if (Find(parts, other.Line.Code, line.Line.Code, line.Day) is not { } found)
+            {
+                continue;
+            }
+
+            var (release, edit) = found;
+
+            var source = dataset.Source(release, edit.Row, "column_two", line.Day);
+            (string, string)[] details = [("one", edit.ColumnOne), ("oneLine", other.Line.Id), ("two", edit.ColumnTwo), ("release", release.Name)];
+            Reason reason;
+            if (edit.Modifier == '0')
+            {
+                reason = new Reason(ReasonCodes.PtpDenied, details);
+                denial ??= (reason, new TraceValue("Procedure-to-procedure edit", 0, source, ValueFormat.Number));
+            }
+            else if (line.Line.Modifiers.FirstOrDefault(Bypass.Contains) is { } modifier)
+            {
+                reason = new Reason(ReasonCodes.PtpBypassed, [.. details, ("modifier", modifier)]);
+            }
+            else if (line.Line.Modifiers.Concat(other.Line.Modifiers).FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) || Bypass.Contains(m)) is { } open)
+            {
+                // A CPT modifier, or a Level II one only on the column one line: its effect is not settled here.
+                reason = new Reason(ReasonCodes.PtpUndetermined, [.. details, ("modifier", open)]);
+                unsettled ??= open;
+            }
+            else
+            {
+                reason = new Reason(ReasonCodes.PtpDeniedWithoutModifier, details);
+                denial ??= (reason, new TraceValue("Procedure-to-procedure edit", 1, source, ValueFormat.Number));
+            }
+
+            findings.Add(new Finding(reason, [line.Line.Id, other.Line.Id], source));
+        }
+
+        var gaps = new List<Reason>();
+        var filtered = parts.Any(p => p.Data.Filtered) && others.Append(line).Any(l => CodeShape.IsLevelOne(l.Line.Code));
+        if (filtered)
+        {
+            gaps.Add(new Reason(ReasonCodes.LevelOneRowsFiltered));
+        }
+
+        if (unsettled is not null)
+        {
+            gaps.Add(new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", unsettled)));
+        }
+
+        if (line.Basis.Provisional)
+        {
+            gaps.Add(new Reason(ReasonCodes.NearestPriorRelease));
+        }
+
+        return new Outcome(Pairs, name, gaps.Count > 0 ? CheckStatus.PartiallyChecked : CheckStatus.Checked, gaps, findings.Count > 0 ? findings : [None(line)])
+        {
+            Unevaluated = (filtered || unsettled is not null) && denial is null,
+            Denial = denial,
+        };
+    }
+
+    private static (Served<PairEdits> Release, PairEdit Edit)? Find(IReadOnlyList<Served<PairEdits>> parts, string one, string two, DateOnly day)
+    {
+        foreach (var part in parts)
+        {
+            if (part.Data.Find(one, two, day) is { } edit)
+            {
+                return (part, edit);
+            }
+        }
+
+        return null;
+    }
+
+    private static Outcome UnitOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
+    {
+        const string name = UnitsName;
+        var dataset = setting == EditSetting.Supplier ? data.SupplierUnitLimits : data.PractitionerUnitLimits;
+        if (dataset.On(line.Day) is not { } release)
+        {
+            return new Outcome(Units, name, CheckStatus.Skipped, [Missing(data, dataset.Id)], []) { Unevaluated = true };
+        }
+
+        Reason[] prior = line.Basis.Provisional ? [new Reason(ReasonCodes.NearestPriorRelease)] : [];
+        var status = prior.Length > 0 ? CheckStatus.PartiallyChecked : CheckStatus.Checked;
+        if (release.Data.Find(line.Line.Code) is not { } limit)
+        {
+            // CMS keeps some MUEs confidential (EXP-08); without the Level I rows, a Level I code's is not loaded.
+            return release.Data.Filtered && CodeShape.IsLevelOne(line.Line.Code)
+                ? new Outcome(Units, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.LevelOneRowsFiltered), .. prior], []) { Unevaluated = true }
+                : new Outcome(Units, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.NotPublishedByCms), new Reason(ReasonCodes.MueNotPublished), .. prior], []);
+        }
+
+        var source = dataset.Source(release, limit.Row, "units", line.Day);
+        var edit = new TraceValue("Medically unlikely edit", limit.Units, source, ValueFormat.Number);
+        (string, string)[] details = [("code", line.Line.Code), ("limit", Number(limit.Units)), ("release", release.Name)];
+        if (!limit.PerDay)
+        {
+            if (line.Units <= limit.Units)
+            {
+                return new Outcome(Units, name, status, prior, [None(line)]);
+            }
+
+            var finding = new Reason(ReasonCodes.MueLineDenied, [.. details, ("units", Number(line.Units))]);
+            return new Outcome(Units, name, status, prior, [new Finding(finding, [line.Line.Id], source)]) { Denial = (finding, edit) };
+        }
+
+        // Per date of service: the units of every line with the code that day, from this request. Claims Breaking B
+        // cannot see may add more.
+        var same = others.Where(o => o.Line.Code == line.Line.Code).Prepend(line).ToList();
+        var total = same.Sum(l => l.Units);
+        if (total > limit.Units)
+        {
+            var finding = new Reason(ReasonCodes.MueDayDenied, [.. details, ("units", Number(total)), ("lines", string.Join(", ", same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))]);
+            return new Outcome(Units, name, status, prior, [new Finding(finding, [.. same.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
+        }
+
+        return new Outcome(Units, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.RequiresClaimHistory), .. prior], [None(line)]);
+    }
+
+    private static Outcome AddOnOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
+    {
+        const string name = AddOnsName;
+        if (setting != EditSetting.Practitioner)
+        {
+            return new Outcome(AddOns, name, CheckStatus.Checked, [], [None(line)]);
+        }
+
+        var dataset = data.AddOnEdits;
+        if (dataset.On(line.Day) is not { } release)
+        {
+            // Informational: no dollar effect is applied, so the amounts are not before edits (ENG-11).
+            return new Outcome(AddOns, name, CheckStatus.Skipped, [Missing(data, dataset.Id)], []);
+        }
+
+        var gaps = new List<Reason>();
+        if (release.Data.Filtered)
+        {
+            gaps.Add(new Reason(ReasonCodes.LevelOneRowsFiltered));
+        }
+
+        if (line.Basis.Provisional)
+        {
+            gaps.Add(new Reason(ReasonCodes.NearestPriorRelease));
+        }
+
+        var status = gaps.Count > 0 ? CheckStatus.PartiallyChecked : CheckStatus.Checked;
+        var edits = release.Data.On(line.Line.Code, line.Day);
+        if (edits.Count == 0)
+        {
+            return new Outcome(AddOns, name, status, gaps, [None(line)]);
+        }
+
+        // A primary code on the same day; CMS notes rare cases on another day, which one request date cannot show.
+        if (edits.FirstOrDefault(e => e.Primary is { } primary && others.Any(o => o.Line.Code == primary)) is { } paired)
+        {
+            var with = others.First(o => o.Line.Code == paired.Primary);
+            return new Outcome(AddOns, name, status, gaps, [new Finding(new Reason(ReasonCodes.AddOnWithPrimary, ("code", line.Line.Code), ("primary", paired.Primary!), ("primaryLine", with.Line.Id), ("release", release.Name)), [line.Line.Id, with.Line.Id], dataset.Source(release, paired.Row, "primary_code", line.Day))]);
+        }
+
+        var first = edits[0];
+        (string, string)[] details = [("code", line.Line.Code), ("release", release.Name)];
+        var source = dataset.Source(release, first.Row, "add_on", line.Day);
+        if (edits.All(e => e.Type == 1))
+        {
+            return new Outcome(AddOns, name, status, gaps, [new Finding(new Reason(ReasonCodes.AddOnWithoutPrimary, details), [line.Line.Id], source)]);
+        }
+
+        // Types 2 and 3: the contractor may accept a primary code CMS does not list, so this is undetermined (ENG-10).
+        return new Outcome(AddOns, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.ContractorDependent), .. gaps], [new Finding(new Reason(ReasonCodes.AddOnContractorPrimary, details), [line.Line.Id], source)]);
+    }
+
+    // A check that ran and matched nothing (EXP-08).
+    private static Finding None(LineContext line) => new(new Reason(ReasonCodes.NoEditMatched), [line.Line.Id], null);
+
+    // Why the data for a date is missing (EXP-08).
+    private static Reason Missing(Snapshot data, string dataset) =>
+        !data.AwaitingLicense.Contains(dataset) ? new Reason(ReasonCodes.NoDatasetForDateOrSetting)
+        : data.CptContent ? new Reason(ReasonCodes.SourceAuthorizationMissing)
+        : new Reason(ReasonCodes.CptContentDisabled);
+
+    private static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+}

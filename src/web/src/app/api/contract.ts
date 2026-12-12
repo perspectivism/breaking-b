@@ -6451,8 +6451,15 @@ export interface components {
     CheckBody: {
       affects: string[];
       check: string;
+      findings: components['schemas']['CheckFindingBody'][];
       reasons: components['schemas']['ReasonBody'][];
       status: string;
+    };
+    CheckFindingBody: {
+      lines: string[];
+      reason: string;
+      source: null | components['schemas']['SourceBody'];
+      text: string;
     };
     CitationBody: {
       /** Format: int32 */

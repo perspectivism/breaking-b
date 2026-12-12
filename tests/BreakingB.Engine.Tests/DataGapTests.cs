@@ -55,19 +55,22 @@ public sealed class DataGapTests
     [Trait("Req", "RES-04")]
     public void Edit_that_could_change_an_amount_is_named_on_it()
     {
-        var rates = new SyntheticSystem((A, 100, Always), (B, 80, Always)) { CodingEdits = [new BlockedEdit(A, changes: true)] };
-        var result = Price(Request(Line("1", A, charge: 5), Line("2", B)), Data(), rates).Requested;
+        // Line 1's system is tested against the NCCI edits, whose data waits for a license; line 2's is not.
+        var rates = new SyntheticSystem((A, 100, Always)) { Edits = EditSetting.Practitioner };
+        var other = new SyntheticSystem((B, 80, Always)) { Name = "other" };
+        var result = Price(Request(Line("1", A, charge: 5), Line("2", B)), Data().AwaitingLicense(cptContent: false), rates, other).Requested;
         var estimate = result.Estimate("1");
+        string[] edits = ["Procedure-to-procedure edits", "Medically unlikely edits"];
         Assert.Empty(estimate.Amounts[AmountKind.FeeSchedule].BeforeEdits);
-        Assert.All([AmountKind.Allowed, AmountKind.MedicarePayment, AmountKind.PatientResponsibility], k => Assert.Equal(["synthetic edits"], estimate.Amounts[k].BeforeEdits));
-        Assert.Equal((CheckStatus.Skipped, ReasonCodes.CptContentDisabled), estimate.Checks.Where(c => c.Rule == "synthetic.edit").Select(c => (c.Status, c.Reasons[0].Code)).Single());
+        Assert.All([AmountKind.Allowed, AmountKind.MedicarePayment, AmountKind.PatientResponsibility], k => Assert.Equal(edits, estimate.Amounts[k].BeforeEdits));
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.CptContentDisabled), estimate.Checks.Where(c => c.Rule == "common.ptp-edits").Select(c => (c.Status, c.Reasons[0].Code)).Single());
         Assert.Equal((ChargeStatus.NotCompared, ReasonCodes.BeforeEdits), (estimate.Facts.ChargeReview.Status, estimate.Facts.ChargeReview.Reason.Code));
         Assert.Equal([ReasonCodes.BeforeEdits], estimate.Attention.Select(a => a.Reason).Codes());
 
         // Only on the line, its total and the heading.
         Assert.All(result.Estimate("2").Amounts.Values, a => Assert.Empty(a.BeforeEdits));
-        Assert.Equal(["synthetic edits"], result.Total(AmountKind.Allowed).Amount.BeforeEdits);
-        Assert.Empty(result.Total(AmountKind.FeeSchedule).Amount.BeforeEdits);
+        Assert.Equal(edits.Order(StringComparer.Ordinal), Assert.Single(result!.Totals, t => t is { System: "synthetic", Kind: AmountKind.Allowed }).Amount.BeforeEdits);
+        Assert.Empty(Assert.Single(result.Totals, t => t is { System: "synthetic", Kind: AmountKind.FeeSchedule }).Amount.BeforeEdits);
         Assert.Contains(ReasonCodes.BeforeEdits, result!.Labels.Codes());
     }
 
@@ -76,11 +79,13 @@ public sealed class DataGapTests
     [Trait("Req", "EXP-08")]
     public void Edit_that_only_informs_is_reported_skipped()
     {
-        var rates = new SyntheticSystem((A, 100, Always)) { CodingEdits = [new BlockedEdit(A, changes: false, ReasonCodes.NoDatasetForDateOrSetting)] };
-        var estimate = Price(Request(Line("1")).With(DeductibleStatus.Met), Data(), rates).Requested.Estimate();
+        // Add-on code edits only inform; the PTP edits and MUEs are loaded, with nothing for the code.
+        var rates = new SyntheticSystem((A, 100, Always)) { Edits = EditSetting.Practitioner };
+        var data = Data().WithEdits(pairs: Pairs(), practitioner: Limits());
+        var estimate = Price(Request(Line("1")).With(DeductibleStatus.Met), data, rates).Requested.Estimate();
         Assert.Equal(["100.00", "100.00", "78.40", "20.00"], estimate.Show());
         Assert.All(estimate.Amounts.Values, a => Assert.Empty(a.BeforeEdits));
-        Assert.Contains(estimate.Checks, c => c is { Rule: "synthetic.edit", Status: CheckStatus.Skipped } && c.Reasons[0].Code == ReasonCodes.NoDatasetForDateOrSetting);
+        Assert.Contains(estimate.Checks, c => c is { Rule: "common.add-on-edits", Status: CheckStatus.Skipped } && c.Reasons[0].Code == ReasonCodes.NoDatasetForDateOrSetting);
         Assert.Empty(estimate.Attention);
     }
 

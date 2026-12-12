@@ -212,8 +212,17 @@ public enum CheckStatus
 
 /// <summary>A check or rule family, and whether it ran (EXP-08).</summary>
 /// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
+/// <param name="Reasons">Why it is not fully checked; none when it is.</param>
 /// <param name="Affects">The amounts it could change.</param>
-public sealed record CheckResult(string Rule, CheckStatus Status, IReadOnlyList<Reason> Reasons, IReadOnlyList<AmountKind> Affects);
+public sealed record CheckResult(string Rule, CheckStatus Status, IReadOnlyList<Reason> Reasons, IReadOnlyList<AmountKind> Affects)
+{
+    /// <summary>What it found, such as a coding edit that matched (ENG-10).</summary>
+    public IReadOnlyList<Finding> Findings { get; init; } = [];
+}
+
+/// <summary>A match a check found: what it is, the lines it concerns and the published row it comes from (ENG-10).</summary>
+/// <param name="Lines">The IDs of the lines it concerns, this one first.</param>
+public sealed record Finding(Reason Reason, IReadOnlyList<string> Lines, RowSource? Source);
 
 /// <summary>Something the reader should see first.</summary>
 public sealed record AttentionItem(Reason Reason, IReadOnlyList<AmountKind> Affects, IReadOnlyList<NextStep> NextSteps);

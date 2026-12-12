@@ -87,10 +87,11 @@ public sealed class ReferenceDateTests
     [Trait("Req", "ENG-12")]
     public void Gap_that_no_date_can_fill_does_not_move_the_date()
     {
-        var rates = new SyntheticSystem((A, 100, Half)) { CodingEdits = [new BlockedEdit(A, changes: true)] };
-        var result = Price(Request(Line("1")).Accept("2026-06-30"), Data(), rates);
-        Assert.Equal(["1 2026-06-30"], Show(Price(Request(Line("1")), Data(), rates).Offer));
-        Assert.Equal(["synthetic edits"], result.Provisional.Estimate().Amounts[AmountKind.Allowed].BeforeEdits);
+        var rates = new SyntheticSystem((A, 100, Half)) { Edits = EditSetting.Practitioner };
+        var data = Data().AwaitingLicense(cptContent: true);
+        var result = Price(Request(Line("1")).Accept("2026-06-30"), data, rates);
+        Assert.Equal(["1 2026-06-30"], Show(Price(Request(Line("1")), data, rates).Offer));
+        Assert.Equal(["Procedure-to-procedure edits", "Medically unlikely edits"], result.Provisional.Estimate().Amounts[AmountKind.Allowed].BeforeEdits);
         Assert.Contains(ReasonCodes.BeforeEdits, result.Provisional!.Labels.Codes());
     }
 

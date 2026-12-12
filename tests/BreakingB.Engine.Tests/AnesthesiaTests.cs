@@ -24,7 +24,7 @@ public sealed class AnesthesiaTests
     private static readonly string Local = Zip(1);
     private static readonly string Unpublished = Zip(2);
 
-    private static readonly Snapshot World = new()
+    private static readonly Snapshot World = new Snapshot
     {
         BaseUnits = Dataset("anesthesia-base-units", Release(new BaseUnits([(Anesthesia, 5m, Row("anesthesia_base_units", 1))]))),
         // 2025's factors have none for qualifying participants, as before 2026.
@@ -46,7 +46,7 @@ public sealed class AnesthesiaTests
             .. Policy().Parameters,
             .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name.StartsWith("anesthesia-", StringComparison.Ordinal) || p.Name == "pfs-hpsa-bonus"),
         ]),
-    };
+    }.WithEmptyEdits();
 
     [Fact]
     [Trait("Req", "ENG-03")]

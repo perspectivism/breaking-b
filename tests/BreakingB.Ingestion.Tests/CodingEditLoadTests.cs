@@ -1,5 +1,9 @@
 using System.Globalization;
+using BreakingB.Catalog;
+using BreakingB.Engine;
 using BreakingB.Ingestion.Download;
+using BreakingB.Pricing;
+using Npgsql;
 using Xunit;
 
 namespace BreakingB.Ingestion.Tests;
@@ -42,11 +46,21 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
         Assert.Equal(0, _bench.Cms.FilesSent);
         Assert.Contains(MueLicense, _bench.Cms.Requests);
 
+        // Pricing knows why the table is missing (EXP-08).
+        var waiting = await SnapshotAsync(PricingData.ReadAsync);
+        Assert.Equal((true, false), (waiting.AwaitingLicense.Contains("ncci-mue-practitioner"), waiting.CptContent));
+
         await AcceptAsync("The terms.");
         await _bench.CheckAsync();
 
         Assert.Equal("published", await _bench.StatusAsync(name));
         Assert.Equal(["G0471|2|2|CMS Policy|[2027-01-01,2027-04-01)"], await _bench.ListAsync<string>("SELECT concat_ws('|', code, units, indicator, rationale, service_dates) FROM ref.edit_mue"));
+
+        // Priced from memory, with its row.
+        var snapshot = await SnapshotAsync(PricingData.ReadAsync);
+        var limit = snapshot.PractitionerUnitLimits.On(new DateOnly(2027, 2, 1))!.Data.Find("G0471")!;
+        Assert.Equal((2m, true, 3, true), (limit.Units, limit.PerDay, limit.Row.Number, snapshot.CptContent)); // After the notice and the header.
+        Assert.Empty(snapshot.AwaitingLicense);
     }
 
     [Fact]
@@ -69,6 +83,14 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
         await AcceptAsync("Other terms.");
         await _bench.CheckAsync();
         Assert.Equal(["Practitioner PTP Edits v330r0 part 1", "Practitioner PTP Edits v330r0 part 2"], await ServingAsync());
+
+        // Both parts price a day; each pair is found in its own.
+        var day = new DateOnly(2027, 2, 1);
+        var parts = (await SnapshotAsync(PricingData.ReadAsync)).PractitionerPairs.AllOn(day);
+        Assert.Equal(["Practitioner PTP Edits v330r0 part 1", "Practitioner PTP Edits v330r0 part 2"], parts.Select(p => p.Name).Order(StringComparer.Ordinal));
+        var edit = parts.Select(p => p.Data.Find("J0003", "G0471", day)).OfType<PairEdit>().Single();
+        Assert.Equal(('0', 9, null), (edit.Modifier, edit.Row.Number, edit.Deletion)); // The third row, after six title lines.
+        Assert.Null(parts.Select(p => p.Data.Find("G0471", "J0003", day)).OfType<PairEdit>().FirstOrDefault());
 
         // The next table: until its second part is published, the whole before it keeps pricing. Its first part matches
         // the earlier first part; compared with the whole earlier table, it would lose three rows in four.
@@ -118,6 +140,14 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
             ON CONFLICT (key) DO UPDATE SET value = excluded.value;
             """,
             new { sha = PageText.Sha256(terms) });
+
+    // As the pricing role reads it: no more than it needs (ENG-08).
+    private async Task<Snapshot> SnapshotAsync(Func<NpgsqlConnection, BundledReleases, Task<Snapshot>> read)
+    {
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench!.Database.ConnectionString) { Options = "-c role=app_reader" });
+        await using var connection = await source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        return await read(connection, await BundledReleases.PublishedByAsync(connection, DateOnly.MaxValue));
+    }
 
     private Task<IReadOnlyList<string>> ServingAsync() => _bench!.ListAsync<string>("SELECT name FROM release.active_releases() ORDER BY name");
 }

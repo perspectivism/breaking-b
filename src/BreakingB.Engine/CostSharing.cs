@@ -59,6 +59,13 @@ internal static class CostSharing
     // Returns what it leaves of each balance it draws on.
     private static List<(Key Key, Balance Left)> Split(Draft draft, PricingRequest request, List<Key> keys, Dictionary<Key, Balance> balances)
     {
+        if (draft.Denied is not null)
+        {
+            // Neither Medicare nor the patient pays for a line a coding edit denies (Medicare NCCI Policy Manual, introduction).
+            draft.Medicare = draft.Patient = Amount.Of(0);
+            return [];
+        }
+
         if (draft.PaysNothing is not null)
         {
             draft.Medicare = Amount.Of(0);

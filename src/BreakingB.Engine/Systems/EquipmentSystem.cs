@@ -18,7 +18,6 @@ public sealed class EquipmentSystem : PaymentSystem
     internal const string PortableOxygen = "dmepos.portable-oxygen";
     internal const string RentalHistory = "dmepos.rental-history";
     internal const string UnitsRule = "dmepos.units";
-    internal const string UnlikelyEdits = "dmepos.mue";
     internal const string WheelchairPurchase = "dmepos.wheelchair-purchase";
 
     private const int NerveStimulatorMonths = 2;
@@ -51,6 +50,9 @@ public sealed class EquipmentSystem : PaymentSystem
     public override IReadOnlyList<string> BaseDatasets { get; } = ["dmepos", "hcpcs", "zip-locality"];
 
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new PortableOxygenRule(1), new ChargeCap(LesserOf, 2)];
+
+    /// <summary>DMEPOS claims go to a DME MAC, which tests them against the DME supplier MUEs (ENG-10).</summary>
+    public override EditSetting? EditSetting => Engine.EditSetting.Supplier;
 
     public override bool Applies(LineContext line) => line.Data.Equipment.On(line.Day) is { } release
         ? release.Data.Rates.Items.ContainsKey(line.Line.Code)
@@ -158,7 +160,6 @@ public sealed class EquipmentSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        draft.Check(UnlikelyEdits, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", RuleCatalog.All[UnlikelyEdits].Name)), Draft.AfterFee);
         if (line.Line.Modifiers.Contains(Rental))
         {
             draft.Check(RentalHistory, CheckStatus.Skipped, new Reason(ReasonCodes.RequiresClaimHistory), Draft.AfterFee);

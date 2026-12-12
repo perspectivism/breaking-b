@@ -104,7 +104,7 @@ public sealed class PhysicianTests
         ],
         Indices);
 
-    private static readonly Snapshot World = new()
+    private static readonly Snapshot World = new Snapshot
     {
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
@@ -122,7 +122,7 @@ public sealed class PhysicianTests
         PrimaryCareShortage = Dataset("hpsa-primary-care", Release(new Dictionary<string, FileRow> { [Listed] = Row("hpsa_zip", 1) }.ToFrozenDictionary())),
         MentalHealthShortage = Dataset("hpsa-mental-health", Release(new Dictionary<string, FileRow> { [MentalHealthOnly] = Row("hpsa_zip", 2) }.ToFrozenDictionary())),
         Policy = new Policy([.. Policy().Parameters, .. Engine.Policy.BuiltIn.Parameters.Where(p => p.Name.StartsWith("pfs-", StringComparison.Ordinal))]),
-    };
+    }.WithEmptyEdits();
 
     [Fact]
     [Trait("Req", "PS-04")]

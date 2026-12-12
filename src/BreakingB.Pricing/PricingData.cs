@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 using BreakingB.Catalog;
 using BreakingB.Engine;
 using Dapper;
@@ -50,10 +51,13 @@ public static class PricingData
         var areas = reference.Equipment.Releases.ToDictionary(r => r.Release, r => r.Data);
         return new Snapshot
         {
+            AddOnEdits = await releases.EachAsync("ncci-add-on", ReadAddOnEditsAsync),
             Ambulance = await releases.EachAsync("ambulance", ReadAmbulanceAsync),
+            AwaitingLicense = await ReadAwaitingLicenseAsync(connection),
             Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
             BaseUnits = await releases.EachAsync("anesthesia-base-units", ReadBaseUnitsAsync),
             Codes = reference.Codes,
+            CptContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.cpt_content"),
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),
@@ -61,8 +65,68 @@ public static class PricingData
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,
+            PractitionerPairs = await releases.EachAsync("ncci-ptp-practitioner", ReadPairEditsAsync),
+            PractitionerUnitLimits = await releases.EachAsync("ncci-mue-practitioner", ReadUnitLimitsAsync),
             PrimaryCareShortage = reference.PrimaryCareShortage,
+            SupplierUnitLimits = await releases.EachAsync("ncci-mue-dme-supplier", ReadUnitLimitsAsync),
         };
+    }
+
+    // The datasets with a release, at least as new as any published, held until its license or terms are accepted (ING-20).
+    private static async Task<IReadOnlySet<string>> ReadAwaitingLicenseAsync(NpgsqlConnection connection) =>
+        (await connection.QueryAsync<string>(
+            $"SELECT DISTINCT r.dataset_id FROM release.release r WHERE r.status = 'held' AND r.held_reason IN ('license', 'terms') AND {Newest}")).ToFrozenSet();
+
+    // A held release is current while it is at least as new as every published release of its dataset.
+    private const string Newest = """
+        make_date(coalesce(r.stated_year, r.year), coalesce(r.month, 12), 1) >= coalesce(
+          (SELECT max(lower(p.service_dates)) FROM release.release p WHERE p.dataset_id = r.dataset_id AND p.status = 'published'), '-infinity')
+        """;
+
+    // Whether the release's archived file left out its Level I rows (CPT-09).
+    private static Task<bool> FilteredAsync(NpgsqlConnection connection, Guid release) =>
+        connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM release.artifact WHERE release_id = @release AND filtered_sha256 IS NOT NULL)", new { release });
+
+    private static async Task<UnitLimits> ReadUnitLimitsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("edit_mue");
+        var rows = await connection.QueryAsync<(string Code, decimal Units, string Indicator, string Rationale, Guid Artifact, string Member, int Number)>(
+            "SELECT code, units, indicator, rationale, artifact_id, source_member, source_row FROM ref.edit_mue WHERE release_id = @release", new { release });
+        return new UnitLimits(
+            rows.ToFrozenDictionary(r => r.Code, r => new UnitLimit(r.Units, int.Parse(r.Indicator, CultureInfo.InvariantCulture), r.Rationale, files.Row(r.Artifact, r.Member, r.Number))),
+            await FilteredAsync(connection, release));
+    }
+
+    // Only the edits in effect on some date the release is for: a row deleted on its effective date never is.
+    private static async Task<PairEdits> ReadPairEditsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("edit_ptp");
+        var rows = await connection.QueryAsync<(string One, string Two, DateOnly Effective, DateOnly? Deletion, string Modifier, string Rationale, Guid Artifact, string Member, int Number)>(
+            """
+            SELECT column_one, column_two, effective, deletion, modifier_indicator, rationale, artifact_id, source_member, source_row
+            FROM ref.edit_ptp
+            WHERE release_id = @release AND effective < upper(service_dates) AND (deletion IS NULL OR deletion > greatest(effective, lower(service_dates)))
+            """,
+            new { release });
+        var file = rows.Select(r => files.Row(r.Artifact, r.Member, r.Number).File).FirstOrDefault() ?? new SourceFile(Guid.Empty, "edit_ptp", string.Empty);
+        return new PairEdits(file, rows.Select(r => (r.One, r.Two, r.Effective, r.Deletion, r.Modifier[0], r.Rationale, r.Number)), await FilteredAsync(connection, release));
+    }
+
+    private static async Task<AddOnEdits> ReadAddOnEditsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("edit_add_on");
+        var rows = await connection.QueryAsync<(string Type, string AddOn, string? Primary, DateOnly Effective, DateOnly? Deletion, Guid Artifact, string Member, int Number)>(
+            """
+            SELECT type, add_on, primary_code, effective, (SELECT min(d) FROM unnest(ARRAY[deletion, add_on_deletion, primary_deletion]) d), artifact_id, source_member, source_row
+            FROM ref.edit_add_on
+            WHERE release_id = @release AND effective < upper(service_dates)
+            """,
+            new { release });
+        return new AddOnEdits(
+            rows.GroupBy(r => r.AddOn).ToFrozenDictionary(
+                g => g.Key,
+                g => g.Select(r => new AddOnEdit(int.Parse(r.Type, CultureInfo.InvariantCulture), r.Primary, r.Effective, r.Deletion, files.Row(r.Artifact, r.Member, r.Number))).ToArray()),
+            await FilteredAsync(connection, release));
     }
 
     private static async Task<PhysicianRelease> ReadPhysicianAsync(NpgsqlConnection connection, Guid release)
@@ -141,12 +205,11 @@ public static class PricingData
     private static async Task<IReadOnlyDictionary<string, DateOnly>> ReadHeldAsync(NpgsqlConnection connection)
     {
         var held = await connection.QueryAsync<(string Dataset, DateOnly Since)>(
-            """
+            $"""
             SELECT r.dataset_id, min((e.at AT TIME ZONE 'UTC')::date)
             FROM release.release r
             CROSS JOIN LATERAL (SELECT max(at) AS at FROM release.release_event WHERE release_id = r.id AND to_status = 'held') e
-            WHERE r.status = 'held' AND make_date(coalesce(r.stated_year, r.year), coalesce(r.month, 12), 1) >= coalesce(
-              (SELECT max(lower(p.service_dates)) FROM release.release p WHERE p.dataset_id = r.dataset_id AND p.status = 'published'), '-infinity')
+            WHERE r.status = 'held' AND {Newest}
             GROUP BY r.dataset_id
             """);
         return held.ToDictionary(h => h.Dataset, h => h.Since);

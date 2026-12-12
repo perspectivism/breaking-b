@@ -1,0 +1,97 @@
+# Coding edits (ENG-10)
+
+How the National Correct Coding Initiative (NCCI) edits affect Medicare Part B claims, how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) tables, and what it does with them. **Status: implemented in Spec 2 C3** for practitioner and durable medical equipment (DME) supplier claims; what each family covers is in [rule coverage](../reference/rule-coverage.md#common-rules).
+
+## Contents
+
+- [Sources](#sources)
+- [Tables](#tables)
+- [Effects CMS documents](#effects-cms-documents)
+- [How Breaking B applies them](#how-breaking-b-applies-them)
+- [Check completeness](#check-completeness)
+- [Limits](#limits)
+- [Open questions](#open-questions)
+- [Related](#related)
+
+## Sources
+
+Retrieved 2026-12-12.
+
+| Ref | Source |
+| --- | --- |
+| S1 | [Medicare NCCI procedure-to-procedure (PTP) edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits) |
+| S2 | [Medicare NCCI medically unlikely edits (MUEs)](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues) |
+| S3 | [Medicare NCCI add-on code edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits) |
+| S4 | [NCCI Policy Manual for Medicare, 2027, chapter I](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-ch1.pdf) |
+| S5 | [NCCI Policy Manual for Medicare, 2027, introduction](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-introduction.pdf) |
+
+## Tables
+
+CMS posts each table quarterly. Every table holds Current Procedural Terminology (CPT) content, so each file needs the American Medical Association (AMA) license CMS shows for its path, even where the page links the file directly ([data licensing](../data-licensing.md)). The [source definitions](../../data/sources/) record each layout.
+
+| Dataset | Table | Form |
+| --- | --- | --- |
+| `ncci-ptp-practitioner` | PTP edits for practitioners | Four text files a quarter, each a part of one table ([parts](../data-pipeline.md)) |
+| `ncci-ptp-outpatient-hospital` | PTP edits for outpatient hospitals | The same; loaded, not yet used in pricing |
+| `ncci-mue-practitioner` | MUEs for practitioner services | One comma-separated file a quarter |
+| `ncci-mue-dme-supplier` | MUEs for DME supplier services | The same |
+| `ncci-mue-outpatient-hospital` | MUEs for outpatient hospital services | The same; loaded, not yet used in pricing |
+| `ncci-add-on` | Add-on code edits | One fixed-width text file, posted only when it changes |
+
+A PTP row has a column one code, a column two code, effective and deletion dates, a modifier indicator and a rationale. A row deleted on its effective date was never in effect. An MUE row has a code, its units and an MUE adjudication indicator (MAI). An add-on row has the add-on code, its type, a primary code (none where the contractor defines them), dates and notes.
+
+## Effects CMS documents
+
+- **PTP (S4, section E; S5):** when both codes of a pair are reported for one beneficiary on one date by the same provider, the column two code is denied. A modifier indicator of 0 means no modifier bypasses the edit; 1 means an NCCI PTP-associated modifier may, where the clinical circumstances justify it. The associated modifiers that are Healthcare Common Procedure Coding System (HCPCS) Level II are the anatomic modifiers and XE, XP, XS and XU; the others are CPT modifiers.
+- **MUE (S4, section V):** with MAI 1, units on a claim line above the MUE deny every unit on the line. With MAI 2 or 3, the units of the code on every line for the date of service are summed, and above the MUE every unit that day is denied. A contractor may bypass an MAI 3 edit on evidence that the units were provided and necessary. CMS keeps some MUE values confidential.
+- **Patient:** PTP and MUE denials cannot be billed to the beneficiary, and an Advance Beneficiary Notice cannot be used (S5).
+- **Add-on codes (S4, section W):** an add-on code is "rarely eligible" for payment alone. Type 1 lists every acceptable primary code; for type 2 the contractor lists them; type 3 lists some, and the contractor may accept others.
+
+## How Breaking B applies them
+
+- **Which table.** A payment system names the edit setting its claims go to: DME and supplies use the DME supplier MUEs and no PTP edits; every other system priced today uses the practitioner tables.
+- **When.** Before the reductions and other rules across lines, as claims processing does: a denied line takes no part in ranking ([ADR 0036](../adr/0036-coding-edits.md)).
+- **Which lines.** The other lines of the request on the same date of service. A line without an estimate is still on the claim; a line whose code or modifier is not valid on its date is not.
+- **PTP.** For a line in column two of a pair in effect on the day: indicator 0 denies it; indicator 1 denies it unless the line carries a Level II associated modifier; a CPT modifier, or an associated modifier only on the column one line, leaves the edit undetermined. The column one line is paid.
+- **MUE.** By the indicator, per line or per date of service. A denial needs the published limit, the units and the code on the request; nothing else.
+- **Denied.** The fee schedule amount stands. The allowed amount, Medicare's payment and the patient's responsibility are $0, with a trace step that cites the edit's row, a label at the top of the estimate, and the charge not compared.
+- **Add-on codes.** Findings only: no amount changes. A primary code is looked for on the same date.
+- **Findings.** Each check lists what it found: the edit, the lines it concerns, the release and the row ([API reference](../reference/api.md)). A check that ran and found nothing says "No published edit matched the checks performed."
+- **Memory.** The edits are held in memory with the bundle: 37.2 mebibytes (MiB) for the practitioner PTP edits of January 2027, as measured in [ADR 0036](../adr/0036-coding-edits.md).
+
+## Check completeness
+
+Each line lists the three families as `checked`, `partially_checked` or `skipped`, with the reason codes of [EXP-08](../../specs/02-application/spec.md) ([reason codes](../reference/reason-codes.md)):
+
+| Case | Status and reason | Amounts |
+| --- | --- | --- |
+| No release for the date or setting | `skipped`, `no_dataset_for_date_or_setting` | Before edits (PTP, MUE) |
+| The table waits for its license; CPT content is off | `skipped`, `cpt_content_disabled` | Before edits (PTP, MUE) |
+| The table waits for its license; CPT content is on | `skipped`, `source_authorization_missing` | Before edits (PTP, MUE) |
+| Loaded without its Level I rows, with a Level I line on the claim | `partially_checked`, `level_i_rows_filtered` | Before edits |
+| No MUE for the code | `partially_checked`, `not_published_by_cms`, with "No published MUE was found for this code; CMS keeps some MUE values confidential." | Unchanged |
+| Date of service MUE not exceeded | `partially_checked`, `requires_claim_history`: other claims may add units | Unchanged |
+| Type 2 or 3 add-on code without a listed primary code | `partially_checked`, `contractor_dependent` | Unchanged |
+| PTP modifier not settled | `partially_checked`, `modifier_rule_unconfirmed` | Before edits |
+| Estimate as of a reference date | adds `nearest_prior_release` | As above |
+
+Add-on code edits change no amount, so missing add-on data leaves the amounts as they are (ENG-11).
+
+## Limits
+
+- Outpatient hospital PTP edits and MUEs are loaded but applied only once outpatient hospital claims are priced (milestone E1).
+- Units on claims Breaking B cannot see are not counted.
+- Whether a modifier is clinically justified is not checked: a Level II associated modifier on the column two line is taken to bypass the edit, as claims processing does.
+- CPT modifiers' effect on PTP edits waits for an Admin to confirm their rules ([ADR 0021](../adr/0021-payment-modifiers.md)).
+- Evidence: no independent official reference for a priced claim with an edit was found, so the rules are [unverified](../accuracy.md); the tests use made-up codes and edits.
+
+## Open questions
+
+1. Whether the claims processing system bypasses an indicator 1 edit when the associated modifier is only on the column one code: S4 says "both services may be reported with the NCCI PTP-associated modifier" and does not say which line the edit software reads.
+
+## Related
+
+- [ADR 0036: Coding edits in memory](../adr/0036-coding-edits.md)
+- [Data pipeline](../data-pipeline.md)
+- [Payment systems](README.md)
+- [Pricing engine](../specification/pricing-engine.md)

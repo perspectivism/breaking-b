@@ -367,18 +367,7 @@ Response `200`:
               }
             }
           },
-          "attention": [
-            {
-              "reason": "not_implemented_in_release",
-              "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ],
-              "nextSteps": []
-            }
-          ],
+          "attention": [],
           "references": [],
           "bonuses": [],
           "trace": null,
@@ -387,24 +376,17 @@ Response `200`:
               "check": "common.validity",
               "status": "checked",
               "reasons": [],
-              "affects": []
+              "affects": [],
+              "findings": []
             },
             {
-              "check": "dmepos.mue",
-              "status": "skipped",
-              "reasons": [
-                {
-                  "reason": "not_implemented_in_release",
-                  "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
-                }
-              ],
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ]
+              "check": "dmepos.modifiers",
+              "status": "checked",
+              "reasons": [],
+              "affects": [],
+              "findings": []
             },
-            "… 2 more"
+            "… 4 more"
           ]
         }
       ]
@@ -783,16 +765,6 @@ Response `200`:
                 },
                 "… 1 more"
               ]
-            },
-            {
-              "reason": "not_implemented_in_release",
-              "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs.",
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ],
-              "nextSteps": []
             }
           ],
           "references": [],
@@ -803,24 +775,17 @@ Response `200`:
               "check": "common.validity",
               "status": "checked",
               "reasons": [],
-              "affects": []
+              "affects": [],
+              "findings": []
             },
             {
-              "check": "part-b-drugs.mue",
-              "status": "skipped",
-              "reasons": [
-                {
-                  "reason": "not_implemented_in_release",
-                  "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs."
-                }
-              ],
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ]
+              "check": "part-b-drugs.modifiers",
+              "status": "checked",
+              "reasons": [],
+              "affects": [],
+              "findings": []
             },
-            "… 1 more"
+            "… 3 more"
           ]
         }
       ]
@@ -1060,16 +1025,6 @@ Response `200`:
             },
             "attention": [
               {
-                "reason": "not_implemented_in_release",
-                "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs.",
-                "affects": [
-                  "allowed",
-                  "medicarePayment",
-                  "… 1 more"
-                ],
-                "nextSteps": []
-              },
-              {
                 "reason": "provisional",
                 "text": "Provisional estimate as of 2026-09-30, not your date of service 2026-12-10.",
                 "affects": [
@@ -1093,24 +1048,17 @@ Response `200`:
                     "text": "The estimate uses data from before the date of service, as you asked."
                   }
                 ],
-                "affects": []
+                "affects": [],
+                "findings": []
               },
               {
-                "check": "part-b-drugs.mue",
-                "status": "skipped",
-                "reasons": [
-                  {
-                    "reason": "not_implemented_in_release",
-                    "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs."
-                  }
-                ],
-                "affects": [
-                  "allowed",
-                  "medicarePayment",
-                  "… 1 more"
-                ]
+                "check": "part-b-drugs.modifiers",
+                "status": "checked",
+                "reasons": [],
+                "affects": [],
+                "findings": []
               },
-              "… 1 more"
+              "… 3 more"
             ]
           }
         ]
@@ -1366,18 +1314,7 @@ Response `200`:
               }
             }
           },
-          "attention": [
-            {
-              "reason": "not_implemented_in_release",
-              "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ],
-              "nextSteps": []
-            }
-          ],
+          "attention": [],
           "references": [],
           "bonuses": [],
           "trace": null,
@@ -1386,24 +1323,17 @@ Response `200`:
               "check": "common.validity",
               "status": "checked",
               "reasons": [],
-              "affects": []
+              "affects": [],
+              "findings": []
             },
             {
-              "check": "dmepos.mue",
-              "status": "skipped",
-              "reasons": [
-                {
-                  "reason": "not_implemented_in_release",
-                  "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
-                }
-              ],
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ]
+              "check": "dmepos.modifiers",
+              "status": "checked",
+              "reasons": [],
+              "affects": [],
+              "findings": []
             },
-            "… 2 more"
+            "… 4 more"
           ]
         }
       ]
@@ -1715,18 +1645,7 @@ Response `200`:
               }
             }
           },
-          "attention": [
-            {
-              "reason": "not_implemented_in_release",
-              "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ],
-              "nextSteps": []
-            }
-          ],
+          "attention": [],
           "references": [],
           "bonuses": [],
           "trace": null,
@@ -1735,24 +1654,17 @@ Response `200`:
               "check": "common.validity",
               "status": "checked",
               "reasons": [],
-              "affects": []
+              "affects": [],
+              "findings": []
             },
             {
-              "check": "dmepos.mue",
-              "status": "skipped",
-              "reasons": [
-                {
-                  "reason": "not_implemented_in_release",
-                  "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
-                }
-              ],
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ]
+              "check": "dmepos.modifiers",
+              "status": "checked",
+              "reasons": [],
+              "affects": [],
+              "findings": []
             },
-            "… 2 more"
+            "… 4 more"
           ]
         }
       ]
@@ -2007,24 +1919,17 @@ Response `200`:
               "check": "common.validity",
               "status": "checked",
               "reasons": [],
-              "affects": []
+              "affects": [],
+              "findings": []
             },
             {
-              "check": "dmepos.mue",
-              "status": "skipped",
-              "reasons": [
-                {
-                  "reason": "not_implemented_in_release",
-                  "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
-                }
-              ],
-              "affects": [
-                "allowed",
-                "medicarePayment",
-                "… 1 more"
-              ]
+              "check": "dmepos.modifiers",
+              "status": "checked",
+              "reasons": [],
+              "affects": [],
+              "findings": []
             },
-            "… 2 more"
+            "… 4 more"
           ],
           "qpStatus": null
         }
@@ -5413,18 +5318,7 @@ Response `200`:
                 }
               }
             },
-            "attention": [
-              {
-                "reason": "not_implemented_in_release",
-                "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs.",
-                "affects": [
-                  "allowed",
-                  "medicarePayment",
-                  "… 1 more"
-                ],
-                "nextSteps": []
-              }
-            ],
+            "attention": [],
             "references": [],
             "bonuses": [],
             "trace": null,
@@ -5433,24 +5327,17 @@ Response `200`:
                 "check": "common.validity",
                 "status": "checked",
                 "reasons": [],
-                "affects": []
+                "affects": [],
+                "findings": []
               },
               {
-                "check": "part-b-drugs.mue",
-                "status": "skipped",
-                "reasons": [
-                  {
-                    "reason": "not_implemented_in_release",
-                    "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs."
-                  }
-                ],
-                "affects": [
-                  "allowed",
-                  "medicarePayment",
-                  "… 1 more"
-                ]
+                "check": "part-b-drugs.modifiers",
+                "status": "checked",
+                "reasons": [],
+                "affects": [],
+                "findings": []
               },
-              "… 2 more"
+              "… 4 more"
             ]
           }
         ]
@@ -5762,18 +5649,7 @@ Response `200`:
                 }
               }
             },
-            "attention": [
-              {
-                "reason": "not_implemented_in_release",
-                "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs.",
-                "affects": [
-                  "allowed",
-                  "medicarePayment",
-                  "… 1 more"
-                ],
-                "nextSteps": []
-              }
-            ],
+            "attention": [],
             "references": [],
             "bonuses": [],
             "trace": null,
@@ -5782,24 +5658,17 @@ Response `200`:
                 "check": "common.validity",
                 "status": "checked",
                 "reasons": [],
-                "affects": []
+                "affects": [],
+                "findings": []
               },
               {
-                "check": "part-b-drugs.mue",
-                "status": "skipped",
-                "reasons": [
-                  {
-                    "reason": "not_implemented_in_release",
-                    "text": "This version of Breaking B does not do this yet: Medically unlikely edits for drugs."
-                  }
-                ],
-                "affects": [
-                  "allowed",
-                  "medicarePayment",
-                  "… 1 more"
-                ]
+                "check": "part-b-drugs.modifiers",
+                "status": "checked",
+                "reasons": [],
+                "affects": [],
+                "findings": []
               },
-              "… 2 more"
+              "… 4 more"
             ]
           }
         ]
@@ -5990,18 +5859,7 @@ Response `200`:
                 }
               }
             },
-            "attention": [
-              {
-                "reason": "not_implemented_in_release",
-                "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.",
-                "affects": [
-                  "allowed",
-                  "medicarePayment",
-                  "… 1 more"
-                ],
-                "nextSteps": []
-              }
-            ],
+            "attention": [],
             "references": [],
             "bonuses": [],
             "trace": null,
@@ -6010,24 +5868,17 @@ Response `200`:
                 "check": "common.validity",
                 "status": "checked",
                 "reasons": [],
-                "affects": []
+                "affects": [],
+                "findings": []
               },
               {
-                "check": "dmepos.mue",
-                "status": "skipped",
-                "reasons": [
-                  {
-                    "reason": "not_implemented_in_release",
-                    "text": "This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers."
-                  }
-                ],
-                "affects": [
-                  "allowed",
-                  "medicarePayment",
-                  "… 1 more"
-                ]
+                "check": "dmepos.modifiers",
+                "status": "checked",
+                "reasons": [],
+                "affects": [],
+                "findings": []
               },
-              "… 2 more"
+              "… 4 more"
             ]
           }
         ]
@@ -6055,7 +5906,7 @@ One line per row as newline-delimited JSON, with traces when trace=true.
 Response `200`:
 
 ```json
-"{\"claim\":1,\"line\":1,\"controlNumber\":\"TESTCLAIM1\",\"input\":{\"code\":\"J0739\",\"modifiers\":[],\"units\":\"3\",\"dateOfService\":\"2026-08-01\",\"zip\":null,\"state\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"J0739\",\"modifiers\":[],\"dateOfService\":\"2026-08-01\",\"units\":3,\"location\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"units\",\"dateOfService\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":\"Special coverage instructions apply\",\"text\":\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",\"source\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"coverage\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"part-b-drugs\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"23.52\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"6.00\"},{\"deductible\":\"notMet\",\"value\":\"30.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-08-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"uniform\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeAboveFeeSchedule\",\"reason\":{\"reason\":\"charge_above\",\"text\":\"The charge is above the fee schedule amount.\"},\"charge\":\"45.00\",\"feeSchedule\":\"30.00\",\"allowed\":\"30.00\",\"difference\":\"15.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"part-b-drugs\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic part-b-drugs data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-09-30\"}}},\"attention\":[{\"reason\":\"not_implemented_in_release\",\"text\":\"This version of Breaking B does not do this yet: Medically unlikely edits for drugs.\",\"affects\":[\"allowed\",\"medicarePayment\",\"patientResponsibility\"],\"nextSteps\":[]}],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[]},{\"check\":\"part-b-drugs.mue\",\"status\":\"skipped\",\"reasons\":[{\"reason\":\"not_implemented_in_release\",\"text\":\"This version of Breaking B does not do this yet: Medically unlikely edits for drugs.\"}],\"affects\":[\"allowed\",\"medicarePayment\",\"patientResponsibility\"]},{\"check\":\"part-b-drugs.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[]},{\"check\":\"part-b-drugs.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n{\"claim\":2,\"line\":1,\"controlNumber\":\"TESTCLAIM2\",\"input\":{\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"units\":\"1\",\"dateOfService\":\"2026-05-01\",\"zip\":\"00010\",\"state\":null,\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"dateOfService\":\"2026-05-01\",\"units\":1,\"location\":{\"zip\":\"00010\",\"state\":null},\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"modifiers\",\"units\",\"dateOfService\",\"zip\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":null,\"text\":\"No CMS coverage indicator is published for this code.\",\"source\":null,\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"dmepos\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"80.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"100.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"62.72\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"16.00\"},{\"deductible\":\"notMet\",\"value\":\"80.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-05-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"local\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeBelowFeeSchedule\",\"reason\":{\"reason\":\"charge_below\",\"text\":\"The charge is below the fee schedule amount. Medicare pays based on your charge.\"},\"charge\":\"80.00\",\"feeSchedule\":\"100.00\",\"allowed\":\"80.00\",\"difference\":\"-20.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"dmepos\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic dmepos data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-06-30\"}}},\"attention\":[{\"reason\":\"not_implemented_in_release\",\"text\":\"This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.\",\"affects\":[\"allowed\",\"medicarePayment\",\"patientResponsibility\"],\"nextSteps\":[]}],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[]},{\"check\":\"dmepos.mue\",\"status\":\"skipped\",\"reasons\":[{\"reason\":\"not_implemented_in_release\",\"text\":\"This version of Breaking B does not do this yet: Medically unlikely edits for equipment suppliers.\"}],\"affects\":[\"allowed\",\"medicarePayment\",\"patientResponsibility\"]},{\"check\":\"dmepos.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[]},{\"check\":\"dmepos.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n"
+"{\"claim\":1,\"line\":1,\"controlNumber\":\"TESTCLAIM1\",\"input\":{\"code\":\"J0739\",\"modifiers\":[],\"units\":\"3\",\"dateOfService\":\"2026-08-01\",\"zip\":null,\"state\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"J0739\",\"modifiers\":[],\"dateOfService\":\"2026-08-01\",\"units\":3,\"location\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"units\",\"dateOfService\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":\"Special coverage instructions apply\",\"text\":\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",\"source\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"coverage\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"part-b-drugs\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"23.52\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"6.00\"},{\"deductible\":\"notMet\",\"value\":\"30.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-08-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"uniform\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeAboveFeeSchedule\",\"reason\":{\"reason\":\"charge_above\",\"text\":\"The charge is above the fee schedule amount.\"},\"charge\":\"45.00\",\"feeSchedule\":\"30.00\",\"allowed\":\"30.00\",\"difference\":\"15.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"part-b-drugs\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic part-b-drugs data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-09-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"part-b-drugs.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.ptp-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"common.mue\",\"status\":\"partiallyChecked\",\"reasons\":[{\"reason\":\"not_published_by_cms\",\"text\":\"CMS does not publish what is needed.\"},{\"reason\":\"mue_not_published\",\"text\":\"No published MUE was found for this code; CMS keeps some MUE values confidential.\"}],\"affects\":[],\"findings\":[]},{\"check\":\"common.add-on-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"part-b-drugs.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n{\"claim\":2,\"line\":1,\"controlNumber\":\"TESTCLAIM2\",\"input\":{\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"units\":\"1\",\"dateOfService\":\"2026-05-01\",\"zip\":\"00010\",\"state\":null,\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"dateOfService\":\"2026-05-01\",\"units\":1,\"location\":{\"zip\":\"00010\",\"state\":null},\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"modifiers\",\"units\",\"dateOfService\",\"zip\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":null,\"text\":\"No CMS coverage indicator is published for this code.\",\"source\":null,\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"dmepos\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"80.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"100.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"62.72\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"16.00\"},{\"deductible\":\"notMet\",\"value\":\"80.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-05-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"local\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeBelowFeeSchedule\",\"reason\":{\"reason\":\"charge_below\",\"text\":\"The charge is below the fee schedule amount. Medicare pays based on your charge.\"},\"charge\":\"80.00\",\"feeSchedule\":\"100.00\",\"allowed\":\"80.00\",\"difference\":\"-20.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"dmepos\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic dmepos data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-06-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"dmepos.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.ptp-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"common.mue\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"common.add-on-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"dmepos.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n"
 ```
 
 ## Schemas
@@ -6352,6 +6203,16 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `status` | string | yes |  |
 | `reasons` | [ReasonBody](#reasonbody)[] | yes |  |
 | `affects` | string[] | yes |  |
+| `findings` | [CheckFindingBody](#checkfindingbody)[] | yes |  |
+
+### CheckFindingBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `reason` | string | yes |  |
+| `text` | string | yes |  |
+| `lines` | string[] | yes |  |
+| `source` | [SourceBody](#sourcebody) | yes |  |
 
 ### CitationBody
 

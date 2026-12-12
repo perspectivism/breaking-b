@@ -83,7 +83,8 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
         check.Rule,
         check.Status switch { CheckStatus.Checked => "checked", CheckStatus.PartiallyChecked => "partiallyChecked", _ => "skipped" },
         [.. check.Reasons.Select(Reason)],
-        [.. check.Affects.Select(Kind)]);
+        [.. check.Affects.Select(Kind)],
+        [.. check.Findings.Select(f => new CheckFindingBody(f.Reason.Code, f.Reason.Text, f.Lines, f.Source is { } source ? Source(source) : null))]);
 
     public static StepBody Step(TraceStep step) => new()
     {

@@ -16,12 +16,15 @@ public readonly record struct DateRange(DateOnly From, DateOnly Until)
 /// <param name="Serves">The dates of service it prices.</param>
 public sealed record Served<T>(Guid Release, string Name, IReadOnlyList<DateRange> Serves, T Data);
 
-/// <summary>The releases of one dataset in a bundle. No two price the same date.</summary>
+/// <summary>The releases of one dataset in a bundle. No two price the same date, except parts of one whole.</summary>
 /// <param name="Title">What a person would call it.</param>
 public sealed record Dataset<T>(string Id, string Title, IReadOnlyList<Served<T>> Releases)
 {
     /// <summary>The release that prices the date, if one is loaded.</summary>
     public Served<T>? On(DateOnly day) => Releases.FirstOrDefault(r => r.Serves.Any(s => s.Contains(day)));
+
+    /// <summary>For a dataset published in parts that price together, every part that prices the date.</summary>
+    public IReadOnlyList<Served<T>> AllOn(DateOnly day) => [.. Releases.Where(r => r.Serves.Any(s => s.Contains(day)))];
 
     /// <summary>Where a value in the release comes from, with the dates it is effective around the day priced (EXP-03).</summary>
     public RowSource Source(Served<T> release, FileRow row, string field, DateOnly day) =>

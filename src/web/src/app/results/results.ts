@@ -192,6 +192,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
                     <th scope="col">Check</th>
                     <th scope="col">Status</th>
                     <th scope="col">Why</th>
+                    <th scope="col">Found</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -203,6 +204,16 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
                       <td>
                         @for (reason of row.check.reasons; track reason.reason) {
                           <p>{{ reason.text }}</p>
+                        }
+                      </td>
+                      <td>
+                        @for (finding of row.check.findings; track $index) {
+                          <p>
+                            {{ finding.text }}
+                            @if (finding.source?.row) {
+                              Row {{ finding.source?.row }} of {{ finding.source?.file }}.
+                            }
+                          </p>
                         }
                       </td>
                     </tr>

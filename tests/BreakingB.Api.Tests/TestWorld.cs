@@ -131,6 +131,12 @@ public static class TestWorld
             new(new Guid("00000000-0000-7000-8000-000000000033"), "Synthetic ZIP codes July 2026", [Span("2026-07-01", "2028-01-01")], ZipCodes(pickupLocality: "1"))]),
     };
 
+    /// <summary>The cane's medically unlikely edit: at most 10 units on a line (synthetic).</summary>
+    public static UnitLimit CaneLimit => new(10, 1, "Synthetic rationale", Row("edit_mue", 1));
+
+    /// <summary><see cref="Snapshot"/> without the equipment suppliers' medically unlikely edits, which then cannot be evaluated.</summary>
+    public static readonly Snapshot WithoutUnitLimits = Snapshot with { Bundle = 5, SupplierUnitLimits = new("ncci-mue-dme-supplier", "Synthetic ncci-mue-dme-supplier data", []) };
+
     public static DateOnly On(string day) => DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     public static DateRange Span(string from, string until) => new(On(from), On(until));
@@ -147,6 +153,10 @@ public static class TestWorld
             new DrugRelease(new Dictionary<string, DrugLimit> { [Drug] = new(null, 10, 0.2m, Row("rate_drug", 1)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty),
             Span("2026-01-01", drugsUntil)),
         Equipment = Dataset("dmepos", Equipment(100), Span("2026-01-01", equipmentUntil)),
+        PractitionerPairs = Dataset("ncci-ptp-practitioner", new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "edit_ptp.txt"), [], false), Always),
+        PractitionerUnitLimits = Dataset("ncci-mue-practitioner", new UnitLimits(FrozenDictionary<string, UnitLimit>.Empty, false), Always),
+        SupplierUnitLimits = Dataset("ncci-mue-dme-supplier", new UnitLimits(new Dictionary<string, UnitLimit> { [Cane] = CaneLimit }.ToFrozenDictionary(), false), Always),
+        AddOnEdits = Dataset("ncci-add-on", new AddOnEdits(FrozenDictionary<string, AddOnEdit[]>.Empty, false), Always),
         Policy = new Policy([.. new[] { (Policy.Coinsurance, 0.2m), (Policy.Deductible, 100m), (Policy.Sequestration, 0.02m) }
             .Select(p => new PolicyParameter(p.Item1, Always.From, Always.Until, null, p.Item2, Source))]),
     };

@@ -234,7 +234,13 @@ public sealed record ReferenceBody(ReasonBody Label, string Status, string? Amou
 /// <param name="Label">What it is, or why its amount is unknown.</param>
 public sealed record BonusBody(string Rule, ReasonBody Label, AmountBody Amount);
 
-public sealed record CheckBody(string Check, string Status, IReadOnlyList<ReasonBody> Reasons, IReadOnlyList<string> Affects);
+/// <param name="Reasons">Why it is not fully checked; empty when it is.</param>
+/// <param name="Findings">What it found, such as a coding edit that matched (ENG-10).</param>
+public sealed record CheckBody(string Check, string Status, IReadOnlyList<ReasonBody> Reasons, IReadOnlyList<string> Affects, IReadOnlyList<CheckFindingBody> Findings);
+
+/// <param name="Lines">The IDs of the lines it concerns, this one first.</param>
+/// <param name="Source">The published row it comes from; null when nothing matched.</param>
+public sealed record CheckFindingBody(string Reason, string Text, IReadOnlyList<string> Lines, SourceBody? Source);
 
 public sealed record StepBody
 {

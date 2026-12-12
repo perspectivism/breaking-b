@@ -34,7 +34,8 @@ flowchart LR
   a[Validate codes and modifiers on each date] --> b[Find applicable payment systems]
   b --> c[Resolve required inputs]
   c --> d[Base amount per line]
-  d --> e[Adjustments, cross-line rules and charge caps, in each system's order]
+  d --> g[Coding edits]
+  g --> e[Adjustments, cross-line rules and charge caps, in each system's order]
   e --> h[Deductible and coinsurance]
   h --> i[Sequestration]
   i --> j[Totals, checks, trace]
@@ -87,7 +88,7 @@ Then, for all: deductible, coinsurance or copayment (OPPS caps it), and sequestr
 
 Multiplying percentages is order-free until rounding, but ranking and caps are not. Where no CMS source settles a step by its milestone (C1, C3, E1, E2), the engine reports it as `not_implemented_in_release`, keeps the amounts that do not depend on it, and withholds those that do, with the reason beside them.
 
-**Coding edits** are findings, and change no amount unless a CMS source documents the effect (ENG-10). A1 found one: above an MUE applied per day, CMS denies every unit on the current claim. C3 decides whether the engine has every input it needs to apply it.
+**Coding edits** are findings, and change no amount unless a CMS source documents the effect (ENG-10). They run before the rules across lines, as claims processing does, so a denied line takes no part in ranking. Three effects are documented and applied: a column two code of a procedure-to-procedure (PTP) pair is denied unless a modifier bypasses the edit, and units above an MUE deny the line, or every unit of the code that day. A denied line is allowed $0 and cannot be billed to the patient ([coding edits](../payment-systems/coding-edits.md)).
 
 ## Scope of cross-line rules
 
@@ -103,7 +104,8 @@ Lines are linked only by a recorded scope (ENG-09):
 | High-flow and portable oxygen | Patient, within 30 days; for modifiers QF and QB, the lines nearest in date | Verified; nearest in date is a convention |
 | Dialysis trip and its mileage | Patient, day, and origin and destination | Verified that they go together; matching them this way is a convention |
 | MUE, adjudication indicator 1 | Nothing: each line alone | Verified |
-| MUE, indicators 2 and 3 | Code, patient, provider or supplier, and date, across claims in a file | Verified |
+| MUE, indicators 2 and 3 | Code, patient, provider or supplier, and date, across claims in a file | Verified; within a request, its lines |
+| PTP edits | Patient, provider and date: the lines of a request | Verified |
 | ASC multiple procedures | Session | Verified |
 | OPPS packaging | Claim | Verified for Q1 and Q2; composite criteria open until E2 |
 | OPPS surgical discount | Session | Verified |

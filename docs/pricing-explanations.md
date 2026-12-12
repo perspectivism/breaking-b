@@ -168,6 +168,8 @@ A submitted charge is compared with the fee schedule amount before any cap, afte
 
 Each estimate lists the checks that apply to it as checked, partly checked or skipped, with reasons. What could change an amount is repeated in the attention list at the top, with a next step if there is one. [Rule coverage](reference/rule-coverage.md) lists what this version can check at all.
 
+A check's **Found** column lists what it matched, each with the source row. When a National Correct Coding Initiative (NCCI) edit denies a line, the line's allowed amount, Medicare payment and patient responsibility are $0, labeled with the edit, its row and the fact that the patient cannot be billed; the line leaves the encounter's other reductions, and the attention list and charge review name it. What each edit checks, and what it cannot, is in [coding edits](payment-systems/coding-edits.md).
+
 ## What Medicare does not pay
 
 Where a payment status means Medicare does not pay, the Medicare payment is a known $0 and patient responsibility is unavailable: nothing establishes what the provider may charge. If CMS publishes an amount for reference, it appears apart, and never in a total or comparison.

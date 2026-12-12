@@ -55,6 +55,7 @@ internal static class Invariants
         All(estimate.Facts.Labels, "label");
         All([estimate.Facts.ChargeReview.Reason], "charge");
         All(estimate.Checks.SelectMany(c => c.Reasons), "check");
+        All(estimate.Checks.SelectMany(c => c.Findings).Select(f => f.Reason), "finding");
         All(estimate.References.Select(r => r.Label), "reference");
         All(estimate.Bonuses.Select(b => b.Label), "bonus");
         foreach (var bonus in estimate.Bonuses)

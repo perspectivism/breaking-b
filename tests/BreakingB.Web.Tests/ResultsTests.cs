@@ -2,7 +2,9 @@ using System.Security.Cryptography;
 using System.Text;
 using BreakingB.Api.Tests;
 using BreakingB.Ingestion.Releases;
+using BreakingB.Pricing;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
@@ -51,10 +53,8 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(facts).ToContainTextAsync("Local amount");
         await Expect(facts).ToContainTextAsync("Assumes 1 unit.");
 
-        // The attention list names the amounts a skipped check affects, with the catalog's text.
-        var attention = page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" });
-        await Expect(attention).ToContainTextAsync("Medically unlikely edits for equipment suppliers");
-        await Expect(attention).ToContainTextAsync("Affects the allowed amount, estimated Medicare payment and estimated patient responsibility.");
+        // Nothing could change an amount, so there is no attention list.
+        await Expect(page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" })).ToHaveCountAsync(0);
 
         // One bar per deductible scenario, its segments adding up to the allowed amount, and the same amounts as text.
         var met = page.GetByRole(AriaRole.Figure).Filter(new() { HasText = "Deductible met" });
@@ -73,14 +73,16 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
         await page.GetByText("Checks", new() { Exact = true }).ClickAsync();
         var checks = page.GetByRole(AriaRole.Table, new() { Name = "Checks by line" });
-        await Expect(checks.GetByRole(AriaRole.Row).Filter(new() { HasText = "Medically unlikely edits for equipment suppliers" })).ToContainTextAsync("Skipped");
+        var mue = checks.GetByRole(AriaRole.Row).Filter(new() { HasText = "Medically unlikely edits" });
+        await Expect(mue).ToContainTextAsync("Checked");
+        await Expect(mue).ToContainTextAsync("No published edit matched");
         await Expect(page.GetByText("Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.")).ToBeVisibleAsync();
 
         // The order every result reads in (RES-06).
         Assert.True(await page.EvaluateAsync<bool>(
             """
             () => {
-              const order = ['.totals', 'aside.attention', 'app-line-result', 'details.below', 'p.note'].map(s => document.querySelector(s));
+              const order = ['.totals', 'app-line-result', 'details.below', 'p.note'].map(s => document.querySelector(s));
               return order.every((el, i) => el && (i === 0 || order[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
             }
             """));
@@ -91,6 +93,40 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
         // The bar's segment widths are set from script, which the Content Security Policy allows (SEC-07).
         Assert.Empty(await page.ViolationsAsync());
+    }
+
+    [Fact]
+    [Trait("Req", "RES-06")]
+    [Trait("Req", "EXP-08")]
+    [Trait("Req", "ENG-11")]
+    public async Task A_check_that_could_not_run_is_named_in_the_attention_list_between_the_amounts_and_the_lines()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(WithoutUnitLimits);
+        try
+        {
+            var page = await PricedAsync(charge: "80");
+
+            // The attention list names the amounts the skipped check affects, with the catalog's text.
+            var attention = page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" });
+            await Expect(attention).ToContainTextAsync("Medically unlikely edits could change this amount and could not be evaluated.");
+            await Expect(attention).ToContainTextAsync("Affects the allowed amount, estimated Medicare payment and estimated patient responsibility.");
+            await Expect(page.Locator("app-line-result")).Not.ToContainTextAsync("Charge review:");
+
+            await page.GetByText("Checks", new() { Exact = true }).ClickAsync();
+            var checks = page.GetByRole(AriaRole.Table, new() { Name = "Checks by line" });
+            await Expect(checks.GetByRole(AriaRole.Row).Filter(new() { HasText = "Medically unlikely edits" })).ToContainTextAsync("Skipped");
+            Assert.True(await page.EvaluateAsync<bool>(
+                """
+                () => {
+                  const order = ['.totals', 'aside.attention', 'app-line-result'].map(s => document.querySelector(s));
+                  return order.every((el, i) => el && (i === 0 || order[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+                }
+                """));
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
     }
 
     [Theory]

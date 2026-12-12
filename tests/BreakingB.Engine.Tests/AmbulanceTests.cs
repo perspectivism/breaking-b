@@ -33,7 +33,7 @@ public sealed class AmbulanceTests
         Rate(AirMiles, 30.05m, 45.05m, null, 45.05m),
     ]);
 
-    private static readonly Snapshot World = new()
+    private static readonly Snapshot World = new Snapshot
     {
         Ambulance = Dataset("ambulance", Release(Rates)),
         Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Codes.Append("E0100").Select(c => Code(c, pricing: "52")), new[] { "GJ", "GM", "KX", "QL", "QN" }.Select(m => Code(m))))),
@@ -41,7 +41,7 @@ public sealed class AmbulanceTests
             new[] { (Urban, "urban", "01"), (Rural, "rural", "01"), (SuperRural, "super_rural", "01"), (Elsewhere, "urban", "99"), (RuralElsewhere, "rural", "99") }
                 .Select((z, i) => (z.Item1, new Place("XX", "00001", z.Item3, z.Item2), false, Row("zip_locality", i + 1))), []))),
         Policy = Policy(),
-    };
+    }.WithEmptyEdits();
 
     [Theory]
     [Trait("Req", "GEO-02")]
