@@ -23,6 +23,7 @@ Retrieved 2026-12-12.
 | S3 | [First Coast, terms of use](https://medicare.fcso.com/help-and-references/terms-use) |
 | S4 | Relative value file layout, attachment A: status C ([physician fee schedule](physician-fee-schedule.md#sources)) |
 | S5 | [First Coast, Florida payment localities by county](https://medicare.fcso.com/fee-schedules/florida-payment-localities-county) |
+| S6 | [First Coast, differences between fee schedule file types](https://medicare.fcso.com/fee-schedules/differences-between-fee-schedule-file-types) |
 
 ## Release files
 
@@ -69,7 +70,7 @@ Against the canonical list in [Spec 2 section 3](../../specs/02-application/spec
 ## Open questions
 
 1. Whether First Coast applies the multiple surgery, bilateral and assistant rules to its own amounts as CMS's indicators say (open item 64).
-2. How often First Coast replaces a year's files: S1 shows only a last-updated date, and no page read states a schedule. A changed file at the same address is read as a correction.
+2. How often First Coast replaces a year's files: S6 says the tab-delimited text files "are updated each quarter, as necessary", while S1 shows only a last-updated date. A changed file at the same address is read as a correction.
 
 ## Related
 
