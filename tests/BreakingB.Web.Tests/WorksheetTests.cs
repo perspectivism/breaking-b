@@ -253,6 +253,21 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
     }
 
     [Fact]
+    [Trait("Req", "CODE-07")]
+    [Trait("Req", "EXP-03")]
+    public async Task The_line_shows_the_codes_own_coding_edits_for_reference_before_pricing()
+    {
+        var page = await ReadyAsync();
+
+        // The cane's medically unlikely edit for equipment suppliers, with its row; it changes no amount (synthetic).
+        var edits = page.GetByRole(AriaRole.List, new() { Name = "Line 1 coding edits" });
+        await Expect(edits).ToContainTextAsync($"Synthetic ncci-mue-dme-supplier data: Up to 10 units of {Cane} on each claim line (adjudication indicator 1).");
+        await Expect(edits).ToContainTextAsync("edit_mue.txt row 1");
+        await Expect(page.Locator(".hint.edits")).ToContainTextAsync("CMS coding edits, for reference; they change no amount:");
+        Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
+    }
+
+    [Fact]
     [Trait("Req", "GEO-04")]
     public async Task A_ZIP_code_CMS_does_not_list_is_never_replaced_and_a_state_can_be_chosen()
     {

@@ -114,6 +114,7 @@ public sealed class PricingEngine
         return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap, available)
         {
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
+            Edits = CodingEdits.Facts(line.Code, line.DateOfService, systems.Select(s => s.EditSetting).OfType<EditSetting>(), data),
         };
     }
 
@@ -367,4 +368,7 @@ public sealed record RequiredInputs(IReadOnlyList<InputNeed> Inputs, IReadOnlyLi
 {
     /// <summary>CMS's coverage indicator on the date of service; null when the code was not found (CODE-06).</summary>
     public CodeCoverage? Coverage { get; init; }
+
+    /// <summary>The code's own coding edits on the date of service (CODE-07).</summary>
+    public IReadOnlyList<EditFact> Edits { get; init; } = [];
 }

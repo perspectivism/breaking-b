@@ -463,6 +463,21 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     }
 
     [Fact]
+    [Trait("Req", "CODE-07")]
+    [Trait("Req", "EXP-03")]
+    public async Task Required_inputs_carry_the_codes_own_edits_with_their_rows()
+    {
+        var response = await _client.Post("/api/v1/required-inputs", new { lines = new[] { new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01" } } });
+        var edit = Assert.Single((await response.JsonAsync()).GetProperty("lines")[0].GetProperty("edits").EnumerateArray());
+        Assert.Equal(("common.mue", "Synthetic ncci-mue-dme-supplier data", "mue_limit_line"), (edit.GetProperty("rule").GetString(), edit.GetProperty("table").GetString(), edit.GetProperty("text").GetProperty("reason").GetString()));
+        Assert.Equal(
+            $"Up to 10 units of {Cane} on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale (Synthetic release).",
+            edit.GetProperty("text").GetProperty("text").GetString());
+        Assert.Equal(1, edit.GetProperty("source").GetProperty("row").GetInt32());
+        Assert.Empty(edit.GetProperty("primaries").EnumerateArray());
+    }
+
+    [Fact]
     [Trait("Req", "EXP-08")]
     public async Task Policy_evaluation_returns_the_checks_alone()
     {

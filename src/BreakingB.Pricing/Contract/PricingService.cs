@@ -125,6 +125,11 @@ public sealed class PricingService(Snapshots snapshots)
                 [.. inputs.AvailableDates.Select(ResultWriter.Range)])
             {
                 Coverage = inputs.Coverage is { } coverage ? ResultWriter.Coverage(coverage) : null,
+                Edits = [.. inputs.Edits.Select(e => new EditFactBody(e.Rule, e.Table, ResultWriter.Reason(e.Text), e.Source is { } source ? ResultWriter.Source(source) : null)
+                {
+                    Primaries = e.Primaries,
+                    Notes = [.. e.Notes.Select(ResultWriter.Reason)],
+                })],
             };
         })]), []);
 

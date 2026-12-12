@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
-- **Affected scope:** ENG-08, ENG-09, ENG-10, ENG-11, EXP-08, ING-20, EDI-14, DB-03; C3
+- **Affected scope:** CODE-07, ENG-08, ENG-09, ENG-10, ENG-11, EXP-08, ING-20, EDI-14, DB-03; C3
 
 ## Contents
 
@@ -31,6 +31,7 @@ Option 3.
 - **Parts.** CMS splits each table into files; each loads as a release that names the whole, and the parts serve only together (ING-20).
 - **Order.** The edits run before the reductions and other rules across lines, as claims processing does: a denied line takes no part in ranking.
 - **Effects.** CMS documents three ([NCCI Policy Manual for Medicare, 2027](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-ch1.pdf), chapter I, sections E, V and W; [introduction](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-introduction.pdf)): the column two code of a PTP pair is denied unless a modifier bypasses an edit that allows it; units above a claim line MUE deny the line; units above a date of service MUE deny every unit of the code that day. None may be billed to the patient. Add-on code findings change no amount: CMS says an add-on code alone is "rarely eligible" for payment, not never (section W).
+- **A code's own edits.** The worksheet line lists the code's MUE and add-on code edit from the same tables before pricing, as reference information, and no PTP pairs (CODE-07, maintainer's decision of 2026-12-12).
 - **What is not seen.** Units on other claims for the same day (`requires_claim_history`), except in a bulk file where claims link (EDI-14); a CPT modifier's effect on a PTP edit until an Admin confirms it (ADR 0021).
 
 ### Consequences

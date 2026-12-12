@@ -232,8 +232,19 @@ input.units {
   margin: 0 0 var(--space-1);
 }
 
-.coverage .source {
+.coverage .source,
+.edits .source {
   display: block;
+}
+
+.edits ul {
+  margin: 0;
+  padding-inline-start: var(--space-3);
+}
+
+.edits-label,
+.primaries p {
+  margin: 0;
 }
 
 @media (width < 60rem) {

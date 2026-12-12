@@ -41,7 +41,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0033: Release pipeline and build metadata](0033-release-pipeline.md) | Accepted | CI-04, CI-10, K8S-04, LIC-07, LIC-08, SEC-05, SEC-13, ING-15; B13, F1, P1 |
 | [0034: Reading licensed CMS files to learn their layouts](0034-licensed-file-layouts.md) | Accepted | CPT-09, ING-04, ING-11, TST-04, PS-PFS, PS-ANE, PS-CLFS, ADJ-10; C1, C2, C3, C4 |
 | [0035: What C1 prices on the physician fee schedule and for anesthesia](0035-physician-pricing-scope.md) | Accepted | PS-PFS, PS-ANE, PS-10, ADJ-01 to ADJ-05, ADJ-08, ADJ-10, CPT-03, CODE-02, MOD-03, TST-04, WS-03; C1, C3 |
-| [0036: Coding edits in memory, applied before the rules across lines](0036-coding-edits.md) | Accepted | ENG-08, ENG-09, ENG-10, ENG-11, EXP-08, ING-20, EDI-14, DB-03; C3 |
+| [0036: Coding edits in memory, applied before the rules across lines](0036-coding-edits.md) | Accepted | CODE-07, ENG-08, ENG-09, ENG-10, ENG-11, EXP-08, ING-20, EDI-14, DB-03; C3 |
 
 ## Related
 

@@ -6701,6 +6701,19 @@ export interface components {
     DocumentsResponse: {
       documents: components['schemas']['DocumentBody'][];
     };
+    EditFactBody: {
+      /** @description What may be missing from it. */
+      notes: components['schemas']['ReasonBody'][];
+      /** @description An add-on code's primary codes as CMS lists them; empty where the Medicare contractor decides. */
+      primaries: string[];
+      /** @description The edit family's rule, as in the rule coverage list. */
+      rule: string;
+      source: null | components['schemas']['SourceBody'];
+      /** @description The table it comes from, which names the setting. */
+      table: string;
+      /** @description What the edit says, or why it is not known. */
+      text: components['schemas']['ReasonBody'];
+    };
     EncounterBody: {
       labels: components['schemas']['ReasonBody'][];
       lines: components['schemas']['LineBodyResult'][];
@@ -7133,6 +7146,8 @@ export interface components {
     LineInputs: {
       availablePricingDates: components['schemas']['DateRangeBody'][];
       coverage?: null | components['schemas']['CoverageBody'];
+      /** @description The code's own NCCI edits on the date of service, in each setting that pays for it: CMS reference information that changes no amount (CODE-07). */
+      edits: components['schemas']['EditFactBody'][];
       line: string;
       optional: components['schemas']['InputBody'][];
       paymentSystems: string[];

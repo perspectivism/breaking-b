@@ -1546,6 +1546,189 @@
                   "source",
                   "notCovered"
                 ]
+              },
+              "edits": {
+                "description": "The code\u0027s own NCCI edits on the date of service, in each setting that pays for it: CMS reference information that changes no amount (CODE-07).",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rule": {
+                      "description": "The edit family\u0027s rule, as in the rule coverage list.",
+                      "type": "string"
+                    },
+                    "table": {
+                      "description": "The table it comes from, which names the setting.",
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "What the edit says, or why it is not known.",
+                      "type": "object",
+                      "properties": {
+                        "reason": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reason",
+                        "text"
+                      ]
+                    },
+                    "source": {
+                      "description": "The row it comes from; null when there is none.",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "description": "file, input, step, policy, rule or supplied.",
+                          "type": "string"
+                        },
+                        "sourceId": {
+                          "description": "For file: the archived file\u0027s ID, for GET /api/v1/sources/{id}.",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "dataset": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "release": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "releaseId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "file": {
+                          "description": "The file, or the member of an archive.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "row": {
+                          "description": "The record\u0027s number in the file, from 1.",
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "field": {
+                          "description": "The loaded field.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "input": {
+                          "description": "For input: the request member.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "step": {
+                          "description": "For step: the step number, and the line when it is another line\u0027s.",
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "line": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "name": {
+                          "description": "For policy and rule: the parameter or rule.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "title": {
+                          "description": "For file: the dataset\u0027s name. For policy: the source document\u0027s title.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "effective": {
+                          "description": "For file: the dates of service the release is effective for, around the one priced.",
+                          "$ref": "#/properties/lines/items/properties/required/items/properties/indicator/properties/source/properties/effective"
+                        },
+                        "url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uri"
+                        },
+                        "retrieved": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    "primaries": {
+                      "description": "An add-on code\u0027s primary codes as CMS lists them; empty where the Medicare contractor decides.",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "notes": {
+                      "description": "What may be missing from it.",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "reason": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "text"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "rule",
+                    "table",
+                    "text",
+                    "source",
+                    "primaries",
+                    "notes"
+                  ]
+                }
               }
             },
             "required": [
@@ -1554,7 +1737,8 @@
               "required",
               "optional",
               "unavailable",
-              "availablePricingDates"
+              "availablePricingDates",
+              "edits"
             ]
           }
         }

@@ -9,6 +9,7 @@ How the National Correct Coding Initiative (NCCI) edits affect Medicare Part B c
 - [Effects CMS documents](#effects-cms-documents)
 - [How Breaking B applies them](#how-breaking-b-applies-them)
 - [Check completeness](#check-completeness)
+- [A code's own edits](#a-codes-own-edits)
 - [Limits](#limits)
 - [Open questions](#open-questions)
 - [Related](#related)
@@ -76,6 +77,12 @@ Each line lists the three families as `checked`, `partially_checked` or `skipped
 | Estimate as of a reference date | adds `nearest_prior_release` | As above |
 
 Add-on code edits change no amount, so missing add-on data leaves the amounts as they are (ENG-11).
+
+## A code's own edits
+
+Once a worksheet line has a code and a date of service, it lists the code's own edits for that date in each setting that pays for it (CODE-07), from the same tables: the MUE, per claim line or per day by its MAI, with CMS's rationale; and, for the practitioner setting, whether it is an add-on code, its type and the primary codes CMS lists, under **Primary codes**. Each names its table, release and row, or why it is not known, with the reasons above. They are reference information and change no amount: the priced line's checks decide. The REST API and the Model Context Protocol (MCP) tool return them with the line's required inputs (`edits` in the [API reference](../reference/api.md)).
+
+PTP pairs are not listed per code: a code can have thousands, and one matters only with the other code on the claim, which pricing checks. Level I codes and primary codes are shown only while CPT content is enabled (CPT-09).
 
 ## Limits
 

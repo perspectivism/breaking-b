@@ -8,6 +8,9 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 
 | Code | Text | In summaries | Applies to | Next steps |
 | --- | --- | --- | --- | --- |
+| `add_on_code_contractor` | {code} is an add-on code: the Medicare contractor decides which primary codes it is paid with (type 2, {release}). | An add-on code whose primary codes the Medicare contractor decides. | fact |  |
+| `add_on_code_listed` | {code} is an add-on code: Medicare pays it only with one of the primary codes CMS lists (type 1, {release}). | An add-on code paid only with a listed primary code. | fact |  |
+| `add_on_code_some_listed` | {code} is an add-on code: CMS lists some of its primary codes, and the Medicare contractor may accept others (type 3, {release}). | An add-on code with some primary codes listed by CMS. | fact |  |
 | `add_on_contractor_primary` | Add-on code {code} has none of the primary codes CMS lists on this date; the Medicare contractor decides which other primary codes it accepts ({release}). | An add-on code's primary code depends on the Medicare contractor. | finding |  |
 | `add_on_with_primary` | Add-on code {code} is reported with its primary code {primary} on line {primaryLine} ({release}). | An add-on code is reported with its primary code. | finding |  |
 | `add_on_without_primary` | Add-on code {code} is paid only with one of its primary codes, and none is on this date ({release}). | An add-on code has no primary code on the date. | finding |  |
@@ -29,7 +32,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `code_unknown` | {code} is not in the code set for {date}. | The code is not in the code set for the date of service. | result | Enter |
 | `contractor_dependent` | It depends on the Medicare contractor. |  | check |  |
 | `contractor_priced` | No national price; set by the Medicare contractor. |  | amount, charge, offer, result | Supply a rate |
-| `cpt_content_disabled` | CPT content is not enabled on this instance. |  | check |  |
+| `cpt_content_disabled` | CPT content is not enabled on this instance. |  | check, fact |  |
 | `deductible_not_the_same` | How much of the deductible other lines leave to this one is not certain. |  | amount |  |
 | `deductible_too_large` | The remaining deductible for {year} cannot be more than the annual {maximum}. | The remaining deductible is more than the annual deductible. | request | Enter |
 | `default_assignment` | Assumes the supplier or provider accepts assignment. |  | label | Enter |
@@ -46,7 +49,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `hpsa_bonus_undetermined` | Shortage area bonus undetermined: {why}. | Shortage area bonus undetermined. | bonus | Enter |
 | `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. |  | label |  |
 | `input_invalid` | {input} is not valid: {problem}. | An input is not valid. | amount, request | Enter |
-| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | check |  |
+| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | check, fact |  |
 | `limiting_charge` | Not assigned: the patient can owe up to the limiting charge of {amount}, less what Medicare pays. | Not assigned: the patient can owe up to the limiting charge. | label |  |
 | `line_unavailable` | Line {lines}: unavailable. | A line is unavailable. | total |  |
 | `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | Lines cannot be billed together as entered. | amount | Enter |
@@ -64,8 +67,11 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `modifiers_conflict` | Modifiers {modifiers} cannot be used together. | The modifiers cannot be used together. | amount, result | Enter |
 | `modifiers_not_published` | CMS publishes no amount for {code} with {modifiers}. | CMS publishes no amount for the code with these modifiers. | amount, result | Enter |
 | `mue_day_denied` | Medically unlikely edit: {units} units of {code} on {date}, on lines {lines}, are more than the {limit} allowed. Medicare denies all of them, and the patient cannot be billed for them ({release}). | Units above a medically unlikely edit for the day: denied. | charge, finding, label |  |
+| `mue_limit_day` | Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. A policy limit that is not overridden (adjudication indicator 2). CMS's rationale: {rationale} ({release}). | A medically unlikely edit per day, based on policy. | fact |  |
+| `mue_limit_day_clinical` | Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. The Medicare contractor may pay more with evidence that they were provided and medically necessary (adjudication indicator 3). CMS's rationale: {rationale} ({release}). | A medically unlikely edit per day, based on clinical benchmarks. | fact |  |
+| `mue_limit_line` | Up to {limit} {units} of {code} on each claim line (adjudication indicator 1). CMS's rationale: {rationale} ({release}). | A medically unlikely edit per claim line. | fact |  |
 | `mue_line_denied` | Medically unlikely edit: {units} units of {code} on one line are more than the {limit} allowed. Medicare denies all units on the line, and the patient cannot be billed for them ({release}). | Units above a medically unlikely edit on a line: denied. | charge, finding, label |  |
-| `mue_not_published` | No published MUE was found for this code; CMS keeps some MUE values confidential. |  | check |  |
+| `mue_not_published` | No published MUE was found for this code; CMS keeps some MUE values confidential. |  | check, fact |  |
 | `national_amount` | National fee schedule amount. Add a service location for a local estimate. |  | label | Enter |
 | `nearest_prior_release` | The estimate uses data from before the date of service, as you asked. |  | check |  |
 | `needs_claim_information` | It depends on {what}, which the line does not say. | It depends on claim information the line does not give. | check |  |
@@ -73,7 +79,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_charge` | Not compared: no charge supplied. |  | charge | Enter |
 | `no_common_date` | It depends on lines estimated as of different dates. |  | amount, check |  |
 | `no_data_for_date` | Breaking B has no data for {date} from this source: {source}. | Breaking B has no data for the date of service from a source. | amount, result | Load data, Reference date, Other date, Supply a rate |
-| `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. |  | check | Load data |
+| `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. |  | check, fact | Load data |
 | `no_edit_matched` | No published edit matched the checks performed. |  | finding |  |
 | `no_mileage_after_death` | Medicare pays no mileage when the patient is pronounced dead before being loaded. |  | amount, charge |  |
 | `no_payment_system` | No fee schedule that Breaking B prices from lists {code}. | No fee schedule that Breaking B prices from lists the code. | result | Supply a rate, Look up |
@@ -110,7 +116,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `requires_claim_history` | It needs earlier claims that Breaking B cannot see. |  | check |  |
 | `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply, and CMS's file layout says the contractor prices the service if it is covered. This is the amount CMS publishes. |  | label |  |
 | `setting_rarely_performed` | CMS marks this service as rarely or never performed in this setting. |  | label |  |
-| `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | check |  |
+| `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | check, fact |  |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | The latest update of a source is held. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `state_amount` | Priced for {location} as a whole: no ZIP code was given, and every ZIP code there has the same amount, so the exact location was not confirmed. | Priced for the state as a whole: no ZIP code was given, so the exact location was not confirmed. | label |  |
 | `supplied_rate` | Estimate using your supplied rate. |  | label |  |

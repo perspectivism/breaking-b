@@ -1,6 +1,6 @@
 # Functional requirements
 
-What Breaking B does: 206 requirements with their acceptance criteria. Quality, security and delivery requirements are in [Non-functional requirements](non-functional-requirements.md).
+What Breaking B does: 207 requirements with their acceptance criteria. Quality, security and delivery requirements are in [Non-functional requirements](non-functional-requirements.md).
 
 ## Contents
 
@@ -91,6 +91,7 @@ Full text: [Spec 2, section 6](../../specs/02-application/spec.md#6-code-sets-an
 | CODE-04 | Codes validated on the date of service | A code is refused before its add date and after its end date, with the versions recorded |
 | CODE-05 | Descriptions stored separately and all searchable | One result per code whichever description matched; none is overwritten |
 | CODE-06 | Coverage indicator shown as general information | Quoted label with source and date; absent from search; changes no amount |
+| CODE-07 | A code's own coding edits shown on the worksheet line | MUE and add-on facts by setting and date with release and row, or why none; no PTP list; absent from search; Level I only with CPT content; changes no amount |
 | CPT-01 | None mode is the default | A new instance serves no Level I content in any channel |
 | CPT-02 | Download mode uses CMS pricing files | After acceptance, covered files load with Level I rows |
 | CPT-03 | Upload mode adds licensed descriptions | Uploads add and never replace descriptions; a passing year never disables one; unknown codes show "not priced by Medicare" |

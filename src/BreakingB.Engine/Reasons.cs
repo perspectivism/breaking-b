@@ -51,6 +51,9 @@ public static class ReasonCatalog
 /// <summary>The codes in the catalog.</summary>
 public static class ReasonCodes
 {
+    public const string AddOnCodeContractor = "add_on_code_contractor";
+    public const string AddOnCodeListed = "add_on_code_listed";
+    public const string AddOnCodeSomeListed = "add_on_code_some_listed";
     public const string AddOnContractorPrimary = "add_on_contractor_primary";
     public const string AddOnWithPrimary = "add_on_with_primary";
     public const string AddOnWithoutPrimary = "add_on_without_primary";
@@ -107,6 +110,9 @@ public static class ReasonCodes
     public const string ModifiersConflict = "modifiers_conflict";
     public const string ModifiersNotPublished = "modifiers_not_published";
     public const string MueDayDenied = "mue_day_denied";
+    public const string MueLimitDay = "mue_limit_day";
+    public const string MueLimitDayClinical = "mue_limit_day_clinical";
+    public const string MueLimitLine = "mue_limit_line";
     public const string MueLineDenied = "mue_line_denied";
     public const string MueNotPublished = "mue_not_published";
     public const string NationalAmount = "national_amount";

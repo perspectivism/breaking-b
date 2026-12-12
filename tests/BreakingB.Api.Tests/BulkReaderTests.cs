@@ -167,7 +167,7 @@ public sealed class BulkReaderTests
     }
 
     private static LineInputs Needs(string system, bool zip = true) =>
-        new(system, [system], zip ? [new InputBody("zip", "Where it is priced.", [])] : [], [], null, []);
+        new(system, [system], zip ? [new InputBody("zip", "Where it is priced.", [])] : [], [], null, []) { Edits = [] };
 
     [Theory]
     [InlineData("=1+1", "'=1+1")]

@@ -417,6 +417,32 @@
                     }
                   </p>
                 }
+                @if (inputs(line.key)?.edits?.length) {
+                  <div class="hint edits">
+                    <p class="edits-label">
+                      CMS coding edits, for reference; they change no amount:
+                    </p>
+                    <ul [attr.aria-label]="'Line ' + n + ' coding edits'">
+                      @for (edit of inputs(line.key)!.edits; track $index) {
+                        <li>
+                          {{ edit.table }}: {{ edit.text.text }}
+                          @for (note of edit.notes; track note.reason) {
+                            {{ note.text }}
+                          }
+                          @if (edit.source) {
+                            <span class="source">{{ sourceText(edit.source) }}</span>
+                          }
+                          @if (edit.primaries.length) {
+                            <details class="primaries">
+                              <summary>Primary codes ({{ edit.primaries.length }})</summary>
+                              <p>{{ edit.primaries.join(", ") }}</p>
+                            </details>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
               </td>
               <td>
                 <label [for]="id('modifiers', line.key)" class="cell-label">

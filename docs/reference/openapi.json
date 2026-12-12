@@ -7940,6 +7940,56 @@
           }
         }
       },
+      "EditFactBody": {
+        "required": [
+          "rule",
+          "table",
+          "text",
+          "source",
+          "primaries",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "description": "The edit family\u0027s rule, as in the rule coverage list."
+          },
+          "table": {
+            "type": "string",
+            "description": "The table it comes from, which names the setting."
+          },
+          "text": {
+            "description": "What the edit says, or why it is not known.",
+            "$ref": "#/components/schemas/ReasonBody"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The row it comes from; null when there is none.",
+                "$ref": "#/components/schemas/SourceBody"
+              }
+            ]
+          },
+          "primaries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "An add-on code\u0027s primary codes as CMS lists them; empty where the Medicare contractor decides."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReasonBody"
+            },
+            "description": "What may be missing from it."
+          }
+        }
+      },
       "EncounterBody": {
         "required": [
           "lines",
@@ -9600,7 +9650,8 @@
           "required",
           "optional",
           "unavailable",
-          "availablePricingDates"
+          "availablePricingDates",
+          "edits"
         ],
         "type": "object",
         "properties": {
@@ -9651,6 +9702,13 @@
                 "$ref": "#/components/schemas/CoverageBody"
               }
             ]
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditFactBody"
+            },
+            "description": "The code\u0027s own NCCI edits on the date of service, in each setting that pays for it: CMS reference information that changes no amount (CODE-07)."
           }
         }
       },

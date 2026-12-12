@@ -66,6 +66,21 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     }
 
     [Fact]
+    [Trait("Req", "CODE-07")]
+    [Trait("Req", "ENG-06")]
+    public async Task Required_inputs_return_the_same_edits_as_rest()
+    {
+        var lines = new[] { new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01" } };
+        await using var client = await ConnectAsync("mcp-pricer");
+        var result = await CallAsync(client, "get_required_inputs", new { lines });
+
+        using var rest = api.As("mcp-pricer");
+        var expected = await (await rest.Post("/api/v1/required-inputs", new { lines })).JsonAsync();
+        Assert.True(JsonElement.DeepEquals(expected.GetProperty("lines")[0].GetProperty("edits"), result.GetProperty("lines")[0].GetProperty("edits")));
+        Assert.NotEmpty(result.GetProperty("lines")[0].GetProperty("edits").EnumerateArray());
+    }
+
+    [Fact]
     [Trait("Req", "MCP-01")]
     [Trait("Req", "RES-06")]
     [Trait("Req", "CODE-06")]

@@ -1866,7 +1866,40 @@ Response `200`:
         "text": "No CMS coverage indicator is published for this code.",
         "source": null,
         "notCovered": false
-      }
+      },
+      "edits": [
+        {
+          "rule": "common.mue",
+          "table": "Synthetic ncci-mue-dme-supplier data",
+          "text": {
+            "reason": "mue_limit_line",
+            "text": "Up to 10 units of E0100 on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale (Synthetic release)."
+          },
+          "source": {
+            "kind": "file",
+            "sourceId": "00000000-0000-4000-8000-000000000001",
+            "dataset": "ncci-mue-dme-supplier",
+            "release": "Synthetic release",
+            "releaseId": "00000000-0000-4000-8000-000000000001",
+            "file": "edit_mue.txt",
+            "row": 1,
+            "field": "units",
+            "input": null,
+            "step": null,
+            "line": null,
+            "name": null,
+            "title": "Synthetic ncci-mue-dme-supplier data",
+            "effective": {
+              "from": "2025-01-01",
+              "to": "2027-12-31"
+            },
+            "url": null,
+            "retrieved": null
+          },
+          "primaries": [],
+          "notes": []
+        }
+      ]
     }
   ]
 }
@@ -6421,6 +6454,17 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `documents` | [DocumentBody](#documentbody)[] | yes |  |
 
+### EditFactBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rule` | string | yes | The edit family's rule, as in the rule coverage list. |
+| `table` | string | yes | The table it comes from, which names the setting. |
+| `text` | [ReasonBody](#reasonbody) | yes | What the edit says, or why it is not known. |
+| `source` | [SourceBody](#sourcebody) | yes |  |
+| `primaries` | string[] | yes | An add-on code's primary codes as CMS lists them; empty where the Medicare contractor decides. |
+| `notes` | [ReasonBody](#reasonbody)[] | yes | What may be missing from it. |
+
 ### EncounterBody
 
 | Field | Type | Required | Description |
@@ -6842,6 +6886,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `unavailable` | [ReasonBody](#reasonbody) | yes |  |
 | `availablePricingDates` | [DateRangeBody](#daterangebody)[] | yes |  |
 | `coverage` | [CoverageBody](#coveragebody) |  |  |
+| `edits` | [EditFactBody](#editfactbody)[] | yes | The code's own NCCI edits on the date of service, in each setting that pays for it: CMS reference information that changes no amount (CODE-07). |
 
 ### LineReason
 

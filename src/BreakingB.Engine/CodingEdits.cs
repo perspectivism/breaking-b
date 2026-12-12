@@ -282,6 +282,96 @@ internal static class CodingEdits
         return new Outcome(AddOns, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.ContractorDependent), .. gaps], [new Finding(new Reason(ReasonCodes.AddOnContractorPrimary, details), [line.Line.Id], source)]);
     }
 
+    /// <summary>
+    /// The code's own edits on a day in each setting that pays for it (CODE-07): its MUE and whether it is an add-on code.
+    /// CMS reference information that decides no amount; pairs are only evaluated between lines.
+    /// </summary>
+    public static IReadOnlyList<EditFact> Facts(string code, DateOnly day, IEnumerable<EditSetting> settings, Snapshot data)
+    {
+        // A Level I code's edits are CPT content, served only while it is enabled (CPT-09).
+        if (CodeShape.IsLevelOne(code) && !data.CptContent)
+        {
+            return [];
+        }
+
+        var facts = new List<EditFact>();
+        foreach (var setting in settings.Distinct().Order())
+        {
+            facts.Add(UnitFact(code, day, setting, data));
+            if (setting == EditSetting.Practitioner)
+            {
+                facts.AddRange(AddOnFacts(code, day, data));
+            }
+        }
+
+        return facts;
+    }
+
+    private static EditFact UnitFact(string code, DateOnly day, EditSetting setting, Snapshot data)
+    {
+        var dataset = setting == EditSetting.Supplier ? data.SupplierUnitLimits : data.PractitionerUnitLimits;
+        if (dataset.On(day) is not { } release)
+        {
+            return new EditFact(Units, dataset.Title, Missing(data, dataset.Id), null);
+        }
+
+        if (release.Data.Find(code) is not { } limit)
+        {
+            return new EditFact(Units, dataset.Title, new Reason(release.Data.Filtered && CodeShape.IsLevelOne(code) ? ReasonCodes.LevelOneRowsFiltered : ReasonCodes.MueNotPublished), null);
+        }
+
+        var text = limit.Indicator switch
+        {
+            1 => ReasonCodes.MueLimitLine,
+            2 => ReasonCodes.MueLimitDay,
+            _ => ReasonCodes.MueLimitDayClinical,
+        };
+        return new EditFact(
+            Units,
+            dataset.Title,
+            new Reason(text, ("code", code), ("limit", Number(limit.Units)), ("units", limit.Units == 1 ? "unit" : "units"), ("rationale", limit.Rationale), ("release", release.Name)),
+            dataset.Source(release, limit.Row, "units", day));
+    }
+
+    private static IEnumerable<EditFact> AddOnFacts(string code, DateOnly day, Snapshot data)
+    {
+        var dataset = data.AddOnEdits;
+        if (dataset.On(day) is not { } release)
+        {
+            // Without the table, nothing says whether the code is an add-on code.
+            yield return new EditFact(AddOns, dataset.Title, Missing(data, dataset.Id), null);
+            yield break;
+        }
+
+        // Without its Level I rows, an add-on code whose primary codes are all Level I is missing, and other codes may
+        // miss some primary codes (CPT-09).
+        var edits = release.Data.On(code, day);
+        if (edits.Count == 0)
+        {
+            if (release.Data.Filtered)
+            {
+                yield return new EditFact(AddOns, dataset.Title, new Reason(ReasonCodes.LevelOneRowsFiltered), null);
+            }
+
+            yield break;
+        }
+
+        foreach (var type in edits.GroupBy(e => e.Type).OrderBy(g => g.Key))
+        {
+            var text = type.Key switch
+            {
+                1 => ReasonCodes.AddOnCodeListed,
+                2 => ReasonCodes.AddOnCodeContractor,
+                _ => ReasonCodes.AddOnCodeSomeListed,
+            };
+            yield return new EditFact(AddOns, dataset.Title, new Reason(text, ("code", code), ("release", release.Name)), dataset.Source(release, type.First().Row, "add_on", day))
+            {
+                Primaries = [.. type.Select(e => e.Primary).OfType<string>().Where(p => data.CptContent || !CodeShape.IsLevelOne(p)).Distinct().Order(StringComparer.Ordinal)],
+                Notes = release.Data.Filtered ? [new Reason(ReasonCodes.LevelOneRowsFiltered)] : [],
+            };
+        }
+    }
+
     // A check that ran and matched nothing (EXP-08).
     private static Finding None(LineContext line) => new(new Reason(ReasonCodes.NoEditMatched), [line.Line.Id], null);
 

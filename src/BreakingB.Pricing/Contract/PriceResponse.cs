@@ -374,6 +374,23 @@ public sealed record LineInputs(
 {
     [Description("CMS's coverage indicator on the date of service, as general reference information; null when the code was not found (CODE-06).")]
     public CoverageBody? Coverage { get; init; }
+
+    [Description("The code's own NCCI edits on the date of service, in each setting that pays for it: CMS reference information that changes no amount (CODE-07).")]
+    public required IReadOnlyList<EditFactBody> Edits { get; init; }
+}
+
+/// <summary>One of a code's own coding edits (CODE-07).</summary>
+public sealed record EditFactBody(
+    [property: Description("The edit family's rule, as in the rule coverage list.")] string Rule,
+    [property: Description("The table it comes from, which names the setting.")] string Table,
+    [property: Description("What the edit says, or why it is not known.")] ReasonBody Text,
+    [property: Description("The row it comes from; null when there is none.")] SourceBody? Source)
+{
+    [Description("An add-on code's primary codes as CMS lists them; empty where the Medicare contractor decides.")]
+    public required IReadOnlyList<string> Primaries { get; init; }
+
+    [Description("What may be missing from it.")]
+    public required IReadOnlyList<ReasonBody> Notes { get; init; }
 }
 
 public sealed record InputBody(string Input, string Reason, IReadOnlyList<string> Choices)

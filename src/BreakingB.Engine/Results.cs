@@ -303,6 +303,20 @@ public sealed record CodeCoverage(string? Label, RowSource? Source)
     }
 }
 
+/// <summary>One of a code's own coding edits on a day (CODE-07): CMS reference information that decides no amount.</summary>
+/// <param name="Rule">The edit family's rule.</param>
+/// <param name="Table">The table it comes from, for the setting.</param>
+/// <param name="Text">What the edit says, or why it is not known.</param>
+/// <param name="Source">The row it comes from; null when there is none.</param>
+public sealed record EditFact(string Rule, string Table, Reason Text, RowSource? Source)
+{
+    /// <summary>An add-on code's primary codes as CMS lists them.</summary>
+    public IReadOnlyList<string> Primaries { get; init; } = [];
+
+    /// <summary>What may be missing from it.</summary>
+    public IReadOnlyList<Reason> Notes { get; init; } = [];
+}
+
 public sealed record InputNeed(string Input, bool Required, string Reason, IReadOnlyList<string> Choices)
 {
     /// <summary>The rule that asks for it (WS-02).</summary>

@@ -255,6 +255,76 @@ public sealed class CodingEditTests
         });
     }
 
+    [Fact]
+    [Trait("Req", "CODE-07")]
+    [Trait("Rule", "common.mue")]
+    [Trait("Rule", "common.add-on-edits")]
+    public void A_code_shows_its_own_unit_limit_and_add_on_edit_with_their_rows_before_pricing()
+    {
+        var data = Edits(practitioner: Limits(limits: [(A, 2, 2), (B, 3, 1), (C, 4, 3)]), addOns: AddOns((B, 1, A), (B, 1, C), (C, 2, null)));
+        var engine = new PricingEngine([Rates]);
+
+        // Per day, from the adjudication indicator, with CMS's rationale and the row (Medicare NCCI Policy Manual, 2027,
+        // chapter I, section V). Pricing nothing, it changes no amount.
+        var a = Assert.Single(engine.Inputs(Line("1", A), data).Edits);
+        Assert.Equal(("common.mue", "The ncci-mue-practitioner data", ReasonCodes.MueLimitDay), (a.Rule, a.Table, a.Text.Code));
+        Assert.Equal(
+            "Up to 2 units of TEST-0001 a day for the patient, from all its lines and claims. A policy limit that is not overridden (adjudication indicator 2). CMS's rationale: Synthetic rationale (Synthetic release).",
+            a.Text.Text);
+        Assert.Equal(("ncci-mue-practitioner", 1, "units"), (a.Source!.Dataset, a.Source.Row.Number, a.Source.Field));
+
+        // An add-on code: its type, and the primary codes CMS lists (chapter I, section W).
+        var b = engine.Inputs(Line("1", B), data).Edits;
+        Assert.Equal([ReasonCodes.MueLimitLine, ReasonCodes.AddOnCodeListed], b.Select(f => f.Text.Code));
+        Assert.Equal([A, C], b[1].Primaries);
+        Assert.Equal(("ncci-add-on", 1, "add_on"), (b[1].Source!.Dataset, b[1].Source!.Row.Number, b[1].Source!.Field));
+
+        // Type 2: the Medicare contractor decides the primary codes; the clinical limit per day may be paid above.
+        var c = engine.Inputs(Line("1", C), data).Edits;
+        Assert.Equal([ReasonCodes.MueLimitDayClinical, ReasonCodes.AddOnCodeContractor], c.Select(f => f.Text.Code));
+        Assert.Empty(c[1].Primaries);
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-07")]
+    [Trait("Req", "CPT-09")]
+    [Trait("Rule", "common.mue")]
+    [Trait("Rule", "common.add-on-edits")]
+    public void A_code_says_why_its_edits_are_not_known_and_shows_no_level_i_content_without_cpt_content()
+    {
+        var engine = new PricingEngine([Rates]);
+
+        // No MUE row: CMS keeps some confidential. Not an add-on code: nothing to say.
+        Assert.Equal([ReasonCodes.MueNotPublished], engine.Inputs(Line("1", A), Edits()).Edits.Select(f => f.Text.Code));
+
+        // No tables for the date, or tables that wait for their license.
+        Assert.All(engine.Inputs(Line("1", A), Data()).Edits, f => Assert.Equal(ReasonCodes.NoDatasetForDateOrSetting, f.Text.Code));
+        Assert.Equal(2, engine.Inputs(Line("1", A), Data()).Edits.Count);
+        Assert.All(engine.Inputs(Line("1", A), Data().AwaitingLicense(cptContent: true)).Edits, f => Assert.Equal(ReasonCodes.SourceAuthorizationMissing, f.Text.Code));
+
+        // Loaded without Level I rows: an add-on code's Level I rows may be the ones missing.
+        var filtered = Edits(practitioner: Limits(filtered: true), addOns: AddOns((B, 1, A)) with { Filtered = true });
+        Assert.Equal([ReasonCodes.MueNotPublished, ReasonCodes.LevelOneRowsFiltered], engine.Inputs(Line("1", A), filtered).Edits.Select(f => f.Text.Code));
+        Assert.Equal([ReasonCodes.LevelOneRowsFiltered], engine.Inputs(Line("1", B), filtered).Edits[1].Notes.Codes());
+
+        // A Level I code's edits and Level I primary codes are CPT content (CPT-09).
+        var levelOne = Edits(practitioner: Limits(limits: (LevelOne, 1, 1)), addOns: AddOns((B, 1, LevelOne), (B, 1, A))) with { CptContent = false };
+        Assert.Empty(engine.Inputs(Line("1", LevelOne), levelOne).Edits);
+        Assert.Equal([A], engine.Inputs(Line("1", B), levelOne).Edits[1].Primaries);
+        Assert.Equal([LevelOne, A], engine.Inputs(Line("1", B), levelOne with { CptContent = true }).Edits[1].Primaries);
+    }
+
+    [Fact]
+    [Trait("Req", "CODE-07")]
+    [Trait("Rule", "common.mue")]
+    public void A_supplier_code_shows_the_suppliers_unit_limit_and_no_add_on_edit()
+    {
+        var supplier = new SyntheticSystem((A, 100, Always)) { Edits = EditSetting.Supplier };
+        var data = Edits(practitioner: Limits(limits: (A, 9, 1)), supplier: Limits(limits: (A, 1, 1)), addOns: AddOns((A, 1, B)));
+        var fact = Assert.Single(new PricingEngine([supplier]).Inputs(Line("1", A), data).Edits);
+        Assert.Equal(("The ncci-mue-dme-supplier data", "Up to 1 unit of TEST-0001 on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale (Synthetic release)."), (fact.Table, fact.Text.Text));
+    }
+
     private static Snapshot Edits(PairEdits? pairs = null, UnitLimits? practitioner = null, UnitLimits? supplier = null, AddOnEdits? addOns = null)
     {
         var data = Data().WithEdits(pairs ?? NoPairs, practitioner ?? NoLimits, supplier ?? NoLimits, addOns ?? NoAddOns);

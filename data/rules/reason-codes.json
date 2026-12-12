@@ -1,6 +1,27 @@
 {
   "reasons": [
     {
+      "code": "add_on_code_contractor",
+      "text": "{code} is an add-on code: the Medicare contractor decides which primary codes it is paid with (type 2, {release}).",
+      "summary": "An add-on code whose primary codes the Medicare contractor decides.",
+      "appliesTo": ["fact"],
+      "nextSteps": []
+    },
+    {
+      "code": "add_on_code_listed",
+      "text": "{code} is an add-on code: Medicare pays it only with one of the primary codes CMS lists (type 1, {release}).",
+      "summary": "An add-on code paid only with a listed primary code.",
+      "appliesTo": ["fact"],
+      "nextSteps": []
+    },
+    {
+      "code": "add_on_code_some_listed",
+      "text": "{code} is an add-on code: CMS lists some of its primary codes, and the Medicare contractor may accept others (type 3, {release}).",
+      "summary": "An add-on code with some primary codes listed by CMS.",
+      "appliesTo": ["fact"],
+      "nextSteps": []
+    },
+    {
       "code": "add_on_contractor_primary",
       "text": "Add-on code {code} has none of the primary codes CMS lists on this date; the Medicare contractor decides which other primary codes it accepts ({release}).",
       "summary": "An add-on code's primary code depends on the Medicare contractor.",
@@ -140,7 +161,7 @@
     {
       "code": "cpt_content_disabled",
       "text": "CPT content is not enabled on this instance.",
-      "appliesTo": ["check"],
+      "appliesTo": ["check", "fact"],
       "nextSteps": []
     },
     {
@@ -247,7 +268,7 @@
     {
       "code": "level_i_rows_filtered",
       "text": "Breaking B left out the parts of the file that need a CPT license.",
-      "appliesTo": ["check"],
+      "appliesTo": ["check", "fact"],
       "nextSteps": []
     },
     {
@@ -368,6 +389,27 @@
       "nextSteps": []
     },
     {
+      "code": "mue_limit_day",
+      "text": "Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. A policy limit that is not overridden (adjudication indicator 2). CMS's rationale: {rationale} ({release}).",
+      "summary": "A medically unlikely edit per day, based on policy.",
+      "appliesTo": ["fact"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_limit_day_clinical",
+      "text": "Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. The Medicare contractor may pay more with evidence that they were provided and medically necessary (adjudication indicator 3). CMS's rationale: {rationale} ({release}).",
+      "summary": "A medically unlikely edit per day, based on clinical benchmarks.",
+      "appliesTo": ["fact"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_limit_line",
+      "text": "Up to {limit} {units} of {code} on each claim line (adjudication indicator 1). CMS's rationale: {rationale} ({release}).",
+      "summary": "A medically unlikely edit per claim line.",
+      "appliesTo": ["fact"],
+      "nextSteps": []
+    },
+    {
       "code": "mue_line_denied",
       "text": "Medically unlikely edit: {units} units of {code} on one line are more than the {limit} allowed. Medicare denies all units on the line, and the patient cannot be billed for them ({release}).",
       "summary": "Units above a medically unlikely edit on a line: denied.",
@@ -377,7 +419,7 @@
     {
       "code": "mue_not_published",
       "text": "No published MUE was found for this code; CMS keeps some MUE values confidential.",
-      "appliesTo": ["check"],
+      "appliesTo": ["check", "fact"],
       "nextSteps": []
     },
     {
@@ -429,7 +471,7 @@
     {
       "code": "no_dataset_for_date_or_setting",
       "text": "Breaking B has no data for the date or setting.",
-      "appliesTo": ["check"],
+      "appliesTo": ["check", "fact"],
       "nextSteps": ["load"]
     },
     {
@@ -671,7 +713,7 @@
     {
       "code": "source_authorization_missing",
       "text": "The terms of the file it needs have not been accepted.",
-      "appliesTo": ["check"],
+      "appliesTo": ["check", "fact"],
       "nextSteps": []
     },
     {
