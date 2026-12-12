@@ -24,7 +24,11 @@ public sealed record PricingRequest
 /// <summary>A line of another claim in the same uploaded file, as reported (EDI-14).</summary>
 /// <param name="Claim">The claim's number in the file.</param>
 /// <param name="Line">The line's number in its claim.</param>
-public sealed record LinkedLine(int Claim, int Line, string Code, DateOnly DateOfService, decimal Units);
+public sealed record LinkedLine(int Claim, int Line, string Code, DateOnly DateOfService, decimal Units)
+{
+    /// <summary>Its modifiers, which say whether it is an assistant at surgery's line, so another provider's.</summary>
+    public IReadOnlyList<string> Modifiers { get; init; } = [];
+}
 
 public sealed record LineRequest
 {

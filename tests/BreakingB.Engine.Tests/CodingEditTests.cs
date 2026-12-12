@@ -191,6 +191,12 @@ public sealed class CodingEditTests
         Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.RequiresClaimHistory), (counted.Status, Assert.Single(counted.Reasons).Code));
         Assert.Equal(ReasonCodes.MueDayLinked, Assert.Single(counted.Findings).Reason.Code);
         Assert.Equal("100.00", within.Estimate().Amounts[AmountKind.Allowed].Show());
+
+        // An assistant at surgery's line on an earlier claim is another provider's, so it is not counted.
+        var assisted = Price(Request(Line("1", A, units: 2)) with { Linked = [new(1, 1, A, Day, 2) { Modifiers = ["AS"] }] }, data, rates).Requested;
+        var apart = Assert.Single(assisted.Estimate().Checks, c => c.Rule == "common.mue");
+        Assert.DoesNotContain(apart.Findings, f => f.Reason.Code is ReasonCodes.MueDayDeniedWithClaims or ReasonCodes.MueDayLinked);
+        Assert.Equal("200.00", assisted.Estimate().Amounts[AmountKind.Allowed].Show());
     }
 
     [Fact]

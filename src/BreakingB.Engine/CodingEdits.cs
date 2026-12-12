@@ -225,7 +225,11 @@ internal static class CodingEdits
         // file, from earlier claims for the same patient and billing provider (EDI-14). Claims Breaking B cannot see may
         // add more.
         var same = others.Where(o => o.Line.Code == line.Line.Code).Prepend(line).ToList();
-        var linked = request.Linked.Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService).ToList();
+        // An earlier claim's line is the same provider's as this one unless it marks an assistant at surgery.
+        var linked = request.Linked
+            .Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService)
+            .Where(l => PhysicianLines.SamePractitioner(line, line with { Line = line.Line with { Modifiers = l.Modifiers } }))
+            .ToList();
         var own = same.Sum(l => l.Units);
         var total = own + linked.Sum(l => l.Units);
         (string, string)[] Day(decimal units) => [.. details, ("units", Number(units)), ("lines", string.Join(", ", same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];

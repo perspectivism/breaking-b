@@ -155,7 +155,7 @@ public static class JobStore
             .Where(r => r.Fields.DateOfService is not null && r.Flag?.Reason != ReasonCodes.NotImplementedInRelease)
             .ToLookup(r => r.Current);
         return claims.ToDictionary(c => c.Claim, c => new ClaimLinks(
-            [.. lines[c.Claim].Select(l => new LinkedLine(l.Claim, l.Line, l.Fields.Code, l.Fields.DateOfService!.Value, Units(l.Fields.Units)))],
+            [.. lines[c.Claim].Select(l => new LinkedLine(l.Claim, l.Line, l.Fields.Code, l.Fields.DateOfService!.Value, Units(l.Fields.Units)) { Modifiers = l.Fields.Modifiers })],
             c.Unlinked));
 
         // As reported; a line that gives none counts one unit, as pricing does.
