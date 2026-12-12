@@ -164,10 +164,6 @@ public sealed class SearchService(NpgsqlDataSource database)
           UNION ALL SELECT 3, code FROM search.cpt_description WHERE to_tsvector('english', body) @@ websearch_to_tsquery('english', @q)
           UNION ALL SELECT 4, code FROM search.cpt_description WHERE body %> @q),
         found AS (SELECT code, min(tier) AS tier FROM candidate GROUP BY code),
-        described AS (
-          SELECT DISTINCT ON (d.code, d.type) d.code, d.type, d.body
-          FROM search.cpt_description d WHERE d.code IN (SELECT code FROM found)
-          ORDER BY d.code, d.type, d.upload_id DESC),
         scored AS (
           SELECT f.code, f.tier,
             max(d.body) FILTER (WHERE d.type = 'long') AS long,
@@ -175,7 +171,11 @@ public sealed class SearchService(NpgsqlDataSource database)
             max(d.body) FILTER (WHERE d.type = 'short') AS short,
             max(ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @q)) + word_similarity(@q, d.body)) AS score,
             (array_agg(d.type ORDER BY ts_rank(to_tsvector('english', d.body), websearch_to_tsquery('english', @q)) + word_similarity(@q, d.body) DESC, d.type))[1] AS best
-          FROM found f JOIN described d ON d.code = f.code
+          -- Each found code's newest description of each type, looked up by code, so through its index whatever the
+          -- planner guesses of how many codes were found.
+          FROM found f CROSS JOIN LATERAL (
+            SELECT DISTINCT ON (type) type, body FROM search.cpt_description
+            WHERE code = f.code ORDER BY type, upload_id DESC) d
           GROUP BY f.code, f.tier)
         SELECT code AS Code, long AS Long, medium AS Medium, short AS Short,
           (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched, score::float8 AS Score, best AS Best
