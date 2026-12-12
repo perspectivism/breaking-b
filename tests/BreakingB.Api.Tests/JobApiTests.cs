@@ -347,6 +347,68 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
     }
 
     [Fact]
+    [Trait("Req", "EDI-14")]
+    [Trait("Req", "BULK-05")]
+    [Trait("Rule", "common.mue")]
+    public async Task Units_on_claims_for_the_same_patient_and_supplier_are_summed_and_uncertain_matches_are_not_linked()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForLinkedClaims);
+        try
+        {
+            var client = api.As("owner-linked");
+            var (one, two, three) = (Synthetic837.Beneficiaries[0], Synthetic837.Beneficiaries[1], Synthetic837.Beneficiaries[2]);
+            // Two units of the cane a claim, on one day, under a limit of 3 a day (synthetic).
+            var cane = Synthetic837.Line(1, TestWorld.Cane, units: "2", charge: "1000", modifiers: "NU", date: "20260501").ToList();
+            var body = (IEnumerable<string>)
+            [
+                // The same patient and supplier on two claims: 4 units that day.
+                .. Synthetic837.Parties(), .. Synthetic837.Member(3, one, "19400101"), Synthetic837.Claim("TESTCLAIM1"), .. cane, Synthetic837.Claim("TESTCLAIM2"), .. cane,
+                // Another patient: not linked.
+                .. Synthetic837.Member(4, two, "19400101"), Synthetic837.Claim("TESTCLAIM3"), .. cane,
+                // One identifier with two birth dates: uncertain, so neither claim is linked, and both say so.
+                .. Synthetic837.Member(5, three, "19400101"), Synthetic837.Claim("TESTCLAIM4"), .. cane,
+                .. Synthetic837.Member(6, three, "19410101"), Synthetic837.Claim("TESTCLAIM5"), .. cane,
+            ];
+            var location = (await UploadAsync(client, Synthetic837.File(body), "?priceAll=true")).Headers.Location!.ToString();
+            await api.RunJobsAsync();
+            var lines = (await (await client.Get(location + "/results.json?trace=true")).JsonAsync()).GetProperty("lines").EnumerateArray().ToList();
+            var mue = lines.ToDictionary(
+                l => l.GetProperty("claim").GetInt32(),
+                l => l.GetProperty("requested").GetProperty("estimates")[0].GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("check").GetString() == "common.mue"));
+            string Finding(int claim) => mue[claim].GetProperty("findings")[0].GetProperty("reason").GetString()!;
+            string[] Reasons(int claim) => [.. mue[claim].GetProperty("reasons").EnumerateArray().Select(r => r.GetProperty("reason").GetString()!)];
+
+            // The earlier claim is priced; the later one's units are denied, and its check names the claim it counted.
+            Assert.Equal(ReasonCodes.NoEditMatched, Finding(1));
+            Assert.Equal(ReasonCodes.MueDayDeniedWithClaims, Finding(2));
+            Assert.Contains("claim 1 line 1", mue[2].GetProperty("findings")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+            Assert.Equal("0.00", Allowed(lines, 2));
+            Assert.NotEqual("0.00", Allowed(lines, 1));
+
+            // Different patients, and an uncertain match: nothing summed, the uncertain claims reported.
+            Assert.All([3, 4, 5], claim => Assert.Equal(ReasonCodes.NoEditMatched, Finding(claim)));
+            Assert.Equal([ReasonCodes.RequiresClaimHistory], Reasons(3));
+            Assert.All([4, 5], claim => Assert.Equal([ReasonCodes.RequiresClaimHistory, ReasonCodes.ClaimsNotLinked], Reasons(claim)));
+
+            // The identifiers are never stored or logged: only the numbers that link the claims.
+            var stored = await api.StoredAsync(location);
+            Assert.All(new[] { one, two, three, Synthetic837.FakeNpi, "19400101", "19410101" }, value =>
+            {
+                Assert.DoesNotContain(value, stored, StringComparison.Ordinal);
+                Assert.DoesNotContain(api.Logs, l => l.Contains(value, StringComparison.Ordinal));
+            });
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+
+        static string Allowed(List<JsonElement> lines, int claim) =>
+            lines.Single(l => l.GetProperty("claim").GetInt32() == claim).GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()!;
+    }
+
+    [Fact]
     [Trait("Req", "CPT-06")]
     public async Task Removing_CPT_content_deletes_jobs_with_a_Level_I_line()
     {
@@ -981,6 +1043,22 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
             await using var command = Database.Source.CreateCommand($"SELECT count(*) FROM {table} WHERE job_id = @id");
             command.Parameters.AddWithValue("id", Guid.Parse(location.Split('/')[^1]));
             return (long)(await command.ExecuteScalarAsync(Cancel))!;
+        }
+
+        /// <summary>Every row kept for a job, as text: the job, its inputs, claims, skipped claims and results.</summary>
+        public async Task<string> StoredAsync(string location)
+        {
+            await using var command = Database.Source.CreateCommand(
+                """
+                SELECT concat_ws('|',
+                  (SELECT string_agg(t::text, '|') FROM job.job t WHERE id = @id),
+                  (SELECT string_agg(t::text, '|') FROM job.job_input t WHERE job_id = @id),
+                  (SELECT string_agg(t::text, '|') FROM job.job_claim t WHERE job_id = @id),
+                  (SELECT string_agg(t::text, '|') FROM job.job_skipped t WHERE job_id = @id),
+                  (SELECT string_agg(t::text, '|') FROM job.job_result t WHERE job_id = @id))
+                """);
+            command.Parameters.AddWithValue("id", Guid.Parse(location.Split('/')[^1]));
+            return (string)(await command.ExecuteScalarAsync(Cancel))!;
         }
 
         /// <summary>Whether an upload holds the key now.</summary>

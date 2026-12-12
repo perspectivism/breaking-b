@@ -70,6 +70,7 @@ public static class ReasonCodes
     public const string ChargeBelowUncapped = "charge_below_uncapped";
     public const string ChargeEqual = "charge_equal";
     public const string ChargeZero = "charge_zero";
+    public const string ClaimsNotLinked = "claims_not_linked";
     public const string CoSurgeryDocumentation = "co_surgery_documentation";
     public const string CodeEnded = "code_ended";
     public const string CodeNotYet = "code_not_yet";
@@ -112,6 +113,9 @@ public static class ReasonCodes
     public const string ModifiersConflict = "modifiers_conflict";
     public const string ModifiersNotPublished = "modifiers_not_published";
     public const string MueDayDenied = "mue_day_denied";
+    public const string MueDayDeniedWithClaims = "mue_day_denied_with_claims";
+    public const string MueDayLinked = "mue_day_linked";
+    public const string MueDayLinkedUndetermined = "mue_day_linked_undetermined";
     public const string MueLimitDay = "mue_limit_day";
     public const string MueLimitDayClinical = "mue_limit_day_clinical";
     public const string MueLimitLine = "mue_limit_line";

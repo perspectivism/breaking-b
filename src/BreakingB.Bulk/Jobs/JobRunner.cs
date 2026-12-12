@@ -95,10 +95,17 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
                 page = await JobStore.InputsAsync(connection, lease.Job, after, options.ClaimsPerBatch);
             }
 
+            // Each claim with the lines of the earlier claims linked to it (EDI-14).
+            IReadOnlyDictionary<int, ClaimLinks> links;
+            await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+            {
+                links = page.Count == 0 ? new Dictionary<int, ClaimLinks>() : await JobStore.LinksAsync(connection, lease.Job, after, page[^1].Claim);
+            }
+
             var results = new List<ResultRow>();
             foreach (var claim in page.GroupBy(r => r.Claim))
             {
-                results.AddRange(await PriceClaimAsync(lease, [.. claim], levelOneServed));
+                results.AddRange(await PriceClaimAsync(lease, [.. claim], levelOneServed, links.GetValueOrDefault(claim.Key)));
             }
 
             var last = page.Select(r => r.Claim).Distinct().Count() < options.ClaimsPerBatch;
@@ -138,7 +145,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
     /// minutes) is left out and reported with its flag; every other line is priced, so the engine withholds what
     /// depends on a flagged line and prices the rest (EDI-07).
     /// </summary>
-    private async Task<IReadOnlyList<ResultRow>> PriceClaimAsync(Lease lease, IReadOnlyList<InputRow> lines, bool levelOneServed)
+    private async Task<IReadOnlyList<ResultRow>> PriceClaimAsync(Lease lease, IReadOnlyList<InputRow> lines, bool levelOneServed, ClaimLinks? links)
     {
         var bundle = lease.BundleId?.ToString(CultureInfo.InvariantCulture);
         var held = lines.Where(l => l.Fields.DateOfService is null || l.Flag?.Reason is ReasonCodes.NotImplementedInRelease || (!levelOneServed && JobLines.IsLevelOne(l.Fields)))
@@ -151,7 +158,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         if (priced.Count > 0)
         {
             var body = new PriceRequestBody { Lines = [.. priced.Select(l => JobLines.Body(l.Line, l.Fields))], BundleId = bundle, Include = [RequestReader.Trace] };
-            var outcome = await pricing.PriceAsync(body, NoLoads, Today, Channels.Bulk);
+            var outcome = await pricing.PriceAsync(body, NoLoads, Today, Channels.Bulk, links);
             Collect(outcome, requested, provisional: null, unpriced);
             for (var i = 0; i < priced.Count && outcome.Errors.Count > 0; i++)
             {
@@ -166,7 +173,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             if (lease.Provisional && offer is { Sets.Count: > 0 })
             {
                 var accepted = body with { ReferenceDates = [.. offer.Sets.Select(s => new AcceptedDateBody { Lines = s.Lines, Date = s.Date })] };
-                Collect(await pricing.PriceAsync(accepted, NoLoads, Today, Channels.Bulk), requested: null, provisional, unpriced: null);
+                Collect(await pricing.PriceAsync(accepted, NoLoads, Today, Channels.Bulk, links), requested: null, provisional, unpriced: null);
             }
         }
 

@@ -126,6 +126,12 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "claims_not_linked",
+      "text": "Units on other claims in the file are not counted: this claim's patient or billing provider could not be matched to them reliably.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
       "code": "co_surgery_documentation",
       "text": "Medicare pays two surgeons for this procedure only with documentation that both were medically necessary.",
       "appliesTo": ["label"],
@@ -399,6 +405,27 @@
       "text": "Medically unlikely edit: {units} units of {code} on {date}, on lines {lines}, are more than the {limit} allowed. Medicare denies all of them, and the patient cannot be billed for them ({release}).",
       "summary": "Units above a medically unlikely edit for the day: denied.",
       "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_day_denied_with_claims",
+      "text": "Medically unlikely edit: {units} units of {code} on {date}, on lines {lines} of this claim and {linked} of earlier claims in the file for the same patient and supplier, are more than the {limit} allowed. Medicare denies the units on this claim, and the patient cannot be billed for them ({release}).",
+      "summary": "Units above a medically unlikely edit for the day, with earlier claims in the file: denied on this claim.",
+      "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_day_linked",
+      "text": "Medically unlikely edit: {units} units of {code} on {date}, counted with {linked} of earlier claims in the file, are within the {limit} allowed ({release}).",
+      "summary": "Units counted with earlier claims in the file are within a medically unlikely edit for the day.",
+      "appliesTo": ["finding"],
+      "nextSteps": []
+    },
+    {
+      "code": "mue_day_linked_undetermined",
+      "text": "Medically unlikely edit: {units} units of {code} on {date}, on lines {lines} of this claim and {linked} of earlier claims in the file with the same billing provider, are more than the {limit} allowed. Whether one clinician provided them all is not read from the file, so no unit is denied ({release}).",
+      "summary": "Units with earlier claims of the same billing provider exceed a medically unlikely edit for the day; not denied.",
+      "appliesTo": ["finding"],
       "nextSteps": []
     },
     {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using BreakingB.Engine;
 using BreakingB.Pricing.Contract;
 
@@ -10,7 +11,7 @@ namespace BreakingB.Bulk.Reading;
 /// segment. Each segment, element and qualifier value used here is listed with its public source in
 /// docs/bulk-and-edi.md (EDI-04, EDI-13); S1 to S6 name those sources.
 /// </summary>
-public static class ProfessionalClaims
+public static partial class ProfessionalClaims
 {
     /// <summary>The implementation this reader supports (S1 Table 4, GS08).</summary>
     public const string Implementation = "005010X222A1";
@@ -29,6 +30,11 @@ public static class ProfessionalClaims
         string? billingZip = null;
         string? entity = null;
         ClaimDraft? draft = null;
+
+        // Who the claims are for and from, held only in memory (EDI-14, BULK-05).
+        string? patient = null;
+        string? birthDate = null;
+        string? provider = null;
 
         while (await x12.NextAsync(cancellationToken) is { } segment)
         {
@@ -71,16 +77,30 @@ public static class ProfessionalClaims
 
                     residenceState = null;
                     patientZip = null;
+                    patient = null;
+                    birthDate = null;
                     entity = null;
                     break;
                 case "NM1":
                     entity = segment[1];
                     if (entity == "85")
                     {
-                        // A new billing provider: the last one's address never stands in for its own.
+                        // A new billing provider: the last one's address and identifier never stand in for its own. Its
+                        // National Provider Identifier, ten digits, is NM109 with qualifier XX (S13 item 33A; S2 Figure 3).
                         billingZip = null;
+                        provider = segment[8] == "XX" && segment[9].Length == 10 && segment[9].All(char.IsAsciiDigit) ? segment[9] : null;
+                    }
+                    else if (entity == "IL" && draft is null)
+                    {
+                        // The subscriber's Medicare Beneficiary Identifier: NM109 with qualifier MI, in the format S1
+                        // Table 16 gives. Anything else links nothing.
+                        patient = segment[8] == "MI" && Beneficiary().IsMatch(segment[9]) ? segment[9] : null;
                     }
 
+                    break;
+                case "DMG" when entity == "IL" && draft is null:
+                    // The subscriber's birth date, DMG02 as CCYYMMDD after D8 (S1 Table 17; S2 Figure 3; S13 item 11A).
+                    birthDate = segment[1] == "D8" && segment[2].Length == 8 && segment[2].All(char.IsAsciiDigit) ? segment[2] : null;
                     break;
                 case "N4" when entity == "IL" && draft is null:
                     // The subscriber's state and ZIP code, where the patient lives (S2 section 6, Table 3 and Table 9;
@@ -108,7 +128,7 @@ public static class ProfessionalClaims
                         throw new UploadRejectedException($"The file has more than {limits.MostClaims} claims.");
                     }
 
-                    draft = new ClaimDraft(claim, segment, residenceState, patientZip, billingZip);
+                    draft = new ClaimDraft(claim, segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider));
                     entity = null;
                     break;
                 case "LX":
@@ -249,7 +269,7 @@ public static class ProfessionalClaims
     }
 
     /// <summary>One claim while its segments are read.</summary>
-    private sealed class ClaimDraft(int number, Segment clm, string? residenceState, string? patientZip, string? billingZip)
+    private sealed class ClaimDraft(int number, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties)
     {
         private readonly List<LineDraft> _lines = [];
         private string? _skip;
@@ -448,11 +468,18 @@ public static class ProfessionalClaims
                 _serviceGiven ? _serviceZip : billingZip,
                 !_serviceGiven,
                 _pickupZip);
-            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => l.Read(i + 1))], places);
+            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => l.Read(i + 1))], places, parties);
         }
 
         private void Skip(string reason) => _skip ??= reason;
     }
+
+    /// <summary>
+    /// A Medicare Beneficiary Identifier: 11 positions, C A AN N A AN N A A N N, where C is 1 to 9, A a letter other than
+    /// S, L, O, I, B and Z, N a digit, and AN either (S1 Table 16).
+    /// </summary>
+    [GeneratedRegex("^[1-9][AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y0-9][0-9][AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y0-9][0-9][AC-HJKMNP-RT-Y]{2}[0-9]{2}$", RegexOptions.CultureInvariant)]
+    private static partial Regex Beneficiary();
 
     /// <summary>A five- or nine-digit postal code; 9998 stands for a +4 not known, so the five digits are kept (S1 Table 12).</summary>
     private static string? PostalCode(string text) => CsvClaims.Zip(text) is { } zip && zip.Length == 9 && zip.EndsWith("9998", StringComparison.Ordinal) ? zip[..5] : CsvClaims.Zip(text);

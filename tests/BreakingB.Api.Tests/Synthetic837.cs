@@ -60,6 +60,24 @@ public static class Synthetic837
         $"N4*TESTTOWN*{state}*{zip}",
     ];
 
+    /// <summary>
+    /// Medicare Beneficiary Identifiers in the format CMS's companion guide gives (S1 Table 16), so claims can be linked
+    /// (EDI-14): the first is the example CMS publishes, the others are made up to the format. None is anyone's in these
+    /// tests.
+    /// </summary>
+    public static readonly string[] Beneficiaries = ["1EG4TE5MK73", "2EG4TE5MK73", "3EG4TE5MK73"];
+
+    /// <summary>A subscriber level with a beneficiary identifier and a birth date (CCYYMMDD), living at the test world's ZIP code.</summary>
+    public static IEnumerable<string> Member(int level, string beneficiary, string birthDate) =>
+    [
+        $"HL*{level}*1*22*0",
+        "SBR*P*18*******MB",
+        $"NM1*IL*1*TESTPATIENT*LEVEL{level}****MI*{beneficiary}",
+        "N3*2 SYNTHETIC WAY",
+        $"N4*TESTTOWN*{TestWorld.State}*{BillingZip}",
+        $"DMG*D8*{birthDate}*U",
+    ];
+
     /// <summary>An address loop after CLM: its entity code (77 service facility, PW pickup point, 45 drop-off point) and ZIP code.</summary>
     public static IEnumerable<string> Address(string entity, string zip) =>
     [

@@ -33,6 +33,11 @@ public sealed record UnpricedBody
     public CoverageBody? Coverage { get; init; }
 }
 
+/// <summary>A claim's links to the other claims of its uploaded file (EDI-14).</summary>
+/// <param name="Lines">The lines of earlier claims for the same patient and billing provider.</param>
+/// <param name="Unlinked">Whether the claim's patient or billing provider could not be matched reliably.</param>
+public sealed record ClaimLinks(IReadOnlyList<LinkedLine> Lines, bool Unlinked);
+
 /// <summary>One of: field errors, a request that cannot be priced, or a result.</summary>
 public sealed record PricingOutcome(IReadOnlyList<FieldError> Errors, UnpricedBody? Unpriced, PriceResponse? Result)
 {
@@ -46,10 +51,11 @@ public sealed class PricingService(Snapshots snapshots)
     private static readonly PricingEngine Engine = PricingEngine.Standard;
 
     /// <param name="channel">Where the request came from, one of <see cref="Channels"/>, for telemetry only.</param>
-    public async Task<PricingOutcome> PriceAsync(PriceRequestBody body, LoadRights rights, DateOnly today, string channel)
+    /// <param name="links">For a claim in an uploaded file, the claims it is linked to (EDI-14); no other channel has them.</param>
+    public async Task<PricingOutcome> PriceAsync(PriceRequestBody body, LoadRights rights, DateOnly today, string channel, ClaimLinks? links = null)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var outcome = await PriceAsync(body, rights, today);
+        var outcome = await PriceAsync(body, rights, today, links);
         PricingMetrics.Record(channel, outcome.Priced, outcome switch
         {
             { Result: not null } => "priced",
@@ -59,12 +65,17 @@ public sealed class PricingService(Snapshots snapshots)
         return outcome;
     }
 
-    private async Task<PricingOutcome> PriceAsync(PriceRequestBody body, LoadRights rights, DateOnly today)
+    private async Task<PricingOutcome> PriceAsync(PriceRequestBody body, LoadRights rights, DateOnly today, ClaimLinks? links)
     {
         var (request, errors, data) = await ReadAsync(body);
         if (request is null)
         {
             return new PricingOutcome(errors, null, null);
+        }
+
+        if (links is not null)
+        {
+            request = request with { Linked = links.Lines, Unlinked = links.Unlinked };
         }
 
         var result = Engine.Price(request, data!);

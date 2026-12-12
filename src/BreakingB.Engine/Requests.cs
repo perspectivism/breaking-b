@@ -10,7 +10,21 @@ public sealed record PricingRequest
 
     /// <summary>The reference dates the caller accepted (ENG-12).</summary>
     public IReadOnlyList<AcceptedDate> ReferenceDates { get; init; } = [];
+
+    /// <summary>
+    /// In an uploaded file, the lines of earlier claims for the same patient and billing provider (EDI-14). Only rules
+    /// whose recorded scope spans claims use them: the date of service MUE.
+    /// </summary>
+    public IReadOnlyList<LinkedLine> Linked { get; init; } = [];
+
+    /// <summary>Whether other claims in the uploaded file could not be matched reliably to this one (EDI-14).</summary>
+    public bool Unlinked { get; init; }
 }
+
+/// <summary>A line of another claim in the same uploaded file, as reported (EDI-14).</summary>
+/// <param name="Claim">The claim's number in the file.</param>
+/// <param name="Line">The line's number in its claim.</param>
+public sealed record LinkedLine(int Claim, int Line, string Code, DateOnly DateOfService, decimal Units);
 
 public sealed record LineRequest
 {

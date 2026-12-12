@@ -40,6 +40,37 @@ public sealed class BulkReaderTests
         Assert.Null(line.Flag);
     }
 
+    [Fact]
+    [Trait("Req", "EDI-14")]
+    [Trait("Req", "BULK-05")]
+    public async Task An_837P_claim_names_its_patient_and_billing_provider_in_memory_only_and_the_linker_numbers_them()
+    {
+        var (one, two) = (Synthetic837.Beneficiaries[0], Synthetic837.Beneficiaries[1]);
+        var body = (IEnumerable<string>)
+        [
+            // The fixture's own member ID is not in the Medicare format, so it identifies no one.
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
+            .. Synthetic837.Member(3, one, "19400101"), Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug),
+            Synthetic837.Claim("TESTCLAIM3"), .. Synthetic837.Line(1, TestWorld.Drug),
+            .. Synthetic837.Member(4, two, "19400101"), Synthetic837.Claim("TESTCLAIM4"), .. Synthetic837.Line(1, TestWorld.Drug),
+            // The same identifier with another birth date.
+            .. Synthetic837.Member(5, one, "19410101"), Synthetic837.Claim("TESTCLAIM5"), .. Synthetic837.Line(1, TestWorld.Drug),
+        ];
+        var claims = (await ReadAsync(Synthetic837.File(body))).Cast<ReadClaim>().ToList();
+        Assert.Equal(new ClaimParties(null, null, Synthetic837.FakeNpi), claims[0].Parties);
+        Assert.Equal(new ClaimParties(one, "19400101", Synthetic837.FakeNpi), claims[1].Parties);
+
+        // Nothing of them shows when the object is written out.
+        Assert.Equal(nameof(ClaimParties), claims[1].Parties!.ToString());
+        Assert.DoesNotContain(one, claims[1].ToString(), StringComparison.Ordinal);
+
+        var linker = new Bulk.Jobs.ClaimLinker();
+        Assert.Equal<(int?, int?)>(
+            [(null, 1), (1, 1), (1, 1), (2, 1), (1, 1)],
+            [.. claims.Select(c => linker.Number(c.Parties))]);
+        Assert.Equal([1], linker.Uncertain);
+    }
+
     public static TheoryData<string, char, char, char, char, string> Delimiter_sets => new()
     {
         { "standard", '*', ':', '^', '~', string.Empty },

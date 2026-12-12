@@ -25,6 +25,7 @@ Retrieved 2026-12-12.
 | S3 | [Medicare NCCI add-on code edits](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits) |
 | S4 | [NCCI Policy Manual for Medicare, 2027, chapter I](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-ch1.pdf) |
 | S5 | [NCCI Policy Manual for Medicare, 2027, introduction](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-introduction.pdf) |
+| S6 | [Medicare NCCI frequently asked questions](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-faq-library), Medically Unlikely Edits, question 4, retrieved 2026-12-12 |
 
 ## Tables
 
@@ -44,7 +45,7 @@ A PTP row has a column one code, a column two code, effective and deletion dates
 ## Effects CMS documents
 
 - **PTP (S4, section E; S5):** when both codes of a pair are reported for one beneficiary on one date by the same provider, the column two code is denied. A modifier indicator of 0 means no modifier bypasses the edit; 1 means an NCCI PTP-associated modifier may, where the clinical circumstances justify it. The associated modifiers that are Healthcare Common Procedure Coding System (HCPCS) Level II are the anatomic modifiers and XE, XP, XS and XU; the others are CPT modifiers.
-- **MUE (S4, section V):** with MAI 1, units on a claim line above the MUE deny every unit on the line. With MAI 2 or 3, the units of the code on every line for the date of service are summed, and above the MUE every unit that day is denied. A contractor may bypass an MAI 3 edit on evidence that the units were provided and necessary. CMS keeps some MUE values confidential.
+- **MUE (S4, section V; S6):** with MAI 1, units on a claim line above the MUE deny every unit on the line. With MAI 2 or 3, the units of the code reported by the same provider or supplier for the same beneficiary on the date of service are summed, across claims, and above the MUE every unit of the code on the current claim is denied. A contractor may bypass an MAI 3 edit on evidence that the units were provided and necessary. CMS keeps some MUE values confidential.
 - **Patient:** PTP and MUE denials cannot be billed to the beneficiary, and an Advance Beneficiary Notice cannot be used (S5).
 - **Add-on codes (S4, section W):** an add-on code is "rarely eligible" for payment alone. Type 1 lists every acceptable primary code; for type 2 the contractor lists them; type 3 lists some, and the contractor may accept others.
 
@@ -52,9 +53,9 @@ A PTP row has a column one code, a column two code, effective and deletion dates
 
 - **Which table.** A payment system names the edit setting its claims go to: DME and supplies use the DME supplier MUEs and no PTP edits; every other system priced today uses the practitioner tables.
 - **When.** Before the reductions and other rules across lines, as claims processing does: a denied line takes no part in ranking ([ADR 0036](../adr/0036-coding-edits.md)).
-- **Which lines.** The other lines of the request on the same date of service. A line without an estimate is still on the claim; a line whose code or modifier is not valid on its date is not.
+- **Which lines.** The other lines of the request on the same date of service. A line without an estimate is still on the claim; a line whose code or modifier is not valid on its date is not. In an uploaded 837P file, a date of service MUE also counts the lines of earlier claims for the same patient and billing provider ([claims linked in a file](../bulk-and-edi.md#claims-linked-in-a-file)).
 - **PTP.** For a line in column two of a pair in effect on the day: indicator 0 denies it; indicator 1 denies it unless the line carries a Level II associated modifier; a CPT modifier, or an associated modifier only on the column one line, leaves the edit undetermined. The column one line is paid.
-- **MUE.** By the indicator, per line or per date of service. A denial needs the published limit, the units and the code on the request; nothing else.
+- **MUE.** By the indicator, per line or per date of service. A denial needs the published limit, the units and the code on the request; nothing else. Units above the limit on the request alone are denied whatever other claims add. With the earlier claims of an uploaded file, units above the limit are denied on the later claim for a supplier's claims, whose billing provider is the supplier; for a practitioner's claims the file's rendering provider is not read, and one billing provider can bill for several clinicians, so the finding is undetermined and the amounts are before edits.
 - **Denied.** The fee schedule amount stands. The allowed amount, Medicare's payment and the patient's responsibility are $0, with a trace step that cites the edit's row, a label at the top of the estimate, and the charge not compared.
 - **Add-on codes.** Findings only: no amount changes. A primary code is looked for on the same date.
 - **Findings.** Each check lists what it found: the edit, the lines it concerns, the release and the row ([API reference](../reference/api.md)). A check that ran and found nothing says "No published edit matched the checks performed."
@@ -72,6 +73,9 @@ Each line lists the three families as `checked`, `partially_checked` or `skipped
 | Loaded without its Level I rows, with a Level I line on the claim | `partially_checked`, `level_i_rows_filtered` | Before edits |
 | No MUE for the code | `partially_checked`, `not_published_by_cms`, with "No published MUE was found for this code; CMS keeps some MUE values confidential." | Unchanged |
 | Date of service MUE not exceeded | `partially_checked`, `requires_claim_history`: other claims may add units | Unchanged |
+| The same, counted with earlier claims in an uploaded file | `partially_checked`, `requires_claim_history`; the finding `mue_day_linked` names the claims and lines | Unchanged |
+| Exceeded only with a practitioner's earlier claims in the file | `partially_checked`, `requires_claim_history`; the finding `mue_day_linked_undetermined` | Before edits |
+| A claim in an uploaded file whose patient or billing provider could not be matched reliably | adds `claims_not_linked` to a date of service MUE | As above |
 | Type 2 or 3 add-on code without a listed primary code | `partially_checked`, `contractor_dependent` | Unchanged |
 | PTP modifier not settled | `partially_checked`, `modifier_rule_unconfirmed` | Before edits |
 | Estimate as of a reference date | adds `nearest_prior_release` | As above |
@@ -87,7 +91,8 @@ PTP pairs are not listed per code: a code can have thousands, and one matters on
 ## Limits
 
 - Outpatient hospital PTP edits and MUEs are loaded but applied only once outpatient hospital claims are priced (milestone E1).
-- Units on claims Breaking B cannot see are not counted.
+- Units on claims Breaking B cannot see are not counted. In an uploaded file, earlier claims for the same patient and billing provider are counted, in file order; later claims are not, as claims processing would not have them yet.
+- In an uploaded file, a practitioner's claims are not denied across claims, since the rendering provider is not read ([open items](../open-items.md)).
 - Whether a modifier is clinically justified is not checked: a Level II associated modifier on the column two line is taken to bypass the edit, as claims processing does.
 - A CPT modifier leaves a PTP edit undetermined: which of them bypass an edit is listed in the NCCI policy manual, which Breaking B does not read yet ([open items](../open-items.md)).
 - Evidence: no independent official reference for a priced claim with an edit was found, so the rules are [unverified](../accuracy.md); the tests use made-up codes and edits.

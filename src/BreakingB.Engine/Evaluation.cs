@@ -72,7 +72,7 @@ internal sealed class Evaluation
         var evaluation = new Evaluation(systems, request.Lines, data, options ?? EvaluationOptions.Default);
 
         // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
-        CodingEdits.Apply(evaluation.Lines, data);
+        CodingEdits.Apply(evaluation.Lines, data, request);
         foreach (var system in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => d.System))
         {
             Adjust([.. system], evaluation.Encounter(system.Key));

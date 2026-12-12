@@ -63,13 +63,18 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `service_zip` | text |  |  |
 | `service_at_billing` | boolean | yes |  |
 | `pickup_zip` | text |  |  |
+| `patient` | integer |  |  |
+| `provider` | integer |  |  |
+| `unlinked` | boolean | yes | `false` |
 
 - `PRIMARY KEY (job_id, claim)`
 - `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
 - `CHECK ((claim > 0))`
+- `CHECK ((patient > 0))`
 - `CHECK ((patient_state ~ '^[A-Z]{2}$'::text))`
 - `CHECK ((patient_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
 - `CHECK ((pickup_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
+- `CHECK ((provider > 0))`
 - `CHECK ((service_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
 
 ### job.job_input

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BreakingB.Bulk.Reading;
 using BreakingB.Engine;
+using BreakingB.Pricing.Contract;
 using Dapper;
 using Npgsql;
 using NpgsqlTypes;
@@ -31,6 +32,9 @@ public sealed record JobRow(
 
 /// <summary>A worker's hold on a job (BULK-10): its writes count only while the lease number is current and unexpired.</summary>
 public sealed record Lease(Guid Job, int Number, long? BundleId, bool Provisional, DateTime Expires);
+
+/// <summary>An 837P claim's places (ADR 0027) and the per-job numbers of its patient and billing provider (EDI-14).</summary>
+public sealed record ClaimRow(int Claim, ClaimPlaces Places, int? Patient, int? Provider);
 
 /// <summary>A stored line: its position, inputs, any original values, why it waits for review, and its own 837P addresses' ZIP codes.</summary>
 public sealed record InputRow(int Claim, int Line, string? ControlNumber, LineFields Fields, LineFields? Original, LineFlag? Flag, LinePlaces? Places = null);
@@ -87,14 +91,77 @@ public static class JobStore
         await copy.CompleteAsync(cancellationToken);
     }
 
-    /// <summary>Adds where 837P claims' lines can be priced (ADR 0027), many at once.</summary>
-    public static async Task AddClaimsAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<(int Claim, ClaimPlaces Places)> claims) =>
+    /// <summary>
+    /// Adds where 837P claims' lines can be priced (ADR 0027), and the per-job numbers of their patient and billing
+    /// provider (EDI-14), many at once.
+    /// </summary>
+    public static async Task AddClaimsAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<ClaimRow> claims) =>
         await connection.ExecuteAsync(
             """
-            INSERT INTO job.job_claim (job_id, claim, patient_state, patient_zip, service_zip, service_at_billing, pickup_zip)
-            VALUES (@job, @Claim, @PatientState, @PatientZip, @ServiceZip, @ServiceAtBilling, @PickupZip)
+            INSERT INTO job.job_claim (job_id, claim, patient_state, patient_zip, service_zip, service_at_billing, pickup_zip, patient, provider)
+            VALUES (@job, @Claim, @PatientState, @PatientZip, @ServiceZip, @ServiceAtBilling, @PickupZip, @Patient, @Provider)
             """,
-            claims.Select(c => new { job, c.Claim, c.Places.PatientState, c.Places.PatientZip, c.Places.ServiceZip, c.Places.ServiceAtBilling, c.Places.PickupZip }));
+            claims.Select(c => new
+            {
+                job,
+                c.Claim,
+                c.Places.PatientState,
+                c.Places.PatientZip,
+                c.Places.ServiceZip,
+                c.Places.ServiceAtBilling,
+                c.Places.PickupZip,
+                c.Patient,
+                c.Provider,
+            }));
+
+    /// <summary>
+    /// Once the file is read (EDI-14): claims whose patient number turned out uncertain lose it, and when the file has
+    /// more than one claim, every claim without a patient or provider number is marked as not linked, to be reported.
+    /// </summary>
+    public static async Task SettleLinksAsync(NpgsqlConnection connection, Guid job, IReadOnlyCollection<int> uncertain, bool severalClaims) =>
+        await connection.ExecuteAsync(
+            """
+            UPDATE job.job_claim SET patient = NULL, unlinked = true WHERE job_id = @job AND patient = ANY(@uncertain);
+            UPDATE job.job_claim SET unlinked = true WHERE job_id = @job AND @severalClaims AND (patient IS NULL OR provider IS NULL);
+            """,
+            new { job, uncertain = uncertain.ToArray(), severalClaims });
+
+    /// <summary>
+    /// For each claim after <paramref name="afterClaim"/> up to <paramref name="lastClaim"/>, the lines of earlier claims
+    /// with the same patient and billing provider numbers, and whether it could not be linked (EDI-14). Lines as they
+    /// stand, edits included; lines counting minutes, or without a date of service, are left out.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<int, ClaimLinks>> LinksAsync(NpgsqlConnection connection, Guid job, int afterClaim, int lastClaim)
+    {
+        var claims = (await connection.QueryAsync<(int Claim, bool Unlinked)>(
+            "SELECT claim, unlinked FROM job.job_claim WHERE job_id = @job AND claim > @afterClaim AND claim <= @lastClaim",
+            new { job, afterClaim, lastClaim })).ToList();
+        if (claims.Count == 0)
+        {
+            return new Dictionary<int, ClaimLinks>();
+        }
+
+        var lines = (await connection.QueryAsync<(int Current, int Claim, int Line, string Fields, string? Flag)>(
+            """
+            SELECT c.claim, i.claim, i.line, i.fields::text, i.flag::text
+            FROM job.job_claim c
+            JOIN job.job_claim o ON o.job_id = c.job_id AND o.patient = c.patient AND o.provider = c.provider AND o.claim < c.claim
+            JOIN job.job_input i ON i.job_id = o.job_id AND i.claim = o.claim
+            WHERE c.job_id = @job AND c.claim > @afterClaim AND c.claim <= @lastClaim
+            ORDER BY c.claim, i.claim, i.line
+            """,
+            new { job, afterClaim, lastClaim }))
+            .Select(r => (r.Current, r.Claim, r.Line, Fields: JsonSerializer.Deserialize<LineFields>(r.Fields, Json)!, Flag: r.Flag is null ? null : JsonSerializer.Deserialize<LineFlag>(r.Flag, Json)))
+            .Where(r => r.Fields.DateOfService is not null && r.Flag?.Reason != ReasonCodes.NotImplementedInRelease)
+            .ToLookup(r => r.Current);
+        return claims.ToDictionary(c => c.Claim, c => new ClaimLinks(
+            [.. lines[c.Claim].Select(l => new LinkedLine(l.Claim, l.Line, l.Fields.Code, l.Fields.DateOfService!.Value, Units(l.Fields.Units)))],
+            c.Unlinked));
+
+        // As reported; a line that gives none counts one unit, as pricing does.
+        static decimal Units(string? units) =>
+            decimal.TryParse(units, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var count) ? count : 1;
+    }
 
     /// <summary>
     /// Where an 837P claim's lines can be priced, with each line's stored inputs and own ZIP codes, for review; null

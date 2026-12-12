@@ -101,7 +101,8 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
 
         var items = format == "837p" ? ProfessionalClaims.ReadAsync(reader, limits, cancellationToken) : CsvClaims.ReadAsync(reader, limits, cancellationToken);
         var inputs = new List<InputRow>();
-        var places = new List<(int Claim, ClaimPlaces Places)>();
+        var places = new List<ClaimRow>();
+        var linker = new ClaimLinker();
         var skips = new List<SkippedRow>();
         var firstSkips = new List<SkippedRow>();
         int claims = 0, lines = 0, skipped = 0, flagged = 0;
@@ -126,7 +127,8 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
                     inputs.AddRange(claim.Lines.Select((l, i) => new InputRow(claim.Claim, l.Number, claim.ControlNumber, checkedLines[i].Fields, null, checkedLines[i].Flag, l.Places)));
                     if (claim.Places is { } at)
                     {
-                        places.Add((claim.Claim, at));
+                        var (patient, provider) = linker.Number(claim.Parties);
+                        places.Add(new ClaimRow(claim.Claim, at, patient, provider));
                     }
 
                     break;
@@ -139,6 +141,12 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         }
 
         await FlushAsync();
+        if (format == "837p")
+        {
+            await using var connection = await database.OpenConnectionAsync(cancellationToken);
+            await JobStore.SettleLinksAsync(connection, job, linker.Uncertain, claims - skipped > 1);
+        }
+
         if (claims == skipped)
         {
             // A refused job keeps nothing from the file, so the first positions and reasons go in the message (BULK-02).

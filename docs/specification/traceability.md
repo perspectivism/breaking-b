@@ -255,7 +255,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | EDI-11 | B9, G1 | tests | bulk | `docs/development.md` |
 | EDI-12 | B9, C1, E2 | Bulk | bulk, integration | `docs/bulk-and-edi.md`, `docs/adr/0027-claim-locations.md` (C1: a home service without a service facility address priced on the state only where every ZIP code has the same amount, and nine-digit ZIP codes that span localities) |
 | EDI-13 | B9, E2, G1 | Bulk | gate review | `docs/bulk-and-edi.md` |
-| EDI-14 | C3 | Bulk, Engine | bulk | `docs/bulk-and-edi.md` |
+| EDI-14 | C3 | Bulk, Engine | bulk, engine | `docs/bulk-and-edi.md`, `docs/payment-systems/coding-edits.md`, `docs/adr/0009-upload-privacy.md` |
 | RCN-01 | G1 | Bulk | bulk, browser | `docs/bulk-and-edi.md` |
 | RCN-02 | G1 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | RCN-03 | G1 | Bulk | bulk, gate review | `docs/bulk-and-edi.md` |

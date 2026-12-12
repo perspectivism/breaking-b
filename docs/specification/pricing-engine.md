@@ -104,7 +104,7 @@ Lines are linked only by a recorded scope (ENG-09):
 | High-flow and portable oxygen | Patient, within 30 days; for modifiers QF and QB, the lines nearest in date | Verified; nearest in date is a convention |
 | Dialysis trip and its mileage | Patient, day, and origin and destination | Verified that they go together; matching them this way is a convention |
 | MUE, adjudication indicator 1 | Nothing: each line alone | Verified |
-| MUE, indicators 2 and 3 | Code, patient, provider or supplier, and date, across claims in a file | Verified; within a request, its lines |
+| MUE, indicators 2 and 3 | Code, patient, provider or supplier, and date, across claims in a file | Verified; within a request, its lines; across an 837P file's claims, the same patient and billing provider, earlier claims only ([claims linked in a file](../bulk-and-edi.md#claims-linked-in-a-file)) |
 | PTP edits | Patient, provider and date: the lines of a request | Verified |
 | ASC multiple procedures | Session | Verified |
 | OPPS packaging | Claim | Verified for Q1 and Q2; composite criteria open until E2 |

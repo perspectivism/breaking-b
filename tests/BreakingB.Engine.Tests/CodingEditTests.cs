@@ -133,6 +133,70 @@ public sealed class CodingEditTests
     }
 
     [Fact]
+    [Trait("Req", "EDI-14")]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "common.mue")]
+    public void Date_of_service_mue_counts_earlier_linked_claims_and_denies_the_units_on_this_claim()
+    {
+        // A supplier's claims: the billing provider is the supplier. Two units on an earlier claim and two here, the
+        // same day, above a limit of three: every unit on this claim is denied (CMS MUE question 4).
+        var rates = new SyntheticSystem((A, 100, Always)) { Edits = EditSetting.Supplier };
+        var data = Edits(supplier: Limits(limits: (A, 3, 2)));
+        LinkedLine[] earlier = [new(1, 1, A, Day, 2), new(1, 2, B, Day, 5), new(1, 3, A, On("2026-08-11"), 4)];
+        var result = Price(Request(Line("1", A, units: 2)) with { Linked = earlier }, data, rates).Requested;
+        var check = Assert.Single(result.Estimate().Checks, c => c.Rule == "common.mue");
+        var finding = Assert.Single(check.Findings);
+        Assert.Equal(ReasonCodes.MueDayDeniedWithClaims, finding.Reason.Code);
+        Assert.Contains("4 units", finding.Reason.Text, StringComparison.Ordinal);
+        Assert.Contains("claim 1 line 1", finding.Reason.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("line 2", finding.Reason.Text, StringComparison.Ordinal);
+        Assert.Equal(["1"], finding.Lines);
+        Assert.Equal("0.00", result.Estimate().Amounts[AmountKind.Allowed].Show());
+
+        // Within the limit with them: the check names the claims it counted, and still needs claims outside the file.
+        var within = Price(Request(Line("1", A, units: 1)) with { Linked = earlier }, data, rates).Requested;
+        var counted = Assert.Single(within.Estimate().Checks, c => c.Rule == "common.mue");
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.RequiresClaimHistory), (counted.Status, Assert.Single(counted.Reasons).Code));
+        Assert.Equal(ReasonCodes.MueDayLinked, Assert.Single(counted.Findings).Reason.Code);
+        Assert.Equal("100.00", within.Estimate().Amounts[AmountKind.Allowed].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-14")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "common.mue")]
+    public void Practitioner_claims_linked_only_by_billing_provider_are_not_denied_across_claims()
+    {
+        // A group's billing provider bills for several clinicians, and the rendering provider is not read: above the
+        // limit with an earlier claim, nothing is denied and the amounts are before edits.
+        var data = Edits(practitioner: Limits(limits: (A, 3, 2)));
+        var result = Price(Request(Line("1", A, units: 2)) with { Linked = [new(1, 1, A, Day, 2)] }, data, Rates).Requested;
+        var check = Assert.Single(result.Estimate().Checks, c => c.Rule == "common.mue");
+        Assert.Equal(CheckStatus.PartiallyChecked, check.Status);
+        Assert.Equal(ReasonCodes.MueDayLinkedUndetermined, Assert.Single(check.Findings).Reason.Code);
+        Assert.Equal("200.00", result.Estimate().Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(["Medically unlikely edits"], result.Estimate().Amounts[AmountKind.Allowed].BeforeEdits);
+
+        // Units on this claim alone above the limit are still denied.
+        var alone = Price(Request(Line("1", A, units: 4)) with { Linked = [new(1, 1, A, Day, 2)] }, data, Rates).Requested;
+        Assert.Equal(ReasonCodes.MueDayDenied, Assert.Single(Assert.Single(alone.Estimate().Checks, c => c.Rule == "common.mue").Findings).Reason.Code);
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-14")]
+    [Trait("Rule", "common.mue")]
+    public void A_claim_that_could_not_be_linked_says_so_on_its_date_of_service_mue()
+    {
+        var data = Edits(practitioner: Limits(false, (A, 3, 2), (B, 3, 1)));
+        var result = Price(Request(Line("1", A), Line("2", B)) with { Unlinked = true }, data, Rates).Requested;
+        var perDay = Assert.Single(result.Estimate("1").Checks, c => c.Rule == "common.mue");
+        Assert.Equal([ReasonCodes.RequiresClaimHistory, ReasonCodes.ClaimsNotLinked], perDay.Reasons.Select(r => r.Code));
+
+        // A per-line limit does not depend on other claims.
+        Assert.Empty(Assert.Single(result.Estimate("2").Checks, c => c.Rule == "common.mue").Reasons);
+    }
+
+    [Fact]
     [Trait("Req", "ENG-10")]
     [Trait("Rule", "common.mue")]
     [Trait("Rule", "common.ptp-edits")]

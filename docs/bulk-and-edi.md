@@ -11,6 +11,7 @@ HCPCS is the Healthcare Common Procedure Coding System. CMS is the Centers for M
 - [837P files](#837p-files)
 - [Sources and field rules](#sources-and-field-rules)
 - [Which ZIP code prices a line](#which-zip-code-prices-a-line)
+- [Claims linked in a file](#claims-linked-in-a-file)
 - [Review](#review)
 - [Results and downloads](#results-and-downloads)
 - [Limits](#limits)
@@ -62,7 +63,7 @@ Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column i
 - Reads only the fields [listed below](#field-rules); everything else is skipped and never kept.
 - One interchange per file, with one functional group, as Medicare requires (S1).
 - Prices Level II HCPCS lines with the payment systems this release supports. Physician fee schedule pricing arrives in release R2. Lines with Current Procedural Terminology (CPT, HCPCS Level I) codes need licensed CPT content enabled by an Admin ([data licensing](data-licensing.md#cpt-content)); otherwise they are flagged.
-- Not read yet, so never used: the rendering provider's taxonomy, which physician fee schedule pricing reads in release R2, and national drug code quantities (drug lines use the HCPCS units).
+- Not read yet, so never used: the rendering provider's taxonomy, which physician fee schedule pricing reads in release R2, the rendering provider's identifier, and national drug code quantities (drug lines use the HCPCS units).
 
 **Claims that cannot be priced.** A claim with no service lines, more than 50 lines, a line without a professional service, a code or modifier of the wrong shape, a malformed charge, unit count or date (including a range whose first date is after its second), units counted other than as units or minutes, a line without a date of service, or a service facility or pickup address without a usable ZIP code is skipped and listed with its position and reason; the rest of the file continues. A line counting anesthesia minutes is flagged, because this release does not price anesthesia.
 
@@ -109,6 +110,9 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | `HL` | Starts a level: the billing provider or the subscriber. Ends the claim before it. A patient level, which Medicare never receives, gives its claims no patient address | S2 Figure 3; S1 Table 6 |
 | `NM101` `85` | The billing provider; its `N4` follows | S2 Figure 3; S1 Table 12 |
 | `NM101` `IL` | The subscriber, who for Medicare is always the patient: no patient level is sent | S1 Table 6; S2 Figure 3 |
+| `NM108` `MI`, `NM109` after `NM1*IL` | The Medicare Beneficiary Identifier: 11 positions in the format S1 gives. Held in memory to link claims, never kept; any other value links nothing | S1 Table 16; S13 item 1A |
+| `DMG01` `D8`, `DMG02` after `NM1*IL` | The subscriber's birth date, as `CCYYMMDD`. Held in memory to link claims, never kept | S1 Table 17; S2 Figure 3; S13 item 11A |
+| `NM108` `XX`, `NM109` after `NM1*85` | The billing provider's National Provider Identifier (NPI), ten digits. Held in memory to link claims, never kept | S2 Figure 3; S13 item 33A |
 | `N402`, `N403` after `NM1*IL` | The patient's state and ZIP code, which price equipment | S2 section 6; S6 |
 | `N403` after `NM1*85` | The billing provider's ZIP code, where the service was performed when the claim names no service facility; `9998` in the last four digits means they are not known | S1 Table 12; S7 |
 | `NM101` `77` and its `N403` | The service facility's ZIP code, nine digits where CMS requires them: before the claim's first `LX` for the claim (loop 2310C), after it for that line (2420C), which takes precedence | S11 edits 2310C and 2420C; S8 section 10.1.1.1; S12 item 32; S13 |
@@ -142,6 +146,17 @@ A line priced on a state alone carries the label that the exact location was not
 
 In a CSV, the ZIP code column is the one that prices the line.
 
+## Claims linked in a file
+
+Some rules span claims: a date of service medically unlikely edit (MUE) sums a code's units for the same provider or supplier, beneficiary and date, and denies the units on the current claim above the limit ([coding edits](payment-systems/coding-edits.md#effects-cms-documents)). In an 837P file, while it is read, Breaking B matches each claim's patient, by Medicare Beneficiary Identifier and birth date, and its billing provider, by NPI. Only numbers that count from 1 within the job are kept, never the identifiers ([ADR 0009](adr/0009-upload-privacy.md#linking-claims)).
+
+- **Linked.** A claim's date of service MUEs count the lines of earlier claims in the file with the same patient and billing provider numbers, as they stand after review. Claims are taken in file order, since the order the contractor would process them in is not known. The check names the claims and lines it counted. Each claim keeps its own results.
+- **Denied across claims.** For a supplier's claims, the billing provider is the supplier, so units above the limit are denied on the later claim. For a practitioner's claims, the rendering provider is not read and one billing provider can bill for several clinicians: the finding is undetermined and the amounts are before edits.
+- **Not linked.** A claim with no identifier in the Medicare format, or no billing NPI, and every claim whose identifier the file gives with different birth dates, is linked to nothing; its date of service MUEs report `claims_not_linked`.
+- **Outside the file.** Claims Breaking B cannot see still count, so a check within the limit stays `partially_checked` with `requires_claim_history`.
+
+A CSV file has no patient or provider fields, so its claims are not linked.
+
 ## Review
 
 ![The Review section of a bulk job: Price all, and claim 1 flagged because its cane line needs a ZIP code, with Edit claim.](screenshots/job-review.png)
@@ -169,7 +184,7 @@ Skipped claims are listed with their position and reason, a page at a time, in r
 | Characters per segment or CSV row | 4,096 | Design value; the longest segment of that file, its interchange header, has 106. A longer CSV row, counted as it streams, refuses the file however many fields it has |
 | Jobs and data loads per identity | 10 an hour | Design value, shared with data loads |
 
-The reader keeps one claim in memory at a time and builds no tree of levels, so nesting cannot grow it. `tests/BreakingB.Api.Tests/UploadLimitTests.cs` streams a synthetic 837P file at the limits, 50,000 claims of 38 drug lines (about 98 MB), and `make budgets` checks it. Measured in the development container (16 processors) on 2026-12-10: the reader's live memory grew by at most 21 kibibytes (KiB) over that file, and the upload was read, checked and stored in 173.5 seconds, with the test process's working set peaking at 423 mebibytes (MiB). A page of results from a job at the limits, 1,900,000 lines, took 4 to 22 milliseconds, flagged claims first, near the end, or filtered by status. A body that declares no length is cut off past 100 MB, and the job is refused. A worker renews its 60-second lease after each batch of 100 claims it prices and publishes, never during a batch; how long a batch takes is not measured yet, and a batch that outlasts the lease is priced again by the next worker, up to three attempts in all. A file this size stays in Reading (`validating`) until the reading finishes, so a reverse proxy in front of the API must pass the request body through as it arrives and allow several minutes for the response ([open items](open-items.md#decisions)).
+The reader keeps one claim in memory at a time and builds no tree of levels, so nesting cannot grow it; to link claims, it also holds one identifier for each distinct patient and billing provider until the file is read. `tests/BreakingB.Api.Tests/UploadLimitTests.cs` streams a synthetic 837P file at the limits, 50,000 claims of 38 drug lines (about 98 MB), and `make budgets` checks it. Measured in the development container (16 processors) on 2026-12-10: the reader's live memory grew by at most 21 kibibytes (KiB) over that file, and the upload was read, checked and stored in 173.5 seconds, with the test process's working set peaking at 423 mebibytes (MiB). A page of results from a job at the limits, 1,900,000 lines, took 4 to 22 milliseconds, flagged claims first, near the end, or filtered by status. A body that declares no length is cut off past 100 MB, and the job is refused. A worker renews its 60-second lease after each batch of 100 claims it prices and publishes, never during a batch; how long a batch takes is not measured yet, and a batch that outlasts the lease is priced again by the next worker, up to three attempts in all. A file this size stays in Reading (`validating`) until the reading finishes, so a reverse proxy in front of the API must pass the request body through as it arrives and allow several minutes for the response ([open items](open-items.md#decisions)).
 
 ## Privacy
 

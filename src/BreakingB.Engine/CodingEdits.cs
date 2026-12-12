@@ -47,7 +47,8 @@ internal static class CodingEdits
     }
 
     /// <summary>Evaluates the edits for every line with an estimate, and denies what CMS denies.</summary>
-    public static void Apply(IReadOnlyList<EvaluatedLine> lines, Snapshot data)
+    /// <param name="request">Its linked lines of other claims, for the date of service MUE (EDI-14).</param>
+    public static void Apply(IReadOnlyList<EvaluatedLine> lines, Snapshot data, PricingRequest request)
     {
         // A line without an estimate is on the claim too; its setting is unknown, so every setting's edits see it.
         var billed = lines
@@ -64,7 +65,7 @@ internal static class CodingEdits
                     .Where(b => b.Context.Line.Id != context.Line.Id && b.Context.Line.DateOfService == context.Line.DateOfService && (b.Settings.Count == 0 || b.Settings.Contains(setting)))
                     .Select(b => b.Context)
                     .ToList();
-                Outcome[] outcomes = [PairOutcome(setting, context, sameDay, data), UnitOutcome(setting, context, sameDay, data), AddOnOutcome(setting, context, sameDay, data)];
+                Outcome[] outcomes = [PairOutcome(setting, context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data), AddOnOutcome(setting, context, sameDay, data)];
                 foreach (var draft in drafts)
                 {
                     foreach (var outcome in outcomes)
@@ -184,7 +185,7 @@ internal static class CodingEdits
         return null;
     }
 
-    private static Outcome UnitOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
+    private static Outcome UnitOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, PricingRequest request, Snapshot data)
     {
         const string name = UnitsName;
         var dataset = setting == EditSetting.Supplier ? data.SupplierUnitLimits : data.PractitionerUnitLimits;
@@ -217,18 +218,47 @@ internal static class CodingEdits
             return new Outcome(Units, name, status, prior, [new Finding(finding, [line.Line.Id], source)]) { Denial = (finding, edit) };
         }
 
-        // Per date of service: the units of every line with the code that day, from this request. Claims Breaking B
-        // cannot see may add more.
+        // Per date of service: the units of every line with the code that day, from this request and, in an uploaded
+        // file, from earlier claims for the same patient and billing provider (EDI-14). Claims Breaking B cannot see may
+        // add more.
         var same = others.Where(o => o.Line.Code == line.Line.Code).Prepend(line).ToList();
-        var total = same.Sum(l => l.Units);
-        if (total > limit.Units)
+        var linked = request.Linked.Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService).ToList();
+        var own = same.Sum(l => l.Units);
+        var total = own + linked.Sum(l => l.Units);
+        (string, string)[] Day(decimal units) => [.. details, ("units", Number(units)), ("lines", string.Join(", ", same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];
+        var day = Day(total);
+        Reason[] unseen = [new Reason(ReasonCodes.RequiresClaimHistory), .. request.Unlinked ? [new Reason(ReasonCodes.ClaimsNotLinked)] : Array.Empty<Reason>(), .. prior];
+        if (own > limit.Units)
         {
-            var finding = new Reason(ReasonCodes.MueDayDenied, [.. details, ("units", Number(total)), ("lines", string.Join(", ", same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))]);
+            // Above the limit on this claim alone, whatever other claims add.
+            var finding = new Reason(ReasonCodes.MueDayDenied, Day(own));
             return new Outcome(Units, name, status, prior, [new Finding(finding, [.. same.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
         }
 
-        return new Outcome(Units, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.RequiresClaimHistory), .. prior], [None(line)]);
+        if (total > limit.Units && setting == EditSetting.Supplier)
+        {
+            // The units of the code on the current claim are denied (S2's questions and answers, MUE question 4). A DME
+            // supplier's claims name no rendering provider, so the billing provider is the supplier.
+            var finding = new Reason(ReasonCodes.MueDayDeniedWithClaims, [.. day, ("linked", Lines(linked))]);
+            return new Outcome(Units, name, status, prior, [new Finding(finding, [.. same.Select(l => l.Line.Id)], source)]) { Denial = (finding, edit) };
+        }
+
+        if (total > limit.Units)
+        {
+            // A group's billing provider bills for several clinicians, and the file's rendering provider is not read,
+            // so whether the edit applies is not known: the amounts are before edits.
+            var finding = new Reason(ReasonCodes.MueDayLinkedUndetermined, [.. day, ("linked", Lines(linked))]);
+            return new Outcome(Units, name, CheckStatus.PartiallyChecked, unseen, [new Finding(finding, [.. same.Select(l => l.Line.Id)], source)]) { Unevaluated = true };
+        }
+
+        return linked.Count == 0
+            ? new Outcome(Units, name, CheckStatus.PartiallyChecked, unseen, [None(line)])
+            : new Outcome(Units, name, CheckStatus.PartiallyChecked, unseen, [new Finding(new Reason(ReasonCodes.MueDayLinked, [.. day, ("linked", Lines(linked))]), [.. same.Select(l => l.Line.Id)], source)]);
     }
+
+    /// <summary>Other claims' lines, by claim and line number, such as "claim 1 line 2".</summary>
+    private static string Lines(IEnumerable<LinkedLine> lines) =>
+        string.Join(", ", lines.Select(l => string.Create(CultureInfo.InvariantCulture, $"claim {l.Claim} line {l.Line}")));
 
     private static Outcome AddOnOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
     {

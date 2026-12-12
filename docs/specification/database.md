@@ -133,6 +133,7 @@ erDiagram
   LICENSE_TEXT ||--o{ ATTESTATION : accepted
   MAPPING_VERSION ||--o{ PROPOSAL : "may come from"
   JOB ||--o{ JOB_INPUT : "prices"
+  JOB ||--o{ JOB_CLAIM : "locates and links"
   JOB ||--o{ JOB_SKIPPED : "lists"
   JOB ||--o{ JOB_RESULT : produces
   BUNDLE ||--o{ JOB : pins
@@ -159,6 +160,18 @@ erDiagram
     jsonb original_fields "where the user edited"
     jsonb flag "why the line needs review"
   }
+  JOB_CLAIM {
+    uuid job_id FK
+    int claim
+    text patient_state
+    text patient_zip
+    text service_zip
+    boolean service_at_billing
+    text pickup_zip
+    int patient "counts from 1 in the job"
+    int provider "counts from 1 in the job"
+    boolean unlinked
+  }
   JOB_SKIPPED {
     uuid job_id FK
     int claim
@@ -182,7 +195,7 @@ erDiagram
   }
 ```
 
-A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key, kept in `ops`, is unique for its owner. The view `job.waiting` counts queued jobs and running jobs whose lease expired, for the autoscaler (BULK-04). The patient, provider and group numbers that link claims (EDI-14) are added in C3.
+A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key, kept in `ops`, is unique for its owner. The view `job.waiting` counts queued jobs and running jobs whose lease expired, for the autoscaler (BULK-04). An 837P claim keeps the ZIP codes that locate its lines ([ADR 0027](../adr/0027-claim-locations.md)) and the numbers of its patient and billing provider, which count from 1 within the job and link claims for rules that span them (EDI-14); `unlinked` marks a claim that could not be matched reliably. The identifiers themselves are never stored ([ADR 0009](../adr/0009-upload-privacy.md#linking-claims)).
 
 ## Publication
 

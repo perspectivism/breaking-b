@@ -134,6 +134,17 @@ public static class TestWorld
     /// <summary>The cane's medically unlikely edit: at most 10 units on a line (synthetic).</summary>
     public static UnitLimit CaneLimit => new(10, 1, "Synthetic rationale", Row("edit_mue", 1));
 
+    /// <summary>
+    /// <see cref="Snapshot"/> with the cane's medically unlikely edit per date of service: at most 3 units a day, MUE
+    /// adjudication indicator 2 (synthetic), to link claims (EDI-14).
+    /// </summary>
+    /// <remarks>Bundle 4, one the job tests' database holds: a job keeps the bundle it is priced with.</remarks>
+    public static readonly Snapshot ForLinkedClaims = Snapshot with
+    {
+        Bundle = 4,
+        SupplierUnitLimits = Dataset("ncci-mue-dme-supplier", new UnitLimits(new Dictionary<string, UnitLimit> { [Cane] = new(3, 2, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false), Always),
+    };
+
     /// <summary><see cref="Snapshot"/> without the equipment suppliers' medically unlikely edits, which then cannot be evaluated.</summary>
     public static readonly Snapshot WithoutUnitLimits = Snapshot with { Bundle = 5, SupplierUnitLimits = new("ncci-mue-dme-supplier", "Synthetic ncci-mue-dme-supplier data", []) };
 

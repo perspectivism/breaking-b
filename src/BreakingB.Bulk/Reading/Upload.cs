@@ -72,8 +72,21 @@ public abstract record ReadItem(int Claim, string Position);
 /// A claim with its lines. The control number only matches results to claims and is treated as PHI (BULK-05).
 /// </summary>
 /// <param name="Places">For 837P: where its lines can be priced (ADR 0027); null for a CSV, whose ZIP code column prices the line.</param>
-public sealed record ReadClaim(int Claim, string Position, string? ControlNumber, IReadOnlyList<ReadLine> Lines, ClaimPlaces? Places = null)
+/// <param name="Parties">For 837P: who the claim is for and from, to link claims while the file is read (EDI-14).</param>
+public sealed record ReadClaim(int Claim, string Position, string? ControlNumber, IReadOnlyList<ReadLine> Lines, ClaimPlaces? Places = null, ClaimParties? Parties = null)
     : ReadItem(Claim, Position);
+
+/// <summary>
+/// An 837P claim's patient and billing provider, held in memory only while the file is read, to link claims (EDI-14).
+/// Never stored or logged (BULK-05): only per-job numbers are kept, and <see cref="ToString"/> shows no value.
+/// </summary>
+/// <param name="Patient">The subscriber's Medicare Beneficiary Identifier, who for Medicare is the patient (S1 Tables 6 and 16).</param>
+/// <param name="BirthDate">The subscriber's birth date, as CCYYMMDD (S1 Table 17).</param>
+/// <param name="Provider">The billing provider's National Provider Identifier (S13 item 33A; S2 Figure 3).</param>
+public sealed record ClaimParties(string? Patient, string? BirthDate, string? Provider)
+{
+    public override string ToString() => nameof(ClaimParties);
+}
 
 /// <summary>A claim that cannot be used: its position and why, with no value from it (BULK-02, EDI-07).</summary>
 public sealed record SkippedClaim(int Claim, string Position, string Reason) : ReadItem(Claim, Position);

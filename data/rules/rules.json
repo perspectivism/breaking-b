@@ -214,7 +214,7 @@
       "system": "common",
       "name": "Medically unlikely edits",
       "status": "partial",
-      "limits": "The practitioner and DME supplier tables; outpatient hospital MUEs are not applied. Units for a date of service are summed over the lines of the request; claims Breaking B cannot see are not counted.",
+      "limits": "The practitioner and DME supplier tables; outpatient hospital MUEs are not applied. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's units are denied, since the rendering provider is not read. Claims Breaking B cannot see are not counted.",
       "evidence": "unverified",
       "sources": [
         {
