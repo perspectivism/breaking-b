@@ -62,7 +62,7 @@ Against the canonical list in [Spec 2 section 3](../../specs/02-application/spec
 
 - **Priced:** the worksheet (EP-02), CSV and 837P uploads (EP-03, EP-04), the REST API (EP-07) and the MCP server (EP-08), all through one engine, with the same rate source fields. _Ask about this price_ (EP-05) explains the priced result.
 - **Loaded:** scheduled and requested ingestion (EP-09) from First Coast's site (EP-10), shown in the catalog (EP-17), under terms recorded in the source definition. Files, release pages and redirects stay on the site the dataset is published on.
-- **Admin (EP-06):** First Coast releases go through the same terms check and dataset approvals. A landing page move, and the Foundry search for a moved landing page (AI-15), stay on the dataset's own site. Edits cannot change a field's constant, its part of the file name or a position in a file without column names.
+- **Admin (EP-06):** First Coast releases go through the same terms check and dataset approvals. A landing page move, and the Foundry search for a moved landing page (AI-15), stay on the dataset's own site. Edits cannot add or change a field's constant, its part of the file name or a position in a file without column names. The CPT content setting does not bring back First Coast's Level I rows (open item 63).
 - **Mapping packs (EP-15):** the only way to change those three.
 - **Not affected:** search (EP-01), which finds codes and prices nothing; web lookups (EP-11), deployment, Grafana, database access and AI setup (EP-12 to EP-14, EP-16).
 

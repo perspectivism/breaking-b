@@ -84,7 +84,7 @@ public static class DefinitionStore
     // names by position.
     private static IEnumerable<string> Positional(SourceDefinition definition) => definition.Files.SelectMany(f => f.Fields
         .Where(x => x.Value.Value is not null || x.Value.FromMember is not null || f.HeaderRows == 0)
-        .Select(x => $"{f.Table} {x.Key} {x.Value.Value} {x.Value.FromMember} {(x.Value.FromMember is null ? null : f.Member)} {(f.HeaderRows == 0 ? x.Value.Start : null)}"));
+        .Select(x => $"{f.Table} {x.Key} {x.Value.Value} {x.Value.FromMember} {(x.Value.FromMember is null ? null : f.Member)} {(f.HeaderRows == 0 && x.Value.Value is null && x.Value.FromMember is null ? x.Value.Start : null)}"));
 
     /// <summary>
     /// Moves a dataset to other landing pages when the publisher moved them (ING-17): a new version, on the official

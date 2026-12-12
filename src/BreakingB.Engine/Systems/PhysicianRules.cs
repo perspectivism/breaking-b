@@ -252,8 +252,25 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the multiple procedure reduction of a diagnostic or therapy service whose amount the Medicare contractor sets"));
         }
 
+        // An endoscopy family is ranked by what its members add to the base: with a base the contractor prices, it has no
+        // amount to rank against the encounter's other surgeries.
+        if (category == Surgery && ContractorBaseFamily(encounter.Where(o => Link(o, encounter) == key).ToList()))
+        {
+            return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the multiple procedure reduction of an endoscopy whose base amount the Medicare contractor sets"));
+        }
+
         return Parameters(category).Where(p => line.Data.Policy.Find(p.Parameter, line.Day) is null).Select(p => PhysicianLines.NoParameter(line, p.Name)).FirstOrDefault();
     }
+
+    // Whether the surgeries hold an endoscopy family whose base is status C, and another surgery besides.
+    private static bool ContractorBaseFamily(List<LineContext> group) =>
+        group.Select(o => PhysicianLines.Indicated(o) is { MultipleProcedure: "3", EndoscopyBase: { Length: > 0 } code } ? code : null).OfType<string>().Distinct().Any(code =>
+        {
+            var members = group.Where(o => o.Line.Code != code && PhysicianLines.Indicated(o)?.EndoscopyBase == code).ToList();
+            var family = members.Count + group.Count(o => o.Line.Code == code);
+            return (members.Count > 1 || (members.Count == 1 && family > 1)) && group.Count > family
+                && group[0].Data.Physician.On(group[0].Day)?.Data.Find(code)?.Status == PhysicianSystem.ContractorStatus;
+        });
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {

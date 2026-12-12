@@ -31,8 +31,8 @@ public sealed class PhysicianTests
     private const string OnContractorBase = "G0074";
     private const string LargeOnContractorBase = "G0075";
 
-    // Synthetic: a status C code with the shape of a Level I code, built at runtime.
-    private static readonly string LevelOneByContractor = new string('9', 4) + "8";
+    // Synthetic: a status C code with the shape of a Level I code, built at runtime as the other tests build theirs.
+    private static readonly string LevelOneByContractor = new('9', 5);
     private const string NotCovered = "G0428";
     private const string Excluded = "A0428";
     private const string Surgery = "G0268";
@@ -416,9 +416,10 @@ public sealed class PhysicianTests
         var lines = Assert.IsType<Encounter>(Price(Request(Surgical(OnContractorBase, "1"), Surgical(LargeOnContractorBase, "2"))).Requested).Lines;
         Assert.Equal([ReasonCodes.NotImplementedInRelease, "150.00"], lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
 
-        // With another surgery, the family cannot be ranked against it.
+        // With another surgery, the family cannot be ranked against it, and the rule says it was not applied.
         lines = Assert.IsType<Encounter>(Price(Request(Surgical(OnContractorBase, "1"), Surgical(LargeOnContractorBase, "2"), Surgical(Surgery, "3"))).Requested).Lines;
         Assert.All(lines, l => Assert.Equal(ReasonCodes.NotImplementedInRelease, l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+        Assert.All(lines, l => Assert.NotEqual(CheckStatus.Checked, Assert.Single(l.Estimates[0].Checks, c => c.Rule == "physician-fee-schedule.multiple-procedures").Status));
     }
 
     [Fact]
