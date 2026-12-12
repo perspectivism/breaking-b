@@ -28,7 +28,9 @@ const FOOTER = `## Related
 const FORMATS = { csv: "comma- or tab-separated", excel: "Excel", fixed: "fixed-width" };
 const DATES = {
   linkQuarter: "the quarter that the month its link names starts",
+  linkQuarterOnward: "from the quarter that the month its link names starts, until a later release",
   linkYear: "the calendar year its link names",
+  linkYearOnward: "from the year its link names, until a later release",
   otherFiles: "those of the release's other files",
   quarter: "the quarter its rows name",
   yearToQuarter: "the year its rows name, up to the quarter they name",
@@ -95,9 +97,16 @@ function file(f) {
   const rows = Object.entries(f.fields).map(([name, field]) => {
     const names = [field.column, ...(field.aliases ?? [])].map(code).join(" or ");
     const last = field.start + field.length - 1;
-    const where = field.start
-      ? `${names}, ${last > field.start ? `characters ${field.start} to ${last}` : `character ${last}`}`
-      : names;
+    const where =
+      field.value !== undefined
+        ? `None: always ${code(field.value)}`
+        : field.fromMember
+          ? `None: the file name's ${code(field.fromMember)} part`
+          : !field.start
+            ? names
+            : !field.length
+              ? `${names}, column ${field.start}`
+              : `${names}, ${last > field.start ? `characters ${field.start} to ${last}` : `character ${last}`}`;
     return row(where, code(name), field.type, rules(field));
   });
   if (f.spread) {
@@ -113,9 +122,12 @@ function file(f) {
     : "";
   const r = f.records;
   const records = r
-    ? ` A row starts with ${code(r.first)} at character ${r.start}${r.next ? ` and goes on with ${code(r.next)}` : ""}.`
+    ? r.first
+      ? ` A row starts with ${code(r.first)} at character ${r.start}${r.next ? ` and goes on with ${code(r.next)}` : ""}.`
+      : ` Lines with ${r.skip.map(code).join(" or ")} at character ${r.start} are skipped.`
     : "";
-  return `${code(f.member)}, ${format}, fills ${code(`ref.${f.table}`)}. Service dates: ${dates}.${layout}${records}\n\n| Published field | Loaded as | Type | Special values |\n| --- | --- | --- | --- |\n${rows.join("")}\n${ignored}`;
+  const headers = f.headerRows === 0 ? " without column names" : "";
+  return `${code(f.member)}, ${format}${headers}, fills ${code(`ref.${f.table}`)}. Service dates: ${dates}.${layout}${records}\n\n| Published field | Loaded as | Type | Special values |\n| --- | --- | --- | --- |\n${rows.join("")}\n${ignored}`;
 }
 
 function rules(field) {

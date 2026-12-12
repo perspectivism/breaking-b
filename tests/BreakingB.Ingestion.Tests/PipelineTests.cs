@@ -316,6 +316,17 @@ public sealed class PipelineTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "ING-02")]
+    public async Task A_file_on_another_official_site_is_held_never_fetched()
+    {
+        Cms.Links(FakeCms.AmbulancePage, (Cy2027, "https://medicare.fcso.com/files/zip/cy-2027-file.zip"), (Cy2026, "/files/zip/cy-2026-file.zip"));
+        await _bench.CheckAsync();
+        Assert.Equal("held link", await _bench.StatusAsync(Cy2027));
+        Assert.Contains("not on the site", Assert.Single(await _bench.NoticesAsync()), StringComparison.Ordinal);
+        Assert.Equal(1, Cms.FilesSent);
+    }
+
+    [Fact]
     [Trait("Req", "ING-21")]
     public async Task Page_instead_of_the_file_is_never_parsed_and_the_next_check_tries_again()
     {
@@ -432,6 +443,21 @@ public sealed class PipelineTests : IAsyncLifetime
         yaml = yaml.Replace($"version: {version}\n", $"version: {int.Parse(version, System.Globalization.CultureInfo.InvariantCulture) + 1}\n", StringComparison.Ordinal)
             .Replace("levelOne: unknown", "levelOne: absent", StringComparison.Ordinal);
         Assert.Contains("Level I", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-17")]
+    [InlineData("value: \"09102\"", "value: \"00001\"")]
+    [InlineData("fromMember: locality, type: text", "column: LOCALITY, start: 7, type: text")]
+    [InlineData("limiting_charge: { column: LIMITING CHARGE, start: 6", "limiting_charge: { column: LIMITING CHARGE, start: 7")]
+    public async Task An_edit_cannot_change_what_no_column_name_confirms(string from, string to)
+    {
+        // A constant, a part of the file name, or a position in a file without column names: a mapping pack's to set.
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        var yaml = Repository.Source("contractor-fees-first-coast");
+        Assert.Contains(from, yaml, StringComparison.Ordinal);
+        yaml = yaml.Replace("version: 1\n", "version: 2\n", StringComparison.Ordinal).Replace(from, to, StringComparison.Ordinal);
+        Assert.Contains("mapping pack", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
     }
 
     [Fact]

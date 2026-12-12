@@ -118,6 +118,19 @@ public sealed class DownloaderTests
     }
 
     [Fact]
+    [Trait("Req", "ING-02")]
+    public async Task Redirect_to_another_official_host_is_followed_only_where_allowed()
+    {
+        // A dataset's files come from the site it is published on; a mapping pack's from GitHub's other hosts too.
+        var site = new Site(n => n == 1 ? Redirect("https://medicare.fcso.com/a.zip") : Ok(Zip)) { Hosts = new(["medicare.fcso.com", "www.cms.gov"]) };
+        Assert.Equal(DownloadFailure.NotAllowed, await site.FailAsync());
+        Assert.Single(site.Requests);
+
+        var across = new Site(n => n == 1 ? Redirect("https://medicare.fcso.com/a.zip") : Ok(Zip)) { Hosts = new(["medicare.fcso.com", "www.cms.gov"], acrossHosts: true) };
+        Assert.Equal("medicare.fcso.com", (await across.DownloadAsync(new MemoryStream())).Address.Host);
+    }
+
+    [Fact]
     public async Task Redirect_on_the_same_host_is_followed_after_a_pause()
     {
         var site = new Site(n => n == 1 ? Redirect("/files/zip/b.zip") : Ok(Zip));
@@ -151,8 +164,10 @@ public sealed class DownloaderTests
 
         public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(1);
 
+        public OfficialHosts Hosts { get; init; } = new(["www.cms.gov"]);
+
         public Task<DownloadedFile> DownloadAsync(Stream destination) =>
-            new Downloader(new HttpClient(this) { Timeout = Timeout }, new OfficialHosts(["www.cms.gov"]), Time).DownloadAsync(
+            new Downloader(new HttpClient(this) { Timeout = Timeout }, Hosts, Time).DownloadAsync(
                 Address, new ExpectedFile(FileFormat.Zip, 1000, 50_000), destination, TestContext.Current.CancellationToken);
 
         public async Task<DownloadFailure> FailAsync(Stream? destination = null) =>

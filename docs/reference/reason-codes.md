@@ -54,7 +54,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. |  | label |  |
 | `input_invalid` | {input} is not valid: {problem}. | An input is not valid. | amount, request | Enter |
 | `level_i_not_served` | CPT codes are left out here because CPT content is not enabled for this channel. |  | fact |  |
-| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | amount, check, fact |  |
+| `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | amount, charge, check, fact |  |
 | `limiting_charge` | Not assigned: the patient can owe up to the limiting charge of {amount}, less what Medicare pays. | Not assigned: the patient can owe up to the limiting charge. | label |  |
 | `line_unavailable` | Line {lines}: unavailable. | A line is unavailable. | total |  |
 | `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | Lines cannot be billed together as entered. | amount | Enter |

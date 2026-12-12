@@ -224,15 +224,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             GeographicBasis = Geography(estimate.Facts.Geography),
             Defaults = [.. estimate.Facts.Labels.Select(Reason)],
             ChargeReview = Review(estimate.Facts.ChargeReview),
-            RateSource = estimate.Facts.RateSource is { } rate ? new RateSourceBody(
-                rate.Origin switch { RateOrigin.CmsDataset => "cmsDataset", RateOrigin.ContractorDataset => "contractorDataset", RateOrigin.User => "user", _ => "web_lookup" },
-                rate.Dataset,
-                rate.Release,
-                rate.Verified)
-            {
-                Title = rate.Title,
-                Effective = rate.Effective is { } effective ? Range(effective) : null,
-            } : null,
+            RateSource = estimate.Facts.RateSource is { } rate ? RateSource(rate) : null,
         },
         Attention = [.. estimate.Attention.Select(a => Attention(a, load))],
         References = [.. estimate.References.Select(r => new ReferenceBody(
@@ -243,6 +235,17 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
     };
 
     /// <summary>How the charge compares, as the API, MCP and bulk jobs show it (CHG-01, ADJ-02).</summary>
+    /// <summary>Where the rate comes from, for the REST API and the MCP tools alike (EXP-09).</summary>
+    public static RateSourceBody RateSource(RateSource rate) => new(
+        rate.Origin switch { RateOrigin.CmsDataset => "cmsDataset", RateOrigin.ContractorDataset => "contractorDataset", RateOrigin.User => "user", _ => "web_lookup" },
+        rate.Dataset,
+        rate.Release,
+        rate.Verified)
+    {
+        Title = rate.Title,
+        Effective = rate.Effective is { } effective ? Range(effective) : null,
+    };
+
     public static ChargeReviewBody Review(ChargeReview review) => new()
     {
         Status = review.Status switch

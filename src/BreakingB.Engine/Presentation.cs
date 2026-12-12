@@ -160,7 +160,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             : draft.PaysNothing is { } nothing ? nothing
             : draft.Denied is { } denied ? denied
             : charge == 0 ? new Reason(ReasonCodes.ChargeZero, ("field", "charge"))
-            : draft.Fee is null ? draft.FeeGap?.Code is ReasonCodes.ContractorPriced or ReasonCodes.IndividualConsideration ? draft.FeeGap : new Reason(ReasonCodes.AmountUnavailable)
+            : draft.Fee is null ? draft.FeeGap?.Code is ReasonCodes.ContractorPriced or ReasonCodes.IndividualConsideration or ReasonCodes.LevelOneRowsFiltered ? draft.FeeGap : new Reason(ReasonCodes.AmountUnavailable)
             : draft.BeforeEdits.Count > 0 ? BeforeEdits(draft.BeforeEdits)
             : draft.Unsettled is { } unsettled ? unsettled
             : IsCapped(draft) && draft.BeforeCap is null ? new Reason(ReasonCodes.AmountUnavailable)

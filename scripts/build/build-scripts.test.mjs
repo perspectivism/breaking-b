@@ -145,6 +145,24 @@ files:
       f: { column: F, start: 3, length: 2, type: choice, values: { "": urban } }
       g: { column: G, start: 5, length: 1, type: text, continues: true }
 `,
+      `dataset: e
+title: E
+version: 1
+landingPages: [https://www.cms.gov/y]
+links: { text: 'e' }
+terms: { source: https://www.cms.gov/t }
+files:
+  - table: u
+    member: 'e(?<part>0[1-4])'
+    format: csv
+    headerRows: 0
+    dates: { linkYearOnward: true }
+    records: { column: K, start: 1, skip: [HDR] }
+    fields:
+      h: { column: H, start: 2, type: code }
+      i: { value: "X1", type: text }
+      j: { fromMember: part, type: text }
+`,
     ],
     `documents:
   - { id: a, title: A, url: https://www.cms.gov/a.pdf, sections: true, review: { on: 2026-12-08, except: ["2.1"] } }
@@ -162,6 +180,10 @@ files:
     "| `G`, character 5 | `g` | text | continues |",
     "| [A](https://www.cms.gov/a.pdf) | In sections revised after 2026-12-08, and 2.1 |",
     "| B: `b\\|c` in d | Not reviewed, so treated as yes |",
+    "comma- or tab-separated without column names, fills `ref.u`. Service dates: from the year its link names, until a later release. Lines with `HDR` at character 1 are skipped.",
+    "| `H`, column 2 | `h` | code |  |",
+    "| None: always `X1` | `i` | text |  |",
+    "| None: the file name's `part` part | `j` | text |  |",
   ])
     assert.ok(document.includes(part), `${part} in\n${document}`);
 });

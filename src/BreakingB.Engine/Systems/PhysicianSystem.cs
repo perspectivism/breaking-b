@@ -142,10 +142,15 @@ public sealed class PhysicianSystem : PaymentSystem
     // Whether the settings have different rates.
     private static bool SettingsDiffer(LineContext line) =>
         (RateOf(line) is { } rate && Priced.Contains(rate.Status) && (rate.PeFacility != rate.PeNonfacility || rate.Opps.PeFacility != rate.Opps.PeNonfacility))
-        || ContractorFacilityFee(line);
+        || ContractorSettingsDiffer(line);
 
-    private static bool ContractorFacilityFee(LineContext line) =>
-        Contractor(line, Facility) is { Release: { } release, Fee: { } fee, Place: { } place } && fee.Facility && release.Data.Find(place, line.Line.Code, Find(line).Modifier, false) is not null;
+    // The contractor lists an amount for a facility apart, so each setting has an estimate of its own.
+    private static bool ContractorFacilityFee(LineContext line) => Contractor(line, Facility).Fee is { Facility: true };
+
+    // The facility amount differs from the one for other settings, or the contractor lists none for them.
+    private static bool ContractorSettingsDiffer(LineContext line) =>
+        Contractor(line, Facility) is { Release: { } release, Fee: { Facility: true } fee, Place: { } place }
+        && release.Data.Find(place, line.Line.Code, Find(line).Modifier, false)?.Par != fee.Par;
 
     // Two factors only where the loaded release publishes one for qualifying participants: from 2026 (ADJ-10).
     public override IReadOnlyList<bool?> Qualifying(LineContext line) =>
@@ -370,7 +375,7 @@ public sealed class PhysicianSystem : PaymentSystem
     public override IEnumerable<InputNeed> Inputs(LineContext line)
     {
         yield return RateOf(line)?.Status == ContractorStatus
-            ? new InputNeed("zip", true, "The Medicare contractor for the place where the service was provided sets the amount.", []) { Rule = ContractorFee }
+            ? new InputNeed("zip", false, "The Medicare contractor for the place where the service was provided sets the amount. Without a ZIP code there is none.", []) { Rule = ContractorFee }
             : new InputNeed("zip", false, "The amount depends on the locality where the service was provided. Without a ZIP code it is national.", []) { Rule = Formula };
 
         // The indicators that make a modifier change the amount (ENG-06; RVU file layout).
@@ -396,7 +401,7 @@ public sealed class PhysicianSystem : PaymentSystem
         }
         if (line.Line.Setting is null && SettingsDiffer(line))
         {
-            yield return new InputNeed("setting", false, "Facilities and offices have different rates.", [Facility, NonFacility]) { Rule = Formula };
+            yield return new InputNeed("setting", false, "Facilities and offices have different rates.", [Facility, NonFacility]) { Rule = RateOf(line)?.Status == ContractorStatus ? ContractorFee : Formula };
         }
 
         if (line.Line.Qualifying is null && Qualifying(line).Count > 1)

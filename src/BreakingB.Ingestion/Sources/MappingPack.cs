@@ -23,7 +23,7 @@ public sealed class MappingPack
 
     private MappingPack(int version) => Version = version;
 
-    public static OfficialHosts Hosts { get; } = new(["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]);
+    public static OfficialHosts Hosts { get; } = new(["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"], acrossHosts: true);
 
     public int Version { get; }
 

@@ -298,7 +298,7 @@
     {
       "code": "level_i_rows_filtered",
       "text": "Breaking B left out the parts of the file that need a CPT license.",
-      "appliesTo": ["amount", "check", "fact"],
+      "appliesTo": ["amount", "charge", "check", "fact"],
       "nextSteps": []
     },
     {

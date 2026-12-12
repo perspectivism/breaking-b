@@ -14,9 +14,12 @@ internal static class PhysicianLines
     /// </summary>
     public static PhysicianRate? Indicated(LineContext line) => Priced(line) ?? (ContractorPriced(line) ? PhysicianSystem.RateOf(line) : null);
 
-    /// <summary>Whether the line is priced from its Medicare contractor's fees (PS-09).</summary>
+    /// <summary>
+    /// Whether the line is priced from its Medicare contractor's fees (PS-09): in the setting entered, or, with none, in
+    /// one of them.
+    /// </summary>
     public static bool ContractorPriced(LineContext line) =>
-        PhysicianSystem.RateOf(line)?.Status == PhysicianSystem.ContractorStatus && PhysicianSystem.Contractor(line, null).Fee is not null;
+        PhysicianSystem.RateOf(line)?.Status == PhysicianSystem.ContractorStatus && PhysicianSystem.Contractor(line, line.Line.Setting ?? PhysicianSystem.Facility).Fee is not null;
 
     /// <summary>RT or LT, when the line has one of them only.</summary>
     public static string? Side(LineContext line) =>
@@ -312,8 +315,22 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         {
             var members = linked.Where(d => Base(d) == family.Key || d.Line.Line.Code == family.Key).ToList();
             Endoscopies(members, family.Key);
-            procedures.Add(new Procedure(members, members.Sum(d => d.Running!.Value), true));
             done.UnionWith(members);
+            if (members.FirstOrDefault(d => d.Running is null) is { AllowedGap: { } gap })
+            {
+                // A family without the amount of one of its members has none to rank by: with other surgeries, none is ranked.
+                if (linked.Any(d => !members.Contains(d)))
+                {
+                    foreach (var draft in linked)
+                    {
+                        draft.Incomplete(gap);
+                    }
+                }
+
+                return;
+            }
+
+            procedures.Add(new Procedure(members, members.Sum(d => d.Running!.Value), true));
         }
 
         foreach (var draft in linked.Where(d => !done.Contains(d)))

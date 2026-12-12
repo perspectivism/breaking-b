@@ -143,6 +143,21 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     }
 
     [Fact]
+    [Trait("Req", "EXP-09")]
+    [Trait("Req", "PS-09")]
+    public void A_rate_from_a_contractors_fees_names_its_dataset_and_release()
+    {
+        // The writer both the REST API and the MCP tools use; synthetic release and dates.
+        var source = ResultWriter.RateSource(new Engine.RateSource(Engine.RateOrigin.ContractorDataset, "contractor-fees-first-coast", "Synthetic release", true)
+        {
+            Title = "Synthetic contractor fees",
+            Effective = new Engine.DateRange(new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 1)),
+        });
+        Assert.Equal(("contractorDataset", "contractor-fees-first-coast", "Synthetic release", true, "Synthetic contractor fees"), (source.Kind, source.Dataset, source.Release, source.Verified, source.Title));
+        Assert.Equal(new DateOnly(2026, 12, 31), source.Effective!.To);
+    }
+
+    [Fact]
     [Trait("Req", "WS-01")]
     public async Task Geographic_basis_says_whose_amounts_these_are()
     {

@@ -263,6 +263,12 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             throw new HoldException(ReleaseStatus.Discovered, HeldReason.Link, $"The link has an unknown form: {release.Link}");
         }
 
+        // A dataset's files come from the site it is published on, never another official one (ING-02).
+        if (fetching && !SourceLocations.OwnSite(definition, new Uri(release.FileUrl!)))
+        {
+            throw new HoldException(ReleaseStatus.Discovered, HeldReason.Link, $"The file is not on the site {definition.Title} is published on: {release.FileUrl}");
+        }
+
         if (fetching || readTerms)
         {
             var terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken);

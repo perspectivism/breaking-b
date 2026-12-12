@@ -148,9 +148,10 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
     private async Task<HttpResponseMessage> SendAsync(
         Uri address, Action<HttpRequestMessage> prepare, CancellationToken cancellationToken)
     {
+        var first = address;
         for (var hop = 0; hop <= MaximumRedirects; hop++)
         {
-            if (!hosts.Allows(address))
+            if (hop == 0 ? !hosts.Allows(address) : !hosts.AllowsRedirect(first, address))
             {
                 throw new DownloadException(DownloadFailure.NotAllowed, $"{address.Host} is not an official host over HTTPS.");
             }

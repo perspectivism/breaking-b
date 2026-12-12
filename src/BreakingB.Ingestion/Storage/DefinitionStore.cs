@@ -59,6 +59,13 @@ public static class DefinitionStore
             throw new InvalidDataException("An edit cannot mark the files free of Level I content; a mapping pack can.");
         }
 
+        // What no column name confirms is the project's mapping packs' to set: an edit could otherwise give a contractor's
+        // fees another contractor's number, or read a file by position so that no change of its columns is noticed.
+        if (Positional(definition).Except(Positional(active.Definition)).Any())
+        {
+            throw new InvalidDataException("An edit cannot add or change a field's constant, its part of the file name, or reading a file without its column names; a mapping pack can.");
+        }
+
         return await connection.QuerySingleAsync<Guid>(
             """
             WITH saved AS (
@@ -72,6 +79,12 @@ public static class DefinitionStore
             new { definition.Dataset, definition.Version, yaml, actor, source, detail },
             transaction);
     }
+
+    // The fields given a constant or a part of the file name, with the name's pattern, and those of a file without column
+    // names by position.
+    private static IEnumerable<string> Positional(SourceDefinition definition) => definition.Files.SelectMany(f => f.Fields
+        .Where(x => x.Value.Value is not null || x.Value.FromMember is not null || f.HeaderRows == 0)
+        .Select(x => $"{f.Table} {x.Key} {x.Value.Value} {x.Value.FromMember} {(x.Value.FromMember is null ? null : f.Member)} {(f.HeaderRows == 0 ? x.Value.Start : null)}"));
 
     /// <summary>
     /// Moves a dataset to other landing pages when the publisher moved them (ING-17): a new version, on the official

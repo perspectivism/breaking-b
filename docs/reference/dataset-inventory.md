@@ -92,7 +92,7 @@ Anesthesia base units.
 | Current Procedural Terminology content | yes |
 | Definition | version 1 |
 
-`Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt`, comma- or tab-separated, fills `ref.anesthesia_base_units`. Service dates: undefined.
+`Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt`, comma- or tab-separated, fills `ref.anesthesia_base_units`. Service dates: from the year its link names, until a later release.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -138,18 +138,18 @@ First Coast contractor-priced fees, Florida.
 | Needs | zip-locality |
 | Definition | version 1 |
 
-`mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.txt`, comma- or tab-separated, fills `ref.rate_contractor`. Service dates: the calendar year its link names.
+`mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.txt`, comma- or tab-separated without column names, fills `ref.rate_contractor`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
-| `undefined` | `contractor` | text |  |
-| `undefined` | `locality` | text |  |
-| `NOTE`, character NaN | `note` | choice | blank is none; `#` is facility; `C` is opps_cap |
-| `PROCEDURE CODE`, character NaN | `code` | code |  |
-| `MODIFIER`, character NaN | `modifier` | modifier | blank is none |
-| `PAR AMOUNT`, character NaN | `par` | money |  |
-| `NON-PAR AMOUNT`, character NaN | `nonpar` | money |  |
-| `LIMITING CHARGE`, character NaN | `limiting_charge` | money |  |
+| None: always `09102` | `contractor` | text |  |
+| None: the file name's `locality` part | `locality` | text |  |
+| `NOTE`, column 1 | `note` | choice | blank is none; `#` is facility; `C` is opps_cap |
+| `PROCEDURE CODE`, column 2 | `code` | code |  |
+| `MODIFIER`, column 3 | `modifier` | modifier | blank is none |
+| `PAR AMOUNT`, column 4 | `par` | money |  |
+| `NON-PAR AMOUNT`, column 5 | `nonpar` | money |  |
+| `LIMITING CHARGE`, column 6 | `limiting_charge` | money |  |
 
 ## dmepos
 
@@ -310,7 +310,7 @@ Add-on code edits.
 | Needs | hcpcs |
 | Definition | version 1 |
 
-`AOC_V\d{4}Q[1-4]-F-MCR\.txt`, fixed-width, fills `ref.edit_add_on`. Service dates: undefined.
+`AOC_V\d{4}Q[1-4]-F-MCR\.txt`, fixed-width, fills `ref.edit_add_on`. Service dates: from the quarter that the month its link names starts, until a later release.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -492,7 +492,7 @@ Physician fee schedule relative values.
 | Needs | hcpcs, zip-locality |
 | Definition | version 2 |
 
-`PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
+`PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -522,7 +522,7 @@ Physician fee schedule relative values.
 | `Facility Practice Expense Used for OPPS Payment Amount`, characters 159 to 164 | `opps_pe_facility` | number |  |
 | `Malpractice Used for OPPS Payment Amount`, characters 166 to 171 | `opps_malpractice` | number |  |
 
-`PPRRVU\d{4}_[A-Za-z]{3}_QPP\.txt`, fixed-width, fills `ref.rate_pfs_qp`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
+`PPRRVU\d{4}_[A-Za-z]{3}_QPP\.txt`, fixed-width, fills `ref.rate_pfs_qp`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -533,7 +533,7 @@ Physician fee schedule relative values.
 | `Facility Practice Expense Used for OPPS Payment Amount`, characters 159 to 164 | `opps_pe_facility` | number |  |
 | `Malpractice Used for OPPS Payment Amount`, characters 166 to 171 | `opps_malpractice` | number |  |
 
-`PPRRVU\d{4}_[A-Za-z]{3}\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
+`PPRRVU\d{4}_[A-Za-z]{3}\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -563,7 +563,7 @@ Physician fee schedule relative values.
 | `Facility Practice Expense Used for OPPS Payment Amount`, characters 156 to 161 | `opps_pe_facility` | number |  |
 | `Malpractice Used for OPPS Payment Amount`, characters 162 to 167 | `opps_malpractice` | number |  |
 
-`PPRRVU\d{4}_[A-Za-z]{3}\.txt`, fixed-width, fills `ref.rate_pfs_qp`. Service dates: the quarter that the month its link names starts. A row starts with `undefined` at character 1.
+`PPRRVU\d{4}_[A-Za-z]{3}\.txt`, fixed-width, fills `ref.rate_pfs_qp`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |

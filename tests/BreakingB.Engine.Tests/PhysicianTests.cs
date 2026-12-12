@@ -23,6 +23,16 @@ public sealed class PhysicianTests
     private const string ContractorSurgery = "G0069";
     private const string NoContractorFee = "G0070";
     private const string ContractorImaging = "G0071";
+
+    // Synthetic status C rows: a bilateral surgery the contractor lists only for a facility, and the base of an endoscopy
+    // family, with two of its members priced from relative values.
+    private const string FacilityOnly = "G0072";
+    private const string ContractorBase = "G0073";
+    private const string OnContractorBase = "G0074";
+    private const string LargeOnContractorBase = "G0075";
+
+    // Synthetic: a status C code with the shape of a Level I code, built at runtime.
+    private static readonly string LevelOneByContractor = new string('9', 4) + "8";
     private const string NotCovered = "G0428";
     private const string Excluded = "A0428";
     private const string Surgery = "G0268";
@@ -107,6 +117,11 @@ public sealed class PhysicianTests
             (ContractorSurgery, "", Rate("C", 0, 0, 0, 0, multiple: "2", bilateral: "1", assistant: "2")),
             (NoContractorFee, "", Rate("C", 0, 0, 0, 0)),
             (ContractorImaging, "", Rate("C", 0, 0, 0, 0, multiple: "4")),
+            (FacilityOnly, "", Rate("C", 0, 0, 0, 0, multiple: "2", bilateral: "1", assistant: "2")),
+            (ContractorBase, "", Rate("C", 0, 0, 0, 0, multiple: "3", endoscopyBase: ContractorBase)),
+            (OnContractorBase, "", Rate("A", 2, 2, 2, 0, multiple: "3", endoscopyBase: ContractorBase)),
+            (LargeOnContractorBase, "", Rate("A", 3, 2, 2, 0, multiple: "3", endoscopyBase: ContractorBase)),
+            (LevelOneByContractor, "", Rate("C", 0, 0, 0, 0)),
             (NotCovered, "", Rate("N", 1, 1, 1, 0.1m)),
             (Excluded, "", Rate("X", 0, 0, 0, 0)),
             (Surgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", bilateral: "1", assistant: "2")),
@@ -160,7 +175,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -181,6 +196,7 @@ public sealed class PhysicianTests
                 ("00001", "01", ByContractor, "TC", "opps_cap", 40m, 38m, 43.70m, Row("rate_contractor", 3)),
                 ("00001", "01", ContractorSurgery, "", "none", 200m, 190m, 218.50m, Row("rate_contractor", 4)),
                 ("00001", "01", ContractorImaging, "", "none", 50m, 47.50m, 54.63m, Row("rate_contractor", 5)),
+                ("00001", "01", FacilityOnly, "", "facility", 70m, 66.50m, 76.48m, Row("rate_contractor", 6)),
             ]),
             Span("2026-01-01", "2027-01-01"))),
         PrimaryCareShortage = Dataset("hpsa-primary-care", Release(new Dictionary<string, FileRow> { [Listed] = Row("hpsa_zip", 1) }.ToFrozenDictionary())),
@@ -341,6 +357,68 @@ public sealed class PhysicianTests
         // No ZIP code; a locality the fees do not cover; a date they do not cover; a code they list no fee for.
         var line = Service(code) with { Zip = zip switch { "listed" => Listed, "split" => Split + "0001", _ => null }, DateOfService = On(day) };
         Assert.All(Assert.IsType<Encounter>(Price(Request(line)).Requested).Line().Estimates, e => Assert.Equal(reason, e.Amounts[AmountKind.FeeSchedule].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.contractor-fee")]
+    public void A_code_the_contractor_lists_only_for_a_facility_has_no_fee_elsewhere_and_asks_for_the_setting()
+    {
+        var estimates = Assert.IsType<Encounter>(Price(Request(Service(FacilityOnly) with { Zip = Listed })).Requested).Line().Estimates;
+        Assert.Equal([("nonFacility", ReasonCodes.IndividualConsideration), ("facility", "70.00")], estimates.Select(e => (e.Setting!, e.Amounts[AmountKind.FeeSchedule].Show())));
+        var needs = new PricingEngine([new PhysicianSystem()]).Inputs(Service(FacilityOnly) with { Zip = Listed }, World).Inputs;
+        Assert.Contains(needs, n => n is { Input: "setting", Rule: "physician-fee-schedule.contractor-fee" });
+
+        // The same amount in both settings needs no setting.
+        Assert.DoesNotContain(new PricingEngine([new PhysicianSystem()]).Inputs(Service(ContractorSurgery) with { Zip = Listed }, World).Inputs, n => n.Input == "setting");
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.contractor-fee")]
+    public void A_status_C_line_asks_for_a_ZIP_code_without_requiring_one()
+    {
+        var zip = Assert.Single(new PricingEngine([new PhysicianSystem()]).Inputs(Service(ByContractor), World).Inputs, n => n.Input == "zip");
+        Assert.Equal((false, "physician-fee-schedule.contractor-fee"), (zip.Required, zip.Rule));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Req", "CPT-09")]
+    [Trait("Rule", "physician-fee-schedule.contractor-fee")]
+    public void A_level_one_code_in_contractor_fees_loaded_without_level_one_rows_is_unpriced_for_that_reason()
+    {
+        var line = Service(LevelOneByContractor) with { Zip = Listed };
+        Assert.Equal(ReasonCodes.IndividualConsideration, Single(line).Amounts[AmountKind.FeeSchedule].Show());
+        var filtered = World with { WithoutLevelOne = new HashSet<Guid> { World.ContractorFees.Releases[0].Release } };
+        Assert.Equal(ReasonCodes.LevelOneRowsFiltered, Assert.IsType<Encounter>(Price(Request(line), filtered).Requested).Estimate().Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    [Trait("Rule", "physician-fee-schedule.assistant")]
+    public void Bilateral_and_assistant_rules_change_a_contractors_amount_as_any_fee()
+    {
+        // Indicator 1: the facility amount 70.00 x 150 percent = 105.00; an assistant's 16 percent of 200.00 = 32.00.
+        Assert.Equal(["105.00"], AllowedConfirming(Surgical(FacilityOnly, "1", Bilaterally) with { Zip = Listed }));
+        Assert.Equal(["200.00", "32.00"], AllowedConfirming(Surgical(ContractorSurgery, "1") with { Zip = Listed }, Surgical(ContractorSurgery, "2", Assisting) with { Zip = Listed }));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void An_endoscopy_whose_base_the_contractor_prices_is_not_reduced_by_an_invented_base()
+    {
+        // The highest member, (3 + 2 + 0) x 30 = 150.00, pays in full; the next would pay what it adds to a base that has
+        // no relative values.
+        var lines = Assert.IsType<Encounter>(Price(Request(Surgical(OnContractorBase, "1"), Surgical(LargeOnContractorBase, "2"))).Requested).Lines;
+        Assert.Equal([ReasonCodes.NotImplementedInRelease, "150.00"], lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        // With another surgery, the family cannot be ranked against it.
+        lines = Assert.IsType<Encounter>(Price(Request(Surgical(OnContractorBase, "1"), Surgical(LargeOnContractorBase, "2"), Surgical(Surgery, "3"))).Requested).Lines;
+        Assert.All(lines, l => Assert.Equal(ReasonCodes.NotImplementedInRelease, l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
     }
 
     [Fact]

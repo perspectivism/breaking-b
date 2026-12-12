@@ -31,7 +31,8 @@ internal static class Listing
     private static async Task<ListedRelease> WithFileAsync(
         Downloader downloader, SourceDefinition definition, ListedRelease release, CancellationToken cancellationToken)
     {
-        if (definition.ReleasePage is null || !SourceDefinition.Pattern(definition.ReleasePage).IsMatch(release.Link.AbsolutePath))
+        if (definition.ReleasePage is null || !SourceDefinition.Pattern(definition.ReleasePage).IsMatch(release.Link.AbsolutePath)
+            || !SourceLocations.OwnSite(definition, release.Link))
         {
             return release;
         }

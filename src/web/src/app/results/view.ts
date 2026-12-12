@@ -83,10 +83,10 @@ const systemNames: Readonly<Record<string, string>> = {
 
 const dataTexts: Readonly<Partial<Record<string, string>>> = {
   askAdmin:
-    'CMS lists Medicare data for this date that is not loaded, and your account cannot load it. Ask an Admin to load it.',
+    'Medicare data for this date is published but not loaded, and your account cannot load it. Ask an Admin to load it.',
   loading: 'Medicare data for this date is loading. Reprice when it is ready.',
   needsAdminReview: "Medicare data for this date needs an Admin's review before it can be used.",
-  notPublishedYet: 'CMS has not published Medicare data for this date yet.',
+  notPublishedYet: 'Medicare data for this date is not published yet.',
 };
 
 /** What the catalog says about the data a line needs (ING-23); empty where a next step says it. */
