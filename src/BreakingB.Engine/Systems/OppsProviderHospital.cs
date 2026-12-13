@@ -77,8 +77,9 @@ internal sealed record OppsProviderHospital(
     private RowSource TableSource(LineContext line, FileRow row, string field) => line.Data.IppsWageIndex.Source(Tables, row, field, line.Day);
 
     // DetermineCbsa: indicator Y or D takes the reclassified CBSA, blank the actual one; 1 or 2 a special wage index
-    // when the record is from the year of service. Return codes 50, 51 and 52 leave the claim unpriced. Asked only for a
-    // wage-adjusted line: a rate the wage index does not adjust is priced without it.
+    // when the record is from the year of service. Where the Pricer returns the claim (return codes 50, 51 and 52),
+    // Breaking B leaves its wage-adjusted lines unpriced; asked only for those, it prices a rate the wage index does not
+    // adjust without it, as it prices drugs at any hospital.
     internal Reason? Unworkable(LineContext line)
     {
         var indicator = Provider.SpecialPayment?.Trim() ?? string.Empty;

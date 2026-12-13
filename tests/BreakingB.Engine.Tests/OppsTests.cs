@@ -345,7 +345,8 @@ public sealed class OppsTests
         // Without a name in the enrollments, the hospital is named by its CCN.
         Assert.Contains(estimate.Trace.SelectMany(s => s.Facts), f => f is { Name: "Hospital" } && f.Value == Cancer);
 
-        // One from an earlier year is not the year's: the Pricer does not price the claim (return code 52).
+        // One from an earlier year is not the year's: the Pricer returns the claim (return code 52), and the line, which the
+        // wage index adjusts, is not priced.
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: Stale), data: Unlisted).Show()[0]);
     }
 
@@ -402,8 +403,14 @@ public sealed class OppsTests
         // as a brachytherapy source's (U), at a hospital whose wage index is not worked out: quality reporting met, no
         // 340B remedy offset and no rural adjustment leave its rate of 50.00.
         Assert.Equal("50.00", Estimate(Done(Drug, ccn: Children), data: Unlisted).Show()[0]);
-        Assert.Equal("50.00", Estimate(Done(Brachytherapy, ccn: Reclassified), data: Unlisted).Show()[0]);
-        Assert.Equal("50.00", Estimate(Done(Brachytherapy, ccn: Stale), data: Unlisted).Show()[0]);
+        foreach (var ccn in new[] { Reclassified, Stale })
+        {
+            var source = Estimate(Done(Brachytherapy, ccn: ccn), data: Unlisted);
+            Assert.Equal("50.00", source.Show()[0]);
+            Assert.Contains(source.Trace.SelectMany(s => s.Facts), f => f is { Name: "Hospital" } && f.Value == ccn);
+            Assert.Contains(source.Facts.Labels, l => l.Code == ReasonCodes.CostReportPayments);
+            Assert.DoesNotContain(source.Facts.Labels, l => l.Code == ReasonCodes.PsfWageIndex);
+        }
     }
 
     // A code only the OPPS pays here offers its setting, which no physician fee schedule rate asks for.
