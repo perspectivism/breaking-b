@@ -163,6 +163,7 @@ Structured result:
               },
               "roundedToCents": false,
               "roundedToTenths": false,
+              "roundedToPlaces": null,
               "case": null
             },
             {
@@ -245,6 +246,7 @@ Structured result:
               },
               "roundedToCents": true,
               "roundedToTenths": false,
+              "roundedToPlaces": null,
               "case": null
             },
             "… 14 more"
@@ -296,7 +298,7 @@ Structured result:
       "heldSince": null,
       "releases": []
     },
-    "… 23 more"
+    "… 25 more"
   ]
 }
 ```

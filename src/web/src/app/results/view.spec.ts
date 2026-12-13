@@ -14,6 +14,7 @@ import {
   rateText,
   referenceLabel,
   referenceNote,
+  roundedTo,
   shown,
 } from './view';
 
@@ -119,6 +120,13 @@ describe('Amounts as text', () => {
     expect(cents('-1.5')).toBe(-150n);
     expect(cents('1.234')).toBeNull();
     expect(cents(null)).toBeNull();
+  });
+
+  it('says how a step was rounded other than to cents [EXP-01]', () => {
+    const step = reduction('0.8667', null);
+    expect(roundedTo(step)).toBeNull();
+    expect(roundedTo({ ...step, roundedToTenths: true })).toBe('one decimal');
+    expect(roundedTo({ ...step, roundedToPlaces: 4 })).toBe('4 decimals');
   });
 
   it('names lines and the amounts an item affects', () => {

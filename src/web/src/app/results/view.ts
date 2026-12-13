@@ -426,6 +426,12 @@ function format(amount: bigint): string {
   return `${negative ? '-' : ''}${String(abs / 100n)}.${String(abs % 100n).padStart(2, '0')}`;
 }
 
+/** How a step's result was rounded, other than to cents: "one decimal", "4 decimals"; null when it was not. */
+export function roundedTo(step: Schemas['StepBody']): string | null {
+  const places = step.roundedToPlaces ?? (step.roundedToTenths ? 1 : null);
+  return places == null ? null : places === 1 ? 'one decimal' : `${String(places)} decimals`;
+}
+
 /** A value's text in the math: dollars, a percent or a number, as the trace formats it. */
 export function shown(value: Schemas['ValueBody'] | Schemas['FactBody']): string {
   const format = 'format' in value ? value.format : 'text';
@@ -508,8 +514,9 @@ export function calculation(
       const scenario = step.case ? ` (${scenarioName(step.case)})` : '';
       out.push(`${String(step.step)}. ${ruleName(step.rule)}${scenario}`);
       out.push(`   ${step.formula}`);
+      const rounded = roundedTo(step);
       out.push(
-        `   ${step.substituted} = ${shown(step.result)}${step.roundedToCents ? ', rounded to cents' : ''}${step.roundedToTenths ? ', rounded to one decimal' : ''}`,
+        `   ${step.substituted} = ${shown(step.result)}${step.roundedToCents ? ', rounded to cents' : ''}${rounded ? `, rounded to ${rounded}` : ''}`,
       );
       for (const value of [...step.inputs, ...step.facts]) {
         if (value.source.kind !== 'step') {

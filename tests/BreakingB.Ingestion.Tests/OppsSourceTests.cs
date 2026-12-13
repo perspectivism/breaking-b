@@ -155,14 +155,36 @@ public sealed class OppsSourceTests
     [Fact]
     [Trait("Req", "GEO-03")]
     [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-06")]
     public async Task The_provider_specific_file_is_read_from_parquet_with_its_dates_and_indicators()
     {
+        // The second record as a children's hospital the impact file leaves out: what its wage index is worked out from.
+        var county = 1013.ToString("D5", CultureInfo.InvariantCulture);
         var file = await Parquet(
             new ProviderRecord { providerCcn = "990001", nationalProviderIdentifier = "1234567890", effectiveDate = new DateTime(2025, 10, 1), providerType = "16", hospitalQualityIndicator = "1" },
-            new ProviderRecord { providerCcn = "990002", nationalProviderIdentifier = null, effectiveDate = new DateTime(2024, 1, 1), terminationDate = new DateTime(2026, 3, 31), providerType = "", hospitalQualityIndicator = "" });
+            new ProviderRecord
+            {
+                providerCcn = "990002",
+                nationalProviderIdentifier = null,
+                effectiveDate = new DateTime(2024, 1, 1),
+                terminationDate = new DateTime(2026, 3, 31),
+                providerType = "05",
+                hospitalQualityIndicator = "",
+                specialPaymentIndicator = " ",
+                cbsaActualGeographicLocation = Area,
+                cbsaWageIndexLocation = "",
+                paymentCbsa = "",
+                specialWageIndex = 0.8854,
+                stateCode = "01",
+                countyCode = county,
+                supplementalWageIndexIndicator = "1",
+                supplementalWageIndex = 0.9123,
+            });
         using var archive = new SourceArchive(new MemoryStream(Files.Zip(("2026Q4/PSF Parquet (July 2026)/" + ProviderMember, file), ("2026Q4/PSF Parquet (July 2026)/IPSF_INP_2026-07-01.parquet", [1]))));
         var mapped = new MappedFile(archive, Definition("opsf").Files[0], keepLevelOne: false, mayHoldLevelOne: false);
-        Assert.Equal(["990001|1234567890|2025-10-01||16|1", "990002||2024-01-01|2026-03-31||"], mapped.Read().Select(Flat));
+        Assert.Equal(
+            ["990001|1234567890|2025-10-01||16|1|N|||||||||", $"990002||2024-01-01|2026-03-31|05||N||{Area}|||0.8854|01|{county}|1|0.9123"],
+            mapped.Read().Select(Flat));
     }
 
     [Fact]

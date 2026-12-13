@@ -66,7 +66,10 @@ erDiagram
   "release.artifact" ||--o{ "ref.edit_ptp" : artifact_id
   "release.artifact" ||--o{ "ref.hcpcs_code" : artifact_id
   "release.artifact" ||--o{ "ref.hcpcs_modifier" : artifact_id
+  "release.artifact" ||--o{ "ref.hospital_enrollment" : artifact_id
   "release.artifact" ||--o{ "ref.hpsa_zip" : artifact_id
+  "release.artifact" ||--o{ "ref.ipps_outmigration" : artifact_id
+  "release.artifact" ||--o{ "ref.ipps_wage_index" : artifact_id
   "release.artifact" ||--o{ "ref.opps_apc" : artifact_id
   "release.artifact" ||--o{ "ref.opps_complexity" : artifact_id
   "release.artifact" ||--o{ "ref.opps_composite" : artifact_id
@@ -116,7 +119,10 @@ erDiagram
   "release.release" ||--o{ "ref.edit_ptp" : release_id
   "release.release" ||--o{ "ref.hcpcs_code" : release_id
   "release.release" ||--o{ "ref.hcpcs_modifier" : release_id
+  "release.release" ||--o{ "ref.hospital_enrollment" : release_id
   "release.release" ||--o{ "ref.hpsa_zip" : release_id
+  "release.release" ||--o{ "ref.ipps_outmigration" : release_id
+  "release.release" ||--o{ "ref.ipps_wage_index" : release_id
   "release.release" ||--o{ "ref.opps_apc" : release_id
   "release.release" ||--o{ "ref.opps_complexity" : release_id
   "release.release" ||--o{ "ref.opps_composite" : release_id

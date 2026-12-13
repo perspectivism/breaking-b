@@ -67,6 +67,12 @@ public sealed record Snapshot
     /// <summary>The outpatient Provider Specific File's latest record of each provider, by CCN.</summary>
     public Dataset<FrozenDictionary<string, OppsProvider>> OppsProviders { get; init; } = new("opsf", "Outpatient Provider Specific File", []);
 
+    /// <summary>Each inpatient final rule's wage index by CBSA and county, for the OPPS calendar year of its number (PS-06).</summary>
+    public Dataset<IppsWageIndexRelease> IppsWageIndex { get; init; } = new("ipps-wage-index", "Inpatient wage index by CBSA", []);
+
+    /// <summary>The hospitals enrolled in Medicare, by CCN, a release a month: what names the hospitals the impact file leaves out.</summary>
+    public Dataset<FrozenDictionary<string, HospitalEnrollment>> HospitalEnrollments { get; init; } = new("hospital-enrollments", "Hospital enrollments", []);
+
     public Dataset<AnesthesiaFactors> Anesthesia { get; init; } = new("anesthesia", "Anesthesia conversion factors", []);
 
     public Dataset<BaseUnits> BaseUnits { get; init; } = new("anesthesia-base-units", "Anesthesia base units", []);
@@ -113,7 +119,7 @@ public sealed record Snapshot
     public IReadOnlyList<LoadedDataset> Datasets =>
     [
         AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, Codes.Loaded, ContractorFees.Loaded,
-        Drugs.Loaded, Equipment.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
+        Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, IppsWageIndex.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
         OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
         ProviderTaxonomies.Loaded, SupplierUnitLimits.Loaded, ZipCounties.Loaded,
     ];

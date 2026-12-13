@@ -1,0 +1,74 @@
+dataset: ipps-wage-index
+version: 1
+title: Inpatient wage index by CBSA
+# Tables 3 and 4A of each fiscal year's inpatient (IPPS) final rule, on that rule's home page. The OPPS uses the fiscal
+# year's IPPS wage index for the calendar year of the same number (CY 2026 OPPS final rule, section II.C), and CMS's
+# OPPS Pricer works the wage index of a hospital its OPPS impact file does not list, such as a children's or cancer
+# hospital, out from them (ADR 0044). A new year's rule page is added as a landing page (ING-17).
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2026-ipps-final-rule-home-page
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2027-ipps-final-rule-home-page
+links:
+  text: 'FY (?<year>20(2[6-9]|[3-9]\d)) Tables 2, 3 and 4A and 4B \(Wage Index Tables\) ?\(Final Rule[A-Za-z ]*\) \(ZIP\)'
+  name: "IPPS wage index tables FY {year}"
+download: { minimumBytes: 100000, maximumBytes: 20000000 }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-13
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+# The tab-separated copies, checked against FY 2026 and FY 2027: a title row above the column names, footnote marks
+# before some names, and notes below the last row. The FY 2027 archive holds the final rule's tables and the correction
+# notice's, the same bytes. Table 3 lists each CBSA, or a state's two-digit code for its rural areas, once for each
+# state code it has hospitals in, since the rural floor is a state's: its wage index, its reclassified wage index and,
+# on a state's row, the state's imputed floor. Table 4A lists the out-migration adjustment of each eligible county.
+files:
+  - table: ipps_wage_index
+    member: 'CMS-\d{4}-(F|CN) Tables? 3\.txt'
+    format: csv
+    dates: { linkYear: true }
+    notes: '\d[A-Z].*'
+    fields:
+      cbsa: { column: CBSA, type: text }
+      state_code: { column: State Code, type: text }
+      wage_index: { column: Wage Index, type: number, blankIsMissing: true }
+      reclassified:
+        { column: Reclassified Wage Index, type: number, blankIsMissing: true }
+      imputed_floor:
+        { column: State Imputed Floor, type: number, blankIsMissing: true }
+    ignore:
+      [
+        Area Name,
+        State,
+        GAF,
+        Reclassified GAF,
+        Eligible for Frontier Wage Index,
+        Eligible for Rural Floor Wage Index,
+        Eligible for Imputed Floor Wage Index,
+        Reclassified Wage Index Eligible for Frontier Wage Index,
+        Reclassified Wage Index Eligible for Rural Floor Wage Index,
+        Reclassified Wage Index Eligible for Imputed Floor Wage Index,
+      ]
+    ignoreLike:
+      - '\d?FY \d{4} Average Hourly Wage'
+      - '\d?3-Year Average Hourly Wage \(\d{4}, \d{4}, \d{4}\)'
+      - '\d?Pre-Frontier and/or Pre-Rural Floor and/or Pre-Imputed Floor Wage Index'
+      - '\d?Reclassified Wage Index Pre-Frontier and/or Pre-Rural Floor'
+  - table: ipps_outmigration
+    member: 'CMS-\d{4}-(F|CN) Tables? 4[Aa]\.txt'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      county: { column: FIPS County Code, type: text }
+      adjustment:
+        {
+          column: Out Migration Adjustment,
+          pattern: 'FY \d{4} Out Migration Adjustment',
+          type: number,
+        }
+    ignore: [County Name, State, State Code, Fiscal Year Begin of Adjustment]

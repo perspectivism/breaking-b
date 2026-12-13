@@ -347,6 +347,7 @@
                             "type": "string"
                           },
                           "operation": {
+                            "description": "take, add, subtract, multiply, divide, lesserOf or greaterOf.",
                             "type": "string"
                           },
                           "formula": {
@@ -673,6 +674,13 @@
                           "roundedToTenths": {
                             "description": "Whether the result was rounded to one decimal, as anesthesia time units are.",
                             "type": "boolean"
+                          },
+                          "roundedToPlaces": {
+                            "description": "The decimal places the result was rounded to, half up, when not cents: 1 for anesthesia time units, 4 for a capped wage index.",
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
                           },
                           "case": {
                             "description": "met or notMet when the step belongs to one deductible case.",
@@ -3520,6 +3528,7 @@
                                 "type": "string"
                               },
                               "operation": {
+                                "description": "take, add, subtract, multiply, divide, lesserOf or greaterOf.",
                                 "type": "string"
                               },
                               "formula": {
@@ -3827,6 +3836,13 @@
                               "roundedToTenths": {
                                 "description": "Whether the result was rounded to one decimal, as anesthesia time units are.",
                                 "type": "boolean"
+                              },
+                              "roundedToPlaces": {
+                                "description": "The decimal places the result was rounded to, half up, when not cents: 1 for anesthesia time units, 4 for a capped wage index.",
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
                               },
                               "case": {
                                 "description": "met or notMet when the step belongs to one deductible case.",

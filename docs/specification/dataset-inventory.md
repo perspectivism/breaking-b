@@ -31,6 +31,7 @@ Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Break
 | ZIP codes that need the four-digit extension | Same page | Updated November 17, 2026 | Direct | No. Not loaded: the same 584 as the ZIP code file flags |
 | ZIP Code Tabulation Areas (ZCTAs) by county, from the Census Bureau ([decision 0041](../adr/0041-zip-code-areas.md)) | [2020 relationship files](https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/) | Not stated; the 2020 file is dated 2021-12-09 | Direct, plain text separated by ` | ` | No |
 | Medicare Provider and Supplier Taxonomy Crosswalk ([decision 0043](../adr/0043-catalog-discovery.md)) | The [data.cms.gov catalog](https://data.cms.gov/data.json), one entry for each release | When it changes; 9 releases, October 2021 to August 2026 (read 2026-12-13) | Direct, comma-separated | No CPT. Its taxonomy codes are the National Uniform Claim Committee's ([data licensing](../data-licensing.md#terms-of-each-source)) |
+| Hospital Enrollments ([decision 0044](../adr/0044-hospitals-outside-the-impact-file.md)) | The [data.cms.gov catalog](https://data.cms.gov/data.json), one entry for each release | Monthly; 46 releases, November 2022 to November 2026 (read 2026-12-13) | Direct, comma-separated | No |
 | Preventive services without cost sharing | [Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), section 1.2 | As revised | Direct | Yes; a manual table, not a data file |
 
 Layout notes:
@@ -70,7 +71,7 @@ The [coding edit questions and answers](https://www.cms.gov/medicare/coding-bill
 | ASC wage index ([rules](../payment-systems/asc.md#release-files)) | Each year's [OPPS/ASC final rule page](https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc) | Yearly | Direct link; the 2027 archive nests ZIP files | No |
 | Hospital outpatient rates ([rules](../payment-systems/opps.md)) | [Quarterly addenda](https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates) | Quarterly | A page for each quarter's addendum, its file through CMS's license page | Addendum B yes; A lists payment groups, not codes; Q not read |
 | Hospital outpatient rule addenda J, M and R, and the facility-specific impact file ([rules](../payment-systems/opps.md#release-files)) | Each year's [OPPS/ASC final rule page](https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc) | Yearly | Addenda through CMS's license page; the impact file a direct link | Addenda J and M yes; R and the impact file no |
-| Wage index | [Wage index](https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/wage-index) (linked by CMS, not opened); hospital outpatient pricing takes each hospital's wage index from the impact file instead | Yearly | Not checked | Expected no; not checked |
+| Inpatient wage index tables 3 and 4A ([decision 0044](../adr/0044-hospitals-outside-the-impact-file.md)) | Each fiscal year's IPPS final rule page, such as [FY 2027's](https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2027-ipps-final-rule-home-page); hospital outpatient pricing uses them only for a hospital the impact file leaves out | Yearly | Direct link; the FY 2027 archive holds each table under two names, the same bytes | No |
 | Outpatient Provider Specific File ([rules](../payment-systems/opps.md#release-files)) | [Parquet format](https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format): each quarter's archive holds the outpatient file (`OPSF`); the [text format](https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-text-format) was last seen for October 2025 | Quarterly | Direct link | No |
 
 ## Formats and effective dates
@@ -91,6 +92,8 @@ File types are those in the archives opened; "unopened" means no file was read.
 | Hospital outpatient addenda A and B | csv (A) and txt (B) read | The quarter |
 | Hospital outpatient rule addenda and impact file | csv read | The calendar year of the rule |
 | Outpatient Provider Specific File | parquet | The quarter onward; each record carries its own effective and termination dates |
+| Inpatient wage index tables 3 and 4A | txt (tab-separated) read; xlsx unopened | The OPPS calendar year of the fiscal year's number |
+| Hospital Enrollments | csv read | The month onward |
 
 ## Parameters
 

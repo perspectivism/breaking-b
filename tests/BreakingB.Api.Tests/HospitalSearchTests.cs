@@ -75,6 +75,36 @@ public sealed class HospitalSearchTests(ApiFactory api) : IClassFixture<ApiFacto
             amounts.GetProperty("medicarePayment").GetProperty("scenarios").EnumerateArray().Select(s => $"{s.GetProperty("deductible").GetString()} {s.GetProperty("value").GetString()}"));
     }
 
+    // The impact file leaves out a children's hospital; the Provider Specific File places it, and the enrollments name it.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    public async Task Finds_a_hospital_the_impact_file_leaves_out_by_the_name_it_is_enrolled_under()
+    {
+        var item = Assert.Single((await SearchAsync("madeup child")).GetProperty("items").EnumerateArray());
+        Assert.Equal(
+            (ChildrensCcn, "MADEUP CHILDRENS HOSPITAL", new string('9', 5), false, "name"),
+            (item.GetProperty("ccn").GetString(), item.GetProperty("name").GetString(), item.GetProperty("cbsa").GetString(), item.GetProperty("ruralSoleCommunity").GetBoolean(), item.GetProperty("matched").GetString()));
+        Assert.Equal("ccn", (await SearchAsync(ChildrensCcn)).GetProperty("items")[0].GetProperty("matched").GetString());
+    }
+
+    // Its wage index is its area's in the inpatient table, 1.2: 100 x 0.6 x 1.2 + 100 x 0.4 = $112.00, labeled as worked
+    // out from its record, and leaving out what Medicare pays it through its cost report.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    public async Task A_visit_at_a_hospital_the_impact_file_leaves_out_is_priced_from_its_record()
+    {
+        var response = await api.As("searcher").Post("/api/v1/price", new
+        {
+            lines = new[] { new { id = "1", code = Visit, dateOfService = "2026-05-01", setting = "outpatientHospital", location = new { ccn = ChildrensCcn } } },
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var estimate = Assert.Single((await response.JsonAsync()).GetProperty("lines")[0].GetProperty("estimates").EnumerateArray());
+        Assert.Equal("112.00", estimate.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+        var labels = estimate.GetProperty("facts").GetProperty("defaults").EnumerateArray().Select(l => l.GetProperty("reason").GetString()).ToList();
+        Assert.Contains("psf_wage_index", labels);
+        Assert.Contains("cost_report_payments", labels);
+    }
+
     private async Task<JsonElement> SearchAsync(string q)
     {
         var response = await api.As("searcher").Post("/api/v1/hospitals/search", new { q, date = "2026-05-01" });

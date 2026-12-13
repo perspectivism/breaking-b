@@ -44,6 +44,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `contractor_dependent` | It depends on the Medicare contractor. |  | check |  |
 | `contractor_opps_cap` | The Medicare contractor's amount already caps the technical component at the OPPS amount. |  | label |  |
 | `contractor_priced` | No national price; set by the Medicare contractor. |  | amount, charge, offer, result | Supply a rate |
+| `cost_report_payments` | Hospital {ccn} is {kind}: Medicare also pays it {what} through its cost report, which this estimate leaves out. | Leaves out what Medicare pays the hospital through its cost report. | label |  |
 | `cpt_content_disabled` | CPT content is not enabled on this instance. |  | check, fact |  |
 | `deductible_not_the_same` | How much of the deductible other lines leave to this one is not certain. |  | amount |  |
 | `deductible_too_large` | The remaining deductible for {year} cannot be more than the annual {maximum}. | The remaining deductible is more than the annual deductible. | request | Enter |
@@ -129,6 +130,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `priced_line_unmatched` | No line of the remittance claim has this line's code, modifiers, charge and date. |  | reconciliation |  |
 | `priced_lines_only` | For priced lines only. Not included: line {lines}. | For priced lines only. | label |  |
 | `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | Provisional estimate as of a reference date, not the date of service. | label |  |
+| `psf_wage_index` | CMS's OPPS impact file for {year} does not list hospital {ccn}, so its wage index and rural status were worked out from its Provider Specific File record and the inpatient wage index tables, as CMS's OPPS Pricer works them out. | The hospital's wage index was worked out from its Provider Specific File record, as CMS's OPPS Pricer does. | label |  |
 | `ptp_bypassed` | Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}). | A modifier bypasses a procedure-to-procedure edit. | finding |  |
 | `ptp_denied` | Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine}, and no modifier bypasses this edit. The patient cannot be billed for it ({release}). | Denied by a procedure-to-procedure edit. | charge, finding, label |  |
 | `ptp_denied_without_modifier` | Procedure-to-procedure edit: {two} is not paid with {one} on line {oneLine} without a modifier that bypasses the edit. The patient cannot be billed for it ({release}). | Denied by a procedure-to-procedure edit without a modifier. | charge, finding, label |  |

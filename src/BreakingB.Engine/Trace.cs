@@ -11,6 +11,7 @@ public enum Operation
     Multiply,
     Divide,
     LesserOf,
+    GreaterOf,
 }
 
 /// <summary>Where a value came from (EXP-03).</summary>
@@ -78,8 +79,14 @@ public enum DeductibleCase
 public sealed record TraceStep(
     int Number, string Rule, Operation Operation, IReadOnlyList<TraceValue> Inputs, IReadOnlyList<TraceFact> Facts, TraceValue Result, bool RoundedToCents, DeductibleCase? Case)
 {
+    /// <summary>
+    /// The decimal places the result was rounded to, half up, when not cents: one for anesthesia time units, four for a
+    /// wage index CMS's OPPS Pricer caps.
+    /// </summary>
+    public int? RoundedToPlaces { get; init; }
+
     /// <summary>Whether the result was rounded to one decimal, half up, as CMS does with anesthesia time units.</summary>
-    public bool RoundedToTenths { get; init; }
+    public bool RoundedToTenths => RoundedToPlaces == 1;
 
     /// <summary>With names: "Fee × Units".</summary>
     public string Formula => Write(Inputs.Select(i => i.Name));
@@ -90,6 +97,7 @@ public sealed record TraceStep(
     private string Write(IEnumerable<string> inputs) => Operation switch
     {
         Operation.LesserOf => $"lesser of {string.Join(" and ", inputs)}",
+        Operation.GreaterOf => $"greater of {string.Join(" and ", inputs)}",
         _ => string.Join(Operation switch { Operation.Add => " + ", Operation.Subtract => " − ", Operation.Multiply => " × ", _ => " ÷ " }, inputs),
     };
 }
@@ -121,10 +129,22 @@ public sealed class Trace
     }
 
     /// <summary>Calculates a step whose result is rounded to one decimal, half up.</summary>
-    public TraceValue AddRoundedToTenths(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs)
+    public TraceValue AddRoundedToTenths(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs) =>
+        AddRounded(rule, name, operation, inputs, 1);
+
+    /// <summary>Calculates a step whose result, a number, is rounded half up to the places given.</summary>
+    public TraceValue AddRounded(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs, int places, IReadOnlyList<TraceFact>? facts = null)
     {
-        var result = new TraceValue(name, Math.Round(Calculate(operation, inputs.Select(i => i.Value), false), 1, MidpointRounding.AwayFromZero), new StepSource(_steps.Count + 1), ValueFormat.Number);
-        _steps.Add(new TraceStep(_steps.Count + 1, rule, operation, inputs, [], result, false, null) { RoundedToTenths = true });
+        var result = new TraceValue(name, Math.Round(Calculate(operation, inputs.Select(i => i.Value), false), places, MidpointRounding.AwayFromZero), new StepSource(_steps.Count + 1), ValueFormat.Number);
+        _steps.Add(new TraceStep(_steps.Count + 1, rule, operation, inputs, facts ?? [], result, false, null) { RoundedToPlaces = places });
+        return result;
+    }
+
+    /// <summary>Calculates a step whose result is a number, such as a wage index, not rounded.</summary>
+    public TraceValue AddNumber(string rule, string name, Operation operation, IReadOnlyList<TraceValue> inputs, IReadOnlyList<TraceFact>? facts = null)
+    {
+        var result = new TraceValue(name, Calculate(operation, inputs.Select(i => i.Value), false), new StepSource(_steps.Count + 1), ValueFormat.Number);
+        _steps.Add(new TraceStep(_steps.Count + 1, rule, operation, inputs, facts ?? [], result, false, null));
         return result;
     }
 
@@ -138,6 +158,7 @@ public sealed class Trace
             Operation.Multiply => a * b,
             Operation.Divide => a / b,
             Operation.LesserOf => Math.Min(a, b),
+            Operation.GreaterOf => Math.Max(a, b),
             _ => throw new ArgumentException("A value taken as it is stands alone.", nameof(operation)),
         });
         return round ? Math.Round(result, 2, MidpointRounding.AwayFromZero) : result;

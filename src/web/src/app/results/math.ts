@@ -14,7 +14,7 @@ import { Term } from '../shared/term';
 import { Citation } from './citation';
 import { type CitationState, RuleNames, Sources } from './sources';
 import { sourceText } from '../shared/source-text';
-import { scenarioName, shown } from './view';
+import { roundedTo, scenarioName, shown } from './view';
 
 type Step = Schemas['StepBody'];
 type Value = Schemas['ValueBody'] | Schemas['FactBody'];
@@ -90,8 +90,8 @@ interface FileRow {
               @if (step.roundedToCents) {
                 <span class="rounded">rounded to cents</span>
               }
-              @if (step.roundedToTenths) {
-                <span class="rounded">rounded to one decimal</span>
+              @if (roundedTo(step); as places) {
+                <span class="rounded">rounded to {{ places }}</span>
               }
             </p>
             <p class="substituted">{{ step.substituted }} =&nbsp;{{ shown(step.result) }}</p>
@@ -243,6 +243,7 @@ export class TheMath {
   protected readonly selected = signal<string | null>(null);
   protected readonly view = signal<'summary' | 'rows'>('summary');
   protected readonly scenarioName = scenarioName;
+  protected readonly roundedTo = roundedTo;
   protected readonly shown = shown;
   private readonly document = inject(DOCUMENT);
   private readonly evidence = viewChild.required<ElementRef<HTMLElement>>('evidence');

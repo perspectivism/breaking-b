@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace BreakingB.Engine;
 
@@ -329,6 +330,12 @@ public sealed class OppsSystem : PaymentSystem
 
         /// <summary>Where the area was found from the ZIP code, when no CBSA was entered.</summary>
         public ZipAreas.Placed? Zip { get; init; }
+
+        /// <summary>A hospital the impact file does not list, priced from its Provider Specific File record (ADR 0044).</summary>
+        public OppsProviderHospital? Psf { get; init; }
+
+        /// <summary>Whether the hospital's rate is adjusted for it, from the impact file or its Provider Specific File record.</summary>
+        public bool Known => Row is not null || Psf is not null;
     }
 
     /// <summary>The hospital and the facts a rate with the status indicator is adjusted by, or the reason they are missing.</summary>
@@ -351,25 +358,35 @@ public sealed class OppsSystem : PaymentSystem
         }
 
         // The impact file leaves out children's and cancer hospitals, which the OPPS holds harmless, and hospitals without
-        // claims in its base year (its layout), so a hospital the Provider Specific File lists may be missing from it.
-        if (hospitals.Data.GetValueOrDefault(ccn) is not { } hospital)
+        // claims in its base year (its layout), so a hospital the Provider Specific File lists may be missing from it:
+        // such a hospital is priced from its record, as CMS's OPPS Pricer prices it (ADR 0044).
+        var hospital = hospitals.Data.GetValueOrDefault(ccn);
+        OppsProviderHospital? psf = null;
+        if (hospital is null)
         {
-            return new Hospital(null, hospitals, null, null, false, null)
+            if (line.Data.OppsProviders.On(line.Day) is not { } providers || providers.Data.GetValueOrDefault(ccn) is not { } provider)
             {
-                Problem = line.Data.OppsProviders.On(line.Day)?.Data.ContainsKey(ccn) == true
-                    ? new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"a hospital CMS's OPPS impact file for {line.Day.Year} does not list, such as a children's or cancer hospital, whose wage index and adjustments come from that file"))
-                    : new Reason(ReasonCodes.InputInvalid, ("input", "The CCN"), ("problem", $"neither CMS's outpatient Provider Specific File nor its OPPS impact file for {line.Day.Year} lists hospital {ccn}"), ("field", "ccn")),
-            };
+                return new Hospital(null, hospitals, null, null, false, null)
+                {
+                    Problem = new Reason(ReasonCodes.InputInvalid, ("input", "The CCN"), ("problem", $"neither CMS's outpatient Provider Specific File nor its OPPS impact file for {line.Day.Year} lists hospital {ccn}"), ("field", "ccn")),
+                };
+            }
+
+            (psf, var problem) = OppsProviderHospital.Find(line, providers, provider);
+            if (problem is not null)
+            {
+                return new Hospital(null, hospitals, null, null, false, null) { Problem = problem };
+            }
         }
 
         if (line.Data.OppsRule.On(line.Day) is not { } rule)
         {
-            return new Hospital(hospital, hospitals, null, null, false, null) { Problem = line.Data.Missing(line.Data.OppsRule, line.Day) };
+            return new Hospital(hospital, hospitals, null, null, false, null) { Psf = psf, Problem = line.Data.Missing(line.Data.OppsRule, line.Day) };
         }
 
         var met = Met(line);
         bool? newTechnology = apc is null ? false : line.Data.OppsApc.On(line.Day)?.Data.GetValueOrDefault(apc)?.NewTechnology;
-        var result = new Hospital(hospital, hospitals, met, newTechnology, rule.Data.RemedyOffset.ContainsKey(ccn), rule);
+        var result = new Hospital(hospital, hospitals, met, newTechnology, rule.Data.RemedyOffset.ContainsKey(ccn), rule) { Psf = psf };
 
         // Whether the APC is a New Technology one decides the quality reduction and, for S and T, the 340B remedy offset.
         if (newTechnology is null && ((met == false && Reduced.Contains(indicator)) || (result.RemedyOffset && indicator is "S" or "T")))
@@ -417,6 +434,17 @@ public sealed class OppsSystem : PaymentSystem
             : none with { Problem = new Reason(ReasonCodes.MissingInput, ("input", $"the hospital's CMS Certification Number (CCN), or the CBSA it is in: {why}"), ("field", "ccn")) };
     }
 
+    /// <summary>
+    /// For a children's or cancer hospital, by its Provider Specific File record, what Medicare also pays it through its
+    /// cost report, which no estimate includes: the hold-harmless transitional outpatient payments both get permanently
+    /// (Medicare Claims Processing Manual, chapter 4, 70), and a cancer hospital's payment adjustment (10.6.3).
+    /// </summary>
+    private static (string Kind, string What)? CostReport(LineContext line, string ccn) =>
+        line.Data.OppsProviders.On(line.Day)?.Data.GetValueOrDefault(ccn) is { } provider && provider.InEffect(line.Day)
+        && OppsProviderHospital.CostReportKind(provider.ProviderType) is { } kind
+            ? (kind, provider.ProviderType == "13" ? "hold-harmless transitional outpatient payments and the cancer hospital payment adjustment" : "hold-harmless transitional outpatient payments")
+            : null;
+
     /// <summary>Whether the hospital met the quality reporting requirements, by the Provider Specific File; null when unknown.</summary>
     internal static bool? Met(LineContext line) =>
         line.Line.Ccn is { } ccn && line.Data.OppsProviders.On(line.Day)?.Data.GetValueOrDefault(ccn) is { } provider && provider.InEffect(line.Day)
@@ -450,7 +478,7 @@ public sealed class OppsSystem : PaymentSystem
             return draft.Trace.Add(Rate, "OPPS rate for one unit in the area", Operation.Add, [adjusted, other], true);
         }
 
-        if (hospital.Row is not { } row)
+        if (!hospital.Known)
         {
             // An area changes nothing for an indicator paid without a wage adjustment, but the hospital's own adjustments
             // still apply to it, so the estimate says it leaves them out.
@@ -466,7 +494,15 @@ public sealed class OppsSystem : PaymentSystem
         draft.Geography = Geography.Local;
         var policy = line.Data.Policy;
         var rate = national;
-        var named = new TraceFact("Hospital", $"{row.Ccn} {row.Name}", line.Data.OppsHospitals.Source(hospital.Release!, row.Row, "name", line.Day));
+        var row = hospital.Row;
+        var psf = hospital.Psf;
+        var ccn = row?.Ccn ?? psf!.Provider.Ccn;
+        var named = row is not null ? new TraceFact("Hospital", $"{row.Ccn} {row.Name}", line.Data.OppsHospitals.Source(hospital.Release!, row.Row, "name", line.Day)) : psf!.Named(line);
+        if (CostReport(line, ccn) is { } kind)
+        {
+            draft.Label(new Reason(ReasonCodes.CostReportPayments, ("ccn", ccn), ("kind", kind.Kind), ("what", kind.What)));
+        }
+
         if (hospital.Met == false && Reduced.Contains(indicator) && hospital.NewTechnology == false && policy.Find(ReportingRatio, line.Day) is { } ratio)
         {
             rate = draft.Trace.Add(Quality, "Reduced national rate, for failing quality reporting", Operation.Multiply, [rate, new TraceValue("Reporting ratio", ratio.Value, new PolicySource(ratio), ValueFormat.Number)], true, facts);
@@ -475,17 +511,28 @@ public sealed class OppsSystem : PaymentSystem
 
         // CMS's OPPS Pricer raises the national rate for a rural sole community hospital and rounds it to the cent before
         // the wage adjustment, and applies the 340B remedy offset after it (calculateWageAdjustedPaymentAndSchAdj).
-        if (row.RuralSch && RuralRaises(indicator) && policy.Find(RuralFactor, line.Day) is { } rural)
+        if ((row?.RuralSch ?? psf!.RuralSch) && RuralRaises(indicator) && policy.Find(RuralFactor, line.Day) is { } rural)
         {
-            var listed = new TraceFact("Rural sole community hospital", "Y", line.Data.OppsHospitals.Source(hospital.Release!, row.Row, "rural_sch", line.Day));
+            var listed = row is not null ? new TraceFact("Rural sole community hospital", "Y", line.Data.OppsHospitals.Source(hospital.Release!, row.Row, "rural_sch", line.Day)) : psf!.RuralFact(line);
             rate = draft.Trace.Add(RuralAdjustment, "Rate raised for a rural sole community hospital", Operation.Multiply, [rate, new TraceValue("Rural adjustment", rural.Value, new PolicySource(rural), ValueFormat.Number)], true, [.. facts, listed]);
             facts = [];
         }
 
         if (Wage.Contains(indicator) && policy.Find(LaborShare, line.Day) is { } share)
         {
-            var index = new TraceValue("Hospital wage index", row.WageIndex, line.Data.OppsHospitals.Source(hospital.Release!, row.Row, "wage_index", line.Day), ValueFormat.Number);
-            var labor = draft.Trace.Add(WageIndex, "Labor-related portion", Operation.Multiply, [rate, new TraceValue("Labor-related share", share.Value, new PolicySource(share), ValueFormat.Percent)], facts: [.. facts, named]);
+            IReadOnlyList<TraceFact> worked = [];
+            TraceValue index;
+            if (row is not null)
+            {
+                index = new TraceValue("Hospital wage index", row.WageIndex, line.Data.OppsHospitals.Source(hospital.Release!, row.Row, "wage_index", line.Day), ValueFormat.Number);
+            }
+            else
+            {
+                draft.Label(new Reason(ReasonCodes.PsfWageIndex, ("ccn", ccn), ("year", line.Day.Year.ToString(CultureInfo.InvariantCulture))));
+                (index, worked) = psf!.WageIndex(line, draft.Trace, WageIndex, []);
+            }
+
+            var labor = draft.Trace.Add(WageIndex, "Labor-related portion", Operation.Multiply, [rate, new TraceValue("Labor-related share", share.Value, new PolicySource(share), ValueFormat.Percent)], facts: [.. facts, named, .. worked]);
             var adjusted = draft.Trace.Add(WageIndex, "Labor-related portion, wage adjusted", Operation.Multiply, [labor, index]);
             var other = draft.Trace.Add(WageIndex, "Other portion", Operation.Multiply, [rate, new TraceValue("Other share", 1 - share.Value, new PolicySource(share), ValueFormat.Percent)]);
             rate = draft.Trace.Add(WageIndex, "Wage-adjusted rate", Operation.Add, [adjusted, other]);
@@ -497,7 +544,7 @@ public sealed class OppsSystem : PaymentSystem
         if (hospital.RemedyOffset && Offset.Contains(indicator) && !(indicator is "S" or "T" && hospital.NewTechnology == true)
             && policy.Find(OffsetRatio, line.Day) is { } offset)
         {
-            var listed = new TraceFact("Listed in addendum R", row.Ccn, line.Data.OppsRule.Source(hospital.Rule!, hospital.Rule!.Data.RemedyOffset[row.Ccn], "ccn", line.Day));
+            var listed = new TraceFact("Listed in addendum R", ccn, line.Data.OppsRule.Source(hospital.Rule!, hospital.Rule!.Data.RemedyOffset[ccn], "ccn", line.Day));
             rate = draft.Trace.Add(RemedyOffset, "Rate after the 340B remedy offset", Operation.Multiply, [rate, new TraceValue("Remedy offset ratio", offset.Value, new PolicySource(offset), ValueFormat.Number)], facts: [.. facts, listed]);
             facts = [];
         }

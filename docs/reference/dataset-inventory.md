@@ -15,8 +15,10 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [contractor-fees-first-coast](#contractor-fees-first-coast)
 - [dmepos](#dmepos)
 - [hcpcs](#hcpcs)
+- [hospital-enrollments](#hospital-enrollments)
 - [hpsa-mental-health](#hpsa-mental-health)
 - [hpsa-primary-care](#hpsa-primary-care)
+- [ipps-wage-index](#ipps-wage-index)
 - [ncci-add-on](#ncci-add-on)
 - [ncci-mue-dme-supplier](#ncci-mue-dme-supplier)
 - [ncci-mue-outpatient-hospital](#ncci-mue-outpatient-hospital)
@@ -335,6 +337,32 @@ HCPCS Level II codes and modifiers.
 | `HCPCS Code Added Date`, characters 269 to 276 | `added` | date |  |
 | `HCPCS Termination Date`, characters 285 to 292 | `last_day` | date | blank is missing |
 
+## hospital-enrollments
+
+Hospital enrollments.
+
+| | |
+| --- | --- |
+| Listed on | <https://data.cms.gov/data.json> |
+| Link text | `Hospital Enrollments : (?<year>20(2[6-9]\|[3-9]\d))-(?<month>\d{2})-\d{2}` |
+| File | one plain text file, not a ZIP archive |
+| Terms | [Read 2026-12-13](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`.+\.csv`, separated by commas, tabs or `|`, fills `ref.hospital_enrollment`. Service dates: from the month its link names, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `ENROLLMENT ID` | `enrollment` | text |  |
+| `CCN` | `ccn` | text | blank is missing |
+| `ORGANIZATION NAME` | `name` | text |  |
+| `DOING BUSINESS AS NAME` | `dba` | text | blank is missing |
+| `PROVIDER TYPE CODE` | `provider_type` | text |  |
+| `STATE` | `state` | text | blank is missing |
+
+Not used: `ADDRESS LINE 1`, `ADDRESS LINE 2`, `ASSOCIATE ID`, `CAH OR HOSPITAL CCN`, `CITY`, `ENROLLMENT STATE`, `INCORPORATION DATE`, `INCORPORATION STATE`, `LOCATION OTHER TYPE TEXT`, `MULTIPLE NPI FLAG`, `NPI`, `ORGANIZATION OTHER TYPE TEXT`, `ORGANIZATION TYPE STRUCTURE`, `PRACTICE LOCATION TYPE`, `PROPRIETARY NONPROFIT`, `PROVIDER TYPE TEXT`, `REH CONVERSION DATE`, `REH CONVERSION FLAG`, `ZIP CODE`.
+
 ## hpsa-mental-health
 
 Mental health shortage area ZIP codes.
@@ -372,6 +400,39 @@ Primary care shortage area ZIP codes.
 | --- | --- | --- | --- |
 | `STATE` | `state` | text |  |
 | `ZIP` | `zip` | text |  |
+
+## ipps-wage-index
+
+Inpatient wage index by CBSA.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2026-ipps-final-rule-home-page>, <https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2027-ipps-final-rule-home-page> |
+| Link text | `FY (?<year>20(2[6-9]\|[3-9]\d)) Tables 2, 3 and 4A and 4B \(Wage Index Tables\) ?\(Final Rule[A-Za-z ]*\) \(ZIP\)` |
+| Terms | [Read 2026-12-13](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`CMS-\d{4}-(F|CN) Tables? 3\.txt`, separated by commas, tabs or `|`, fills `ref.ipps_wage_index`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `CBSA` | `cbsa` | text |  |
+| `State Code` | `state_code` | text |  |
+| `Wage Index` | `wage_index` | number | blank is missing |
+| `Reclassified Wage Index` | `reclassified` | number | blank is missing |
+| `State Imputed Floor` | `imputed_floor` | number | blank is missing |
+
+Not used: `Area Name`, `State`, `GAF`, `Reclassified GAF`, `Eligible for Frontier Wage Index`, `Eligible for Rural Floor Wage Index`, `Eligible for Imputed Floor Wage Index`, `Reclassified Wage Index Eligible for Frontier Wage Index`, `Reclassified Wage Index Eligible for Rural Floor Wage Index`, `Reclassified Wage Index Eligible for Imputed Floor Wage Index`.
+
+`CMS-\d{4}-(F|CN) Tables? 4[Aa]\.txt`, separated by commas, tabs or `|`, fills `ref.ipps_outmigration`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `FIPS County Code` | `county` | text |  |
+| `Out Migration Adjustment` | `adjustment` | number |  |
+
+Not used: `County Name`, `State`, `State Code`, `Fiscal Year Begin of Adjustment`.
 
 ## ncci-add-on
 
@@ -664,7 +725,7 @@ Outpatient Provider Specific File.
 | Link text | `PSF Parquet \((?<month>January\|April\|July\|October) (?<year>20(2[6-9]\|[3-9]\d))(, updated [A-Za-z]+ \d{4})?\)` |
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet`, undefined, fills `ref.opps_provider`. Service dates: from the quarter that the month its link names starts, until a later release.
 
@@ -676,8 +737,18 @@ Outpatient Provider Specific File.
 | `terminationDate` | `termination` | date | blank is missing |
 | `providerType` | `provider_type` | text | blank is missing |
 | `hospitalQualityIndicator` | `quality` | text | blank is missing |
+| `waiverIndicator` | `waiver` | text | blank is missing |
+| `specialPaymentIndicator` | `special_payment` | text | blank is missing |
+| `cbsaActualGeographicLocation` | `cbsa_actual` | text | blank is missing |
+| `cbsaWageIndexLocation` | `cbsa_wage` | text | blank is missing |
+| `paymentCbsa` | `payment_cbsa` | text | blank is missing |
+| `specialWageIndex` | `special_wage_index` | number | blank is missing |
+| `stateCode` | `state_code` | text | blank is missing |
+| `countyCode` | `county_code` | text | blank is missing |
+| `supplementalWageIndexIndicator` | `supplemental_flag` | text | blank is missing |
+| `supplementalWageIndex` | `supplemental_wage_index` | number | blank is missing |
 
-Not used: `fiscalYearBeginDate`, `exportDate`, `waiverIndicator`, `intermediaryNumber`, `specialLocalityIndicator`, `changeCodeWageIndexReclassification`, `msaActualGeographicLocation`, `msaWageIndexLocation`, `costOfLivingAdjustment`, `stateCode`, `topsIndicator`, `operatingCostToChargeRatio`, `cbsaActualGeographicLocation`, `cbsaWageIndexLocation`, `specialWageIndex`, `specialPaymentIndicator`, `esrdChildrenQualityIndicator`, `deviceCostToChargeRatio`, `countyCode`, `paymentCbsa`, `paymentModelAdjustment`, `medicarePerformanceAdjustment`, `supplementalWageIndexIndicator`, `supplementalWageIndex`, `lastUpdated`, `carrierCode`, `localityCode`.
+Not used: `fiscalYearBeginDate`, `exportDate`, `intermediaryNumber`, `specialLocalityIndicator`, `changeCodeWageIndexReclassification`, `msaActualGeographicLocation`, `msaWageIndexLocation`, `costOfLivingAdjustment`, `topsIndicator`, `operatingCostToChargeRatio`, `esrdChildrenQualityIndicator`, `deviceCostToChargeRatio`, `paymentModelAdjustment`, `medicarePerformanceAdjustment`, `lastUpdated`, `carrierCode`, `localityCode`.
 
 ## part-b-drugs
 

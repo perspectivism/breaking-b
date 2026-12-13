@@ -205,7 +205,7 @@ public sealed class MappedFileTests
         var zip = Files.Zip(Files.AmbulanceMember, Files.Ambulance());
         Refused("ambulance", zip[..(zip.Length / 2)]);
         Refused("ambulance", Files.Zip("another.csv", Files.Ambulance()));
-        Refused("ambulance", Files.Zip(("a_AFS2027_PUF_ext.csv", []), ("b_AFS2027_PUF_ext.csv", [])));
+        Refused("ambulance", Files.Zip(("a_AFS2027_PUF_ext.csv", [1]), ("b_AFS2027_PUF_ext.csv", [2])));
 
         // Flipped bytes in the middle of the data.
         var corrupt = (byte[])zip.Clone();

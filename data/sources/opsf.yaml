@@ -1,5 +1,5 @@
 dataset: opsf
-version: 1
+version: 2
 title: Outpatient Provider Specific File
 # CMS's quarterly Provider Specific Files in Parquet format, one archive a quarter with every provider file. Only the
 # outpatient file's latest record for each provider is read.
@@ -21,7 +21,10 @@ terms:
 # The outpatient file's latest record only (OPSF_LRO), checked against the July 2026 release: its fields are those of the
 # Medicare Claims Processing Manual, chapter 4, section 50.1. Read: the CCN, the National Provider Identifier (NPI), the
 # record's effective and termination dates, the provider type and the hospital quality indicator ("1" met or not
-# required, blank not met). Each record states its own dates; a release covers its quarter and later ones.
+# required, blank not met), and, for a hospital CMS's OPPS impact file does not list, what CMS's OPPS Pricer works its
+# wage index out from (ADR 0044): the waiver indicator, the special payment indicator, the actual geographic, wage index
+# and payment CBSAs, the special wage index, the state and county codes, and the supplemental wage index and its flag.
+# Each record states its own dates; a release covers its quarter and later ones.
 files:
   - table: opps_provider
     member: 'OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet'
@@ -36,32 +39,46 @@ files:
       provider_type: { column: providerType, type: text, blankIsMissing: true }
       quality:
         { column: hospitalQualityIndicator, type: text, blankIsMissing: true }
+      waiver: { column: waiverIndicator, type: text, blankIsMissing: true }
+      special_payment:
+        { column: specialPaymentIndicator, type: text, blankIsMissing: true }
+      cbsa_actual:
+        {
+          column: cbsaActualGeographicLocation,
+          type: text,
+          blankIsMissing: true,
+        }
+      cbsa_wage:
+        { column: cbsaWageIndexLocation, type: text, blankIsMissing: true }
+      payment_cbsa: { column: paymentCbsa, type: text, blankIsMissing: true }
+      special_wage_index:
+        { column: specialWageIndex, type: number, blankIsMissing: true }
+      state_code: { column: stateCode, type: text, blankIsMissing: true }
+      county_code: { column: countyCode, type: text, blankIsMissing: true }
+      supplemental_flag:
+        {
+          column: supplementalWageIndexIndicator,
+          type: text,
+          blankIsMissing: true,
+        }
+      supplemental_wage_index:
+        { column: supplementalWageIndex, type: number, blankIsMissing: true }
     ignore:
       [
         fiscalYearBeginDate,
         exportDate,
-        waiverIndicator,
         intermediaryNumber,
         specialLocalityIndicator,
         changeCodeWageIndexReclassification,
         msaActualGeographicLocation,
         msaWageIndexLocation,
         costOfLivingAdjustment,
-        stateCode,
         topsIndicator,
         operatingCostToChargeRatio,
-        cbsaActualGeographicLocation,
-        cbsaWageIndexLocation,
-        specialWageIndex,
-        specialPaymentIndicator,
         esrdChildrenQualityIndicator,
         deviceCostToChargeRatio,
-        countyCode,
-        paymentCbsa,
         paymentModelAdjustment,
         medicarePerformanceAdjustment,
-        supplementalWageIndexIndicator,
-        supplementalWageIndex,
         lastUpdated,
         carrierCode,
         localityCode,

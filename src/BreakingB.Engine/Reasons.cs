@@ -87,6 +87,7 @@ public static class ReasonCodes
     public const string ContractorDependent = "contractor_dependent";
     public const string ContractorOppsCap = "contractor_opps_cap";
     public const string ContractorPriced = "contractor_priced";
+    public const string CostReportPayments = "cost_report_payments";
     public const string CptContentDisabled = "cpt_content_disabled";
     public const string DeductibleNotTheSame = "deductible_not_the_same";
     public const string DeductibleTooLarge = "deductible_too_large";
@@ -172,6 +173,7 @@ public static class ReasonCodes
     public const string PricedLineUnmatched = "priced_line_unmatched";
     public const string PricedLinesOnly = "priced_lines_only";
     public const string Provisional = "provisional";
+    public const string PsfWageIndex = "psf_wage_index";
     public const string PtpBypassed = "ptp_bypassed";
     public const string PtpDenied = "ptp_denied";
     public const string PtpDeniedWithoutModifier = "ptp_denied_without_modifier";

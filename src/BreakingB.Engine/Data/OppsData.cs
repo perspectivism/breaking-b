@@ -57,6 +57,87 @@ public sealed record OppsHospital(string Ccn, string Name, string Cbsa, bool Rur
 /// <param name="Quality">The hospital quality indicator: "1" met or not required, null (blank) not met.</param>
 public sealed record OppsProvider(string Ccn, string? Npi, DateOnly Effective, DateOnly? Termination, string? ProviderType, string? Quality, FileRow Row)
 {
+    // Medicare Claims Processing Manual, chapter 4, 50.1: the provider types of hospitals the OPPS pays. Indian Health
+    // Service hospitals (08) and critical access hospitals (37) are not paid under it (chapter 4, 10.1), and rural
+    // emergency hospitals (24) are paid otherwise.
+    private static readonly FrozenSet<string> Hospitals = FrozenSet.Create(StringComparer.Ordinal, "00", "02", "03", "04", "05", "07", "13", "14", "15", "16", "17", "21", "22");
+
+    // CMS's OPPS Pricer's SCH_PROVIDER_TYPE: sole community and essential access community hospitals.
+    private static readonly FrozenSet<string> SoleCommunity = FrozenSet.Create(StringComparer.Ordinal, "16", "17", "21", "22");
+
     /// <summary>Whether the record is in effect on a day.</summary>
     public bool InEffect(DateOnly day) => Effective <= day && (Termination is not { } last || day <= last);
+
+    /// <summary>The provider type, "00" when blank.</summary>
+    public string Type => ProviderType ?? "00";
+
+    /// <summary>Whether it is a hospital the OPPS pays: one of the hospital provider types, not waived.</summary>
+    public bool PaidUnderOpps => Waiver != "Y" && Hospitals.Contains(Type);
+
+    /// <summary>
+    /// Whether it is a rural sole community hospital, as CMS's OPPS Pricer decides it: a sole community or essential
+    /// access community hospital whose actual, wage index or payment CBSA is a state's rural area, a two-digit code.
+    /// </summary>
+    public bool RuralSoleCommunity => SoleCommunity.Contains(Type) && RuralCbsa is not null;
+
+    /// <summary>The first of its actual, wage index and payment CBSAs that is a state's rural area; null when none is.</summary>
+    public string? RuralCbsa => new[] { CbsaActual, CbsaWage, PaymentCbsa }.Select(c => c?.Trim()).FirstOrDefault(c => c is { Length: 2 } && c != "00" && c.All(char.IsAsciiDigit));
+
+    // What CMS's OPPS Pricer works the wage index of a hospital the impact file does not list out from (ADR 0044), as
+    // the file writes it; null when blank.
+
+    /// <summary>"Y" when the provider is not paid under the OPPS.</summary>
+    public string? Waiver { get; init; }
+
+    /// <summary>Blank, Y or D (reclassified), or 1 or 2 (a special wage index).</summary>
+    public string? SpecialPayment { get; init; }
+
+    /// <summary>The CBSA the provider is in, or its state's code when rural.</summary>
+    public string? CbsaActual { get; init; }
+
+    /// <summary>The CBSA it is reclassified to for its wage index.</summary>
+    public string? CbsaWage { get; init; }
+
+    /// <summary>The CBSA it is reclassified to for its standardized amount.</summary>
+    public string? PaymentCbsa { get; init; }
+
+    public decimal? SpecialWageIndex { get; init; }
+
+    /// <summary>The Social Security Administration state code, which is also the state's rural CBSA.</summary>
+    public string? StateCode { get; init; }
+
+    /// <summary>The county's Federal Information Processing Standards (FIPS) code.</summary>
+    public string? CountyCode { get; init; }
+
+    /// <summary>"1" when the wage index decrease is capped against the supplemental wage index.</summary>
+    public string? SupplementalFlag { get; init; }
+
+    /// <summary>The prior year's wage index, which the cap works from.</summary>
+    public decimal? SupplementalWageIndex { get; init; }
+}
+
+/// <summary>A row of an inpatient final rule's wage index table (table 3): a CBSA, or a state's rural areas, in one state.</summary>
+/// <param name="Cbsa">Five digits, or the state's two-digit code for its rural areas.</param>
+/// <param name="WageIndex">The wage index, with the rural floor; null when the table leaves it blank.</param>
+/// <param name="Reclassified">The wage index of hospitals reclassified to the area.</param>
+/// <param name="ImputedFloor">On a state's rural row, the state's imputed floor.</param>
+public sealed record IppsWageIndex(string Cbsa, string StateCode, decimal? WageIndex, decimal? Reclassified, decimal? ImputedFloor, FileRow Row);
+
+/// <summary>A county's out-migration adjustment to the wage index (table 4A).</summary>
+public sealed record IppsOutmigration(string County, decimal Adjustment, FileRow Row);
+
+/// <summary>An inpatient final rule's wage index tables, for the OPPS calendar year of the fiscal year's number.</summary>
+/// <param name="Counties">By FIPS code, without leading zeros, as CMS's OPPS Pricer reads it.</param>
+public sealed record IppsWageIndexRelease(FrozenDictionary<(string Cbsa, string State), IppsWageIndex> Areas, FrozenDictionary<string, IppsOutmigration> Counties)
+{
+    /// <summary>A county code as the Pricer compares it: a number, so without leading zeros.</summary>
+    public static string County(string code) => code.Trim().TrimStart('0') is { Length: > 0 } digits ? digits : "0";
+}
+
+/// <summary>A hospital enrolled in Medicare, as CMS's monthly hospital enrollments list it.</summary>
+/// <param name="ProviderType">The enrollment's provider type code: 00-09 for a hospital.</param>
+public sealed record HospitalEnrollment(string Ccn, string Name, string? DoingBusinessAs, string ProviderType, string? State, FileRow Row)
+{
+    /// <summary>The name a person knows it by.</summary>
+    public string Shown => DoingBusinessAs ?? Name;
 }

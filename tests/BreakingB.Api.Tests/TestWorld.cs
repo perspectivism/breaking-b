@@ -34,6 +34,9 @@ public static class TestWorld
     /// <summary>A synthetic hospital's CCN, in the shape CMS uses, with letters no real CCN has.</summary>
     public const string GeneralCcn = "SYN001";
 
+    /// <summary>A synthetic children's hospital the impact file leaves out, priced from its Provider Specific File record (PS-06).</summary>
+    public const string ChildrensCcn = "SYN003";
+
     /// <summary>
     /// The synthetic hospital's NPI, the billing provider's in <see cref="Synthetic837"/>: ten digits whose last is
     /// deliberately not the check digit, so it is no one's (EDI-05).
@@ -330,7 +333,15 @@ public static class TestWorld
         OppsProviders = Dataset("opsf", new OppsProvider[]
         {
             new(GeneralCcn, GeneralNpi, On("2020-01-01"), null, "00", "1", Row("opps_provider", 1)),
+            new(ChildrensCcn, null, On("2020-01-01"), null, "05", "1", Row("opps_provider", 2)) { CbsaActual = new('9', 5), StateCode = "01" },
         }.ToFrozenDictionary(p => p.Ccn), Always),
+        IppsWageIndex = Dataset("ipps-wage-index", new IppsWageIndexRelease(
+            new Dictionary<(string, string), IppsWageIndex> { [(new('9', 5), "01")] = new(new('9', 5), "01", 1.2m, 1.2m, null, Row("ipps_wage_index", 1)) }.ToFrozenDictionary(),
+            FrozenDictionary<string, IppsOutmigration>.Empty), Always),
+        HospitalEnrollments = Dataset("hospital-enrollments", new Dictionary<string, HospitalEnrollment>
+        {
+            [ChildrensCcn] = new(ChildrensCcn, "MADEUP CHILDRENS HOSPITAL CORPORATION", "MADEUP CHILDRENS HOSPITAL", "00-09", "AL", Row("hospital_enrollment", 1)),
+        }.ToFrozenDictionary(), Always),
         // Made-up taxonomy codes, in a shape no real code has, as CMS's crosswalk would list them (EDI-01).
         ProviderTaxonomies = Dataset("provider-taxonomy", new Dictionary<string, IReadOnlyList<ProviderTaxonomy>>
         {

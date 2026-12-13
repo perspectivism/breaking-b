@@ -97,6 +97,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
             Operation.Subtract => "subtract",
             Operation.Multiply => "multiply",
             Operation.Divide => "divide",
+            Operation.GreaterOf => "greaterOf",
             _ => "lesserOf",
         },
         Formula = step.Formula,
@@ -106,6 +107,7 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
         Result = Value(step.Result),
         RoundedToCents = step.RoundedToCents,
         RoundedToTenths = step.RoundedToTenths,
+        RoundedToPlaces = step.RoundedToPlaces,
         Case = step.Case switch { DeductibleCase.Met => "met", DeductibleCase.NotMet => "notMet", _ => null },
     };
 

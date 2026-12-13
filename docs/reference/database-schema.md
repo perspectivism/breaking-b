@@ -839,6 +839,27 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((last_day >= added))`
 - `CHECK ((modifier ~ '^[A-Z][A-Z0-9]$'::text))`
 
+### ref.hospital_enrollment
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `enrollment` | text | yes |  |
+| `ccn` | text |  |  |
+| `name` | text | yes |  |
+| `dba` | text |  |  |
+| `provider_type` | text | yes |  |
+| `state` | text |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, enrollment)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+
 ### ref.hpsa_zip
 
 | Column | Type | Required | Default |
@@ -857,6 +878,47 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((length(zip) = 5))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+
+### ref.ipps_outmigration
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `county` | text | yes |  |
+| `adjustment` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, county)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((adjustment >= (0)::numeric))`
+
+### ref.ipps_wage_index
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `cbsa` | text | yes |  |
+| `state_code` | text | yes |  |
+| `wage_index` | numeric |  |  |
+| `reclassified` | numeric |  |  |
+| `imputed_floor` | numeric |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, cbsa, state_code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((imputed_floor > (0)::numeric))`
+- `CHECK ((reclassified > (0)::numeric))`
+- `CHECK ((wage_index > (0)::numeric))`
 
 ### ref.opps_apc
 
@@ -961,6 +1023,16 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `artifact_id` | uuid | yes |  |
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
+| `waiver` | text |  |  |
+| `special_payment` | text |  |  |
+| `cbsa_actual` | text |  |  |
+| `cbsa_wage` | text |  |  |
+| `payment_cbsa` | text |  |  |
+| `special_wage_index` | numeric |  |  |
+| `state_code` | text |  |  |
+| `county_code` | text |  |  |
+| `supplemental_flag` | text |  |  |
+| `supplemental_wage_index` | numeric |  |  |
 
 - `PRIMARY KEY (release_id, ccn)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`

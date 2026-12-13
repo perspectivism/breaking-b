@@ -248,6 +248,7 @@ public sealed record StepBody
 
     public required string Rule { get; init; }
 
+    [Description("take, add, subtract, multiply, divide, lesserOf or greaterOf.")]
     public required string Operation { get; init; }
 
     [Description("With names, such as \"Fee × Units\".")]
@@ -266,6 +267,9 @@ public sealed record StepBody
 
     [Description("Whether the result was rounded to one decimal, as anesthesia time units are.")]
     public bool RoundedToTenths { get; init; }
+
+    [Description("The decimal places the result was rounded to, half up, when not cents: 1 for anesthesia time units, 4 for a capped wage index.")]
+    public int? RoundedToPlaces { get; init; }
 
     [Description("met or notMet when the step belongs to one deductible case.")]
     public string? Case { get; init; }

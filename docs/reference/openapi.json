@@ -9958,7 +9958,7 @@
           },
           "ruralSoleCommunity": {
             "type": "boolean",
-            "description": "Whether the impact file lists it as a rural sole community or essential access community hospital."
+            "description": "Whether it is a rural sole community or essential access community hospital, as the impact file lists it or CMS\u0027s OPPS Pricer works it out from the Provider Specific File."
           },
           "matched": {
             "type": "string",
@@ -14457,7 +14457,8 @@
             "type": "string"
           },
           "operation": {
-            "type": "string"
+            "type": "string",
+            "description": "take, add, subtract, multiply, divide, lesserOf or greaterOf."
           },
           "formula": {
             "type": "string",
@@ -14488,6 +14489,16 @@
           "roundedToTenths": {
             "type": "boolean",
             "description": "Whether the result was rounded to one decimal, as anesthesia time units are."
+          },
+          "roundedToPlaces": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "The decimal places the result was rounded to, half up, when not cents: 1 for anesthesia time units, 4 for a capped wage index.",
+            "format": "int32"
           },
           "case": {
             "type": [

@@ -2516,6 +2516,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": null
                   },
                   {
@@ -2598,6 +2599,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": null
                   },
                   {
@@ -2680,6 +2682,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": null
                   },
                   {
@@ -2762,6 +2765,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -2821,6 +2825,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -2903,6 +2908,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -2985,6 +2991,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -3067,6 +3074,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -3149,6 +3157,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -3231,6 +3240,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -3313,6 +3323,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -3395,6 +3406,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -3477,6 +3489,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -3559,6 +3572,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -3641,6 +3655,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -3723,6 +3738,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   }
                 ],
@@ -3865,6 +3881,24 @@
             ]
           },
           {
+            "dataset": "hospital-enrollments",
+            "title": "Synthetic hospital-enrollments data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          },
+          {
             "dataset": "hpsa-mental-health",
             "title": "Mental health shortage area ZIP codes",
             "checkedAt": null,
@@ -3877,6 +3911,24 @@
             "checkedAt": null,
             "heldSince": null,
             "releases": []
+          },
+          {
+            "dataset": "ipps-wage-index",
+            "title": "Synthetic ipps-wage-index data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
           },
           {
             "dataset": "ncci-add-on",
@@ -6143,6 +6195,24 @@
               ]
             },
             {
+              "dataset": "hospital-enrollments",
+              "title": "Synthetic hospital-enrollments data",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": [
+                {
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "name": "Synthetic release",
+                  "pricingDates": [
+                    {
+                      "from": "2025-01-01",
+                      "to": "2027-12-31"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
               "dataset": "hpsa-mental-health",
               "title": "Mental health shortage area ZIP codes",
               "checkedAt": null,
@@ -6155,6 +6225,24 @@
               "checkedAt": null,
               "heldSince": null,
               "releases": []
+            },
+            {
+              "dataset": "ipps-wage-index",
+              "title": "Synthetic ipps-wage-index data",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": [
+                {
+                  "releaseId": "00000000-0000-4000-8000-000000000001",
+                  "name": "Synthetic release",
+                  "pricingDates": [
+                    {
+                      "from": "2025-01-01",
+                      "to": "2027-12-31"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "dataset": "ncci-add-on",
@@ -7087,6 +7175,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "hospital-enrollments",
+            "title": "Hospital enrollments",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://data.cms.gov/data.json"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "hpsa-mental-health",
             "title": "Mental health shortage area ZIP codes",
             "version": 1,
@@ -7106,6 +7206,19 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "ipps-wage-index",
+            "title": "Inpatient wage index by CBSA",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2026-ipps-final-rule-home-page",
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2027-ipps-final-rule-home-page"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -7238,7 +7351,7 @@
           {
             "dataset": "opsf",
             "title": "Outpatient Provider Specific File",
-            "version": 1,
+            "version": 2,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7438,6 +7551,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "hospital-enrollments",
+            "title": "Hospital enrollments",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://data.cms.gov/data.json"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "hpsa-mental-health",
             "title": "Mental health shortage area ZIP codes",
             "version": 1,
@@ -7457,6 +7582,19 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "ipps-wage-index",
+            "title": "Inpatient wage index by CBSA",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2026-ipps-final-rule-home-page",
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2027-ipps-final-rule-home-page"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -7589,7 +7727,7 @@
           {
             "dataset": "opsf",
             "title": "Outpatient Provider Specific File",
-            "version": 1,
+            "version": 2,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -9531,6 +9669,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": null
                   },
                   {
@@ -9613,6 +9752,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": null
                   },
                   {
@@ -9695,6 +9835,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": null
                   },
                   {
@@ -9777,6 +9918,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -9836,6 +9978,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -9918,6 +10061,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -10000,6 +10144,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -10082,6 +10227,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "met"
                   },
                   {
@@ -10164,6 +10310,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -10246,6 +10393,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -10328,6 +10476,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -10410,6 +10559,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -10492,6 +10642,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -10574,6 +10725,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -10656,6 +10808,7 @@
                     },
                     "roundedToCents": true,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   },
                   {
@@ -10738,6 +10891,7 @@
                     },
                     "roundedToCents": false,
                     "roundedToTenths": false,
+                    "roundedToPlaces": null,
                     "case": "notMet"
                   }
                 ],
@@ -10876,6 +11030,24 @@
             ]
           },
           {
+            "dataset": "hospital-enrollments",
+            "title": "Synthetic hospital-enrollments data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
+          },
+          {
             "dataset": "hpsa-mental-health",
             "title": "Mental health shortage area ZIP codes",
             "checkedAt": null,
@@ -10888,6 +11060,24 @@
             "checkedAt": null,
             "heldSince": null,
             "releases": []
+          },
+          {
+            "dataset": "ipps-wage-index",
+            "title": "Synthetic ipps-wage-index data",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": [
+              {
+                "releaseId": "00000000-0000-4000-8000-000000000001",
+                "name": "Synthetic release",
+                "pricingDates": [
+                  {
+                    "from": "2025-01-01",
+                    "to": "2027-12-31"
+                  }
+                ]
+              }
+            ]
           },
           {
             "dataset": "ncci-add-on",

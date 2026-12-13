@@ -242,14 +242,164 @@ public sealed class OppsTests
         Assert.Equal("T", ccn.Indicator!.Value);
         Assert.Equal(ReasonCodes.InputInvalid, Estimate(Done(Procedure, ccn: "SYN999")).Show()[0]);
 
-        // The impact file leaves out children's and cancer hospitals (its layout), which the Provider Specific File lists.
+        // The impact file leaves out children's and cancer hospitals (its layout), which the Provider Specific File lists:
+        // without the inpatient wage index tables for the year, their wage index cannot be worked out.
         var held = World with { OppsProviders = Dataset("opsf", Release(new Dictionary<string, OppsProvider> { ["SYN998"] = Provider("SYN998", "1") }.ToFrozenDictionary())) };
         var exempt = Price(Request(Done(Procedure, ccn: "SYN998")), held, new OppsSystem()).Requested.Estimate();
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, exempt.Show()[0]);
+        Assert.Equal(ReasonCodes.NoDataForDate, exempt.Show()[0]);
 
         var drug = Estimate(Done(Drug, ccn: null) with { Units = 2 });
         Assert.Equal("100.00", drug.Show()[0]);
         Assert.Equal(Geography.Uniform, drug.Facts.Geography);
+    }
+
+    // Hospitals the impact file leaves out, priced from their Provider Specific File records as CMS's OPPS Pricer 2026.2
+    // prices them (ADR 0044), each value worked by hand from the Pricer's rules: DetermineCbsa, WageIndexLookupAndFloor2023,
+    // WageIndexImputedFloorAdjustment, WageIndexOutmigrationAdjustment and WageIndexTransitionAdjustment2026.
+    private const string Children = "SYN010";
+    private const string Cancer = "SYN011";
+    private const string Imputed = "SYN012";
+    private const string Capped = "SYN013";
+    private const string RuralSole = "SYN014";
+    private const string Reclassified = "SYN015";
+    private const string Waived = "SYN016";
+    private const string MentalHealth = "SYN017";
+    private const string Stale = "SYN018";
+
+    // Made-up areas: one urban in state 01, one urban in state 40, and a county with an out-migration adjustment.
+    private static readonly string LowArea = new('6', 5);
+    private static readonly string IslandArea = new('4', 5);
+    private static readonly string OutCounty = new('1', 5);
+
+    private static readonly Snapshot Unlisted = World with
+    {
+        OppsProviders = Dataset("opsf", Release(new Dictionary<string, OppsProvider>
+        {
+            [Children] = Unlisted05(Children) with { CountyCode = OutCounty },
+            [Cancer] = Unlisted05(Cancer) with { ProviderType = "13", SpecialPayment = "1", SpecialWageIndex = 0.95m, Effective = On("2026-01-01"), SupplementalFlag = "1", SupplementalWageIndex = 1.2m },
+            [Imputed] = Unlisted05(Imputed) with { ProviderType = "00", CbsaActual = IslandArea, StateCode = "40" },
+            [Capped] = Unlisted05(Capped) with { Effective = On("2026-01-01"), SupplementalFlag = "1", SupplementalWageIndex = 0.9123m },
+            [RuralSole] = Unlisted05(RuralSole) with { ProviderType = "16", CbsaActual = "01" },
+            [Reclassified] = Unlisted05(Reclassified) with { SpecialPayment = "Y", CbsaWage = LowArea },
+            [Waived] = Unlisted05(Waived) with { Waiver = "Y" },
+            [MentalHealth] = Unlisted05(MentalHealth) with { ProviderType = "47" },
+            [Stale] = Unlisted05(Stale) with { SpecialPayment = "2", SpecialWageIndex = 0.9m },
+        }.ToFrozenDictionary())),
+        IppsWageIndex = Dataset("ipps-wage-index", Release(new IppsWageIndexRelease(
+            new Dictionary<(string, string), IppsWageIndex>
+            {
+                [("01", "01")] = new("01", "01", 0.7393m, 0.7393m, null, Row("ipps_wage_index", 3)),
+                [(Area, "01")] = new(Area, "01", 0.8512m, 0.8601m, null, Row("ipps_wage_index", 4)),
+                [(LowArea, "01")] = new(LowArea, "01", 0.7m, 0.7m, null, Row("ipps_wage_index", 5)),
+                [("40", "40")] = new("40", "40", 0.2382m, 0.2382m, 0.3142m, Row("ipps_wage_index", 6)),
+                [(IslandArea, "40")] = new(IslandArea, "40", 0.29m, 0.29m, null, Row("ipps_wage_index", 7)),
+            }.ToFrozenDictionary(),
+            new Dictionary<string, IppsOutmigration> { [IppsWageIndexRelease.County(OutCounty)] = new(OutCounty, 0.0065m, Row("ipps_outmigration", 3)) }.ToFrozenDictionary()))),
+        HospitalEnrollments = Dataset("hospital-enrollments", Release(new Dictionary<string, HospitalEnrollment>
+        {
+            [Children] = new(Children, "SYNTHETIC CHILDRENS HOSPITAL CORPORATION", "SYNTHETIC CHILDRENS HOSPITAL", "00-09", "AL", Row("hospital_enrollment", 2)),
+        }.ToFrozenDictionary())),
+        Policy = new Policy([.. World.Policy.Parameters, Parameter("opps-wage-index-cap", 0.95m)]),
+    };
+
+    // A children's hospital in an urban area of state 01, its record from before the year, without an indicator.
+    private static OppsProvider Unlisted05(string ccn) =>
+        new(ccn, null, On("2020-01-01"), null, "05", "1", Row("opps_provider", 3)) { CbsaActual = Area, StateCode = "01", SpecialPayment = null };
+
+    // The area's 0.8512 is above the state's rural floor of 0.7393, and the county's out-migration adjustment of 0.0065
+    // makes 0.8577: 1000 x 0.6 x 0.8577 + 400 = 914.62.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.wage-index")]
+    public void A_childrens_hospital_the_impact_file_leaves_out_is_priced_with_the_wage_index_the_pricer_works_out()
+    {
+        var estimate = Estimate(Done(Procedure, ccn: Children), data: Unlisted);
+        Assert.Equal("914.62", estimate.Show()[0]);
+        Assert.Equal(Geography.Local, estimate.Facts.Geography);
+        Assert.Contains(estimate.Facts.Labels, l => l.Code == ReasonCodes.PsfWageIndex);
+        var held = Assert.Single(estimate.Facts.Labels, l => l.Code == ReasonCodes.CostReportPayments);
+        Assert.Contains("a children's hospital", held.Text, StringComparison.Ordinal);
+
+        var floors = Assert.Single(estimate.Trace, s => s.Operation == Operation.GreaterOf);
+        Assert.Equal((0.8512m, "greater of Area wage index and State's rural floor"), (floors.Result.Value, floors.Formula));
+        Assert.All(floors.Inputs, i => Assert.Equal("ipps-wage-index", Assert.IsType<RowSource>(i.Source).Dataset));
+        Assert.Contains(floors.Facts, f => f is { Name: "CBSA" } && f.Value == Area);
+        var migration = Assert.Single(estimate.Trace, s => s.Result.Name == "Wage index with the county's out-migration adjustment");
+        Assert.Equal(0.8577m, migration.Result.Value);
+        Assert.Contains(estimate.Trace.SelectMany(s => s.Facts), f => f is { Name: "Hospital" } && f.Value == $"{Children} SYNTHETIC CHILDRENS HOSPITAL");
+    }
+
+    // A special wage index (indicator 1) from a record of the year is the wage index, and no cap applies to it:
+    // 1000 x 0.6 x 0.95 + 400 = 970. A cancer hospital's adjustment is paid through its cost report.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.wage-index")]
+    public void A_cancer_hospitals_special_wage_index_is_used_as_it_is()
+    {
+        var estimate = Estimate(Done(Procedure, ccn: Cancer), data: Unlisted);
+        Assert.Equal("970.00", estimate.Show()[0]);
+        Assert.DoesNotContain(estimate.Trace, s => s.Operation == Operation.GreaterOf || s.RoundedToPlaces is not null);
+        Assert.Contains("cancer hospital payment adjustment", Assert.Single(estimate.Facts.Labels, l => l.Code == ReasonCodes.CostReportPayments).Text, StringComparison.Ordinal);
+        Assert.Contains(estimate.Trace.SelectMany(s => s.Inputs), i => i is { Name: "Special wage index" } && i.Source is RowSource { Field: "special_wage_index" });
+
+        // Without a name in the enrollments, the hospital is named by its CCN.
+        Assert.Contains(estimate.Trace.SelectMany(s => s.Facts), f => f is { Name: "Hospital" } && f.Value == Cancer);
+
+        // One from an earlier year is not the year's: the Pricer does not price the claim (return code 52).
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: Stale), data: Unlisted).Show()[0]);
+    }
+
+    // The area's 0.29 is raised to state 40's imputed floor of 0.3142, above its rural floor of 0.2382:
+    // 1000 x 0.6 x 0.3142 + 400 = 588.52.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.wage-index")]
+    public void A_wage_index_is_raised_to_the_states_imputed_floor() =>
+        Assert.Equal("588.52", Estimate(Done(Procedure, ccn: Imputed), data: Unlisted).Show()[0]);
+
+    // 0.8512 is (0.8512 - 0.9123) / 0.9123 = -0.0670 from the prior year's 0.9123, more than a 5 percent decrease, so it
+    // is 0.9123 x 0.95 = 0.866685, rounded half up to 0.8667: 1000 x 0.6 x 0.8667 + 400 = 920.02.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.wage-index")]
+    public void A_wage_index_decrease_of_more_than_5_percent_is_capped_and_rounded_to_four_places()
+    {
+        var estimate = Estimate(Done(Procedure, ccn: Capped), data: Unlisted);
+        Assert.Equal("920.02", estimate.Show()[0]);
+        var cap = Assert.Single(estimate.Trace, s => s.RoundedToPlaces == 4);
+        Assert.Equal(0.8667m, cap.Result.Value);
+        Assert.Contains(cap.Facts, f => f.Name == "Change from the prior year's wage index" && f.Value == "-6.7 percent");
+
+        // Without the year's cap, the hospital is not priced.
+        var uncapped = Unlisted with { Policy = World.Policy };
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: Capped), data: uncapped).Show()[0]);
+    }
+
+    // Provider type 16 in rural area 01: 7.1 percent more, 1071.00, then 1071 x 0.6 x 0.7393 + 428.40 = 903.47.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.rural-adjustment")]
+    [Trait("Rule", "opps.wage-index")]
+    public void A_sole_community_hospital_in_a_rural_area_is_raised_as_the_pricer_decides()
+    {
+        var estimate = Estimate(Done(Procedure, ccn: RuralSole), data: Unlisted);
+        Assert.Equal("903.47", estimate.Show()[0]);
+        Assert.Contains(estimate.Trace.SelectMany(s => s.Facts), f => f is { Name: "Rural sole community hospital" } && f.Value == "provider type 16, CBSA 01");
+        Assert.DoesNotContain(estimate.Facts.Labels, l => l.Code == ReasonCodes.CostReportPayments);
+    }
+
+    // A reclassified hospital's, a waived provider's and another provider type's are not worked out.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.wage-index")]
+    public void A_reclassified_waived_or_other_provider_is_not_priced_from_its_record()
+    {
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: Reclassified), data: Unlisted).Show()[0]);
+        Assert.Equal(ReasonCodes.InputInvalid, Estimate(Done(Procedure, ccn: Waived), data: Unlisted).Show()[0]);
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: MentalHealth), data: Unlisted).Show()[0]);
+
+        // A drug is paid at the national rate, whatever the hospital.
+        Assert.Equal("50.00", Estimate(Done(Drug, ccn: Children), data: Unlisted).Show()[0]);
     }
 
     // A code only the OPPS pays here offers its setting, which no physician fee schedule rate asks for.

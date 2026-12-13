@@ -10,6 +10,7 @@ public sealed class FirstRunTests
     private const string OppsPage = "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates";
     private const string OppsRules = "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices";
     private const string OpsfPage = "https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format";
+    private const string IppsRules = "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps";
 
     [Fact]
     [Trait("Req", "ING-08")]
@@ -22,11 +23,11 @@ public sealed class FirstRunTests
         // Every row of the anesthesia base units is Level I: they load only under a license (CPT-09). The laboratory
         // files, the coding edits and the hospital outpatient addenda wait for an Admin to accept the license text (ING-20,
         // ING-21); the edits are listed here twice each, by two pages or as two parts. The ASC wage index, the outpatient
-        // rule addenda and the hospital impact file have a year on each of two rule pages.
+        // rule addenda, the hospital impact file and the inpatient wage index tables have a year on each of two rule pages.
         var expected = datasets.Where(d => d != "anesthesia-base-units").SelectMany(d =>
             d is "clinical-lab" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
             : d.StartsWith("ncci-", StringComparison.Ordinal) || d == "opps-rule" ? [$"{d} held license", $"{d} held license"]
-            : d is "asc-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]
+            : d is "asc-wage-index" or "ipps-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]
             : new[] { $"{d} published" });
         Link(FakeCms.AmbulancePage, "CY 2027 File (ZIP)", "ambulance.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance()));
         Link(FakeCms.DrugPage, "October 2026 Medicare Part B Payment Limit Files", "drugs.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n")));
@@ -94,11 +95,22 @@ public sealed class FirstRunTests
             ("2026Q3/" + OppsSourceTests.ProviderMember, await OppsSourceTests.Parquet(new OppsSourceTests.ProviderRecord { providerCcn = "990001", effectiveDate = new DateTime(2025, 10, 1) })),
             ("padding", new byte[1_000_000])));
 
-        // CMS's taxonomy crosswalk, listed in data.cms.gov's catalog; its codes are made up (EDI-01).
-        bench.Cms.Json(ProviderTaxonomySourceTests.Catalog, ProviderTaxonomySourceTests.CatalogOf(ProviderTaxonomySourceTests.Entry(
-            "Medicare Provider and Supplier Taxonomy Crosswalk : 2026-08-01", "2026-08-24", ProviderTaxonomySourceTests.Csv("2026-08/a/Crosswalk_August_2026.csv"))));
+        // The inpatient wage index tables, each fiscal year's on its rule page (PS-06).
+        foreach (var (year, rule) in new[] { ("2026", "1833"), ("2027", "1849") })
+        {
+            Link($"{IppsRules}/fy-{year}-ipps-final-rule-home-page", $"FY {year} Tables 2, 3 and 4A and 4B (Wage Index Tables)(Final Rule) (ZIP)", $"fy{year}-ipps-fr-tables-2-3-4a-4b.zip", Files.Zip(
+                ($"CMS-{rule}-F Tables 3.txt", IppsSourceTests.Table3($"FY {year}")), ($"CMS-{rule}-F Tables 4a.txt", IppsSourceTests.Table4A($"FY {year}")), ("padding", new byte[100_000])));
+        }
+
+        // CMS's taxonomy crosswalk and hospital enrollments, listed in data.cms.gov's catalog; the taxonomy codes are made
+        // up (EDI-01), and so are the hospitals (PS-06).
+        bench.Cms.Json(ProviderTaxonomySourceTests.Catalog, ProviderTaxonomySourceTests.CatalogOf(
+            ProviderTaxonomySourceTests.Entry("Medicare Provider and Supplier Taxonomy Crosswalk : 2026-08-01", "2026-08-24", ProviderTaxonomySourceTests.Csv("2026-08/a/Crosswalk_August_2026.csv")),
+            ProviderTaxonomySourceTests.Entry("Hospital Enrollments : 2026-11-01", "2026-11-12", ProviderTaxonomySourceTests.Csv("2026-11/b/Hospital_Enrollments_2026.11.12.csv"))));
         bench.Cms.Csv("https://data.cms.gov/sites/default/files/2026-08/a/Crosswalk_August_2026.csv", System.Text.Encoding.UTF8.GetBytes(
             ProviderTaxonomySourceTests.Header + "\r\n" + string.Concat(Enumerable.Range(1, 400).Select(i => $"50,Nurse Practitioner,SYN-NP-{i},Synthetic\r\n"))));
+        bench.Cms.Csv("https://data.cms.gov/sites/default/files/2026-11/b/Hospital_Enrollments_2026.11.12.csv", IppsSourceTests.Enrollments(
+            [.. Enumerable.Range(1, 2_000).Select(i => IppsSourceTests.Enrollment($"O2000000000{i:D4}", $"99{i:D4}", $"SYNTHETIC HOSPITAL {i}", ""))]));
 
         bench.Cms.Links(CodingEditSourceTests.AddOnPage, ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/medicare-ncci-q1-add-code-edits-120126.zip"));
 

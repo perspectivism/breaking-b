@@ -75,8 +75,9 @@ public sealed class SourceArchive : IDisposable
     public bool Has(string pattern) => Matching(pattern).Count > 0;
 
     /// <summary>
-    /// The one member whose name, without folders, matches the whole pattern. Copies of one file in two folders, with the
-    /// same name, size and checksum, count as one, the first.
+    /// The one member whose name, without folders, matches the whole pattern. Copies of one file, with the same size and
+    /// checksum, count as one, the first, whatever their folders and names: an archive may hold a file in two folders, or
+    /// a rule's table under the final rule's name and the correction notice's.
     /// </summary>
     public string Find(string pattern)
     {
@@ -89,7 +90,7 @@ public sealed class SourceArchive : IDisposable
         return found.Count switch
         {
             0 => throw new ContentException($"The archive has no file named like {pattern}."),
-            _ when found.DistinctBy(f => (f.Entry.Name, f.Entry.Length, f.Entry.Crc32)).Count() == 1 => found[0].Name,
+            _ when found.DistinctBy(f => (f.Entry.Length, f.Entry.Crc32)).Count() == 1 => found[0].Name,
             _ => throw new ContentException($"The archive has {found.Count} files named like {pattern}."),
         };
     }

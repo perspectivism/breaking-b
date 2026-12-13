@@ -8066,7 +8066,7 @@ export interface components {
       /** @description ccn, npi or name. */
       matched: string;
       name: string;
-      /** @description Whether the impact file lists it as a rural sole community or essential access community hospital. */
+      /** @description Whether it is a rural sole community or essential access community hospital, as the impact file lists it or CMS's OPPS Pricer works it out from the Provider Specific File. */
       ruralSoleCommunity: boolean;
     };
     HospitalSearchBody: {
@@ -9284,9 +9284,15 @@ export interface components {
       /** @description With names, such as "Fee × Units". */
       formula: string;
       inputs: components['schemas']['ValueBody'][];
+      /** @description take, add, subtract, multiply, divide, lesserOf or greaterOf. */
       operation: string;
       result: components['schemas']['ValueBody'];
       roundedToCents: boolean;
+      /**
+       * Format: int32
+       * @description The decimal places the result was rounded to, half up, when not cents: 1 for anesthesia time units, 4 for a capped wage index.
+       */
+      roundedToPlaces?: null | number | string;
       /** @description Whether the result was rounded to one decimal, as anesthesia time units are. */
       roundedToTenths?: boolean;
       rule: string;

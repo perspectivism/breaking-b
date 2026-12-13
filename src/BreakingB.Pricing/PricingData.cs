@@ -65,6 +65,8 @@ public static class PricingData
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),
+            HospitalEnrollments = await releases.EachAsync("hospital-enrollments", ReadHospitalEnrollmentsAsync),
+            IppsWageIndex = await releases.EachAsync("ipps-wage-index", ReadIppsWageIndexAsync),
             Lab = await releases.EachAsync("clinical-lab", ReadLabAsync),
             Opps = await releases.EachAsync("opps", ReadOppsAsync),
             OppsApc = await releases.EachAsync("opps-apc", ReadOppsApcAsync),
@@ -355,9 +357,96 @@ public static class PricingData
     private static async Task<FrozenDictionary<string, OppsProvider>> ReadOppsProvidersAsync(NpgsqlConnection connection, Guid release)
     {
         var files = new SourceFiles("opps_provider");
-        var rows = await connection.QueryAsync<(string Ccn, string? Npi, DateOnly Effective, DateOnly? Termination, string? Type, string? Quality, Guid Artifact, string Member, int Number)>(
-            "SELECT ccn, npi, effective, termination, provider_type, quality, artifact_id, source_member, source_row FROM ref.opps_provider WHERE release_id = @release", new { release });
-        return rows.ToFrozenDictionary(r => r.Ccn, r => new OppsProvider(r.Ccn, r.Npi, r.Effective, r.Termination, r.Type, r.Quality, files.Row(r.Artifact, r.Member, r.Number)));
+        var rows = await connection.QueryAsync<ProviderRow>(
+            """
+            SELECT ccn, npi, effective, termination, provider_type AS type, quality, waiver, special_payment AS specialpayment, cbsa_actual AS cbsaactual,
+              cbsa_wage AS cbsawage, payment_cbsa AS paymentcbsa, special_wage_index AS specialwageindex, state_code AS statecode, county_code AS countycode,
+              supplemental_flag AS supplementalflag, supplemental_wage_index AS supplementalwageindex, artifact_id AS artifact, source_member AS member,
+              source_row AS number
+            FROM ref.opps_provider WHERE release_id = @release
+            """,
+            new { release });
+        return rows.ToFrozenDictionary(r => r.Ccn, r => new OppsProvider(r.Ccn, r.Npi, r.Effective, r.Termination, r.Type, r.Quality, files.Row(r.Artifact, r.Member, r.Number))
+        {
+            Waiver = r.Waiver,
+            SpecialPayment = r.SpecialPayment,
+            CbsaActual = r.CbsaActual,
+            CbsaWage = r.CbsaWage,
+            PaymentCbsa = r.PaymentCbsa,
+            SpecialWageIndex = r.SpecialWageIndex,
+            StateCode = r.StateCode,
+            CountyCode = r.CountyCode,
+            SupplementalFlag = r.SupplementalFlag,
+            SupplementalWageIndex = r.SupplementalWageIndex,
+        });
+    }
+
+    // Dapper sets these by column name.
+    private sealed class ProviderRow
+    {
+        public string Ccn { get; init; } = string.Empty;
+
+        public string? Npi { get; init; }
+
+        public DateOnly Effective { get; init; }
+
+        public DateOnly? Termination { get; init; }
+
+        public string? Type { get; init; }
+
+        public string? Quality { get; init; }
+
+        public string? Waiver { get; init; }
+
+        public string? SpecialPayment { get; init; }
+
+        public string? CbsaActual { get; init; }
+
+        public string? CbsaWage { get; init; }
+
+        public string? PaymentCbsa { get; init; }
+
+        public decimal? SpecialWageIndex { get; init; }
+
+        public string? StateCode { get; init; }
+
+        public string? CountyCode { get; init; }
+
+        public string? SupplementalFlag { get; init; }
+
+        public decimal? SupplementalWageIndex { get; init; }
+
+        public Guid Artifact { get; init; }
+
+        public string Member { get; init; } = string.Empty;
+
+        public int Number { get; init; }
+    }
+
+    private static async Task<IppsWageIndexRelease> ReadIppsWageIndexAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("ipps_wage_index");
+        var rows = await connection.QueryAsync<(string Cbsa, string State, decimal? WageIndex, decimal? Reclassified, decimal? ImputedFloor, Guid Artifact, string Member, int Number)>(
+            "SELECT cbsa, state_code, wage_index, reclassified, imputed_floor, artifact_id, source_member, source_row FROM ref.ipps_wage_index WHERE release_id = @release", new { release });
+        var countyFiles = new SourceFiles("ipps_outmigration");
+        var counties = await connection.QueryAsync<(string County, decimal Adjustment, Guid Artifact, string Member, int Number)>(
+            "SELECT county, adjustment, artifact_id, source_member, source_row FROM ref.ipps_outmigration WHERE release_id = @release", new { release });
+        return new(
+            rows.ToFrozenDictionary(r => (r.Cbsa.Trim(), r.State.Trim()), r => new IppsWageIndex(r.Cbsa.Trim(), r.State.Trim(), r.WageIndex, r.Reclassified, r.ImputedFloor, files.Row(r.Artifact, r.Member, r.Number))),
+            counties.ToFrozenDictionary(r => IppsWageIndexRelease.County(r.County), r => new IppsOutmigration(r.County, r.Adjustment, countyFiles.Row(r.Artifact, r.Member, r.Number)), StringComparer.Ordinal));
+    }
+
+    // An enrollment without a CCN cannot be matched to a hospital; CMS lists each CCN once, and the first row stands.
+    private static async Task<FrozenDictionary<string, HospitalEnrollment>> ReadHospitalEnrollmentsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("hospital_enrollment");
+        var rows = await connection.QueryAsync<(string Ccn, string Name, string? Dba, string Type, string? State, Guid Artifact, string Member, int Number)>(
+            "SELECT ccn, name, dba, provider_type, state, artifact_id, source_member, source_row FROM ref.hospital_enrollment WHERE release_id = @release AND ccn IS NOT NULL ORDER BY source_row",
+            new { release });
+        return rows.GroupBy(r => r.Ccn.Trim(), StringComparer.Ordinal).ToFrozenDictionary(
+            g => g.Key,
+            g => new HospitalEnrollment(g.Key, g.First().Name, g.First().Dba, g.First().Type, g.First().State, files.Row(g.First().Artifact, g.First().Member, g.First().Number)),
+            StringComparer.Ordinal);
     }
 
     private static async Task<LabRelease> ReadLabAsync(NpgsqlConnection connection, Guid release)

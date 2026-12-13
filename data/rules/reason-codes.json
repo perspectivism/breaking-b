@@ -236,6 +236,13 @@
       "nextSteps": ["suppliedRate"]
     },
     {
+      "code": "cost_report_payments",
+      "text": "Hospital {ccn} is {kind}: Medicare also pays it {what} through its cost report, which this estimate leaves out.",
+      "summary": "Leaves out what Medicare pays the hospital through its cost report.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "cpt_content_disabled",
       "text": "CPT content is not enabled on this instance.",
       "appliesTo": ["check", "fact"],
@@ -789,6 +796,13 @@
       "code": "provisional",
       "text": "Provisional estimate as of {reference}, not your date of service {date}.",
       "summary": "Provisional estimate as of a reference date, not the date of service.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "psf_wage_index",
+      "text": "CMS's OPPS impact file for {year} does not list hospital {ccn}, so its wage index and rural status were worked out from its Provider Specific File record and the inpatient wage index tables, as CMS's OPPS Pricer works them out.",
+      "summary": "The hospital's wage index was worked out from its Provider Specific File record, as CMS's OPPS Pricer does.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

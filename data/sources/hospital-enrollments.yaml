@@ -1,0 +1,63 @@
+dataset: hospital-enrollments
+version: 1
+title: Hospital enrollments
+# CMS's monthly list of hospitals enrolled in Medicare, from the Provider Enrollment, Chain, and Ownership System
+# (PECOS), on data.cms.gov. It names the hospitals CMS's OPPS impact file leaves out, such as children's and cancer
+# hospitals, which the outpatient Provider Specific File lists without a name, so they can be found by name and are
+# named in an estimate (PS-06, ADR 0044). Its releases are read from the site's catalog (ADR 0043).
+landingPages:
+  - https://data.cms.gov/data.json
+catalog: dcat
+links:
+  text: 'Hospital Enrollments : (?<year>20(2[6-9]|[3-9]\d))-(?<month>\d{2})-\d{2}'
+  name: "Hospital enrollments {year}-{month}"
+download: { minimumBytes: 500000, maximumBytes: 50000000, format: text }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-13
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+# Checked against the release of November 2026: one header row and a row for each enrollment, with the enrolled
+# organization's CMS Certification Number (CCN), its legal and doing-business-as names, the provider type code (00-09 a
+# hospital, 00-85 a critical access hospital, 00-24 a rural emergency hospital) and the state it practices in.
+files:
+  - table: hospital_enrollment
+    member: '.+\.csv'
+    format: csv
+    dates: { linkMonthOnward: true }
+    fields:
+      enrollment: { column: ENROLLMENT ID, type: text }
+      ccn: { column: CCN, type: text, blankIsMissing: true }
+      name: { column: ORGANIZATION NAME, type: text }
+      dba: { column: DOING BUSINESS AS NAME, type: text, blankIsMissing: true }
+      provider_type: { column: PROVIDER TYPE CODE, type: text }
+      state: { column: STATE, type: text, blankIsMissing: true }
+    ignore:
+      [
+        ADDRESS LINE 1,
+        ADDRESS LINE 2,
+        ASSOCIATE ID,
+        CAH OR HOSPITAL CCN,
+        CITY,
+        ENROLLMENT STATE,
+        INCORPORATION DATE,
+        INCORPORATION STATE,
+        LOCATION OTHER TYPE TEXT,
+        MULTIPLE NPI FLAG,
+        NPI,
+        ORGANIZATION OTHER TYPE TEXT,
+        ORGANIZATION TYPE STRUCTURE,
+        PRACTICE LOCATION TYPE,
+        PROPRIETARY NONPROFIT,
+        PROVIDER TYPE TEXT,
+        REH CONVERSION DATE,
+        REH CONVERSION FLAG,
+        ZIP CODE,
+      ]
+    ignoreLike:
+      - "SUBGROUP - .+"

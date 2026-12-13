@@ -165,6 +165,11 @@
       "url": "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas",
       "retrieved": "2026-12-08"
     },
+    "ipps-tables-2026": {
+      "title": "FY 2026 IPPS final rule: tables 3 and 4A",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2026-ipps-final-rule-home-page",
+      "retrieved": "2026-12-13"
+    },
     "lab-files": {
       "title": "Clinical laboratory fee schedule files",
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files",
@@ -194,6 +199,11 @@
       "title": "OPPS quarterly addenda",
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates",
       "retrieved": "2026-12-12"
+    },
+    "opps-pricer-2026": {
+      "title": "CMS OPPS Pricer 2026.2 v2.16.0, Java source code",
+      "url": "https://www.cms.gov/pricersourcecodesoftware",
+      "retrieved": "2026-12-13"
     },
     "opps-rule-files-2026": {
       "title": "CMS-1834-FC: CY 2026 OPPS final rule addenda and facility-specific impacts",
@@ -1520,7 +1530,7 @@
       "system": "opps",
       "name": "60 percent of the rate adjusted by the hospital's wage index",
       "status": "implemented",
-      "limits": "The wage index is the one the final rule's impact file lists for the hospital's CCN; without one, the ASC wage index of the CBSA entered, or of the one the ZIP code lies in, gives a labeled estimate. Drugs (G, K), blood products (R), brachytherapy sources (U) and skin substitutes (S1) are not wage adjusted.",
+      "limits": "The wage index is the one the final rule's impact file lists for the hospital's CCN; for a hospital it leaves out, the one CMS's OPPS Pricer works out from its Provider Specific File record and the inpatient wage index tables, except for a reclassified hospital. Without a CCN, the ASC wage index of the CBSA entered, or of the one the ZIP code lies in, gives a labeled estimate. Drugs (G, K), blood products (R), brachytherapy sources (U) and skin substitutes (S1) are not wage adjusted.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1533,6 +1543,16 @@
         },
         {
           "document": "opps-rule-files-2026"
+        },
+        {
+          "document": "ipps-tables-2026"
+        },
+        {
+          "document": "opps-pricer-2026"
+        },
+        {
+          "document": "chapter-4",
+          "section": "50.1"
         }
       ]
     },
@@ -1580,7 +1600,7 @@
       "system": "opps",
       "name": "7.1 percent more for a rural sole community hospital",
       "status": "partial",
-      "limits": "From the impact file's rural sole community hospital column. Not for drugs and biologicals, brachytherapy sources, pass-through devices or items paid at cost, nor for skin substitutes, which CMS's OPPS Pricer 2026.2 leaves out. Raised and rounded to the cent before the wage adjustment, as the Pricer computes it.",
+      "limits": "From the impact file's rural sole community hospital column, or for a hospital it leaves out, the Provider Specific File's provider type and CBSAs, as CMS's OPPS Pricer decides it. Not for drugs and biologicals, brachytherapy sources, pass-through devices or items paid at cost, nor for skin substitutes, which CMS's OPPS Pricer 2026.2 leaves out. Raised and rounded to the cent before the wage adjustment, as the Pricer computes it.",
       "evidence": "unverified",
       "sources": [
         {

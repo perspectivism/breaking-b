@@ -2110,6 +2110,7 @@ Response `200`:
               },
               "roundedToCents": false,
               "roundedToTenths": false,
+              "roundedToPlaces": null,
               "case": null
             },
             {
@@ -2192,6 +2193,7 @@ Response `200`:
               },
               "roundedToCents": true,
               "roundedToTenths": false,
+              "roundedToPlaces": null,
               "case": null
             },
             "… 14 more"
@@ -2565,7 +2567,7 @@ Response `200`:
       "heldSince": null,
       "releases": []
     },
-    "… 23 more"
+    "… 25 more"
   ]
 }
 ```
@@ -3166,7 +3168,7 @@ Response `200`:
         "heldSince": null,
         "releases": []
       },
-      "… 23 more"
+      "… 25 more"
     ]
   },
   "availablePricingDates": [
@@ -3973,7 +3975,7 @@ Response `200`:
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 25 more"
+    "… 27 more"
   ]
 }
 ```
@@ -4029,7 +4031,7 @@ Response `200`:
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 25 more"
+    "… 27 more"
   ]
 }
 ```
@@ -6866,7 +6868,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `ccn` | string | yes |  |
 | `name` | string | yes |  |
 | `cbsa` | string | yes |  |
-| `ruralSoleCommunity` | boolean | yes | Whether the impact file lists it as a rural sole community or essential access community hospital. |
+| `ruralSoleCommunity` | boolean | yes | Whether it is a rural sole community or essential access community hospital, as the impact file lists it or CMS's OPPS Pricer works it out from the Provider Specific File. |
 | `matched` | string | yes | ccn, npi or name. |
 
 ### HospitalSearchBody
@@ -8012,7 +8014,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `step` | integer | yes |  |
 | `rule` | string | yes |  |
-| `operation` | string | yes |  |
+| `operation` | string | yes | take, add, subtract, multiply, divide, lesserOf or greaterOf. |
 | `formula` | string | yes | With names, such as "Fee × Units". |
 | `substituted` | string | yes | With numbers, such as "$10.00 × 2". |
 | `inputs` | [ValueBody](#valuebody)[] | yes |  |
@@ -8020,6 +8022,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `result` | [ValueBody](#valuebody) | yes |  |
 | `roundedToCents` | boolean | yes |  |
 | `roundedToTenths` | boolean |  | Whether the result was rounded to one decimal, as anesthesia time units are. |
+| `roundedToPlaces` | integer |  | The decimal places the result was rounded to, half up, when not cents: 1 for anesthesia time units, 4 for a capped wage index. |
 | `case` | string |  | met or notMet when the step belongs to one deductible case. |
 
 ### Stream

@@ -69,7 +69,7 @@ internal static class Invariants
         foreach (var step in estimate.Trace)
         {
             var value = Trace.Calculate(step.Operation, step.Inputs.Select(i => i.Value), step.RoundedToCents);
-            Assert.Equal(step.Result.Value, step.RoundedToTenths ? Math.Round(value, 1, MidpointRounding.AwayFromZero) : value);
+            Assert.Equal(step.Result.Value, step.RoundedToPlaces is { } places ? Math.Round(value, places, MidpointRounding.AwayFromZero) : value);
             Assert.Equal(new StepSource(step.Number), step.Result.Source);
             foreach (var input in step.Inputs.Where(i => i.Source is StepSource { Line: null }))
             {
