@@ -1531,6 +1531,87 @@
         }
       }
     },
+    "/api/v1/counties/search": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Find a county and the CBSA it lies in (WS-01)",
+        "description": "Up to 20, from CMS\u0027s county to CBSA crosswalk published with the ASC wage index for the date\u0027s year; in Connecticut, its planning regions. Enter the cbsa it returns as location.cbsa. The search text is in the body, never the URL.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountySearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountySearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hospitals/search": {
       "post": {
         "tags": [
@@ -8597,6 +8678,75 @@
           }
         }
       },
+      "CountyItem": {
+        "required": [
+          "fips",
+          "name",
+          "state",
+          "cbsa",
+          "cbsaName"
+        ],
+        "type": "object",
+        "properties": {
+          "fips": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "cbsa": {
+            "type": "string"
+          },
+          "cbsaName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CountySearchBody": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Words from the county\u0027s name and its state\u0027s two-letter abbreviation, or its five-digit FIPS code; at most 100 characters."
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The date of service; today when omitted. The county is placed by the crosswalk for that year.",
+            "format": "date"
+          }
+        }
+      },
+      "CountySearchResponse": {
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountyItem"
+            }
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Always null in this version: the first 20 are all there is."
+          }
+        }
+      },
       "CoverageBody": {
         "required": [
           "label",
@@ -11226,7 +11376,7 @@
               "null",
               "string"
             ],
-            "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip."
+            "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county."
           },
           "ccn": {
             "type": [

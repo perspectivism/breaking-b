@@ -222,6 +222,18 @@
   }
   @if (asksCbsa()) {
     <div class="field">
+      <label for="county-search">Find the CBSA by county</label>
+      <app-county-search
+        [date]="store.searchDate()"
+        [disabled]="locked()"
+        (chosen)="chooseCounty($event)"
+      />
+      <p id="county-search-hint" class="hint">
+        By county and state, or FIPS code, from CMS's county to CBSA crosswalk for the year of
+        service. In Connecticut, choose the planning region.
+      </p>
+    </div>
+    <div class="field">
       <label [for]="id('cbsa', null)">
         @if (asksCcn()) {
           Area's core-based statistical area (CBSA), when the CCN is not known
@@ -250,6 +262,11 @@
         (blur)="leave('cbsa', null)"
       />
       <p id="cbsa-hint" class="hint">
+        @if (county(); as chosen) {
+          @if (chosen.cbsa === worksheet().cbsa) {
+            {{ chosen.name }}, {{ chosen.state }}.
+          }
+        }
         Five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists
         them.
         @if (asksCcn()) {

@@ -195,6 +195,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | ZIP code | `location.zip` | `location.zip` |
 | Find the hospital | `POST /api/v1/hospitals/search` | none: the CCN is passed directly ([open item 76](open-items.md)) |
 | Hospital's CMS Certification Number (CCN) | `location.ccn` | `location.ccn` |
+| Find the CBSA by county | `POST /api/v1/counties/search` | none: the CBSA is passed directly |
 | Area's core-based statistical area (CBSA) | `location.cbsa` | `location.cbsa` |
 | Price by state instead | `location.state` | `location.state` |
 | Part B deductible | `settings.deductible` | `settings.deductible` |

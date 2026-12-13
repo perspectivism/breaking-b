@@ -60,7 +60,7 @@
                     ]
                   },
                   "cbsa": {
-                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county.",
                     "type": [
                       "string",
                       "null"
@@ -1065,7 +1065,7 @@
                     ]
                   },
                   "cbsa": {
-                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county.",
                     "type": [
                       "string",
                       "null"
@@ -2010,7 +2010,7 @@
                     ]
                   },
                   "cbsa": {
-                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county.",
                     "type": [
                       "string",
                       "null"
@@ -2421,7 +2421,7 @@
                             ]
                           },
                           "cbsa": {
-                            "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                            "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county.",
                             "type": [
                               "string",
                               "null"
@@ -5231,7 +5231,7 @@
                     ]
                   },
                   "cbsa": {
-                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county.",
                     "type": [
                       "string",
                       "null"

@@ -117,6 +117,14 @@ export class Api {
     return this.http.get<Schemas['RuleCoverageResponse']>('/api/v1/rule-coverage');
   }
 
+  /** Counties, and the CBSA each lies in, by name and state or FIPS code (WS-01). */
+  searchCounties(q: string, date: string): Observable<Schemas['CountySearchResponse']> {
+    return this.http.post<Schemas['CountySearchResponse']>('/api/v1/counties/search', {
+      q,
+      date,
+    });
+  }
+
   /** Hospitals the OPPS pays, by name, CCN or NPI (PS-06). */
   searchHospitals(q: string, date: string): Observable<Schemas['HospitalSearchResponse']> {
     return this.http.post<Schemas['HospitalSearchResponse']>('/api/v1/hospitals/search', {

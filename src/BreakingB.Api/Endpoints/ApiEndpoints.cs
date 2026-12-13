@@ -79,6 +79,9 @@ public static class ApiEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithSummary("Ask to load releases").WithDescription("Accepts an Idempotency-Key header. An identical retry returns the same load; the key reused with other releases gets 422.");
         v1.MapGet("/catalog/loads/{id:guid}", LoadStatusAsync).WithSummary("Follow a load");
+        v1.MapPost("/counties/search", SearchCounties).ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("Find a county and the CBSA it lies in (WS-01)")
+            .WithDescription("Up to 20, from CMS's county to CBSA crosswalk published with the ASC wage index for the date's year; in Connecticut, its planning regions. Enter the cbsa it returns as location.cbsa. The search text is in the body, never the URL.");
         v1.MapPost("/hospitals/search", SearchHospitals).ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Find a hospital the OPPS pays, by name, CCN or NPI (PS-06)")
             .WithDescription("Up to 20, from CMS's OPPS impact file for the date's year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.");
@@ -437,6 +440,15 @@ public static class ApiEndpoints
 
     private static async Task<Results<Ok<SourceResponse>, NotFound>> SourceAsync(Guid id, CatalogService catalog, IServiceProvider services) =>
         await catalog.SourceAsync(id, Archived(services)) is { } source ? TypedResults.Ok(source) : TypedResults.NotFound();
+
+    private static Results<Ok<CountySearchResponse>, ProblemHttpResult> SearchCounties(CountySearchBody body, CountyService counties, TimeProvider clock)
+    {
+        // A JSON null reaches Q despite its annotation, so it is refused like an empty search.
+        var q = (string?)body.Q ?? string.Empty;
+        return q.Trim().Length is 0 or > CountyService.LongestQuery
+            ? (ProblemHttpResult)Problems.Invalid([new FieldError("q", $"Enter 1 to {CountyService.LongestQuery} characters.")])
+            : TypedResults.Ok(counties.Search(q, body.Date ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)));
+    }
 
     private static Results<Ok<HospitalSearchResponse>, ProblemHttpResult> SearchHospitals(HospitalSearchBody body, HospitalService hospitals, TimeProvider clock)
     {

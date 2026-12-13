@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BreakingB.Identity;
+using BreakingB.Pricing;
 using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -126,6 +127,11 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await RestAsync("Source of a file", HttpMethod.Get, $"/api/v1/sources/{Factory.Artifact}");
         await RestAsync("Archived copy of a file this instance has not archived", HttpMethod.Get, $"/api/v1/sources/{Factory.Artifact}/file");
         await RestAsync("Resolve a ZIP code", HttpMethod.Post, "/api/v1/locations/resolve", new { zip = Zip, date = "2026-05-01" });
+        // The synthetic county crosswalk is in the bundle with ZIP code areas.
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(ForZipAreas);
+        await RestAsync("Find a county", HttpMethod.Post, "/api/v1/counties/search", new { q = "somewhere xx", date = "2026-05-01" });
+        snapshots.Use(TestWorld.Snapshot);
         await RestAsync("Find a hospital", HttpMethod.Post, "/api/v1/hospitals/search", new { q = "synthetic general", date = "2026-05-01" });
         await RestAsync("A ZIP code CMS does not list", HttpMethod.Post, "/api/v1/locations/resolve", new { zip = Unlisted, date = "2026-05-01" });
         await RestAsync("Rule coverage", HttpMethod.Get, "/api/v1/rule-coverage?paymentSystem=ambulance");

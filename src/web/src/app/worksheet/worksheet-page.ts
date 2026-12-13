@@ -10,6 +10,7 @@ import { Explain } from '../shared/explain';
 import { sourceText } from '../shared/source-text';
 import { paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
+import { CountySearch } from './county-search';
 import { HospitalSearch } from './hospital-search';
 import { ModifierPicker } from './modifier-picker';
 import { PasteRows } from './paste-rows';
@@ -58,7 +59,16 @@ type Located =
 /** The pricing worksheet (WS-01..07): settings, lines, Price, and the estimate. Search is in the header. */
 @Component({
   selector: 'app-worksheet-page',
-  imports: [ClampedText, Explain, HospitalSearch, ModifierPicker, PasteRows, Results, Status],
+  imports: [
+    ClampedText,
+    CountySearch,
+    Explain,
+    HospitalSearch,
+    ModifierPicker,
+    PasteRows,
+    Results,
+    Status,
+  ],
   templateUrl: './worksheet-page.html',
   styleUrl: './worksheet-page.scss',
   host: { '(document:keydown)': 'key($event)' },
@@ -170,6 +180,7 @@ export class WorksheetPage {
   );
   /** The hospital last chosen in the search, named beside its CCN while the CCN is unchanged. */
   protected readonly hospital = signal<Schemas['HospitalItem'] | null>(null);
+  protected readonly county = signal<Schemas['CountyItem'] | null>(null);
   protected readonly needsCbsa = computed(() =>
     [...this.store.needs().values()].some(
       (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'cbsa'),
@@ -279,6 +290,11 @@ export class WorksheetPage {
   }
 
   /** A hospital chosen in the search enters its CCN (PS-06). */
+  protected chooseCounty(item: Schemas['CountyItem']): void {
+    this.county.set(item);
+    this.setWorksheet('cbsa', item.cbsa);
+  }
+
   protected chooseHospital(item: Schemas['HospitalItem']): void {
     this.hospital.set(item);
     this.setWorksheet('ccn', item.ccn);

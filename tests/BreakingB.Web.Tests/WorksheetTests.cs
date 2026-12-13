@@ -1,4 +1,6 @@
 using BreakingB.Api.Tests;
+using BreakingB.Pricing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
@@ -290,6 +292,39 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
         await Expect(Allowed(page)).ToHaveTextAsync("$100.00");
         Assert.Empty(await page.ViolationsAsync());
+    }
+
+    // The synthetic visit at a hospital in the synthetic CBSA, wage index 1.1 (TestWorld.ForZipAreas): 60 percent of the
+    // $100 rate adjusted, 100 x 0.6 x 1.1 + 100 x 0.4 = $106.00, a labeled estimate without the hospital's CCN.
+    [Fact]
+    [Trait("Req", "WS-01")]
+    [Trait("Req", "PS-06")]
+    public async Task A_county_found_by_name_enters_its_cbsa_and_prices_the_visit_with_the_areas_wage_index()
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(ForZipAreas);
+        try
+        {
+            var page = await OpenAsync();
+            await AddLineAsync(page);
+            await FillLineAsync(page, 1, Visit);
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+
+            var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Find the CBSA by county" });
+            await search.FillAsync("somewhere xx");
+            await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = "SOMEWHERE, XX" })).ToContainTextAsync("Synthetic Urban");
+            await search.PressAsync("ArrowDown");
+            await search.PressAsync("Enter");
+            await Expect(page.Locator("#worksheet-cbsa")).ToHaveValueAsync(new string('7', 5));
+            await Expect(page.GetByText("SOMEWHERE, XX.", new() { Exact = false })).ToBeVisibleAsync();
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await Expect(page.GetByText("$106.00").First).ToBeVisibleAsync();
+            Assert.Empty(await page.ViolationsAsync());
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Snapshot);
+        }
     }
 
     [Fact]

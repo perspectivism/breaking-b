@@ -3644,6 +3644,94 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/counties/search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Find a county and the CBSA it lies in (WS-01)
+     * @description Up to 20, from CMS's county to CBSA crosswalk published with the ASC wage index for the date's year; in Connecticut, its planning regions. Enter the cbsa it returns as location.cbsa. The search text is in the body, never the URL.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CountySearchBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CountySearchResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/cpt-status': {
     parameters: {
       query?: never;
@@ -7607,6 +7695,27 @@ export interface components {
       to: string;
       totals: components['schemas']['PointTotal'][];
     };
+    CountyItem: {
+      cbsa: string;
+      cbsaName: null | string;
+      fips: string;
+      name: string;
+      state: string;
+    };
+    CountySearchBody: {
+      /**
+       * Format: date
+       * @description The date of service; today when omitted. The county is placed by the crosswalk for that year.
+       */
+      date?: null | string;
+      /** @description Words from the county's name and its state's two-letter abbreviation, or its five-digit FIPS code; at most 100 characters. */
+      q?: string;
+    };
+    CountySearchResponse: {
+      items: components['schemas']['CountyItem'][];
+      /** @description Always null in this version: the first 20 are all there is. */
+      next: null | string;
+    };
     CoverageBody: {
       /** @description CMS's label, quoted from the record layout; null when CMS publishes none for the code. */
       label: null | string;
@@ -8331,7 +8440,7 @@ export interface components {
       };
     };
     LocationBody: {
-      /** @description For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau's ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. */
+      /** @description For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau's ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county. */
       cbsa?: null | string;
       /** @description For a hospital outpatient department: the hospital's CMS Certification Number (CCN), six characters, as CMS's OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI. */
       ccn?: null | string;

@@ -50,6 +50,7 @@ builder.Services.AddSingleton(_ => BreakingB.Database.DatabaseSource.Create(
     builder.Environment.IsProduction()));
 builder.Services.AddSingleton<Snapshots>();
 builder.Services.AddSingleton<PricingService>();
+builder.Services.AddSingleton<CountyService>();
 builder.Services.AddSingleton<HospitalService>();
 builder.Services.AddSingleton<LocationService>();
 builder.Services.AddSingleton<CatalogService>();

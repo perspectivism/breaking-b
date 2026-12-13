@@ -4320,6 +4320,34 @@
     }
   },
   {
+    "name": "Find a county",
+    "channel": "rest",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/counties/search",
+      "body": {
+        "q": "somewhere xx",
+        "date": "2026-05-01"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {},
+      "body": {
+        "items": [
+          {
+            "fips": "01001",
+            "name": "SOMEWHERE",
+            "state": "XX",
+            "cbsa": "77777",
+            "cbsaName": "Synthetic Urban"
+          }
+        ],
+        "next": null
+      }
+    }
+  },
+  {
     "name": "Find a hospital",
     "channel": "rest",
     "request": {

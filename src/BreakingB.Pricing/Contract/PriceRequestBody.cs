@@ -133,7 +133,7 @@ public sealed record LocationBody
     [Description("The postal abbreviation, for a place without a ZIP code.")]
     public string? State { get; init; }
 
-    [Description("For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau's ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.")]
+    [Description("For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau's ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county.")]
     public string? Cbsa { get; init; }
 
     [Description("For a hospital outpatient department: the hospital's CMS Certification Number (CCN), six characters, as CMS's OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI.")]

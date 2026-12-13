@@ -2693,6 +2693,40 @@ Response `200`, `Retry-After: 5`:
 }
 ```
 
+### POST `/api/v1/counties/search`
+
+Find a county and the CBSA it lies in (WS-01) Up to 20, from CMS's county to CBSA crosswalk published with the ASC wage index for the date's year; in Connecticut, its planning regions. Enter the cbsa it returns as location.cbsa. The search text is in the body, never the URL.
+
+**Body:** [CountySearchBody](#countysearchbody)
+
+**Responses:** 200 [CountySearchResponse](#countysearchresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Find a county.** `POST /api/v1/counties/search`
+
+```json
+{
+  "q": "somewhere xx",
+  "date": "2026-05-01"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "items": [
+    {
+      "fips": "01001",
+      "name": "SOMEWHERE",
+      "state": "XX",
+      "cbsa": "77777",
+      "cbsaName": "Synthetic Urban"
+    }
+  ],
+  "next": null
+}
+```
+
 ### POST `/api/v1/hospitals/search`
 
 Find a hospital the OPPS pays, by name, CCN or NPI (PS-06) Up to 20, from CMS's OPPS impact file for the date's year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.
@@ -6481,6 +6515,30 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `lines` | [PointLine](#pointline)[] | yes |  |
 | `totals` | [PointTotal](#pointtotal)[] | yes |  |
 
+### CountyItem
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fips` | string | yes |  |
+| `name` | string | yes |  |
+| `state` | string | yes |  |
+| `cbsa` | string | yes |  |
+| `cbsaName` | string | yes |  |
+
+### CountySearchBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `q` | string |  | Words from the county's name and its state's two-letter abbreviation, or its five-digit FIPS code; at most 100 characters. |
+| `date` | string (date) |  | The date of service; today when omitted. The county is placed by the crosswalk for that year. |
+
+### CountySearchResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `items` | [CountyItem](#countyitem)[] | yes |  |
+| `next` | string | yes | Always null in this version: the first 20 are all there is. |
+
 ### CoverageBody
 
 | Field | Type | Required | Description |
@@ -7173,7 +7231,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `zip` | string |  | Five digits, or nine. |
 | `state` | string |  | The postal abbreviation, for a place without a ZIP code. |
-| `cbsa` | string |  | For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau's ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. |
+| `cbsa` | string |  | For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau's ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. POST /api/v1/counties/search finds it by county. |
 | `ccn` | string |  | For a hospital outpatient department: the hospital's CMS Certification Number (CCN), six characters, as CMS's OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI. |
 
 ### LocationResponse
