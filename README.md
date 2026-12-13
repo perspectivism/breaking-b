@@ -82,29 +82,33 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 | Feature | Status | Details |
 | --- | --- | --- |
-| Unified search: codes, descriptions, everyday terms | Planned | [docs/search.md](docs/search.md) |
-| Pricing across all applicable payment systems, side by side | Planned | [docs/payment-systems/](docs/payment-systems/README.md) |
-| Step-by-step math with CMS sources | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| Medicare payment and patient responsibility breakdown | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| CMS coverage and payment status indicators, shown as reference information | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| _Ask about this price_, grounded in the calculation | Planned | [docs/ai-features.md](docs/ai-features.md) |
-| Glossary popovers for every acronym | Planned | [docs/glossary.md](docs/glossary.md) |
-| Historical pricing by date of service | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| Worksheet with pasted rows, undo and repricing | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| Contractor-priced services from Medicare contractor fee schedules | Planned | [docs/payment-systems/](docs/payment-systems/README.md) |
-| Web lookup for missing codes, descriptions and rates, with sources | Planned | [docs/ai-features.md](docs/ai-features.md) |
-| Bulk CSV pricing | Planned | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
-| EDI pricing (837P, 837I outpatient) | Planned | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
-| Charge review: submitted charges compared with fee schedule amounts | Planned | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
-| Reference amounts and published prices for services Medicare doesn't pay | Planned | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
-| Payment reconciliation from 835 remittances | Planned | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
-| REST API (OpenAPI) and MCP server | Planned | [docs/api.md](docs/api.md) · [docs/mcp.md](docs/mcp.md) |
-| Automatic CMS updates with validation and versioning | Planned | [docs/data-pipeline.md](docs/data-pipeline.md) |
-| Data catalog: load any year CMS lists, then reprice | Planned | [docs/data-pipeline.md](docs/data-pipeline.md) |
-| Entra ID sign-in with Admin and User roles | Planned | [docs/security/access-control.md](docs/security/access-control.md) |
+| Unified search: codes, descriptions, everyday terms | Available | [docs/search.md](docs/search.md) |
+| Pricing across all applicable payment systems, side by side | Available | [docs/payment-systems/](docs/payment-systems/README.md) |
+| Step-by-step math with CMS sources | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Medicare payment and patient responsibility breakdown | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| CMS coverage and payment status indicators, shown as reference information | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| _Ask about this price_, grounded in the calculation | Available | [docs/ai-features.md](docs/ai-features.md) |
+| Glossary popovers for every acronym | Available | [docs/glossary.md](docs/glossary.md) |
+| Historical pricing by date of service | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Worksheet with pasted rows, undo and repricing | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Contractor-priced services from Medicare contractor fee schedules | Available | [docs/payment-systems/](docs/payment-systems/README.md) |
+| Web lookup for missing codes, descriptions and rates, with sources | Available | [docs/ai-features.md](docs/ai-features.md) |
+| Bulk CSV pricing | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| EDI pricing (837P, 837I outpatient) | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| Charge review: submitted charges compared with fee schedule amounts | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| Reference amounts and published prices for services Medicare doesn't pay | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Payment reconciliation from 835 remittances | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| REST API (OpenAPI) and MCP server | Available | [docs/api.md](docs/api.md) · [docs/mcp.md](docs/mcp.md) |
+| Automatic CMS updates with validation and versioning | Available | [docs/data-pipeline.md](docs/data-pipeline.md) |
+| Data catalog: load any year CMS lists, then reprice | Available | [docs/data-pipeline.md](docs/data-pipeline.md) |
+| Entra ID sign-in with Admin and User roles | Available | [docs/security/access-control.md](docs/security/access-control.md) |
 | Accessibility: built to Web Content Accessibility Guidelines (WCAG) 2.2 AA | Planned | [docs/accessibility.md](docs/accessibility.md) |
 
 <!-- Features gain their screenshots when they move to Available (docs/screenshots/manifest.yaml). Level II codes only. -->
+
+![The search box with "synthetic" typed and three ranked codes below it, each with its description.](docs/screenshots/search.png)
+
+![Ask about this price under a priced cane: the suggested questions, the question asked, general questions, and the answer labeled AI answer, with a fact citing step 1 of the calculation and a sentence labeled Interpretation, above the numbered source.](docs/screenshots/ask-about-price.png)
 
 ## Quick start
 
@@ -136,6 +140,8 @@ docker compose up
 The web addresses print on startup. [Details](docs/deployment/docker-compose.md)
 
 ### AI features (optional)
+
+**Needs:** for a local instance, the Azure command-line interface (CLI) signed in as an account that can create resources and assign roles, and a second identity for the instance to use.
 
 `deploy.sh` asks whether to enable them in Azure. Locally, run `scripts/ai-setup.sh`. [Details](docs/ai-features.md#local-setup)
 
@@ -193,7 +199,7 @@ The script lists everything it will delete and asks for confirmation. Details: [
 
 Current Procedural Terminology (CPT) codes are Level I of the Healthcare Common Procedure Coding System (HCPCS).
 
-**CPT® licensing.** Breaking B's source and release images ship without CPT content. CPT is copyrighted by the American Medical Association (AMA). The application can download CMS files containing CPT codes and descriptions, which are subject to AMA license terms. Users are responsible for ensuring they hold the appropriate licenses for their use of CPT content, including with AI features.
+**CPT® licensing.** Breaking B's source and release images ship without CPT content. CPT is copyrighted by the American Medical Association. The application can download CMS files containing CPT codes and descriptions, which are subject to AMA license terms. Users are responsible for ensuring they hold the appropriate licenses for their use of CPT content, including with AI features.
 
 Details on CMS public data and CPT handling: [docs/data-licensing.md](docs/data-licensing.md)
 
@@ -212,7 +218,7 @@ Develop in the dev container on your machine. Setup, tests and conventions: [doc
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Contributors sign a Contributor License Agreement on their first pull request.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Contributors sign a Contributor License Agreement on their first pull request.
 
 ## License
 

@@ -42,7 +42,7 @@ Sign in to the web app as an Admin; setup opens by itself. Nothing is saved unti
 
 The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06). Its AI section shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity.
 
-![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and whether AI features are on.](../screenshots/admin-status.png)
+![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
 
 ## Changing a choice later
 

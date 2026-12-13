@@ -74,7 +74,8 @@ export const suggestedQuestions: readonly string[] = [
           estimate is sent to AI.
         </p>
       }
-      <ul class="predefined" aria-label="General questions">
+      <h4 id="general-heading" class="general">General questions</h4>
+      <ul class="predefined" aria-labelledby="general-heading">
         @for (q of predefined; track q.id) {
           <li>
             <button type="button" class="link" [disabled]="busy()" (click)="askGeneral(q.id)">

@@ -24,6 +24,7 @@ Two security features are off by default for their cost (SEC-15): `--defender on
 
 ## Prerequisites
 
+- A published Breaking B release: the steps download its `deploy.sh`, which deploys its image and Helm chart. To publish one from your own repository, push to `main`, let CI pass, approve the release-please pull request's CI runs and merge it once they pass, and wait for the release workflow to publish the image, the Helm chart and the release assets ([Releases](../development.md#releases)).
 - An Azure subscription where you can create resources and assign roles: Owner, or Contributor with Role Based Access Control Administrator, on the resource group. In Entra ID, the right to create app registrations (Application Developer or an administrator role that includes it, unless your tenant lets every user create them).
 - Granting sign-in consent for your organization needs one of the Entra roles AI Administrator, Application Administrator, Cloud Application Administrator, Global Administrator or Privileged Role Administrator; without one, `deploy.sh` skips the consent and lists it under what needs attention, and each person consents at first sign-in (`--skip-consent` does the same on purpose).
 - A hostname people will use, such as `breaking-b.example.com`, and a way to add its address record: an Azure Domain Name System (DNS) zone (`--dns-zone`), or your DNS provider.
@@ -67,6 +68,9 @@ The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>
 1. **Addresses:** the app, API docs (`/openapi`), the MCP endpoint (`/mcp`), Grafana (`/grafana`) and health (`/health/ready`), all at `https://<hostname>`.
 2. **Sign-in:** who holds Admin and User, and how to add people (the app registration's **Users and groups** page in the Entra admin center).
 3. **First data load:** in progress; watch it on the **Status** page.
+
+   ![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
+
 4. **Next step:** [first-run setup](first-run.md).
 5. **Deployment details:** subscription, resource group, region, size, name prefix (the `--name` to run `deploy.sh` with again) and deployment ID.
 6. **Cost and control:** estimated monthly cost, and the commands to stop and start the cluster and to tear down.

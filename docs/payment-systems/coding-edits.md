@@ -1,6 +1,6 @@
 # Coding edits (ENG-10)
 
-How the National Correct Coding Initiative (NCCI) edits affect Medicare Part B claims, how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) tables, and what it does with them. **Status: implemented in Spec 2 C3** for practitioner and durable medical equipment (DME) supplier claims; what each family covers is in [rule coverage](../reference/rule-coverage.md#common-rules).
+How the National Correct Coding Initiative (NCCI) edits affect Medicare Part B claims, how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) tables, and what it does with them. **Status: implemented in Spec 2 C3** for practitioner and durable medical equipment (DME) supplier claims; what each family covers is in [rule coverage](../reference/rule-coverage.md#every-payment-system).
 
 ## Contents
 

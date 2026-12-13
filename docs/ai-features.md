@@ -79,9 +79,15 @@ When a line uses a web rate (**Use this rate**), Breaking B fetches that finding
 
 Only the question finds document passages; nothing from the estimate is sent to search. When any input came from an upload or **Paste rows**, the box offers only general questions, such as **How do Medicare fee schedules work?**, with no text box, and nothing from the estimate is sent. The same answers come from `POST /api/v1/questions` for people, not API clients ([API reference](reference/api.md)).
 
+![Ask about this price under a priced cane: the suggested questions, the question asked, general questions, and the answer labeled AI answer, with a fact citing step 1 of the calculation and a sentence labeled Interpretation, above the numbered source.](screenshots/ask-about-price.png)
+
 ## Web lookup
 
 Web lookup is paid and off until an Admin turns it on in setup or **Settings**, after reading the search backend's terms. It fills gaps only: a code, description or rate Breaking B does not have. The design, the fields that may be sent and how findings are verified are in the [AI specification](specification/ai.md#web-lookup).
+
+![Web lookup results for a cane on a day Breaking B has no rate for: a rate found on a synthetic page, labeled Published rate from web lookup, with its amount, unit, state, modifiers and effective dates, the quote from the page, the publisher linked to its page with the retrieval time, and Use this rate unticked.](screenshots/web-lookup-finding.png)
+
+_Screenshots use synthetic test data, not CMS or contractor amounts: the page and its rate are made up._
 
 - **From search.** **Search with Foundry · Paid lookup**, the last row of search, below **Load data**, looks up a code for the words typed, which can be edited first. The preview, headed **Will be sent to Foundry**, lists exactly what is sent and links the backend's terms; approval covers that one lookup and is never remembered. The local matches stay listed under **From Medicare data**, each with its own **Add**, and up to five candidate codes follow them. A code Breaking B already has keeps its Medicare description; any other is a lead, labeled verified only when Breaking B fetched the page itself and found the code there.
 - **Adding a candidate.** **Add** puts the code in a worksheet line. It is priced only if Medicare data for the date has it; web text never becomes a description or a price.

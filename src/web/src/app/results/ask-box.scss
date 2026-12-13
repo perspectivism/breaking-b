@@ -39,6 +39,11 @@ textarea {
   width: 100%;
 }
 
+.general {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-small);
+}
+
 .suggested,
 .predefined {
   display: flex;

@@ -8,9 +8,19 @@ screenshots:
     state: An Admin on the Status page of an instance at a fixed public address, with every dataset checked at 2026-05-01T06:00:00Z and one held release.
     viewport: 1280
     theme: light
-    alt: "The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and whether AI features are on."
+    alt: "The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status."
     usedIn:
+      - docs/deployment/azure.md
       - docs/deployment/first-run.md
+  - file: ask-about-price.png
+    page: Worksheet results, Ask about this price
+    state: The cane with NU priced on 2026-05-01 with AI features on, after Why this payment system? with a recorded answer.
+    viewport: 1280
+    theme: light
+    alt: "Ask about this price under a priced cane: the suggested questions, the question asked, general questions, and the answer labeled AI answer, with a fact citing step 1 of the calculation and a sentence labeled Interpretation, above the numbered source."
+    usedIn:
+      - README.md
+      - docs/ai-features.md
   - file: compare-range.png
     page: Worksheet results, Compare dates
     state: The cane with NU priced on 2026-05-01, compared over 2026-01-01 to 2027-03-31; a release raises its amount on 2026-07-01 and no data covers 2027.
@@ -92,6 +102,7 @@ screenshots:
     theme: light
     alt: The search box with "synthetic" typed and three ranked codes below it, each with its description.
     usedIn:
+      - README.md
       - docs/search.md
   - file: setup-cpt.png
     page: First-run setup
@@ -101,6 +112,14 @@ screenshots:
     alt: First-run setup at the CPT content step, with Download from CMS files chosen, a synthetic license text in a scrolling box, the statements to tick, an optional license end date, and Accept and continue still disabled.
     usedIn:
       - docs/deployment/first-run.md
+  - file: web-lookup-finding.png
+    page: Worksheet results, Web lookup results
+    state: The cane with NU on 2027-02-01, which no synthetic data covers, with web lookup on, after a lookup approved with a recorded finding from a synthetic page on a contractor's site (made-up rate and state XX).
+    viewport: 1280
+    theme: light
+    alt: "Web lookup results for a cane on a day Breaking B has no rate for: a rate found on a synthetic page, labeled Published rate from web lookup, with its amount, unit, state, modifiers and effective dates, the quote from the page, the publisher linked to its page with the retrieval time, and Use this rate unticked."
+    usedIn:
+      - docs/ai-features.md
   - file: worksheet-fields.png
     page: Worksheet, Lines
     state: A line for the cane with NU on 2026-05-01, with the charge field the code needs and the reason for it open.

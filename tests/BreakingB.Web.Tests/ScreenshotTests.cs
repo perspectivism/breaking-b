@@ -2,6 +2,8 @@ using BreakingB.Api.Hosting;
 using BreakingB.Api.Tests;
 using BreakingB.Engine;
 using BreakingB.Pricing;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
@@ -24,6 +26,13 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
     private const string Day = "2026-05-01";
 
+    /// <summary>A synthetic contractor page the web lookup screenshot finds a rate on; <see cref="FakeWeb"/> serves it.</summary>
+    private const string LookupPage = "https://www.cgsmedicare.com/jc/synthetic-fees.html";
+
+    private static readonly string[] FirstStep = ["S1"];
+
+    private static readonly string[] NewEquipment = ["NU"];
+
     private static readonly bool Write = Environment.GetEnvironmentVariable("BREAKINGB_WRITE_SCREENSHOTS") == "1";
 
     private static readonly string Folder = Path.Combine(WebApp.Root, "docs", "screenshots");
@@ -31,6 +40,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     private static readonly Dictionary<string, Func<ScreenshotTests, Task<byte[]>>> Captures = new()
     {
         ["admin-status.png"] = t => t.AdminStatusAsync(),
+        ["ask-about-price.png"] = t => t.AskAsync(),
         ["compare-range.png"] = t => t.CompareRangeAsync(),
         ["glossary-popover.png"] = t => t.GlossaryPopoverAsync(),
         ["held-release.png"] = t => t.HeldReleaseAsync(),
@@ -42,6 +52,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         ["results-phone.png"] = t => t.ResultsAsync(375),
         ["search.png"] = t => t.SearchAsync(),
         ["setup-cpt.png"] = t => t.SetupCptAsync(),
+        ["web-lookup-finding.png"] = t => t.WebLookupAsync(),
         ["worksheet-fields.png"] = t => t.WorksheetFieldsAsync(),
         ["worksheet-hospital.png"] = t => t.WorksheetHospitalAsync(),
     };
@@ -283,6 +294,81 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return await reconciliation.ScreenshotAsync(Shot());
     }
 
+    /// <summary>
+    /// Ask about this price (AI-01) on the priced cane, with a recorded answer: a fact citing the math's first step and
+    /// an interpretation, labeled.
+    /// </summary>
+    private async Task<byte[]> AskAsync()
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await PricedAsync(1280);
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Why this payment system?" }).ClickAsync();
+            web.Foundry.Answer(new
+            {
+                answer = new[]
+                {
+                    new { text = "The cane is durable medical equipment, so Medicare pays it from the DMEPOS fee schedule for the state.", kind = "fact", citations = FirstStep },
+                    new { text = "A contractor may read the modifiers on the claim differently.", kind = "interpretation", citations = Array.Empty<string>() },
+                },
+                noSource = false,
+                priceAgain = (object?)null,
+            });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+            await Expect(ask.GetByRole(AriaRole.Link, new() { Name = "[1]" })).ToBeVisibleAsync();
+            return await ask.ScreenshotAsync(Shot());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    /// <summary>
+    /// A web lookup finding (AI-04, ENG-13): the cane on a day in 2027, which no synthetic data covers, a rate found on a
+    /// synthetic contractor page, shown with its source and quote and unchecked until Use this rate is chosen.
+    /// </summary>
+    private async Task<byte[]> WebLookupAsync()
+    {
+        const string Quote = "E0100 NU XX 2027-01-01 to 2027-06-30 $123.45 per unit";
+        web.Web.Page(LookupPage, $"Synthetic fee schedule for state XX. {Quote}. Other rows follow.");
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var page = await OpenAsync(1280);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+            await page.GetByLabel("Line 1 code").FillAsync(Cane);
+            await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByLabel("Line 1 date of service").FillAsync("2027-02-01");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Look up the rate on the web · Paid lookup" }).ClickAsync();
+            var preview = page.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
+            web.Foundry.Searched([LookupPage]).Answer(new
+            {
+                findings = new[]
+                {
+                    new
+                    {
+                        passage = "P1", code = Cane, description = (string?)null, amount = "123.45", amountType = "feeSchedule", unit = "per unit",
+                        effectiveFrom = "2027-01-01", effectiveTo = "2027-06-30", state = State, locality = (string?)null, setting = "notApplicable",
+                        modifiers = NewEquipment, quote = Quote,
+                    },
+                },
+            });
+            await preview.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" }).ClickAsync();
+            var results = page.GetByRole(AriaRole.Region, new() { Name = "Web lookup results" });
+            await Expect(results.GetByLabel("Use this rate")).Not.ToBeCheckedAsync();
+            return await results.ScreenshotAsync(Shot());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
     /// <summary>Uploads a file, a CSV unless said otherwise, as its owner and, with priceAll, prices it; returns the job's ID.</summary>
     private async Task<string> JobAsync(string owner, string file, bool priceAll, string type = "text/csv")
     {
@@ -414,7 +500,42 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     /// </summary>
     public sealed class App : WebApp
     {
+        /// <summary>Recorded Foundry answers for the AI screenshots; AI is off except while one is captured.</summary>
+        public RecordedFoundry Foundry { get; } = new();
+
+        public FakeWeb Web { get; } = new();
+
         protected override bool Jobs => true;
+
+        /// <summary>Turns AI on or off as an Admin's saved settings would.</summary>
+        public async Task AiAsync(bool enabled, bool webLookup = false)
+        {
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            var settings = new BreakingB.Admin.AiSettings
+            {
+                Enabled = enabled,
+                WebLookup = webLookup,
+                WebLookupTerms = webLookup ? BreakingB.Admin.LookupTerms.Id : null,
+            };
+            await BreakingB.Admin.Settings.SaveAsync(connection, BreakingB.Admin.AiSettings.Key, settings, "test-admin");
+        }
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.UseSetting("Foundry:Endpoint", RecordedFoundry.Endpoint.ToString());
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(Foundry.Connect());
+                services.AddSingleton(_ => new BreakingB.Ai.PageFetcher(new HttpClient(Web), new Pinned()));
+            });
+        }
+
+        /// <summary>The time a page is fetched, pinned like the browser's clock, so the screenshot shows the same retrieval date.</summary>
+        private sealed class Pinned : TimeProvider
+        {
+            public override DateTimeOffset GetUtcNow() => new(2026, 5, 1, 12, 0, 0, TimeSpan.Zero);
+        }
 
         protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>
         {
