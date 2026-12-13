@@ -480,7 +480,7 @@ public sealed class BulkReaderTests
             { "headers disagree", good.Replace("ST*837*0001*005010X222A1", "ST*837*0001*005010X999A1", StringComparison.Ordinal), "different implementations" },
             { "not an 837", good.Replace("ST*837", "ST*834", StringComparison.Ordinal), "not an 837" },
             { "another implementation", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X223A1"), "not an 837 professional file" },
-            { "remittance", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X221A1"), "release R4" },
+            { "remittance", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X221A1"), "attach it to the job" },
             { "after the trailer", good + "ST*837*0002~", "follows the interchange trailer" },
             { "no terminator at the end", good[..^1], "without a segment terminator" },
             { "segment outside a transaction", good.Replace("GS*", "NTE*ADD*X~GS*", StringComparison.Ordinal), "outside a transaction" },

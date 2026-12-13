@@ -19,8 +19,9 @@ import { formatName, stateKind, stateName } from './job-view';
   template: `
     <h1>Bulk jobs</h1>
     <p class="hint">
-      Price a CSV batch or an 837 professional claim file. The file is read once and not kept; only
-      the pricing inputs are, until you delete the job or it expires.
+      Price a CSV batch, an 837P professional claim file or an 837I outpatient claim file. Drop an
+      837 file with its 835 remittance file to compare payments too. Files are read once and not
+      kept; only the pricing inputs are, until you delete the job or it expires.
     </p>
 
     <section
@@ -32,7 +33,10 @@ import { formatName, stateKind, stateName } from './job-view';
       (drop)="dropped($event)"
     >
       <h2 id="add-file">Add a file</h2>
-      <p class="hint">Drop a file here, or choose one. At most 100 MB and 50,000 claims.</p>
+      <p class="hint">
+        Drop a file here, or choose one; or an 837 file and its 835 file together. At most 100 MB
+        and 50,000 claims a file.
+      </p>
       <label class="check">
         <input type="checkbox" [checked]="provisional()" (change)="toggleProvisional($event)" />
         Include provisional estimates when requested-date pricing is incomplete
@@ -42,7 +46,8 @@ import { formatName, stateKind, stateName } from './job-view';
           #picker
           hidden
           type="file"
-          accept=".csv,.txt,.837,.x12,.edi,text/csv,text/plain"
+          multiple
+          accept=".csv,.txt,.835,.837,.x12,.edi,text/csv,text/plain"
           (change)="picked($event)"
         />
         <button type="button" class="primary" [disabled]="sending()" (click)="picker.click()">
@@ -57,6 +62,9 @@ import { formatName, stateKind, stateName } from './job-view';
           <app-status kind="critical">{{ text }}</app-status>
           @if (retry()) {
             <button type="button" (click)="send()">Try again</button>
+          }
+          @if (jobAdded(); as added) {
+            <a [routerLink]="['/jobs', added]">Open the job</a>
           }
         </p>
       }
@@ -122,13 +130,21 @@ export class JobsPage {
   protected readonly failure = signal<string | null>(null);
   /** Whether the last upload can be sent again as it was: it stopped before the server answered. */
   protected readonly retry = signal(false);
+  /** A job added whose 835 could not be attached, to open from the message. */
+  protected readonly jobAdded = signal<string | null>(null);
   protected readonly when = when;
   protected readonly stateName = stateName;
   protected readonly formatName = formatName;
   protected readonly stateKind = stateKind;
 
-  // The file and key of the upload under way; a retry sends the same file with the same key (API-03).
-  private pending: { file: File; key: string; provisional: boolean } | null = null;
+  // The file and key of the upload under way, and an 835 to attach to its job; a retry sends the same file with the
+  // same key (API-03).
+  private pending: {
+    file: File;
+    key: string;
+    provisional: boolean;
+    remittance: File | null;
+  } | null = null;
 
   constructor() {
     void this.read();
@@ -155,24 +171,45 @@ export class JobsPage {
   protected dropped(event: DragEvent): void {
     event.preventDefault();
     this.over.set(false);
-    const file = event.dataTransfer?.files[0];
-    if (file) {
-      this.start(file);
-    }
+    void this.start([...(event.dataTransfer?.files ?? [])]);
   }
 
   protected picked(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.value = '';
-    if (file) {
-      this.start(file);
-    }
+    void this.start(files);
   }
 
-  private start(file: File): void {
-    this.pending = { file, key: crypto.randomUUID(), provisional: this.provisional() };
-    void this.send();
+  /**
+   * One file becomes a job; an 837 file with an 835 file becomes a job with the 835 attached (RCN-01). Which is the
+   * 835 is read from its header, as the server reads it.
+   */
+  private async start(files: readonly File[]): Promise<void> {
+    if (files.length === 0) {
+      return;
+    }
+    this.failure.set(null);
+    this.retry.set(false);
+    this.jobAdded.set(null);
+    const remittances = await Promise.all(files.map(isRemittance));
+    const claims = files.filter((_, i) => !remittances[i]);
+    const answers = files.filter((_, i) => remittances[i]);
+    if (files.length > 2 || claims.length !== 1 || answers.length > 1) {
+      this.failure.set(
+        claims.length === 0
+          ? 'This is an 835 remittance file. Attach it on the page of the 837 job it answers, or add it together with its 837 file.'
+          : 'Add one file, or one 837 file with its 835 file.',
+      );
+      return;
+    }
+    this.pending = {
+      file: claims[0],
+      key: crypto.randomUUID(),
+      provisional: this.provisional(),
+      remittance: answers[0] ?? null,
+    };
+    await this.send();
   }
 
   async send(): Promise<void> {
@@ -188,6 +225,21 @@ export class JobsPage {
         this.api.upload(pending.file, pending.provisional, pending.key),
       );
       this.pending = null;
+      if (pending.remittance && job.state !== 'rejected') {
+        try {
+          await firstValueFrom(this.api.attach(job.id, pending.remittance));
+        } catch (error) {
+          const detail =
+            error instanceof HttpErrorResponse
+              ? (error.error as { detail?: unknown } | null)?.detail
+              : null;
+          this.failure.set(
+            `The 837 file was added, but the 835 file could not be attached${typeof detail === 'string' ? `: ${detail}` : '.'} Attach it on the job's page.`,
+          );
+          this.jobAdded.set(job.id);
+          return;
+        }
+      }
       await this.router.navigate(['/jobs', job.id]);
     } catch (error) {
       const problem =
@@ -213,4 +265,10 @@ export class JobsPage {
       this.sending.set(false);
     }
   }
+}
+
+/** Whether a file is an 835 remittance: its functional group header names the 835 implementation (S18, GS08). */
+async function isRemittance(file: File): Promise<boolean> {
+  const start = await file.slice(0, 4096).text();
+  return start.includes('005010X221');
 }

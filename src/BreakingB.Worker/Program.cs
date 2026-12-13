@@ -20,7 +20,7 @@ const string Usage = """
       ingest commands              Carry out people's requests about data
       ingest reprocess <release>   Load a release again from its archived file
       ingest watch                 Check hourly and carry out requests as they come, until stopped (local stack)
-      jobs run                     Price waiting bulk jobs, and wait for more until stopped
+      jobs run                     Price waiting bulk jobs and reconcile payments, and wait for more until stopped
       ai sign-in                   Sign in to Foundry with a device code (local instances)
       ai sign-out                  Remove the Foundry sign-in
       ai check                     Check each model role's deployment as the signed-in account; prints "AI: available"
@@ -265,9 +265,12 @@ static async Task<int> RunJobsAsync(NpgsqlDataSource database, CancellationToken
     }
 
     var runner = new JobRunner(database, new PricingService(snapshots), TimeProvider.System, new LeaseOptions());
+    var reconciler = new Reconciler(database, runner, TimeProvider.System, new LeaseOptions());
 
-    // Each job pins its own data; the newest is read again after each for jobs queued before any was loaded.
-    await JobLoop.RunAsync(runner.RunOneAsync, snapshots.RefreshAsync, grace, TimeSpan.FromSeconds(5), stop);
+    // Each job pins its own data; the newest is read again after each for jobs queued before any was loaded. Pricing
+    // comes first; a payment reconciliation runs when no job waits (RCN-01).
+    await JobLoop.RunAsync(
+        async ct => await runner.RunOneAsync(ct) || await reconciler.RunOneAsync(ct), snapshots.RefreshAsync, grace, TimeSpan.FromSeconds(5), stop);
     return 0;
 }
 

@@ -111,6 +111,12 @@ sources:
       url: https://www.cms.gov/medicare/coding-billing/place-of-service-codes,
       retrieved: 2026-12-08,
     }
+  remittance:
+    {
+      title: "Medicare Claims Processing Manual, chapter 22",
+      url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf,
+      retrieved: 2026-12-13,
+    }
   rule-2027:
     {
       title: 2027 Physician Fee Schedule final rule,
@@ -166,6 +172,11 @@ terms:
         { document: equipment, section: "30.5" },
         { document: equipment-background },
       ]
+  - term: CARC
+    fullName: Claim Adjustment Reason Code
+    definition: A code on a remittance advice that says why an amount was adjusted, such as a denial, a reduction or an increase in payment.
+    explanation: A committee outside CMS maintains the list for all health payers, so many codes do not apply to Medicare. Breaking B shows them as reported, and explains only those a CMS source documents.
+    sources: [{ document: remittance, section: "60.2" }]
   - term: CBA
     fullName: Competitive Bidding Area
     definition: An area where suppliers bid for contracts to provide certain medical equipment.
@@ -230,6 +241,10 @@ terms:
     definition: A number that adjusts a price for what it costs to practice in an area.
     explanation: Each payment locality has three, for the physician's work, the expenses of the practice and malpractice insurance.
     sources: [{ document: physicians, section: "20.1" }]
+  - term: Group code
+    definition: A code on a remittance advice for the general category of an adjustment, always with a reason code.
+    explanation: Medicare uses CO, a contractual obligation the provider generally writes off; PR, patient responsibility, which may be billed to the patient, such as the deductible and coinsurance; and OA, other adjustments.
+    sources: [{ document: remittance, section: "60.1" }]
   - term: HCPCS
     fullName: Healthcare Common Procedure Coding System
     definition: The codes that identify services, equipment and supplies on claims.
@@ -322,6 +337,15 @@ terms:
     definition: A clinician who takes part enough in certain alternative payment models (APMs) to earn a higher conversion factor.
     explanation: Since 2026 the physician fee schedule has two factors, one for these clinicians and one for all others.
     sources: [{ document: rule-2027 }]
+  - term: RARC
+    fullName: Remittance Advice Remark Code
+    definition: A code on a remittance advice that explains an adjustment further, or gives information a reason code cannot.
+    explanation: Remark codes for a line are reported apart from those for the whole claim. Some are general alerts, reported without an adjustment.
+    sources: [{ document: remittance, section: "60.3" }]
+  - term: Remittance advice
+    definition: The notice that comes with a Medicare payment, explaining the payment and any adjustment made to each claim and line.
+    explanation: An electronic remittance advice is an 835 file. Breaking B compares one with the estimates of the claims it answers.
+    sources: [{ document: remittance, section: "10" }]
   - term: Rural (ambulance)
     definition: A pickup ZIP code wholly or partly outside a metropolitan area, or in a remote part of one.
     explanation: Trips that start there are paid more.

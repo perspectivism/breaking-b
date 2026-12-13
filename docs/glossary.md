@@ -15,6 +15,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [ASP](#asp)
 - [Assignment](#assignment)
 - [Capped rental](#capped-rental)
+- [CARC](#carc)
 - [CBA](#cba)
 - [CBSA](#cbsa)
 - [CF](#cf)
@@ -26,6 +27,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [Facility and non-facility rates](#facility-and-non-facility-rates)
 - [Fee schedule ceiling and floor](#fee-schedule-ceiling-and-floor)
 - [GPCI](#gpci)
+- [Group code](#group-code)
 - [HCPCS](#hcpcs)
 - [HPSA](#hpsa)
 - [Limiting charge](#limiting-charge)
@@ -43,6 +45,8 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [Point of pickup](#point-of-pickup)
 - [PTP edit](#ptp-edit)
 - [QP](#qp)
+- [RARC](#rarc)
+- [Remittance advice](#remittance-advice)
 - [Rural (ambulance)](#rural-ambulance)
 - [Rural (equipment)](#rural-equipment)
 - [RVU](#rvu)
@@ -93,6 +97,12 @@ Source: [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/regul
 Equipment that Medicare rents by the month for a limited time. For most such items the monthly amount is 10 percent of a base purchase price, as updated, for three months, and three quarters of that from the fourth month. Power wheelchairs have their own percentages.
 
 Source: [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf), 30.5 (retrieved 2026-12-08); [DMEPOS fee schedule, October 2026 release, background document](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d) (retrieved 2026-12-08)
+
+## CARC
+
+**Claim Adjustment Reason Code.** A code on a remittance advice that says why an amount was adjusted, such as a denial, a reduction or an increase in payment. A committee outside CMS maintains the list for all health payers, so many codes do not apply to Medicare. Breaking B shows them as reported, and explains only those a CMS source documents.
+
+Source: [Medicare Claims Processing Manual, chapter 22](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf), 60.2 (retrieved 2026-12-13)
 
 ## CBA
 
@@ -159,6 +169,12 @@ Source: [DMEPOS fee schedule, October 2026 release, background document](https:/
 **Geographic Practice Cost Index.** A number that adjusts a price for what it costs to practice in an area. Each payment locality has three, for the physician's work, the expenses of the practice and malpractice insurance.
 
 Source: [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 20.1 (retrieved 2026-12-08)
+
+## Group code
+
+A code on a remittance advice for the general category of an adjustment, always with a reason code. Medicare uses CO, a contractual obligation the provider generally writes off; PR, patient responsibility, which may be billed to the patient, such as the deductible and coinsurance; and OA, other adjustments.
+
+Source: [Medicare Claims Processing Manual, chapter 22](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf), 60.1 (retrieved 2026-12-13)
 
 ## HCPCS
 
@@ -261,6 +277,18 @@ Source: [Medicare Claims Processing Manual, chapter 23](https://www.cms.gov/regu
 **Qualifying APM Participant.** A clinician who takes part enough in certain alternative payment models (APMs) to earn a higher conversion factor. Since 2026 the physician fee schedule has two factors, one for these clinicians and one for all others.
 
 Source: [2027 Physician Fee Schedule final rule](https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other) (retrieved 2026-12-08)
+
+## RARC
+
+**Remittance Advice Remark Code.** A code on a remittance advice that explains an adjustment further, or gives information a reason code cannot. Remark codes for a line are reported apart from those for the whole claim. Some are general alerts, reported without an adjustment.
+
+Source: [Medicare Claims Processing Manual, chapter 22](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf), 60.3 (retrieved 2026-12-13)
+
+## Remittance advice
+
+The notice that comes with a Medicare payment, explaining the payment and any adjustment made to each claim and line. An electronic remittance advice is an 835 file. Breaking B compares one with the estimates of the claims it answers.
+
+Source: [Medicare Claims Processing Manual, chapter 22](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf), 10 (retrieved 2026-12-13)
 
 ## Rural (ambulance)
 

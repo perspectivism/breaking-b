@@ -24,7 +24,7 @@ How Breaking B uses PostgreSQL. Every column: [Database schema](../reference/dat
 | `ref` | The data that prices: rates and places |
 | `staging` | The release being loaded; empty otherwise |
 | `ops` | Settings, audit, people's requests, source definitions, accepted licenses, alerts firing in Prometheus |
-| `job` | Bulk jobs: their pricing inputs, skipped claims and results, until deleted or expired |
+| `job` | Bulk jobs: their pricing inputs, skipped claims and results, and the 835 fields and report of their payment reconciliations, until deleted or expired |
 | `search` | Search data: embeddings, and the descriptions of uploaded CPT files |
 
 Nobody's individual pricing requests are stored.
@@ -41,6 +41,10 @@ erDiagram
   "job.job" ||--o{ "job.job_input" : job_id
   "job.job" ||--o{ "job.job_result" : job_id
   "job.job" ||--o{ "job.job_skipped" : job_id
+  "job.job" ||--o{ "job.reconciliation" : job_id
+  "job.job" ||--o{ "job.remittance_file" : job_id
+  "job.reconciliation" ||--o{ "job.reconciliation_line" : job_id
+  "job.remittance_file" ||--o{ "job.remittance_claim" : job_id
   "ops.alert" ||--o{ "ops.alert_delivery" : alert_id
   "ops.cpt_removal" ||--o{ "release.cpt_removal_outcome" : removal_id
   "ops.cpt_upload" ||--o{ "search.cpt_description" : upload_id
@@ -191,6 +195,8 @@ Code search (SRCH-01) has its own indexes on `ref.hcpcs_code`, because the [load
 
 Uploaded CPT descriptions (CPT-03) are searched in the same four ways, each through its own index on `search.cpt_description`: a B-tree on `code` with `text_pattern_ops`, a GIN index on each description's text-search vector, and the GIN trigram index on the description. `SearchPlanTests` runs that query over two synthetic uploads of 9,999 codes, three descriptions each, and fails on a sequential scan. An upload's rows wait in the GIN indexes' pending lists until autovacuum merges them; until then, a search may read every row.
 
+A payment reconciliation report is paged in row order, filtered by status or by kind (RCN-05). A rare status or kind would otherwise read every row of the job before a page fills, so `job.reconciliation_line` has a B-tree index on `(job_id, status, row_number)` and one on `(job_id, kind, row_number)`. `ReconciliationPlanTests` runs the page query over three synthetic reports of 20,000 rows, filtered by a status and a kind that 1 row in 100 has, and fails unless each reads its index.
+
 ## Migrations
 
 Plain SQL scripts in `src/BreakingB.Database/Migrations`, applied in order by `BreakingB.Worker migrate`, one runner at a time. A published script is never edited, and a release only adds, so the version before it keeps working ([ADR 0007](../adr/0007-migrations.md), an architecture decision record). Run `make docs` after adding one.
@@ -208,7 +214,7 @@ The migrations create roles that cannot sign in; each running unit's login is a 
 | `migrator` | Nothing yet; later, change the schema |
 | `ops_reader` | Read `ops`, except the audit log |
 | `ops_writer` | Write settings, requests and trials, definitions and their rejections, license acceptances and withdrawals, AI attestations, CPT uploads and removals, payment modifier confirmations, webhooks, supplied files and the alerts it reads from Prometheus; count requests and keep idempotency keys; add to the audit log; write `search` |
-| `queue_reader` | Read only the columns that count waiting bulk jobs and data requests, for the autoscaler: never an owner, a file name or a result |
+| `queue_reader` | Read only the columns that count waiting bulk jobs, payment reconciliations and data requests, for the autoscaler: never an owner, a file name or a result |
 | `people_reader` | Read `release`, `ref`, `search` and the `ops` records of settings, decisions, licenses, removals and the audit log; never `job`, request counters, idempotency keys, load requests, uploaded CPT descriptions, payment modifiers, webhook addresses or supplied files |
 
 The web application asks and ingestion acts: a request to approve or roll back is a row in `ops.release_command`, so nothing that faces the web can change a price. [Which unit has which roles](../specification/database.md#roles).

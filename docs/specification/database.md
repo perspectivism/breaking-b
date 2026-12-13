@@ -136,11 +136,15 @@ erDiagram
   JOB ||--o{ JOB_CLAIM : "locates and links"
   JOB ||--o{ JOB_SKIPPED : "lists"
   JOB ||--o{ JOB_RESULT : produces
+  JOB ||--o{ REMITTANCE_FILE : "has attached"
+  REMITTANCE_FILE ||--o{ REMITTANCE_CLAIM : holds
+  JOB ||--o| RECONCILIATION : "is reconciled by"
+  RECONCILIATION ||--o{ RECONCILIATION_LINE : reports
   BUNDLE ||--o{ JOB : pins
   JOB {
     uuid id PK
     text owner "user or application identity"
-    text format "csv or 837p"
+    text format "csv, 837p or 837i"
     text state
     boolean provisional
     bigint bundle_id FK
@@ -193,9 +197,41 @@ erDiagram
     numeric allowed
     jsonb result
   }
+  REMITTANCE_FILE {
+    uuid job_id FK
+    int file
+    timestamptz attached_at
+    jsonb payments "total payment and provider-level adjustments"
+    int claims_read
+    int claims_skipped
+    bytea digest "keyed by upload_key"
+  }
+  REMITTANCE_CLAIM {
+    uuid job_id FK
+    int file FK
+    int claim
+    text control_number "treated as PHI"
+    jsonb fields "the fields reconciliation uses"
+    jsonb skipped "position and reason"
+  }
+  RECONCILIATION {
+    uuid job_id PK
+    text state
+    date published_as_of
+    int lease_number
+    timestamptz lease_expires
+    int attempts
+  }
+  RECONCILIATION_LINE {
+    uuid job_id FK
+    int row_number
+    text kind
+    text status
+    jsonb result
+  }
 ```
 
-A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key, kept in `ops`, is unique for its owner. The view `job.waiting` counts queued jobs and running jobs whose lease expired, for the autoscaler (BULK-04). An 837P claim keeps the ZIP codes that locate its lines ([ADR 0027](../adr/0027-claim-locations.md)) and the numbers of its patient and billing provider, which count from 1 within the job and link claims for rules that span them (EDI-14); `unlinked` marks a claim that could not be matched reliably. The identifiers themselves are never stored ([ADR 0009](../adr/0009-upload-privacy.md#linking-claims)).
+A worker's write commits only if, in the same transaction, its lease number is current, the lease has not expired and the job is still running (BULK-10). An idempotency key, kept in `ops`, is unique for its owner. The view `job.waiting` counts queued jobs and running jobs whose lease expired, and the same for the payment reconciliations of complete jobs, for the autoscaler (BULK-04). An 835 attached to a job keeps only the fields [ADR 0009](../adr/0009-upload-privacy.md#decision-outcome) lists for it; a reconciliation runs under its own lease, and a new file or cutoff starts it again with a new lease number ([ADR 0042](../adr/0042-payment-reconciliation.md)). An 837P claim keeps the ZIP codes that locate its lines ([ADR 0027](../adr/0027-claim-locations.md)) and the numbers of its patient and billing provider, which count from 1 within the job and link claims for rules that span them (EDI-14); `unlinked` marks a claim that could not be matched reliably. The identifiers themselves are never stored ([ADR 0009](../adr/0009-upload-privacy.md#linking-claims)).
 
 ## Publication
 
@@ -218,6 +254,7 @@ Added only with a query-plan test that fails without it (DB-03). Expected:
 | ZIP code to locality | ZIP code and date |
 | NCCI pair by date | Code pair and date |
 | Next job | Partial: queued, or running with an expired lease |
+| Reconciliation rows by status or kind | Job, status or kind, and row number |
 
 ## Roles
 

@@ -33,7 +33,7 @@ public static partial class ProfessionalClaims
     public static async IAsyncEnumerable<ReadItem> ReadAsync(TextReader reader, UploadLimits limits, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var x12 = await X12Segments.OpenAsync(reader, limits, cancellationToken);
-        var envelope = new Envelope(x12.Header);
+        var envelope = new X12Envelope(x12.Header, "837", [Implementation, Institutional], Unsupported, "The transaction is not an 837 claim.", oneGroup: true);
         var claim = 0;
         string? residenceState = null;
         string? patientZip = null;
@@ -138,7 +138,7 @@ public static partial class ProfessionalClaims
                         throw new UploadRejectedException($"The file has more than {limits.MostClaims} claims.");
                     }
 
-                    draft = new ClaimDraft(claim, segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.HoldsInstitutional);
+                    draft = new ClaimDraft(claim, segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional);
                     entity = null;
                     break;
                 case "LX":
@@ -163,126 +163,12 @@ public static partial class ProfessionalClaims
         }
     }
 
-    /// <summary>The envelope checks of EDI-07 level 1 (S1 sections 6 and 7.2; S3).</summary>
-    private sealed class Envelope(Segment header)
+    /// <summary>Why a file of another implementation is refused (EDI-07).</summary>
+    private static string Unsupported(string version) => version switch
     {
-        private readonly HashSet<string> _transactionNumbers = [];
-        private string? _group;
-        private string? _version;
-        private int _groups;
-        private int _transactions;
-        private string? _transaction;
-        private long _segmentsInTransaction;
-
-        public bool Ended { get; private set; }
-
-        /// <summary>Whether the functional group holds 837I claims (S9 Table 3), rather than 837P claims.</summary>
-        public bool HoldsInstitutional { get; private set; }
-
-        public void Count(Segment segment)
-        {
-            if (_transaction is not null)
-            {
-                _segmentsInTransaction++;
-            }
-        }
-
-        public void RequireTransaction(Segment segment)
-        {
-            if (_transaction is null)
-            {
-                throw new UploadRejectedException($"Segment {segment.Number} is outside a transaction (ST to SE).");
-            }
-        }
-
-        public void Check(Segment segment)
-        {
-            switch (segment.Id)
-            {
-                case "GS":
-                    if (_group is not null || _groups > 0)
-                    {
-                        throw new UploadRejectedException("The file has more than one functional group (GS); Medicare takes one per interchange.");
-                    }
-
-                    if (segment[8] is not (Implementation or ProfessionalClaims.Institutional))
-                    {
-                        throw new UploadRejectedException(Unsupported(segment[8]));
-                    }
-
-                    HoldsInstitutional = segment[8] == ProfessionalClaims.Institutional;
-                    _group = segment[6];
-                    _version = segment[8];
-                    _groups++;
-                    break;
-                case "ST":
-                    if (_group is null || _transaction is not null)
-                    {
-                        throw new UploadRejectedException($"Segment {segment.Number} starts a transaction (ST) outside a functional group or inside another transaction.");
-                    }
-
-                    if (segment[1] != "837")
-                    {
-                        throw new UploadRejectedException("The transaction is not an 837 claim.");
-                    }
-
-                    if (segment[3] != _version)
-                    {
-                        throw new UploadRejectedException("The transaction header (ST) and its functional group header (GS) name different implementations.");
-                    }
-
-                    if (segment[2].Length is < 4 or > 9 || !_transactionNumbers.Add(segment[2]))
-                    {
-                        throw new UploadRejectedException("A transaction control number (ST02) is missing, of the wrong length or used twice.");
-                    }
-
-                    _transaction = segment[2];
-                    _segmentsInTransaction = 1;
-                    _transactions++;
-                    break;
-                case "SE":
-                    if (_transaction is null || segment[2] != _transaction)
-                    {
-                        throw new UploadRejectedException("A transaction trailer (SE) does not match its header (ST).");
-                    }
-
-                    if (!long.TryParse(segment[1], NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count != _segmentsInTransaction)
-                    {
-                        throw new UploadRejectedException("A transaction trailer (SE) does not count the transaction's segments.");
-                    }
-
-                    _transaction = null;
-                    break;
-                case "GE":
-                    if (_group is null || _transaction is not null || segment[2] != _group || segment[1] != _transactions.ToString(CultureInfo.InvariantCulture))
-                    {
-                        throw new UploadRejectedException("The functional group trailer (GE) does not match its header (GS) or its number of transactions.");
-                    }
-
-                    _group = null;
-                    break;
-                case "IEA":
-                    if (_group is not null || segment[2] != header[13] || segment[1] != _groups.ToString(CultureInfo.InvariantCulture))
-                    {
-                        throw new UploadRejectedException("The interchange trailer (IEA) does not match its header (ISA) or its number of functional groups.");
-                    }
-
-                    if (_groups == 0)
-                    {
-                        throw new UploadRejectedException("The interchange holds no functional group.");
-                    }
-
-                    Ended = true;
-                    break;
-            }
-        }
-
-        private static string Unsupported(string version) => version switch
-        {
-            "005010X221A1" => "This is an 835 remittance file. Breaking B reads 835 files from release R4, with an 837.",
-            _ => $"The file is not an 837 professional file of implementation {Implementation} or an 837 institutional file of implementation {ProfessionalClaims.Institutional}.",
-        };
-    }
+        "005010X221A1" => "This is an 835 remittance file: attach it to the job of the 837 file it answers.",
+        _ => $"The file is not an 837 professional file of implementation {Implementation} or an 837 institutional file of implementation {ProfessionalClaims.Institutional}.",
+    };
 
     /// <summary>One claim while its segments are read.</summary>
     private sealed class ClaimDraft

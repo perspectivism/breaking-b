@@ -13,6 +13,7 @@ CMS is the Centers for Medicare & Medicaid Services. HCPCS is the Healthcare Com
 - [Loading data](#loading-data)
 - [CPT content](#cpt-content)
 - [Bulk jobs](#bulk-jobs)
+- [Payment reconciliation](#payment-reconciliation)
 - [Questions and explanations](#questions-and-explanations)
 - [Web lookup](#web-lookup)
 - [Administration](#administration)
@@ -101,6 +102,16 @@ A bulk job prices a comma-separated values (CSV) file, an 837 professional (837P
 
 Codes, modifiers and ZIP codes are strings in every format. Job URLs carry only the job's opaque ID. Admins see every job's state, timing and counts at `GET /api/v1/admin/jobs`, never inputs or results.
 
+## Payment reconciliation
+
+An 835 remittance advice attached to an 837P or 837I job is compared with the job's estimates line by line ([payment reconciliation](bulk-and-edi.md#payment-reconciliation)). Never over MCP.
+
+1. `POST /api/v1/jobs/{id}/remittances` with the 835 file as the body, while the job is in `review`, `queued`, `running` or `complete`: `202` with `Location` (`/api/v1/jobs/{id}/reconciliation`), or `200` when the same bytes are already attached. A CSV job, another state or an 11th file is `409` (`/problems/remittance-not-attachable`); a file that cannot be read, an 837 file included, is `422` (`/problems/upload-rejected`). It counts toward the hourly limit of loads and bulk jobs.
+2. `GET /api/v1/jobs/{id}/reconciliation` gives the state (`queued`, `running`, `complete` or `failed`), with `Retry-After` while it waits, the counts by kind and status, each file's claims read and skipped, and each transaction's total payment and provider-level adjustments, as reported. It runs once the job is `complete`, and again after each file; if the job fails, it fails too, with the reason, and so does any later attempt to compare again.
+3. Once `complete`: `/reconciliation/lines`, paged with `after` and filtered by `status` and `kind`, each row's `comparisons` one per estimate; and the downloads `/reconciliation.csv`, `/reconciliation-summary.csv`, `/reconciliation.json` and `/reconciliation.ndjson` (in both JSON formats, `trace=true` adds each estimate's steps). Before then, they are `409` (`/problems/reconciliation-not-complete`).
+4. `PUT /api/v1/jobs/{id}/reconciliation` with `{"publishedAsOf": "2026-03-01"}` compares again with the releases published by that day; `null` returns to the job's own data. A day after today is `400`.
+5. `DELETE /api/v1/jobs/{id}/reconciliation` deletes the 835 files and the report at once; the job stays.
+
 ## Questions and explanations
 
 `POST /api/v1/questions` asks artificial intelligence (AI) about one estimate (people only; an application gets `403`). Send `question`, up to 500 characters, with `request`, the body sent to `/price`, and `bundleId`, the one the result returned; name a `line` when the request is too large to send whole. A request with any `uploadMarked` field is `400`: send `questionId` instead, one of the predefined general questions the reference lists, with no request.
@@ -151,7 +162,7 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | `401`, `403` | Not signed in; a role without access |
 | `403` | Also: an archived copy whose terms do not permit serving it, with `reason` |
 | `404` | Unknown, or another identity's load or job; an archived copy this instance does not hold; a job deleted or expired (`/problems/job-gone`) |
-| `409` | The first request with this idempotency key is still running; a job edited outside review (`/problems/job-not-in-review`), downloaded before it is complete (`/problems/job-not-complete`), or whose skipped claims are asked for while the file is read (`/problems/job-not-read`); a lookup approval already confirmed or expired (`/problems/lookup-not-pending`) |
+| `409` | The first request with this idempotency key is still running; a job edited outside review (`/problems/job-not-in-review`), downloaded before it is complete (`/problems/job-not-complete`), or whose skipped claims are asked for while the file is read (`/problems/job-not-read`); an 835 the job cannot take (`/problems/remittance-not-attachable`), or a reconciliation report asked for before it is complete (`/problems/reconciliation-not-complete`); a lookup approval already confirmed or expired (`/problems/lookup-not-pending`) |
 | `413` | A body over 1 mebibyte (MiB); a CPT description upload over 50 megabytes (MB); a bulk job file declaring more than 100 MB |
 | `415` | A bulk job file of another media type, or compressed (`/problems/unsupported-media-type`) |
 | `422` | Nothing can be priced; an idempotency key reused with a different request (`/problems/key-reused`); a bulk job file that cannot be read, including one that declares no length and passes 100 MB (`/problems/upload-rejected`) |

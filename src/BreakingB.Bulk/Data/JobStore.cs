@@ -355,17 +355,22 @@ public static class JobStore
 
     /// <summary>
     /// Takes the oldest job that waits, or whose lease expired with attempts left, with a new lease (BULK-10). A job
-    /// whose lease expired on its last attempt fails with a reason Admins see.
+    /// whose lease expired on its last attempt fails with a reason Admins see, and so does a payment reconciliation
+    /// waiting for it (RCN-01), which would otherwise wait for pricing that never comes.
     /// </summary>
     public static async Task<Lease?> TakeAsync(NpgsqlConnection connection, DateTimeOffset now, TimeSpan length, int attempts)
     {
         await connection.ExecuteAsync(
             """
-            UPDATE job.job SET state = 'failed', finished_at = @now, lease_expires = NULL,
-              failure = 'Pricing stopped before the job finished, ' || attempts || ' times. Upload the file again.'
-            WHERE state = 'running' AND lease_expires <= @now AND attempts >= @attempts
+            WITH failed AS (
+              UPDATE job.job SET state = 'failed', finished_at = @now, lease_expires = NULL,
+                failure = 'Pricing stopped before the job finished, ' || attempts || ' times. Upload the file again.'
+              WHERE state = 'running' AND lease_expires <= @now AND attempts >= @attempts
+              RETURNING id)
+            UPDATE job.reconciliation r SET state = 'failed', finished_at = @now, failure = @failure
+            FROM failed WHERE r.job_id = failed.id AND r.state = 'queued'
             """,
-            new { now, attempts });
+            new { now, attempts, failure = ReconciliationStore.JobFailed });
         return await connection.QuerySingleOrDefaultAsync<Lease>(
             """
             UPDATE job.job SET state = 'running', lease_number = lease_number + 1, lease_expires = @expires, attempts = attempts + 1,

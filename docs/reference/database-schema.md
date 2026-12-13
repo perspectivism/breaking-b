@@ -137,6 +137,80 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length("position") <= 100))`
 - `CHECK ((length(reason) <= 500))`
 
+### job.reconciliation
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `state` | text | yes |  |
+| `published_as_of` | date |  |  |
+| `queued_at` | timestamp with time zone | yes |  |
+| `started_at` | timestamp with time zone |  |  |
+| `finished_at` | timestamp with time zone |  |  |
+| `lease_number` | integer | yes | `0` |
+| `lease_expires` | timestamp with time zone |  |  |
+| `attempts` | integer | yes | `0` |
+| `failure` | text |  |  |
+
+- `PRIMARY KEY (job_id)`
+- `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
+- `CHECK ((attempts >= 0))`
+- `CHECK ((state = ANY (ARRAY['queued'::text, 'running'::text, 'complete'::text, 'failed'::text])))`
+
+### job.reconciliation_line
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `row_number` | integer | yes |  |
+| `kind` | text | yes |  |
+| `status` | text | yes |  |
+| `result` | jsonb | yes |  |
+
+- `PRIMARY KEY (job_id, row_number)`
+- `FOREIGN KEY (job_id) REFERENCES job.reconciliation(job_id) ON DELETE CASCADE`
+- `CHECK ((kind = ANY (ARRAY['matched'::text, 'priced'::text, 'remittance'::text, 'skipped'::text])))`
+- `CHECK ((row_number > 0))`
+- `INDEX btree (job_id, kind, row_number)`
+- `INDEX btree (job_id, status, row_number)`
+
+### job.remittance_claim
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `file` | integer | yes |  |
+| `claim` | integer | yes |  |
+| `control_number` | text |  |  |
+| `fields` | jsonb |  |  |
+| `skipped` | jsonb |  |  |
+
+- `PRIMARY KEY (job_id, file, claim)`
+- `FOREIGN KEY (job_id, file) REFERENCES job.remittance_file(job_id, file) ON DELETE CASCADE`
+- `CHECK (((control_number IS NULL) = (fields IS NULL)))`
+- `CHECK (((fields IS NULL) <> (skipped IS NULL)))`
+- `CHECK ((claim > 0))`
+- `CHECK ((length(control_number) <= 38))`
+
+### job.remittance_file
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `file` | integer | yes |  |
+| `attached_at` | timestamp with time zone | yes |  |
+| `payments` | jsonb | yes |  |
+| `claims_read` | integer | yes |  |
+| `claims_skipped` | integer | yes |  |
+| `digest` | bytea |  |  |
+
+- `PRIMARY KEY (job_id, file)`
+- `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
+- `CHECK ((claims_read >= 0))`
+- `CHECK ((claims_skipped >= 0))`
+- `CHECK ((file > 0))`
+- `CHECK ((length(digest) = 32))`
+
 ## ops
 
 ### ops.ai_attestation

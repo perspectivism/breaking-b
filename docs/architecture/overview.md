@@ -62,7 +62,7 @@ Every entry point (EP) in the [canonical list](../../specs/02-application/spec.m
 | EP-14 `db-connect.sh` | `db-tunnel` ([database access](../deployment/database-access.md)) |
 | EP-16 `ai-setup.sh` | the operator's machine; no unit |
 
-EP-04 accepts 837P claims today; 837I arrives in milestone E2 and the 835 remittance in release R4.
+EP-04 accepts 837P and 837I claims, and 835 remittance files attached to an 837 job for payment reconciliation ([bulk and EDI](../bulk-and-edi.md#payment-reconciliation)).
 
 Pricing reads a snapshot of the current data held in memory; every 30 seconds a background task checks for a new bundle, which publishing or rolling back a release adds, and swaps it in whole, so a request never sees half a change. Search, the catalog, loads, rate limits and idempotency keys read the database, which every instance shares. Readiness (`/health/ready`) waits for the first snapshot, or for a database with nothing published yet, so data can be loaded; liveness (`/health/live`) is the process alone.
 

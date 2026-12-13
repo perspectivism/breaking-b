@@ -531,6 +531,16 @@
     }
   }
 
+  @if (
+    j.format !== "csv" &&
+    (j.state === "review" ||
+      j.state === "queued" ||
+      j.state === "running" ||
+      j.state === "complete")
+  ) {
+    <app-reconciliation [id]="j.id" />
+  }
+
   @if (skipped().length > 0) {
     <section aria-labelledby="job-skipped">
       <h2 id="job-skipped">Claims skipped</h2>

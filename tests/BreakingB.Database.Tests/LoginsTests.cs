@@ -115,7 +115,7 @@ public sealed class LoginsTests : IDisposable
 
     [Fact]
     [Trait("Req", "SCL-02")]
-    public async Task The_autoscaler_counts_queued_jobs_expired_leases_and_waiting_requests_and_reads_nothing_else()
+    public async Task The_autoscaler_counts_queued_jobs_and_reconciliations_expired_leases_and_waiting_requests_and_reads_nothing_else()
     {
         await using var database = await TestDatabase.CreateMigratedAsync();
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);
@@ -130,12 +130,19 @@ public sealed class LoginsTests : IDisposable
                          ('complete', NULL), ('failed', NULL)) AS v(s, l);
             INSERT INTO job.job (owner, format, state, created_at, expires_at, upload_key)
             VALUES ('synthetic', 'csv', 'queued', now() - interval '2 days', now() - interval '1 day', decode(repeat('00', 32), 'hex'));
+            -- Reconciliations: queued and expired on the complete job count; queued on a job in review waits for pricing.
+            INSERT INTO job.reconciliation (job_id, state, queued_at, lease_expires)
+            SELECT id, 'queued', now(), NULL FROM job.job WHERE state IN ('complete', 'review');
+            INSERT INTO job.job (owner, format, state, created_at, expires_at, upload_key)
+            VALUES ('synthetic', '837p', 'complete', now(), now() + interval '1 day', decode(repeat('00', 32), 'hex'));
+            INSERT INTO job.reconciliation (job_id, state, queued_at, lease_expires)
+            SELECT id, 'running', now(), now() - interval '1 minute' FROM job.job WHERE state = 'complete' AND NOT EXISTS (SELECT FROM job.reconciliation r WHERE r.job_id = job.job.id);
             INSERT INTO ops.cpt_removal (requested_by) VALUES ('synthetic'), ('synthetic');
             INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT id, 'Done.' FROM ops.cpt_removal LIMIT 1;
             """);
 
         await connection.ExecuteAsync("SET ROLE queue_reader");
-        Assert.Equal(2, await connection.ExecuteScalarAsync<long>(Queues.WaitingJobs));
+        Assert.Equal(4, await connection.ExecuteScalarAsync<long>(Queues.WaitingJobs));
         Assert.Equal(1, await connection.ExecuteScalarAsync<long>(Queues.WaitingRequests));
 
         var refused = await Assert.ThrowsAsync<PostgresException>(() => connection.ExecuteScalarAsync<string>("SELECT owner FROM job.job LIMIT 1"));

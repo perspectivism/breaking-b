@@ -372,7 +372,7 @@ The finished job on a phone:
 +----------------------------+
 ```
 
-Reconciliation (R4), from **Attach 835** on a finished job:
+Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped with its 837; the status bars filter the table, Unmatched included:
 
 ```text
 +------------------------------------------------------------------------------+

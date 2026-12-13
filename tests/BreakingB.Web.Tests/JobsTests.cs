@@ -181,6 +181,75 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(row).ToContainTextAsync("100.00");
     }
 
+    // RCN-01, RCN-05, DSN-08: an 837 file dropped with the 835 that answers it becomes a job with the 835 attached; once
+    // the job is priced each line is compared, a status bar filters the rows, and the reconciliation can be deleted and
+    // attached again from the job's page. Charge 45 - 15 - 6 - 0.48 = 23.52 paid on 30 allowed matches the drug's
+    // estimate, (30 - 6) x 0.98; the second claim reports 25 allowed against the same estimate.
+    [Fact]
+    [Trait("Req", "A11Y-01")]
+    [Trait("Req", "DSN-08")]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "RCN-05")]
+    public async Task An_835_dropped_with_its_837_is_compared_once_the_job_is_priced_filtered_deleted_and_attached_again()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        var claims = Synthetic837.File(
+            [.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug), Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug)]);
+        var remittance = Synthetic835.File(
+            43.12m,
+            [
+                .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)]),
+                .. Synthetic835.Claim("TESTCLAIM2", 45m, 19.60m, 5m), .. Synthetic835.Line(TestWorld.Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)]),
+            ]);
+        await page.Locator("input[type=file]").SetInputFilesAsync(
+        [
+            new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) },
+            new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) },
+        ]);
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1 })).ToBeVisibleAsync();
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+        await Expect(reconciliation).ToContainTextAsync("Waiting to compare");
+        var files = reconciliation.GetByRole(AriaRole.Region, new() { Name = "Attached 835 files" });
+        await Expect(files).ToContainTextAsync("$43.12");
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+        var rows = reconciliation.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" });
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToContainTextAsync("Matches estimate");
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToContainTextAsync("Potential underpayment");
+        await FitsEveryWidthAsync(page, "Bulk job");
+
+        // A status bar filters the rows; selecting it again shows them all (DSN-08).
+        var matches = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false });
+        await matches.ClickAsync();
+        await Expect(matches).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToHaveCountAsync(0);
+        await matches.ClickAsync();
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToHaveCountAsync(1);
+
+        var download = await page.RunAndWaitForDownloadAsync(() => reconciliation.GetByRole(AriaRole.Button, new() { Name = "Rows (CSV)" }).ClickAsync());
+        var csv = await File.ReadAllTextAsync((await download.PathAsync())!, TestContext.Current.CancellationToken);
+        Assert.Contains("potential_underpayment", csv, StringComparison.Ordinal);
+
+        page.Dialog += (_, dialog) => _ = dialog.AcceptAsync();
+        await reconciliation.GetByRole(AriaRole.Button, new() { Name = "Delete reconciliation" }).ClickAsync();
+        await Expect(rows).ToHaveCountAsync(0);
+        await page.ReloadAsync();
+        await Expect(files).ToHaveCountAsync(0);
+
+        // Attach 835 on the complete job's page compares at once.
+        await reconciliation.Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = "again.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) });
+        await Expect(reconciliation).ToContainTextAsync("Waiting to compare");
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+        await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).ToContainTextAsync("Matches estimate");
+        await Expect(files).ToContainTextAsync("$43.12");
+    }
+
     private async Task<IPage> OpenAsync(string identity) => await web.OpenAsync(identity: identity, roles: "User");
 
     private static async Task AddAsync(IPage page, string csv, string name = "claims.csv")

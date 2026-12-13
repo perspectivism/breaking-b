@@ -6,9 +6,14 @@ namespace BreakingB.Database;
 /// </summary>
 public static class Queues
 {
-    /// <summary>Bulk jobs a worker could take now: queued, or running under an expired lease (BULK-10).</summary>
+    /// <summary>
+    /// Bulk jobs and payment reconciliations a worker could take now: queued, or running under an expired lease
+    /// (BULK-10); a reconciliation only once its job is complete (RCN-01).
+    /// </summary>
     public const string WaitingJobs =
-        "SELECT count(*) FROM job.job WHERE expires_at > now() AND (state = 'queued' OR (state = 'running' AND lease_expires <= now()))";
+        "SELECT (SELECT count(*) FROM job.job WHERE expires_at > now() AND (state = 'queued' OR (state = 'running' AND lease_expires <= now())))"
+        + " + (SELECT count(*) FROM job.reconciliation r JOIN job.job j ON j.id = r.job_id WHERE j.expires_at > now() AND j.state = 'complete'"
+        + " AND (r.state = 'queued' OR (r.state = 'running' AND r.lease_expires <= now())))";
 
     /// <summary>Requests about data that an ingest run carries out: commands and CPT removals not done yet.</summary>
     public const string WaitingRequests =

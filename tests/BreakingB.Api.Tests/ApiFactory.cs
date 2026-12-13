@@ -77,12 +77,14 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return client;
     }
 
-    /// <summary>Prices every waiting job, as a worker would, on the application's clock.</summary>
+    /// <summary>Prices every waiting job, then runs every waiting payment reconciliation, as a worker would, on the application's clock.</summary>
     public async Task RunJobsAsync()
     {
-        var runner = new JobRunner(
-            Services.GetRequiredService<NpgsqlDataSource>(), Services.GetRequiredService<PricingService>(), Services.GetRequiredService<TimeProvider>(), new LeaseOptions());
-        while (await runner.RunOneAsync(TestContext.Current.CancellationToken))
+        var database = Services.GetRequiredService<NpgsqlDataSource>();
+        var clock = Services.GetRequiredService<TimeProvider>();
+        var runner = new JobRunner(database, Services.GetRequiredService<PricingService>(), clock, new LeaseOptions());
+        var reconciler = new Reconciler(database, runner, clock, new LeaseOptions());
+        while (await runner.RunOneAsync(TestContext.Current.CancellationToken) || await reconciler.RunOneAsync(TestContext.Current.CancellationToken))
         {
         }
     }

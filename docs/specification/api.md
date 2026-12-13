@@ -55,6 +55,7 @@ Abbreviations: artificial intelligence (AI), Centers for Medicare & Medicaid Ser
 | `POST /jobs/{id}/queue` | **Price all** | User, Batch client |
 | `GET /jobs/{id}/results` | Summary, pages or a stream | User, Batch client |
 | `POST /jobs/{id}/remittances` | Attach an 835 (R4) | User, Batch client |
+| `GET`, `PUT`, `DELETE /jobs/{id}/reconciliation`; `GET /jobs/{id}/reconciliation/lines` and its downloads | Follow, compare as of a publication cutoff, delete, and read a payment reconciliation (R4) | User, Batch client |
 | `/admin/...` | Settings, releases, mappings, attestations, audit | Admin |
 | `GET /api/about` | Version and source link | Any signed-in |
 | `GET /api/about/license`, `GET /api/about/notice` | The license and `NOTICE` as plain text (LIC-07) | Any signed-in |

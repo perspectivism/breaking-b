@@ -1,6 +1,6 @@
 # Bulk pricing and EDI
 
-Breaking B prices many claims at once from a comma-separated values (CSV) file, an electronic data interchange (EDI) 837 professional claim file (837P), or an 837 institutional claim file (837I) of hospital outpatient claims. Each file becomes a bulk job: it is read once, reviewed, priced by a worker in the background, and its results are downloaded. Bulk jobs need the User or Admin role, or the Batch client application role for programs.
+Breaking B prices many claims at once from a comma-separated values (CSV) file, an electronic data interchange (EDI) 837 professional claim file (837P), or an 837 institutional claim file (837I) of hospital outpatient claims. Each file becomes a bulk job: it is read once, reviewed, priced by a worker in the background, and its results are downloaded. An 835 remittance advice attached to an 837 job is compared with the job's estimates ([payment reconciliation](#payment-reconciliation)). Bulk jobs need the User or Admin role, or the Batch client application role for programs.
 
 HCPCS is the Healthcare Common Procedure Coding System. CMS is the Centers for Medicare & Medicaid Services.
 
@@ -10,11 +10,13 @@ HCPCS is the Healthcare Common Procedure Coding System. CMS is the Centers for M
 - [CSV files](#csv-files)
 - [837P files](#837p-files)
 - [837I files](#837i-files)
+- [835 remittance files](#835-remittance-files)
 - [Sources and field rules](#sources-and-field-rules)
 - [Which ZIP code prices a line](#which-zip-code-prices-a-line)
 - [Claims linked in a file](#claims-linked-in-a-file)
 - [Review](#review)
 - [Results and downloads](#results-and-downloads)
+- [Payment reconciliation](#payment-reconciliation)
 - [Limits](#limits)
 - [Privacy](#privacy)
 - [Related](#related)
@@ -60,7 +62,7 @@ Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column i
 
 **Compatibility.**
 
-- Reads the 837 professional claim of implementation `005010X222A1`, the one CMS's companion guides name for Medicare ([S1](#sources-and-field-rules)). 837I files are [read too](#837i-files); an 835 remittance is refused with a message until release R4.
+- Reads the 837 professional claim of implementation `005010X222A1`, the one CMS's companion guides name for Medicare ([S1](#sources-and-field-rules)). 837I files are [read too](#837i-files). An 835 remittance file uploaded as a job is refused with a message: it is [attached](#payment-reconciliation) to the job of the 837 file it answers.
 - Reads only the fields [listed below](#field-rules); everything else is skipped and never kept.
 - One interchange per file, with one functional group, as Medicare requires (S1).
 - Prices Level II HCPCS lines with the payment systems this release supports. Physician fee schedule pricing arrives in release R2. Lines with Current Procedural Terminology (CPT, HCPCS Level I) codes need licensed CPT content enabled by an Admin ([data licensing](data-licensing.md#cpt-content)); otherwise they are flagged.
@@ -82,6 +84,17 @@ Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column i
 - Not read, so never used: statement dates, condition, occurrence and value codes, diagnoses, attending and other physicians, and national drug code quantities.
 
 **Claims that cannot be priced.** Besides the 837P reasons that apply: a type of bill other than 13x or a missing one, no line with a HCPCS code, a line without an institutional service, a malformed revenue code, a code qualifier other than HCPCS or HIPPS, more than one decimal place in the units, a date range on a line, or a professional service in an institutional claim.
+
+## 835 remittance files
+
+**Compatibility.**
+
+- Reads the 835 remittance advice of implementation `005010X221A1`, the one CMS's companion guide names for Medicare (S18), with the same envelope checks as an 837 file, except that an interchange may hold several functional groups. An 835 file is never a job of its own: it is attached to the job of the 837 file it answers. An 837 file attached as a remittance is refused with a message saying so.
+- Reads only the fields [listed below](#835-field-rules). Names, beneficiary identifiers, the payer's claim control number (`CLP07`), provider identifiers, check and trace numbers, line control numbers and every other reference are skipped and never kept.
+- Shows claim status codes (`CLP02`) as reported, without interpreting them: no permitted source read gives their meanings for Medicare ([open item 83](open-items.md#decisions)).
+- Shows group codes, Claim Adjustment Reason Codes (CARCs) and Remittance Advice Remark Codes (RARCs) as reported, with their amounts. CARCs are an X12-maintained code list, so Breaking B ships no descriptions for them, and it interprets only codes a CMS source documents: group PR with reason 1 is the deductible and with reason 2 the coinsurance (S22), and reason 253 is sequestration (S23). Remark codes have no descriptions, for the same reason.
+
+**Claims that cannot be used.** A remittance claim with no patient control number of at most 38 characters, a claim status code S19 does not list, a charge, payment or patient responsibility that is not an amount, an adjustment without a two-character group code, a reason code and an amount, a service line without a code qualifier `HC`, `HP`, `N4` or `NU` and a code, a malformed date or service period, no service lines, or more than 449 is skipped and listed in the report with its position and reason. When every claim is skipped, the file is refused, and the message names the first five. A transaction without its total payment (`BPR02`), or a malformed provider-level adjustment, refuses the file.
 
 ## Sources and field rules
 
@@ -106,6 +119,13 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | S15 | [CMS-1450 paper claim to electronic claim crosswalk (5010)](https://medicare.fcso.com/edi/edi-cms-1450-paper-claim-electronic-claim-crosswalk-5010), from Medicare contractor First Coast, January 14, 2026 |
 | S16 | [837I version 5010A2 to CMS-1450 crosswalk](https://www.cgsmedicare.com/pdf/asc_837i_5010a2_2014.pdf), from Medicare contractor CGS, revised December 14, 2016 |
 | S17 | [Claims Processing Manual, chapter 4](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf), revision 13799 (May 28, 2026), sections 10.7.1 and 61.1: uncoded revenue code lines, whose cost, with revenue code status indicator N, counts toward outlier payments |
+| S18 | [CMS 835 health care claim payment/advice companion guide 3.0](https://www.cms.gov/Medicare/Billing/ElectronicBillingEDITrans/Downloads/5010A1835CG-Revised.pdf), July 25, 2012: the implementation, and the qualifier and code values that apply to Medicare |
+| S19 | [CMS 835 flat file, version 5010A1](https://www.cms.gov/medicare/billing/electronicbillingeditrans/downloads/835-flatfile.pdf), updated January 10, 2023: each element's name, size and type |
+| S20 | [Claims Processing Manual, chapter 22](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22.pdf), revision 11427, sections 30 (balancing), 60.1 (group codes) and 60.3 (remark codes) |
+| S21 | [Claims Processing Manual, chapter 22, 2004 revision](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c22_remit_phase3_apr24-03_r2.pdf), section 40.5.2 (the carrier companion document) and section 50.4 (the standard paper remittance crosswalk to the 835), for the 4010A1 835 whose elements S24 carries into 5010 |
+| S22 | [CMS Pub. 100-20, Transmittal 1318](https://www.cms.gov/files/document/r1318otnpdf), Change Request 8297: the allowed amount in `AMT` `B6` for a line, and the deductible and coinsurance as group PR with reasons 1 and 2 |
+| S23 | [CMS Pub. 100-04, Transmittal 2739](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r2739cp.pdf), Change Request 8378, July 25, 2013: reason 253 for sequestration |
+| S24 | [835 version 4010A1 to 5010 crosswalk](https://www.cms.gov/Medicare/Billing/ElectronicBillingEDITrans/downloads/remittance4010a1to5010.pdf), from CMS |
 
 ### Field rules
 
@@ -119,7 +139,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | `GS06`, `GE02` | The group control number, the same in both | S3 |
 | `GS08` | `005010X222A1` for an 837P file | S1 Table 4 |
 | `GS08` `005010X223A2` | An 837I file, read with the 837I rules below | S9 Table 3 |
-| `GS08` `005010X221A1` | An 835 remittance file: refused with a message until release R4 | S10 |
+| `GS08` `005010X221A1` | An 835 remittance file: refused as a job with a message, and read with the [835 rules](#835-field-rules) when attached to one | S10; S18 |
 | `GE01` | The number of transactions | S3 |
 | `ST01` | Must be `837` | S1; S2 Figure 3 |
 | `ST02`, `SE02` | The transaction control number: 4 to 9 characters, unique in the interchange, the same in both | S1 Table 7; S3 |
@@ -172,6 +192,35 @@ In an 837I file, the envelope, `HL`, `NM1*IL`, `DMG` and `N4` rules above apply 
 | `DTP01` `472`, `DTP02` `D8`, `DTP03` | The line's date of service, as `CCYYMMDD`. An outpatient bill gives one date for each line, so a range skips the claim | S14 form locator 45; S15 form locator 45; S16 form locator 45; S9 Table 23 |
 | `SV1` in an 837I claim, `SV2` in an 837P claim | Skips the claim | S9; S1 |
 
+### 835 field rules
+
+The envelope (`ISA` to `IEA`, `GS`, `GE`, `ST`, `SE`) is checked as for an 837 file, with `ST01` `835` and `GS08` `005010X221A1` (S18), except that an interchange may hold more than one functional group: S1 limits an 837 file to one, and no CMS 835 source sets such a limit. Every other segment is skipped. An adjustment amount reduces the payment, and a negative one increases it (S20 section 30).
+
+| Segment or element | How Breaking B uses it | Source |
+| --- | --- | --- |
+| `BPR02` | The transaction's total payment to the provider, shown as reported in the report's summary. Required | S19 |
+| `CLP` | Starts a remittance claim, which ends at the next `CLP`, `LX`, `PLB` or `SE` | S19 |
+| `CLP01` | The patient control number the 837 claim gave in `CLM01`, at most 38 characters. It matches the remittance claim to the job's claim, and is treated as protected health information (PHI) | S19; S21 section 50.4 |
+| `CLP02` | The claim status code: `1`, `2`, `3`, `4`, `19`, `20`, `21`, `22` or `23`. Shown as reported, never interpreted | S19 |
+| `CLP03`, `CLP04`, `CLP05` | The claim's charge, payment to the provider and patient responsibility, as reported, in the REST API rows and the JSON downloads. Lines are compared, not claims | S19; S20 section 30 |
+| `CAS01` | The group code, two characters; `CO`, `OA` and `PR` apply to Medicare | S18; S20 section 60.1 |
+| `CAS02` to `CAS19` | Up to six adjustments, each a reason code, an amount and an optional quantity. Before the claim's first `SVC` they are the claim's, after it the line's | S19; S21 section 40.5.2 |
+| `CAS` group `PR`, reasons `1` and `2` | The deductible and the coinsurance, which recalculate the estimated Medicare payment | S22 requirements 8297.2 |
+| `CAS` reason `253` | Sequestration | S23 requirement 8378.1 |
+| `MOA03` to `MOA07` | The claim's remark codes, shown as reported | S19; S20 section 60.3 |
+| `SVC01-1` | The code qualifier: `HC` (HCPCS), `HP` (HIPPS), `N4` (national drug code) or `NU` (revenue code), those that apply to Medicare. Only `HC` and `HP` lines can match a priced line | S18 |
+| `SVC01-2` to `SVC01-6` | The code paid and up to four modifiers, in their positions | S19; S21 section 50.4 |
+| `SVC02` | The line charge, which the priced line's charge must equal to match it | S19; S21 section 50.4 |
+| `SVC03` | The line's payment to the provider, compared with the estimated Medicare payment | S19; S21 section 50.4 |
+| `SVC05` | The units paid | S19; S21 section 50.4 |
+| `SVC06` | The code and modifiers submitted, which Medicare reports when it changed them: they match the priced line, and the line needs review | S19; S21 sections 40.5.2 and 50.4 |
+| `SVC07` | The units submitted, which Medicare reports when it paid a different number: the line needs review | S19; S21 section 40.5.2 |
+| `DTM01` `472`, `150`, `151`; `DTM02` | The line's date of service, or the first and last days of its service period, as `CCYYMMDD`. A priced line matches when its date falls within | S19; S21 section 50.4 |
+| `AMT01` `B6`, `AMT02` | The line's allowed amount, compared with the estimated allowed amount. Other amounts are not used | S18; S22 requirement 8297.1 |
+| `LQ01` `HE`, `LQ02` | A line's remark code, shown as reported | S18; S20 section 60.3 |
+| `PLB02` | The fiscal period date of the provider-level adjustments | S19 |
+| `PLB03-1`, `PLB04` to `PLB14` | Up to six provider-level adjustments, each a two-character reason code and an amount, shown apart from the claims and never allocated to them. `PLB01`, the provider, and `PLB03-2`, which may hold a claim's or beneficiary's number, are never kept | S19; S21 section 40.5.2, Table 3 |
+
 ## Which ZIP code prices a line
 
 Medicare prices most services by where they were performed, equipment by the patient's permanent residence and ambulance by the pickup point ([ADR 0027](adr/0027-claim-locations.md)). An 837P claim keeps each of these ZIP codes, and each line takes the one its payment system needs. An 837I claim keeps the same ones but the pickup point, and names its service facility for the claim only (2310E, S9 Table 18):
@@ -217,6 +266,35 @@ Skipped claims are listed with their position and reason, a page at a time, in r
 - **Lines.** One row per service line, flagged claims first, with the CSV download's column names, paged with filters by status, flag and reason code. A hospital outpatient line whose OPPS estimate is withheld is priced if it keeps a physician fee schedule facility estimate; its OPPS estimate then shows each amount as unavailable, with the reason, and none of the labels or math the amounts would have had; the row gives that reason, so the counts by reason code include it. A line still flagged for its CCN when the job is priced is withheld this way, with the flag as the reason. **Open claim in the worksheet** copies a claim into the worksheet as a separate estimate, kept in that page's memory and marked as imported ([pricing explanations](pricing-explanations.md#the-worksheet)).
 - **Downloads**, available once the job is complete, which never change or delete it: lines as CSV, a summary CSV, the full result as JSON, with each line's steps on request, and lines as newline-delimited JSON (NDJSON). A CSV cell that a spreadsheet would run as a formula starts with `'`. The charge review comes with its reason, such as _Not compared: no charge supplied_. A line priced on its date keeps that estimate in the CSV and the table, with **Priced as of** empty, even when the provisional estimate you asked for adds what its date lacks, such as the Medicare and patient shares; the JSON downloads hold both. Where a physician fee schedule line has an estimate per setting or per qualifying Alternative Payment Model (APM) participant status, the CSV, the table and the job totals show the non-facility, not-qualifying estimate, named in the CSV's **Setting** and **Qualifying Alternative Payment Model participant** columns and in the table's **Payment system** column; the JSON downloads hold every estimate.
 
+## Payment reconciliation
+
+Payment reconciliation compares what Medicare reported paying in an 835 remittance advice with the job's estimates, line by line, for a person to review ([ADR 0042](adr/0042-payment-reconciliation.md)). It never concludes that a payment was wrong.
+
+**Attaching.** On an 837P or 837I job's page, **Attach 835** adds a remittance file while the job is ready for review, waiting, pricing or complete; dropping an 837 file and its 835 file together uploads the 837 file as a job and attaches the 835 to it. Over the REST API, `POST /api/v1/jobs/{id}/remittances` takes the file as the request body, with the same media types and limits as an upload. A job takes up to 10 files; attaching the same bytes again keeps one copy. The reconciliation runs once the job is complete, and again after each file; if pricing fails, a reconciliation waiting for it fails too, with the reason, and so does comparing again. A CSV job has no claim control numbers to match, so it takes no 835.
+
+**Matching.** A remittance claim answers the job's claim whose control number its patient control number repeats (S21 section 50.4), only when one job claim and one remittance claim have that number. A remittance line answers the priced line with the code and modifiers the claim gave (`SVC06` when Medicare changed them, else `SVC01`), the same charge, and a date of service within the line's dates when the remittance gives them, only when neither could answer another. A claim or line that could match more than one is listed as _Needs review_ with no comparison ([open item 84](open-items.md#decisions)); lines that answer nothing are listed on both sides as _Unmatched_.
+
+**Comparison.** Like with like: the reported allowed amount (`AMT` `B6`) with the estimated allowed amount, and the reported payment (`SVC03`) with the estimated Medicare payment recalculated with the deductible and coinsurance the remittance reports: the allowed amount less both, then the same payment factors and sequestration as any estimate, so its steps show where each amount came from. A line whose estimate is a known $0, such as a packaged hospital outpatient service, is compared against $0. An 837I line is compared with the hospital's estimates only. Where a line has an estimate per setting or per qualifying APM participant status, each is compared and shown. Amounts within one cent match, a design value: CMS's Pricer and Breaking B can round a step differently by a cent ([open items 82 and 85](open-items.md#decisions)).
+
+| Status | Meaning |
+| --- | --- |
+| _Matches estimate_ | Both amounts compared are within one cent of the estimate, for every estimate the line has |
+| _Potential underpayment_ | The reported amounts are lower than every estimate |
+| _Potential overpayment_ | The reported amounts are higher than every estimate |
+| _Needs review_ | A comparison cannot be relied on, and the reason says why: the match is uncertain; an amount is negative; no allowed amount is reported; the line's adjustments do not add up to its charge less its payment; Medicare changed the code, modifiers or units; the claim has claim-level adjustments; adjustments other than the deductible, coinsurance and sequestration reduce the payment; the amounts differ in opposite directions; or the verdict depends on the setting or qualifying APM participant status |
+| _No comparable estimate_ | The estimate's amounts are unavailable, with their reason, or are national amounts not comparable to what a contractor paid |
+| _Unmatched_ | A priced line or remittance line that answers nothing, or a remittance claim that could not be read |
+
+When claim-level adjustments or uninterpreted adjustments reduce the payment, the allowed amounts are still compared and the payment is not, with the reason. With no allowed amount reported, nothing shows what reduced the payment, so it is not compared either; when the line's adjustments do not add up to its charge less its payment, neither amount is. CMS reference amounts and price references are never compared.
+
+**Provider-level adjustments** (`PLB`) and each transaction's total payment are shown in the summary, as reported, and never allocated to claims.
+
+**Publication cutoff.** **Compare as of** reruns the comparison with the releases CMS had published by a date ([as published on a date](pricing-explanations.md#as-published-on-a-date)), instead of the data the job was priced with. The report labels it a publication cutoff: an effective date, a publication date and the date a contractor put a release in place can differ, so these are not necessarily the rates the contractor used.
+
+**Report.** A status chart filters the table; each bar counts lines, and remittance claims that could not be read, as claims, apart. Rows list the priced line and the remittance line side by side, with the adjustments and remark codes as reported. Downloads, available once the reconciliation is complete: rows as CSV, with a row for each comparison where a line has several, a summary CSV, the full report as JSON, with each estimate's steps on request, and rows as NDJSON. The REST API serves the same report ([REST API](api.md#payment-reconciliation)); the Model Context Protocol (MCP) server never does. **Delete reconciliation** removes the 835 files and the report at once and leaves the job; **Delete job** removes everything.
+
+![A complete 837P job's payment reconciliation: status bars for a line matching its estimate and a potential underpayment, the rows with estimated and reported allowed amounts and payments and the adjustments as reported, the attached 835 file's total payment, and a provider-level adjustment kept apart from the claims.](screenshots/job-reconciliation.png)
+
 ## Limits
 
 | Limit | Value | Basis |
@@ -227,12 +305,17 @@ Skipped claims are listed with their position and reason, a page at a time, in r
 | Segments per 837 file | 10,000,000 | Measured: a synthetic file at the size and claim limits holds 5,750,017 segments, 17 characters each on average |
 | Characters per segment or CSV row | 4,096 | Design value; the longest segment of that file, its interchange header, has 106. A longer CSV row, counted as it streams, refuses the file however many fields it has |
 | Jobs and data loads per identity | 10 an hour | Design value, shared with data loads |
+| 835 files per job | 10 | Design value; each counts toward the hourly limit, and has the file size and claims limits of an upload |
+| Lines per remittance claim | 449 | No claim it answers has more: an 837I claim has at most 449 (S9 Table 23) |
+| Adjustments and remark codes per remittance claim | 10,000 | Design value, its lines' included; a claim with more is skipped |
+| Provider-level adjustments per 835 file | 10,000 | Design value |
+| Transactions per 835 file | 10,000 | Design value; each transaction's total payment is kept with the file |
 
 The reader keeps one claim in memory at a time and builds no tree of levels, so nesting cannot grow it; to link claims, it also holds one identifier for each distinct patient and billing provider until the file is read. `tests/BreakingB.Api.Tests/UploadLimitTests.cs` streams a synthetic 837P file at the limits, 50,000 claims of 38 drug lines (about 98 MB), and `make budgets` checks it. Measured in the development container (16 processors) on 2026-12-10: the reader's live memory grew by at most 21 kibibytes (KiB) over that file, and the upload was read, checked and stored in 173.5 seconds, with the test process's working set peaking at 423 mebibytes (MiB). A page of results from a job at the limits, 1,900,000 lines, took 4 to 22 milliseconds, flagged claims first, near the end, or filtered by status. A body that declares no length is cut off past 100 MB, and the job is refused. A worker renews its 60-second lease after each batch of 100 claims it prices and publishes, never during a batch; how long a batch takes is not measured yet, and a batch that outlasts the lease is priced again by the next worker, up to three attempts in all. A file this size stays in Reading (`validating`) until the reading finishes, so a reverse proxy in front of the API must pass the request body through as it arrives and allow several minutes for the response ([open items](open-items.md#decisions)).
 
 ## Privacy
 
-The file is streamed through memory and never written to disk or Blob Storage. Only the pricing inputs [ADR 0009](adr/0009-upload-privacy.md) lists are kept, in the database, encrypted at rest, until **Delete job** or the end of retention (24 hours by default, `bulkJobHours` in [settings](reference/settings.md#retention)). The claim control number is treated as protected health information (PHI). Nothing from an upload reaches logs, telemetry, artificial intelligence (AI) or web lookup, and _Ask about this price_ offers only general questions for imported values. Each identity sees only its own jobs; Admins see job health without claim inputs or results.
+The file is streamed through memory and never written to disk or Blob Storage. Only the pricing inputs and remittance fields [ADR 0009](adr/0009-upload-privacy.md) lists are kept, in the database, encrypted at rest, until **Delete job** or the end of retention (24 hours by default, `bulkJobHours` in [settings](reference/settings.md#retention)). The claim control number is treated as PHI. Nothing from an upload reaches logs, telemetry, artificial intelligence (AI) or web lookup, and _Ask about this price_ offers only general questions for imported values. Each identity sees only its own jobs; Admins see job health without claim inputs or results.
 
 ## Related
 

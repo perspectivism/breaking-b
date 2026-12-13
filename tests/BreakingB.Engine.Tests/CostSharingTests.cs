@@ -54,6 +54,26 @@ public sealed class CostSharingTests
         Assert.Equal([ReasonCodes.InputInvalid], Price(Request(Line("1")).With(DeductibleStatus.PartlyMet), Data(), SyntheticSystem.Of(200)).Problems.Codes());
     }
 
+    // Payment reconciliation (RCN-02) prices a line again with the deductible and coinsurance its remittance reports: the
+    // same steps as Allowed_amount_is_split with 30 of deductible left, (200 - 30 - 34) x 0.98 = 133.28.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    [Trait("Rule", "common.coinsurance")]
+    [Trait("Rule", "common.deductible")]
+    [Trait("Rule", "common.sequestration")]
+    public void Reported_deductible_and_coinsurance_replace_the_estimated_ones()
+    {
+        var reported = Request(Line("1")) with { Reported = new Dictionary<string, ReportedShare> { ["1"] = new(30m, 34m) } };
+        var estimate = Price(reported, Data(), SyntheticSystem.Of(200)).Requested.Estimate();
+        Assert.Equal(["200.00", "200.00", "133.28", "64.00"], estimate.Show());
+        Assert.Contains(estimate.Trace.SelectMany(s => s.Inputs), i => i.Source is EntrySource { Input: "reportedCoinsurance" } && i.Value == 34m);
+        Assert.All(estimate.Trace, s => Assert.Null(s.Case));
+
+        // More than the allowed amount leaves no Medicare payment to compare.
+        var over = Request(Line("1")) with { Reported = new Dictionary<string, ReportedShare> { ["1"] = new(150m, 60m) } };
+        Assert.Equal(["200.00", "200.00", ReasonCodes.ReportedShareExceedsAllowed, "210.00"], Price(over, Data(), SyntheticSystem.Of(200)).Requested.Estimate().Show());
+    }
+
     // A draws 60 of 100, B the other 40: 80 - 40 = 40, of which the patient owes 8.
     [Fact]
     [Trait("Req", "ADJ-07")]

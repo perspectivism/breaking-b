@@ -23,6 +23,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
     [Fact]
     [Trait("Req", "MCP-01")]
     [Trait("Req", "BULK-09")]
+    [Trait("Req", "RCN-05")]
     public async Task Tools_are_the_deterministic_capabilities_and_nothing_else()
     {
         await using var client = await ConnectAsync("mcp-lister");

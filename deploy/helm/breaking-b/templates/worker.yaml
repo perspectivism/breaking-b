@@ -69,7 +69,7 @@ spec:
         name: {{ include "bb.name" . }}-scaler
       metadata:
         {{- include "bb.scalerConnection" . | nindent 8 }}
-        query: "SELECT count(*) FROM job.job WHERE expires_at > now() AND (state = 'queued' OR (state = 'running' AND lease_expires <= now()))"
+        query: "SELECT (SELECT count(*) FROM job.job WHERE expires_at > now() AND (state = 'queued' OR (state = 'running' AND lease_expires <= now()))) + (SELECT count(*) FROM job.reconciliation r JOIN job.job j ON j.id = r.job_id WHERE j.expires_at > now() AND j.state = 'complete' AND (r.state = 'queued' OR (r.state = 'running' AND r.lease_expires <= now())))"
         targetQueryValue: "1"
         activationTargetQueryValue: "0"
 {{- end }}

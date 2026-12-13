@@ -31,7 +31,7 @@ flowchart LR
 ```
 
 - **API (SCL-01, SCL-05).** Pricing runs from the datasets held in each pod's memory ([ADR 0008](../adr/0008-pricing-from-memory.md), an architecture decision record), so it is bound by the processor and more pods add capacity. Without KEDA a Horizontal Pod Autoscaler follows CPU; with it, a ScaledObject also follows requests a second.
-- **Workers (SCL-02).** KEDA counts queued jobs and running jobs whose lease has expired, and scales `worker` from zero.
+- **Workers (SCL-02).** KEDA counts queued jobs and reconciliations, and running ones whose lease has expired, and scales `worker` from zero.
 - **Nodes (SCL-03).** The Azure Kubernetes Service (AKS) cluster autoscaler ([ADR 0014](../adr/0014-aks-hosting.md)); node auto-provisioning is not used, because such a cluster cannot be stopped.
 - **Database (SCL-04).** Scales up to a larger server; read replicas only if measurements show the need. Each preset's connections stay within a [budget](../specification/database.md#connections) (SCL-12), checked by `make lint` against the chart.
 - **AI (SCL-13).** Each model deployment has a tokens-a-minute quota; when Foundry throttles, AI answers "AI is busy, try again shortly", and pricing and search go on.

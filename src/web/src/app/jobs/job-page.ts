@@ -16,6 +16,7 @@ import { systemName } from '../results/view';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 import { WorksheetStore } from '../worksheet/worksheet-store';
+import { Reconciliation } from './reconciliation';
 import { type Download, JobsApi, type ResultFilter } from './jobs-api';
 import {
   type ResultRow,
@@ -61,7 +62,7 @@ const dateBasisNames: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-job-page',
-  imports: [RouterLink, Status],
+  imports: [Reconciliation, RouterLink, Status],
   styleUrl: './jobs.scss',
   templateUrl: './job-page.html',
 })

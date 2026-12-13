@@ -27,7 +27,7 @@ Abbreviations: Azure Kubernetes Service (AKS), Centers for Medicare & Medicaid S
 | Azure previews and retirements | Rework | Versions pinned; decisions recorded before B12 |
 | Azure cost surprises | Operator's bill | Estimate first, budget alert, verified teardown |
 | One maintainer | Slow fixes when CMS changes | Mapping packs reach every instance; Admins can fix their own |
-| 835 fields stay unsupported | R4 cannot finish | Public CMS documents are now allowed as sources; G1 reads them |
+| 835 fields stay unsupported | R4 cannot finish | Settled in G1 from public CMS documents ([835 field rules](../bulk-and-edi.md#835-field-rules)); claim status and remark code meanings stay unshown |
 
 ## Assumptions
 
@@ -48,7 +48,7 @@ In [Known limitations](../known-limitations.md).
 | Question | Blocks | Settled in |
 | --- | --- | --- |
 | Terms of each R1 file (ING-20) | Automatic download | B2 |
-| Which public CMS documents define 835 amounts | R4 | G1 |
+| Which public CMS documents define 835 amounts | R4 | G1: the 835 flat file, chapter 22 and Transmittals 1318 and 2739 |
 | Order of physician adjustments, and the 2027 same-day reduction | R2 amounts | C1, C3 |
 | Scopes of imaging, therapy and other reductions | R2 amounts | C3 |
 | Equipment modifier combinations and unexplained zeros | Some R1 equipment codes | B4 |

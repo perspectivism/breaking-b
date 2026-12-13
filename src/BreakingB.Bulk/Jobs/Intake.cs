@@ -15,6 +15,9 @@ public sealed record UploadOptions(bool PriceAll, bool Provisional);
 /// <summary>How an upload ended: its job, or that the upload stopped before the job was made.</summary>
 public sealed record IntakeResult(Guid Job, string State);
 
+/// <summary>How attaching an 835 ended (RCN-01): attached, repeated (the same file was already attached), rejected, notOpen or full.</summary>
+public sealed record AttachResult(string Outcome, int? File = null, string? Rejection = null);
+
 /// <summary>
 /// Reads an upload into a job while it streams (BULK-01, BULK-05): the raw bytes pass through memory once, only the
 /// approved fields are kept, and a keyed digest of the bytes lets a retry be told from other inputs (API-03).
@@ -87,6 +90,111 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
             // The upload stopped, or reading failed: no job is left half made.
             await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
             await JobStore.AbandonAsync(connection, job);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Reads an 835 file into the owner's 837 job while it streams (RCN-01, RCN-04): only the fields reconciliation
+    /// uses are kept, and the job's reconciliation is queued. A file that cannot be read keeps nothing.
+    /// </summary>
+    public async Task<AttachResult> AttachAsync(Stream body, Guid job, string owner, UploadLimits limits, CancellationToken cancellationToken)
+    {
+        int? file;
+        byte[] key;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            if (await JobStore.UploadDigestAsync(connection, job, owner) is not var (uploadKey, _))
+            {
+                return new AttachResult("notOpen");
+            }
+
+            key = uploadKey;
+            file = await ReconciliationStore.StartFileAsync(connection, job, owner, clock.GetUtcNow());
+        }
+
+        if (file is not { } number || number == 0)
+        {
+            return new AttachResult(file is null ? "notOpen" : "full");
+        }
+
+        using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key);
+        var hashed = new HashingStream(new LimitedStream(body, limits.MostBytes), hmac, null, clock);
+        try
+        {
+            using var reader = new StreamReader(hashed, new UTF8Encoding(false, false), detectEncodingFromByteOrderMarks: true, bufferSize: 16_384, leaveOpen: true);
+            var batch = new List<RemittanceItem>();
+            var payments = new List<RemittancePayment>();
+            var firstSkips = new List<RemittanceSkipped>();
+            int read = 0, skipped = 0;
+            await foreach (var item in RemittanceAdvice.ReadAsync(reader, limits, cancellationToken))
+            {
+                switch (item)
+                {
+                    case RemittancePayment payment:
+                        payments.Add(payment);
+                        continue;
+                    case RemittanceSkipped skip:
+                        skipped++;
+                        if (firstSkips.Count < ShownSkips)
+                        {
+                            firstSkips.Add(skip);
+                        }
+
+                        break;
+                }
+
+                read++;
+                batch.Add(item);
+                if (batch.Count >= Batch)
+                {
+                    await FlushAsync();
+                }
+            }
+
+            await FlushAsync();
+            if (read == 0)
+            {
+                throw new UploadRejectedException("The file holds no remittance claims.");
+            }
+
+            if (skipped == read)
+            {
+                throw new UploadRejectedException("No remittance claim could be used: " + string.Join("; ", firstSkips.Select(s => $"{s.Position}: {s.Reason}")));
+            }
+
+            await hashed.DrainAsync(cancellationToken);
+            await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+            var outcome = await ReconciliationStore.FinishFileAsync(connection, job, number, hmac.GetHashAndReset(), payments, read, skipped, clock.GetUtcNow());
+            return new AttachResult(outcome, outcome == "attached" ? number : null);
+
+            async Task FlushAsync()
+            {
+                if (batch.Count == 0)
+                {
+                    return;
+                }
+
+                await using var connection = await database.OpenConnectionAsync(cancellationToken);
+                await ReconciliationStore.AddClaimsAsync(connection, job, number, batch, cancellationToken);
+                batch.Clear();
+            }
+        }
+        catch (UploadRejectedException e)
+        {
+            await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+            await ReconciliationStore.AbandonFileAsync(connection, job, number);
+            return new AttachResult("rejected", Rejection: e.Message);
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        {
+            // Delete reconciliation, or Delete job, while the file was read: its row, and so its claims, are gone.
+            return new AttachResult("notOpen");
+        }
+        catch
+        {
+            await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+            await ReconciliationStore.AbandonFileAsync(connection, job, number);
             throw;
         }
     }

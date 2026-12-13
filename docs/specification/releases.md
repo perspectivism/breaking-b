@@ -47,7 +47,7 @@ All four releases are built in this run, so F1's host test and Phase P's deploym
 
 ## R4: reconciliation (G1)
 
-- **Precondition:** a public CMS document defines the 835 amount fields ([open items](../open-items.md#decisions)). Without one, the amounts stay unsupported and R4 cannot finish.
+- **Precondition:** a public CMS document defines the 835 amount fields. Met in G1: the 835 flat file, chapter 22 of the Claims Processing Manual and two transmittals define them ([835 field rules](../bulk-and-edi.md#835-field-rules)).
 - Each comparison status is reachable in tests, and no report says a payment was wrong.
 
 ## Related

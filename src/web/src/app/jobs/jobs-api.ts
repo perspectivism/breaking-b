@@ -16,6 +16,13 @@ export interface ResultFilter {
 export type Download =
   'results.csv' | 'summary.csv' | 'results.json' | 'results.ndjson' | 'skipped.csv';
 
+/** The download files of a complete payment reconciliation (RCN-05). */
+export type ReconciliationDownload =
+  | 'reconciliation.csv'
+  | 'reconciliation-summary.csv'
+  | 'reconciliation.json'
+  | 'reconciliation.ndjson';
+
 /** Bulk jobs over REST (BULK-01): each person reaches only their own. */
 @Injectable({ providedIn: 'root' })
 export class JobsApi {
@@ -105,8 +112,57 @@ export class JobsApi {
     );
   }
 
+  /** Attaches an 835 to the job (RCN-01): streamed as the body, and never stored as a file (RCN-04). */
+  attach(id: string, file: Blob): Observable<Schemas['ReconciliationSummary']> {
+    return this.http.post<Schemas['ReconciliationSummary']>(
+      `${jobs}/${encodeURIComponent(id)}/remittances`,
+      file,
+      { headers: { 'Content-Type': 'application/octet-stream' } },
+    );
+  }
+
+  reconciliation(id: string): Observable<Schemas['ReconciliationSummary']> {
+    return this.http.get<Schemas['ReconciliationSummary']>(
+      `${jobs}/${encodeURIComponent(id)}/reconciliation`,
+    );
+  }
+
+  /** Compares again with the releases published by a day, or with the job's own data (ING-19). */
+  compareAsOf(
+    id: string,
+    publishedAsOf: string | null,
+  ): Observable<Schemas['ReconciliationSummary']> {
+    return this.http.put<Schemas['ReconciliationSummary']>(
+      `${jobs}/${encodeURIComponent(id)}/reconciliation`,
+      { publishedAsOf },
+    );
+  }
+
+  deleteReconciliation(id: string): Observable<unknown> {
+    return this.http.delete(`${jobs}/${encodeURIComponent(id)}/reconciliation`);
+  }
+
+  reconciliationLines(
+    id: string,
+    after: number,
+    status: string | null,
+    count = 50,
+  ): Observable<Schemas['ReconciliationLinesBody']> {
+    const query = new URLSearchParams({ after: String(after), count: String(count) });
+    if (status) {
+      query.set('status', status);
+    }
+    return this.http.get<Schemas['ReconciliationLinesBody']>(
+      `${jobs}/${encodeURIComponent(id)}/reconciliation/lines?${query}`,
+    );
+  }
+
   /** A download, read behind sign-in; it changes nothing on the server (BULK-05). */
-  download(id: string, file: Download, traces = false): Observable<HttpResponse<Blob>> {
+  download(
+    id: string,
+    file: Download | ReconciliationDownload,
+    traces = false,
+  ): Observable<HttpResponse<Blob>> {
     return this.http.get(
       `${jobs}/${encodeURIComponent(id)}/${file}${traces ? '?trace=true' : ''}`,
       {

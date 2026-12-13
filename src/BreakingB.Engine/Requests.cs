@@ -27,7 +27,17 @@ public sealed record PricingRequest
     /// claim's other lines draw the deductible without them (ADJ-07).
     /// </summary>
     public IReadOnlyDictionary<string, Reason> Withheld { get; init; } = new Dictionary<string, Reason>();
+
+    /// <summary>
+    /// For payment reconciliation, by line, the deductible and coinsurance a remittance reports (RCN-02): the line's
+    /// Medicare payment is recalculated with them in place of the ones the engine works out, and draws on no deductible
+    /// balance.
+    /// </summary>
+    public IReadOnlyDictionary<string, ReportedShare> Reported { get; init; } = new Dictionary<string, ReportedShare>();
 }
+
+/// <summary>The deductible and coinsurance a remittance reports for a line (RCN-02), as group code PR with reason 1 and 2.</summary>
+public sealed record ReportedShare(decimal Deductible, decimal Coinsurance);
 
 /// <summary>A line of another claim in the same uploaded file, as reported (EDI-14).</summary>
 /// <param name="Claim">The claim's number in the file.</param>

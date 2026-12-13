@@ -137,6 +137,16 @@ button.bar[aria-pressed="true"] {
   max-width: 100%;
 }
 
+// The reconciliation's cutoff date: its buttons line up with the date field, not the label above it.
+.cutoff {
+  align-items: end;
+  margin-block-end: var(--space-3);
+}
+
+.apart {
+  margin-block-start: var(--space-4);
+}
+
 // The results table scrolls inside its region, its header in view.
 .results {
   max-height: 70vh;

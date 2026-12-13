@@ -34,7 +34,18 @@ Option 1. The raw file is read as a stream in `api` memory and never written. Of
 | Pricing choices the user adds (such as rental month, patients, participation, deductible, session) | Review ([ADR 0028](0028-job-review.md)) | Pricing |
 | Patient, provider and provider group numbers within the job | Calculated | [Linking claims](#linking-claims) |
 
-CSV is comma-separated values. Never stored: names, birth dates, member numbers, street addresses, diagnoses, individual provider identifiers, or any field not listed. The 835 list is added before G1, once its [sources are settled](../open-items.md#decisions).
+From an 835 remittance advice attached to a job ([ADR 0042](0042-payment-reconciliation.md)), with the field rules in [Bulk pricing and EDI](../bulk-and-edi.md#835-field-rules):
+
+| Field | Why |
+| --- | --- |
+| The remittance claim's patient control number | Matches it to the job's claim; **treated as PHI** |
+| The claim's status code, charge, payment, patient responsibility, adjustments and remark codes, as reported | Shown in the report (charge, payment and patient responsibility in the REST API rows and JSON downloads) |
+| For each line: the code qualifier, code and modifiers paid, and those submitted when Medicare changed them; charge; payment; units paid and submitted; dates of service; allowed amount; adjustments and remark codes | Matching and comparison |
+| For each transaction: the total payment, and each provider-level adjustment's fiscal period date, reason code and amount | Shown apart from the claims |
+| A keyed digest of the file | Keeping one copy of the same bytes |
+| Why a remittance claim could not be read, with its position | Listed in the report |
+
+CSV is comma-separated values. Never stored: names, birth dates, member numbers, street addresses, diagnoses, individual provider identifiers, the payer's claim control number, check and trace numbers, the provider and reference of a provider-level adjustment, or any field not listed.
 
 ### Which ZIP code
 
@@ -72,5 +83,6 @@ Some rules span claims for one patient (EDI-14), but workers price later, from s
 
 ## Related
 
+- [Decision 0042: Payment reconciliation](0042-payment-reconciliation.md)
 - [Threat model](../security/threat-model.md)
 - [Database](../specification/database.md#operations-and-jobs)

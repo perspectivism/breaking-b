@@ -79,6 +79,12 @@ internal static class CostSharing
             return [];
         }
 
+        if (request.Reported.TryGetValue(draft.Line.Line.Id, out var reported))
+        {
+            Report(draft, allowed, reported);
+            return [];
+        }
+
         var share = draft.System.CostShare(draft.Line);
         var entered = Entered(draft.Line, request);
         if (share.Unknown is { } unknown)
@@ -192,11 +198,45 @@ internal static class CostSharing
             draft.Patient = Join(draft.Patient, patient.Value, when);
         }
 
+        Pay(draft, after, coinsurance, when);
+        return left;
+    }
+
+    /// <summary>
+    /// Payment reconciliation (RCN-02): the Medicare payment recalculated with the deductible and coinsurance a
+    /// remittance reports for the line, with the same payment factors and sequestration as any estimate.
+    /// </summary>
+    private static void Report(Draft draft, TraceValue allowed, ReportedShare reported)
+    {
+        var trace = draft.Trace;
+        var deductible = new TraceValue("Deductible the remittance reports", reported.Deductible, new EntrySource("reportedDeductible"));
+        var coinsurance = new TraceValue("Coinsurance the remittance reports", reported.Coinsurance, new EntrySource("reportedCoinsurance"));
+        var owed = trace.Add(CommonRules.Coinsurance, draft.Ceiling is null ? "Estimated patient responsibility" : "Deductible and coinsurance", Operation.Add, [deductible, coinsurance]);
+        if (draft.Ceiling is null)
+        {
+            draft.Patient = Amount.Of(owed.Value);
+        }
+
+        if (owed.Value > allowed.Value)
+        {
+            draft.Medicare = Amount.None(new Reason(ReasonCodes.ReportedShareExceedsAllowed));
+            draft.Patient = draft.Ceiling is null ? draft.Patient : draft.Medicare;
+            return;
+        }
+
+        var after = trace.Add(CommonRules.Deductible, "After the deductible", Operation.Subtract, [allowed, deductible]);
+        Pay(draft, after, coinsurance, null);
+    }
+
+    /// <summary>Medicare's payment from what is left after the deductible, less the coinsurance: payment factors, then sequestration.</summary>
+    private static void Pay(Draft draft, TraceValue after, TraceValue coinsurance, DeductibleCase? when)
+    {
+        var trace = draft.Trace;
         if (draft.Line.Data.Policy.Find(Policy.Sequestration, draft.Line.Day) is not { } sequestration)
         {
             draft.Medicare = Amount.None(NoParameter("Sequestration", draft.Line.Day));
             draft.Patient = draft.Ceiling is null ? draft.Patient : draft.Medicare;
-            return left;
+            return;
         }
 
         var before = trace.Add(CommonRules.Coinsurance, "Medicare payment before sequestration", Operation.Subtract, [after, coinsurance], when: when);
@@ -224,8 +264,6 @@ internal static class CostSharing
                 ? Join(draft.BonusAmounts.GetValueOrDefault(bonus.Rule)?.Amount, trace.Add(bonus.Rule, "Bonus Medicare pays quarterly", Operation.Multiply, [medicare, bonusShare], true, bonus.Facts, when).Value, when)
                 : Amount.None(bonus.Label));
         }
-
-        return left;
     }
 
     private static Amount Join(Amount? met, decimal value, DeductibleCase? when) => when switch

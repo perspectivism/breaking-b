@@ -105,7 +105,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             var results = new List<ResultRow>();
             foreach (var claim in page.GroupBy(r => r.Claim))
             {
-                results.AddRange(await PriceClaimAsync(lease, [.. claim], levelOneServed, links.GetValueOrDefault(claim.Key)));
+                results.AddRange((await PriceLinesAsync(lease, [.. claim], levelOneServed, links.GetValueOrDefault(claim.Key))).Select(Row));
             }
 
             var last = page.Select(r => r.Claim).Distinct().Count() < options.ClaimsPerBatch;
@@ -144,7 +144,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
     /// By line, the hospital estimates a claim's job withholds, with the reason the engine records and the one the
     /// results show; the practitioner's estimates and the rest of the claim are priced.
     /// </summary>
-    private async Task<Dictionary<string, (Reason Engine, ReasonBody Shown)>> WithheldAsync(Lease lease, IReadOnlyDictionary<int, InputRow> held, IReadOnlyList<InputRow> priced)
+    private async Task<Dictionary<string, (Reason Engine, ReasonBody Shown)>> WithheldAsync(Lease lease, IReadOnlyDictionary<int, InputRow> held, IReadOnlyList<InputRow> priced, DateOnly? publishedAsOf)
     {
         var withheld = new Dictionary<string, (Reason Engine, ReasonBody Shown)>(StringComparer.Ordinal);
 
@@ -164,7 +164,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         }
 
         var linked = new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", string.Join(", ", held.Keys.Order())));
-        var data = await pricing.DataAsync(lease.BundleId);
+        var data = await pricing.DataAsync(publishedAsOf is null ? lease.BundleId : null, publishedAsOf);
         var heldDays = held.Values.Select(l => l.Fields.DateOfService).ToHashSet();
         var everyDate = heldDays.Contains(null) || held.Values.Any(l => OppsSystem.ChangesEveryDate(l.Fields.Modifiers));
 
@@ -185,18 +185,25 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
     /// <summary>
     /// Prices a claim's lines together. A line whose inputs cannot be priced here (CPT content not enabled, no date,
     /// minutes) is left out and reported with its flag; every other line is priced, so the engine withholds what
-    /// depends on a flagged line and prices the rest (EDI-07).
+    /// depends on a flagged line and prices the rest (EDI-07). Payment reconciliation prices the same way, with the
+    /// releases published by a cutoff in place of the job's bundle (ING-19) and the deductible and coinsurance a
+    /// remittance reports (RCN-02).
     /// </summary>
-    private async Task<IReadOnlyList<ResultRow>> PriceClaimAsync(Lease lease, IReadOnlyList<InputRow> lines, bool levelOneServed, ClaimLinks? links)
+    internal async Task<IReadOnlyList<JobLineResult>> PriceLinesAsync(
+        Lease lease, IReadOnlyList<InputRow> lines, bool levelOneServed, ClaimLinks? links, DateOnly? publishedAsOf = null, IReadOnlyDictionary<string, ReportedShare>? reported = null)
     {
-        var bundle = lease.BundleId?.ToString(CultureInfo.InvariantCulture);
+        var bundle = publishedAsOf is null ? lease.BundleId?.ToString(CultureInfo.InvariantCulture) : null;
         var held = lines.Where(l => l.Fields.DateOfService is null || l.Flag?.Reason is ReasonCodes.NotImplementedInRelease || (!levelOneServed && JobLines.IsLevelOne(l.Fields)))
             .ToDictionary(l => l.Line);
         var priced = lines.Where(l => !held.ContainsKey(l.Line)).ToList();
-        var withheld = await WithheldAsync(lease, held, priced);
-        if (withheld.Count > 0)
+        var withheld = await WithheldAsync(lease, held, priced, publishedAsOf);
+        if (withheld.Count > 0 || reported is { Count: > 0 })
         {
-            links = (links ?? new ClaimLinks([], false)) with { Withheld = withheld.ToDictionary(w => w.Key, w => w.Value.Engine) };
+            links = (links ?? new ClaimLinks([], false)) with
+            {
+                Withheld = withheld.ToDictionary(w => w.Key, w => w.Value.Engine),
+                Reported = reported ?? new Dictionary<string, ReportedShare>(),
+            };
         }
 
         var requested = new Dictionary<string, LineBodyResult>(StringComparer.Ordinal);
@@ -204,7 +211,13 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         var unpriced = new Dictionary<string, ReasonBody>(StringComparer.Ordinal);
         if (priced.Count > 0)
         {
-            var body = new PriceRequestBody { Lines = [.. priced.Select(l => JobLines.Body(l.Line, l.Fields))], BundleId = bundle, Include = [RequestReader.Trace] };
+            var body = new PriceRequestBody
+            {
+                Lines = [.. priced.Select(l => JobLines.Body(l.Line, l.Fields))],
+                BundleId = bundle,
+                PublishedAsOf = publishedAsOf,
+                Include = [RequestReader.Trace],
+            };
             var outcome = await pricing.PriceAsync(body, NoLoads, Today, Channels.Bulk, links);
             Collect(outcome, requested, provisional: null, unpriced);
             for (var i = 0; i < priced.Count && outcome.Errors.Count > 0; i++)
@@ -260,7 +273,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             var status = asked is { Unavailable: null } && asked.Estimates.Count > 0 ? "priced"
                 : asOf is { Estimates.Count: > 0 } ? "provisional"
                 : "unavailable";
-            var stored = new JobLineResult
+            return new JobLineResult
             {
                 Claim = line.Claim,
                 Line = line.Line,
@@ -274,19 +287,25 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
                 Provisional = asOf,
                 BundleId = bundle,
             };
-            return new ResultRow(
-                line.Claim,
-                line.Line,
-                status,
-                flag is not null,
-                stored.Reason?.Reason,
-                estimate?.PaymentSystem,
-                estimate?.Facts.ChargeReview.Status,
-                (status == "provisional" ? asOf : asked)?.DateBasis.Kind ?? "requestedDate",
-                status == "provisional" ? asOf?.DateBasis.Date : null,
-                estimate?.Amounts.TryGetValue("allowed", out var allowed) == true && decimal.TryParse(allowed.Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ? amount : null,
-                JsonSerializer.Serialize(stored, JobStore.Json));
         })];
+    }
+
+    /// <summary>A line's result as the job stores it, with the columns its summary and filters read.</summary>
+    private static ResultRow Row(JobLineResult stored)
+    {
+        var estimate = JobLines.Shown(stored.Requested?.Estimates) ?? JobLines.Shown(stored.Provisional?.Estimates);
+        return new ResultRow(
+            stored.Claim,
+            stored.Line,
+            stored.Status,
+            stored.Flag is not null,
+            stored.Reason?.Reason,
+            estimate?.PaymentSystem,
+            estimate?.Facts.ChargeReview.Status,
+            (stored.Status == "provisional" ? stored.Provisional : stored.Requested)?.DateBasis.Kind ?? "requestedDate",
+            stored.Status == "provisional" ? stored.Provisional?.DateBasis.Date : null,
+            estimate?.Amounts.TryGetValue("allowed", out var allowed) == true && decimal.TryParse(allowed.Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ? amount : null,
+            JsonSerializer.Serialize(stored, JobStore.Json));
     }
 
     private static void Collect(PricingOutcome outcome, Dictionary<string, LineBodyResult>? requested, Dictionary<string, LineBodyResult>? provisional, Dictionary<string, ReasonBody>? unpriced)

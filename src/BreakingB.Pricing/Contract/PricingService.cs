@@ -40,6 +40,9 @@ public sealed record ClaimLinks(IReadOnlyList<LinkedLine> Lines, bool Unlinked)
 {
     /// <summary>By line, why the job withholds its estimates other than the practitioner's (<see cref="PricingRequest.Withheld"/>).</summary>
     public IReadOnlyDictionary<string, Reason> Withheld { get; init; } = new Dictionary<string, Reason>();
+
+    /// <summary>By line, the deductible and coinsurance a remittance reports, for payment reconciliation (<see cref="PricingRequest.Reported"/>).</summary>
+    public IReadOnlyDictionary<string, ReportedShare> Reported { get; init; } = new Dictionary<string, ReportedShare>();
 }
 
 /// <summary>One of: field errors, a request that cannot be priced, or a result.</summary>
@@ -79,7 +82,7 @@ public sealed class PricingService(Snapshots snapshots)
 
         if (links is not null)
         {
-            request = request with { Linked = links.Lines, Unlinked = links.Unlinked, Withheld = links.Withheld };
+            request = request with { Linked = links.Lines, Unlinked = links.Unlinked, Withheld = links.Withheld, Reported = links.Reported };
         }
 
         var result = Engine.Price(request, data!);
@@ -259,11 +262,11 @@ public sealed class PricingService(Snapshots snapshots)
             p.Text))];
 
     /// <summary>The data a bundle prices with, the current data when it is null; null when the bundle is gone.</summary>
-    public async Task<Snapshot?> DataAsync(long? bundle)
+    public async Task<Snapshot?> DataAsync(long? bundle, DateOnly? publishedAsOf = null)
     {
         try
         {
-            return await snapshots.ForAsync(bundle, null);
+            return await snapshots.ForAsync(bundle, publishedAsOf);
         }
         catch (UnknownBundleException)
         {

@@ -1,0 +1,483 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using BreakingB.Pricing;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace BreakingB.Api.Tests;
+
+/// <summary>
+/// Payment reconciliation over REST on SYNTHETIC 837 and 835 files (RCN-01 to RCN-05). Amounts come from
+/// <see cref="TestWorld"/>, so they are arithmetic only: one drug line is 3 units at $10.00 (synthetic), $30.00 allowed,
+/// and its Medicare payment is the allowed amount less the deductible and coinsurance the remittance reports, less 2%
+/// sequestration (the steps CostSharingTests checks).
+/// </summary>
+public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixture<JobApiTests.Factory>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    // Charge 45 - 15 - 6 - 0.48 = 23.52 paid; (30 - 6) x 0.98 = 23.52 estimated.
+    private static readonly Adjustment[] AsEstimated = [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)];
+
+    [Fact]
+    [Trait("Req", "BULK-05")]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "RCN-02")]
+    [Trait("Req", "RCN-03")]
+    [Trait("Req", "RCN-05")]
+    public async Task Each_line_of_an_attached_835_is_compared_with_the_estimate_recalculated_with_what_it_reports()
+    {
+        var client = api.As("owner-reconcile");
+        var location = await PricedJobAsync(client, Enumerable.Range(1, 6).SelectMany(n => n == 5
+            ? (IEnumerable<string>)[Synthetic837.Claim("TESTCLAIM5"), .. Synthetic837.Line(1, TestWorld.Unpriced, units: "1", modifiers: "NU", date: "20260501")]
+            : [Synthetic837.Claim($"TESTCLAIM{n}"), .. Synthetic837.Line(1, TestWorld.Drug)]));
+        var remittance = Synthetic835.File(
+            87.83m,
+            [
+                .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated, units: "3"),
+
+                // Charge 45 - 20 - 5 - 0.40 = 19.60 paid on 25 allowed; (30 - 5) x 0.98 = 24.50 estimated.
+                .. Synthetic835.Claim("TESTCLAIM2", 45m, 19.60m, 5m), .. Synthetic835.Line(TestWorld.Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)]),
+
+                // Charge 45 - 10 - 7 - 0.56 = 27.44 paid on 35 allowed; (30 - 7) x 0.98 = 22.54 estimated.
+                .. Synthetic835.Claim("TESTCLAIM3", 45m, 27.44m, 7m), .. Synthetic835.Line(TestWorld.Drug, 45m, 27.44m, 35m, [new("CO", "45", 10m), new("PR", "2", 7m), new("CO", "253", 0.56m)]),
+
+                // A synthetic reason code takes 5.00 more than the deductible, coinsurance and sequestration explain.
+                .. Synthetic835.Claim("TESTCLAIM4", 45m, 18.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 18.52m, 30m, [.. AsEstimated, new("CO", "TEST1", 5m)]),
+                .. Synthetic835.Claim("TESTCLAIM5", 45m, 0m), .. Synthetic835.Line(TestWorld.Unpriced, 45m, 0m, null, [new("CO", "TEST2", 45m)], modifiers: "NU", date: "20260501"),
+                .. Synthetic835.Claim("TESTCLAIM8", 45m, 0m), .. Synthetic835.Line(TestWorld.Drug, 45m, 0m, 0m, [new("CO", "TEST2", 45m)]),
+                "CLP*TESTCLAIM9*99*45.00*0.00*0.00*MB*TESTICN0001",
+            ],
+            [Synthetic835.ProviderAdjustment("WO", 1.25m)]);
+
+        // A download leaves the job as it is, so an 835 can still be attached after it (BULK-05).
+        Assert.Equal(HttpStatusCode.OK, (await client.Get(location + "/results.csv")).StatusCode);
+        var attached = await AttachAsync(client, location, remittance);
+        Assert.Equal(HttpStatusCode.Accepted, attached.StatusCode);
+        Assert.Equal("no-store", attached.Headers.CacheControl?.ToString());
+        Assert.Equal("queued", (await attached.JsonAsync()).GetProperty("state").GetString());
+
+        await api.RunJobsAsync();
+        var summary = await (await client.Get(location + "/reconciliation")).JsonAsync();
+        Assert.Equal("complete", summary.GetProperty("state").GetString());
+        Assert.Contains("never concludes that a payment was wrong", summary.GetProperty("note").GetString(), StringComparison.Ordinal);
+        var file = Assert.Single(summary.GetProperty("files").EnumerateArray());
+        Assert.Equal((7, 1), (file.GetProperty("claimsRead").GetInt32(), file.GetProperty("claimsSkipped").GetInt32()));
+
+        // Provider-level adjustments stay with the transaction's payment, never allocated to a claim (RCN-02).
+        var payment = Assert.Single(file.GetProperty("payments").EnumerateArray());
+        Assert.Equal(87.83m, payment.GetProperty("totalPayment").GetMoney());
+        var provider = Assert.Single(payment.GetProperty("providerAdjustments").EnumerateArray());
+        Assert.Equal(("WO", 1.25m), (provider.GetProperty("reason").GetString(), provider.GetProperty("amount").GetMoney()));
+
+        var counts = summary.GetProperty("counts").EnumerateArray().ToDictionary(c => (c.GetProperty("kind").GetString(), c.GetProperty("status").GetString()), c => c.GetProperty("lines").GetInt32());
+        Assert.Equal(
+            new Dictionary<(string?, string?), int>
+            {
+                [("matched", "matches_estimate")] = 1,
+                [("matched", "needs_review")] = 1,
+                [("matched", "no_comparable_estimate")] = 1,
+                [("matched", "potential_overpayment")] = 1,
+                [("matched", "potential_underpayment")] = 1,
+                [("priced", "unmatched")] = 1,
+                [("remittance", "unmatched")] = 1,
+                [("skipped", "unmatched")] = 1,
+            },
+            counts);
+
+        var rows = await RowsAsync(client, location);
+        var matches = Row(rows, "TESTCLAIM1");
+        Assert.Equal((30m, 30m, 0m), Amounts(matches, "Allowed"));
+        Assert.Equal((23.52m, 23.52m, 0m), Amounts(matches, "Payment"));
+        Assert.Equal(
+            [("CO", "45", null), ("CO", "253", "Sequestration"), ("PR", "2", "Coinsurance")],
+            matches.GetProperty("remittance").GetProperty("adjustments").EnumerateArray().Select(a => (a.GetProperty("group").GetString(), a.GetProperty("reason").GetString(), a.GetProperty("meaning").GetString())));
+        Assert.Equal(JsonValueKind.Null, Assert.Single(matches.GetProperty("comparisons").EnumerateArray()).GetProperty("estimate").GetProperty("trace").ValueKind);
+        var claimSide = matches.GetProperty("remittance");
+        Assert.Equal((45m, 23.52m, 6m), (claimSide.GetProperty("claimCharge").GetMoney(), claimSide.GetProperty("claimPayment").GetMoney(), claimSide.GetProperty("claimPatientResponsibility").GetMoney()));
+
+        var under = Row(rows, "TESTCLAIM2");
+        Assert.Equal("potential_underpayment", Status(under));
+        Assert.Equal((30m, 25m, -5m), Amounts(under, "Allowed"));
+        Assert.Equal((24.50m, 19.60m, -4.90m), Amounts(under, "Payment"));
+        var over = Row(rows, "TESTCLAIM3");
+        Assert.Equal("potential_overpayment", Status(over));
+        Assert.Equal((22.54m, 27.44m, 4.90m), Amounts(over, "Payment"));
+
+        // An adjustment Breaking B cannot interpret keeps the payment from being compared; the allowed amount still is.
+        var uninterpreted = Row(rows, "TESTCLAIM4");
+        Assert.Equal("needs_review", Status(uninterpreted));
+        Assert.Equal(["adjustments_not_interpreted"], Reasons(uninterpreted));
+        Assert.Contains("CO-TEST1", uninterpreted.GetProperty("reasons")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+        Assert.Equal(JsonValueKind.Null, uninterpreted.GetProperty("comparisons")[0].GetProperty("paymentDifference").ValueKind);
+        Assert.Equal(0m, uninterpreted.GetProperty("comparisons")[0].GetProperty("allowedDifference").GetMoney());
+
+        Assert.Equal("no_comparable_estimate", Status(Row(rows, "TESTCLAIM5")));
+        Assert.NotEmpty(Row(rows, "TESTCLAIM5").GetProperty("reasons")[0].GetProperty("text").GetString()!);
+        Assert.Equal(["priced_claim_unanswered"], Reasons(Row(rows, "TESTCLAIM6")));
+        Assert.Equal(["remittance_claim_unmatched"], Reasons(Row(rows, "TESTCLAIM8")));
+        var skipped = Assert.Single(rows, r => r.GetProperty("kind").GetString() == "skipped");
+        Assert.Equal(["remittance_claim_skipped"], Reasons(skipped));
+        Assert.Equal(JsonValueKind.Null, skipped.GetProperty("controlNumber").ValueKind);
+
+        // Filters, downloads, and nothing from either file in the logs or kept beyond the fields reconciliation uses.
+        var filtered = await (await client.Get(location + "/reconciliation/lines?status=potential_underpayment")).JsonAsync();
+        Assert.Equal("TESTCLAIM2", Assert.Single(filtered.GetProperty("lines").EnumerateArray()).GetProperty("controlNumber").GetString());
+        var csv = await (await client.Get(location + "/reconciliation.csv")).Content.ReadAsStringAsync(Cancel);
+        Assert.Contains("PR-2 6.00 (Coinsurance)", csv, StringComparison.Ordinal);
+        Assert.Contains("CO-45 15.00;", csv, StringComparison.Ordinal);
+        var json = await (await client.Get(location + "/reconciliation.json?trace=true")).JsonAsync();
+        Assert.Equal(8, json.GetProperty("lines").GetArrayLength());
+        Assert.Contains(json.GetProperty("lines").EnumerateArray().SelectMany(r => r.GetProperty("comparisons").EnumerateArray()), c => c.GetProperty("estimate").GetProperty("trace").GetArrayLength() > 0);
+        Assert.Equal(8, (await (await client.Get(location + "/reconciliation.ndjson")).Content.ReadAsStringAsync(Cancel)).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal(HttpStatusCode.OK, (await client.Get(location + "/reconciliation-summary.csv")).StatusCode);
+
+        var kept = await KeptAsync(location);
+        foreach (var never in new[] { "TESTPATIENT", "TESTICN", "TESTPROVIDER", "TESTREF", "TESTLINE", "TESTPAYER", Synthetic837.FakeNpi })
+        {
+            Assert.DoesNotContain(never, kept, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(api.Logs, l => l.Contains("TESTCLAIM", StringComparison.Ordinal) || l.Contains("TESTPATIENT", StringComparison.Ordinal) || l.Contains("TESTICN", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "RCN-05")]
+    [Trait("Req", "ING-19")]
+    public async Task An_835_attached_in_review_waits_for_pricing_is_kept_once_and_can_be_compared_as_of_a_cutoff()
+    {
+        var client = api.As("owner-reconcile-review");
+        var location = (await UploadAsync(client, Synthetic837.File(Synthetic837.OneDrugClaim()))).Headers.Location!.ToString();
+        var remittance = Synthetic835.File(23.52m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)]);
+        Assert.Equal(HttpStatusCode.Accepted, (await AttachAsync(client, location, remittance)).StatusCode);
+
+        // The same bytes again are kept once.
+        var again = await AttachAsync(client, location, remittance);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Single((await again.JsonAsync()).GetProperty("files").EnumerateArray());
+
+        // Nothing is compared until the job is priced.
+        await api.RunJobsAsync();
+        Assert.Equal("queued", (await (await client.Get(location + "/reconciliation")).JsonAsync()).GetProperty("state").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await client.Get(location + "/reconciliation/lines")).StatusCode);
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        Assert.Equal("matches_estimate", Status(Assert.Single(await RowsAsync(client, location))));
+
+        // Compared again as of a publication cutoff: each row says so, and so does the note.
+        var future = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(new Uri(location + "/reconciliation", UriKind.Relative), new { publishedAsOf = future }, ApiFactory.Json, Cancel)).StatusCode);
+        var cutoff = await client.PutAsJsonAsync(new Uri(location + "/reconciliation", UriKind.Relative), new { publishedAsOf = "2026-03-01" }, ApiFactory.Json, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, cutoff.StatusCode);
+        await api.RunJobsAsync();
+        var summary = await (await client.Get(location + "/reconciliation")).JsonAsync();
+        Assert.Equal(("complete", "2026-03-01"), (summary.GetProperty("state").GetString(), summary.GetProperty("publishedAsOf").GetString()));
+        Assert.Contains("publication cutoff", summary.GetProperty("note").GetString(), StringComparison.Ordinal);
+        var row = Assert.Single(await RowsAsync(client, location));
+        Assert.Equal("2026-03-01", row.GetProperty("publishedAsOf").GetString());
+
+        // Another owner sees nothing; deleting removes the files and the report, and leaves the job.
+        var other = api.As("owner-reconcile-other");
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Get(location + "/reconciliation")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AttachAsync(other, location, remittance)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync(new Uri(location + "/reconciliation", UriKind.Relative), Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(new Uri(location + "/reconciliation", UriKind.Relative), Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location + "/reconciliation")).StatusCode);
+        Assert.Equal(0, await api.CountAsync("job.remittance_file", location));
+        Assert.Equal(HttpStatusCode.OK, (await client.Get(location)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    public async Task An_835_answers_an_837_job_only_and_an_unreadable_one_is_refused()
+    {
+        var client = api.As("owner-reconcile-csv");
+        var csv = (await UploadAsync(client, $"claim,code,units,date,charge\nTESTCLAIM1,{TestWorld.Drug},3,2026-08-01,45\n", "?priceAll=true", "text/csv")).Headers.Location!.ToString();
+        var remittance = Synthetic835.File(0m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 0m), .. Synthetic835.Line(TestWorld.Drug, 45m, 0m, 0m, [new("CO", "TEST2", 45m)])]);
+        var refused = await AttachAsync(client, csv, remittance);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("/problems/remittance-not-attachable", (await refused.JsonAsync()).GetProperty("type").GetString());
+
+        var location = (await UploadAsync(client, Synthetic837.File(Synthetic837.OneDrugClaim()))).Headers.Location!.ToString();
+        var claims = await AttachAsync(client, location, Synthetic837.File(Synthetic837.OneDrugClaim()));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, claims.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location + "/reconciliation")).StatusCode);
+
+        // A file whose every claim is skipped is refused, naming where.
+        var unreadable = await AttachAsync(client, location, Synthetic835.File(0m, ["CLP*TESTCLAIM1*99*45.00*0.00*0.00*MB"]));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, unreadable.StatusCode);
+        Assert.Contains("remittance claim 1", (await unreadable.JsonAsync()).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0, await api.CountAsync("job.remittance_file", location));
+    }
+
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    public async Task Claims_and_lines_that_could_match_more_than_one_are_listed_without_a_comparison()
+    {
+        var client = api.As("owner-reconcile-uncertain");
+        var location = await PricedJobAsync(client,
+        [
+            Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
+            Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
+            Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug), .. Synthetic837.Line(2, TestWorld.Drug),
+        ]);
+        await AttachAsync(client, location, Synthetic835.File(47.04m,
+        [
+            .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated),
+            .. Synthetic835.Claim("TESTCLAIM2", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated),
+        ]));
+        await api.RunJobsAsync();
+        var rows = await RowsAsync(client, location);
+        Assert.Equal(6, rows.Count);
+        Assert.All(rows, r =>
+        {
+            Assert.Equal("needs_review", Status(r));
+            Assert.Equal(["match_uncertain"], Reasons(r));
+            Assert.Empty(r.GetProperty("comparisons").EnumerateArray());
+        });
+        Assert.Equal(
+            ["claim", "priced line", "remittance claim", "remittance claim", "remittance line", "remittance line"],
+            rows.Select(r => r.GetProperty("reasons")[0].GetProperty("text").GetString()!.Split("More than one ")[1].Split(" could")[0]).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    [Trait("Req", "EDI-02")]
+    public async Task A_packaged_837I_line_paid_nothing_matches_its_estimate_of_nothing()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForReconciliation);
+        try
+        {
+            var client = api.As("owner-reconcile-837i");
+            var body = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit), .. Synthetic837.OutpatientLine(2, TestWorld.Packaged)];
+            var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            await AttachAsync(client, location, Synthetic835.File(0m, [.. Synthetic835.Claim("TESTCLAIM1", 200m, 0m), .. Synthetic835.Line(TestWorld.Packaged, 100m, 0m, 0m, [new("CO", "TEST2", 100m)])]));
+            await api.RunJobsAsync();
+
+            var rows = await RowsAsync(client, location);
+            var packaged = Assert.Single(rows, r => r.GetProperty("kind").GetString() == "matched");
+            Assert.Equal("matches_estimate", Status(packaged));
+            Assert.Equal((0m, 0m, 0m), Amounts(packaged, "Payment"));
+
+            // Medicare allows no separate amount for it, so there is no allowed amount to compare.
+            var comparison = Assert.Single(packaged.GetProperty("comparisons").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, comparison.GetProperty("estimatedAllowed").ValueKind);
+            Assert.Equal(JsonValueKind.Null, comparison.GetProperty("allowedDifference").ValueKind);
+            Assert.Equal("opps", comparison.GetProperty("paymentSystem").GetString());
+            Assert.Equal(["priced_line_unmatched"], Reasons(Assert.Single(rows, r => r.GetProperty("kind").GetString() == "priced")));
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    [Trait("Req", "ADJ-10")]
+    public async Task Both_qualifying_status_comparisons_are_shown_and_a_verdict_that_depends_on_it_needs_review()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var client = api.As("owner-reconcile-qp");
+            var location = await PricedJobAsync(client,
+            [
+                Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100"),
+                Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100"),
+            ]);
+
+            // The file gives neither QP status nor facility setting, so each line has four estimates: outside a facility $60.00,
+            // or $62.00 with QP status; in one, 1.5 units, $45.00 or $46.50.
+            // Allowed 60: (60 - 12) x 0.98 = 47.04 matches the estimate outside a facility without QP status, is 1.96 below
+            // (62 - 12) x 0.98 = 49.00 with it, and above (45 - 12) x 0.98 = 32.34 and (46.50 - 12) x 0.98 = 33.81.
+            // Allowed 70: 54.88 paid is above all four: 45.08, 47.04, 30.38 and 31.85.
+            await AttachAsync(client, location, Synthetic835.File(101.92m,
+            [
+                .. Synthetic835.Claim("TESTCLAIM1", 100m, 47.04m, 12m), .. Synthetic835.Line(TestWorld.PhysicianService, 100m, 47.04m, 60m, [new("CO", "45", 40m), new("PR", "2", 12m), new("CO", "253", 0.96m)]),
+                .. Synthetic835.Claim("TESTCLAIM2", 100m, 54.88m, 14m), .. Synthetic835.Line(TestWorld.PhysicianService, 100m, 54.88m, 70m, [new("CO", "45", 30m), new("PR", "2", 14m), new("CO", "253", 1.12m)]),
+            ]));
+            await api.RunJobsAsync();
+            var rows = await RowsAsync(client, location);
+
+            var depends = Row(rows, "TESTCLAIM1");
+            Assert.Equal("needs_review", Status(depends));
+            Assert.Equal(["between_alternatives"], Reasons(depends));
+            Assert.Equal(
+                [("facility", "notQp", 45m, 32.34m, 14.70m), ("facility", "qp", 46.50m, 33.81m, 13.23m), ("nonFacility", "notQp", 60m, 47.04m, 0m), ("nonFacility", "qp", 62m, 49.00m, -1.96m)],
+                depends.GetProperty("comparisons").EnumerateArray()
+                    .Select(c => (c.GetProperty("setting").GetString(), c.GetProperty("qpStatus").GetString(), c.GetProperty("estimatedAllowed").GetMoney(), c.GetProperty("estimatedPayment").GetMoney(), c.GetProperty("paymentDifference").GetMoney()))
+                    .OrderBy(c => c.Item1, StringComparer.Ordinal).ThenBy(c => c.Item2, StringComparer.Ordinal));
+
+            var over = Row(rows, "TESTCLAIM2");
+            Assert.Equal("potential_overpayment", Status(over));
+            Assert.Equal([30.38m, 31.85m, 45.08m, 47.04m], over.GetProperty("comparisons").EnumerateArray().Select(c => c.GetProperty("estimatedPayment").GetMoney()).Order());
+
+            // The CSV has a row for each comparison, each naming its QP status.
+            var csv = (await (await client.Get(location + "/reconciliation.csv")).Content.ReadAsStringAsync(Cancel)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(9, csv.Length);
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    private async Task<string> PricedJobAsync(HttpClient client, IEnumerable<string> claims)
+    {
+        var location = (await UploadAsync(client, Synthetic837.File([.. Synthetic837.Parties(), .. claims]), "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        Assert.Equal("complete", (await (await client.Get(location)).JsonAsync()).GetProperty("state").GetString());
+        return location;
+    }
+
+    // RCN-01: a reconciliation waiting for a job whose pricing failed fails with it, rather than waiting for ever.
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    [Trait("Req", "BULK-10")]
+    public async Task A_reconciliation_waiting_for_a_job_that_fails_fails_with_it()
+    {
+        var client = api.As("owner-reconcile-failed");
+        var location = (await UploadAsync(client, Synthetic837.File(Synthetic837.OneDrugClaim()))).Headers.Location!.ToString();
+        await AttachAsync(client, location, Synthetic835.File(23.52m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)]));
+
+        // The job's lease expired on its last attempt.
+        var database = api.Services.GetRequiredService<Npgsql.NpgsqlDataSource>();
+        var job = Guid.Parse(location[(location.LastIndexOf('/') + 1)..]);
+        await using (var command = database.CreateCommand("UPDATE job.job SET state = 'running', lease_expires = now() - interval '1 minute', attempts = 3 WHERE id = @job"))
+        {
+            command.Parameters.AddWithValue("job", job);
+            await command.ExecuteNonQueryAsync(Cancel);
+        }
+
+        await api.RunJobsAsync();
+        Assert.Equal("failed", (await (await client.Get(location)).JsonAsync()).GetProperty("state").GetString());
+        var summary = await (await client.Get(location + "/reconciliation")).JsonAsync();
+        Assert.Equal("failed", summary.GetProperty("state").GetString());
+        Assert.Contains("The job failed before it was priced", summary.GetProperty("failure").GetString(), StringComparison.Ordinal);
+
+        // Comparing again cannot wait for pricing that never comes either.
+        var again = await client.PutAsJsonAsync(new Uri(location + "/reconciliation", UriKind.Relative), new { publishedAsOf = (string?)null }, ApiFactory.Json, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, again.StatusCode);
+        Assert.Equal("failed", (await again.JsonAsync()).GetProperty("state").GetString());
+    }
+
+    // RCN-01: a reconciliation left queued on a job that failed, by a race with the job failing, is failed by the next
+    // worker to look for one.
+    [Fact]
+    [Trait("Req", "RCN-01")]
+    public async Task A_queued_reconciliation_of_a_failed_job_is_failed_by_the_next_worker()
+    {
+        var client = api.As("owner-reconcile-swept");
+        var location = (await UploadAsync(client, Synthetic837.File(Synthetic837.OneDrugClaim()))).Headers.Location!.ToString();
+        await AttachAsync(client, location, Synthetic835.File(23.52m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)]));
+        await using (var command = api.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().CreateCommand("UPDATE job.job SET state = 'failed' WHERE id = @job"))
+        {
+            command.Parameters.AddWithValue("job", Guid.Parse(location[(location.LastIndexOf('/') + 1)..]));
+            await command.ExecuteNonQueryAsync(Cancel);
+        }
+
+        Assert.Equal("queued", (await (await client.Get(location + "/reconciliation")).JsonAsync()).GetProperty("state").GetString());
+        await api.RunJobsAsync();
+        var summary = await (await client.Get(location + "/reconciliation")).JsonAsync();
+        Assert.Equal("failed", summary.GetProperty("state").GetString());
+        Assert.Contains("The job failed before it was priced", summary.GetProperty("failure").GetString(), StringComparison.Ordinal);
+    }
+
+    // RCN-02: with no allowed amount, or adjustments that do not add up to the charge less the payment, the amounts that
+    // cannot be relied on are not compared, and each reason is given.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    public async Task Amounts_the_remittance_does_not_support_are_not_compared()
+    {
+        var client = api.As("owner-reconcile-unsupported");
+        var location = await PricedJobAsync(client, Enumerable.Range(1, 2).SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim($"TESTCLAIM{n}"), .. Synthetic837.Line(1, TestWorld.Drug)]));
+        await AttachAsync(client, location, Synthetic835.File(
+            43.52m,
+            [
+                // No allowed amount (AMT B6), though the line balances: 45 - 15 - 6 - 0.48 = 23.52.
+                .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, null, AsEstimated),
+
+                // 45 - 15 - 6 - 0.48 = 23.52 adjusted, yet 20.00 paid.
+                .. Synthetic835.Claim("TESTCLAIM2", 45m, 20m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 20m, 30m, AsEstimated),
+            ]));
+        await api.RunJobsAsync();
+
+        var rows = await RowsAsync(client, location);
+        var unreported = Row(rows, "TESTCLAIM1");
+        Assert.Equal("needs_review", Status(unreported));
+        Assert.Equal(["allowed_not_reported"], Reasons(unreported));
+        var comparison = unreported.GetProperty("comparisons")[0];
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (comparison.GetProperty("allowedDifference").ValueKind, comparison.GetProperty("paymentDifference").ValueKind));
+        Assert.Equal("allowed_not_reported", comparison.GetProperty("paymentNotCompared").GetProperty("reason").GetString());
+
+        var unbalanced = Row(rows, "TESTCLAIM2");
+        Assert.Equal("needs_review", Status(unbalanced));
+        Assert.Contains("line_not_balanced", Reasons(unbalanced));
+        comparison = unbalanced.GetProperty("comparisons")[0];
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (comparison.GetProperty("allowedDifference").ValueKind, comparison.GetProperty("paymentDifference").ValueKind));
+        Assert.Equal(30m, comparison.GetProperty("reportedAllowed").GetMoney());
+    }
+
+    private static async Task<HttpResponseMessage> UploadAsync(HttpClient client, string file, string query = "", string mediaType = "application/edi-x12")
+    {
+        using var content = new StringContent(file, Encoding.UTF8, new MediaTypeHeaderValue(mediaType));
+        return await client.PostAsync(new Uri("/api/v1/jobs" + query, UriKind.Relative), content, Cancel);
+    }
+
+    private static async Task<HttpResponseMessage> AttachAsync(HttpClient client, string location, string file)
+    {
+        using var content = new StringContent(file, Encoding.UTF8, new MediaTypeHeaderValue("application/edi-x12"));
+        return await client.PostAsync(new Uri(location + "/remittances", UriKind.Relative), content, Cancel);
+    }
+
+    private static async Task<List<JsonElement>> RowsAsync(HttpClient client, string location)
+    {
+        var response = await client.Get(location + "/reconciliation/lines?count=500");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return [.. (await response.JsonAsync()).GetProperty("lines").EnumerateArray()];
+    }
+
+    private static JsonElement Row(IEnumerable<JsonElement> rows, string controlNumber) =>
+        Assert.Single(rows, r => r.GetProperty("controlNumber").ValueKind == JsonValueKind.String && r.GetProperty("controlNumber").GetString() == controlNumber);
+
+    private static string? Status(JsonElement row) => row.GetProperty("status").GetProperty("reason").GetString();
+
+    private static List<string?> Reasons(JsonElement row) => [.. row.GetProperty("reasons").EnumerateArray().Select(r => r.GetProperty("reason").GetString())];
+
+    /// <summary>Estimated, reported and difference, of the allowed amount or the payment.</summary>
+    private static (decimal, decimal, decimal) Amounts(JsonElement row, string amount)
+    {
+        var comparison = Assert.Single(row.GetProperty("comparisons").EnumerateArray());
+        return (comparison.GetProperty($"estimated{amount}").GetMoney(), comparison.GetProperty($"reported{amount}").GetMoney(), comparison.GetProperty($"{char.ToLowerInvariant(amount[0])}{amount[1..]}Difference").GetMoney());
+    }
+
+    /// <summary>Every row kept for a job's reconciliation, as text.</summary>
+    private async Task<string> KeptAsync(string location)
+    {
+        await using var command = api.Database.Source.CreateCommand(
+            """
+            SELECT concat_ws('|',
+              (SELECT string_agg(t::text, '|') FROM job.remittance_file t WHERE job_id = @id),
+              (SELECT string_agg(t::text, '|') FROM job.remittance_claim t WHERE job_id = @id),
+              (SELECT string_agg(t::text, '|') FROM job.reconciliation_line t WHERE job_id = @id))
+            """);
+        command.Parameters.AddWithValue("id", Guid.Parse(location.Split('/')[^1]));
+        return (string)(await command.ExecuteScalarAsync(Cancel))!;
+    }
+}
+
+/// <summary>Amounts in the API are strings, as in every result.</summary>
+internal static class MoneyJson
+{
+    public static decimal GetMoney(this JsonElement amount) => decimal.Parse(amount.GetString()!, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+}

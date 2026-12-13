@@ -43,9 +43,28 @@
       "nextSteps": []
     },
     {
+      "code": "adjustments_not_interpreted",
+      "text": "The remittance reduces the payment with adjustments Breaking B does not interpret ({codes}), so the payment is not compared.",
+      "summary": "Adjustments Breaking B does not interpret reduce the payment.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "allowed_not_reported",
+      "text": "The remittance reports no allowed amount for the line, so neither amount is compared.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "amount_unavailable",
       "text": "Not compared: the fee schedule amount is unavailable.",
       "appliesTo": ["charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "amounts_differ_both_ways",
+      "text": "The reported allowed amount and payment differ from the estimate in opposite directions.",
+      "appliesTo": ["reconciliation"],
       "nextSteps": []
     },
     {
@@ -89,6 +108,12 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "between_alternatives",
+      "text": "The verdict depends on the setting or qualifying Alternative Payment Model participant status, which the file does not give, so each comparison is shown.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "by_report",
       "text": "Medicare pays this procedure by report, from the contractor's review of the claim: {why}.",
       "summary": "Medicare pays the procedure by report.",
@@ -101,6 +126,13 @@
       "summary": "A CBSA found from the ZIP code, as an approximation.",
       "appliesTo": ["label"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "changed_in_adjudication",
+      "text": "Medicare paid other inputs than the claim gave: {what}. The estimate prices the claim's.",
+      "summary": "Medicare changed the code, modifiers or units in adjudication.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
     },
     {
       "code": "charge_above",
@@ -138,6 +170,13 @@
       "text": "The charge is zero. Check it. The amounts do not use it.",
       "appliesTo": ["charge"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "claim_adjustments_not_allocated",
+      "text": "The remittance reports adjustments for the whole claim ({codes}), which are not allocated to its lines, so the payment is not compared.",
+      "summary": "Claim-level adjustments are not allocated to lines.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
     },
     {
       "code": "claims_not_linked",
@@ -265,6 +304,13 @@
       "nextSteps": []
     },
     {
+      "code": "estimate_not_comparable",
+      "text": "The estimate is {why}, which is not compared with what Medicare paid.",
+      "summary": "The estimate is not comparable with the reported amount.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "first_rental_months",
       "text": "The amount for each of the first three rental months.",
       "appliesTo": ["label"],
@@ -335,6 +381,12 @@
       "nextSteps": []
     },
     {
+      "code": "line_not_balanced",
+      "text": "The line's adjustments do not add up to its charge less its payment, so its amounts are not compared.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "line_unavailable",
       "text": "Line {lines}: unavailable.",
       "summary": "A line is unavailable.",
@@ -361,6 +413,19 @@
       "summary": "CMS publishes no amounts for the location.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["suppliedRate"]
+    },
+    {
+      "code": "match_uncertain",
+      "text": "More than one {what} could match, so no comparison is shown.",
+      "summary": "The match is uncertain, so no comparison is shown.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "matches_estimate",
+      "text": "Matches estimate: the reported amounts are within one cent of the estimate.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
     },
     {
       "code": "medicare_does_not_pay",
@@ -526,6 +591,18 @@
       "nextSteps": []
     },
     {
+      "code": "needs_review",
+      "text": "Needs review: Breaking B cannot compare this line reliably.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "negative_amounts",
+      "text": "The remittance reports negative amounts, as for a reversal or correction, so the line is not compared.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "no_amount_published",
       "text": "CMS lists this item without an amount for {location}.",
       "summary": "CMS lists the item without an amount for the location.",
@@ -542,6 +619,12 @@
       "code": "no_common_date",
       "text": "It depends on lines estimated as of different dates.",
       "appliesTo": ["amount", "check"],
+      "nextSteps": []
+    },
+    {
+      "code": "no_comparable_estimate",
+      "text": "No comparable estimate for this line.",
+      "appliesTo": ["reconciliation"],
       "nextSteps": []
     },
     {
@@ -665,11 +748,35 @@
       "nextSteps": []
     },
     {
+      "code": "potential_overpayment",
+      "text": "Potential overpayment: the remittance reports more than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "potential_underpayment",
+      "text": "Potential underpayment: the remittance reports less than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "priced_by_report",
       "text": "Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim.",
       "summary": "A modifier's service is priced from its documentation.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["suppliedRate"]
+    },
+    {
+      "code": "priced_claim_unanswered",
+      "text": "No remittance claim has this claim's control number.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "priced_line_unmatched",
+      "text": "No line of the remittance claim has this line's code, modifiers, charge and date.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
     },
     {
       "code": "priced_lines_only",
@@ -798,10 +905,35 @@
       "nextSteps": []
     },
     {
+      "code": "remittance_claim_skipped",
+      "text": "The remittance claim could not be read: {why}",
+      "summary": "The remittance claim could not be read.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "remittance_claim_unmatched",
+      "text": "No claim in the job has this remittance claim's control number.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "remittance_line_unmatched",
+      "text": "No line of the claim has this remittance line's code, modifiers, charge and date.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "rental_ended",
       "text": "Medicare pays rent for at most {months} months.",
       "summary": "Medicare pays rent for a limited number of months.",
       "appliesTo": ["amount", "charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "reported_share_exceeds_allowed",
+      "text": "The deductible and coinsurance the remittance reports are more than the estimated allowed amount.",
+      "appliesTo": ["amount"],
       "nextSteps": []
     },
     {
@@ -871,6 +1003,12 @@
       "code": "surgeons_first_claim",
       "text": "CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others.",
       "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "unmatched",
+      "text": "Unmatched: listed for review, with no comparison.",
+      "appliesTo": ["reconciliation"],
       "nextSteps": []
     },
     {

@@ -14,21 +14,27 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `add_on_contractor_primary` | Add-on code {code} has none of the primary codes CMS lists on this date; the Medicare contractor decides which other primary codes it accepts ({release}). | An add-on code's primary code depends on the Medicare contractor. | finding |  |
 | `add_on_with_primary` | Add-on code {code} is reported with its primary code {primary} on line {primaryLine} ({release}). | An add-on code is reported with its primary code. | finding |  |
 | `add_on_without_primary` | Add-on code {code} is paid only with one of its primary codes, and none is on this date ({release}). | An add-on code has no primary code on the date. | finding |  |
+| `adjustments_not_interpreted` | The remittance reduces the payment with adjustments Breaking B does not interpret ({codes}), so the payment is not compared. | Adjustments Breaking B does not interpret reduce the payment. | reconciliation |  |
+| `allowed_not_reported` | The remittance reports no allowed amount for the line, so neither amount is compared. |  | reconciliation |  |
 | `amount_unavailable` | Not compared: the fee schedule amount is unavailable. |  | charge |  |
+| `amounts_differ_both_ways` | The reported allowed amount and payment differ from the estimate in opposite directions. |  | reconciliation |  |
 | `anesthesia_supervised` | Medically supervised (modifier AD): {units} base units and no time units. The contractor may allow one more unit when the physician documents being present at induction. | Medically supervised: base units only. | label |  |
 | `area_wage_index` | Estimated with the wage index of {area} before reclassification, not the hospital's own, and without its quality reporting, 340B or rural status. Enter the hospital's CCN for its own estimate. | Estimated with an area's wage index, not the hospital's own. | label | Enter |
 | `assistant_documentation` | Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary. |  | label |  |
 | `assumed_alone` | Assumes no other fee schedule service by the same practitioner that day. Such a service would leave none for this one. |  | check | Enter |
 | `before_edits` | Before edits: {edits} could change this amount and could not be evaluated. | Edits that could change the amount were not evaluated. | amount, charge |  |
 | `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | Breaking B has no release published by the date asked for. | request | Enter |
+| `between_alternatives` | The verdict depends on the setting or qualifying Alternative Payment Model participant status, which the file does not give, so each comparison is shown. |  | reconciliation |  |
 | `by_report` | Medicare pays this procedure by report, from the contractor's review of the claim: {why}. | Medicare pays the procedure by report. | amount, result |  |
 | `cbsa_from_zip` | CBSA {area} was found from ZIP code {zip}: the Census Bureau's ZIP Code Tabulation Area of that number lies in its counties, by CMS's county to CBSA crosswalk. A ZIP code's area is approximate; enter the CBSA if it differs. | A CBSA found from the ZIP code, as an approximation. | label | Enter |
+| `changed_in_adjudication` | Medicare paid other inputs than the claim gave: {what}. The estimate prices the claim's. | Medicare changed the code, modifiers or units in adjudication. | reconciliation |  |
 | `charge_above` | The charge is above the fee schedule amount. |  | charge |  |
 | `charge_above_limiting` | The charge is above the limiting charge of {amount}. | The charge is above the limiting charge. | charge |  |
 | `charge_below` | The charge is below the fee schedule amount. Medicare pays based on your charge. |  | charge |  |
 | `charge_below_uncapped` | The charge is below the fee schedule amount. |  | charge |  |
 | `charge_equal` | The charge equals the fee schedule amount. |  | charge |  |
 | `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
+| `claim_adjustments_not_allocated` | The remittance reports adjustments for the whole claim ({codes}), which are not allocated to its lines, so the payment is not compared. | Claim-level adjustments are not allocated to lines. | reconciliation |  |
 | `claims_not_linked` | Units on other claims in the file are not counted: this claim's patient or billing provider could not be matched to them reliably. |  | check |  |
 | `co_surgery_documentation` | Medicare pays two surgeons for this procedure only with documentation that both were medically necessary. |  | label |  |
 | `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |
@@ -49,6 +55,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_units` | Assumes 1 unit. |  | label | Enter |
 | `depends_on_lines` | It depends on the setting or qualifying status of line {lines}, which is not entered. | It depends on another line's setting or qualifying status, which is not entered. | amount, charge, label |  |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
+| `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
 | `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
@@ -60,10 +67,13 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `level_i_not_served` | CPT codes are left out here because CPT content is not enabled for this channel. |  | fact |  |
 | `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | amount, charge, check, fact |  |
 | `limiting_charge` | Not assigned: the patient can owe up to the limiting charge of {amount}, less what Medicare pays. | Not assigned: the patient can owe up to the limiting charge. | label |  |
+| `line_not_balanced` | The line's adjustments do not add up to its charge less its payment, so its amounts are not compared. |  | reconciliation |  |
 | `line_unavailable` | Line {lines}: unavailable. | A line is unavailable. | total |  |
 | `lines_conflict` | Lines {lines} cannot be billed together as entered: {why}. | Lines cannot be billed together as entered. | amount | Enter |
 | `linked_line_unavailable` | It depends on line {lines}, which is unavailable. | It depends on a line that is unavailable. | amount, check |  |
 | `location_not_published` | CMS publishes no amounts for {location}. | CMS publishes no amounts for the location. | amount, result | Supply a rate |
+| `match_uncertain` | More than one {what} could match, so no comparison is shown. | The match is uncertain, so no comparison is shown. | reconciliation |  |
+| `matches_estimate` | Matches estimate: the reported amounts are within one cent of the estimate. |  | reconciliation |  |
 | `medicare_does_not_pay` | Medicare does not pay for this service: {status}. | Medicare does not pay for the service. | amount, charge, result |  |
 | `mips_entered` | Includes a Merit-based Incentive Payment System (MIPS) adjustment of {percent} percent as entered, not verified. On an assigned claim it changes what Medicare pays, not what the patient pays. | Includes a Merit-based Incentive Payment System adjustment as entered, not verified. | label |  |
 | `missing_input` | Enter {input}. | An input that pricing needs is missing. | amount, check, result | Enter |
@@ -88,9 +98,12 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `national_amount` | National fee schedule amount. Add a service location for a local estimate. |  | label | Enter |
 | `nearest_prior_release` | The estimate uses data from before the date of service, as you asked. |  | check |  |
 | `needs_claim_information` | It depends on {what}, which the line does not say. | It depends on claim information the line does not give. | check |  |
+| `needs_review` | Needs review: Breaking B cannot compare this line reliably. |  | reconciliation |  |
+| `negative_amounts` | The remittance reports negative amounts, as for a reversal or correction, so the line is not compared. |  | reconciliation |  |
 | `no_amount_published` | CMS lists this item without an amount for {location}. | CMS lists the item without an amount for the location. | amount, result | Supply a rate |
 | `no_charge` | Not compared: no charge supplied. |  | charge | Enter |
 | `no_common_date` | It depends on lines estimated as of different dates. |  | amount, check |  |
+| `no_comparable_estimate` | No comparable estimate for this line. |  | reconciliation |  |
 | `no_data_for_date` | Breaking B has no data for {date} from this source: {source}. | Breaking B has no data for the date of service from a source. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `no_dataset_for_date_or_setting` | Breaking B has no data for the date or setting. |  | check, fact | Load data |
 | `no_edit_matched` | No published edit matched the checks performed. |  | finding |  |
@@ -109,7 +122,11 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `paid_through_apc` | Paid once through {apc}, which covers the services it packages. | Paid once through another APC, which covers the services it packages. | label |  |
 | `patient_responsibility_unknown` | The facts given do not establish what the patient owes. |  | amount |  |
 | `postoperative_shared` | If another physician also billed postoperative care, the postoperative share is divided by the days each was responsible for the patient. |  | label |  |
+| `potential_overpayment` | Potential overpayment: the remittance reports more than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong. |  | reconciliation |  |
+| `potential_underpayment` | Potential underpayment: the remittance reports less than the estimate. Review the claim; Breaking B does not conclude that a payment was wrong. |  | reconciliation |  |
 | `priced_by_report` | Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim. | A modifier's service is priced from its documentation. | amount, result | Supply a rate |
+| `priced_claim_unanswered` | No remittance claim has this claim's control number. |  | reconciliation |  |
+| `priced_line_unmatched` | No line of the remittance claim has this line's code, modifiers, charge and date. |  | reconciliation |  |
 | `priced_lines_only` | For priced lines only. Not included: line {lines}. | For priced lines only. | label |  |
 | `provisional` | Provisional estimate as of {reference}, not your date of service {date}. | Provisional estimate as of a reference date, not the date of service. | label |  |
 | `ptp_bypassed` | Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}). | A modifier bypasses a procedure-to-procedure edit. | finding |  |
@@ -129,7 +146,11 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `reference_status_as_entered` | Deductible status as entered. |  | label |  |
 | `reference_unavailable` | CMS reference amount unavailable: {why} | CMS reference amount unavailable. | reference |  |
 | `reference_year` | The estimate is as of another calendar year, so it does not reflect annual updates such as rates and the deductible. |  | label |  |
+| `remittance_claim_skipped` | The remittance claim could not be read: {why} | The remittance claim could not be read. | reconciliation |  |
+| `remittance_claim_unmatched` | No claim in the job has this remittance claim's control number. |  | reconciliation |  |
+| `remittance_line_unmatched` | No line of the claim has this remittance line's code, modifiers, charge and date. |  | reconciliation |  |
 | `rental_ended` | Medicare pays rent for at most {months} months. | Medicare pays rent for a limited number of months. | amount, charge |  |
+| `reported_share_exceeds_allowed` | The deductible and coinsurance the remittance reports are more than the estimated allowed amount. |  | amount |  |
 | `requested_date` | Calculated for the requested date. |  | label |  |
 | `requires_claim_history` | It needs earlier claims that Breaking B cannot see. |  | check |  |
 | `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply, and CMS's file layout says the contractor prices the service if it is covered. This is the amount CMS publishes. |  | label |  |
@@ -141,6 +162,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `supplied_rate` | Estimate using your supplied rate. |  | label |  |
 | `supplied_rate_total` | Includes supplied rates. |  | label |  |
 | `surgeons_first_claim` | CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others. |  | label |  |
+| `unmatched` | Unmatched: listed for review, with no comparison. |  | reconciliation |  |
 | `unusual_services` | With modifier {modifier}, your Medicare contractor may pay more after reviewing the documentation; without it, the fee schedule amount applies. | The contractor may pay more after reviewing the documentation. | label |  |
 | `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. |  | label |  |
 | `zip_needs_plus_four` | ZIP code {zip} spans more than one locality. Enter all nine digits. | The ZIP code spans more than one locality. | amount, result | Enter |

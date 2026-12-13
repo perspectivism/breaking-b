@@ -6009,6 +6009,104 @@ Response `200`:
 "{\"claim\":1,\"line\":1,\"controlNumber\":\"TESTCLAIM1\",\"input\":{\"code\":\"J0739\",\"modifiers\":[],\"units\":\"3\",\"dateOfService\":\"2026-08-01\",\"zip\":null,\"state\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null,\"setting\":null,\"ccn\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"J0739\",\"modifiers\":[],\"dateOfService\":\"2026-08-01\",\"units\":3,\"location\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"units\",\"dateOfService\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":\"Special coverage instructions apply\",\"text\":\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",\"source\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"coverage\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"part-b-drugs\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"23.52\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"6.00\"},{\"deductible\":\"notMet\",\"value\":\"30.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-08-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"uniform\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeAboveFeeSchedule\",\"reason\":{\"reason\":\"charge_above\",\"text\":\"The charge is above the fee schedule amount.\"},\"charge\":\"45.00\",\"feeSchedule\":\"30.00\",\"allowed\":\"30.00\",\"difference\":\"15.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"part-b-drugs\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic part-b-drugs data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-09-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"part-b-drugs.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.ptp-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"common.mue\",\"status\":\"partiallyChecked\",\"reasons\":[{\"reason\":\"not_published_by_cms\",\"text\":\"CMS does not publish what is needed.\"},{\"reason\":\"mue_not_published\",\"text\":\"No published MUE was found for this code; CMS keeps some MUE values confidential.\"}],\"affects\":[],\"findings\":[]},{\"check\":\"common.add-on-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"part-b-drugs.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n{\"claim\":2,\"line\":1,\"controlNumber\":\"TESTCLAIM2\",\"input\":{\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"units\":\"1\",\"dateOfService\":\"2026-05-01\",\"zip\":\"00010\",\"state\":null,\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null,\"setting\":null,\"ccn\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"dateOfService\":\"2026-05-01\",\"units\":1,\"location\":{\"zip\":\"00010\",\"state\":null,\"cbsa\":null,\"ccn\":null},\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"modifiers\",\"units\",\"dateOfService\",\"zip\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":null,\"text\":\"No CMS coverage indicator is published for this code.\",\"source\":null,\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"dmepos\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"80.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"100.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"62.72\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"16.00\"},{\"deductible\":\"notMet\",\"value\":\"80.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-05-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"local\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeBelowFeeSchedule\",\"reason\":{\"reason\":\"charge_below\",\"text\":\"The charge is below the fee schedule amount. Medicare pays based on your charge.\"},\"charge\":\"80.00\",\"feeSchedule\":\"100.00\",\"allowed\":\"80.00\",\"difference\":\"-20.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"dmepos\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic dmepos data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-06-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"dmepos.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.mue\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"dmepos.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n"
 ```
 
+### POST `/api/v1/jobs/{id}/remittances`
+
+Attach an 835 remittance file to an 837 job, for payment reconciliation. The body is the 835 file itself, streamed: at most 100 MB and 50,000 claims, read once and never stored; only the fields reconciliation uses are kept, until the job is deleted. Up to 10 files per job, attached while it is in review, queued, running or complete. The reconciliation runs once the job is complete, and again after each file; if the job fails, it fails too, with the reason. Attaching a file whose bytes match one already attached keeps one copy and returns 200. A file that cannot be read gets 422, with the reason.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [ReconciliationSummary](#reconciliationsummary) · 202 [ReconciliationSummary](#reconciliationsummary) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 413 [ProblemDetails](#problemdetails) · 415 [ProblemDetails](#problemdetails) · 422 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/v1/jobs/{id}/reconciliation`
+
+The payment reconciliation's state, counts by status, attached files and provider-level adjustments.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 [ReconciliationSummary](#reconciliationsummary) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### PUT `/api/v1/jobs/{id}/reconciliation`
+
+Compare again, with the releases published by a cutoff (ING-19) or with the job's own data.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Body:** [ReconciliationRequestBody](#reconciliationrequestbody)
+
+**Responses:** 202 [ReconciliationSummary](#reconciliationsummary) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### DELETE `/api/v1/jobs/{id}/reconciliation`
+
+Delete the attached 835 files and the report at once; the job stays.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 204 · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/v1/jobs/{id}/reconciliation/lines`
+
+Report rows in order, a page at a time, filtered by status or kind. Rows carry no estimate steps here; the JSON and NDJSON downloads do on request.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+| `after` | query | no | integer | The next value of the page before. |
+| `count` | query | no | integer | Rows per page, 1 to 500; 100 when left out. |
+| `status` | query | no | string | matches_estimate, potential_underpayment, potential_overpayment, needs_review, no_comparable_estimate or unmatched. |
+| `kind` | query | no | string | matched, priced (a priced line alone), remittance (a remittance line alone) or skipped (a remittance claim not read). |
+
+**Responses:** 200 [ReconciliationLinesBody](#reconciliationlinesbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/v1/jobs/{id}/reconciliation.csv`
+
+Report rows as CSV, values escaped so spreadsheets do not run them as formulas.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/v1/jobs/{id}/reconciliation-summary.csv`
+
+The report's summary as CSV, to go with reconciliation.csv.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+
+**Responses:** 200 · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/v1/jobs/{id}/reconciliation.json`
+
+The full report as JSON: the summary and every row, with each estimate's steps when trace=true.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+| `trace` | query | no | boolean |  |
+
+**Responses:** 200 string · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### GET `/api/v1/jobs/{id}/reconciliation.ndjson`
+
+One report row per line as newline-delimited JSON, with each estimate's steps when trace=true.
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | yes | string (uuid) |  |
+| `trace` | query | no | boolean |  |
+
+**Responses:** 200 · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
 ## Schemas
 
 ### AboutResponse
@@ -6344,6 +6442,22 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `id` | string (uuid) | yes |  |
 | `detail` | string | yes |  |
+
+### Comparison
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `paymentSystem` | string | yes |  |
+| `setting` | string |  |  |
+| `qpStatus` | string |  |  |
+| `estimatedAllowed` | string |  |  |
+| `reportedAllowed` | string |  |  |
+| `allowedDifference` | string |  |  |
+| `estimatedPayment` | string |  |  |
+| `reportedPayment` | string |  |  |
+| `paymentDifference` | string |  |  |
+| `paymentNotCompared` | [ReasonBody](#reasonbody) |  |  |
+| `estimate` | [EstimateBody](#estimatebody) |  |  |
 
 ### ComparisonBody
 
@@ -7343,6 +7457,18 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `lastPage` | integer | yes |  |
 | `url` | string | yes |  |
 
+### PricedSide
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `claim` | integer | yes |  |
+| `line` | integer | yes |  |
+| `code` | string | yes |  |
+| `modifiers` | string[] | yes |  |
+| `dateOfService` | string (date) | yes |  |
+| `charge` | string | yes |  |
+| `units` | string | yes |  |
+
 ### PriceRequestBody
 
 | Field | Type | Required | Description |
@@ -7440,6 +7566,55 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `text` | string | yes |  |
 | `lines` | integer | yes |  |
 
+### ReconciliationLinesBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lines` | [ReconciliationResult](#reconciliationresult)[] | yes |  |
+| `next` | integer | yes | Send as after for the next page; null on the last. |
+
+### ReconciliationRequestBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `publishedAsOf` | string (date) | yes | Compare with the releases CMS had published by this day; null for the data the job was priced with. |
+
+### ReconciliationResult
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | string | yes |  |
+| `status` | [ReasonBody](#reasonbody) | yes |  |
+| `reasons` | [ReasonBody](#reasonbody)[] |  |  |
+| `controlNumber` | string |  |  |
+| `priced` | [PricedSide](#pricedside) |  |  |
+| `remittance` | [RemittanceSide](#remittanceside) |  |  |
+| `comparisons` | [Comparison](#comparison)[] |  |  |
+| `publishedAsOf` | string (date) |  |  |
+| `bundleId` | string |  |  |
+
+### ReconciliationStatusCount
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | string | yes |  |
+| `status` | string | yes |  |
+| `text` | string | yes |  |
+| `lines` | integer | yes | Rows of this kind and status: lines, or remittance claims not read for kind skipped. |
+
+### ReconciliationSummary
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `state` | string | yes |  |
+| `publishedAsOf` | string (date) | yes |  |
+| `queuedAt` | string (date-time) | yes |  |
+| `finishedAt` | string (date-time) | yes |  |
+| `failure` | string | yes |  |
+| `note` | string | yes |  |
+| `counts` | [ReconciliationStatusCount](#reconciliationstatuscount)[] | yes |  |
+| `files` | [RemittanceFileSummary](#remittancefilesummary)[] | yes |  |
+
 ### ReferenceBody
 
 | Field | Type | Required | Description |
@@ -7464,11 +7639,75 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `releases` | [AdminRelease](#adminrelease)[] | yes |  |
 
+### RemittanceFileSummary
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | integer | yes |  |
+| `attachedAt` | string (date-time) | yes |  |
+| `claimsRead` | integer | yes |  |
+| `claimsSkipped` | integer | yes |  |
+| `payments` | [ReportedPayment](#reportedpayment)[] | yes |  |
+
+### RemittanceSide
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | integer | yes |  |
+| `claim` | integer | yes |  |
+| `line` | integer |  |  |
+| `claimStatus` | string | yes |  |
+| `claimCharge` | string |  |  |
+| `claimPayment` | string |  |  |
+| `claimPatientResponsibility` | string |  |  |
+| `claimAdjustments` | [ReportedAdjustment](#reportedadjustment)[] |  |  |
+| `claimRemarks` | string[] |  |  |
+| `qualifier` | string |  |  |
+| `code` | string |  |  |
+| `modifiers` | string[] |  |  |
+| `originalCode` | string |  |  |
+| `originalModifiers` | string[] |  |  |
+| `from` | string (date) |  |  |
+| `through` | string (date) |  |  |
+| `unitsPaid` | string |  |  |
+| `originalUnits` | string |  |  |
+| `charge` | string |  |  |
+| `payment` | string |  |  |
+| `allowed` | string |  |  |
+| `adjustments` | [ReportedAdjustment](#reportedadjustment)[] |  |  |
+| `remarks` | string[] |  |  |
+
 ### RemovalBody
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `confirmation` | string | yes | The words "remove all CPT content". |
+
+### ReportedAdjustment
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `group` | string | yes |  |
+| `reason` | string | yes |  |
+| `amount` | string | yes |  |
+| `quantity` | string | yes |  |
+| `meaning` | string | yes |  |
+
+### ReportedPayment
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `transaction` | integer | yes |  |
+| `totalPayment` | string | yes |  |
+| `providerAdjustments` | [ReportedProviderAdjustment](#reportedprovideradjustment)[] | yes |  |
+
+### ReportedProviderAdjustment
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fiscalPeriod` | string (date) | yes |  |
+| `reason` | string | yes |  |
+| `amount` | string | yes |  |
 
 ### RequestBody
 

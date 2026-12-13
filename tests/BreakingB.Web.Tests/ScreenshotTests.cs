@@ -34,6 +34,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         ["compare-range.png"] = t => t.CompareRangeAsync(),
         ["glossary-popover.png"] = t => t.GlossaryPopoverAsync(),
         ["held-release.png"] = t => t.HeldReleaseAsync(),
+        ["job-reconciliation.png"] = t => t.ReconciliationAsync(),
         ["job-review-837i.png"] = t => t.InstitutionalReviewAsync(),
         ["job-review.png"] = t => t.JobReviewAsync(),
         ["job-summary.png"] = t => t.JobSummaryAsync(),
@@ -239,6 +240,47 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         var summary = page.GetByRole(AriaRole.Region, new() { Name = "Summary" });
         await Expect(summary).ToContainTextAsync("Allowed totals");
         return await summary.ScreenshotAsync(Shot());
+    }
+
+    /// <summary>
+    /// A synthetic 837P job's payment reconciliation (RCN-01, RCN-05, DSN-08): one line paid as estimated, one with a
+    /// lower allowed amount, and a provider-level adjustment kept with the payment.
+    /// </summary>
+    private async Task<byte[]> ReconciliationAsync()
+    {
+        var owner = $"screenshots-{Guid.NewGuid():N}";
+        var claims = Synthetic837.File(
+            [.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, Drug), Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, Drug)]);
+        var id = await JobAsync(owner, claims, priceAll: true, "application/edi-x12");
+
+        // Charge 45 - 15 - 6 - 0.48 = 23.52 paid on 30 allowed; charge 45 - 20 - 5 - 0.40 = 19.60 paid on 25 allowed.
+        var remittance = Synthetic835.File(
+            41.87m,
+            [
+                .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)]),
+                .. Synthetic835.Claim("TESTCLAIM2", 45m, 19.60m, 5m), .. Synthetic835.Line(Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)]),
+            ],
+            [Synthetic835.ProviderAdjustment("WO", 1.25m)]);
+        using (var client = web.As(owner, "User"))
+        {
+            using var content = new StringContent(remittance, System.Text.Encoding.UTF8, "application/edi-x12");
+            using var response = await client.PostAsync(new Uri($"/api/v1/jobs/{id}/remittances", UriKind.Relative), content, TestContext.Current.CancellationToken);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        await web.RunJobsAsync();
+
+        // The attachment time, pinned like the page's clock.
+        await using (var pin = web.Database.Source.CreateCommand("UPDATE job.remittance_file SET attached_at = '2026-05-01T12:00:00Z' WHERE job_id = @job"))
+        {
+            pin.Parameters.AddWithValue("job", Guid.Parse(id));
+            await pin.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        var page = await OpenAsync(1280, $"/jobs/{id}", "Bulk job", "User", owner);
+        var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
+        await Expect(reconciliation).ToContainTextAsync("Potential underpayment");
+        return await reconciliation.ScreenshotAsync(Shot());
     }
 
     /// <summary>Uploads a file, a CSV unless said otherwise, as its owner and, with priceAll, prices it; returns the job's ID.</summary>

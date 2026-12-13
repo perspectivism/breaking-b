@@ -65,7 +65,7 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | `ingest check` | Removes Current Procedural Terminology (CPT) content if an Admin asked, carries out waiting requests, looks for a mapping pack, checks every dataset and document that is due, and sends new notices to webhooks |
 | `ingest commands` | Removes CPT content if an Admin asked, carries out waiting requests (load, approve, reject, retry, roll back), and sends new notices to webhooks |
 | `ingest watch` | Runs until stopped, for Docker Compose: `ingest check` at start and whenever it is due (looked at hourly), and `ingest commands` within 15 seconds of a waiting request ([Docker Compose](deployment/docker-compose.md)) |
-| `jobs run` | Runs until stopped: prices queued bulk jobs, looking for one every 5 seconds while idle; when stopped, a held job may finish within `Jobs__StopGrace` |
+| `jobs run` | Runs until stopped: prices queued bulk jobs, then compares queued payment reconciliations of complete jobs, looking for one every 5 seconds while idle; when stopped, a held job may finish within `Jobs__StopGrace` |
 | `db tunnel <host> <port>` | Relays `127.0.0.1:5432` in its pod to PostgreSQL until stopped, for `db-connect.sh` ([database access](deployment/database-access.md#azure)); needs no connection string |
 | `ingest reprocess <release>` | Loads a release that is not in use yet again, from its archived file if there is one |
 | `ai check` | Sends one fixed sentence to each role's deployment, also while AI is off, and prints each result, the signed-in object ID and `AI: available`, or what failed ([local setup](ai-features.md#local-setup)) |

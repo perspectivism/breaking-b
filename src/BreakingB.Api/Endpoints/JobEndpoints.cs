@@ -36,7 +36,7 @@ public static class JobEndpoints
     /// <summary>The longest text a reviewed field may hold; every real value is far shorter.</summary>
     /// <summary>Whether a request is an upload, which has its own body limit (BULK-03).</summary>
     public static bool IsUpload(HttpRequest request) =>
-        HttpMethods.IsPost(request.Method) && request.Path.Equals(Path, StringComparison.OrdinalIgnoreCase);
+        HttpMethods.IsPost(request.Method) && (request.Path.Equals(Path, StringComparison.OrdinalIgnoreCase) || ReconciliationEndpoints.IsRemittance(request.Path));
 
     /// <summary>The media types an upload may declare; the file is read by its content, never by its type (SEC-04).</summary>
     public static readonly string[] UploadTypes = ["application/edi-x12", "application/octet-stream", "text/csv", "text/plain"];
@@ -107,6 +107,7 @@ public static class JobEndpoints
                 DownloadAsync(id, context, database, clock, "results.ndjson", "application/x-ndjson", (results, _, output, ct) => ResultFiles.WriteNdjsonAsync(results, output, trace == true, ct)))
             .Produces<string>(StatusCodes.Status200OK, "application/x-ndjson").ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("One line per row as newline-delimited JSON, with traces when trace=true");
+        jobs.MapReconciliation();
 
         app.MapGet(AdminEndpoints.Path + "/jobs", HealthAsync)
             .RequireAuthorization(Policies.Admin)
@@ -569,7 +570,7 @@ public static class JobEndpoints
             $"job-{id}-{name}");
     }
 
-    private static ProblemHttpResult NotComplete(string state) => TypedResults.Problem(
+    internal static ProblemHttpResult NotComplete(string state) => TypedResults.Problem(
         title: "Not complete", detail: $"Downloads are ready when the job is complete; this one is {state}.",
         statusCode: StatusCodes.Status409Conflict, type: "/problems/job-not-complete");
 

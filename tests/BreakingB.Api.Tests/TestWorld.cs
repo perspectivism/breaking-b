@@ -148,6 +148,53 @@ public static class TestWorld
             .ToFrozenDictionary(z => z, z => (IReadOnlyList<ZctaCounty>)[new ZctaCounty(County, Row("zcta_county", 1))]), Always),
     };
 
+    /// <summary>A device whose OPPS payment is packaged, status indicator N: a known $0 Medicare payment (synthetic).</summary>
+    public const string Packaged = "C1889";
+
+    /// <summary>
+    /// <see cref="ForInpatientOnly"/> with <see cref="Packaged"/> in the OPPS, for payment reconciliation's known $0 line
+    /// (RCN-02); on bundle 4, which jobs can pin.
+    /// </summary>
+    public static readonly Snapshot ForReconciliation = ForInpatientOnly with
+    {
+        Bundle = 4,
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit), Code(InpatientOnly), Code(OutpatientDrug), Code(Packaged)],
+            Modifiers.Select(m => Code(m))), Always),
+        Opps = Dataset("opps", new OppsRelease(new Dictionary<string, OppsRate>
+        {
+            [InpatientOnly] = new("C", null, null, null, null, null, Row("rate_opps", 2)),
+            [OutpatientDrug] = new("G", "9002", 50, null, 10, null, Row("rate_opps", 3)),
+            [Packaged] = new("N", null, null, null, null, null, Row("rate_opps", 4)),
+            [Visit] = new("V", "5012", 100, null, 20, null, Row("rate_opps", 1)),
+        }.ToFrozenDictionary()), Always),
+    };
+
+    /// <summary>
+    /// A practitioner service under the physician fee schedule: 1 work and 1 practice expense relative value unit outside
+    /// a facility, indices of 1 in state XX's locality, so 2 x $30.00 = $60.00, or 2 x $31.00 = $62.00 for a qualifying
+    /// APM participant (synthetic).
+    /// </summary>
+    public const string PhysicianService = "G0402";
+
+    /// <summary><see cref="Snapshot"/> with <see cref="PhysicianService"/> in the physician fee schedule (ADJ-10).</summary>
+    public static readonly Snapshot ForQualifyingStatus = Snapshot with
+    {
+        Bundle = 4,
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit), Code(PhysicianService, pricing: "11")],
+            Modifiers.Select(m => Code(m))), Always),
+        Physician = Dataset("physician-fee-schedule", new PhysicianRelease(
+            [(PhysicianService, string.Empty, new PhysicianRate
+            {
+                Status = "A", Work = 1, PeNonfacility = 1, NonfacilityNa = false, PeFacility = 0.5m, FacilityNa = false, Malpractice = 0, Pctc = "0", GlobalDays = "XXX",
+                MultipleProcedure = "0", Bilateral = "0", Assistant = "9", CoSurgeons = "9", Team = "9", ImagingFamily = "99", ConversionFactor = 30,
+                Opps = new OppsValues(0, 0, 0), Row = Row("rate_pfs", 1),
+            })],
+            [(PhysicianService, string.Empty, new QpRate(31, new OppsValues(0, 0, 0), Row("rate_pfs_qp", 1)))],
+            [("0", "0", new Gpci(1, 1, 1, Row("pfs_gpci", 1)))]), Always),
+    };
+
     /// <summary>A hospital bed, rented under the capped rental rules: $50.00 a month in state XX (synthetic).</summary>
     public const string Bed = "E0260";
 
