@@ -289,12 +289,13 @@ export class WorksheetPage {
     );
   }
 
-  /** A hospital chosen in the search enters its CCN (PS-06). */
+  /** A county chosen in the search enters its CBSA (WS-01). */
   protected chooseCounty(item: Schemas['CountyItem']): void {
     this.county.set(item);
     this.setWorksheet('cbsa', item.cbsa);
   }
 
+  /** A hospital chosen in the search enters its CCN (PS-06). */
   protected chooseHospital(item: Schemas['HospitalItem']): void {
     this.hospital.set(item);
     this.setWorksheet('ccn', item.ccn);

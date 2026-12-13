@@ -398,8 +398,12 @@ public sealed class OppsTests
         Assert.Equal(ReasonCodes.InputInvalid, Estimate(Done(Procedure, ccn: Waived), data: Unlisted).Show()[0]);
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: MentalHealth), data: Unlisted).Show()[0]);
 
-        // A drug is paid at the national rate, whatever the hospital.
+        // A drug is paid at the national rate, whatever the hospital; so is a rate the wage index does not adjust, such
+        // as a brachytherapy source's (U), at a hospital whose wage index is not worked out: quality reporting met, no
+        // 340B remedy offset and no rural adjustment leave its rate of 50.00.
         Assert.Equal("50.00", Estimate(Done(Drug, ccn: Children), data: Unlisted).Show()[0]);
+        Assert.Equal("50.00", Estimate(Done(Brachytherapy, ccn: Reclassified), data: Unlisted).Show()[0]);
+        Assert.Equal("50.00", Estimate(Done(Brachytherapy, ccn: Stale), data: Unlisted).Show()[0]);
     }
 
     // A code only the OPPS pays here offers its setting, which no physician fee schedule rate asks for.

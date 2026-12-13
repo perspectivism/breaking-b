@@ -32,7 +32,7 @@ internal sealed record OppsProviderHospital(
 
     private static bool Blank(string? value) => value is null || value.Trim().All(c => c == '0');
 
-    /// <summary>The hospital, or why its OPPS payment cannot be worked out.</summary>
+    /// <summary>The hospital, or why its OPPS payment cannot be worked out; <see cref="Unworkable"/> adds why its wage index cannot.</summary>
     public static (OppsProviderHospital? Hospital, Reason? Problem) Find(LineContext line, Served<FrozenDictionary<string, OppsProvider>> providers, OppsProvider provider)
     {
         var ccn = provider.Ccn;
@@ -59,7 +59,7 @@ internal sealed record OppsProviderHospital(
 
         var enrollments = line.Data.HospitalEnrollments.On(line.Day);
         var hospital = new OppsProviderHospital(provider, providers, tables, enrollments?.Data.GetValueOrDefault(ccn), enrollments);
-        return (hospital, hospital.Unworkable(line));
+        return (hospital, null);
     }
 
     /// <summary>The hospital's name, by its enrollment where CMS lists it, else its CCN alone.</summary>
@@ -77,8 +77,9 @@ internal sealed record OppsProviderHospital(
     private RowSource TableSource(LineContext line, FileRow row, string field) => line.Data.IppsWageIndex.Source(Tables, row, field, line.Day);
 
     // DetermineCbsa: indicator Y or D takes the reclassified CBSA, blank the actual one; 1 or 2 a special wage index
-    // when the record is from the year of service. Return codes 50, 51 and 52 leave the claim unpriced.
-    private Reason? Unworkable(LineContext line)
+    // when the record is from the year of service. Return codes 50, 51 and 52 leave the claim unpriced. Asked only for a
+    // wage-adjusted line: a rate the wage index does not adjust is priced without it.
+    internal Reason? Unworkable(LineContext line)
     {
         var indicator = Provider.SpecialPayment?.Trim() ?? string.Empty;
         string? why = indicator switch

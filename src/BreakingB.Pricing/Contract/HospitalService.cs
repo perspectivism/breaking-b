@@ -85,7 +85,7 @@ public sealed class HospitalService(Snapshots snapshots)
         providers is null || enrolled is null
             ? []
             : providers.Values
-                .Where(p => !hospitals.ContainsKey(p.Ccn) && p.PaidUnderOpps && (p.Termination is not { } end || end >= date) && p.CbsaActual?.Trim() is { Length: > 0 })
+                .Where(p => !hospitals.ContainsKey(p.Ccn) && p.PaidUnderOpps && p.InEffect(date) && p.CbsaActual?.Trim() is { Length: > 0 })
                 .Select(p => (Provider: p, Enrollment: enrolled.GetValueOrDefault(p.Ccn)))
                 .Where(p => p.Enrollment is not null)
                 .Select(p => new HospitalItem(p.Provider.Ccn, p.Enrollment!.Shown, p.Provider.CbsaActual!.Trim(), p.Provider.RuralSoleCommunity, "name"));

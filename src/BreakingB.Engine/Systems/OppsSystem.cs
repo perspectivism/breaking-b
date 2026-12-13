@@ -373,6 +373,7 @@ public sealed class OppsSystem : PaymentSystem
             }
 
             (psf, var problem) = OppsProviderHospital.Find(line, providers, provider);
+            problem ??= Wage.Contains(indicator) ? psf!.Unworkable(line) : null;
             if (problem is not null)
             {
                 return new Hospital(null, hospitals, null, null, false, null) { Problem = problem };

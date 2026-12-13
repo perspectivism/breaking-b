@@ -39,7 +39,7 @@ Option 1.
 - Good: children's and cancer hospitals, and others outside the impact file, are found by name and priced with the wage index CMS's Pricer applies, each step sourced.
 - Good: the IPPS tables and enrollments are public CMS files on hosts already allowed.
 - Bad: a record changed since the impact file was made can give a different wage index from the impact file's for the same hospital; the impact file still wins where it lists the hospital.
-- Bad: reclassified hospitals outside the impact file, and the cost-report payments, are not estimated ([known limitations](../known-limitations.md)).
+- Bad: the wage-adjusted lines of reclassified hospitals outside the impact file, and the cost-report payments, are not estimated ([known limitations](../known-limitations.md)).
 - Bad: no repository test yet compares the worked-out wage index with an official reference ([open item 87](../open-items.md#decisions)).
 
 ## Related
