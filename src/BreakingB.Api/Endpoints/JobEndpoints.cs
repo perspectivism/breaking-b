@@ -333,9 +333,9 @@ public static class JobEndpoints
             var lines = claim.Lines.Select(l => kept?.Lines.TryGetValue(l.Line, out var stored) == true
                 ? new ReadLine(
                     l.Line,
-                    l.Fields with { PlaceOfService = stored.Fields.PlaceOfService, Setting = stored.Fields.Setting, Ccn = stored.Fields.Setting is null ? null : l.Fields.Ccn },
+                    l.Fields with { PlaceOfService = stored.Fields.PlaceOfService, ProviderType = stored.Fields.ProviderType, Setting = stored.Fields.Setting, Ccn = stored.Fields.Setting is null ? null : l.Fields.Ccn },
                     Places: stored.Places)
-                : new ReadLine(l.Line, l.Fields with { Setting = null, Ccn = null })).ToList();
+                : new ReadLine(l.Line, l.Fields with { ProviderType = null, Setting = null, Ccn = null })).ToList();
             var entered = kept is { } k
                 ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)
                     && (l.Fields.Zip != stored.Fields.Zip || l.Fields.State != stored.Fields.State)).Select(l => l.Number).ToHashSet()

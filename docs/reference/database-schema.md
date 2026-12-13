@@ -1025,6 +1025,24 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((practice_expense > (0)::numeric))`
 - `CHECK ((work > (0)::numeric))`
 
+### ref.provider_taxonomy
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `specialty` | text |  |  |
+| `provider_type` | text |  |  |
+| `taxonomy` | text |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `INDEX btree (release_id)`
+
 ### ref.rate_ambulance
 
 | Column | Type | Required | Default |

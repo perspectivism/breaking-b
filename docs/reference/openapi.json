@@ -10915,6 +10915,12 @@
               "string"
             ]
           },
+          "providerType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "ccn": {
             "type": [
               "null",

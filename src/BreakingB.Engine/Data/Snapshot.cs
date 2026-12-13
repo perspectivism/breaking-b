@@ -46,6 +46,12 @@ public sealed record Snapshot
     /// <summary>The counties each Census ZIP Code Tabulation Area lies in, by its five digits (PS-06).</summary>
     public Dataset<FrozenDictionary<string, IReadOnlyList<ZctaCounty>>> ZipCounties { get; init; } = new("zcta-county", "ZIP code areas by county", []);
 
+    /// <summary>
+    /// CMS's Medicare provider taxonomy crosswalk, by taxonomy code as written in a claim, trimmed (EDI-01): what a bulk
+    /// job reads an 837P rendering provider's taxonomy as.
+    /// </summary>
+    public Dataset<FrozenDictionary<string, IReadOnlyList<ProviderTaxonomy>>> ProviderTaxonomies { get; init; } = new("provider-taxonomy", "Medicare provider taxonomy crosswalk", []);
+
     /// <summary>CMS's OPPS payment by code (addendum B), a release a quarter (PS-OPPS).</summary>
     public Dataset<OppsRelease> Opps { get; init; } = new("opps", "OPPS payment by code", []);
 
@@ -109,7 +115,7 @@ public sealed record Snapshot
         AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, Codes.Loaded, ContractorFees.Loaded,
         Drugs.Loaded, Equipment.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
         OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
-        SupplierUnitLimits.Loaded, ZipCounties.Loaded,
+        ProviderTaxonomies.Loaded, SupplierUnitLimits.Loaded, ZipCounties.Loaded,
     ];
 
     /// <summary>The dates of service a dataset prices; nothing for an unknown ID.</summary>

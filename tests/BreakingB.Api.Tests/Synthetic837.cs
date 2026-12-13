@@ -89,6 +89,16 @@ public static class Synthetic837
         $"N4*TESTTOWN*{TestWorld.State}*{zip}",
     ];
 
+    /// <summary>
+    /// A rendering provider with a taxonomy code (S11 edits 2310B.PRV and 2420A.PRV): before a claim's first line for the
+    /// claim, after a line for that line.
+    /// </summary>
+    public static IEnumerable<string> Rendering(string taxonomy, string qualifier = "PE") =>
+    [
+        "NM1*82*1*SYNTHETIC*RENDERER",
+        $"PRV*{qualifier}*PXC*{taxonomy}",
+    ];
+
     /// <summary>A claim's CLM segment, with a control number and the facility code in CLM05.</summary>
     public static string Claim(string controlNumber, string placeOfService = "11") => $"CLM*{controlNumber}*30***{placeOfService}:B:1*Y*A*Y*Y";
 

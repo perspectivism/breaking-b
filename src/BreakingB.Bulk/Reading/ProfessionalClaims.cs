@@ -154,6 +154,10 @@ public static partial class ProfessionalClaims
                 case "DTP":
                     draft?.Date(segment);
                     break;
+                case "PRV" when draft is not null && entity == "82":
+                    // The rendering provider's taxonomy, for the claim (2310B) or a line (2420A) (S11; S13 item 24J).
+                    draft.Taxonomy(segment);
+                    break;
             }
         }
 
@@ -185,6 +189,7 @@ public static partial class ProfessionalClaims
         private bool _serviceGiven;
         private string? _serviceZip;
         private string? _pickupZip;
+        private string? _taxonomy;
 
         public ClaimDraft(int number, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional)
         {
@@ -432,6 +437,28 @@ public static partial class ProfessionalClaims
             };
         }
 
+        /// <summary>
+        /// The rendering provider's taxonomy code: PRV01 PE, PRV02 PXC, PRV03 the code, up to 50 characters (S11 edits
+        /// 2310B.PRV and 2420A.PRV), before the first line for the claim and after a line for that line. Only an 837P
+        /// names a rendering provider; any other PRV is not read.
+        /// </summary>
+        public void Taxonomy(Segment prv)
+        {
+            if (institutional || prv[1] != "PE" || prv[2] != "PXC" || prv[3].Length is 0 or > 50)
+            {
+                return;
+            }
+
+            if (_lines.Count == 0)
+            {
+                _taxonomy = prv[3];
+            }
+            else
+            {
+                _lines[^1].Taxonomy = prv[3];
+            }
+        }
+
         public void Date(Segment dtp)
         {
             // The line's date of service: DTP with qualifier 472 in the line's loop (S1 Table 40; S2 Figure 3).
@@ -508,7 +535,7 @@ public static partial class ProfessionalClaims
                 !_serviceGiven,
                 _pickupZip);
             // An uncoded line is left out; the others keep their place in the file as their number.
-            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => (Line: l, Number: i + 1)).Where(l => !l.Line.Uncoded).Select(l => l.Line.Read(l.Number))], places, parties)
+            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => (Line: l, Number: i + 1)).Where(l => !l.Line.Uncoded).Select(l => l.Line.Read(l.Number, _taxonomy))], places, parties)
             {
                 Institutional = institutional,
             };
@@ -552,7 +579,11 @@ public static partial class ProfessionalClaims
         /// <summary>The line's own ambulance pickup ZIP code (2420G).</summary>
         public string? PickupZip { get; set; }
 
-        public ReadLine Read(int number)
+        /// <summary>The line's own rendering provider's taxonomy (2420A).</summary>
+        public string? Taxonomy { get; set; }
+
+        /// <param name="claimTaxonomy">The claim's rendering provider's taxonomy (2310B), for a line that names none of its own.</param>
+        public ReadLine Read(int number, string? claimTaxonomy)
         {
             var fields = Fields! with { DateOfService = Day };
             var flag = Minutes ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts anesthesia minutes, which this version does not price.")
@@ -560,7 +591,7 @@ public static partial class ProfessionalClaims
                 : Days ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts days, which this version does not price on an outpatient bill.")
                 : null;
             var places = ServiceZip is null && PickupZip is null ? null : new LinePlaces(ServiceZip, PickupZip);
-            return new ReadLine(number, Minutes || Days ? fields with { Units = null } : fields, flag, places);
+            return new ReadLine(number, Minutes || Days ? fields with { Units = null } : fields, flag, places) { Taxonomy = Taxonomy ?? claimTaxonomy };
         }
     }
 }

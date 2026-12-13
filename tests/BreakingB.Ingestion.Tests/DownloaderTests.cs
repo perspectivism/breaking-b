@@ -139,6 +139,19 @@ public sealed class DownloaderTests
         Assert.Equal([TimeSpan.FromSeconds(1)], site.Time.Waits);
     }
 
+    [Fact]
+    [Trait("Req", "EDI-01")]
+    [Trait("Req", "ING-11")]
+    public async Task A_catalog_is_read_as_json_and_anything_else_is_refused()
+    {
+        var json = "{\"dataset\": []}"u8.ToArray();
+        var catalog = new Site(_ => Ok(json, "application/json"));
+        Assert.Equal(json, (await catalog.ReadCatalogAsync()).ToArray());
+
+        var page = new Site(_ => Ok("<html></html>"u8.ToArray(), "text/html"));
+        Assert.Equal(DownloadFailure.WrongContent, (await Assert.ThrowsAsync<DownloadException>(page.ReadCatalogAsync)).Failure);
+    }
+
     private static HttpResponseMessage Ok(byte[] body, string type = "application/zip")
     {
         var content = new ByteArrayContent(body);
@@ -169,6 +182,9 @@ public sealed class DownloaderTests
         public Task<DownloadedFile> DownloadAsync(Stream destination) =>
             new Downloader(new HttpClient(this) { Timeout = Timeout }, Hosts, Time).DownloadAsync(
                 Address, new ExpectedFile(FileFormat.Zip, 1000, 50_000), destination, TestContext.Current.CancellationToken);
+
+        public async Task<ReadOnlyMemory<byte>> ReadCatalogAsync() =>
+            await new Downloader(new HttpClient(this) { Timeout = Timeout }, Hosts, Time).ReadCatalogAsync(new Uri("https://www.cms.gov/data.json"), TestContext.Current.CancellationToken);
 
         public async Task<DownloadFailure> FailAsync(Stream? destination = null) =>
             (await Assert.ThrowsAsync<DownloadException>(() => DownloadAsync(destination ?? new MemoryStream()))).Failure;

@@ -120,6 +120,15 @@ public static class TestWorld
         }.ToFrozenDictionary()), Always),
     };
 
+    /// <summary>A made-up taxonomy code that CMS's crosswalk would list for a nurse practitioner (specialty 50).</summary>
+    public const string NurseTaxonomy = "SYN-NP-1";
+
+    /// <summary>A made-up taxonomy code listed for two physician specialties, one written without its leading zero.</summary>
+    public const string PhysicianTaxonomy = "SYN-MD-1";
+
+    /// <summary>A made-up taxonomy code listed for a psychologist billing independently (62) and a clinical psychologist (68).</summary>
+    public const string PsychologistTaxonomy = "SYN-PSY-1";
+
     // A made-up CBSA and county, built at run time.
     private static readonly string Area = new('7', 5);
     private static readonly string County = 1001.ToString("D5", CultureInfo.InvariantCulture);
@@ -322,8 +331,18 @@ public static class TestWorld
         {
             new(GeneralCcn, GeneralNpi, On("2020-01-01"), null, "00", "1", Row("opps_provider", 1)),
         }.ToFrozenDictionary(p => p.Ccn), Always),
+        // Made-up taxonomy codes, in a shape no real code has, as CMS's crosswalk would list them (EDI-01).
+        ProviderTaxonomies = Dataset("provider-taxonomy", new Dictionary<string, IReadOnlyList<ProviderTaxonomy>>
+        {
+            [NurseTaxonomy] = [new("50", "Nurse Practitioner", Row("provider_taxonomy", 1))],
+            [PhysicianTaxonomy] = [new("11", "Physician/Internal Medicine", Row("provider_taxonomy", 2)), new("1", "Physician/Internal Medicine", Row("provider_taxonomy", 3))],
+            [PsychologistTaxonomy] = [new("62", "Psychologist, Clinical", Row("provider_taxonomy", 4)), new("68[2]", "Psychologist, Clinical", Row("provider_taxonomy", 5))],
+        }.ToFrozenDictionary(), Always),
         Policy = new Policy([.. new[]
             {
+                // The share nurse practitioners are paid, as data/rules/policy.json states it from chapter 12 of the
+                // Claims Processing Manual.
+                ("pfs-practitioner-npp", 0.85m),
                 (Policy.Coinsurance, 0.2m), (Policy.Deductible, 100m), (Policy.Sequestration, 0.02m), ("opps-copayment-cap", 1736m), ("opps-labor-share", 0.6m),
                 ("opps-multiple-procedure", 0.5m), ("opps-remedy-offset", 0.9951m), ("opps-reporting-ratio", 0.9805m), ("opps-rural-adjustment", 1.071m),
             }

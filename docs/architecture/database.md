@@ -75,6 +75,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.opps_rank" : artifact_id
   "release.artifact" ||--o{ "ref.opps_remedy_offset" : artifact_id
   "release.artifact" ||--o{ "ref.pfs_gpci" : artifact_id
+  "release.artifact" ||--o{ "ref.provider_taxonomy" : artifact_id
   "release.artifact" ||--o{ "ref.rate_ambulance" : artifact_id
   "release.artifact" ||--o{ "ref.rate_asc_ancillary" : artifact_id
   "release.artifact" ||--o{ "ref.rate_asc_surgical" : artifact_id
@@ -124,6 +125,7 @@ erDiagram
   "release.release" ||--o{ "ref.opps_rank" : release_id
   "release.release" ||--o{ "ref.opps_remedy_offset" : release_id
   "release.release" ||--o{ "ref.pfs_gpci" : release_id
+  "release.release" ||--o{ "ref.provider_taxonomy" : release_id
   "release.release" ||--o{ "ref.rate_ambulance" : release_id
   "release.release" ||--o{ "ref.rate_asc_ancillary" : release_id
   "release.release" ||--o{ "ref.rate_asc_surgical" : release_id

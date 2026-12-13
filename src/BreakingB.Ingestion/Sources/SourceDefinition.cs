@@ -20,6 +20,12 @@ public sealed class SourceDefinition
     /// <summary>Set when the landing page links a page for each release, which links the file.</summary>
     public string? ReleasePage { get; init; }
 
+    /// <summary>
+    /// What the landing pages are: web pages (the default), or a data catalog in the federal Data Catalog Vocabulary
+    /// (DCAT) format, such as data.cms.gov's, for a dataset whose own page lists no file links (ADR 0043).
+    /// </summary>
+    public CatalogFormat Catalog { get; init; }
+
     public required LinkRule Links { get; init; }
 
     /// <summary>Such as <c>/license/ama?file=&lt;path&gt;</c> (ING-21).</summary>
@@ -202,6 +208,12 @@ public sealed class SourceDefinition
             throw new InvalidDataException("A workbook or Parquet file cannot be read from a release that may hold Level I content.");
         }
 
+        // A catalog lists one plain file for each release, under the release's title.
+        if (Catalog == CatalogFormat.Dcat && (ReleasePage is not null || LicensePages.Count > 0 || Download.Format != DownloadFormat.Text || Terms.LicenseRequired))
+        {
+            throw new InvalidDataException("A dcat catalog lists plain files: it takes no releasePage, licensePages or terms.licenseRequired, and download.format text.");
+        }
+
         if (LicensePages.Any(p => !p.StartsWith('/') || !p.EndsWith("=<path>", StringComparison.Ordinal)))
         {
             throw new InvalidDataException("A license page must look like /page?name=<path>.");
@@ -271,6 +283,16 @@ public sealed class DownloadRule
 
     /// <summary>A ZIP file, as CMS publishes; or one plain text file, as the Census Bureau publishes its relationship files.</summary>
     public DownloadFormat Format { get; init; }
+}
+
+/// <summary>What a source's landing pages are.</summary>
+public enum CatalogFormat
+{
+    /// <summary>Web pages whose links are the releases.</summary>
+    Html,
+
+    /// <summary>A DCAT catalog in JSON: each dataset whose title the link text matches is a release, its CSV distribution the file.</summary>
+    Dcat,
 }
 
 public enum DownloadFormat

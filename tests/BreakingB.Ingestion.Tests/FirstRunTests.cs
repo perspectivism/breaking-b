@@ -94,6 +94,12 @@ public sealed class FirstRunTests
             ("2026Q3/" + OppsSourceTests.ProviderMember, await OppsSourceTests.Parquet(new OppsSourceTests.ProviderRecord { providerCcn = "990001", effectiveDate = new DateTime(2025, 10, 1) })),
             ("padding", new byte[1_000_000])));
 
+        // CMS's taxonomy crosswalk, listed in data.cms.gov's catalog; its codes are made up (EDI-01).
+        bench.Cms.Json(ProviderTaxonomySourceTests.Catalog, ProviderTaxonomySourceTests.CatalogOf(ProviderTaxonomySourceTests.Entry(
+            "Medicare Provider and Supplier Taxonomy Crosswalk : 2026-08-01", "2026-08-24", ProviderTaxonomySourceTests.Csv("2026-08/a/Crosswalk_August_2026.csv"))));
+        bench.Cms.Csv("https://data.cms.gov/sites/default/files/2026-08/a/Crosswalk_August_2026.csv", System.Text.Encoding.UTF8.GetBytes(
+            ProviderTaxonomySourceTests.Header + "\r\n" + string.Concat(Enumerable.Range(1, 400).Select(i => $"50,Nurse Practitioner,SYN-NP-{i},Synthetic\r\n"))));
+
         bench.Cms.Links(CodingEditSourceTests.AddOnPage, ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/medicare-ncci-q1-add-code-edits-120126.zip"));
 
         await bench.CheckAsync();

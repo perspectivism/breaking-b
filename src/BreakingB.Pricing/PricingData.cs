@@ -80,6 +80,7 @@ public static class PricingData
             PractitionerPairs = await releases.EachAsync("ncci-ptp-practitioner", ReadPairEditsAsync),
             PractitionerUnitLimits = await releases.EachAsync("ncci-mue-practitioner", ReadUnitLimitsAsync),
             PrimaryCareShortage = reference.PrimaryCareShortage,
+            ProviderTaxonomies = await releases.EachAsync("provider-taxonomy", ReadProviderTaxonomiesAsync),
             SupplierUnitLimits = await releases.EachAsync("ncci-mue-dme-supplier", ReadUnitLimitsAsync),
             ZipCounties = await releases.EachAsync("zcta-county", ReadZipCountiesAsync),
         };
@@ -285,6 +286,17 @@ public static class PricingData
         return new(
             rows.ToFrozenDictionary(r => r.Cbsa, r => new AscWageIndex(r.Cbsa, r.Name, r.WageIndex, files.Row(r.Artifact, r.Member, r.Number))),
             counties.ToFrozenDictionary(r => r.Fips, r => new CountyArea(r.Fips, r.County, r.State, r.Cbsa, countyFiles.Row(r.Artifact, r.Member, r.Number))));
+    }
+
+    // A row without a taxonomy or a specialty says nothing about either; the codes are keyed as a claim writes them.
+    private static async Task<FrozenDictionary<string, IReadOnlyList<ProviderTaxonomy>>> ReadProviderTaxonomiesAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("provider_taxonomy");
+        var rows = await connection.QueryAsync<(string Taxonomy, string Specialty, string? Type, Guid Artifact, string Member, int Number)>(
+            "SELECT taxonomy, specialty, provider_type, artifact_id, source_member, source_row FROM ref.provider_taxonomy WHERE release_id = @release AND taxonomy IS NOT NULL AND specialty IS NOT NULL",
+            new { release });
+        return rows.GroupBy(r => r.Taxonomy.Trim().ToUpperInvariant(), StringComparer.Ordinal)
+            .ToFrozenDictionary(g => g.Key, g => (IReadOnlyList<ProviderTaxonomy>)[.. g.Select(r => new ProviderTaxonomy(r.Specialty, r.Type, files.Row(r.Artifact, r.Member, r.Number)))], StringComparer.Ordinal);
     }
 
     // A part of a county in no ZCTA has no ZCTA, and places no ZIP code.

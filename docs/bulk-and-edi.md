@@ -65,8 +65,9 @@ Dates are `YYYY-MM-DD`, `MM/DD/YYYY`, `M/D/YYYY` or `YYYYMMDD`. The ZIP column i
 - Reads the 837 professional claim of implementation `005010X222A1`, the one CMS's companion guides name for Medicare ([S1](#sources-and-field-rules)). 837I files are [read too](#837i-files). An 835 remittance file uploaded as a job is refused with a message: it is [attached](#payment-reconciliation) to the job of the 837 file it answers.
 - Reads only the fields [listed below](#field-rules); everything else is skipped and never kept.
 - One interchange per file, with one functional group, as Medicare requires (S1).
-- Prices Level II HCPCS lines with the payment systems this release supports. Physician fee schedule pricing arrives in release R2. Lines with Current Procedural Terminology (CPT, HCPCS Level I) codes need licensed CPT content enabled by an Admin ([data licensing](data-licensing.md#cpt-content)); otherwise they are flagged.
-- Not read yet, so never used: the rendering provider's taxonomy, which physician fee schedule pricing reads in release R2, the rendering provider's identifier, and national drug code quantities (drug lines use the HCPCS units).
+- Prices Level II HCPCS lines with the payment systems this release supports. Lines with Current Procedural Terminology (CPT, HCPCS Level I) codes need licensed CPT content enabled by an Admin ([data licensing](data-licensing.md#cpt-content)); otherwise they are flagged.
+- **Provider type.** The rendering provider's taxonomy, given for the claim or for a line, sets the line's provider type for physician fee schedule pricing, such as a nurse practitioner's lower amount. CMS's [taxonomy crosswalk](reference/dataset-inventory.md#provider-taxonomy) for the date of service gives the taxonomy's Medicare specialty codes, and chapter 26 of the Claims Processing Manual gives the type each code bills as ([S12, S25](#sources-and-field-rules)). A taxonomy the crosswalk does not list, lists for more than one type, or lists for a specialty Breaking B does not price by, such as a psychologist billing independently, leaves the line priced as a physician's. The billing provider's taxonomy is not used: no source says it stands for the rendering provider's. The taxonomy is not kept; the provider type is, in the line's `input` in the JSON results, and a claim opened as a worksheet takes it when every line has the same one.
+- Not read, so never used: the rendering provider's identifier, and national drug code quantities (drug lines use the HCPCS units).
 
 **Claims that cannot be priced.** A claim with no service lines, more than 50 lines, a line without a professional service, a code or modifier of the wrong shape, a malformed charge, unit count or date (including a range whose first date is after its second), units counted other than as units or minutes, a line without a date of service, or a service facility or pickup address without a usable ZIP code is skipped and listed with its position and reason; the rest of the file continues. A line counting anesthesia minutes is flagged, because this release does not price anesthesia.
 
@@ -113,7 +114,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | S9 | [CMS 837I companion guide 10.0](https://www.cgsmedicare.com/pdf/edi/837I_compguide.pdf), August 2026, from CGS |
 | S10 | [CMS 835 companion guide 8.0](https://www.cgsmedicare.com/pdf/edi/835_compguide.pdf), August 2026, from CGS |
 | S11 | [CMS Pub. 100-20, Transmittal 11535](https://www.cms.gov/files/document/r11535otn.pdf), Change Request 12784, August 5, 2022: the Combined Common Edits and Enhancements Module edits the Medicare contractors apply to 837P claims |
-| S12 | [Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26.pdf), items 24A, 24B and 32 of the CMS-1500 form |
+| S12 | [Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26.pdf), items 24A, 24B and 32 of the CMS-1500 form; revision 14466 (May 27, 2026), sections 10.8.2 and 10.8.3: the Medicare specialty codes of physicians and of other practitioners |
 | S13 | [CMS-1500 crosswalk to 837P loops and segments](https://med.noridianmedicare.com/web/jeb/topics/claim-submission/cms-1500-crosswalk-emc-loops-segments), from Medicare contractor Noridian, updated April 23, 2024 |
 | S14 | [Claims Processing Manual, chapter 25](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c25.pdf), revision 12423 (December 20, 2023), form locators 4, 42, 44, 45 and 46 of the CMS-1450 form |
 | S15 | [CMS-1450 paper claim to electronic claim crosswalk (5010)](https://medicare.fcso.com/edi/edi-cms-1450-paper-claim-electronic-claim-crosswalk-5010), from Medicare contractor First Coast, January 14, 2026 |
@@ -126,6 +127,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | S22 | [CMS Pub. 100-20, Transmittal 1318](https://www.cms.gov/files/document/r1318otnpdf), Change Request 8297: the allowed amount in `AMT` `B6` for a line, and the deductible and coinsurance as group PR with reasons 1 and 2 |
 | S23 | [CMS Pub. 100-04, Transmittal 2739](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r2739cp.pdf), Change Request 8378, July 25, 2013: reason 253 for sequestration |
 | S24 | [835 version 4010A1 to 5010 crosswalk](https://www.cms.gov/Medicare/Billing/ElectronicBillingEDITrans/downloads/remittance4010a1to5010.pdf), from CMS |
+| S25 | Medicare Provider and Supplier Taxonomy Crosswalk, from CMS, listed in the [data.cms.gov catalog](https://data.cms.gov/data.json): each Medicare specialty code with the provider taxonomy codes that go with it, releases of October 2021 to August 2026 checked ([decision 0043](adr/0043-catalog-discovery.md)) |
 
 ### Field rules
 
@@ -168,7 +170,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | `SV105` | The line's place of service, which takes precedence over the claim's | S1, the note before Table 21; S11 edit 2400.SV105; S12 item 24B; S13 |
 | `DTP01` `472`, `DTP02` `D8`, `DTP03` | The line's date of service, as `CCYYMMDD` | S1 Table 40; S2 Figure 3; S11 |
 | `DTP02` `RD8`, `DTP03` | A range, as `CCYYMMDD-CCYYMMDD`, whose first date is not after the second. Priced on the first date, which Medicare takes as the line's date of service, with `SV104` counting the services in it | S11 edits 2400.DTP03; S8 section 70.1; S6 section 210; S12 item 24A |
-| `PRV01` `PE`, `PRV02` `PXC`, `PRV03` | The rendering provider's taxonomy, for the claim (2310B) or a line (2420A). Read from release R2, which prices by provider type | S11 edits 2310B and 2420A; S13 |
+| `PRV01` `PE`, `PRV02` `PXC`, `PRV03` | After `NM1*82`, the rendering provider's taxonomy, at most 50 characters, for the claim (2310B, before the first `LX`) or a line (2420A), whose own takes precedence. Any other qualifier is skipped | S11 edits 2310B.PRV and 2420A.PRV; S13 item 24J |
 
 In an 837I file, the envelope, `HL`, `NM1*IL`, `DMG` and `N4` rules above apply as written, with these differences and additions:
 

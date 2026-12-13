@@ -27,6 +27,7 @@ const FOOTER = `## Related
 
 const FORMATS = { csv: "separated by commas, tabs or `|`", excel: "Excel", fixed: "fixed-width" };
 const DATES = {
+  linkMonthOnward: "from the month its link names, until a later release",
   linkQuarter: "the quarter that the month its link names starts",
   linkQuarterOnward: "from the quarter that the month its link names starts, until a later release",
   linkYear: "the calendar year its link names",

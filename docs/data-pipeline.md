@@ -96,6 +96,7 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | --- | --- |
 | `version` | Raised with every change; the highest version in use wins |
 | `landingPages`, `links` | The pages, and patterns for the link text, which must match all of it. The text becomes the release name only if it is at most 80 letters, digits, spaces and plain punctuation. File addresses are never stored here |
+| `catalog` | `dcat` where the landing page is a Data Catalog Vocabulary (DCAT) catalog in JavaScript Object Notation (JSON), such as data.cms.gov's, rather than a web page: each dataset entry whose title matches `links` is a release, with its one comma-separated values (CSV) file ([decision 0043](adr/0043-catalog-discovery.md)). Such a source has no release or license pages |
 | `links.effective` | For link text with no year: a pattern for the date the release takes effect in the text around the link |
 | `links.address` | A pattern for the link's address, which must match, giving more values for the name, such as a part number, and the year where neither the link text nor `links.effective` gives one |
 | `links.name` | The release name, built from values the patterns found, where the link text is not a name to show, for example because it quotes codes |
@@ -108,7 +109,7 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on, read from its `main` element or the part `terms.part` names; `licenseRequired` when even a direct link needs [an accepted license](data-licensing.md#license-pages) |
 | `files` | For each table: the archive member, its format (separated by commas, tabs or ` | `, Excel, Parquet or fixed-width), where its service dates come from, and its fields. Without it, releases are listed but not loaded |
 
-Service dates come from the text above the column names, every row's quarter, the link's year or quarter, the release's other files, or, for data CMS posts again only when it changes, the link's year or quarter onward (`linkYearOnward`, `linkQuarterOnward`): until a later release covers the date.
+Service dates come from the text above the column names, every row's quarter, the link's year or quarter, the release's other files, or, for data CMS posts again only when it changes, the link's year, quarter or month onward (`linkYearOnward`, `linkQuarterOnward`, `linkMonthOnward`): until a later release covers the date.
 
 A fixed-width file can also have:
 
@@ -158,7 +159,7 @@ Every loaded row keeps its file, archive member and row number, and each file th
 
 ## Downloads
 
-- Only from `www.cms.gov`, `medicare.fcso.com` for [First Coast's fees](payment-systems/contractor-fees.md), and `www.census.gov` and `www2.census.gov` for the Census Bureau's ZIP code areas ([decision 0041](adr/0041-zip-code-areas.md)), over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too and stays on the host first asked (a mapping pack's GitHub downloads excepted). A dataset's landing pages, release pages and files stay on the site it is published on; a release whose file is elsewhere is held. An edit cannot add or change a field's constant, its part of the file name or a position in a file without column names; only a mapping pack can. A plain `http://` link to the host of the page that lists it, on the default port, as some CMS pages still write for their license pages, is read over HTTPS; any other is refused.
+- Only from `www.cms.gov`, `data.cms.gov` for CMS's [taxonomy crosswalk](bulk-and-edi.md#837p-files), `medicare.fcso.com` for [First Coast's fees](payment-systems/contractor-fees.md), and `www.census.gov` and `www2.census.gov` for the Census Bureau's ZIP code areas ([decision 0041](adr/0041-zip-code-areas.md)), over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too and stays on the host first asked (a mapping pack's GitHub downloads excepted). A dataset's landing pages, release pages and files stay on the site it is published on; a release whose file is elsewhere is held. An edit cannot add or change a field's constant, its part of the file name or a position in a file without column names; only a mapping pack can. A plain `http://` link to the host of the page that lists it, on the default port, as some CMS pages still write for their license pages, is read over HTTPS; any other is refused.
 - One request a second at most, identified as Breaking B, and unchanged files are not sent again.
 - A server error or timeout is retried up to three times, waiting as long as CMS asks, up to five minutes.
 - The content type, file signature and size must fit. A web page instead of the file is never parsed.
@@ -315,7 +316,7 @@ In the web app, the **Medicare data** page (linked in the footer) lists the rele
 
 Open notices are in `release.notice`, firing alerts in `ops.alert` ([alerts](specification/operations.md#alerts)), both on the Status page, and every page of the web app shows Admins a banner while releases are held or notices are open (ING-07, ING-14). Every step is in `release.release_event`, and failed checks in `release.validation_result`. Anything unexpected makes the command fail, after it has done the rest; a page that cannot be read leaves a notice. Alerts and wider failures: [Operations](specification/operations.md#failures-and-recovery).
 
-**Webhooks ([ADR 0017](adr/0017-notifications.md)).** After each `ingest` command, every notice not yet sent goes to every webhook an Admin registered, as JavaScript Object Notation (JSON) with only its type, kind, dataset, text, time and a link into administration, which needs sign-in. The link starts with the worker's `Notifications__AppUrl`, an `https` address. A notice is marked sent once every webhook took it, or after a day of trying; until then each run sends it again, so a webhook can get it more than once. Notices from before the first webhook are not sent. A webhook that did not take it is named on the command's error output by its host only.
+**Webhooks ([ADR 0017](adr/0017-notifications.md)).** After each `ingest` command, every notice not yet sent goes to every webhook an Admin registered, as JSON with only its type, kind, dataset, text, time and a link into administration, which needs sign-in. The link starts with the worker's `Notifications__AppUrl`, an `https` address. A notice is marked sent once every webhook took it, or after a day of trying; until then each run sends it again, so a webhook can get it more than once. Notices from before the first webhook are not sent. A webhook that did not take it is named on the command's error output by its host only.
 
 ## Settings
 

@@ -43,6 +43,12 @@ internal sealed class FakeCms : HttpMessageHandler
     /// <summary>A plain text file, as the Census Bureau serves its relationship files.</summary>
     public void Text(string address, byte[] content) => _answers[address] = (HttpStatusCode.OK, "text/plain", content);
 
+    /// <summary>A data catalog in JSON, as data.cms.gov serves its own.</summary>
+    public void Json(string address, byte[] content) => _answers[address] = (HttpStatusCode.OK, "application/json", content);
+
+    /// <summary>A comma-separated file, as data.cms.gov serves its releases.</summary>
+    public void Csv(string address, byte[] content) => _answers[address] = (HttpStatusCode.OK, "text/csv", content);
+
     public void Pdf(string path, byte[] content) => _answers["https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/pdf", content);
 
     /// <summary>Runs something just before an address answers, once.</summary>

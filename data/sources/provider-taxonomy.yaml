@@ -1,0 +1,47 @@
+dataset: provider-taxonomy
+version: 1
+title: Medicare provider taxonomy crosswalk
+# CMS's Medicare Provider and Supplier Taxonomy Crosswalk: for each Medicare specialty code, the provider taxonomy codes
+# that go with it. A bulk job reads an 837P rendering provider's taxonomy as the provider type (EDI-01). The dataset's
+# own page on data.cms.gov lists no file links, so its releases are read from the site's Data Catalog Vocabulary (DCAT)
+# catalog, one dataset entry for each release with its CSV file (ADR 0043). The taxonomy codes are the National Uniform
+# Claim Committee's code set, which the operator uses under its terms (docs/data-licensing.md); none is committed.
+landingPages:
+  - https://data.cms.gov/data.json
+catalog: dcat
+links:
+  text: 'Medicare Provider and Supplier Taxonomy Crosswalk : (?<year>20(2[1-9]|[3-9]\d))-(?<month>\d{2})-\d{2}'
+  name: "Medicare provider taxonomy crosswalk {year}-{month}"
+download: { minimumBytes: 10000, maximumBytes: 5000000, format: text }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-13
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  # The file holds the National Uniform Claim Committee's taxonomy codes, so it is not offered for download.
+  mayServeFile: false
+  levelOne: absent
+# Checked against the releases of October 2021 to August 2026: one header row, the Medicare specialty code (some with a
+# footnote mark such as "[3]", and codes 01 to 09 written without the leading zero before 2024), the provider or supplier
+# type, the taxonomy code (some with trailing spaces) and its description, whose column name changed in 2023. A code can be listed for several specialties, and a specialty and code for several types.
+files:
+  - table: provider_taxonomy
+    member: '.+\.csv'
+    format: csv
+    dates: { linkMonthOnward: true }
+    fields:
+      specialty:
+        { column: MEDICARE SPECIALTY CODE, type: text, blankIsMissing: true }
+      provider_type:
+        {
+          column: MEDICARE PROVIDER/SUPPLIER TYPE DESCRIPTION,
+          type: text,
+          blankIsMissing: true,
+        }
+      taxonomy:
+        { column: PROVIDER TAXONOMY CODE, type: text, blankIsMissing: true }
+    ignoreLike:
+      - "PROVIDER TAXONOMY DESCRIPTION.*"

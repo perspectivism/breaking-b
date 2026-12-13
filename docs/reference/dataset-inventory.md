@@ -30,6 +30,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [opsf](#opsf)
 - [part-b-drugs](#part-b-drugs)
 - [physician-fee-schedule](#physician-fee-schedule)
+- [provider-taxonomy](#provider-taxonomy)
 - [zcta-county](#zcta-county)
 - [zip-locality](#zip-locality)
 - [Documents](#documents)
@@ -817,6 +818,27 @@ Physician fee schedule relative values.
 | `MP GPCI` | `malpractice` | number |  |
 
 Not used: `State`, `Locality Name`.
+
+## provider-taxonomy
+
+Medicare provider taxonomy crosswalk.
+
+| | |
+| --- | --- |
+| Listed on | <https://data.cms.gov/data.json> |
+| Link text | `Medicare Provider and Supplier Taxonomy Crosswalk : (?<year>20(2[1-9]\|[3-9]\d))-(?<month>\d{2})-\d{2}` |
+| File | one plain text file, not a ZIP archive |
+| Terms | [Read 2026-12-13](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`.+\.csv`, separated by commas, tabs or `|`, fills `ref.provider_taxonomy`. Service dates: from the month its link names, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `MEDICARE SPECIALTY CODE` | `specialty` | text | blank is missing |
+| `MEDICARE PROVIDER/SUPPLIER TYPE DESCRIPTION` | `provider_type` | text | blank is missing |
+| `PROVIDER TAXONOMY CODE` | `taxonomy` | text | blank is missing |
 
 ## zcta-county
 

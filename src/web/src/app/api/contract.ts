@@ -8246,6 +8246,7 @@ export interface components {
       /** Format: int32 */
       patients?: null | number | string;
       placeOfService?: null | string;
+      providerType?: null | string;
       /** Format: int32 */
       rentalMonth?: null | number | string;
       setting?: null | string;

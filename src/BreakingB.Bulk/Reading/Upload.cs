@@ -40,6 +40,12 @@ public sealed record LineFields
     public string? Setting { get; init; }
 
     /// <summary>
+    /// For an 837P line: the provider type CMS's taxonomy crosswalk gives the rendering provider's taxonomy on the line's
+    /// date (EDI-01), as the API names it; null when the file names none or the crosswalk gives no one type. An edit keeps it.
+    /// </summary>
+    public string? ProviderType { get; init; }
+
+    /// <summary>
     /// The hospital's CMS Certification Number (PS-06): for an 837I line, the one CMS's outpatient Provider Specific File
     /// lists for the billing provider's NPI, which review can change (EDI-02); null when none or several match. An edit
     /// replaces it like every other field, so one that leaves it out clears it.
@@ -53,7 +59,14 @@ public sealed record LineFlag(string Reason, string Text, string? Input = null);
 
 /// <summary>A service line as read, before any check against the catalogs.</summary>
 /// <param name="Places">For 837P: the line's own service facility and pickup ZIP codes, which take precedence over the claim's.</param>
-public sealed record ReadLine(int Number, LineFields Fields, LineFlag? Flag = null, LinePlaces? Places = null);
+public sealed record ReadLine(int Number, LineFields Fields, LineFlag? Flag = null, LinePlaces? Places = null)
+{
+    /// <summary>
+    /// For 837P: the rendering provider's taxonomy code, the line's own or else the claim's, read as the provider type when
+    /// the file is taken in (EDI-01) and never kept.
+    /// </summary>
+    public string? Taxonomy { get; init; }
+}
 
 /// <summary>
 /// Where an 837P claim's lines can be priced (ADR 0027): kept for the claim, so a line whose code changes in review is

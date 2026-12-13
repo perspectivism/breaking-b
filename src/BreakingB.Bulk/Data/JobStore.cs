@@ -318,7 +318,7 @@ public static class JobStore
             var updated = await connection.ExecuteAsync(
                 """
                 WITH edit AS (
-                    SELECT job_id, claim, line, @fields::jsonb || jsonb_build_object('placeOfService', fields -> 'placeOfService') AS fields
+                    SELECT job_id, claim, line, @fields::jsonb || jsonb_build_object('placeOfService', fields -> 'placeOfService', 'providerType', fields -> 'providerType') AS fields
                     FROM job.job_input WHERE job_id = @job AND claim = @claim AND line = @line)
                 UPDATE job.job_input i
                 SET original_fields = CASE WHEN edit.fields = coalesce(i.original_fields, i.fields) THEN NULL ELSE coalesce(i.original_fields, i.fields) END,

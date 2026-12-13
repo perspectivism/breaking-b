@@ -2,6 +2,7 @@ using System.Text;
 using BreakingB.Bulk.Pricing;
 using BreakingB.Bulk.Reading;
 using BreakingB.Bulk.Results;
+using BreakingB.Engine;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Npgsql;
@@ -255,6 +256,48 @@ public sealed class BulkReaderTests
         var atBilling = places with { ServiceZip = Synthetic837.BillingZip, ServiceAtBilling = true };
         Assert.False(atBilling.For(new LinePlaces(Synthetic837.LineFacilityZip, null)).ServiceAtBilling);
         Assert.True(atBilling.For(new LinePlaces(null, Synthetic837.LinePickupZip)).ServiceAtBilling);
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-01")]
+    public async Task A_rendering_providers_taxonomy_is_read_for_the_claim_and_each_line_and_a_lines_own_takes_precedence()
+    {
+        // PRV01 PE and PRV02 PXC after the rendering provider (NM1 82): before the first line the claim's (2310B), within
+        // a line the line's (2420A) (S11; S13 item 24J). Another qualifier, or a code over 50 characters, is not read.
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Rendering(TestWorld.NurseTaxonomy),
+            .. Synthetic837.Line(1, TestWorld.Drug),
+            .. Synthetic837.Line(2, TestWorld.Drug), .. Synthetic837.Rendering(TestWorld.PhysicianTaxonomy),
+            .. Synthetic837.Line(3, TestWorld.Drug), .. Synthetic837.Rendering(TestWorld.PsychologistTaxonomy, qualifier: "BI"),
+            Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Rendering(new string('Z', 51)), .. Synthetic837.Line(1, TestWorld.Drug),
+            Synthetic837.Claim("TESTCLAIM3"), .. Synthetic837.Line(1, TestWorld.Drug),
+        ];
+        var claims = (await ReadAsync(Synthetic837.File(body))).Cast<ReadClaim>().ToList();
+        Assert.Equal(
+            [TestWorld.NurseTaxonomy, TestWorld.PhysicianTaxonomy, TestWorld.NurseTaxonomy, null, null],
+            claims.SelectMany(c => c.Lines).Select(l => l.Taxonomy));
+
+        // An 837I names no rendering provider: its PRV segments are never read.
+        var institutional = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.Rendering(TestWorld.NurseTaxonomy), .. Synthetic837.OutpatientLine(1, TestWorld.Visit)];
+        Assert.Null(Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(institutional, version: Synthetic837.Institutional)))).Lines).Taxonomy);
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-01")]
+    [Trait("Req", "ADJ-01")]
+    public void A_taxonomy_gives_a_provider_type_only_when_every_crosswalk_row_agrees()
+    {
+        // Specialty 50 is a nurse practitioner, 11 and 01 physicians (the second written "1", as releases before 2024 do),
+        // 68 a clinical psychologist and 62 a psychologist billing independently, which no estimate prices by (Claims
+        // Processing Manual chapter 26, sections 10.8.2 and 10.8.3).
+        var day = new DateOnly(2026, 8, 1);
+        Assert.Equal(ProviderType.NursePractitioner, TaxonomyService.TypeOf(TestWorld.ForZipAreas, TestWorld.NurseTaxonomy, day));
+        Assert.Equal(ProviderType.NursePractitioner, TaxonomyService.TypeOf(TestWorld.ForZipAreas, $" {TestWorld.NurseTaxonomy.ToLowerInvariant()} ", day));
+        Assert.Equal(ProviderType.Physician, TaxonomyService.TypeOf(TestWorld.ForZipAreas, TestWorld.PhysicianTaxonomy, day));
+        Assert.Null(TaxonomyService.TypeOf(TestWorld.ForZipAreas, TestWorld.PsychologistTaxonomy, day));
+        Assert.Null(TaxonomyService.TypeOf(TestWorld.ForZipAreas, "SYN-NONE-1", day));
+        Assert.Null(TaxonomyService.TypeOf(TestWorld.ForZipAreas, TestWorld.NurseTaxonomy, new DateOnly(2024, 12, 31)));
     }
 
     [Fact]

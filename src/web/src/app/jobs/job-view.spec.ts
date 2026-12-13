@@ -100,6 +100,30 @@ describe('job view', () => {
     ]);
   });
 
+  it('takes the provider type from the upload only when every line has the same one [EDI-01]', () => {
+    const claim = (...types: (string | null)[]) =>
+      claimWorksheet({
+        claim: 1,
+        controlNumber: null,
+        lines: types.map((providerType, i) => ({
+          line: i + 1,
+          fields: { ...cane, providerType },
+          flag: null,
+          original: null,
+        })),
+      });
+    const agreed = claim('nursePractitioner', 'nursePractitioner');
+    expect(agreed.providerType).toBe('nursePractitioner');
+    expect(agreed.uploadMarked).toContain('providerType');
+    for (const mixed of [
+      claim('nursePractitioner', 'physician'),
+      claim('nursePractitioner', null),
+    ]) {
+      expect(mixed.providerType).toBe('');
+      expect(mixed.uploadMarked).not.toContain('providerType');
+    }
+  });
+
   it('asks review for a rental month or patients only where a line needs or has one [BULK-01]', () => {
     const bed = { ...cane, code: 'E0260', modifiers: ['RR'] };
     const claim = (lines: Schemas['JobClaimBody']['lines']) =>

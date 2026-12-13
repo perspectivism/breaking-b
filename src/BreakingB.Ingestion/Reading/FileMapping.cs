@@ -308,6 +308,12 @@ public sealed class DateRule
     /// </summary>
     public bool LinkQuarterOnward { get; init; }
 
+    /// <summary>
+    /// The month and year in the release's link: the file covers that month and every later one, until a later release
+    /// does. For data published at no fixed interval, as CMS does its provider taxonomy crosswalk.
+    /// </summary>
+    public bool LinkMonthOnward { get; init; }
+
     /// <summary>Every row's year and quarter: the file covers that quarter.</summary>
     public bool Quarter { get; init; }
 
@@ -319,7 +325,7 @@ public sealed class DateRule
 
     internal void Check(FileMapping mapping)
     {
-        if ((Text is null ? 0 : 1) + (LinkQuarter ? 1 : 0) + (LinkQuarterOnward ? 1 : 0) + (LinkYear ? 1 : 0) + (LinkYearOnward ? 1 : 0) + (OtherFiles ? 1 : 0) + (Quarter ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
+        if ((Text is null ? 0 : 1) + (LinkQuarter ? 1 : 0) + (LinkQuarterOnward ? 1 : 0) + (LinkMonthOnward ? 1 : 0) + (LinkYear ? 1 : 0) + (LinkYearOnward ? 1 : 0) + (OtherFiles ? 1 : 0) + (Quarter ? 1 : 0) + (YearToQuarter ? 1 : 0) != 1)
         {
             throw new InvalidDataException($"{mapping.Table} needs exactly one rule for its dates.");
         }

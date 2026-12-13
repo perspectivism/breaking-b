@@ -37,6 +37,9 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
 
     private const int Attempts = 4;
     private const int MaximumPageBytes = 5 * 1024 * 1024;
+
+    // data.cms.gov's catalog was 18 MB on 2026-12-13; it lists every dataset on the site.
+    private const int MaximumCatalogBytes = 64 * 1024 * 1024;
     private const int MaximumRedirects = 5;
     private static readonly TimeSpan Spacing = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(5);
@@ -91,6 +94,36 @@ public sealed class Downloader(HttpClient client, OfficialHosts hosts, TimeProvi
                 return length <= MaximumPageBytes
                     ? Encoding.UTF8.GetString(buffer, 0, length)
                     : throw new DownloadException(DownloadFailure.WrongContent, $"{address} is too large.");
+            },
+            cancellationToken);
+
+    /// <summary>A data catalog in JSON (ADR 0043), as its bytes.</summary>
+    public Task<ReadOnlyMemory<byte>> ReadCatalogAsync(Uri address, CancellationToken cancellationToken) =>
+        GetAsync(
+            address,
+            _ => { },
+            async (response, limit) =>
+            {
+                if (response.Content.Headers.ContentType?.MediaType != "application/json")
+                {
+                    throw new DownloadException(DownloadFailure.WrongContent, $"{address} is not a JSON catalog.");
+                }
+
+                await using var body = await response.Content.ReadAsStreamAsync(limit);
+                using var copy = new MemoryStream();
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await body.ReadAsync(buffer, limit)) > 0)
+                {
+                    if (copy.Length + read > MaximumCatalogBytes)
+                    {
+                        throw new DownloadException(DownloadFailure.WrongContent, $"{address} is too large.");
+                    }
+
+                    copy.Write(buffer, 0, read);
+                }
+
+                return (ReadOnlyMemory<byte>)copy.ToArray();
             },
             cancellationToken);
 

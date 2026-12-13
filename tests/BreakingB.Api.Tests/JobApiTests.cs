@@ -756,6 +756,74 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         }
     }
 
+    // EDI-01, ADJ-01: an 837P rendering provider's taxonomy is read as the provider type CMS's crosswalk lists for it on
+    // the line's date, and kept through an edit. The visit's physician fee schedule amount is $60.00; a nurse
+    // practitioner is paid 85 percent of it, $51.00 (data/rules/policy.json, Claims Processing Manual chapter 12). A
+    // taxonomy listed for two types, or none, leaves the physician default (synthetic codes and amounts).
+    [Fact]
+    [Trait("Req", "EDI-01")]
+    [Trait("Req", "ADJ-01")]
+    public async Task An_837P_rendering_providers_taxonomy_prices_the_line_as_its_provider_type()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForZipAreas);
+        try
+        {
+            var client = api.As("owner-837p-taxonomy");
+            var body = (IEnumerable<string>)
+            [
+                .. Synthetic837.Parties(billingZip: TestWorld.Zip),
+                Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Rendering(TestWorld.NurseTaxonomy),
+                .. Synthetic837.Line(1, TestWorld.Visit, units: "1", charge: "100"),
+                .. Synthetic837.Line(2, TestWorld.Visit, units: "1", charge: "100", date: "20260802"), .. Synthetic837.Rendering(TestWorld.PhysicianTaxonomy),
+                Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Rendering(TestWorld.PsychologistTaxonomy), .. Synthetic837.Line(1, TestWorld.Visit, units: "1", charge: "100"),
+                Synthetic837.Claim("TESTCLAIM3"), .. Synthetic837.Rendering(TestWorld.NurseTaxonomy, qualifier: "BI"), .. Synthetic837.Line(1, TestWorld.Visit, units: "1", charge: "100"),
+            ];
+            var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
+            var claims = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray().ToList();
+            string? TypeOf(int claim, int line) => claims.Single(c => c.GetProperty("claim").GetInt32() == claim).GetProperty("lines").EnumerateArray()
+                .Single(l => l.GetProperty("line").GetInt32() == line).GetProperty("fields") is var f && f.TryGetProperty("providerType", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+            Assert.Equal(["nursePractitioner", "physician", null, null], [TypeOf(1, 1), TypeOf(1, 2), TypeOf(2, 1), TypeOf(3, 1)]);
+
+            // An edit that sends the lines back without it keeps the provider type the file gave.
+            var edit = new
+            {
+                claims = new[]
+                {
+                    new
+                    {
+                        claim = 1,
+                        lines = new[]
+                        {
+                            new { line = 1, fields = new { code = TestWorld.Visit, units = "1", charge = "100", dateOfService = "2026-08-01", zip = TestWorld.Zip } },
+                            new { line = 2, fields = new { code = TestWorld.Visit, units = "1", charge = "100", dateOfService = "2026-08-02", zip = TestWorld.Zip } },
+                        },
+                    },
+                },
+            };
+            Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).StatusCode);
+            claims = (await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray().ToList();
+            Assert.Equal(["nursePractitioner", "physician"], [TypeOf(1, 1), TypeOf(1, 2)]);
+
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var allowed = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray()
+                .OrderBy(l => l.GetProperty("claim").GetInt32()).ThenBy(l => l.GetProperty("line").GetInt32())
+                .Select(l => l.GetProperty("requested").GetProperty("estimates").EnumerateArray().Single(e => e.GetProperty("paymentSystem").GetString() == "physician-fee-schedule" && e.GetProperty("setting").GetString() == "nonFacility")
+                    .GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString())
+                .ToList();
+            Assert.Equal(["51.00", "60.00", "60.00", "60.00"], allowed);
+
+            // The taxonomy itself is never kept.
+            var kept = await (await client.Get(location + "/results.json?trace=true")).Content.ReadAsStringAsync(Cancel);
+            Assert.DoesNotContain(TestWorld.NurseTaxonomy, kept, StringComparison.Ordinal);
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     [Fact]
     [Trait("Req", "CHG-02")]
     [Trait("Req", "CHG-03")]

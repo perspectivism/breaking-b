@@ -149,6 +149,13 @@ public sealed class MappedFile
             return new DateSpan(new DateOnly(link.Year, 1, 1), Onward);
         }
 
+        if (_mapping.Dates.LinkMonthOnward)
+        {
+            return link.Month is { } month
+                ? new DateSpan(new DateOnly(link.Year, month, 1), Onward)
+                : throw new ContentException($"The link to {Member} does not name a month.");
+        }
+
         if (_mapping.Dates.LinkQuarter || _mapping.Dates.LinkQuarterOnward)
         {
             return link.Month is 1 or 4 or 7 or 10

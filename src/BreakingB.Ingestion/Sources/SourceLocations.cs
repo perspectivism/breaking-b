@@ -33,6 +33,12 @@ public static class SourceLocations
             return new("rejected", "Not an official page over HTTPS on the site the dataset is published on.");
         }
 
+        // A catalog is where its datasets are listed; a web page is never taken in its place (ADR 0043).
+        if (definition.Catalog == CatalogFormat.Dcat)
+        {
+            return new("rejected", $"{definition.Title} is listed in a data catalog, not on a web page.");
+        }
+
         if (Discovery.LooksLikeLicensePage(page) || page.PathAndQuery.Contains("agreement", StringComparison.OrdinalIgnoreCase))
         {
             return new("held", "The page is a license or user agreement page; it is never accepted.");

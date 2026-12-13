@@ -32,7 +32,7 @@ public sealed class SourceLocationTests
     [Trait("Req", "ING-02")]
     [InlineData("https://www.example.org/ambulance/located")]
     [InlineData("http://www.cms.gov/medicare/payment/fee-schedules/ambulance/located")]
-    [InlineData("https://data.cms.gov/ambulance/located")]
+    [InlineData("https://data.medicaid.gov/ambulance/located")]
     public void A_candidate_off_the_allowlist_is_rejected(string candidate)
     {
         Assert.False(SourceLocations.Official(new Uri(candidate)));

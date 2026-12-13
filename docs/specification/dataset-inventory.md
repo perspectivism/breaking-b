@@ -30,6 +30,7 @@ Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Break
 | ZIP code to contractor and locality | [Fee schedules](https://www.cms.gov/medicare/payment/fee-schedules) | Quarterly | Direct | No |
 | ZIP codes that need the four-digit extension | Same page | Updated November 17, 2026 | Direct | No. Not loaded: the same 584 as the ZIP code file flags |
 | ZIP Code Tabulation Areas (ZCTAs) by county, from the Census Bureau ([decision 0041](../adr/0041-zip-code-areas.md)) | [2020 relationship files](https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/) | Not stated; the 2020 file is dated 2021-12-09 | Direct, plain text separated by ` | ` | No |
+| Medicare Provider and Supplier Taxonomy Crosswalk ([decision 0043](../adr/0043-catalog-discovery.md)) | The [data.cms.gov catalog](https://data.cms.gov/data.json), one entry for each release | When it changes; 9 releases, October 2021 to August 2026 (read 2026-12-13) | Direct, comma-separated | No CPT. Its taxonomy codes are the National Uniform Claim Committee's ([data licensing](../data-licensing.md#terms-of-each-source)) |
 | Preventive services without cost sharing | [Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), section 1.2 | As revised | Direct | Yes; a manual table, not a data file |
 
 Layout notes:

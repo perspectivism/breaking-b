@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
@@ -103,6 +104,77 @@ public static class Discovery
             {
                 Name = $"{x.Name} [{(Path.IsMatch(x.Link.PathAndQuery) ? x.Link.PathAndQuery : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(x.Link.AbsoluteUri)))[..12])}]",
             }))];
+    }
+
+    /// <summary>
+    /// The releases a Data Catalog Vocabulary (DCAT) catalog lists (ADR 0043): each dataset whose whole title the link
+    /// text matches, with the address of its CSV distribution as its file and its modified date as published. Empty means
+    /// the catalog is not as expected; a malformed one throws <see cref="DownloadException"/>.
+    /// </summary>
+    public static IReadOnlyList<ListedRelease> ReadCatalog(SourceDefinition definition, Uri page, ReadOnlyMemory<byte> json)
+    {
+        var text = SourceDefinition.Pattern(definition.Links.Text);
+        var exclude = definition.Links.Exclude is { } e ? SourceDefinition.Pattern(e) : null;
+        JsonDocument catalog;
+        try
+        {
+            catalog = JsonDocument.Parse(json);
+        }
+        catch (JsonException)
+        {
+            throw new DownloadException(DownloadFailure.WrongContent, $"{page} is not a JSON catalog.");
+        }
+
+        using (catalog)
+        {
+            if (catalog.RootElement.ValueKind != JsonValueKind.Object || !catalog.RootElement.TryGetProperty("dataset", out var datasets) || datasets.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            var releases = new List<ListedRelease>();
+            foreach (var dataset in datasets.EnumerateArray())
+            {
+                var title = PageText.Clean(String(dataset, "title") ?? string.Empty);
+                var match = text.Match(title);
+                if (!match.Success || match.Length != title.Length || !match.Groups["year"].Success)
+                {
+                    continue;
+                }
+
+                // The one CSV distribution, by its format or media type; a dataset with none or several is skipped.
+                var files = dataset.TryGetProperty("distribution", out var distributions) && distributions.ValueKind == JsonValueKind.Array
+                    ? distributions.EnumerateArray()
+                        .Where(d => d.ValueKind == JsonValueKind.Object
+                            && (string.Equals(String(d, "format"), "CSV", StringComparison.OrdinalIgnoreCase) || String(d, "mediaType") == "text/csv"))
+                        .Select(d => Uri.TryCreate(String(d, "downloadURL"), UriKind.Absolute, out var u) ? Secure(page, u) : null)
+                        .Distinct()
+                        .ToList()
+                    : [];
+                if (files is not [{ } link] || (exclude is not null && (exclude.IsMatch(link.AbsoluteUri) || exclude.IsMatch(title))))
+                {
+                    continue;
+                }
+
+                var (year, month) = (Year(match.Groups["year"].Value), Month(match.Groups["month"].Value));
+                var name = definition.Links.Name is { } template
+                    ? PageText.Clean(LinkRule.Placeholder.Replace(template, m => match.Groups[m.Groups["group"].Value].Value))
+                    : title;
+                if (!Label.IsMatch(name))
+                {
+                    continue;
+                }
+
+                var published = DateOnly.TryParseExact(String(dataset, "modified"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var modified) ? modified : (DateOnly?)null;
+                releases.Add(new ListedRelease(
+                    name, year, month, match.Groups["stated"] is { Success: true } stated ? Year(stated.Value) : null, published, page, link, link, NeedsLicense: false));
+            }
+
+            return [.. releases.DistinctBy(r => r.Link).GroupBy(r => r.Name).Where(g => g.Count() == 1).SelectMany(g => g)];
+        }
+
+        static string? String(JsonElement element, string name) =>
+            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 
     /// <summary>

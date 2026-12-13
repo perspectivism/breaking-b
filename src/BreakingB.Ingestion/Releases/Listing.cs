@@ -12,7 +12,9 @@ internal static class Listing
         var listed = new List<ListedRelease>();
         foreach (var page in definition.LandingPages.Select(p => new Uri(p)))
         {
-            var found = Discovery.Read(definition, page, await downloader.ReadPageAsync(page, cancellationToken));
+            var found = definition.Catalog == CatalogFormat.Dcat
+                ? Discovery.ReadCatalog(definition, page, await downloader.ReadCatalogAsync(page, cancellationToken))
+                : Discovery.Read(definition, page, await downloader.ReadPageAsync(page, cancellationToken));
             if (found.Count == 0)
             {
                 throw new DownloadException(DownloadFailure.WrongContent, $"{page} lists no releases.");

@@ -116,6 +116,13 @@ public sealed record LineBody
 
     [Description("The fields that came from an upload (WS-05).")]
     public IReadOnlyList<string> UploadMarked { get; init; } = [];
+
+    /// <summary>
+    /// For a bulk job's 837P line, the provider type its rendering provider's taxonomy gives (EDI-01), in place of the
+    /// request's. Never read from or written to a request: the API and MCP give the provider type in the settings.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ProviderType? ProviderType { get; init; }
 }
 
 public sealed record LocationBody
@@ -482,7 +489,7 @@ public static partial class RequestReader
             Session = line.Session,
             Setting = line.Setting,
             SuppliedRate = rate,
-            ProviderType = clinician.ProviderType,
+            ProviderType = line.ProviderType ?? clinician.ProviderType,
             Participation = clinician.Participation,
             Qualifying = qualifying,
             MipsPercent = clinician.MipsPercent,

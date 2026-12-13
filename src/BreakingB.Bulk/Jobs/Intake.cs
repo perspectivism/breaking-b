@@ -3,6 +3,7 @@ using System.Text;
 using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Pricing;
 using BreakingB.Bulk.Reading;
+using BreakingB.Engine;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Npgsql;
@@ -238,7 +239,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
 
                     break;
                 case ReadClaim read:
-                    var claim = read.Institutional ? await HospitalAsync(read) : read;
+                    var claim = read.Institutional ? await HospitalAsync(read) : Practitioners(read);
                     var checkedLines = await JobLines.CheckAsync(pricing, claim.Lines, claim.Places, levelOneServed);
                     flagged += checkedLines.Any(l => l.Flag is not null) ? 1 : 0;
                     lines += claim.Lines.Count;
@@ -290,6 +291,16 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
             suggested |= ccn is not null;
             return claim with { Lines = [.. claim.Lines.Select(l => l with { Fields = l.Fields with { Ccn = ccn } })] };
         }
+
+        // An 837P line's rendering provider, by the taxonomy the file gives, as the provider type CMS's crosswalk lists for
+        // it on the line's date (EDI-01). The taxonomy itself is not kept.
+        ReadClaim Practitioners(ReadClaim claim) => claim with
+        {
+            Lines = [.. claim.Lines.Select(l => l.Taxonomy is { } taxonomy && l.Fields.DateOfService is { } day && snapshots.Current is { } data
+                && TaxonomyService.TypeOf(data, taxonomy, day) is { } type
+                    ? l with { Fields = l.Fields with { ProviderType = PhysicianSystem.ProviderName(type) } }
+                    : l)],
+        };
 
         // A file of 837I claims is an 837I job, even when every claim in it is skipped, such as an inpatient one (EDI-02).
         async Task InstitutionalAsync()

@@ -213,16 +213,22 @@ export function claimWorksheet(claim: Schemas['JobClaimBody']): Worksheet {
   // An 837I claim is the hospital's (EDI-02): its setting, and the CCN matched from its billing provider's NPI.
   const setting = claim.lines.find((l) => l.fields.setting)?.fields.setting ?? '';
   const ccn = claim.lines.find((l) => l.fields.ccn)?.fields.ccn ?? '';
+  // An 837P rendering provider's taxonomy (EDI-01): the worksheet has one provider type, so it is set only when every
+  // line has the same one; otherwise the worksheet keeps its default, as a request without one does.
+  const types = new Set(claim.lines.map((l) => l.fields.providerType ?? ''));
+  const providerType = types.size === 1 ? [...types][0] : '';
   return {
     ...emptyWorksheet,
     lines,
     state,
     setting,
     ccn,
+    providerType,
     uploadMarked: [
       ...(state === '' ? [] : (['state'] as const)),
       ...(setting === '' ? [] : (['setting'] as const)),
       ...(ccn === '' ? [] : (['ccn'] as const)),
+      ...(providerType === '' ? [] : (['providerType'] as const)),
     ],
   };
 }

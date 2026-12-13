@@ -156,6 +156,12 @@ public sealed class LoadTarget
             new("malpractice", ColumnKind.Number),
         ],
         new Reference("zip-locality", "zip_locality", ["contractor", "locality"])),
+        new("provider_taxonomy",
+        [
+            new("specialty", ColumnKind.Text, Key: true, Optional: true),
+            new("provider_type", ColumnKind.Text, Key: true, Optional: true),
+            new("taxonomy", ColumnKind.Text, Key: true, Optional: true),
+        ]),
         new("rate_ambulance",
         [
             new("contractor", ColumnKind.Text, Key: true),

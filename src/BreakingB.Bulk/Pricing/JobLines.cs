@@ -83,6 +83,7 @@ public static class JobLines
         RentalMonth = fields.RentalMonth,
         Patients = fields.Patients,
         UploadMarked = Marked(fields),
+        ProviderType = fields.ProviderType is { } type && RequestReader.ProviderTypes.TryGetValue(type, out var found) ? found : null,
     };
 
     /// <summary>Whether a line holds a Level I code or modifier, which is priced only where bulk results may show it (CPT-10).</summary>
