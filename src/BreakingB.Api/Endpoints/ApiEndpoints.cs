@@ -84,7 +84,7 @@ public static class ApiEndpoints
             .WithDescription("Up to 20, from CMS's county to CBSA crosswalk published with the ASC wage index for the date's year; in Connecticut, its planning regions. Enter the cbsa it returns as location.cbsa. The search text is in the body, never the URL.");
         v1.MapPost("/hospitals/search", SearchHospitals).ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Find a hospital the OPPS pays, by name, CCN or NPI (PS-06)")
-            .WithDescription("Up to 20, from CMS's OPPS impact file for the date's year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.");
+            .WithDescription("Up to 20, from CMS's OPPS impact file for the date's year, and the hospitals it leaves out that CMS's outpatient Provider Specific File lists and its Hospital Enrollments name. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.");
         v1.MapPost("/locations/resolve", ResolveLocation).ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Where a ZIP code is on a date, or why it is not found (GEO-04)");
         v1.MapGet("/sources/{id:guid}", SourceAsync).WithSummary("Where a file came from, with its checksum, field positions and whether its archived copy is served");

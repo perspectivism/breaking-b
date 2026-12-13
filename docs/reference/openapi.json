@@ -1618,7 +1618,7 @@
           "ApiEndpoints"
         ],
         "summary": "Find a hospital the OPPS pays, by name, CCN or NPI (PS-06)",
-        "description": "Up to 20, from CMS\u0027s OPPS impact file for the date\u0027s year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.",
+        "description": "Up to 20, from CMS\u0027s OPPS impact file for the date\u0027s year, and the hospitals it leaves out that CMS\u0027s outpatient Provider Specific File lists and its Hospital Enrollments name. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.",
         "requestBody": {
           "content": {
             "application/json": {

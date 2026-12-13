@@ -2731,7 +2731,7 @@ Response `200`:
 
 ### POST `/api/v1/hospitals/search`
 
-Find a hospital the OPPS pays, by name, CCN or NPI (PS-06) Up to 20, from CMS's OPPS impact file for the date's year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.
+Find a hospital the OPPS pays, by name, CCN or NPI (PS-06) Up to 20, from CMS's OPPS impact file for the date's year, and the hospitals it leaves out that CMS's outpatient Provider Specific File lists and its Hospital Enrollments name. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.
 
 **Body:** [HospitalSearchBody](#hospitalsearchbody)
 

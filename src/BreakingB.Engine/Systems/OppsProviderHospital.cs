@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace BreakingB.Engine;
 
@@ -167,7 +168,7 @@ internal sealed record OppsProviderHospital(
             var change = Math.Round((index.Value - prior) / prior, 4, MidpointRounding.AwayFromZero);
             if (change < ratio.Value - 1)
             {
-                var decrease = new TraceFact("Change from the prior year's wage index", $"{change * 100:0.##} percent", ProviderSource(line, "supplemental_wage_index"));
+                var decrease = new TraceFact("Change from the prior year's wage index", $"{(change * 100).ToString("0.##", CultureInfo.InvariantCulture)} percent", ProviderSource(line, "supplemental_wage_index"));
                 index = trace.AddRounded(rule, "Wage index capped at a 5 percent decrease", Operation.Multiply, [new TraceValue("Prior year's wage index", prior, ProviderSource(line, "supplemental_wage_index"), ValueFormat.Number), new TraceValue("Cap", ratio.Value, new PolicySource(ratio), ValueFormat.Number)], 4, [.. pending, decrease]);
                 pending = [];
             }

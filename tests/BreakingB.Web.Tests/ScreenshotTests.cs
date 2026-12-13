@@ -564,6 +564,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
                 Codes = Named(Repriced.Codes),
                 Drugs = Named(Repriced.Drugs),
                 Equipment = Named(Repriced.Equipment),
+                HospitalEnrollments = Named(Repriced.HospitalEnrollments),
+                IppsWageIndex = Named(Repriced.IppsWageIndex),
                 Places = Named(Repriced.Places),
                 Opps = Named(Repriced.Opps),
                 OppsApc = Named(Repriced.OppsApc),
@@ -572,6 +574,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
                 OppsProviders = Named(Repriced.OppsProviders),
                 PractitionerPairs = Named(Repriced.PractitionerPairs),
                 PractitionerUnitLimits = Named(Repriced.PractitionerUnitLimits),
+                ProviderTaxonomies = Named(Repriced.ProviderTaxonomies),
                 SupplierUnitLimits = Named(Repriced.SupplierUnitLimits),
                 AddOnEdits = Named(Repriced.AddOnEdits),
             });
@@ -580,8 +583,9 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         /// <summary>The datasets the Status page shows as checked: the ones the synthetic world loads, and some it does not.</summary>
         private static readonly string[] Checked =
         [
-            "ambulance", "anesthesia", "anesthesia-base-units", "dmepos", "hcpcs", "ncci-add-on", "ncci-mue-dme-supplier", "ncci-mue-practitioner",
-            "ncci-ptp-practitioner", "opps", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "physician-fee-schedule", "zip-locality",
+            "ambulance", "anesthesia", "anesthesia-base-units", "dmepos", "hcpcs", "hospital-enrollments", "ipps-wage-index", "ncci-add-on", "ncci-mue-dme-supplier", "ncci-mue-practitioner",
+            "ncci-ptp-practitioner", "opps", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "physician-fee-schedule", "provider-taxonomy",
+            "zip-locality",
         ];
 
         private static Dataset<T> Named<T>(Dataset<T> dataset)
