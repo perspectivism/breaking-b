@@ -16,6 +16,12 @@ public readonly record struct DateRange(DateOnly From, DateOnly Until)
 /// <param name="Serves">The dates of service it prices.</param>
 public sealed record Served<T>(Guid Release, string Name, IReadOnlyList<DateRange> Serves, T Data);
 
+/// <summary>A release's name and dates, whatever was read from it.</summary>
+public sealed record LoadedRelease(Guid Release, string Name, IReadOnlyList<DateRange> Serves);
+
+/// <summary>A dataset's ID, title and releases, whatever its type.</summary>
+public sealed record LoadedDataset(string Id, string Title, IReadOnlyList<LoadedRelease> Releases);
+
 /// <summary>The releases of one dataset in a bundle. No two price the same date, except parts of one whole.</summary>
 /// <param name="Title">What a person would call it.</param>
 public sealed record Dataset<T>(string Id, string Title, IReadOnlyList<Served<T>> Releases)
@@ -37,6 +43,9 @@ public sealed record Dataset<T>(string Id, string Title, IReadOnlyList<Served<T>
     /// <summary>A rate taken from the release (EXP-09): CMS's, or a Medicare contractor's (PS-09).</summary>
     public RateSource Rate(Served<T> release, DateOnly day, RateOrigin origin = RateOrigin.CmsDataset) =>
         new(origin, Id, release.Name, true) { Title = Title, Effective = Effective(release, day) };
+
+    /// <summary>Its ID, title and releases, without what was read from them.</summary>
+    public LoadedDataset Loaded => new(Id, Title, [.. Releases.Select(r => new LoadedRelease(r.Release, r.Name, r.Serves))]);
 
     /// <summary>The days from which another release, or none, prices.</summary>
     public IEnumerable<DateOnly> Changes => Releases.SelectMany(r => r.Serves).SelectMany(s => new[] { s.From, s.Until });

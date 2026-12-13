@@ -7,7 +7,7 @@ namespace BreakingB.Ingestion.Reading;
 /// A downloaded ZIP file, read without trusting it: members are streamed, never extracted. A ZIP file inside it, as CMS
 /// sometimes publishes, is read only when no member at the top matches the name asked for, one level deep, held in
 /// memory up to a limit for all of them together; its members are named by the path of the ZIP file, a "!" and their
-/// own path.
+/// own path. A source published as one plain file, not a ZIP file, is read as an archive holding only that file.
 /// </summary>
 public sealed class SourceArchive : IDisposable
 {
@@ -17,15 +17,27 @@ public sealed class SourceArchive : IDisposable
 
     private readonly long _maximumMemberBytes;
     private readonly long _maximumInnerBytes;
-    private readonly ZipArchive _zip;
+    private readonly ZipArchive? _zip;
+    private readonly (string Name, Stream Content)? _plain;
     private readonly Dictionary<string, ZipArchiveEntry> _entries = [];
     private readonly List<ZipArchive> _inner = [];
     private bool _innerRead;
 
-    public SourceArchive(Stream stream, long maximumMemberBytes = MaximumMemberBytes, long maximumInnerBytes = MaximumInnerBytes)
+    /// <param name="plainName">
+    /// For a source published as one plain file: the name it is read by when the stream is not a ZIP file. The stream must
+    /// then be seekable, and its file is read by one reader at a time.
+    /// </param>
+    public SourceArchive(Stream stream, long maximumMemberBytes = MaximumMemberBytes, long maximumInnerBytes = MaximumInnerBytes, string? plainName = null)
     {
         _maximumMemberBytes = maximumMemberBytes;
         _maximumInnerBytes = maximumInnerBytes;
+        if (plainName is not null && !IsZip(stream))
+        {
+            _plain = (plainName, stream);
+            _innerRead = true;
+            return;
+        }
+
         try
         {
             _zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
@@ -68,6 +80,11 @@ public sealed class SourceArchive : IDisposable
     /// </summary>
     public string Find(string pattern)
     {
+        if (_plain is { } plain)
+        {
+            return Has(pattern) ? plain.Name : throw new ContentException($"The file is not named like {pattern}.");
+        }
+
         var found = Matching(pattern);
         return found.Count switch
         {
@@ -82,6 +99,17 @@ public sealed class SourceArchive : IDisposable
 
     private LimitedStream Open(string member, long limit)
     {
+        if (_plain is { } plain)
+        {
+            if (member != plain.Name)
+            {
+                throw new ContentException($"The archive has no {member}.");
+            }
+
+            plain.Content.Position = 0;
+            return new LimitedStream(new KeptOpen(plain.Content), member, limit);
+        }
+
         var entry = _entries.GetValueOrDefault(member) ?? throw new ContentException($"The archive has no {member}.");
         try
         {
@@ -98,7 +126,7 @@ public sealed class SourceArchive : IDisposable
     {
         var buffer = new byte[81920];
         var total = 0L;
-        foreach (var name in _entries.Keys)
+        foreach (var name in _plain is { } plain ? [plain.Name] : (IEnumerable<string>)_entries.Keys)
         {
             using var member = Open(name);
             for (int read; total <= limit && (read = member.Read(buffer)) > 0;)
@@ -113,12 +141,27 @@ public sealed class SourceArchive : IDisposable
     public void Dispose()
     {
         _inner.ForEach(z => z.Dispose());
-        _zip.Dispose();
+        _zip?.Dispose();
+        _plain?.Content.Dispose();
+    }
+
+    private static bool IsZip(Stream stream)
+    {
+        Span<byte> head = stackalloc byte[4];
+        var position = stream.Position;
+        var read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        stream.Position = position;
+        return read == head.Length && head.SequenceEqual("PK\u0003\u0004"u8);
     }
 
     private List<(string Name, ZipArchiveEntry Entry)> Matching(string pattern)
     {
         var regex = SourceDefinition.Pattern(pattern);
+        if (_plain is { } plain)
+        {
+            return regex.Match(plain.Name) is { Success: true, Index: 0 } p && p.Length == plain.Name.Length ? [(plain.Name, null!)] : [];
+        }
+
         var found = Match();
         if (found.Count == 0 && !_innerRead)
         {
@@ -137,7 +180,7 @@ public sealed class SourceArchive : IDisposable
     {
         _innerRead = true;
         var left = _maximumInnerBytes;
-        foreach (var entry in _zip.Entries.Where(e => e.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList())
+        foreach (var entry in _zip!.Entries.Where(e => e.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList())
         {
             var copy = new MemoryStream();
             try
@@ -173,6 +216,34 @@ public sealed class SourceArchive : IDisposable
                 _entries[$"{entry.FullName}!{nested.FullName}"] = nested;
             }
         }
+    }
+
+    // A plain file is opened again for each reading; only the archive closes it.
+    private sealed class KeptOpen(Stream inner) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     // The declared size can lie, so the bytes are counted as they come out.

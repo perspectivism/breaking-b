@@ -132,7 +132,7 @@ public sealed class SourceDefinition
 
         // The parser lets a list have empty entries.
         if (new[] { DependsOn, LicensePages }.Any(l => l.Any(string.IsNullOrWhiteSpace)) || Files.Any(f => f is null)
-            || new[] { Links.Exclude, Links.Published, Links.Effective, Links.Address, Links.Name, Links.PartOf, ReleasePage }.Any(p => p is not null && string.IsNullOrWhiteSpace(p)))
+            || new[] { Links.Exclude, Links.Published, Links.Effective, Links.Address, Links.Name, Links.PartOf, Links.FileText, ReleasePage }.Any(p => p is not null && string.IsNullOrWhiteSpace(p)))
         {
             throw new InvalidDataException("The source definition has a blank entry.");
         }
@@ -150,7 +150,12 @@ public sealed class SourceDefinition
             throw new InvalidDataException("links.text has no (?<year>) group, and neither links.effective nor links.address gives one.");
         }
 
-        foreach (var pattern in new[] { Links.Exclude, Links.Published, Links.Address, ReleasePage }.OfType<string>())
+        if (Links.FileText is not null && ReleasePage is null)
+        {
+            throw new InvalidDataException("links.fileText is for a release page, so it needs releasePage.");
+        }
+
+        foreach (var pattern in new[] { Links.Exclude, Links.Published, Links.Address, Links.FileText, ReleasePage }.OfType<string>())
         {
             _ = Pattern(pattern);
         }
@@ -192,9 +197,9 @@ public sealed class SourceDefinition
         }
 
         // The filtered copy (CPT-09) is text.
-        if (Terms.LevelOne != LevelOneContent.Absent && Files.Any(f => f.Format == Reading.MappedFormat.Excel))
+        if (Terms.LevelOne != LevelOneContent.Absent && Files.Any(f => f.Format is Reading.MappedFormat.Excel or Reading.MappedFormat.Parquet))
         {
-            throw new InvalidDataException("A workbook cannot be read from a release that may hold Level I content.");
+            throw new InvalidDataException("A workbook or Parquet file cannot be read from a release that may hold Level I content.");
         }
 
         if (LicensePages.Any(p => !p.StartsWith('/') || !p.EndsWith("=<path>", StringComparison.Ordinal)))
@@ -248,6 +253,12 @@ public sealed class LinkRule
     /// </summary>
     public string? PartOf { get; init; }
 
+    /// <summary>
+    /// The whole text of the file's link on a release's own page, where it is not the release's name, such as "Addendum B -
+    /// Updated 10/15/2026" on a page for one quarter.
+    /// </summary>
+    public string? FileText { get; init; }
+
     internal static readonly Regex Placeholder = new(@"\{(?<group>[a-z]+)\}", RegexOptions.CultureInvariant);
 }
 
@@ -257,6 +268,15 @@ public sealed class DownloadRule
     public required long MinimumBytes { get; init; }
 
     public required long MaximumBytes { get; init; }
+
+    /// <summary>A ZIP file, as CMS publishes; or one plain text file, as the Census Bureau publishes its relationship files.</summary>
+    public DownloadFormat Format { get; init; }
+}
+
+public enum DownloadFormat
+{
+    Zip,
+    Text,
 }
 
 /// <summary>What the source's terms allow (ING-20). Without a verification date, nothing is retrieved.</summary>
@@ -267,6 +287,11 @@ public sealed class TermsRule
 
     /// <summary>Words on that page the permission rests on. Without them there, the terms have changed.</summary>
     public required string Quote { get; init; }
+
+    /// <summary>
+    /// A CSS selector for the part of the page that states the terms, for a site whose pages have no <c>main</c> element.
+    /// </summary>
+    public string Part { get; init; } = "main";
 
     public DateOnly? VerifiedOn { get; init; }
 

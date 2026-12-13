@@ -55,14 +55,13 @@ public sealed class AscTests
     {
         Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "PT", "KX" }.Select(m => Code(m))))),
         Asc = Dataset("asc", Release(Rates)),
-        AscWageIndex = Dataset("asc-wage-index", Release(Index)),
         Policy = new Policy(
         [
             .. Policy().Parameters,
             new PolicyParameter("asc-labor-share", On("2008-01-01"), null, null, 0.5m, Source),
             new PolicyParameter("asc-multiple-procedure", On("2008-01-01"), null, null, 0.5m, Source),
         ]),
-    }.WithEmptyEdits();
+    }.WithEmptyEdits().WithZips(Index, Urban);
 
     // Chapter 14, 40.2: half the rate is labor-related and wage adjusted; 30: Medicare pays 80 percent after the
     // deductible, and sequestration takes 2 percent of that. 1000 x 0.5 x 1.2 + 1000 x 0.5 = 1100; in the rural area,
@@ -94,6 +93,25 @@ public sealed class AscTests
 
         // CMS lists a state with no rural area at zero.
         Assert.Equal(ReasonCodes.InputInvalid, Estimate(Done(Surgery) with { Cbsa = NoRural }).Show()[0]);
+    }
+
+    // PS-06: without a CBSA, the one the ZIP code lies in, by the Census Bureau's ZCTA and CMS's county to CBSA
+    // crosswalk, gives the same amount as entering it, 1000 x 0.5 x 1.2 + 500, labeled as approximate.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Req", "WS-01")]
+    [Trait("Rule", "asc.wage-index")]
+    public void Without_an_area_the_zip_codes_area_gives_a_labeled_estimate()
+    {
+        var estimate = Estimate(Done(Surgery) with { Cbsa = null, Zip = Zip('2') }, DeductibleStatus.Met);
+        Assert.Equal("1100.00", estimate.Show()[1]);
+        Assert.Contains(estimate.Facts.Labels, l => l.Code == ReasonCodes.CbsaFromZip && l.Text.Contains(Urban, StringComparison.Ordinal));
+        Assert.Equal(2, estimate.Trace.SelectMany(s => s.Facts).Count(f => f.Name == $"County, in CBSA {Urban}"));
+        Assert.False(Assert.Single(PricingEngine.Standard.Inputs(Done(Surgery) with { Cbsa = null, Zip = Zip('1') }, World).Inputs, i => i.Input == "cbsa").Required);
+
+        var split = Estimate(Done(Surgery) with { Cbsa = null, Zip = Zip('3') }).Amounts.Values.First().Reason!;
+        Assert.Equal((ReasonCodes.MissingInput, "cbsa"), (split.Code, split.Details["field"]));
+        Assert.True(Assert.Single(PricingEngine.Standard.Inputs(Done(Surgery) with { Cbsa = null, Zip = Zip('5') }, World).Inputs, i => i.Input == "cbsa").Required);
     }
 
     // 42 CFR 416.172(c)(2), chapter 14, 40.2: drugs and brachytherapy sources are not wage adjusted; nor are skin
@@ -276,7 +294,7 @@ public sealed class AscTests
     [Trait("Req", "ENG-11")]
     [Trait("Rule", "asc.wage-index")]
     public void Without_the_wage_index_for_the_year_an_adjusted_rate_is_unavailable() =>
-        Assert.Equal(ReasonCodes.NoDataForDate, Estimate(Done(Surgery), data: World with { AscWageIndex = Dataset("asc-wage-index", Release(Index, Span("2027-01-01", "2028-01-01"))) }).Show()[0]);
+        Assert.Equal(ReasonCodes.NoDataForDate, Estimate(Done(Surgery), data: World with { AscWageIndex = Dataset("asc-wage-index", Release(World.AscWageIndex.Releases[0].Data, Span("2027-01-01", "2028-01-01"))) }).Show()[0]);
 
     private static AscRate Surgical(string indicator, decimal rate) => new(true, indicator, "none", rate, true, null, Row("rate_asc_surgical", 5));
 

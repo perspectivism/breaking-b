@@ -39,7 +39,8 @@ import {
 } from './view';
 
 const inputNames: Readonly<Partial<Record<string, string>>> = {
-  cbsa: "the ambulatory surgical center's core-based statistical area (CBSA)",
+  cbsa: "the facility's core-based statistical area (CBSA)",
+  ccn: "the hospital's CMS Certification Number (CCN)",
   charge: 'the charge',
   dateOfService: 'the date of service',
   location: 'a ZIP code',

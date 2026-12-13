@@ -105,12 +105,16 @@ public static class Discovery
             }))];
     }
 
-    /// <summary>The release with the one file its own page links under its name. Without one, its file stays unknown.</summary>
+    /// <summary>
+    /// The release with the one file its own page links under its name, or with the text <see cref="LinkRule.FileText"/>
+    /// describes. Without one, its file stays unknown.
+    /// </summary>
     public static ListedRelease ReadReleasePage(SourceDefinition definition, ListedRelease release, string html)
     {
         var published = definition.Links.Published is { } p ? SourceDefinition.Pattern(p) : null;
+        var fileText = definition.Links.FileText is { } f ? SourceDefinition.Pattern($"^(?:{f})$") : null;
         var links = new HtmlParser().ParseDocument(html).QuerySelectorAll("main a[href]")
-            .Where(a => PageText.Clean(a.TextContent).StartsWith(release.Name, StringComparison.OrdinalIgnoreCase))
+            .Where(a => fileText?.IsMatch(PageText.Clean(a.TextContent)) ?? PageText.Clean(a.TextContent).StartsWith(release.Name, StringComparison.OrdinalIgnoreCase))
             .Select(a => (Text: PageText.Clean(a.TextContent), Link: Uri.TryCreate(release.Link, a.GetAttribute("href"), out var link) ? Secure(release.Link, link) : release.Link))
             .Where(a => !SourceDefinition.Pattern(definition.ReleasePage!).IsMatch(a.Link.AbsolutePath))
             .DistinctBy(a => a.Link).ToList();

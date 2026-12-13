@@ -23,3 +23,16 @@ public sealed record AscRelease(FrozenDictionary<string, AscRate> Rates)
 /// <summary>One area's ASC wage index.</summary>
 /// <param name="Area">A core-based statistical area (CBSA) code, or a two-digit state code for the state's rural areas.</param>
 public sealed record AscWageIndex(string Area, string Name, decimal Value, FileRow Row);
+
+/// <summary>A year's ASC wage index by CBSA, and the CBSA of each county in the crosswalk published with it (PS-06).</summary>
+/// <param name="Counties">By state and county FIPS code; empty for a release read before the crosswalk was.</param>
+public sealed record AscWageIndexRelease(FrozenDictionary<string, AscWageIndex> Areas, FrozenDictionary<string, CountyArea> Counties);
+
+/// <summary>A county in CMS's county to CBSA crosswalk.</summary>
+/// <param name="Fips">The state and county FIPS code.</param>
+/// <param name="Area">The CBSA the county is in for the year, or the two-digit code of its state's rural area.</param>
+public sealed record CountyArea(string Fips, string Name, string State, string Area, FileRow Row);
+
+/// <summary>A county that part of a Census ZIP Code Tabulation Area (ZCTA) lies in (PS-06).</summary>
+/// <param name="County">The state and county FIPS code.</param>
+public sealed record ZctaCounty(string County, FileRow Row);

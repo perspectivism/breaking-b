@@ -8,6 +8,9 @@ public sealed record LineContext(LineRequest Line, DateBasis Basis, Snapshot Dat
 
     public decimal Units => Line.Units ?? 1;
 
+    /// <summary>Every line of the request, as entered, the line among them: a claim's other services (EDI-07).</summary>
+    public IReadOnlyList<LineRequest> Claim { get; init; } = [];
+
     /// <summary>The code, as the code set for <see cref="Day"/> has it.</summary>
     public CodeEntry? Code => Data.Codes.On(Day)?.Data.Codes.GetValueOrDefault(Line.Code);
 
@@ -120,9 +123,11 @@ public sealed record BonusRule(string Rule, Reason Label, TraceValue? Share, IRe
 public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, CoinsuranceCap? Cap = null, Reason? Unknown = null);
 
 /// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
-/// <param name="Monthly">For one month, in dollars.</param>
-/// <param name="Months">How many the line is for.</param>
-public sealed record CoinsuranceCap(string Rule, TraceValue Monthly, int Months);
+/// <param name="Each">For one of what it limits, such as a month or a service, in dollars.</param>
+/// <param name="Count">How many the line is for.</param>
+/// <param name="Counted">What it limits, as the trace names how many there are.</param>
+/// <param name="Field">The input the count comes from.</param>
+public sealed record CoinsuranceCap(string Rule, TraceValue Each, int Count, string Counted = "Months", string Field = "modifiers");
 
 /// <param name="From">The first date of service it applies to.</param>
 /// <param name="Implemented">Whether this version can calculate the new method.</param>

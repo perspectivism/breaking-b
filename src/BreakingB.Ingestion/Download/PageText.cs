@@ -9,18 +9,19 @@ namespace BreakingB.Ingestion.Download;
 public static class PageText
 {
     /// <summary>The page's main text with single spaces, without its forms; null when it has no main part.</summary>
-    public static string? Main(string html)
+    /// <param name="part">A CSS selector for the main part, where the page marks it otherwise than with <c>main</c>.</param>
+    public static string? Main(string html, string part = "main")
     {
-        var main = new HtmlParser().ParseDocument(html).QuerySelector("main");
+        var main = new HtmlParser().ParseDocument(html).QuerySelector(part);
         if (main is null)
         {
             return null;
         }
 
         // The buttons name the file, which changes while the terms do not.
-        foreach (var part in main.QuerySelectorAll("form, noscript, script, style").ToList())
+        foreach (var element in main.QuerySelectorAll("form, noscript, script, style").ToList())
         {
-            part.Remove();
+            element.Remove();
         }
 
         return Clean(main.TextContent);

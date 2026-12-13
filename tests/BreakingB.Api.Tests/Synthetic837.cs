@@ -7,7 +7,7 @@ namespace BreakingB.Api.Tests;
 public sealed record Delimiters(char Element = '*', char Component = ':', char Repetition = '^', char Terminator = '~', string LineBreak = "");
 
 /// <summary>
-/// SYNTHETIC 837P files (EDI-05, EDI-11), built here from scratch from the rules docs/bulk-and-edi.md cites; nothing
+/// SYNTHETIC 837P and 837I files (EDI-05, EDI-11), built here from scratch from the rules docs/bulk-and-edi.md cites; nothing
 /// is copied from a guide, vendor or example file. Names are obviously fictional, member IDs start with TEST, the
 /// provider number fails its check digit, and every service line is HCPCS Level II. Segments are written with * and
 /// : and translated to the delimiters asked for.
@@ -15,6 +15,9 @@ public sealed record Delimiters(char Element = '*', char Component = ':', char R
 public static class Synthetic837
 {
     public const string Implementation = "005010X222A1";
+
+    /// <summary>The 837I implementation Medicare takes (S9 Table 3).</summary>
+    public const string Institutional = "005010X223A2";
 
     /// <summary>A billing provider ZIP code, made up, in the test world's state.</summary>
     public static readonly string BillingZip = TestWorld.Zip;
@@ -32,7 +35,7 @@ public static class Synthetic837
     public static readonly string LinePickupZip = 32.ToString("D5", CultureInfo.InvariantCulture);
 
     /// <summary>A ten-digit provider number whose last digit is deliberately not its check digit, so it is no one's.</summary>
-    public static readonly string FakeNpi = FailingNpi("123456789");
+    public static readonly string FakeNpi = TestWorld.GeneralNpi;
 
     /// <summary>The provider levels before the first claim: submitter, billing provider with its address, subscriber in state XX.</summary>
     public static IEnumerable<string> Parties(string billingZip = "", string subscriberState = TestWorld.State, string? patientZip = null) =>
@@ -96,6 +99,28 @@ public static class Synthetic837
         $"SV1*HC:{code}{(modifiers.Length == 0 ? string.Empty : ":" + modifiers)}*{charge}*{unitBasis}*{units}*{place}**1",
         $"DTP*472*D8*{date}",
     ];
+
+    /// <summary>
+    /// An 837I claim's CLM segment: a control number, and the type of bill's facility type and classification in CLM05-1
+    /// with its frequency, 1, in CLM05-3 (S14 form locator 4; S15; S16).
+    /// </summary>
+    public static string InstitutionalClaim(string controlNumber, string typeOfBill = "13") => $"CLM*{controlNumber}*100***{typeOfBill}:A:1**A*Y*Y";
+
+    /// <summary>
+    /// One 837I service line: its counter, its revenue code, qualifier, code and modifiers, charge, unit basis and units
+    /// (S9 Table 23; S15; S16), and its date.
+    /// </summary>
+    public static IEnumerable<string> OutpatientLine(
+        int number, string code, string units = "1", string charge = "100", string modifiers = "", string date = "20260801", string unitBasis = "UN",
+        string revenue = "0510", string qualifier = "HC", string dates = "D8") =>
+    [
+        $"LX*{number}",
+        $"SV2*{revenue}*{qualifier}:{code}{(modifiers.Length == 0 ? string.Empty : ":" + modifiers)}*{charge}*{unitBasis}*{units}",
+        $"DTP*472*{dates}*{date}",
+    ];
+
+    /// <summary>The parties and one 837I outpatient claim of one clinic visit.</summary>
+    public static IEnumerable<string> OneVisitClaim() => [.. Parties(), InstitutionalClaim("TESTCLAIM1"), .. OutpatientLine(1, TestWorld.Visit)];
 
     /// <summary>The parties and one claim of one drug line.</summary>
     public static IEnumerable<string> OneDrugClaim() => [.. Parties(), Claim("TESTCLAIM1"), .. Line(1, TestWorld.Drug)];
@@ -174,12 +199,4 @@ public static class Synthetic837
     private static string Translate(string segment, Delimiters d) =>
         segment.Replace('*', '\u0001').Replace(':', '\u0002').Replace('\u0001', d.Element).Replace('\u0002', d.Component);
 
-    // The provider number check digit is the Luhn digit of the number with the prefix 80840.
-    private static string FailingNpi(string nine)
-    {
-        var digits = ("80840" + nine).Select(c => c - '0').Reverse().ToList();
-        var sum = digits.Select((n, i) => i % 2 == 0 ? (n * 2 > 9 ? (n * 2) - 9 : n * 2) : n).Sum();
-        var check = (10 - (sum % 10)) % 10;
-        return nine + ((check + 1) % 10).ToString(CultureInfo.InvariantCulture);
-    }
 }

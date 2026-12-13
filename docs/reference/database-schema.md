@@ -47,7 +47,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (bundle_id) REFERENCES release.bundle(id)`
 - `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
 - `CHECK ((attempts >= 0))`
-- `CHECK ((format = ANY (ARRAY['csv'::text, '837p'::text])))`
+- `CHECK ((format = ANY (ARRAY['csv'::text, '837p'::text, '837i'::text])))`
 - `CHECK ((length(upload_digest) = 32))`
 - `CHECK ((length(upload_key) = 32))`
 - `CHECK ((state = ANY (ARRAY['validating'::text, 'rejected'::text, 'review'::text, 'queued'::text, 'running'::text, 'complete'::text, 'failed'::text])))`
@@ -543,6 +543,30 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((conversion_factor > (0)::numeric))`
 - `CHECK ((qp_conversion_factor > (0)::numeric))`
 
+### ref.asc_county_cbsa
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `fips` | text | yes |  |
+| `mark` | text | yes |  |
+| `county` | text | yes |  |
+| `state` | text | yes |  |
+| `cbsa` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, fips)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((cbsa ~ '^([0-9]{2}|[0-9]{5})$'::text))`
+- `CHECK ((fips ~ '^[0-9]{5}$'::text))`
+- `CHECK ((mark = ANY (ARRAY['none'::text, 'capped'::text, 'transition'::text, 'no_rural_area'::text])))`
+- `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+
 ### ref.asc_wage_index
 
 | Column | Type | Required | Default |
@@ -759,6 +783,150 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((length(zip) = 5))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
+
+### ref.opps_apc
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `apc` | text | yes |  |
+| `title` | text | yes |  |
+| `indicator` | text | yes |  |
+| `rate` | numeric |  |  |
+| `copayment` | numeric |  |  |
+| `minimum_copayment` | numeric |  |  |
+| `adjusted_copayment` | numeric |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, apc)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((adjusted_copayment >= (0)::numeric))`
+- `CHECK ((copayment >= (0)::numeric))`
+- `CHECK ((minimum_copayment >= (0)::numeric))`
+- `CHECK ((rate >= (0)::numeric))`
+
+### ref.opps_complexity
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `primary_code` | text | yes |  |
+| `secondary_code` | text | yes |  |
+| `apc` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, primary_code, secondary_code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+
+### ref.opps_composite
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `composite` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+
+### ref.opps_hospital
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `ccn` | text | yes |  |
+| `name` | text | yes |  |
+| `cbsa` | text | yes |  |
+| `rural_sch` | text | yes |  |
+| `wage_index` | numeric | yes |  |
+| `cmhc` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, ccn)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((cbsa ~ '^([0-9]{2}|[0-9]{5})$'::text))`
+- `CHECK ((ccn ~ '^[0-9A-Z]{6,10}$'::text))`
+- `CHECK ((cmhc = ANY (ARRAY['Y'::text, 'N'::text])))`
+- `CHECK ((rural_sch = ANY (ARRAY['Y'::text, 'N'::text])))`
+- `CHECK ((wage_index > (0)::numeric))`
+
+### ref.opps_provider
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `ccn` | text | yes |  |
+| `npi` | text |  |  |
+| `effective` | date | yes |  |
+| `termination` | date |  |  |
+| `provider_type` | text |  |  |
+| `quality` | text |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, ccn)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((ccn ~ '^[0-9A-Z]{6,10}$'::text))`
+
+### ref.opps_rank
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `rank` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((rank >= (1)::numeric))`
+
+### ref.opps_remedy_offset
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `ccn` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, ccn)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((ccn ~ '^[0-9A-Z]{6,10}$'::text))`
 
 ### ref.pfs_gpci
 
@@ -1003,6 +1171,32 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((coinsurance_percent >= (0)::numeric) AND (coinsurance_percent <= (100)::numeric)))`
 - `CHECK ((payment_limit > (0)::numeric))`
 
+### ref.rate_opps
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `indicator` | text | yes |  |
+| `apc` | text |  |  |
+| `rate` | numeric |  |  |
+| `copayment` | numeric |  |  |
+| `minimum_copayment` | numeric |  |  |
+| `adjusted_copayment` | numeric |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((adjusted_copayment >= (0)::numeric))`
+- `CHECK ((copayment >= (0)::numeric))`
+- `CHECK ((minimum_copayment >= (0)::numeric))`
+- `CHECK ((rate >= (0)::numeric))`
+
 ### ref.rate_pfs
 
 | Column | Type | Required | Default |
@@ -1079,6 +1273,25 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((opps_malpractice >= (0)::numeric))`
 - `CHECK ((opps_pe_facility >= (0)::numeric))`
 - `CHECK ((opps_pe_nonfacility >= (0)::numeric))`
+
+### ref.zcta_county
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `zcta` | text |  |  |
+| `county` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((county ~ '^[0-9]{5}$'::text))`
+- `CHECK ((zcta ~ '^[0-9]{5}$'::text))`
+- `INDEX btree (release_id, zcta)`
 
 ### ref.zip_locality
 

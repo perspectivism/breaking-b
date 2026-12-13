@@ -1,0 +1,59 @@
+dataset: opps-hospitals
+version: 1
+title: Hospitals paid under the outpatient payment system
+# The facility-specific impact file CMS publishes with each year's OPPS/ASC final rule, on that rule's page: every
+# hospital and community mental health center (CMHC) the rule's payments are modeled for, by CMS Certification Number
+# (CCN). A new year's rule page is added as a landing page (ING-17).
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1834-fc
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc
+links:
+  text: '(?<year>20(2[6-9]|[3-9]\d)) (NFRM|FR) OPPS Facility Specific Impacts( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+download: { minimumBytes: 100000, maximumBytes: 20000000 }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+# The Section 508 copy, checked against the 2026 and 2027 final rules. The wage index is the one the rule applies to each
+# hospital after reclassification, CMS's cap and transition; the rural column marks the rural sole community and
+# essential access community hospitals that get the rural adjustment. The 2027 file adds a cost of living adjustment for
+# Alaska and Hawaii, which 2026 does not have. The rule's impact estimates are not read.
+files:
+  - table: opps_hospital
+    member: '[^/]*Impact File[ .0-9]*\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      ccn: { column: Provider Number, type: text }
+      name: { column: Provider Name, type: text }
+      cbsa: { column: CBSA Code, type: text }
+      rural_sch:
+        {
+          column: Rural Sole Community and Essential Access Hospitals,
+          type: choice,
+          values: { "0": "N", "1": "Y" },
+        }
+      wage_index: { column: Post Reclassification Wage Index, type: number }
+      cmhc: { column: CMHC, type: choice, values: { "N": "N", "Y": "Y" } }
+    ignore:
+      [
+        Total Discounted Units,
+        All Rural,
+        Urban/Rural Geographic Location,
+        Region,
+        Disproportionate Share Patient Percentage,
+        Outpatient Cost-to-Charge Ratio,
+        Number of Beds,
+        Teaching Hospitals,
+        Ownership,
+        Provider Lines,
+      ]
+    ignoreLike: ['Estimated \d{4} (OPPS|Outlier) Payment']
+    ignoreIfPresent: [Cost of Living Adjustment]

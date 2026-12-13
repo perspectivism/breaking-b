@@ -22,6 +22,7 @@ export type WorksheetField =
   | 'state'
   | 'setting'
   | 'cbsa'
+  | 'ccn'
   | 'deductible'
   | 'publishedAsOf'
   | 'providerType'
@@ -76,10 +77,18 @@ export interface Worksheet {
   readonly zip: string;
   /** A state chosen when the ZIP code is not in the CMS file (GEO-04); used instead of the ZIP code. */
   readonly state: string;
-  /** facility, nonFacility or asc (WS-03, PS-04); empty when not known, which shows facility and non-facility. */
+  /**
+   * facility, nonFacility, asc or outpatientHospital (WS-03, PS-04, PS-06); empty when not known, which shows facility
+   * and non-facility.
+   */
   readonly setting: string;
-  /** An ambulatory surgical center's core-based statistical area, as typed (PS-ASC); sent only for an ASC. */
+  /**
+   * The core-based statistical area, as typed: an ambulatory surgical center's (PS-ASC), or a hospital outpatient
+   * department's area when its CCN is not known (PS-06); sent only with those settings.
+   */
   readonly cbsa: string;
+  /** The hospital's CMS Certification Number, as typed or chosen (PS-06); sent only for a hospital outpatient department. */
+  readonly ccn: string;
   /** By calendar year. */
   readonly deductible: Readonly<Record<string, Deductible>>;
   readonly publishedAsOf: string;
@@ -100,6 +109,7 @@ export const emptyWorksheet: Worksheet = {
   state: '',
   setting: '',
   cbsa: '',
+  ccn: '',
   deductible: {},
   publishedAsOf: '',
   providerType: '',
@@ -310,6 +320,7 @@ export function markers(current: Worksheet, priced: Worksheet | null): Markers {
         'state',
         'setting',
         'cbsa',
+        'ccn',
         'deductible',
         'publishedAsOf',
         ...clinicianFields,
@@ -415,8 +426,15 @@ export function problems(ws: Worksheet): FieldProblem[] {
       add(null, 'remaining', inputShapes.money.message);
     }
   }
-  if (ws.setting === 'asc' && ws.cbsa.trim() !== '' && !matches(inputShapes.cbsa, ws.cbsa)) {
+  if (hasArea(ws.setting) && ws.cbsa.trim() !== '' && !matches(inputShapes.cbsa, ws.cbsa)) {
     add(null, 'cbsa', inputShapes.cbsa.message);
+  }
+  if (
+    ws.setting === 'outpatientHospital' &&
+    ws.ccn.trim() !== '' &&
+    !matches(inputShapes.ccn, normalize(inputShapes.ccn, ws.ccn))
+  ) {
+    add(null, 'ccn', inputShapes.ccn.message);
   }
   if (ws.mipsPercent.trim() !== '' && !holds(inputShapes.mipsPercent, ws.mipsPercent)) {
     add(null, 'mipsPercent', inputShapes.mipsPercent.message);
@@ -447,15 +465,19 @@ export function request(ws: Worksheet): Priceable {
     // The line's own ZIP code first; then a state chosen for a ZIP code CMS does not list (GEO-04); then the worksheet's.
     const state = optional(l.zip) ? undefined : optional(normalize(inputShapes.state, ws.state));
     const zip = optional(l.zip) ?? (state ? undefined : optional(ws.zip));
-    // The ASC's area goes only with the ASC setting it belongs to.
-    const cbsa = ws.setting === 'asc' ? optional(ws.cbsa) : undefined;
+    // The area and the hospital go only with the setting they belong to.
+    const cbsa = hasArea(ws.setting) ? optional(ws.cbsa) : undefined;
+    const ccn =
+      ws.setting === 'outpatientHospital'
+        ? optional(normalize(inputShapes.ccn, ws.ccn))
+        : undefined;
     return {
       id: String(i + 1),
       code: normalize(inputShapes.code, l.code),
       modifiers: l.modifiers.map((m) => normalize(inputShapes.modifier, m)),
       dateOfService: l.dateOfService,
       units: optional(l.units),
-      location: zip || state || cbsa ? { zip, state, cbsa } : undefined,
+      location: zip || state || cbsa || ccn ? { zip, state, cbsa, ccn } : undefined,
       charge: optional(money(l.charge)),
       rentalMonth: optional(l.rentalMonth),
       patients: optional(l.patients),
@@ -574,11 +596,16 @@ export function inSetting(
 
 /**
  * The setting a typed rate is for: only the physician fee schedule's rates have one, and an ambulatory surgical
- * center takes its facility rate [ENG-13].
+ * center or a hospital outpatient department takes its facility rate [ENG-13].
  */
 function rateSetting(system: string, setting: string): string | undefined {
   if (system !== 'physician-fee-schedule' || setting === '') {
     return undefined;
   }
-  return setting === 'asc' ? 'facility' : setting;
+  return hasArea(setting) ? 'facility' : setting;
+}
+
+/** The settings whose facility is paid by its area's wage index: an ASC, and a hospital outpatient department without its CCN. */
+export function hasArea(setting: string): boolean {
+  return setting === 'asc' || setting === 'outpatientHospital';
 }

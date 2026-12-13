@@ -134,10 +134,11 @@ public sealed class AscSystem : PaymentSystem
     // Half the rate is labor-related and adjusted by the area's wage index (chapter 14, 30 and 40.2; 42 CFR 416.172(c)).
     private static TraceValue? Adjust(LineContext line, Draft draft, TraceValue national, TraceFact indicator)
     {
-        if (line.Line.Cbsa is not { } area)
+        const string Located = "the core-based statistical area (CBSA) the ASC is in";
+        if (line.Line.Cbsa is null && line.Line.Zip is null)
         {
             // A national rate is never shown as an amount where location is part of the calculation (WS-01).
-            draft.Unavailable(new Reason(ReasonCodes.MissingInput, ("input", "the core-based statistical area (CBSA) the ASC is in"), ("field", "cbsa")));
+            draft.Unavailable(new Reason(ReasonCodes.MissingInput, ("input", Located), ("field", "cbsa")));
             return null;
         }
 
@@ -147,11 +148,35 @@ public sealed class AscSystem : PaymentSystem
             return null;
         }
 
-        // A state with no rural area is listed with a wage index of zero.
-        if (release.Data.GetValueOrDefault(area) is not { Value: > 0 } index)
+        AscWageIndex index;
+        IReadOnlyList<TraceFact> located = [];
+        if (line.Line.Cbsa is { } area)
         {
-            draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The CBSA"), ("problem", $"CMS's ASC wage index for {line.Day.Year} has no wage index for {area}"), ("field", "cbsa")));
-            return null;
+            // A state with no rural area is listed with a wage index of zero.
+            if (release.Data.Areas.GetValueOrDefault(area) is not { Value: > 0 } entered)
+            {
+                draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The CBSA"), ("problem", $"CMS's ASC wage index for {line.Day.Year} has no wage index for {area}"), ("field", "cbsa")));
+                return null;
+            }
+
+            index = entered;
+        }
+        else
+        {
+            // Without a CBSA, the one the ZIP code lies in, labeled as approximate (PS-06).
+            var (placed, why) = ZipAreas.Find(line, release);
+            why ??= placed is not null && release.Data.Areas.GetValueOrDefault(placed.Area) is not { Value: > 0 }
+                ? $"ZIP code {placed.Zip} lies in CBSA {placed.Area}, which CMS's ASC wage index for {line.Day.Year} lists with no wage index"
+                : null;
+            if (why is not null)
+            {
+                draft.Unavailable(new Reason(ReasonCodes.MissingInput, ("input", $"{Located}: {why}"), ("field", "cbsa")));
+                return null;
+            }
+
+            index = release.Data.Areas[placed!.Area];
+            located = ZipAreas.Facts(line, placed, release);
+            draft.Label(new Reason(ReasonCodes.CbsaFromZip, ("area", $"{index.Area} {index.Name}"), ("zip", placed.Zip)));
         }
 
         if (line.Data.Policy.Find(LaborShare, line.Day) is not { } share)
@@ -164,7 +189,7 @@ public sealed class AscSystem : PaymentSystem
         var source = line.Data.AscWageIndex.Source(release, index.Row, "wage_index", line.Day);
         var named = new TraceFact("CBSA", $"{index.Area} {index.Name}", line.Data.AscWageIndex.Source(release, index.Row, "cbsa", line.Day));
         var labor = draft.Trace.Add(WageIndex, "Labor-related portion", Operation.Multiply, [national, new TraceValue("Labor-related share", share.Value, new PolicySource(share), ValueFormat.Percent)], facts: [indicator]);
-        var adjusted = draft.Trace.Add(WageIndex, "Labor-related portion, wage adjusted", Operation.Multiply, [labor, new TraceValue("ASC wage index", index.Value, source, ValueFormat.Number)], facts: [named]);
+        var adjusted = draft.Trace.Add(WageIndex, "Labor-related portion, wage adjusted", Operation.Multiply, [labor, new TraceValue("ASC wage index", index.Value, source, ValueFormat.Number)], facts: [.. located, named]);
         var other = draft.Trace.Add(WageIndex, "Other portion", Operation.Multiply, [national, new TraceValue("Other share", 1 - share.Value, new PolicySource(share), ValueFormat.Percent)]);
         return draft.Trace.Add(WageIndex, "Wage-adjusted ASC rate for one unit", Operation.Add, [adjusted, other], true);
     }
@@ -266,7 +291,7 @@ public sealed class AscSystem : PaymentSystem
         var indicator = new TraceFact("ASC payment indicator", row.Indicator, Source(line, release, row.Row, "indicator"));
         if (Adjusted.Contains(row.Indicator))
         {
-            yield return new InputNeed("cbsa", true, "Half of the ASC rate is adjusted by the wage index of the area the ASC is in.", []) { Rule = WageIndex, Indicator = indicator };
+            yield return new InputNeed("cbsa", !ZipAreas.Places(line), "Half of the ASC rate is adjusted by the wage index of the area the ASC is in. Without it, the CBSA the ZIP code lies in gives a labeled estimate.", []) { Rule = WageIndex, Indicator = indicator };
         }
 
         if (row is { Surgical: true, Discounted: true } && Adjusted.Contains(row.Indicator))

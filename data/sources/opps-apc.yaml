@@ -1,0 +1,101 @@
+dataset: opps-apc
+version: 1
+title: Hospital outpatient payment by APC
+# Addendum A, on the same quarterly pages as Addendum B (opps.yaml): the payment group of each code, with the rates that
+# composite and comprehensive payments use.
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates
+releasePage: "quarterly-addenda-updates/[a-z0-9-]+$"
+links:
+  text: '(?<month>January|April|July|October) (?<year>20(2[6-9]|[3-9]\d))( ?- ?Updated .+)?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4}|[A-Z][a-z]+ \d{1,2}, \d{4})'
+  address: 'quarterly-addenda-updates/(cy-)?[a-z]+-20\d{2}-(opps-)?addendum$'
+  fileText: '([A-Z][a-z]+ \d{4} OPPS )?Addendum A( - Updated .+)?'
+licensePages:
+  - /apps/ama/license.asp?file=<path>
+  - /license/ama?file=<path>
+download: { minimumBytes: 20000, maximumBytes: 10000000 }
+dependsOn: [opps]
+terms:
+  # Linked through CMS's license page; the file itself lists payment groups, not codes.
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: absent
+# The Section 508 copy, checked against the four 2026 releases: a title and a note above the column names. Ambulatory
+# Payment Classification (APC) numbers keep their leading zeros. New Technology APCs are those whose title begins so.
+files:
+  - table: opps_apc
+    member: '[^/]*Web[ _]Addendum[ _]A[ ._0-9]*\.(csv|txt)'
+    format: csv
+    dates: { linkQuarter: true }
+    fields:
+      apc: { column: APC, type: text }
+      title: { column: Group Title, type: text }
+      indicator:
+        column: SI
+        type: choice
+        values:
+          {
+            "A": "A",
+            "B": "B",
+            "C": "C",
+            "D": "D",
+            "E1": "E1",
+            "E2": "E2",
+            "F": "F",
+            "G": "G",
+            "H": "H",
+            "H1": "H1",
+            "J1": "J1",
+            "J2": "J2",
+            "K": "K",
+            "K1": "K1",
+            "L": "L",
+            "M": "M",
+            "N": "N",
+            "P": "P",
+            "Q1": "Q1",
+            "Q2": "Q2",
+            "Q3": "Q3",
+            "Q4": "Q4",
+            "R": "R",
+            "S": "S",
+            "S1": "S1",
+            "T": "T",
+            "U": "U",
+            "V": "V",
+            "Y": "Y",
+          }
+      rate: { column: Payment Rate, type: money, blankIsMissing: true }
+      copayment:
+        {
+          column: National Unadjusted Copayment,
+          type: money,
+          blankIsMissing: true,
+          notApplicable: ".",
+        }
+      minimum_copayment:
+        {
+          column: Minimum Unadjusted Copayment,
+          type: money,
+          blankIsMissing: true,
+        }
+      adjusted_copayment:
+        {
+          column: Adjusted Beneficiary Copayment,
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore:
+      [
+        Relative Weight,
+        IRA Coinsurance Percentage,
+        Drug and Device Pass-Through Expiration during Calendar Year,
+        Note,
+      ]
+    ignoreIfPresent: ["* Indicates a Change"]

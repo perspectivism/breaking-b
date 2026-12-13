@@ -267,6 +267,31 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
     }
 
+    // The synthetic visit at the synthetic hospital, wage index 1: $100.00 allowed (TestWorld).
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Req", "WS-03")]
+    public async Task A_hospital_found_by_name_enters_its_ccn_and_prices_the_visit()
+    {
+        var page = await OpenAsync();
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Visit);
+        await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+
+        var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Find the hospital" });
+        await search.FillAsync("synthetic gen");
+        await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = "SYNTHETIC GENERAL HOSPITAL" })).ToBeVisibleAsync();
+        await search.PressAsync("ArrowDown");
+        await search.PressAsync("Enter");
+        var ccn = page.GetByLabel("Hospital's CMS Certification Number (CCN)");
+        await Expect(ccn).ToHaveValueAsync(GeneralCcn);
+        await Expect(page.GetByText("SYNTHETIC GENERAL HOSPITAL.", new() { Exact = false })).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+        await Expect(Allowed(page)).ToHaveTextAsync("$100.00");
+        Assert.Empty(await page.ViolationsAsync());
+    }
+
     [Fact]
     [Trait("Req", "GEO-04")]
     public async Task A_ZIP_code_CMS_does_not_list_is_never_replaced_and_a_state_can_be_chosen()

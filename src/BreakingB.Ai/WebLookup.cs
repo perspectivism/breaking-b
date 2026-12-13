@@ -831,12 +831,13 @@ public sealed class WebLookup(
 
     /// <summary>
     /// The setting a finding must be for. Only the physician fee schedule's rates and a provider's prices, asked for with
-    /// no payment system, have one; there an ambulatory surgical center is a facility (ADR 0038). Every other payment
-    /// system's rates, the ASC's included, have none, whatever the setting entered.
+    /// no payment system, have one; there an ambulatory surgical center (ADR 0038) and a hospital outpatient department
+    /// (ADR 0039) are facilities. Every other payment system's rates, the ASC's and the OPPS's included, have none,
+    /// whatever the setting entered.
     /// </summary>
     internal static string LookupSetting(string? setting, string? paymentSystem) =>
         string.IsNullOrEmpty(setting) || paymentSystem is not (null or PhysicianSystemId) ? Wanted.Settings.NotApplicable
-        : setting == AscSystem.Setting ? Wanted.Settings.Facility
+        : setting is AscSystem.Setting or OppsSystem.Setting ? Wanted.Settings.Facility
         : setting;
 
     private const string PhysicianSystemId = "physician-fee-schedule";

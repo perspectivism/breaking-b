@@ -30,9 +30,10 @@ public sealed class LabSystem : PaymentSystem
 
     // A code the code set puts on this fee schedule, or one the file lists, on the date or, without a release for the
     // date, in any loaded one; so a missing or held release is reported as such.
+    // In a hospital outpatient department, a test the claim packages is the OPPS's (status indicator Q4).
     public override bool Applies(LineContext line) =>
-        line.Code?.Pricing == LabSchedule
-        || (line.Data.Lab.On(line.Day) is { } release ? release.Data.Lists(line.Line.Code) : line.Data.Lab.Releases.Any(r => r.Data.Lists(line.Line.Code)));
+        !OppsSystem.Pays(line) && (line.Code?.Pricing == LabSchedule
+        || (line.Data.Lab.On(line.Day) is { } release ? release.Data.Lists(line.Line.Code) : line.Data.Lab.Releases.Any(r => r.Data.Lists(line.Line.Code))));
 
     // Assignment is mandatory; an unassigned claim is processed as assigned (chapter 16, 30.1).
     public override bool AssignmentRequired => true;

@@ -40,8 +40,26 @@ public sealed record Snapshot
     /// <summary>CMS's ASC lists and their national unadjusted rates (PS-ASC).</summary>
     public Dataset<AscRelease> Asc { get; init; } = new("asc", "ASC payment rates", []);
 
-    /// <summary>The ASC wage index by area, for a calendar year.</summary>
-    public Dataset<FrozenDictionary<string, AscWageIndex>> AscWageIndex { get; init; } = new("asc-wage-index", "ASC wage index", []);
+    /// <summary>The ASC wage index by area, and each county's area, for a calendar year.</summary>
+    public Dataset<AscWageIndexRelease> AscWageIndex { get; init; } = new("asc-wage-index", "ASC wage index", []);
+
+    /// <summary>The counties each Census ZIP Code Tabulation Area lies in, by its five digits (PS-06).</summary>
+    public Dataset<FrozenDictionary<string, IReadOnlyList<ZctaCounty>>> ZipCounties { get; init; } = new("zcta-county", "ZIP code areas by county", []);
+
+    /// <summary>CMS's OPPS payment by code (addendum B), a release a quarter (PS-OPPS).</summary>
+    public Dataset<OppsRelease> Opps { get; init; } = new("opps", "OPPS payment by code", []);
+
+    /// <summary>CMS's OPPS payment groups (addendum A), a release a quarter.</summary>
+    public Dataset<FrozenDictionary<string, OppsApc>> OppsApc { get; init; } = new("opps-apc", "OPPS payment by APC", []);
+
+    /// <summary>Each OPPS final rule's addenda J, M and R, for its calendar year.</summary>
+    public Dataset<OppsRule> OppsRule { get; init; } = new("opps-rule", "OPPS final rule addenda", []);
+
+    /// <summary>Each OPPS final rule's hospitals by CCN, with the wage index it applies to each, for its calendar year.</summary>
+    public Dataset<FrozenDictionary<string, OppsHospital>> OppsHospitals { get; init; } = new("opps-hospitals", "OPPS hospitals", []);
+
+    /// <summary>The outpatient Provider Specific File's latest record of each provider, by CCN.</summary>
+    public Dataset<FrozenDictionary<string, OppsProvider>> OppsProviders { get; init; } = new("opsf", "Outpatient Provider Specific File", []);
 
     public Dataset<AnesthesiaFactors> Anesthesia { get; init; } = new("anesthesia", "Anesthesia conversion factors", []);
 
@@ -85,35 +103,23 @@ public sealed record Snapshot
     /// <summary>The datasets whose latest update is held, and since when.</summary>
     public IReadOnlyDictionary<string, DateOnly> Held { get; init; } = new Dictionary<string, DateOnly>();
 
+    /// <summary>Every dataset in the bundle, loaded or not, by property name.</summary>
+    public IReadOnlyList<LoadedDataset> Datasets =>
+    [
+        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, Codes.Loaded, ContractorFees.Loaded,
+        Drugs.Loaded, Equipment.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
+        OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
+        SupplierUnitLimits.Loaded, ZipCounties.Loaded,
+    ];
+
     /// <summary>The dates of service a dataset prices; nothing for an unknown ID.</summary>
-    internal IEnumerable<DateRange> Serves(string dataset) => dataset switch
-    {
-        _ when dataset == Codes.Id => Codes.Releases.SelectMany(r => r.Serves),
-        _ when dataset == Places.Id => Places.Releases.SelectMany(r => r.Serves),
-        _ when dataset == Ambulance.Id => Ambulance.Releases.SelectMany(r => r.Serves),
-        _ when dataset == Drugs.Id => Drugs.Releases.SelectMany(r => r.Serves),
-        _ when dataset == Equipment.Id => Equipment.Releases.SelectMany(r => r.Serves),
-        _ when dataset == Physician.Id => Physician.Releases.SelectMany(r => r.Serves),
-        _ when dataset == Anesthesia.Id => Anesthesia.Releases.SelectMany(r => r.Serves),
-        _ when dataset == Asc.Id => Asc.Releases.SelectMany(r => r.Serves),
-        _ when dataset == AscWageIndex.Id => AscWageIndex.Releases.SelectMany(r => r.Serves),
-        _ when dataset == ContractorFees.Id => ContractorFees.Releases.SelectMany(r => r.Serves),
-        _ when dataset == BaseUnits.Id => BaseUnits.Releases.SelectMany(r => r.Serves),
-        _ when dataset == PrimaryCareShortage.Id => PrimaryCareShortage.Releases.SelectMany(r => r.Serves),
-        _ when dataset == MentalHealthShortage.Id => MentalHealthShortage.Releases.SelectMany(r => r.Serves),
-        _ when dataset == PractitionerPairs.Id => PractitionerPairs.Releases.SelectMany(r => r.Serves),
-        _ when dataset == PractitionerUnitLimits.Id => PractitionerUnitLimits.Releases.SelectMany(r => r.Serves),
-        _ when dataset == SupplierUnitLimits.Id => SupplierUnitLimits.Releases.SelectMany(r => r.Serves),
-        _ when dataset == AddOnEdits.Id => AddOnEdits.Releases.SelectMany(r => r.Serves),
-        _ => [],
-    };
+    internal IEnumerable<DateRange> Serves(string dataset) =>
+        Datasets.Where(d => d.Id == dataset).SelectMany(d => d.Releases).SelectMany(r => r.Serves);
 
     /// <summary>The days on which something in it changes.</summary>
     internal IEnumerable<DateOnly> Changes =>
     [
-        .. Codes.Changes, .. Places.Changes, .. Ambulance.Changes, .. Drugs.Changes, .. Equipment.Changes, .. Physician.Changes, .. Anesthesia.Changes,
-        .. BaseUnits.Changes, .. PrimaryCareShortage.Changes, .. MentalHealthShortage.Changes, .. PractitionerPairs.Changes, .. PractitionerUnitLimits.Changes,
-        .. SupplierUnitLimits.Changes, .. AddOnEdits.Changes, .. ContractorFees.Changes, .. Asc.Changes, .. AscWageIndex.Changes,
+        .. Datasets.SelectMany(d => d.Releases).SelectMany(r => r.Serves).SelectMany(s => new[] { s.From, s.Until }),
         .. Policy.Changes,
     ];
 

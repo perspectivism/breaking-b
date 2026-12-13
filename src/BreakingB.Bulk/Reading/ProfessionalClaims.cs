@@ -7,14 +7,24 @@ using BreakingB.Pricing.Contract;
 namespace BreakingB.Bulk.Reading;
 
 /// <summary>
-/// Reads the pricing inputs of 837 professional claims (EDI-01, EDI-06, EDI-07, EDI-12) and skips every other
-/// segment. Each segment, element and qualifier value used here is listed with its public source in
-/// docs/bulk-and-edi.md (EDI-04, EDI-13); S1 to S6 name those sources.
+/// Reads the pricing inputs of 837 professional claims (EDI-01) and of 837 institutional outpatient claims, type of bill
+/// 13x (EDI-02), with EDI-06, EDI-07 and EDI-12, and skips every other segment. Each segment, element and qualifier
+/// value used here is listed with its public source in docs/bulk-and-edi.md (EDI-04, EDI-13); S1 to S16 name those
+/// sources.
 /// </summary>
 public static partial class ProfessionalClaims
 {
-    /// <summary>The implementation this reader supports (S1 Table 4, GS08).</summary>
+    /// <summary>The professional implementation this reader supports (S1 Table 4, GS08).</summary>
     public const string Implementation = "005010X222A1";
+
+    /// <summary>The institutional implementation this reader supports (S9 Table 3, GS08).</summary>
+    public const string Institutional = "005010X223A2";
+
+    /// <summary>
+    /// The type of bill's facility type and bill classification, as CLM05-1 holds them (S14 form locator 4; S15; S16):
+    /// a hospital (1), outpatient (3).
+    /// </summary>
+    public const string OutpatientHospital = "13";
 
     /// <summary>
     /// Reads the file and yields each claim as soon as it ends, so no more than one claim is held. Envelope problems
@@ -128,7 +138,7 @@ public static partial class ProfessionalClaims
                         throw new UploadRejectedException($"The file has more than {limits.MostClaims} claims.");
                     }
 
-                    draft = new ClaimDraft(claim, segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider));
+                    draft = new ClaimDraft(claim, segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.HoldsInstitutional);
                     entity = null;
                     break;
                 case "LX":
@@ -137,6 +147,9 @@ public static partial class ProfessionalClaims
                     break;
                 case "SV1":
                     draft?.Service(segment);
+                    break;
+                case "SV2":
+                    draft?.InstitutionalService(segment);
                     break;
                 case "DTP":
                     draft?.Date(segment);
@@ -162,6 +175,9 @@ public static partial class ProfessionalClaims
         private long _segmentsInTransaction;
 
         public bool Ended { get; private set; }
+
+        /// <summary>Whether the functional group holds 837I claims (S9 Table 3), rather than 837P claims.</summary>
+        public bool HoldsInstitutional { get; private set; }
 
         public void Count(Segment segment)
         {
@@ -189,11 +205,12 @@ public static partial class ProfessionalClaims
                         throw new UploadRejectedException("The file has more than one functional group (GS); Medicare takes one per interchange.");
                     }
 
-                    if (segment[8] != Implementation)
+                    if (segment[8] is not (Implementation or ProfessionalClaims.Institutional))
                     {
                         throw new UploadRejectedException(Unsupported(segment[8]));
                     }
 
+                    HoldsInstitutional = segment[8] == ProfessionalClaims.Institutional;
                     _group = segment[6];
                     _version = segment[8];
                     _groups++;
@@ -262,20 +279,43 @@ public static partial class ProfessionalClaims
 
         private static string Unsupported(string version) => version switch
         {
-            "005010X223A2" => "This is an 837 institutional file. Breaking B reads 837 professional files; institutional claims arrive in release R3.",
             "005010X221A1" => "This is an 835 remittance file. Breaking B reads 835 files from release R4, with an 837.",
-            _ => $"The file is not an 837 professional file of implementation {Implementation}.",
+            _ => $"The file is not an 837 professional file of implementation {Implementation} or an 837 institutional file of implementation {ProfessionalClaims.Institutional}.",
         };
     }
 
     /// <summary>One claim while its segments are read.</summary>
-    private sealed class ClaimDraft(int number, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties)
+    private sealed class ClaimDraft
     {
         private readonly List<LineDraft> _lines = [];
+        private readonly int number;
+        private readonly Segment clm;
+        private readonly string? residenceState;
+        private readonly string? patientZip;
+        private readonly string? billingZip;
+        private readonly ClaimParties parties;
+        private readonly bool institutional;
         private string? _skip;
         private bool _serviceGiven;
         private string? _serviceZip;
         private string? _pickupZip;
+
+        public ClaimDraft(int number, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional)
+        {
+            (this.number, this.clm, this.residenceState, this.patientZip, this.billingZip, this.parties, this.institutional) =
+                (number, clm, residenceState, patientZip, billingZip, parties, institutional);
+
+            // The type of bill is CLM05-1, its facility type and bill classification, with the frequency in CLM05-3 (S15;
+            // S16; S14 form locator 4). Only a hospital outpatient bill, 13x, is priced (EDI-02).
+            if (institutional && clm.Part(5, 1) != OutpatientHospital)
+            {
+                Skip(clm.Part(5, 1).Length == 2 && clm.Part(5, 1).All(char.IsAsciiDigit)
+                    ? "The claim's type of bill is not 13x, a hospital outpatient bill. Breaking B prices only those institutional claims; inpatient and other institutional bills cannot be priced yet."
+                    : "The claim has a malformed or missing type of bill.");
+            }
+        }
+
+        private string ServiceName => institutional ? "institutional service (SV2)" : "professional service (SV1)";
 
         /// <summary>
         /// An address after CLM: before the first line it is the claim's (2310C, 2310E), after it the line's (2420C,
@@ -284,7 +324,8 @@ public static partial class ProfessionalClaims
         /// </summary>
         public void Address(string? entity, Segment n4)
         {
-            if (entity is not ("77" or "PW"))
+            // An 837I names a service facility for the claim only (2310E, S9 Table 18), and no pickup point.
+            if (entity is not ("77" or "PW") || (institutional && (entity != "77" || _lines.Count > 0)))
             {
                 return;
             }
@@ -320,7 +361,7 @@ public static partial class ProfessionalClaims
         {
             if (_lines.Count > 0 && _lines[^1].Fields is null)
             {
-                Skip($"Service line {_lines.Count} has no professional service (SV1).");
+                Skip($"Service line {_lines.Count} has no {ServiceName}.");
             }
 
             _lines.Add(new LineDraft(lx.Number));
@@ -328,6 +369,12 @@ public static partial class ProfessionalClaims
 
         public void Service(Segment sv1)
         {
+            if (institutional)
+            {
+                Skip("An institutional claim has a professional service (SV1).");
+                return;
+            }
+
             if (_lines.Count == 0 || _lines[^1].Fields is not null)
             {
                 Skip("A professional service (SV1) does not follow a line counter (LX).");
@@ -401,6 +448,104 @@ public static partial class ProfessionalClaims
             };
         }
 
+        /// <summary>An 837I service line (S9 Table 23; S15; S16).</summary>
+        public void InstitutionalService(Segment sv2)
+        {
+            if (!institutional)
+            {
+                Skip("A professional claim has an institutional service (SV2).");
+                return;
+            }
+
+            if (_lines.Count == 0 || _lines[^1].Fields is not null)
+            {
+                Skip("An institutional service (SV2) does not follow a line counter (LX).");
+                return;
+            }
+
+            var line = _lines[^1];
+
+            // SV201 is the revenue code, four digits (S14 form locator 42; S16). It is checked, not kept: no rule in this
+            // release prices by it.
+            if (sv2[1].Length != 4 || !sv2[1].All(char.IsAsciiDigit))
+            {
+                Skip($"Service line {_lines.Count} has a malformed or missing revenue code.");
+                return;
+            }
+
+            // A revenue code without a HCPCS code is an uncoded line, whose cost CMS packages into the claim's separately
+            // paid services (S17 sections 10.7.1 and 61.1). It is read, not kept, and changes no estimate.
+            if (sv2[2].Length == 0)
+            {
+                line.Uncoded = true;
+                line.Fields = new LineFields { Code = string.Empty, Setting = OppsSystem.Setting };
+                return;
+            }
+
+            // SV202 holds the qualifier, HC for a HCPCS code or HP for a HIPPS rate code, the code, and up to four
+            // modifiers in their positions (S9 Table 23; S14 form locator 44; S16).
+            if (sv2.Part(2, 1) is not ("HC" or "HP"))
+            {
+                Skip($"Service line {_lines.Count} gives neither a HCPCS code nor a HIPPS rate code.");
+                return;
+            }
+
+            var code = sv2.Part(2, 2);
+            var modifiers = Enumerable.Range(3, 4).Select(p => sv2.Part(2, p)).ToList();
+            while (modifiers.Count > 0 && modifiers[^1].Length == 0)
+            {
+                modifiers.RemoveAt(modifiers.Count - 1);
+            }
+
+            if (code.Length != 5 || !code.All(char.IsAsciiLetterOrDigit))
+            {
+                Skip($"Service line {_lines.Count} has a malformed procedure code.");
+                return;
+            }
+
+            if (modifiers.Any(m => m.Length != 2 || !m.All(char.IsAsciiLetterOrDigit)))
+            {
+                Skip($"Service line {_lines.Count} has a malformed or missing modifier before a later one.");
+                return;
+            }
+
+            // SV203 is the line charge, more than 0 with at most two decimal places (S9 Table 23; S16); a zero charge is
+            // read anyway so its review flags it, and a line without one is priced (CHG-02).
+            var charge = sv2[3].Length == 0 ? null : sv2[3];
+            if (charge is not null && !InputShapes.Money.Matches(charge))
+            {
+                Skip($"Service line {_lines.Count} has a malformed charge.");
+                return;
+            }
+
+            // SV204 counts units (UN) or days (DA) (S15); SV205 is the count, more than 0, at most 999,999.9, with at most
+            // one decimal place (S9 Table 23; S16).
+            var units = sv2[5].Length == 0 ? null : sv2[5];
+            if (units is not null && (!decimal.TryParse(units, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var count)
+                || count is <= 0 or > 999_999.9m || decimal.Round(count, 1) != count))
+            {
+                Skip($"Service line {_lines.Count} has a malformed unit count.");
+                return;
+            }
+
+            if (sv2[4] is not ("UN" or "DA" or ""))
+            {
+                Skip($"Service line {_lines.Count} counts its units in a way the sources do not describe.");
+                return;
+            }
+
+            line.Days = sv2[4] == "DA";
+            line.Hipps = sv2.Part(2, 1) == "HP";
+            line.Fields = new LineFields
+            {
+                Code = code,
+                Modifiers = modifiers,
+                Units = units,
+                Charge = charge,
+                Setting = OppsSystem.Setting,
+            };
+        }
+
         public void Date(Segment dtp)
         {
             // The line's date of service: DTP with qualifier 472 in the line's loop (S1 Table 40; S2 Figure 3).
@@ -411,8 +556,15 @@ public static partial class ProfessionalClaims
 
             // D8 is one date, CCYYMMDD; RD8 a range, CCYYMMDD-CCYYMMDD, whose first date is not after the second (S11).
             // A range is priced on its first date, the line's date of service for Medicare (S8 section 70.1; S6
-            // section 210), with the units counting the services in it (S12 item 24A).
+            // section 210), with the units counting the services in it (S12 item 24A). An outpatient bill has one date
+            // for each line (S14 form locator 45), so an 837I line takes no range.
             var line = _lines[^1];
+            if (institutional && dtp[2] != "D8")
+            {
+                Skip($"Service line {_lines.Count} has a date range; an outpatient bill gives one date of service for each line.");
+                return;
+            }
+
             var dates = dtp[2] switch
             {
                 "D8" => [dtp[3]],
@@ -431,12 +583,13 @@ public static partial class ProfessionalClaims
 
         public ReadItem Finish(UploadLimits limits)
         {
-            if (_skip is null && _lines.Count == 0)
+            var coded = _lines.Count(l => !l.Uncoded);
+            if (_skip is null && coded == 0)
             {
-                Skip("The claim has no service lines.");
+                Skip(_lines.Count == 0 ? "The claim has no service lines." : "The claim has no service line with a HCPCS code.");
             }
 
-            if (_skip is null && _lines.Count > limits.MostLinesPerClaim)
+            if (_skip is null && coded > limits.MostLinesPerClaim)
             {
                 Skip($"The claim has more than {limits.MostLinesPerClaim} service lines, the most Breaking B prices together.");
             }
@@ -445,9 +598,9 @@ public static partial class ProfessionalClaims
             {
                 if (_skip is null && line.Fields is null)
                 {
-                    Skip($"Service line {i} has no professional service (SV1).");
+                    Skip($"Service line {i} has no {ServiceName}.");
                 }
-                else if (_skip is null && line.Day is null)
+                else if (_skip is null && line.Day is null && !line.Uncoded)
                 {
                     Skip($"Service line {i} has no date of service.");
                 }
@@ -455,7 +608,7 @@ public static partial class ProfessionalClaims
 
             if (_skip is { } why)
             {
-                return new SkippedClaim(number, Position, why);
+                return new SkippedClaim(number, Position, why) { Institutional = institutional };
             }
 
             var controlNumber = clm[1].Length == 0 ? null : clm[1][..Math.Min(clm[1].Length, 38)];
@@ -468,7 +621,11 @@ public static partial class ProfessionalClaims
                 _serviceGiven ? _serviceZip : billingZip,
                 !_serviceGiven,
                 _pickupZip);
-            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => l.Read(i + 1))], places, parties);
+            // An uncoded line is left out; the others keep their place in the file as their number.
+            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => (Line: l, Number: i + 1)).Where(l => !l.Line.Uncoded).Select(l => l.Line.Read(l.Number))], places, parties)
+            {
+                Institutional = institutional,
+            };
         }
 
         private void Skip(string reason) => _skip ??= reason;
@@ -494,6 +651,15 @@ public static partial class ProfessionalClaims
 
         public bool Minutes { get; set; }
 
+        /// <summary>An 837I line that counts days (S15).</summary>
+        public bool Days { get; set; }
+
+        /// <summary>An 837I line with a revenue code and no HCPCS code, whose cost the OPPS packages; never kept.</summary>
+        public bool Uncoded { get; set; }
+
+        /// <summary>An 837I line with a HIPPS rate code (S9 Table 23), which no payment system here prices.</summary>
+        public bool Hipps { get; set; }
+
         /// <summary>The line's own service facility ZIP code (2420C).</summary>
         public string? ServiceZip { get; set; }
 
@@ -503,9 +669,12 @@ public static partial class ProfessionalClaims
         public ReadLine Read(int number)
         {
             var fields = Fields! with { DateOfService = Day };
-            var flag = Minutes ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts anesthesia minutes, which this version does not price.") : null;
+            var flag = Minutes ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts anesthesia minutes, which this version does not price.")
+                : Hipps ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line gives a HIPPS rate code, which this version does not price.")
+                : Days ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts days, which this version does not price on an outpatient bill.")
+                : null;
             var places = ServiceZip is null && PickupZip is null ? null : new LinePlaces(ServiceZip, PickupZip);
-            return new ReadLine(number, Minutes ? fields with { Units = null } : fields, flag, places);
+            return new ReadLine(number, Minutes || Days ? fields with { Units = null } : fields, flag, places);
         }
     }
 }

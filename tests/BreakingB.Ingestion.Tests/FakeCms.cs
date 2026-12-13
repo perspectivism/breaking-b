@@ -40,6 +40,9 @@ internal sealed class FakeCms : HttpMessageHandler
     public void File(string path, byte[] content) =>
         _answers[path.StartsWith("https:", StringComparison.Ordinal) ? path : "https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/zip", content);
 
+    /// <summary>A plain text file, as the Census Bureau serves its relationship files.</summary>
+    public void Text(string address, byte[] content) => _answers[address] = (HttpStatusCode.OK, "text/plain", content);
+
     public void Pdf(string path, byte[] content) => _answers["https://www.cms.gov" + path] = (HttpStatusCode.OK, "application/pdf", content);
 
     /// <summary>Runs something just before an address answers, once.</summary>

@@ -45,6 +45,12 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     internal Amount? Medicare { get; set; }
 
+    /// <summary>
+    /// The share of its units' rate a line is paid after a multiple procedure discount, which a coinsurance cap scales
+    /// with (CMS OPPS Pricer); null otherwise.
+    /// </summary>
+    internal TraceValue? Discount { get; set; }
+
     /// <summary>On a claim that is not assigned, the most the patient can owe in all (ADJ-02, ADJ-08); null otherwise.</summary>
     public TraceValue? Ceiling { get; set; }
 
@@ -165,6 +171,15 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     }
 
     public void Reference(ReferenceAmount amount) => _references.Add(amount);
+
+    /// <summary>Replaces the running amount with another one, such as the rate of an APC that pays the line instead.</summary>
+    public void Replace(string rule, string name, TraceValue by, IReadOnlyList<TraceFact>? facts = null)
+    {
+        if (Running is not null)
+        {
+            Running = Trace.Add(rule, name, Operation.Take, [by], facts: facts);
+        }
+    }
 
     /// <summary>Applies an operation to the running amount.</summary>
     public void Change(string rule, string name, Operation operation, TraceValue by, bool round = false, IReadOnlyList<TraceFact>? facts = null)

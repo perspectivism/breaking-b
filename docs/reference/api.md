@@ -225,7 +225,8 @@ Response `200`:
         "location": {
           "zip": "00010",
           "state": null,
-          "cbsa": null
+          "cbsa": null,
+          "ccn": null
         },
         "charge": "80.00",
         "rentalMonth": null,
@@ -1173,7 +1174,8 @@ Response `200`:
         "location": {
           "zip": "00010",
           "state": null,
-          "cbsa": null
+          "cbsa": null,
+          "ccn": null
         },
         "charge": "80.00",
         "rentalMonth": null,
@@ -1505,7 +1507,8 @@ Response `200`:
         "location": {
           "zip": "00010",
           "state": null,
-          "cbsa": null
+          "cbsa": null,
+          "ccn": null
         },
         "charge": "80.00",
         "rentalMonth": null,
@@ -2562,7 +2565,7 @@ Response `200`:
       "heldSince": null,
       "releases": []
     },
-    "… 9 more"
+    "… 22 more"
   ]
 }
 ```
@@ -2687,6 +2690,40 @@ Response `200`, `Retry-After: 5`:
       "reason": null
     }
   ]
+}
+```
+
+### POST `/api/v1/hospitals/search`
+
+Find a hospital the OPPS pays, by name, CCN or NPI (PS-06) Up to 20, from CMS's OPPS impact file for the date's year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.
+
+**Body:** [HospitalSearchBody](#hospitalsearchbody)
+
+**Responses:** 200 [HospitalSearchResponse](#hospitalsearchresponse) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+**Example: Find a hospital.** `POST /api/v1/hospitals/search`
+
+```json
+{
+  "q": "synthetic general",
+  "date": "2026-05-01"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "items": [
+    {
+      "ccn": "SYN001",
+      "name": "SYNTHETIC GENERAL HOSPITAL",
+      "cbsa": "99999",
+      "ruralSoleCommunity": false,
+      "matched": "name"
+    }
+  ],
+  "next": null
 }
 ```
 
@@ -3095,7 +3132,7 @@ Response `200`:
         "heldSince": null,
         "releases": []
       },
-      "… 9 more"
+      "… 22 more"
     ]
   },
   "availablePricingDates": [
@@ -3117,7 +3154,7 @@ Response `200`:
       ],
       "spans": []
     },
-    "… 5 more"
+    "… 6 more"
   ],
   "nextChecks": [
     {
@@ -3902,7 +3939,7 @@ Response `200`:
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 18 more"
+    "… 24 more"
   ]
 }
 ```
@@ -3958,7 +3995,7 @@ Response `200`:
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
       "pageProblem": null
     },
-    "… 18 more"
+    "… 24 more"
   ]
 }
 ```
@@ -4775,11 +4812,11 @@ Response `200`:
 
 ### POST `/api/v1/jobs`
 
-Upload a CSV batch or an 837P file as a job. The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. With priceAll, the job is queued at once; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.
+Upload a CSV batch, an 837P file or an 837I outpatient file as a job. The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. With priceAll, the job is queued at once, unless it is an 837I file with CCNs to confirm; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.
 
 | Parameter | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
-| `priceAll` | query | no | boolean | Queue the job at once, without review. |
+| `priceAll` | query | no | boolean | Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider's NPI waits in review all the same, for the user to confirm them. |
 | `provisional` | query | no | boolean | Price a line as of a reference date when its own date cannot be priced (ENG-12). |
 | `Idempotency-Key` | header | no | string | 1 to 255 characters. Send the same key only to retry the same upload. |
 
@@ -5049,7 +5086,9 @@ Response `200`:
             "charge": null,
             "rentalMonth": null,
             "patients": null,
-            "placeOfService": null
+            "placeOfService": null,
+            "setting": null,
+            "ccn": null
           },
           "original": null,
           "flag": {
@@ -5189,7 +5228,9 @@ Response `200`:
         "charge": "45",
         "rentalMonth": null,
         "patients": null,
-        "placeOfService": null
+        "placeOfService": null,
+        "setting": null,
+        "ccn": null
       },
       "original": null,
       "editedBeforePricing": false,
@@ -5520,7 +5561,9 @@ Response `200`:
         "charge": "45",
         "rentalMonth": null,
         "patients": null,
-        "placeOfService": null
+        "placeOfService": null,
+        "setting": null,
+        "ccn": null
       },
       "original": null,
       "editedBeforePricing": false,
@@ -5745,7 +5788,9 @@ Response `200`:
         "charge": "80",
         "rentalMonth": null,
         "patients": null,
-        "placeOfService": null
+        "placeOfService": null,
+        "setting": null,
+        "ccn": null
       },
       "original": null,
       "editedBeforePricing": false,
@@ -5765,7 +5810,8 @@ Response `200`:
           "location": {
             "zip": "00010",
             "state": null,
-            "cbsa": null
+            "cbsa": null,
+            "ccn": null
           },
           "charge": "80",
           "rentalMonth": null,
@@ -5960,7 +6006,7 @@ One line per row as newline-delimited JSON, with traces when trace=true.
 Response `200`:
 
 ```json
-"{\"claim\":1,\"line\":1,\"controlNumber\":\"TESTCLAIM1\",\"input\":{\"code\":\"J0739\",\"modifiers\":[],\"units\":\"3\",\"dateOfService\":\"2026-08-01\",\"zip\":null,\"state\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"J0739\",\"modifiers\":[],\"dateOfService\":\"2026-08-01\",\"units\":3,\"location\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"units\",\"dateOfService\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":\"Special coverage instructions apply\",\"text\":\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",\"source\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"coverage\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"part-b-drugs\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"23.52\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"6.00\"},{\"deductible\":\"notMet\",\"value\":\"30.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-08-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"uniform\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeAboveFeeSchedule\",\"reason\":{\"reason\":\"charge_above\",\"text\":\"The charge is above the fee schedule amount.\"},\"charge\":\"45.00\",\"feeSchedule\":\"30.00\",\"allowed\":\"30.00\",\"difference\":\"15.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"part-b-drugs\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic part-b-drugs data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-09-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"part-b-drugs.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.ptp-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"common.mue\",\"status\":\"partiallyChecked\",\"reasons\":[{\"reason\":\"not_published_by_cms\",\"text\":\"CMS does not publish what is needed.\"},{\"reason\":\"mue_not_published\",\"text\":\"No published MUE was found for this code; CMS keeps some MUE values confidential.\"}],\"affects\":[],\"findings\":[]},{\"check\":\"common.add-on-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"part-b-drugs.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n{\"claim\":2,\"line\":1,\"controlNumber\":\"TESTCLAIM2\",\"input\":{\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"units\":\"1\",\"dateOfService\":\"2026-05-01\",\"zip\":\"00010\",\"state\":null,\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"dateOfService\":\"2026-05-01\",\"units\":1,\"location\":{\"zip\":\"00010\",\"state\":null,\"cbsa\":null},\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"modifiers\",\"units\",\"dateOfService\",\"zip\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":null,\"text\":\"No CMS coverage indicator is published for this code.\",\"source\":null,\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"dmepos\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"80.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"100.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"62.72\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"16.00\"},{\"deductible\":\"notMet\",\"value\":\"80.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-05-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"local\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeBelowFeeSchedule\",\"reason\":{\"reason\":\"charge_below\",\"text\":\"The charge is below the fee schedule amount. Medicare pays based on your charge.\"},\"charge\":\"80.00\",\"feeSchedule\":\"100.00\",\"allowed\":\"80.00\",\"difference\":\"-20.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"dmepos\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic dmepos data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-06-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"dmepos.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.mue\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"dmepos.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n"
+"{\"claim\":1,\"line\":1,\"controlNumber\":\"TESTCLAIM1\",\"input\":{\"code\":\"J0739\",\"modifiers\":[],\"units\":\"3\",\"dateOfService\":\"2026-08-01\",\"zip\":null,\"state\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null,\"setting\":null,\"ccn\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"J0739\",\"modifiers\":[],\"dateOfService\":\"2026-08-01\",\"units\":3,\"location\":null,\"charge\":\"45\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"units\",\"dateOfService\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":\"Special coverage instructions apply\",\"text\":\"CMS coverage indicator: Special coverage instructions apply. General CMS reference information, not a coverage decision for any patient.\",\"source\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"coverage\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"part-b-drugs\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"30.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"23.52\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"6.00\"},{\"deductible\":\"notMet\",\"value\":\"30.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-08-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-08-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"uniform\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeAboveFeeSchedule\",\"reason\":{\"reason\":\"charge_above\",\"text\":\"The charge is above the fee schedule amount.\"},\"charge\":\"45.00\",\"feeSchedule\":\"30.00\",\"allowed\":\"30.00\",\"difference\":\"15.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"part-b-drugs\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic part-b-drugs data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-09-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"part-b-drugs.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.ptp-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"common.mue\",\"status\":\"partiallyChecked\",\"reasons\":[{\"reason\":\"not_published_by_cms\",\"text\":\"CMS does not publish what is needed.\"},{\"reason\":\"mue_not_published\",\"text\":\"No published MUE was found for this code; CMS keeps some MUE values confidential.\"}],\"affects\":[],\"findings\":[]},{\"check\":\"common.add-on-edits\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"part-b-drugs.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n{\"claim\":2,\"line\":1,\"controlNumber\":\"TESTCLAIM2\",\"input\":{\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"units\":\"1\",\"dateOfService\":\"2026-05-01\",\"zip\":\"00010\",\"state\":null,\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"placeOfService\":null,\"setting\":null,\"ccn\":null},\"original\":null,\"editedBeforePricing\":false,\"flag\":null,\"status\":\"priced\",\"reason\":null,\"requested\":{\"id\":\"1\",\"input\":{\"id\":\"1\",\"code\":\"E0100\",\"modifiers\":[\"NU\"],\"dateOfService\":\"2026-05-01\",\"units\":1,\"location\":{\"zip\":\"00010\",\"state\":null,\"cbsa\":null,\"ccn\":null},\"charge\":\"80\",\"rentalMonth\":null,\"patients\":null,\"session\":null,\"setting\":null,\"qpStatus\":null,\"suppliedRate\":null,\"uploadMarked\":[\"code\",\"modifiers\",\"units\",\"dateOfService\",\"zip\",\"charge\"]},\"unavailable\":null,\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"coverage\":{\"label\":null,\"text\":\"No CMS coverage indicator is published for this code.\",\"source\":null,\"notCovered\":false},\"codeSource\":{\"kind\":\"file\",\"sourceId\":\"00000000-0000-4000-8000-000000000001\",\"dataset\":\"hcpcs\",\"release\":\"Synthetic release\",\"releaseId\":\"00000000-0000-4000-8000-000000000001\",\"file\":\"hcpcs_code.txt\",\"row\":1,\"field\":\"code\",\"input\":null,\"step\":null,\"line\":null,\"name\":null,\"title\":\"Synthetic hcpcs data\",\"effective\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"url\":null,\"retrieved\":null},\"availablePricingDates\":[],\"attention\":[],\"data\":null,\"estimates\":[{\"paymentSystem\":\"dmepos\",\"setting\":null,\"qpStatus\":null,\"amounts\":{\"allowed\":{\"status\":\"available\",\"value\":\"80.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"feeSchedule\":{\"status\":\"available\",\"value\":\"100.00\",\"scenarios\":null,\"reason\":null,\"beforeEdits\":[]},\"medicarePayment\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"62.72\"},{\"deductible\":\"notMet\",\"value\":\"0.00\"}],\"reason\":null,\"beforeEdits\":[]},\"patientResponsibility\":{\"status\":\"scenarios\",\"value\":null,\"scenarios\":[{\"deductible\":\"met\",\"value\":\"16.00\"},{\"deductible\":\"notMet\",\"value\":\"80.00\"}],\"reason\":null,\"beforeEdits\":[]}},\"facts\":{\"dateOfService\":\"2026-05-01\",\"dateBasis\":{\"kind\":\"requestedDate\",\"date\":\"2026-05-01\",\"reason\":\"requested_date\",\"text\":\"Calculated for the requested date.\"},\"geographicBasis\":\"local\",\"defaults\":[{\"reason\":\"default_assignment\",\"text\":\"Assumes the supplier or provider accepts assignment.\"},{\"reason\":\"default_deductible\",\"text\":\"Whether the deductible is met is unknown, so both are shown.\"}],\"chargeReview\":{\"status\":\"chargeBelowFeeSchedule\",\"reason\":{\"reason\":\"charge_below\",\"text\":\"The charge is below the fee schedule amount. Medicare pays based on your charge.\"},\"charge\":\"80.00\",\"feeSchedule\":\"100.00\",\"allowed\":\"80.00\",\"difference\":\"-20.00\",\"limitingCharge\":null},\"rateSource\":{\"kind\":\"cmsDataset\",\"dataset\":\"dmepos\",\"release\":\"Synthetic release\",\"verified\":true,\"title\":\"Synthetic dmepos data\",\"effective\":{\"from\":\"2026-01-01\",\"to\":\"2026-06-30\"}}},\"attention\":[],\"references\":[],\"bonuses\":[],\"trace\":null,\"checks\":[{\"check\":\"common.validity\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"dmepos.modifiers\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]},{\"check\":\"common.mue\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[{\"reason\":\"no_edit_matched\",\"text\":\"No published edit matched the checks performed.\",\"lines\":[\"1\"],\"source\":null}]},{\"check\":\"dmepos.lesser-of\",\"status\":\"checked\",\"reasons\":[],\"affects\":[],\"findings\":[]}]}]},\"provisional\":null,\"bundleId\":\"1\"}\n"
 ```
 
 ## Schemas
@@ -6637,6 +6683,30 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `explanation` | string | yes |  |
 | `sources` | [GlossarySource](#glossarysource)[] | yes |  |
 
+### HospitalItem
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ccn` | string | yes |  |
+| `name` | string | yes |  |
+| `cbsa` | string | yes |  |
+| `ruralSoleCommunity` | boolean | yes | Whether the impact file lists it as a rural sole community or essential access community hospital. |
+| `matched` | string | yes | ccn, npi or name. |
+
+### HospitalSearchBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `q` | string |  | Words from the hospital's name, its CMS Certification Number (CCN), or its National Provider Identifier (NPI); at most 100 characters. |
+| `date` | string (date) |  | The date of service; today when omitted. |
+
+### HospitalSearchResponse
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `items` | [HospitalItem](#hospitalitem)[] | yes |  |
+| `next` | string | yes | Always null in this version: the first 20 are all there is. |
+
 ### IFormFile
 
 string (binary)
@@ -6680,7 +6750,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | string (uuid) | yes |  |
-| `format` | string | yes | csv or 837p. |
+| `format` | string | yes | csv, 837p or 837i. |
 | `state` | string | yes | validating, rejected, review, queued, running, complete or failed. |
 | `provisional` | boolean | yes | Whether lines are priced as of a reference date when their own date cannot be (ENG-12). |
 | `bundleId` | string | yes | The data every line is priced with, pinned when the job is queued (ING-19). |
@@ -6845,7 +6915,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `rentalMonth` | integer |  |  |
 | `patients` | integer |  | How many patients were in the ambulance. |
 | `session` | string |  | A label; lines that share one were in the same session. |
-| `setting` | string |  | facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center's own payment, shown apart. Omitted, the facility and non-facility estimates are shown. |
+| `setting` | string |  | facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility's own payment, shown apart. Omitted, the facility and non-facility estimates are shown. |
 | `qpStatus` | string |  | unknown, qp or notQp: overrides settings.qpStatus for this line (ADJ-10). |
 | `suppliedRate` | [SuppliedRateBody](#suppliedratebody) |  |  |
 | `uploadMarked` | string[] |  | The fields that came from an upload (WS-05). |
@@ -6887,6 +6957,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `rentalMonth` | integer |  |  |
 | `patients` | integer |  |  |
 | `placeOfService` | string |  |  |
+| `setting` | string |  |  |
+| `ccn` | string |  |  |
 
 ### LineFlag
 
@@ -6982,7 +7054,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `zip` | string |  | Five digits, or nine. |
 | `state` | string |  | The postal abbreviation, for a place without a ZIP code. |
-| `cbsa` | string |  | For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. |
+| `cbsa` | string |  | For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau's ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. |
+| `ccn` | string |  | For a hospital outpatient department: the hospital's CMS Certification Number (CCN), six characters, as CMS's OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI. |
 
 ### LocationResponse
 

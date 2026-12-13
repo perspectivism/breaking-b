@@ -28,6 +28,18 @@ public static class TestWorld
 
     public const string State = "XX";
 
+    /// <summary>A hospital outpatient clinic visit, which only the OPPS pays: $100.00 under APC 5012 (synthetic), copayment $20.00.</summary>
+    public const string Visit = "G0463";
+
+    /// <summary>A synthetic hospital's CCN, in the shape CMS uses, with letters no real CCN has.</summary>
+    public const string GeneralCcn = "SYN001";
+
+    /// <summary>
+    /// The synthetic hospital's NPI, the billing provider's in <see cref="Synthetic837"/>: ten digits whose last is
+    /// deliberately not the check digit, so it is no one's (EDI-05).
+    /// </summary>
+    public static readonly string GeneralNpi = FailingNpi("123456789");
+
     /// <summary>A made-up ZIP code in state XX.</summary>
     public static readonly string Zip = 10.ToString("D5", CultureInfo.InvariantCulture);
 
@@ -82,6 +94,58 @@ public static class TestWorld
             [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Ambulance)],
             Modifiers.Select(m => Code(m))), Always),
         Ambulance = Dataset("ambulance", new AmbulanceRates([("0", "0", Ambulance, new AmbulanceRate(400, 400, 400, null, Row("rate_ambulance", 1)))]), Always),
+    };
+
+    /// <summary>An inpatient-only procedure, status indicator C in the OPPS (synthetic).</summary>
+    public const string InpatientOnly = "G0341";
+
+    /// <summary>A drug the OPPS pays separately, status indicator G: $50.00 a unit under APC 9002 (synthetic).</summary>
+    public const string OutpatientDrug = "J9035";
+
+    /// <summary>
+    /// <see cref="Snapshot"/> with <see cref="InpatientOnly"/> and <see cref="OutpatientDrug"/> in the OPPS, on bundle 4,
+    /// which jobs can pin.
+    /// </summary>
+    public static readonly Snapshot ForInpatientOnly = Snapshot with
+    {
+        Bundle = 4,
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit), Code(InpatientOnly), Code(OutpatientDrug)],
+            Modifiers.Select(m => Code(m))), Always),
+        Opps = Dataset("opps", new OppsRelease(new Dictionary<string, OppsRate>
+        {
+            [InpatientOnly] = new("C", null, null, null, null, null, Row("rate_opps", 2)),
+            [OutpatientDrug] = new("G", "9002", 50, null, 10, null, Row("rate_opps", 3)),
+            [Visit] = new("V", "5012", 100, null, 20, null, Row("rate_opps", 1)),
+        }.ToFrozenDictionary()), Always),
+    };
+
+    // A made-up CBSA and county, built at run time.
+    private static readonly string Area = new('7', 5);
+    private static readonly string County = 1001.ToString("D5", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// <see cref="ForInpatientOnly"/> where <see cref="Visit"/> also has a physician fee schedule row, so an 837I line for it
+    /// takes a ZIP code, and where every ZIP code of the synthetic 837 files lies in one made-up CBSA (ADR 0041); on
+    /// bundle 4, which jobs can pin.
+    /// </summary>
+    public static readonly Snapshot ForZipAreas = ForInpatientOnly with
+    {
+        Bundle = 4,
+        Physician = Dataset("physician-fee-schedule", new PhysicianRelease(
+            [(Visit, "", new PhysicianRate
+            {
+                Status = "A", Work = 1, PeNonfacility = 1, NonfacilityNa = false, PeFacility = 1, FacilityNa = false, Malpractice = 0, Pctc = "0",
+                GlobalDays = "XXX", MultipleProcedure = "0", Bilateral = "0", Assistant = "0", CoSurgeons = "0", Team = "0", ImagingFamily = "99",
+                ConversionFactor = 30, Opps = new OppsValues(0, 0, 0), Row = Row("rate_pfs", 1),
+            })],
+            [],
+            [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]), Always),
+        AscWageIndex = Dataset("asc-wage-index", new AscWageIndexRelease(
+            new Dictionary<string, AscWageIndex> { [Area] = new(Area, "Synthetic Urban", 1.1m, Row("asc_wage_index", 1)) }.ToFrozenDictionary(),
+            new Dictionary<string, CountyArea> { [County] = new(County, "SOMEWHERE", State, Area, Row("asc_county_cbsa", 1)) }.ToFrozenDictionary()), Always),
+        ZipCounties = Dataset("zcta-county", new[] { Zip, 21.ToString("D5", CultureInfo.InvariantCulture), 22.ToString("D5", CultureInfo.InvariantCulture) }
+            .ToFrozenDictionary(z => z, z => (IReadOnlyList<ZctaCounty>)[new ZctaCounty(County, Row("zcta_county", 1))]), Always),
     };
 
     /// <summary>A hospital bed, rented under the capped rental rules: $50.00 a month in state XX (synthetic).</summary>
@@ -187,7 +251,7 @@ public static class TestWorld
     {
         Bundle = 1,
         Codes = Dataset("hcpcs", new CodeSet(
-            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel)],
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit)],
             Modifiers.Select(m => Code(m))), Always),
         Places = Dataset("zip-locality", new Places([(Zip, new Place(State, "0", "0", string.Empty), false, Row("zip_locality", 1))], []), Always),
         Drugs = Dataset(
@@ -199,7 +263,23 @@ public static class TestWorld
         PractitionerUnitLimits = Dataset("ncci-mue-practitioner", new UnitLimits(FrozenDictionary<string, UnitLimit>.Empty, false), Always),
         SupplierUnitLimits = Dataset("ncci-mue-dme-supplier", new UnitLimits(new Dictionary<string, UnitLimit> { [Cane] = CaneLimit }.ToFrozenDictionary(), false), Always),
         AddOnEdits = Dataset("ncci-add-on", new AddOnEdits(FrozenDictionary<string, AddOnEdit[]>.Empty, false), Always),
-        Policy = new Policy([.. new[] { (Policy.Coinsurance, 0.2m), (Policy.Deductible, 100m), (Policy.Sequestration, 0.02m) }
+        Opps = Dataset("opps", new OppsRelease(new Dictionary<string, OppsRate> { [Visit] = new("V", "5012", 100, null, 20, null, Row("rate_opps", 1)) }.ToFrozenDictionary()), Always),
+        OppsApc = Dataset("opps-apc", new Dictionary<string, OppsApc> { ["5012"] = new("5012", "Synthetic Clinic Visits", "V", 100, null, 20, null, Row("opps_apc", 1)) }.ToFrozenDictionary(), Always),
+        OppsRule = Dataset("opps-rule", new OppsRule(FrozenDictionary<string, OppsRank>.Empty, FrozenDictionary<(string, string), OppsComplexity>.Empty, FrozenDictionary<string, OppsComposite>.Empty, FrozenDictionary<string, FileRow>.Empty), Always),
+        OppsHospitals = Dataset("opps-hospitals", new OppsHospital[]
+        {
+            new(GeneralCcn, "SYNTHETIC GENERAL HOSPITAL", new('9', 5), false, 1, false, Row("opps_hospital", 1)),
+            new("SYN002", "SYNTHETIC VALLEY MEDICAL CENTER", "99", true, 0.9m, false, Row("opps_hospital", 2)),
+        }.ToFrozenDictionary(h => h.Ccn), Always),
+        OppsProviders = Dataset("opsf", new OppsProvider[]
+        {
+            new(GeneralCcn, GeneralNpi, On("2020-01-01"), null, "00", "1", Row("opps_provider", 1)),
+        }.ToFrozenDictionary(p => p.Ccn), Always),
+        Policy = new Policy([.. new[]
+            {
+                (Policy.Coinsurance, 0.2m), (Policy.Deductible, 100m), (Policy.Sequestration, 0.02m), ("opps-copayment-cap", 1736m), ("opps-labor-share", 0.6m),
+                ("opps-multiple-procedure", 0.5m), ("opps-remedy-offset", 0.9951m), ("opps-reporting-ratio", 0.9805m), ("opps-rural-adjustment", 1.071m),
+            }
             .Select(p => new PolicyParameter(p.Item1, Always.From, Always.Until, null, p.Item2, Source))]),
     };
 
@@ -237,6 +317,15 @@ public static class TestWorld
                     }.ToFrozenDictionary(),
                 }.ToFrozenDictionary()),
                 new EquipmentAreas([.. (ruralZips ?? []).Select((z, i) => (z, Row("dmepos_rural_zip", i + 1)))], []));
+
+    // The provider number check digit is the Luhn digit of the number with the prefix 80840.
+    internal static string FailingNpi(string nine)
+    {
+        var digits = ("80840" + nine).Select(c => c - '0').Reverse().ToList();
+        var sum = digits.Select((n, i) => i % 2 == 0 ? (n * 2 > 9 ? (n * 2) - 9 : n * 2) : n).Sum();
+        var check = (10 - (sum % 10)) % 10;
+        return nine + ((check + 1) % 10).ToString(CultureInfo.InvariantCulture);
+    }
 
     private static Dataset<T> Dataset<T>(string id, T data, DateRange serves) => new(id, $"Synthetic {id} data", [new(Guid.Empty, "Synthetic release", [serves], data)]);
 

@@ -44,6 +44,9 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0036: Coding edits in memory, applied before the rules across lines](0036-coding-edits.md) | Accepted | CODE-07, ENG-08, ENG-09, ENG-10, ENG-11, EXP-08, ING-20, EDI-14, DB-03; C3 |
 | [0037: A Medicare contractor's fees price its status C codes](0037-contractor-fees.md) | Accepted | PS-03, PS-09, EXP-09, ING-02, ING-20, CPT-09, TST-04; C4 |
 | [0038: An ambulatory surgical center is a setting, located by its CBSA](0038-asc-pricing.md) | Accepted | AI-04, PS-03, PS-04, PS-05, PS-08, WS-01, WS-03, ENG-03, ENG-06, ENG-09, ENG-10, ENG-13, ADJ-06, ADJ-09, EXP-08, ING-17, CPT-09, TST-04; E1 |
+| [0039: A hospital outpatient department is a setting, priced by the hospital's CCN and the claim](0039-opps-pricing.md) | Accepted | PS-04, PS-05, PS-06, PS-08, WS-01, WS-03, ENG-07, ENG-09, ENG-12, ENG-13, RES-04, EDI-02, EDI-07, EDI-12, MOD-03, CPT-09; E2 |
+| [0040: Parquet.Net reads the Provider Specific File](0040-parquet-reader.md) | Accepted | ING-01, ING-06, SEC-04, PS-06; E2 |
+| [0041: A ZIP code is placed in a CBSA through the Census Bureau's ZCTAs](0041-zip-code-areas.md) | Accepted | PS-06, PS-ASC, GEO-03, WS-01, ING-02, ING-04, ING-20; E2 |
 
 ## Related
 

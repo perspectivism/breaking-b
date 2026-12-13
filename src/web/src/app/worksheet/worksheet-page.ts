@@ -10,6 +10,7 @@ import { Explain } from '../shared/explain';
 import { sourceText } from '../shared/source-text';
 import { paymentSystems, systemName } from '../results/view';
 import { Status } from '../shared/status';
+import { HospitalSearch } from './hospital-search';
 import { ModifierPicker } from './modifier-picker';
 import { PasteRows } from './paste-rows';
 import {
@@ -20,6 +21,7 @@ import {
   type DeductibleStatus,
   duplicateLine,
   type FieldProblem,
+  hasArea,
   type LineDraft,
   type LineField,
   matches,
@@ -56,7 +58,7 @@ type Located =
 /** The pricing worksheet (WS-01..07): settings, lines, Price, and the estimate. Search is in the header. */
 @Component({
   selector: 'app-worksheet-page',
-  imports: [ClampedText, Explain, ModifierPicker, PasteRows, Results, Status],
+  imports: [ClampedText, Explain, HospitalSearch, ModifierPicker, PasteRows, Results, Status],
   templateUrl: './worksheet-page.html',
   styleUrl: './worksheet-page.scss',
   host: { '(document:keydown)': 'key($event)' },
@@ -154,8 +156,20 @@ export class WorksheetPage {
       ),
     ),
   ]);
-  /** Whether the ASC's area is asked for: the ASC setting is chosen (PS-ASC). */
-  protected readonly asksCbsa = computed(() => this.worksheet().setting === 'asc');
+  /**
+   * Whether the facility's area is asked for: the ASC setting is chosen (PS-ASC), or a hospital outpatient
+   * department, where it stands in for an unknown CCN (PS-06).
+   */
+  protected readonly asksCbsa = computed(() => hasArea(this.worksheet().setting));
+  /** Whether the hospital is asked for: the hospital outpatient department setting is chosen (PS-06). */
+  protected readonly asksCcn = computed(() => this.worksheet().setting === 'outpatientHospital');
+  protected readonly needsCcn = computed(() =>
+    [...this.store.needs().values()].some(
+      (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'ccn'),
+    ),
+  );
+  /** The hospital last chosen in the search, named beside its CCN while the CCN is unchanged. */
+  protected readonly hospital = signal<Schemas['HospitalItem'] | null>(null);
   protected readonly needsCbsa = computed(() =>
     [...this.store.needs().values()].some(
       (n) => typeof n.inputs === 'object' && n.inputs.required.some((i) => i.input === 'cbsa'),
@@ -250,7 +264,7 @@ export class WorksheetPage {
   }
 
   protected setWorksheet(
-    field: 'zip' | 'state' | 'setting' | 'cbsa' | 'publishedAsOf',
+    field: 'zip' | 'state' | 'setting' | 'cbsa' | 'ccn' | 'publishedAsOf',
     value: string,
   ): void {
     this.store.edit(
@@ -262,6 +276,12 @@ export class WorksheetPage {
             : { ...ws, [field]: value },
       field === 'setting' ? null : `ws:${field}`,
     );
+  }
+
+  /** A hospital chosen in the search enters its CCN (PS-06). */
+  protected chooseHospital(item: Schemas['HospitalItem']): void {
+    this.hospital.set(item);
+    this.setWorksheet('ccn', item.ccn);
   }
 
   protected setClinician(field: ClinicianField, value: string): void {

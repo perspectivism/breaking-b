@@ -1,5 +1,5 @@
 dataset: asc-wage-index
-version: 1
+version: 2
 title: Ambulatory surgical center wage index
 # The pre-reclassification wage index CMS publishes with each year's OPPS/ASC final rule, on that rule's page. A new
 # year's rule page is added as a landing page (ING-17).
@@ -20,8 +20,10 @@ terms:
   mayUse: true
   mayServeFile: true
   levelOne: absent
-# The comma-separated copy: CBSA, its name and the year's index. The 2027 archive holds it in a ZIP file of its own,
-# twice; the county crosswalks beside it are not read.
+# The comma-separated copies: CBSA, its name and the year's index; and the county to CBSA crosswalk, which places a ZIP
+# code's counties in their CBSAs for a hospital outpatient line priced without the hospital (PS-06). The 2027 archive
+# holds each in a ZIP file of its own, twice. The crosswalk's separate list of transition CBSAs is not read: the final
+# CBSA column already names the transition CBSA a county is in, and the index lists it; a county's mark says so.
 files:
   - table: asc_wage_index
     member: '\d{4} (NFRM |FR )?ASC Wage Index\.csv'
@@ -31,3 +33,29 @@ files:
       cbsa: { column: CBSA, type: text }
       name: { column: CBSA Name, type: text }
       wage_index: { column: WI, pattern: 'WI\d{2}', type: number }
+  - table: asc_county_cbsa
+    member: '\d{4} (NFRM |FR )?ASC Wage Index County to CBSA Crosswalk ?- (FR \d{4} )?ASC Wage Index(\.[\d.]+)?\.csv'
+    format: csv
+    dates: { linkYear: true }
+    notes: "Notes: .*"
+    fields:
+      fips: { column: FIPS Code, type: text }
+      mark:
+        {
+          column: Marks,
+          after: FIPS Code,
+          type: choice,
+          values:
+            { "": none, "*": capped, "**": transition, "***": no_rural_area },
+        }
+      county: { column: County Name, type: text }
+      state: { column: State, type: text }
+      cbsa:
+        { column: Final CY CBSA, pattern: 'Final CY \d{4} CBSA', type: text }
+    ignoreLike:
+      - 'CY \d{4} ASC Wage Index'
+      - 'CY \d{4} CBSA'
+      - 'CY \d{4} CBSA Name'
+      - 'Final CY \d{4} ASC Wage Index with 5% Cap'
+      - 'Final CY \d{4} CBSA Name'
+      - 'Unadjusted CY \d{4} ASC Wage Index'

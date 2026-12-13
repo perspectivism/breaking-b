@@ -126,6 +126,7 @@ public sealed partial class ContractTests(ContractTests.Factory api) : IClassFix
         await RestAsync("Source of a file", HttpMethod.Get, $"/api/v1/sources/{Factory.Artifact}");
         await RestAsync("Archived copy of a file this instance has not archived", HttpMethod.Get, $"/api/v1/sources/{Factory.Artifact}/file");
         await RestAsync("Resolve a ZIP code", HttpMethod.Post, "/api/v1/locations/resolve", new { zip = Zip, date = "2026-05-01" });
+        await RestAsync("Find a hospital", HttpMethod.Post, "/api/v1/hospitals/search", new { q = "synthetic general", date = "2026-05-01" });
         await RestAsync("A ZIP code CMS does not list", HttpMethod.Post, "/api/v1/locations/resolve", new { zip = Unlisted, date = "2026-05-01" });
         await RestAsync("Rule coverage", HttpMethod.Get, "/api/v1/rule-coverage?paymentSystem=ambulance");
         await RestAsync("CPT content status", HttpMethod.Get, "/api/v1/cpt-status");

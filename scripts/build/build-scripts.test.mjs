@@ -180,7 +180,7 @@ files:
     "| `G`, character 5 | `g` | text | continues |",
     "| [A](https://www.cms.gov/a.pdf) | In sections revised after 2026-12-08, and 2.1 |",
     "| B: `b\\|c` in d | Not reviewed, so treated as yes |",
-    "comma- or tab-separated without column names, fills `ref.u`. Service dates: from the year its link names, until a later release. Lines with `HDR` at character 1 are skipped.",
+    "separated by commas, tabs or `|` without column names, fills `ref.u`. Service dates: from the year its link names, until a later release. Lines with `HDR` at character 1 are skipped.",
     "| `H`, column 2 | `h` | code |  |",
     "| None: always `X1` | `i` | text |  |",
     "| None: the file name's `part` part | `j` | text |  |",

@@ -20,7 +20,7 @@ Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Break
 
 - **Route** is how CMS links the file: _direct_, or _license page_ for CMS's American Medical Association (AMA) click-through page. The route never decides permission (CPT-09).
 - **CPT** says whether the file holds Current Procedural Terminology (CPT) content: _no_ and _some_ were checked by the shape of the codes in the file; _yes_ is expected from CMS's description, with the file unopened.
-- **Terms** are recorded for the R1 datasets, the shared codes and ZIP codes, and the shortage areas ([evidence](../data-licensing.md#terms-of-each-source)). Every other file stays `held` under ING-20 until its own are.
+- **Terms** are recorded for the R1 datasets, the shared codes and ZIP codes, the Census Bureau's ZIP code areas, and the shortage areas ([evidence](../data-licensing.md#terms-of-each-source)). Every other file stays `held` under ING-20 until its own are.
 
 ## Shared reference data
 
@@ -29,6 +29,7 @@ Every Centers for Medicare & Medicaid Services (CMS) dataset and reference Break
 | Healthcare Common Procedure Coding System (HCPCS) Level II codes and modifiers | [Quarterly update](https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update) | Quarterly | Direct | Codes no: 8,929 codes and 389 modifiers in January 2027, all Level II shaped. Descriptions unknown: the layout says they can be the AMA's |
 | ZIP code to contractor and locality | [Fee schedules](https://www.cms.gov/medicare/payment/fee-schedules) | Quarterly | Direct | No |
 | ZIP codes that need the four-digit extension | Same page | Updated November 17, 2026 | Direct | No. Not loaded: the same 584 as the ZIP code file flags |
+| ZIP Code Tabulation Areas (ZCTAs) by county, from the Census Bureau ([decision 0041](../adr/0041-zip-code-areas.md)) | [2020 relationship files](https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/) | Not stated; the 2020 file is dated 2021-12-09 | Direct, plain text separated by ` | ` | No |
 | Preventive services without cost sharing | [Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), section 1.2 | As revised | Direct | Yes; a manual table, not a data file |
 
 Layout notes:
@@ -66,9 +67,10 @@ The [coding edit questions and answers](https://www.cms.gov/medicare/coding-bill
 | --- | --- | --- | --- | --- |
 | Ambulatory surgical center rates ([rules](../payment-systems/asc.md)) | [Rates and addenda](https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda) | Quarterly | October 2026 direct; older through the license page | Yes |
 | ASC wage index ([rules](../payment-systems/asc.md#release-files)) | Each year's [OPPS/ASC final rule page](https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc) | Yearly | Direct link; the 2027 archive nests ZIP files | No |
-| Hospital outpatient rates ([rules](../payment-systems/opps.md)) | [Quarterly addenda](https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates) | Quarterly | Not checked | Addendum B yes; A and Q not checked |
-| Wage index | [Wage index](https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/wage-index) (linked by CMS, not opened) | Yearly | Not checked | Expected no; not checked |
-| Provider Specific File | Outpatient source unconfirmed: [text format](https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-text-format) names outpatient, [Parquet format](https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format) does not; CMS calls the [Provider Data Service](https://pds.mps.cms.gov/) (not opened) most current | Text: October 2025 last seen; Parquet: July 2026 | Not checked | Expected no; not checked |
+| Hospital outpatient rates ([rules](../payment-systems/opps.md)) | [Quarterly addenda](https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates) | Quarterly | A page for each quarter's addendum, its file through CMS's license page | Addendum B yes; A lists payment groups, not codes; Q not read |
+| Hospital outpatient rule addenda J, M and R, and the facility-specific impact file ([rules](../payment-systems/opps.md#release-files)) | Each year's [OPPS/ASC final rule page](https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc) | Yearly | Addenda through CMS's license page; the impact file a direct link | Addenda J and M yes; R and the impact file no |
+| Wage index | [Wage index](https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/wage-index) (linked by CMS, not opened); hospital outpatient pricing takes each hospital's wage index from the impact file instead | Yearly | Not checked | Expected no; not checked |
+| Outpatient Provider Specific File ([rules](../payment-systems/opps.md#release-files)) | [Parquet format](https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format): each quarter's archive holds the outpatient file (`OPSF`); the [text format](https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-text-format) was last seen for October 2025 | Quarterly | Direct link | No |
 
 ## Formats and effective dates
 
@@ -84,8 +86,10 @@ File types are those in the archives opened; "unopened" means no file was read.
 | Anesthesia factors | csv, xlsx | The calendar year |
 | Shortage areas | xlsx | The calendar year |
 | Clinical laboratory | csv, pdf, txt, and xls or xlsx; layout included | The quarter; within it, each row carries its own effective date |
-| Physician, coding edits, surgical center, hospital outpatient, wage index | Unopened | Expected by quarter or year; not confirmed |
-| Provider Specific File | Unopened | Not confirmed |
+| Physician, coding edits, surgical center, wage index | Unopened | Expected by quarter or year; not confirmed |
+| Hospital outpatient addenda A and B | csv (A) and txt (B) read | The quarter |
+| Hospital outpatient rule addenda and impact file | csv read | The calendar year of the rule |
+| Outpatient Provider Specific File | parquet | The quarter onward; each record carries its own effective and termination dates |
 
 ## Parameters
 

@@ -101,11 +101,12 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | `links.name` | The release name, built from values the patterns found, where the link text is not a name to show, for example because it quotes codes |
 | `links.partOf` | For a release CMS publishes as several files: the name of the whole each file is part of |
 | `releasePage` | For releases that each have a page of their own, a pattern for its address |
+| `links.fileText` | With `releasePage`: a pattern for the whole text of the file's link on that page, where it is not the release's name, such as "Addendum B - Updated 10/15/2026" on a page for one quarter |
 | `licensePages` | The license page addresses CMS is known to use; any other form is held |
-| `download` | The smallest and largest plausible file |
+| `download` | The smallest and largest plausible file, and `format: text` for a source published as one plain text file rather than a ZIP archive, such as the Census Bureau's: it is read as an archive of that one file, named as in its address, or from the ZIP file an Admin supplies |
 | `dependsOn` | Other datasets needed to price with this one |
-| `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on; `licenseRequired` when even a direct link needs [an accepted license](data-licensing.md#license-pages) |
-| `files` | For each table: the archive member, its format (comma- or tab-separated, Excel or fixed-width), where its service dates come from, and its fields. Without it, releases are listed but not loaded |
+| `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on, read from its `main` element or the part `terms.part` names; `licenseRequired` when even a direct link needs [an accepted license](data-licensing.md#license-pages) |
+| `files` | For each table: the archive member, its format (separated by commas, tabs or ` | `, Excel, Parquet or fixed-width), where its service dates come from, and its fields. Without it, releases are listed but not loaded |
 
 Service dates come from the text above the column names, every row's quarter, the link's year or quarter, the release's other files, or, for data CMS posts again only when it changes, the link's year or quarter onward (`linkYearOnward`, `linkQuarterOnward`): until a later release covers the date.
 
@@ -120,6 +121,8 @@ A file that older releases lack has `absentBefore`: from that date on, a release
 
 When no file at the top of the release's archive matches, a file's `member` pattern also finds one inside a ZIP archive within it, one level deep, such as the 2027 ambulatory surgical center (ASC) wage index; it is named `outer.zip!inner.csv` in messages. Those inner archives are held in memory, within one size limit for all of them, and their files count toward the limit on files. Copies with the same name, size and checksum, as some archives repeat in an accessible folder, are read once; copies that differ are an error.
 
+A Parquet file ([decision 0040](adr/0040-parquet-reader.md)) is read like a sheet: its flat columns' names are the header. A file over 100 MiB, or whose footer states more than 10 million cells or 200 MiB uncompressed, is refused before any page is decompressed. An Excel or Parquet file is read only from a release that holds no Level I content.
+
 Any file can also have `placeholder`: a pattern for the stand-ins CMS lists for codes not yet assigned, such as a G followed by letters. Rows holding one are skipped; a value shaped like a Level I or Level II code is never taken for one.
 
 A file with column names can also have:
@@ -129,6 +132,7 @@ A file with column names can also have:
 | `notes` | How the notes below the last row begin |
 | `headerRows` | How many rows the column names take, when names go on below them. 0 for a comma- or tab-separated file without names: each field then gives its column's position in `start`, and `column` names it in messages |
 | `ignoreLike` | Patterns for the whole names of unused columns whose names change each release, such as one naming the year |
+| `ignoreIfPresent` | Unused columns only some releases have, such as a mark CMS adds in later quarters; `ignore` columns must be in every release |
 | `spread` | For a grid with a column for each place: where the column's name and its amount go. Every column neither mapped nor ignored becomes rows; `none` is what a cell without an amount holds |
 
 Each field of a file has:
@@ -148,11 +152,13 @@ Each field of a file has:
 | `absentBefore` | Files for earlier dates lack the column |
 | `values` | For a `choice`, what to store for each published value |
 
+A `code` or `modifier` value loses a trailing byte 0xFF, which three 2026 OPPS Addendum B files leave after two codes and no code has, so a Level I row is still recognized by its code.
+
 Every loaded row keeps its file, archive member and row number, and each file the published name and position of every field.
 
 ## Downloads
 
-- Only from `www.cms.gov`, and `medicare.fcso.com` for [First Coast's fees](payment-systems/contractor-fees.md), over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too and stays on the host first asked (a mapping pack's GitHub downloads excepted). A dataset's landing pages, release pages and files stay on the site it is published on; a release whose file is elsewhere is held. An edit cannot add or change a field's constant, its part of the file name or a position in a file without column names; only a mapping pack can. A plain `http://` link to the host of the page that lists it, on the default port, as some CMS pages still write for their license pages, is read over HTTPS; any other is refused.
+- Only from `www.cms.gov`, `medicare.fcso.com` for [First Coast's fees](payment-systems/contractor-fees.md), and `www.census.gov` and `www2.census.gov` for the Census Bureau's ZIP code areas ([decision 0041](adr/0041-zip-code-areas.md)), over Hypertext Transfer Protocol Secure (HTTPS); each redirect is checked too and stays on the host first asked (a mapping pack's GitHub downloads excepted). A dataset's landing pages, release pages and files stay on the site it is published on; a release whose file is elsewhere is held. An edit cannot add or change a field's constant, its part of the file name or a position in a file without column names; only a mapping pack can. A plain `http://` link to the host of the page that lists it, on the default port, as some CMS pages still write for their license pages, is read over HTTPS; any other is refused.
 - One request a second at most, identified as Breaking B, and unchanged files are not sent again.
 - A server error or timeout is retried up to three times, waiting as long as CMS asks, up to five minutes.
 - The content type, file signature and size must fit. A web page instead of the file is never parsed.

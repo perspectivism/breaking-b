@@ -1,4 +1,5 @@
 using System.Globalization;
+using BreakingB.Engine;
 using BreakingB.Pricing.Contract;
 
 namespace BreakingB.Bulk.Reading;
@@ -51,6 +52,16 @@ public static class LineShapes
         if (fields.Patients is { } patients && !InputShapes.Patients.Holds(patients))
         {
             yield return ("patients", InputShapes.Patients.Message);
+        }
+
+        if (fields.Ccn is { } ccn && !InputShapes.Ccn.Matches(ccn))
+        {
+            yield return ("ccn", InputShapes.Ccn.Message);
+        }
+
+        if (fields.Setting is { } setting && setting != OppsSystem.Setting)
+        {
+            yield return ("setting", $"Only {OppsSystem.Setting} comes from a file.");
         }
     }
 }

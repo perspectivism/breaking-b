@@ -49,6 +49,37 @@ internal static class Synthetic
 
     public static FileRow Row(string table, int number) => new(new SourceFile(Guid.Empty, table, $"{table}.txt"), number);
 
+    /// <summary>
+    /// A made-up ZIP code, built at run time from one digit repeated (PS-06). In <see cref="WithZips"/>, the ZIP code of
+    /// ones lies in one county of the area given, twos in two of its counties, threes in counties of two areas, and fours
+    /// in a county the crosswalk does not list; fives is no ZCTA.
+    /// </summary>
+    public static string Zip(char digit) => new(digit, 5);
+
+    /// <summary>The wage index's areas with a county crosswalk, and the Census ZCTAs of <see cref="Zip"/>, for <paramref name="area"/>.</summary>
+    public static Snapshot WithZips(this Snapshot world, FrozenDictionary<string, AscWageIndex> areas, string area)
+    {
+        var county = (int n) => n.ToString("D5", CultureInfo.InvariantCulture);
+        var counties = new Dictionary<string, CountyArea>
+        {
+            [county(1001)] = new(county(1001), "SOMEWHERE", "XX", area, Row("asc_county_cbsa", 2)),
+            [county(1003)] = new(county(1003), "NEARBY", "XX", area, Row("asc_county_cbsa", 3)),
+            [county(1005)] = new(county(1005), "ELSEWHERE", "XX", "98", Row("asc_county_cbsa", 4)),
+        };
+        var zctas = new Dictionary<string, IReadOnlyList<ZctaCounty>>
+        {
+            [Zip('1')] = [new(county(1001), Row("zcta_county", 2))],
+            [Zip('2')] = [new(county(1001), Row("zcta_county", 3)), new(county(1003), Row("zcta_county", 4))],
+            [Zip('3')] = [new(county(1001), Row("zcta_county", 5)), new(county(1005), Row("zcta_county", 6))],
+            [Zip('4')] = [new(county(9001), Row("zcta_county", 7))],
+        };
+        return world with
+        {
+            AscWageIndex = Dataset("asc-wage-index", Release(new AscWageIndexRelease(areas, counties.ToFrozenDictionary()))),
+            ZipCounties = Dataset("zcta-county", Release(zctas.ToFrozenDictionary())),
+        };
+    }
+
     public static Dataset<T> Dataset<T>(string id, params Served<T>[] releases) => new(id, $"The {id} data", releases);
 
     public static Served<T> Release<T>(T data, params DateRange[] serves) => new(Guid.Empty, "Synthetic release", serves.Length == 0 ? [Always] : serves, data);

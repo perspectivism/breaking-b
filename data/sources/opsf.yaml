@@ -1,0 +1,68 @@
+dataset: opsf
+version: 1
+title: Outpatient Provider Specific File
+# CMS's quarterly Provider Specific Files in Parquet format, one archive a quarter with every provider file. Only the
+# outpatient file's latest record for each provider is read.
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format
+links:
+  text: 'PSF Parquet \((?<month>January|April|July|October) (?<year>20(2[6-9]|[3-9]\d))(, updated [A-Za-z]+ \d{4})?\)'
+download: { minimumBytes: 1000000, maximumBytes: 100000000 }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+# The outpatient file's latest record only (OPSF_LRO), checked against the July 2026 release: its fields are those of the
+# Medicare Claims Processing Manual, chapter 4, section 50.1. Read: the CCN, the National Provider Identifier (NPI), the
+# record's effective and termination dates, the provider type and the hospital quality indicator ("1" met or not
+# required, blank not met). Each record states its own dates; a release covers its quarter and later ones.
+files:
+  - table: opps_provider
+    member: 'OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet'
+    format: parquet
+    dates: { linkQuarterOnward: true }
+    fields:
+      ccn: { column: providerCcn, type: text }
+      npi:
+        { column: nationalProviderIdentifier, type: text, blankIsMissing: true }
+      effective: { column: effectiveDate, type: date }
+      termination: { column: terminationDate, type: date, blankIsMissing: true }
+      provider_type: { column: providerType, type: text, blankIsMissing: true }
+      quality:
+        { column: hospitalQualityIndicator, type: text, blankIsMissing: true }
+    ignore:
+      [
+        fiscalYearBeginDate,
+        exportDate,
+        waiverIndicator,
+        intermediaryNumber,
+        specialLocalityIndicator,
+        changeCodeWageIndexReclassification,
+        msaActualGeographicLocation,
+        msaWageIndexLocation,
+        costOfLivingAdjustment,
+        stateCode,
+        topsIndicator,
+        operatingCostToChargeRatio,
+        cbsaActualGeographicLocation,
+        cbsaWageIndexLocation,
+        specialWageIndex,
+        specialPaymentIndicator,
+        esrdChildrenQualityIndicator,
+        deviceCostToChargeRatio,
+        countyCode,
+        paymentCbsa,
+        paymentModelAdjustment,
+        medicarePerformanceAdjustment,
+        supplementalWageIndexIndicator,
+        supplementalWageIndex,
+        lastUpdated,
+        carrierCode,
+        localityCode,
+      ]

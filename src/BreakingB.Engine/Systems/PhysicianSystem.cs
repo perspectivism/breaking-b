@@ -401,10 +401,19 @@ public sealed class PhysicianSystem : PaymentSystem
         }
         if (line.Line.Setting is null && SettingsDiffer(line))
         {
-            // Where CMS's ASC lists have the code, an ambulatory surgical center is a setting of its own (place of service 24).
-            yield return AscSystem.Lists(line)
-                ? new InputNeed("setting", false, "Facilities and offices have different rates. An ambulatory surgical center takes the facility rate, and is paid an amount of its own besides.", [Facility, NonFacility, AscSystem.Setting]) { Rule = RateOf(line)?.Status == ContractorStatus ? ContractorFee : Formula }
-                : new InputNeed("setting", false, "Facilities and offices have different rates.", [Facility, NonFacility]) { Rule = RateOf(line)?.Status == ContractorStatus ? ContractorFee : Formula };
+            // Where CMS's ASC lists or OPPS addendum B have the code, an ambulatory surgical center (place of service 24) or a
+            // hospital outpatient department is a setting of its own, which takes the facility rate.
+            var asc = AscSystem.Lists(line);
+            var hospital = OppsSystem.RowOf(line) is { Indicator: not ("A" or "Y") };
+            var why = (asc, hospital) switch
+            {
+                (true, true) => "Facilities and offices have different rates. An ambulatory surgical center or a hospital outpatient department takes the facility rate, and is paid an amount of its own besides.",
+                (true, false) => "Facilities and offices have different rates. An ambulatory surgical center takes the facility rate, and is paid an amount of its own besides.",
+                (false, true) => "Facilities and offices have different rates. A hospital outpatient department takes the facility rate, and is paid an amount of its own besides.",
+                _ => "Facilities and offices have different rates.",
+            };
+            string[] options = [Facility, NonFacility, .. asc ? [AscSystem.Setting] : Array.Empty<string>(), .. hospital ? [OppsSystem.Setting] : Array.Empty<string>()];
+            yield return new InputNeed("setting", false, why, options) { Rule = RateOf(line)?.Status == ContractorStatus ? ContractorFee : Formula };
         }
 
         if (line.Line.Qualifying is null && Qualifying(line).Count > 1)
@@ -419,10 +428,10 @@ public sealed class PhysicianSystem : PaymentSystem
     public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
         base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
 
-    /// <summary>The rate's setting as entered: an ambulatory surgical center takes the facility rate (place of service 24).</summary>
+    /// <summary>The rate's setting as entered: an ambulatory surgical center (place of service 24) and a hospital outpatient department take the facility rate.</summary>
     public override string? EnteredSetting(LineContext line) => SettingOf(line);
 
-    internal static string? SettingOf(LineContext line) => line.Line.Setting == AscSystem.Setting ? Facility : line.Line.Setting;
+    internal static string? SettingOf(LineContext line) => line.Line.Setting is AscSystem.Setting or OppsSystem.Setting ? Facility : line.Line.Setting;
 
     /// <summary>How the API names a practitioner type.</summary>
     public static string ProviderName(ProviderType type) => JsonNamingPolicyLike(type.ToString());
@@ -540,7 +549,7 @@ public sealed class PhysicianSystem : PaymentSystem
     {
         if (SettingOf(line) is { } setting && setting is not (Facility or NonFacility))
         {
-            return new Reason(ReasonCodes.InputInvalid, ("input", "The setting"), ("problem", $"enter {Facility}, {NonFacility} or {AscSystem.Setting}"), ("field", "setting"));
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The setting"), ("problem", $"enter {Facility}, {NonFacility}, {AscSystem.Setting} or {OppsSystem.Setting}"), ("field", "setting"));
         }
 
         // Modifier AS alone says a physician assistant, nurse practitioner or clinical nurse specialist assisted.

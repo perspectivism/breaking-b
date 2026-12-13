@@ -10,6 +10,32 @@ namespace BreakingB.Bulk.Pricing;
 public static class JobLines
 {
     /// <summary>
+    /// The physician fee schedule's ID: in a hospital outpatient department it prices the practitioner's service, which
+    /// the hospital's claim does not decide.
+    /// </summary>
+    public const string Practitioner = "physician-fee-schedule";
+
+    /// <summary>
+    /// A hospital line whose estimates a line held out of its claim could change (EDI-07), or that waits for its CCN
+    /// (EDI-02): every estimate but the practitioner's keeps its payment system and loses its amounts, the labels that
+    /// describe them and its math, each amount unavailable with the reason; with no practitioner's estimate, the line
+    /// has none.
+    /// </summary>
+    public static LineBodyResult WithholdHospital(LineBodyResult result, ReasonBody reason) =>
+        result.Estimates.Any(e => e.PaymentSystem == Practitioner)
+            ? result with
+            {
+                Estimates = [.. result.Estimates.Select(e => e.PaymentSystem == Practitioner ? e : e with
+                {
+                    Amounts = e.Amounts.ToDictionary(a => a.Key, a => new AmountBody { Status = "unavailable", Reason = reason, BeforeEdits = [] }),
+                    Bonuses = [],
+                    Facts = e.Facts with { Defaults = [] },
+                    Trace = null,
+                })],
+            }
+            : result with { Unavailable = reason, Estimates = [] };
+
+    /// <summary>
     /// The one estimate a line's row and the job's totals report. A file gives no setting or qualifying APM participant
     /// status (open item 56), so where they change the amount, the non-facility rate for a clinician who is not a
     /// qualifying participant, named in the row's own columns; the worksheet shows every alternative.
@@ -40,6 +66,8 @@ public static class JobLines
         .. fields.DateOfService is null ? Array.Empty<string>() : ["dateOfService"],
         .. fields.Zip is null && fields.State is null ? Array.Empty<string>() : ["zip"],
         .. fields.Charge is null ? Array.Empty<string>() : ["charge"],
+        .. fields.Setting is null ? Array.Empty<string>() : ["setting"],
+        .. fields.Ccn is null ? Array.Empty<string>() : ["location.ccn"],
     ];
 
     public static LineBody Body(int line, LineFields fields) => new()
@@ -49,7 +77,8 @@ public static class JobLines
         Modifiers = fields.Modifiers,
         DateOfService = fields.DateOfService,
         Units = fields.Units is { } units && decimal.TryParse(units, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var count) ? count : null,
-        Location = fields.Zip is null && fields.State is null ? null : new LocationBody { Zip = fields.Zip, State = fields.Zip is null ? fields.State : null },
+        Location = fields.Zip is null && fields.State is null && fields.Ccn is null ? null : new LocationBody { Zip = fields.Zip, State = fields.Zip is null ? fields.State : null, Ccn = fields.Ccn },
+        Setting = fields.Setting,
         Charge = fields.Charge,
         RentalMonth = fields.RentalMonth,
         Patients = fields.Patients,
@@ -107,13 +136,17 @@ public static class JobLines
                 return (fields, new LineFlag(unavailable.Reason, unavailable.Text));
             }
 
-            var missing = needs.Required.FirstOrDefault(n => n.Input switch
+            // A hospital outpatient line of a bulk job, which only an 837I gives, is priced by the CCN the user confirmed
+            // (EDI-02), never by the ZIP code's area fallback (ADR 0041), so the CCN stays required.
+            var asked = fields.Setting == OppsSystem.Setting ? needs.Required.Concat(needs.Optional.Where(n => n.Input == "ccn")) : needs.Required;
+            var missing = asked.FirstOrDefault(n => n.Input switch
             {
                 "zip" => fields.Zip is null,
                 "units" => fields.Units is null,
                 "modifiers" => fields.Modifiers.Count == 0,
                 "patients" => fields.Patients is null,
                 "rentalMonth" => fields.RentalMonth is null,
+                "ccn" => fields.Ccn is null,
                 _ => false,
             });
             return missing is null ? (fields, null)
@@ -165,6 +198,7 @@ public static class JobLines
         "rentalMonth" => "the rental month",
         "patients" => "the number of patients",
         "units" => "units",
+        "ccn" => "the hospital's CMS Certification Number (CCN), which CMS's outpatient Provider Specific File does not give for the billing provider's NPI on the date",
         _ => input,
     };
 }

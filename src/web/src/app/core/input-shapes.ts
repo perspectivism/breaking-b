@@ -25,6 +25,12 @@ export const inputShapes = {
     maxLength: 5,
     message: 'Enter the five-digit CBSA, or the two-digit state code for a rural area.',
   },
+  ccn: {
+    pattern: '^[0-9A-Z]{6}$',
+    maxLength: 6,
+    upper: true,
+    message: "Enter the hospital's six-character CMS Certification Number (CCN).",
+  },
   code: {
     pattern: '^[A-Z0-9]{5}$',
     maxLength: 5,

@@ -41,8 +41,11 @@ public static class Definitions
 {
     public static IReadOnlyList<SourceDefinition> BuiltIn { get; } = LoadBuiltIn();
 
-    /// <summary>The hosts releases come from (ING-02): CMS, and the Medicare contractors whose fees are read (PS-09).</summary>
-    public static OfficialHosts Hosts { get; } = new(["medicare.fcso.com", "www.cms.gov"]);
+    /// <summary>
+    /// The hosts releases come from (ING-02): CMS, the Medicare contractors whose fees are read (PS-09), and the Census
+    /// Bureau, whose ZIP code areas by county place a ZIP code in a CBSA (PS-06).
+    /// </summary>
+    public static OfficialHosts Hosts { get; } = new(["medicare.fcso.com", "www.census.gov", "www.cms.gov", "www2.census.gov"]);
 
     private static List<SourceDefinition> LoadBuiltIn()
     {

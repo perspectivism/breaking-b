@@ -25,7 +25,7 @@ const FOOTER = `## Related
 - [Database schema](database-schema.md)
 `;
 
-const FORMATS = { csv: "comma- or tab-separated", excel: "Excel", fixed: "fixed-width" };
+const FORMATS = { csv: "separated by commas, tabs or `|`", excel: "Excel", fixed: "fixed-width" };
 const DATES = {
   linkQuarter: "the quarter that the month its link names starts",
   linkQuarterOnward: "from the quarter that the month its link names starts, until a later release",
@@ -79,6 +79,7 @@ function dataset(d) {
     ],
     ["Link text", code(d.links.text) + (d.links.exclude ? `, not ${code(d.links.exclude)}` : "")],
     ["License pages", (d.licensePages ?? []).map(code).join(", ")],
+    ["File", d.download?.format === "text" ? "one plain text file, not a ZIP archive" : ""],
     ["Terms", terms],
     ["Current Procedural Terminology content", LEVEL_ONE[t.levelOne ?? "unknown"]],
     ["Needs", (d.dependsOn ?? []).join(", ")],
@@ -116,7 +117,8 @@ function file(f) {
       row("Its cells, one row each", code(value), "money", none ? `${code(none)} is no row` : ""),
     );
   }
-  const ignored = f.ignore?.length ? `Not used: ${f.ignore.map(code).join(", ")}.\n\n` : "";
+  const unused = [...(f.ignore ?? []), ...(f.ignoreIfPresent ?? [])];
+  const ignored = unused.length ? `Not used: ${unused.map(code).join(", ")}.\n\n` : "";
   const layout = f.layout
     ? ` Its fields must agree with the layout in ${code(f.layout.member)}.`
     : "";

@@ -138,15 +138,11 @@ public sealed class CatalogService(NpgsqlDataSource database)
         await using var connection = await database.OpenConnectionAsync();
         var checkedAt = (await connection.QueryAsync<(string Id, DateTimeOffset? CheckedAt)>("SELECT id, checked_at FROM release.dataset"))
             .ToDictionary(d => d.Id, d => d.CheckedAt);
-        DatasetItem[] items =
-        [
-            Item(snapshot.Codes), Item(snapshot.Places), Item(snapshot.Ambulance), Item(snapshot.Drugs), Item(snapshot.Equipment), Item(snapshot.Lab),
-            Item(snapshot.Physician), Item(snapshot.Anesthesia), Item(snapshot.BaseUnits), Item(snapshot.PrimaryCareShortage),
-            Item(snapshot.MentalHealthShortage),
-        ];
-        return new DatasetsResponse(snapshot.Bundle?.ToString(System.Globalization.CultureInfo.InvariantCulture), [.. items.OrderBy(i => i.Dataset, StringComparer.Ordinal)]);
+        return new DatasetsResponse(
+            snapshot.Bundle?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [.. snapshot.Datasets.Select(Item).OrderBy(i => i.Dataset, StringComparer.Ordinal)]);
 
-        DatasetItem Item<T>(Dataset<T> dataset) => new(
+        DatasetItem Item(LoadedDataset dataset) => new(
             dataset.Id,
             dataset.Title,
             checkedAt.GetValueOrDefault(dataset.Id),

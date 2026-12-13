@@ -373,6 +373,90 @@ public sealed class BulkReaderTests
     }
 
     [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "EDI-06")]
+    [Trait("Req", "EDI-12")]
+    public async Task An_837I_outpatient_line_carries_its_code_modifiers_units_charge_date_and_setting_and_its_billing_provider()
+    {
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.Address("77", Synthetic837.FacilityZip),
+            .. Synthetic837.OutpatientLine(1, TestWorld.Visit, units: "2", charge: "150.5", modifiers: "KX"),
+        ];
+        var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body, version: Synthetic837.Institutional))));
+        Assert.True(claim.Institutional);
+        Assert.Equal(new ClaimParties(null, null, Synthetic837.FakeNpi), claim.Parties);
+
+        // The claim's service facility (2310E, S9 Table 18) is where the service was performed.
+        Assert.Equal(new ClaimPlaces(TestWorld.State, Synthetic837.BillingZip, Synthetic837.FacilityZip, ServiceAtBilling: false, PickupZip: null), claim.Places);
+        var line = Assert.Single(claim.Lines);
+        Assert.Equal(
+            new LineFields { Code = TestWorld.Visit, Modifiers = Array.Empty<string>(), Units = "2", Charge = "150.5", DateOfService = new DateOnly(2026, 8, 1), Setting = "outpatientHospital" },
+            line.Fields with { Modifiers = Array.Empty<string>() });
+        Assert.Equal(["KX"], line.Fields.Modifiers);
+        Assert.Null(line.Flag);
+
+        // A line that counts days or gives a HIPPS rate code is read and flagged, never priced as something else.
+        var flagged = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"),
+            .. Synthetic837.OutpatientLine(1, TestWorld.Visit, unitBasis: "DA"), .. Synthetic837.OutpatientLine(2, "AAA00", qualifier: "HP"),
+        ];
+        var lines = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(flagged, version: Synthetic837.Institutional)))).Lines;
+        Assert.All(lines, l => Assert.Equal("not_implemented_in_release", l.Flag?.Reason));
+        Assert.Null(lines[0].Fields.Units);
+    }
+
+    // S17 sections 10.7.1 and 61.1: a revenue code without a HCPCS code is an uncoded line, whose cost the OPPS packages;
+    // it is left out and the others keep their place in the file. A claim of uncoded lines alone has nothing to price.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    public async Task An_837I_uncoded_revenue_line_is_left_out_and_the_claim_is_read()
+    {
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"),
+            "LX*1", "SV2*0250**40*UN*1", .. Synthetic837.OutpatientLine(2, TestWorld.Visit),
+        ];
+        var claim = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body, version: Synthetic837.Institutional))));
+        Assert.Equal((2, TestWorld.Visit), Assert.Single(claim.Lines) is var line ? (line.Number, line.Fields.Code) : default);
+
+        var uncoded = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"), "LX*1", "SV2*0250**40*UN*1"];
+        Assert.Contains("no service line with a HCPCS code", Assert.IsType<SkippedClaim>(Assert.Single(await ReadAsync(Synthetic837.File(uncoded, version: Synthetic837.Institutional)))).Reason, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, string[], string> Unusable_institutional_claims() => new()
+    {
+        { "inpatient", [Synthetic837.InstitutionalClaim("TESTCLAIM1", "11"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit)], "type of bill is not 13x" },
+        { "skilled nursing", [Synthetic837.InstitutionalClaim("TESTCLAIM1", "22"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit)], "type of bill is not 13x" },
+        { "no type of bill", [Synthetic837.InstitutionalClaim("TESTCLAIM1", string.Empty), .. Synthetic837.OutpatientLine(1, TestWorld.Visit)], "malformed or missing type of bill" },
+        { "date range", [Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit, date: "20260801-20260802", dates: "RD8")], "one date of service for each line" },
+        { "revenue code", [Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit, revenue: "51")], "malformed or missing revenue code" },
+        { "qualifier", [Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit, qualifier: "ZZ")], "neither a HCPCS code" },
+        { "units with two decimals", [Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit, units: "1.25")], "malformed unit count" },
+        { "professional service", [Synthetic837.InstitutionalClaim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Visit)], "professional service (SV1)" },
+        { "no service", [Synthetic837.InstitutionalClaim("TESTCLAIM1"), "LX*1", "DTP*472*D8*20260801"], "no institutional service (SV2)" },
+    };
+
+    // A claim an 837I file cannot price is skipped with its position and reason (EDI-07), and the next one read.
+    [Theory]
+    [MemberData(nameof(Unusable_institutional_claims))]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "EDI-07")]
+    public async Task An_837I_claim_that_is_not_an_outpatient_bill_or_cannot_be_used_is_skipped(string name, string[] lines, string reason)
+    {
+        var body = (IEnumerable<string>)[.. Synthetic837.Parties(), .. lines, Synthetic837.InstitutionalClaim("TESTCLAIM2"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit)];
+        var items = await ReadAsync(Synthetic837.File(body, version: Synthetic837.Institutional));
+        Assert.Contains(reason, Assert.IsType<SkippedClaim>(items[0]).Reason, StringComparison.Ordinal);
+        Assert.IsType<ReadClaim>(items[1]);
+        Assert.False(string.IsNullOrEmpty(name));
+
+        // An 837P claim with an institutional service is skipped too.
+        var professional = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit)];
+        Assert.Contains("institutional service (SV2)", Assert.IsType<SkippedClaim>(Assert.Single(await ReadAsync(Synthetic837.File(professional)))).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Req", "BULK-03")]
     public async Task A_claim_over_the_line_limit_is_skipped()
     {
@@ -395,7 +479,7 @@ public sealed class BulkReaderTests
             { "wrong interchange number", good.Replace("IEA*1*000000001", "IEA*1*000000002", StringComparison.Ordinal), "interchange trailer" },
             { "headers disagree", good.Replace("ST*837*0001*005010X222A1", "ST*837*0001*005010X999A1", StringComparison.Ordinal), "different implementations" },
             { "not an 837", good.Replace("ST*837", "ST*834", StringComparison.Ordinal), "not an 837" },
-            { "institutional", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X223A2"), "release R3" },
+            { "another implementation", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X223A1"), "not an 837 professional file" },
             { "remittance", Synthetic837.File(Synthetic837.OneDrugClaim(), version: "005010X221A1"), "release R4" },
             { "after the trailer", good + "ST*837*0002~", "follows the interchange trailer" },
             { "no terminator at the end", good[..^1], "without a segment terminator" },

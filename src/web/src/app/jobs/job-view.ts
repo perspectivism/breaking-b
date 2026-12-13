@@ -24,6 +24,17 @@ export function countOf(count: number, of: string): string {
   return `${String(count)} ${count === 1 && of.endsWith('s') ? of.slice(0, -1) : of}`;
 }
 
+const formatNames: Readonly<Record<string, string>> = {
+  '837i': '837I outpatient file',
+  '837p': '837P file',
+  csv: 'CSV batch',
+};
+
+/** A job's file format in plain words (EDI-01, EDI-02). */
+export function formatName(format: string): string {
+  return formatNames[format] ?? format;
+}
+
 /** A job's state in plain words (BULK-01). */
 export function stateName(state: string): string {
   return stateNames[state] ?? state;
@@ -199,10 +210,19 @@ export function claimWorksheet(claim: Schemas['JobClaimBody']): Worksheet {
     });
   });
   const state = claim.lines.find((l) => !l.fields.zip && l.fields.state)?.fields.state ?? '';
+  // An 837I claim is the hospital's (EDI-02): its setting, and the CCN matched from its billing provider's NPI.
+  const setting = claim.lines.find((l) => l.fields.setting)?.fields.setting ?? '';
+  const ccn = claim.lines.find((l) => l.fields.ccn)?.fields.ccn ?? '';
   return {
     ...emptyWorksheet,
     lines,
     state,
-    uploadMarked: state === '' ? [] : ['state'],
+    setting,
+    ccn,
+    uploadMarked: [
+      ...(state === '' ? [] : (['state'] as const)),
+      ...(setting === '' ? [] : (['setting'] as const)),
+      ...(ccn === '' ? [] : (['ccn'] as const)),
+    ],
   };
 }

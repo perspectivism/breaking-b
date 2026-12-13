@@ -34,7 +34,7 @@ Retrieved 2026-12-12.
 ## Release files
 
 - **Addenda (S1), quarterly.** A ZIP archive with a workbook and accessible comma-separated copies: addendum AA lists covered surgical procedures (code, CMS's asterisk marks, short descriptor, whether the multiple procedure discount applies, payment indicator, weight, national unadjusted rate), BB covered ancillary services (with a pass-through expiry and, for some drugs, an adjusted copayment), DD1 the payment indicators, and EE, FF and DD2 excluded codes, device offsets and comments. The asterisk column has no name; Breaking B reads it as the column after the code. Most rows are Level I, so a release without an accepted license drops them (CPT-09). October 2026 is a direct link; older quarters go through CMS's license page. Breaking B reads releases from 2026.
-- **Wage index (S7), yearly.** Each year's final rule page links a ZIP archive with the pre-reclassification wage index by core-based statistical area (CBSA), and a two-digit code for each state's rural areas: CBSA, name and the year's index. The 2027 archive holds ZIP files inside it, each with the same table twice; Breaking B reads a table inside a nested archive, and identical copies once. A new year's rule page is added as a landing page by an edit (ING-17). The archives also hold county-to-CBSA crosswalks, which are not loaded.
+- **Wage index (S7), yearly.** Each year's final rule page links a ZIP archive with the pre-reclassification wage index by core-based statistical area (CBSA), and a two-digit code for each state's rural areas: CBSA, name and the year's index. The 2027 archive holds ZIP files inside it, each with the same table twice; Breaking B reads a table inside a nested archive, and identical copies once. A new year's rule page is added as a landing page by an edit (ING-17). The county to CBSA crosswalk beside it gives each county's final CBSA for the year, with CMS's mark for a capped index or a transition CBSA, so a ZIP code can be placed in a CBSA ([decision 0041](../adr/0041-zip-code-areas.md)).
 
 ## Payment indicators
 
@@ -84,13 +84,13 @@ The manual ranks procedures by the lower of the charge and the ASC amount (S2, 4
 ## How Breaking B prices it
 
 - **When:** a line whose setting is **Ambulatory surgical center** (`asc`, place of service 24), for a code the addenda list on its date. The physician fee schedule then takes the facility rate, and offers the ASC setting only for codes the addenda list.
-- **Location:** the ASC's CBSA, or its state's two-digit rural code, as the wage index lists them. Without one, a wage-adjusted line is unavailable and asks for it; the national rate is never shown as an amount (WS-01). A state listed with an index of zero, as New Jersey and Rhode Island are for 2026, has no rural area. CMS publishes no ZIP code to CBSA mapping; the county crosswalks are not loaded, so the CBSA is typed in.
+- **Location:** the ASC's CBSA, or its state's two-digit rural code, as the wage index lists them. Without one, a wage-adjusted line is unavailable and asks for it; the national rate is never shown as an amount (WS-01). A state listed with an index of zero, as New Jersey and Rhode Island are for 2026, has no rural area. Without a CBSA, the one the ZIP code lies in is used, labeled `cbsa_from_zip`: the Census Bureau's ZIP Code Tabulation Area of the same digits, placed by CMS's county to CBSA crosswalk for the year, when all its counties are in one CBSA ([decision 0041](../adr/0041-zip-code-areas.md)). Otherwise the line asks for the CBSA.
 - **Multiple procedures:** lines on one day with the same session label, or none, and the same CBSA are one session. Each unit counts as a procedure, so a discounted procedure's units must be whole.
 - **Ancillary services:** paid only with a covered surgical procedure by the same ASC on the same date (S2, 40); lines with different CBSAs are different ASCs, and one without a CBSA can be either. An ancillary line with none in the request has the check skipped, since one may be on another claim. The check changes no amount, so an ancillary line that cannot be priced leaves the others theirs.
 - **Drugs:** in the ASC setting, a drug the addenda list is paid to the ASC (S2, 40), so it gets the ASC estimate alone, not a Part B drug estimate as well.
 - **Supplied rates and web lookup:** ASC rates have no facility or non-facility setting, so a rate supplied for an ASC line, such as one for a contractor-priced device, has none. A rate typed for the physician fee schedule on an ASC line is its facility rate. A web lookup for an ASC line asks for the physician's facility amount, or an amount without a setting for any other payment system's rate.
 - **Not applied, and said so on the estimate:** quality reporting (assumed met), National Correct Coding Initiative (NCCI) edits (CMS's NCCI pages do not say which tables apply to an ASC's claim), payment rules for Level II modifiers other than PT, and the device credit of modifiers FB and FC (S2, 40.8), which leaves the line unpriced. A line with a Level I modifier is unpriced, as in every system without a confirmed rule ([decision 0021](../adr/0021-payment-modifiers.md)).
-- **Channels:** the worksheet, the Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server. Bulk jobs do not price ASC lines: a comma-separated values (CSV) file has no setting or CBSA, and an 837P file gives a ZIP code, not a CBSA ([bulk pricing](../bulk-and-edi.md#which-zip-code-prices-a-line)).
+- **Channels:** the worksheet, the Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server. Bulk jobs do not price ASC lines: a comma-separated values (CSV) file has no setting column, and an 837P line's place of service is not mapped to the ASC setting ([bulk pricing](../bulk-and-edi.md#which-zip-code-prices-a-line)).
 
 ## Validation
 
@@ -98,7 +98,7 @@ The local licensed tier loads the October 2026 addenda under an accepted license
 
 ## Open questions
 
-Tracked in [open items](../open-items.md), 66 to 70: a ZIP code or county lookup for the CBSA, NCCI tables for ASC claims, non-opioid alternatives and indicator L6, the device credit and terminated procedures, reading each year's final rule, and the multiple procedure ranking.
+Tracked in [open items](../open-items.md), 66 to 71: ASC lines in bulk jobs, Connecticut ZIP codes, NCCI tables for ASC claims, non-opioid alternatives and indicator L6, the device credit and terminated procedures, reading each year's final rule, and the multiple procedure ranking.
 
 ## Related
 

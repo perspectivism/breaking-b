@@ -466,6 +466,296 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal("30.00", results[1].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
     }
 
+    // The synthetic visit at the hospital CMS's provider file names for the billing NPI: $100.00 (TestWorld).
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-06")]
+    public async Task An_837I_outpatient_claim_is_priced_at_the_hospital_its_billing_NPI_names()
+    {
+        var client = api.As("owner-837i");
+        var upload = await UploadAsync(client, Synthetic837.File(Synthetic837.OneVisitClaim(), version: Synthetic837.Institutional), "?priceAll=true");
+        var job = await upload.JsonAsync();
+        Assert.Equal("837i", job.GetProperty("format").GetString());
+
+        // The CCN found for the NPI is the user's to confirm, so the job waits in review all the same (EDI-02).
+        Assert.Equal("review", job.GetProperty("state").GetString());
+        var line1 = Assert.Single(Assert.Single((await (await client.Get(upload.Headers.Location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray());
+        Assert.Equal(TestWorld.GeneralCcn, line1.GetProperty("fields").GetProperty("ccn").GetString());
+        await client.PatchAsJsonAsync(upload.Headers.Location, new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var line = Assert.Single((await (await client.Get(upload.Headers.Location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        Assert.Equal("priced", line.GetProperty("status").GetString());
+        var estimate = line.GetProperty("requested").GetProperty("estimates")[0];
+        Assert.Equal("opps", estimate.GetProperty("paymentSystem").GetString());
+        Assert.Equal("100.00", estimate.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+        var input = line.GetProperty("input");
+        Assert.Equal([TestWorld.GeneralCcn, "outpatientHospital"], new[] { input.GetProperty("ccn").GetString(), input.GetProperty("setting").GetString() });
+
+        // The NPI found the CCN and is kept nowhere (ADR 0039).
+        var kept = await (await client.Get(upload.Headers.Location + "/results.json?trace=true")).Content.ReadAsStringAsync(Cancel)
+            + await (await client.Get(upload.Headers.Location + "/claims")).Content.ReadAsStringAsync(Cancel);
+        Assert.DoesNotContain(Synthetic837.FakeNpi, kept, StringComparison.Ordinal);
+        Assert.DoesNotContain(api.Logs, l => l.Contains(Synthetic837.FakeNpi, StringComparison.Ordinal));
+    }
+
+    // EDI-07, MOD-03: the line with a modifier the code set does not list waits for review; the other visit, which the
+    // OPPS packages across the claim, has no estimate; the drug, which no claim-level rule links, is priced: 3 x $10.00.
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "MOD-03")]
+    [Trait("Req", "EDI-02")]
+    public async Task An_837I_line_with_a_modifier_not_in_the_code_set_waits_for_review_and_nothing_depending_on_it_is_priced()
+    {
+        var client = api.As("owner-837i-modifier");
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"),
+            .. Synthetic837.OutpatientLine(1, TestWorld.Visit, modifiers: "KX"), .. Synthetic837.OutpatientLine(2, TestWorld.Visit),
+            .. Synthetic837.OutpatientLine(3, TestWorld.Drug, units: "3", revenue: "0636"),
+        ];
+        var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
+        var lines = Assert.Single((await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray().ToList();
+        Assert.Equal("modifier_unknown", lines[0].GetProperty("flag").GetProperty("reason").GetString());
+        Assert.Equal(["KX"], lines[0].GetProperty("fields").GetProperty("modifiers").EnumerateArray().Select(m => m.GetString()));
+
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("line").GetInt32()).ToList();
+        Assert.Equal("unavailable", results[0].GetProperty("status").GetString());
+        var visit = results[1].GetProperty("requested").GetProperty("estimates")[0];
+        Assert.Equal(JsonValueKind.Null, visit.GetProperty("amounts").GetProperty("allowed").GetProperty("value").ValueKind);
+        Assert.Contains("linked_line_unavailable", visit.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal("30.00", results[2].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+    }
+
+    // EDI-07: a line held out of pricing, here a Level I code while CPT content is off, could be a comprehensive or
+    // inpatient-only service, so the claim's hospital estimates that depend on it are withheld. The drug, which addendum B
+    // does not list in this test world, is the drug fee schedule's, as when the claim is priced whole: 3 x $10.00, on
+    // this claim and on the hospital's other claim.
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "EDI-02")]
+    public async Task An_837I_line_held_out_of_pricing_withholds_the_claims_outpatient_estimates()
+    {
+        var client = api.As("owner-837i-held");
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"),
+            .. Synthetic837.OutpatientLine(1, new string('9', 5)), .. Synthetic837.OutpatientLine(2, TestWorld.Visit),
+            .. Synthetic837.OutpatientLine(3, TestWorld.Drug, units: "3", revenue: "0636"),
+            Synthetic837.InstitutionalClaim("TESTCLAIM2"), .. Synthetic837.OutpatientLine(1, TestWorld.Drug, units: "3", revenue: "0636"),
+        ];
+        var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional), "?priceAll=true")).Headers.Location!.ToString();
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray()
+            .OrderBy(l => l.GetProperty("claim").GetInt32()).ThenBy(l => l.GetProperty("line").GetInt32()).ToList();
+        Assert.Equal(["unavailable", "unavailable", "priced", "priced"], results.Select(l => l.GetProperty("status").GetString()));
+        Assert.Contains("linked_line_unavailable", results[1].GetRawText(), StringComparison.Ordinal);
+        Assert.Equal("30.00", results[2].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+        Assert.Equal("30.00", results[3].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+    }
+
+    // EDI-07, chapter 4, 180.7: a held line could be the comprehensive service that lets the services on an inpatient-only
+    // procedure's date be paid, so a separately paid drug on that date is withheld though the held line is on another
+    // date; the same drug on a third date, which neither could change, is priced: $50.00 at a wage index of 1 (synthetic).
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "PS-08")]
+    public async Task An_837I_line_held_out_of_pricing_withholds_what_an_inpatient_only_procedure_on_another_date_decides()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForInpatientOnly);
+        try
+        {
+            var client = api.As("owner-837i-inpatient-only");
+            var body = (IEnumerable<string>)
+            [
+                .. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1"),
+                .. Synthetic837.OutpatientLine(1, new string('9', 5), date: "20260802"), .. Synthetic837.OutpatientLine(2, TestWorld.InpatientOnly),
+                .. Synthetic837.OutpatientLine(3, TestWorld.OutpatientDrug, revenue: "0636"),
+                .. Synthetic837.OutpatientLine(4, TestWorld.OutpatientDrug, revenue: "0636", date: "20260803"),
+            ];
+            var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("line").GetInt32()).ToList();
+            Assert.Equal("unavailable", results[2].GetProperty("status").GetString());
+            Assert.Contains("linked_line_unavailable", results[2].GetRawText(), StringComparison.Ordinal);
+            Assert.DoesNotContain("medicare_does_not_pay", results[2].GetRawText(), StringComparison.Ordinal);
+            Assert.Equal("50.00", results[3].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    // EDI-07: a line held out of an 837I claim withholds the hospital's estimates of the lines it could change, never
+    // the practitioner's, which the hospital's claim does not decide; a line with no practitioner's estimate has none.
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    public async Task Withholding_a_hospital_line_keeps_the_practitioners_estimate()
+    {
+        var client = api.As("owner-837i-practitioner");
+        var location = (await UploadAsync(client, Synthetic837.File(Synthetic837.OneVisitClaim(), version: Synthetic837.Institutional))).Headers.Location!.ToString();
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var line = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        var requested = JsonSerializer.Deserialize<LineBodyResult>(line.GetProperty("requested").GetRawText(), ApiFactory.Json)!;
+        var hospital = Assert.Single(requested.Estimates);
+        var practitioner = hospital with { PaymentSystem = Bulk.Pricing.JobLines.Practitioner };
+        var reason = ResultWriter.Reason(new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", "2")));
+
+        var withheld = Bulk.Pricing.JobLines.WithholdHospital(requested with { Estimates = [hospital, practitioner] }, reason);
+        Assert.Null(withheld.Unavailable);
+        Assert.All(withheld.Estimates[0].Amounts.Values, a => Assert.Equal(("unavailable", null, reason), (a.Status, a.Value, a.Reason)));
+        Assert.Equal("opps", withheld.Estimates[0].PaymentSystem);
+        Assert.Same(practitioner, withheld.Estimates[1]);
+
+        var alone = Bulk.Pricing.JobLines.WithholdHospital(requested, reason);
+        Assert.Equal(reason, alone.Unavailable);
+        Assert.Empty(alone.Estimates);
+    }
+
+    // EDI-02: an 837I file of inpatient claims only is refused, and its job says it was an 837I file.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    public async Task An_837I_file_of_inpatient_claims_is_refused_as_an_837I_file()
+    {
+        var client = api.As("owner-837i-inpatient");
+        var body = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.InstitutionalClaim("TESTCLAIM1", "11"), .. Synthetic837.OutpatientLine(1, TestWorld.Visit)];
+        var refused = await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("13x", (await refused.JsonAsync()).GetRawText(), StringComparison.Ordinal);
+        var job = await (await client.Get(refused.Headers.Location!.ToString())).JsonAsync();
+        Assert.Equal(("rejected", "837i"), (job.GetProperty("state").GetString(), job.GetProperty("format").GetString()));
+    }
+
+    // EDI-02: a billing NPI the Provider Specific File does not list gives no CCN, so the line waits for review; the
+    // reviewer's CCN prices it, and an edit without one clears it again, like any other field.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-06")]
+    public async Task An_837I_line_without_a_matched_ccn_waits_for_the_reviewers()
+    {
+        var client = api.As("owner-837i-ccn");
+        var other = TestWorld.FailingNpi("987654321");
+        var body = (IEnumerable<string>)[.. Synthetic837.OneVisitClaim().Select(s => s.Replace(Synthetic837.FakeNpi, other, StringComparison.Ordinal)), .. Synthetic837.OutpatientLine(2, TestWorld.Drug, revenue: "0636")];
+        var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
+        var line = Assert.Single(Assert.Single((await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray(), l => l.GetProperty("line").GetInt32() == 1);
+        Assert.Equal("missing_input", line.GetProperty("flag").GetProperty("reason").GetString());
+        Assert.Equal(JsonValueKind.Null, line.GetProperty("fields").GetProperty("ccn").ValueKind);
+
+        object Edit(string? ccn, string? other) => new
+        {
+            claims = new[]
+            {
+                new
+                {
+                    claim = 1,
+                    lines = new[]
+                    {
+                        new { line = 1, fields = new { code = TestWorld.Visit, units = "1", charge = "100", dateOfService = "2026-08-01", ccn } },
+                        new { line = 2, fields = new { code = TestWorld.Drug, units = "1", charge = "100", dateOfService = "2026-08-01", ccn = other } },
+                    },
+                },
+            },
+        };
+
+        // One hospital bills the claim: its lines take one CCN.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), Edit(TestWorld.GeneralCcn, null), ApiFactory.Json, Cancel)).StatusCode);
+
+        var edited = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), Edit(TestWorld.GeneralCcn, TestWorld.GeneralCcn), ApiFactory.Json, Cancel)).JsonAsync();
+        Assert.Equal(0, edited.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+        var fields = Assert.Single(Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray(), l => l.GetProperty("line").GetInt32() == 1).GetProperty("fields");
+        Assert.Equal((TestWorld.GeneralCcn, "outpatientHospital"), (fields.GetProperty("ccn").GetString(), fields.GetProperty("setting").GetString()));
+
+        // An edit of one line is checked against the CCN the claim's other lines keep.
+        var oneLine = new { claims = new[] { new { claim = 1, lines = new[] { new { line = 1, fields = new { code = TestWorld.Visit, units = "1", charge = "100", dateOfService = "2026-08-01", ccn = "SYN002" } } } } } };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), oneLine, ApiFactory.Json, Cancel)).StatusCode);
+
+        var cleared = await (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), Edit(null, null), ApiFactory.Json, Cancel)).JsonAsync();
+        Assert.Equal(1, cleared.GetProperty("progress").GetProperty("claimsFlagged").GetInt32());
+
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), Edit(TestWorld.GeneralCcn, TestWorld.GeneralCcn), ApiFactory.Json, Cancel);
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var result = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray(), l => l.GetProperty("line").GetInt32() == 1);
+        Assert.Equal("100.00", result.GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+    }
+
+    // EDI-02, ADR 0041: an 837I line whose billing NPI gives no CCN waits for the reviewer's, even where the ZIP code it
+    // takes for the physician fee schedule would place the hospital in an area.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-06")]
+    public async Task An_837I_line_without_a_matched_ccn_is_never_priced_by_its_zip_codes_area()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForZipAreas);
+        try
+        {
+            var client = api.As("owner-837i-zip-area");
+            var other = TestWorld.FailingNpi("987654321");
+            var body = Synthetic837.OneVisitClaim().Select(s => s.Replace(Synthetic837.FakeNpi, other, StringComparison.Ordinal));
+            var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
+            var line = Assert.Single(Assert.Single((await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray());
+            Assert.Equal(("missing_input", "ccn"), (line.GetProperty("flag").GetProperty("reason").GetString(), line.GetProperty("flag").GetProperty("input").GetString()));
+            Assert.Equal(TestWorld.Zip, line.GetProperty("fields").GetProperty("zip").GetString());
+
+            // Priced as it stands, the hospital's estimate is withheld with the flag; the practitioner's is kept.
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var result = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+            var estimates = result.GetProperty("requested").GetProperty("estimates").EnumerateArray().ToList();
+            var allowed = Assert.Single(estimates, e => e.GetProperty("paymentSystem").GetString() == "opps").GetProperty("amounts").GetProperty("allowed");
+            Assert.Equal(("unavailable", "missing_input"), (allowed.GetProperty("status").GetString(), allowed.GetProperty("reason").GetProperty("reason").GetString()));
+            Assert.Contains(estimates, e => e.GetProperty("paymentSystem").GetString() == "physician-fee-schedule");
+
+            // The row gives the reason its shown estimate has no allowed amount, so the reason counts find it.
+            Assert.Equal("missing_input", result.GetProperty("reason").GetProperty("reason").GetString());
+            var kept = await (await client.Get(location + "/results.json?trace=true")).Content.ReadAsStringAsync(Cancel);
+            Assert.DoesNotContain(ReasonCodes.CbsaFromZip, kept, StringComparison.Ordinal);
+            Assert.DoesNotContain(ReasonCodes.AreaWageIndex, kept, StringComparison.Ordinal);
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
+    // ADJ-07, EDI-07: a withheld hospital estimate draws none of the deductible, so a later line's share is worked out
+    // without it. The visit's estimate by its ZIP code's area, about $106, would use up the $100 deductible where its
+    // physician fee schedule estimate, $60, leaves $40; the drug's $50 could then not be split either way (synthetic).
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "EDI-07")]
+    public async Task An_837I_hospital_estimate_withheld_for_its_ccn_draws_none_of_the_deductible()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForZipAreas);
+        try
+        {
+            var client = api.As("owner-837i-zip-deductible");
+            var other = TestWorld.FailingNpi("987654322");
+            var body = Synthetic837.OneVisitClaim().Concat(Synthetic837.OutpatientLine(2, TestWorld.OutpatientDrug, revenue: "0636"))
+                .Select(s => s.Replace(Synthetic837.FakeNpi, other, StringComparison.Ordinal));
+            var location = (await UploadAsync(client, Synthetic837.File(body, version: Synthetic837.Institutional))).Headers.Location!.ToString();
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().OrderBy(l => l.GetProperty("line").GetInt32()).ToList();
+            var drug = Assert.Single(results[1].GetProperty("requested").GetProperty("estimates").EnumerateArray());
+            Assert.Equal("50.00", drug.GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+            Assert.Equal("scenarios", drug.GetProperty("amounts").GetProperty("medicarePayment").GetProperty("status").GetString());
+            Assert.DoesNotContain(ReasonCodes.DeductibleNotTheSame, results[1].GetRawText(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     [Fact]
     [Trait("Req", "CHG-02")]
     [Trait("Req", "CHG-03")]

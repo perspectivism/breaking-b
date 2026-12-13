@@ -141,6 +141,48 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
     /// <summary>
+    /// By line, the hospital estimates a claim's job withholds, with the reason the engine records and the one the
+    /// results show; the practitioner's estimates and the rest of the claim are priced.
+    /// </summary>
+    private async Task<Dictionary<string, (Reason Engine, ReasonBody Shown)>> WithheldAsync(Lease lease, IReadOnlyDictionary<int, InputRow> held, IReadOnlyList<InputRow> priced)
+    {
+        var withheld = new Dictionary<string, (Reason Engine, ReasonBody Shown)>(StringComparer.Ordinal);
+
+        // A hospital line flagged for its CCN is priced by the CCN the user confirms (EDI-02), never by its ZIP code's
+        // area (ADR 0041).
+        foreach (var line in priced.Where(l => l.Fields.Setting == OppsSystem.Setting && l.Flag is { Input: "ccn" }))
+        {
+            withheld[line.Line.ToString(CultureInfo.InvariantCulture)] = (new Reason(ReasonCodes.MissingInput, ("input", "the hospital's CMS Certification Number (CCN)")), new ReasonBody(line.Flag!.Reason, line.Flag.Text));
+        }
+
+        // The OPPS packages and ranks across the hospital's claim (ENG-09), which the engine sees only in part when a
+        // line is held out of pricing: so the hospital's estimates of the lines the claim decides are withheld, as the
+        // engine withholds those that depend on a line it cannot price (EDI-07).
+        if (held.Count == 0 || !priced.Any(l => l.Fields.Setting == OppsSystem.Setting))
+        {
+            return withheld;
+        }
+
+        var linked = new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", string.Join(", ", held.Keys.Order())));
+        var data = await pricing.DataAsync(lease.BundleId);
+        var heldDays = held.Values.Select(l => l.Fields.DateOfService).ToHashSet();
+        var everyDate = heldDays.Contains(null) || held.Values.Any(l => OppsSystem.ChangesEveryDate(l.Fields.Modifiers));
+
+        // A held line could be what lets the services on an inpatient-only procedure's date be paid (chapter 4, 180.7).
+        var procedures = data is null ? [] : priced
+            .Where(l => l.Fields.Setting == OppsSystem.Setting && l.Fields.DateOfService is { } day && OppsSystem.IsInpatientOnly(data, l.Fields.Code, day))
+            .Select(l => l.Fields.DateOfService).ToHashSet();
+        foreach (var line in priced.Where(l => l.Fields.Setting == OppsSystem.Setting
+                     && (data is null || l.Fields.DateOfService is not { } day
+                         || OppsSystem.ClaimDecides(data, l.Fields.Code, day, everyDate || heldDays.Contains(day) || procedures.Contains(day)))))
+        {
+            withheld.TryAdd(line.Line.ToString(CultureInfo.InvariantCulture), (linked, ResultWriter.Reason(linked)));
+        }
+
+        return withheld;
+    }
+
+    /// <summary>
     /// Prices a claim's lines together. A line whose inputs cannot be priced here (CPT content not enabled, no date,
     /// minutes) is left out and reported with its flag; every other line is priced, so the engine withholds what
     /// depends on a flagged line and prices the rest (EDI-07).
@@ -151,6 +193,11 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         var held = lines.Where(l => l.Fields.DateOfService is null || l.Flag?.Reason is ReasonCodes.NotImplementedInRelease || (!levelOneServed && JobLines.IsLevelOne(l.Fields)))
             .ToDictionary(l => l.Line);
         var priced = lines.Where(l => !held.ContainsKey(l.Line)).ToList();
+        var withheld = await WithheldAsync(lease, held, priced);
+        if (withheld.Count > 0)
+        {
+            links = (links ?? new ClaimLinks([], false)) with { Withheld = withheld.ToDictionary(w => w.Key, w => w.Value.Engine) };
+        }
 
         var requested = new Dictionary<string, LineBodyResult>(StringComparer.Ordinal);
         var provisional = new Dictionary<string, LineBodyResult>(StringComparer.Ordinal);
@@ -177,16 +224,39 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             }
         }
 
+        // The engine has withheld these estimates before cost sharing; what is left of them, their labels and math, goes too.
+        bool Withheld(KeyValuePair<string, LineBodyResult> entry) => withheld.ContainsKey(entry.Key) && entry.Value.Estimates.Any(e => e.PaymentSystem != JobLines.Practitioner);
+        foreach (var (id, result) in requested.Where(Withheld).ToList())
+        {
+            requested[id] = JobLines.WithholdHospital(result, withheld[id].Shown);
+        }
+
+        foreach (var (id, result) in provisional.Where(Withheld).ToList())
+        {
+            if (JobLines.WithholdHospital(result, withheld[id].Shown) is { Unavailable: null } kept)
+            {
+                provisional[id] = kept;
+            }
+            else
+            {
+                provisional.Remove(id);
+            }
+        }
+
         return [.. lines.Select(line =>
         {
             var id = line.Line.ToString(CultureInfo.InvariantCulture);
             var flag = held.TryGetValue(line.Line, out var h) ? h.Flag ?? (JobLines.IsLevelOne(h.Fields) ? JobLines.LevelOneOff : null) : line.Flag;
             requested.TryGetValue(id, out var asked);
             provisional.TryGetValue(id, out var asOf);
+            var estimate = JobLines.Shown(asked?.Estimates) ?? JobLines.Shown(asOf?.Estimates);
+
+            // A row whose estimate has no allowed amount, such as a withheld hospital estimate beside the practitioner's,
+            // gives that amount's reason, so the reason counts find the lines a total leaves out.
+            var missing = estimate?.Amounts.GetValueOrDefault("allowed") is { Status: "unavailable", Reason: { } unshown } ? unshown : null;
             var reason = held.ContainsKey(line.Line) ? (flag is null ? new ReasonBody(ReasonCodes.MissingInput, "The line has no date of service.") : new ReasonBody(flag.Reason, flag.Text))
                 : unpriced.TryGetValue(id, out var why) ? why
-                : asked?.Unavailable;
-            var estimate = JobLines.Shown(asked?.Estimates) ?? JobLines.Shown(asOf?.Estimates);
+                : asked?.Unavailable ?? missing;
             var status = asked is { Unavailable: null } && asked.Estimates.Count > 0 ? "priced"
                 : asOf is { Estimates.Count: > 0 } ? "provisional"
                 : "unavailable";
@@ -199,7 +269,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
                 Original = line.Original,
                 Flag = flag,
                 Status = status,
-                Reason = status == "priced" ? null : reason,
+                Reason = status == "priced" ? missing : reason,
                 Requested = asked,
                 Provisional = asOf,
                 BundleId = bundle,

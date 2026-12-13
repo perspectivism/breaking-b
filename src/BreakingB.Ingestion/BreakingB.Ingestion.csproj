@@ -14,6 +14,7 @@
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="CsvHelper" />
     <PackageReference Include="ExcelDataReader" />
+    <PackageReference Include="Parquet.Net" />
     <PackageReference Include="PdfPig" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>

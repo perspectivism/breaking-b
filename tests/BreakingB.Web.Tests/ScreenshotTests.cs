@@ -1,5 +1,6 @@
 using BreakingB.Api.Hosting;
 using BreakingB.Api.Tests;
+using BreakingB.Engine;
 using BreakingB.Pricing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -33,6 +34,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         ["compare-range.png"] = t => t.CompareRangeAsync(),
         ["glossary-popover.png"] = t => t.GlossaryPopoverAsync(),
         ["held-release.png"] = t => t.HeldReleaseAsync(),
+        ["job-review-837i.png"] = t => t.InstitutionalReviewAsync(),
         ["job-review.png"] = t => t.JobReviewAsync(),
         ["job-summary.png"] = t => t.JobSummaryAsync(),
         ["results.png"] = t => t.ResultsAsync(1280),
@@ -40,6 +42,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         ["search.png"] = t => t.SearchAsync(),
         ["setup-cpt.png"] = t => t.SetupCptAsync(),
         ["worksheet-fields.png"] = t => t.WorksheetFieldsAsync(),
+        ["worksheet-hospital.png"] = t => t.WorksheetHospitalAsync(),
     };
 
     public static TheoryData<string> Names => [.. Captures.Keys.Order(StringComparer.Ordinal)];
@@ -117,6 +120,34 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return await page.GetByRole(AriaRole.Region, new() { Name = "Lines" }).ScreenshotAsync(Shot());
     }
 
+    /// <summary>The synthetic visit in a hospital outpatient department, with the hospital search open on "synthetic".</summary>
+    private async Task<byte[]> WorksheetHospitalAsync()
+    {
+        var page = await OpenAsync(1280);
+        await page.GetByRole(AriaRole.Button, new() { Name = "add a line" }).ClickAsync();
+        await page.GetByLabel("Line 1 code").FillAsync(Visit);
+        await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+        await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Find the hospital" }).FillAsync("synthetic");
+        await Expect(page.GetByRole(AriaRole.Option).Filter(new() { HasText = "SYNTHETIC GENERAL HOSPITAL" })).ToBeVisibleAsync();
+        var area = await page.EvaluateAsync<double[]>(
+            """
+            () => {
+              const top = document.querySelector('#setting').closest('.field').getBoundingClientRect();
+              const list = document.querySelector('app-hospital-search [role="listbox"]').getBoundingClientRect();
+              const left = Math.min(top.left, list.left);
+              const right = Math.max(top.right, list.right);
+              return [left + scrollX, top.top + scrollY, right - left, list.bottom - top.top];
+            }
+            """);
+        return await page.ScreenshotAsync(new()
+        {
+            FullPage = true,
+            Clip = new() { X = (float)area[0] - 8, Y = (float)area[1] - 8, Width = (float)area[2] + 16, Height = (float)area[3] + 16 },
+            Animations = ScreenshotAnimations.Disabled,
+        });
+    }
+
     /// <summary>The glossary popover for the allowed amount, opened from a priced line.</summary>
     private async Task<byte[]> GlossaryPopoverAsync()
     {
@@ -174,6 +205,21 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     }
 
     /// <summary>
+    /// An 837I outpatient file's claim in review (EDI-02): the synthetic visit, with the CCN found for the billing
+    /// provider's NPI in the Hospital CCN column for the reviewer to confirm.
+    /// </summary>
+    private async Task<byte[]> InstitutionalReviewAsync()
+    {
+        var owner = $"screenshots-{Guid.NewGuid():N}";
+        var id = await JobAsync(owner, Synthetic837.File(Synthetic837.OneVisitClaim(), version: Synthetic837.Institutional), priceAll: false, "application/edi-x12");
+        var page = await OpenAsync(1280, $"/jobs/{id}", "Bulk job", "User", owner);
+        var claim = page.GetByRole(AriaRole.Region, new() { Name = "Claim 1 · TESTCLAIM1", Exact = true });
+        await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+        await Expect(claim.GetByLabel("Line 1 hospital CCN")).ToHaveValueAsync(GeneralCcn);
+        return await claim.ScreenshotAsync(Shot());
+    }
+
+    /// <summary>
     /// A complete bulk job's summary (BULK-11, DSN-08): a priced drug and cane, a code with no payment amount, and a
     /// cane priced without its ZIP code, flagged.
     /// </summary>
@@ -195,11 +241,11 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         return await summary.ScreenshotAsync(Shot());
     }
 
-    /// <summary>Uploads a CSV as its owner and, with priceAll, prices it; returns the job's ID.</summary>
-    private async Task<string> JobAsync(string owner, string csv, bool priceAll)
+    /// <summary>Uploads a file, a CSV unless said otherwise, as its owner and, with priceAll, prices it; returns the job's ID.</summary>
+    private async Task<string> JobAsync(string owner, string file, bool priceAll, string type = "text/csv")
     {
         using var client = web.As(owner, "User");
-        using var content = new StringContent(csv, System.Text.Encoding.UTF8, "text/csv");
+        using var content = new StringContent(file, System.Text.Encoding.UTF8, type);
         using var response = await client.PostAsync(new Uri("/api/v1/jobs" + (priceAll ? "?priceAll=true" : string.Empty), UriKind.Relative), content, TestContext.Current.CancellationToken);
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var id = (await response.JsonAsync()).GetProperty("id").GetString()!;
@@ -343,19 +389,43 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             await using var command = Database.Source.CreateCommand(
                 """
                 INSERT INTO release.dataset (id, title, loadable, may_retrieve)
-                SELECT id, id, true, true FROM unnest(ARRAY['ambulance', 'anesthesia', 'anesthesia-base-units', 'dmepos', 'hcpcs', 'part-b-drugs', 'physician-fee-schedule', 'zip-locality']) AS id
+                SELECT id, id, true, true FROM unnest(@ids) AS id
                 ON CONFLICT DO NOTHING;
                 UPDATE release.dataset SET checked_at = '2026-05-01T06:00:00Z';
                 """);
+            command.Parameters.AddWithValue("ids", Checked);
             await command.ExecuteNonQueryAsync();
             // Published images name the datasets as their source definitions do (data/sources).
             Services.GetRequiredService<Snapshots>().Use(Repriced with
             {
-                Codes = Repriced.Codes with { Title = "HCPCS Level II codes and modifiers" },
-                Drugs = Repriced.Drugs with { Title = "Part B drug payment limits" },
-                Equipment = Repriced.Equipment with { Title = "Durable medical equipment, prosthetics, orthotics and supplies fee schedule" },
-                Places = Repriced.Places with { Title = "ZIP codes to Medicare contractors and localities" },
+                Codes = Named(Repriced.Codes),
+                Drugs = Named(Repriced.Drugs),
+                Equipment = Named(Repriced.Equipment),
+                Places = Named(Repriced.Places),
+                Opps = Named(Repriced.Opps),
+                OppsApc = Named(Repriced.OppsApc),
+                OppsRule = Named(Repriced.OppsRule),
+                OppsHospitals = Named(Repriced.OppsHospitals),
+                OppsProviders = Named(Repriced.OppsProviders),
+                PractitionerPairs = Named(Repriced.PractitionerPairs),
+                PractitionerUnitLimits = Named(Repriced.PractitionerUnitLimits),
+                SupplierUnitLimits = Named(Repriced.SupplierUnitLimits),
+                AddOnEdits = Named(Repriced.AddOnEdits),
             });
+        }
+
+        /// <summary>The datasets the Status page shows as checked: the ones the synthetic world loads, and some it does not.</summary>
+        private static readonly string[] Checked =
+        [
+            "ambulance", "anesthesia", "anesthesia-base-units", "dmepos", "hcpcs", "ncci-add-on", "ncci-mue-dme-supplier", "ncci-mue-practitioner",
+            "ncci-ptp-practitioner", "opps", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "physician-fee-schedule", "zip-locality",
+        ];
+
+        private static Dataset<T> Named<T>(Dataset<T> dataset)
+        {
+            var definition = File.ReadLines(Path.Combine(WebApp.Root, "data", "sources", dataset.Id + ".yaml"));
+            var title = definition.First(l => l.StartsWith("title: ", StringComparison.Ordinal))["title: ".Length..].Trim().Trim('"');
+            return dataset with { Title = title };
         }
     }
 }

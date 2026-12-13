@@ -166,7 +166,19 @@ internal static class CostSharing
         var coinsurance = trace.Add(CommonRules.Coinsurance, "Coinsurance", Operation.Multiply, [after, rate], true, when: when);
         if (share.Cap is { } cap)
         {
-            var most = cap.Months == 1 ? cap.Monthly : trace.Add(cap.Rule, "Most for the line", Operation.Multiply, [cap.Monthly, new TraceValue("Months", cap.Months, new EntrySource("modifiers"), ValueFormat.Number)], when: when);
+            // A discounted line's cap is discounted with it, as CMS's OPPS Pricer computes its maximum coinsurance.
+            List<TraceValue> factors = [cap.Each];
+            if (cap.Count != 1)
+            {
+                factors.Add(new TraceValue(cap.Counted, cap.Count, new EntrySource(cap.Field), ValueFormat.Number));
+            }
+
+            if (draft.Discount is { } discount)
+            {
+                factors.Add(discount);
+            }
+
+            var most = factors.Count == 1 ? cap.Each : trace.Add(cap.Rule, "Most for the line", Operation.Multiply, factors, true, when: when);
             coinsurance = trace.Add(cap.Rule, "Coinsurance after its limit", Operation.LesserOf, [coinsurance, most], when: when);
         }
 

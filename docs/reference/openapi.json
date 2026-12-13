@@ -1531,6 +1531,87 @@
         }
       }
     },
+    "/api/v1/hospitals/search": {
+      "post": {
+        "tags": [
+          "ApiEndpoints"
+        ],
+        "summary": "Find a hospital the OPPS pays, by name, CCN or NPI (PS-06)",
+        "description": "Up to 20, from CMS\u0027s OPPS impact file for the date\u0027s year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HospitalSearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HospitalSearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/locations/resolve": {
       "post": {
         "tags": [
@@ -4697,13 +4778,13 @@
         "tags": [
           "Batch jobs"
         ],
-        "summary": "Upload a CSV batch or an 837P file as a job",
-        "description": "The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. With priceAll, the job is queued at once; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.",
+        "summary": "Upload a CSV batch, an 837P file or an 837I outpatient file as a job",
+        "description": "The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. With priceAll, the job is queued at once, unless it is an 837I file with CCNs to confirm; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.",
         "parameters": [
           {
             "name": "priceAll",
             "in": "query",
-            "description": "Queue the job at once, without review.",
+            "description": "Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider\u0027s NPI waits in review all the same, for the user to confirm them.",
             "schema": {
               "type": "boolean"
             }
@@ -8696,6 +8777,74 @@
           }
         }
       },
+      "HospitalItem": {
+        "required": [
+          "ccn",
+          "name",
+          "cbsa",
+          "ruralSoleCommunity",
+          "matched"
+        ],
+        "type": "object",
+        "properties": {
+          "ccn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cbsa": {
+            "type": "string"
+          },
+          "ruralSoleCommunity": {
+            "type": "boolean",
+            "description": "Whether the impact file lists it as a rural sole community or essential access community hospital."
+          },
+          "matched": {
+            "type": "string",
+            "description": "ccn, npi or name."
+          }
+        }
+      },
+      "HospitalSearchBody": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Words from the hospital\u0027s name, its CMS Certification Number (CCN), or its National Provider Identifier (NPI); at most 100 characters."
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The date of service; today when omitted.",
+            "format": "date"
+          }
+        }
+      },
+      "HospitalSearchResponse": {
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HospitalItem"
+            }
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Always null in this version: the first 20 are all there is."
+          }
+        }
+      },
       "IFormFile": {
         "type": "string",
         "format": "binary"
@@ -8852,7 +9001,7 @@
           },
           "format": {
             "type": "string",
-            "description": "csv or 837p."
+            "description": "csv, 837p or 837i."
           },
           "state": {
             "type": "string",
@@ -9538,7 +9687,7 @@
               "null",
               "string"
             ],
-            "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown."
+            "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown."
           },
           "qpStatus": {
             "type": [
@@ -9745,6 +9894,18 @@
             "format": "int32"
           },
           "placeOfService": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "setting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ccn": {
             "type": [
               "null",
               "string"
@@ -10049,7 +10210,14 @@
               "null",
               "string"
             ],
-            "description": "For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them."
+            "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip."
+          },
+          "ccn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a hospital outpatient department: the hospital\u0027s CMS Certification Number (CCN), six characters, as CMS\u0027s OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI."
           }
         }
       },

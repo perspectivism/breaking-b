@@ -6,11 +6,11 @@ import type { Schemas } from '../api/api';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
 import { JobsApi } from './jobs-api';
-import { stateKind, stateName } from './job-view';
+import { formatName, stateKind, stateName } from './job-view';
 
 /**
- * Bulk jobs (BULK-01): a CSV batch or an 837P file is added with Choose file or by drag and drop, never pasted, and
- * read once as it streams; each person sees only their own jobs (BULK-06).
+ * Bulk jobs (BULK-01): a CSV batch, an 837P file or an 837I outpatient file is added with Choose file or by drag and
+ * drop, never pasted, and read once as it streams; each person sees only their own jobs (BULK-06).
  */
 @Component({
   selector: 'app-jobs-page',
@@ -90,7 +90,7 @@ import { stateKind, stateName } from './job-view';
                   <th scope="row">
                     <a [routerLink]="['/jobs', job.id]">{{ when(job.createdAt) }}</a>
                   </th>
-                  <td>{{ job.format === '837p' ? '837P' : 'CSV' }}</td>
+                  <td>{{ formatName(job.format) }}</td>
                   <td>
                     <app-status [kind]="stateKind(job.state)">{{
                       stateName(job.state)
@@ -124,6 +124,7 @@ export class JobsPage {
   protected readonly retry = signal(false);
   protected readonly when = when;
   protected readonly stateName = stateName;
+  protected readonly formatName = formatName;
   protected readonly stateKind = stateKind;
 
   // The file and key of the upload under way; a retry sends the same file with the same key (API-03).

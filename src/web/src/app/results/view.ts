@@ -78,6 +78,7 @@ const systemNames: Readonly<Record<string, string>> = {
   asc: 'Ambulatory surgical center',
   'clinical-lab': 'Clinical laboratory tests',
   dmepos: 'Equipment and supplies',
+  opps: 'Hospital outpatient department',
   'part-b-drugs': 'Part B drugs',
   'physician-fee-schedule': 'Physician fee schedule',
 };

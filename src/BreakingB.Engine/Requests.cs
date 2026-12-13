@@ -19,6 +19,14 @@ public sealed record PricingRequest
 
     /// <summary>Whether other claims in the uploaded file could not be matched reliably to this one (EDI-14).</summary>
     public bool Unlinked { get; init; }
+
+    /// <summary>
+    /// In an uploaded file, by line, why the job withholds the line's estimates other than the physician fee
+    /// schedule's: a hospital outpatient line that waits for its CCN (EDI-02), or whose estimate a line held out of the
+    /// claim could change (EDI-07). They are withheld after the rules across lines and before cost sharing, so the
+    /// claim's other lines draw the deductible without them (ADJ-07).
+    /// </summary>
+    public IReadOnlyDictionary<string, Reason> Withheld { get; init; } = new Dictionary<string, Reason>();
 }
 
 /// <summary>A line of another claim in the same uploaded file, as reported (EDI-14).</summary>
@@ -55,6 +63,9 @@ public sealed record LineRequest
     /// for a rural area, as CMS's ASC wage index lists them.
     /// </summary>
     public string? Cbsa { get; init; }
+
+    /// <summary>For a hospital outpatient department, the hospital's CMS Certification Number (CCN).</summary>
+    public string? Ccn { get; init; }
 
     /// <summary>The submitted charge, for the whole line.</summary>
     public decimal? Charge { get; init; }

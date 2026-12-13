@@ -42,6 +42,9 @@ public sealed class FileMapping
     /// <summary>Patterns for the whole names of columns known and not used, for names that change with each release.</summary>
     public List<string> IgnoreLike { get; init; } = [];
 
+    /// <summary>Columns known and not used that only some releases have, such as a mark CMS adds in later quarters.</summary>
+    public List<string> IgnoreIfPresent { get; init; } = [];
+
     /// <summary>Pattern for how the notes below the last row begin.</summary>
     public string? Notes { get; init; }
 
@@ -54,7 +57,7 @@ public sealed class FileMapping
     internal void Check()
     {
         _ = Sources.SourceDefinition.Pattern(Member);
-        if (Ignore.Any(string.IsNullOrWhiteSpace))
+        if (Ignore.Concat(IgnoreIfPresent).Any(string.IsNullOrWhiteSpace))
         {
             throw new InvalidDataException($"The mapping for {Table} ignores a blank name.");
         }
@@ -69,7 +72,7 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table} has a placeholder and no code.");
         }
 
-        if ((Spread is not null || Notes is not null || IgnoreLike.Count > 0) && Format == MappedFormat.Fixed)
+        if ((Spread is not null || Notes is not null || IgnoreLike.Count > 0 || IgnoreIfPresent.Count > 0) && Format == MappedFormat.Fixed)
         {
             throw new InvalidDataException($"The mapping for {Table}: spread, notes and ignoreLike are for files with column names.");
         }
@@ -99,7 +102,7 @@ public sealed class FileMapping
             throw new InvalidDataException($"The mapping for {Table}: headerRows is at least 1 for a file with column names, or 0 for a separated file without them.");
         }
 
-        if (HeaderRows == 0 && (Spread is not null || Notes is not null || IgnoreLike.Count > 0 || Ignore.Count > 0))
+        if (HeaderRows == 0 && (Spread is not null || Notes is not null || IgnoreLike.Count > 0 || Ignore.Count > 0 || IgnoreIfPresent.Count > 0))
         {
             throw new InvalidDataException($"The mapping for {Table}: spread, notes, ignore and ignoreLike are for files with column names.");
         }
@@ -215,6 +218,9 @@ public enum MappedFormat
     /// <summary>A workbook with one sheet.</summary>
     Excel,
     Fixed,
+
+    /// <summary>An Apache Parquet file of flat columns, their names the header.</summary>
+    Parquet,
 }
 
 public sealed class LayoutRule

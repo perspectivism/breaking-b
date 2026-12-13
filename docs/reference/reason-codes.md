@@ -16,11 +16,13 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `add_on_without_primary` | Add-on code {code} is paid only with one of its primary codes, and none is on this date ({release}). | An add-on code has no primary code on the date. | finding |  |
 | `amount_unavailable` | Not compared: the fee schedule amount is unavailable. |  | charge |  |
 | `anesthesia_supervised` | Medically supervised (modifier AD): {units} base units and no time units. The contractor may allow one more unit when the physician documents being present at induction. | Medically supervised: base units only. | label |  |
+| `area_wage_index` | Estimated with the wage index of {area} before reclassification, not the hospital's own, and without its quality reporting, 340B or rural status. Enter the hospital's CCN for its own estimate. | Estimated with an area's wage index, not the hospital's own. | label | Enter |
 | `assistant_documentation` | Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary. |  | label |  |
 | `assumed_alone` | Assumes no other fee schedule service by the same practitioner that day. Such a service would leave none for this one. |  | check | Enter |
 | `before_edits` | Before edits: {edits} could change this amount and could not be evaluated. | Edits that could change the amount were not evaluated. | amount, charge |  |
 | `before_first_release` | Breaking B has no release published by {cutoff}. It can price as published from {first} on. | Breaking B has no release published by the date asked for. | request | Enter |
 | `by_report` | Medicare pays this procedure by report, from the contractor's review of the claim: {why}. | Medicare pays the procedure by report. | amount, result |  |
+| `cbsa_from_zip` | CBSA {area} was found from ZIP code {zip}: the Census Bureau's ZIP Code Tabulation Area of that number lies in its counties, by CMS's county to CBSA crosswalk. A ZIP code's area is approximate; enter the CBSA if it differs. | A CBSA found from the ZIP code, as an approximation. | label | Enter |
 | `charge_above` | The charge is above the fee schedule amount. |  | charge |  |
 | `charge_above_limiting` | The charge is above the limiting charge of {amount}. | The charge is above the limiting charge. | charge |  |
 | `charge_below` | The charge is below the fee schedule amount. Medicare pays based on your charge. |  | charge |  |
@@ -32,6 +34,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `code_ended` | {code} ended on {day}, before the date of service. | The code ended before the date of service. | result | Other date |
 | `code_not_yet` | {code} starts on {day}, after the date of service. | The code starts after the date of service. | amount, result | Other date |
 | `code_unknown` | {code} is not in the code set for {date}. | The code is not in the code set for the date of service. | result | Enter |
+| `conditionally_packaged_kept` | Paid separately: the highest paid of the conditionally packaged services on the claim, into which the others are packaged. |  | label |  |
 | `contractor_dependent` | It depends on the Medicare contractor. |  | check |  |
 | `contractor_opps_cap` | The Medicare contractor's amount already caps the technical component at the OPPS amount. |  | label |  |
 | `contractor_priced` | No national price; set by the Medicare contractor. |  | amount, charge, offer, result | Supply a rate |
@@ -47,6 +50,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `depends_on_lines` | It depends on the setting or qualifying status of line {lines}, which is not entered. | It depends on another line's setting or qualifying status, which is not entered. | amount, charge, label |  |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
+| `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
 | `hpsa_bonus_claimed` | Shortage area bonus claimed by modifier AQ, not verified: CMS does not list ZIP code {zip}. Medicare pays it quarterly, not on the claim. It is not in the totals. | Shortage area bonus claimed by modifier, not verified. | bonus |  |
 | `hpsa_bonus_undetermined` | Shortage area bonus undetermined: {why}. | Shortage area bonus undetermined. | bonus | Enter |
@@ -100,6 +104,9 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `not_published_by_cms` | CMS does not publish what is needed. |  | check |  |
 | `not_qp_estimate` | For a clinician who is not a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a clinician who is not a qualifying Alternative Payment Model participant. | label | Enter |
 | `observed_after_cutoff` | {release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out. | A release with no publication date was left out. | label |  |
+| `opps_not_paid` | The hospital outpatient prospective payment system does not pay this: {status}. | Not paid under the hospital outpatient prospective payment system. | amount, result |  |
+| `paid_at_cost` | Medicare pays this at the hospital's cost, from its charges and cost-to-charge ratio: {status}. | Paid at the hospital's cost. | amount, result | Supply a rate |
+| `paid_through_apc` | Paid once through {apc}, which covers the services it packages. | Paid once through another APC, which covers the services it packages. | label |  |
 | `patient_responsibility_unknown` | The facts given do not establish what the patient owes. |  | amount |  |
 | `postoperative_shared` | If another physician also billed postoperative care, the postoperative share is divided by the days each was responsible for the patient. |  | label |  |
 | `priced_by_report` | Your Medicare contractor prices {what} (modifier {modifier}) from the documentation sent with the claim. | A modifier's service is priced from its documentation. | amount, result | Supply a rate |

@@ -109,7 +109,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         var loaded = new List<StagingTable>();
         try
         {
-            using var source = new SourceArchive(archive.Open(artifact.ArchivedSha256));
+            using var source = Source(trial.Definition, release, archive.Open(artifact.ArchivedSha256));
             var (opened, dates) = Open(run, source, keepLevelOne: false, trial.Definition.Terms.LevelOne != LevelOneContent.Absent);
             opened.ForEach(o => o.File.CheckYear(dates));
             foreach (var (mapping, file) in opened)
@@ -141,7 +141,13 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     }
 
     private static ExpectedFile Expected(SourceDefinition definition) =>
-        new(FileFormat.Zip, definition.Download.MinimumBytes, definition.Download.MaximumBytes);
+        new(definition.Download.Format == DownloadFormat.Text ? FileFormat.Text : FileFormat.Zip, definition.Download.MinimumBytes, definition.Download.MaximumBytes);
+
+    /// <summary>The release's file; one published as plain text is read by the name in its address, or as the ZIP file an Admin supplied.</summary>
+    private static SourceArchive Source(SourceDefinition definition, Release release, Stream content) =>
+        new(content, plainName: definition.Download.Format == DownloadFormat.Text && release.FileUrl is { } file
+            ? Uri.UnescapeDataString(new Uri(file).Segments[^1])
+            : null);
 
     public static FileStream Temporary() =>
         new(Path.Combine(Path.GetTempPath(), $"breaking-b-{Guid.NewGuid():N}"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
@@ -188,7 +194,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     {
         var (store, definition, id) = (run.Store, run.Active.Definition, run.Release.Id);
         // A license lets the original be read while it is archived; otherwise the filtered copy is (CPT-09).
-        using var source = new SourceArchive(archive.Open(licensed && archive.Has(artifact.Sha256) ? artifact.Sha256 : artifact.ArchivedSha256));
+        using var source = Source(definition, run.Release, archive.Open(licensed && archive.Has(artifact.Sha256) ? artifact.Sha256 : artifact.ArchivedSha256));
         var mayHoldLevelOne = definition.Terms.LevelOne != LevelOneContent.Absent;
         var (opened, dates) = Open(run, source, licensed, mayHoldLevelOne);
         opened.ForEach(o => o.File.CheckYear(dates));
@@ -271,7 +277,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
 
         if (fetching || readTerms)
         {
-            var terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken);
+            var terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken, definition.Terms.Part);
             if (!terms.Contains(PageText.Clean(definition.Terms.Quote), StringComparison.OrdinalIgnoreCase))
             {
                 throw new HoldException(ReleaseStatus.Discovered, HeldReason.Terms, $"The terms at {definition.Terms.Source} have changed.");
@@ -298,11 +304,11 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             : throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted its license.");
     }
 
-    private async Task<string> ReadTermsAsync(string address, string reason, CancellationToken cancellationToken)
+    private async Task<string> ReadTermsAsync(string address, string reason, CancellationToken cancellationToken, string part = "main")
     {
         try
         {
-            return PageText.Main(await downloader.ReadPageAsync(new Uri(address), cancellationToken))
+            return PageText.Main(await downloader.ReadPageAsync(new Uri(address), cancellationToken), part)
                 ?? throw new HoldException(ReleaseStatus.Discovered, reason, $"{address} is not as expected.");
         }
         catch (DownloadException e)
@@ -385,7 +391,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     private async Task SaveFilteredAsync(Run run, Artifact artifact, Fetched fetched, CancellationToken cancellationToken)
     {
         await using var filtered = Temporary();
-        using (var source = new SourceArchive(fetched.Content))
+        using (var source = Source(run.Active.Definition, run.Release, fetched.Content))
         using (var zip = new ZipArchive(filtered, ZipArchiveMode.Create, leaveOpen: true))
         {
             // Read through first: nothing is archived of a file with a row that cannot be told apart, or without a file it should have.

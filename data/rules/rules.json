@@ -120,6 +120,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
       "retrieved": "2026-12-08"
     },
+    "chapter-4": {
+      "title": "Medicare Claims Processing Manual, chapter 4",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
+      "retrieved": "2026-12-12"
+    },
     "chapter-5": {
       "title": "Medicare Claims Processing Manual, chapter 5",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c05.pdf",
@@ -185,6 +190,16 @@
       "url": "https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-introduction.pdf",
       "retrieved": "2026-12-12"
     },
+    "opps-addenda": {
+      "title": "OPPS quarterly addenda",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates",
+      "retrieved": "2026-12-12"
+    },
+    "opps-rule-files-2026": {
+      "title": "CMS-1834-FC: CY 2026 OPPS final rule addenda and facility-specific impacts",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1834-fc",
+      "retrieved": "2026-12-12"
+    },
     "pfs-2027": {
       "title": "CY 2027 Medicare Physician Fee Schedule final rule fact sheet",
       "url": "https://www.cms.gov/newsroom/fact-sheets/calendar-year-cy-2027-medicare-physician-fee-schedule-final-rule",
@@ -194,6 +209,11 @@
       "title": "CY 2027 Physician Fee Schedule final rule",
       "url": "https://www.federalregister.gov/documents/2026/11/09/2026-22743/medicare-and-medicaid-programs-cy-2027-payment-policies-under-the-physician-fee-schedule-and-other",
       "retrieved": "2026-12-08"
+    },
+    "psf-parquet": {
+      "title": "Provider Specific Data for Public Use in Parquet format",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format",
+      "retrieved": "2026-12-12"
     },
     "ptp-edits": {
       "title": "Medicare NCCI Procedure to Procedure (PTP) Edits",
@@ -1252,7 +1272,7 @@
       "system": "asc",
       "name": "Half the rate adjusted by the ASC wage index of the area",
       "status": "implemented",
-      "limits": "Brachytherapy sources, separately paid drugs and skin substitutes (H2, K2, S2) are paid at the national rate. The area is entered as a CBSA, or a state code for rural areas; there is no ZIP code lookup.",
+      "limits": "Brachytherapy sources, separately paid drugs and skin substitutes (H2, K2, S2) are paid at the national rate. The area is entered as a CBSA, or a state code for rural areas, or found from the ZIP code through the Census Bureau's ZIP Code Tabulation Areas and CMS's county crosswalk, as an approximation labeled so.",
       "evidence": "licensed_tier",
       "sources": [
         {
@@ -1475,6 +1495,200 @@
         {
           "document": "chapter-16",
           "section": "60.1, 60.2"
+        }
+      ]
+    },
+    {
+      "id": "opps.rate",
+      "system": "opps",
+      "name": "National unadjusted OPPS rate by status indicator",
+      "status": "partial",
+      "limits": "Priced in the outpatient hospital setting only. Status indicator N, and Q4 when the claim packages it, pay nothing separately; D, E1 and E2 nothing; B, C and M are not paid under the OPPS; F, H, H1 and L are paid at cost, which is not calculated; P and K1 are not priced, nor modifiers FB and FC. Dates of service from 2027 are not priced.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "opps-addenda"
+        },
+        {
+          "document": "chapter-4",
+          "section": "10.1.1, 10.4"
+        }
+      ]
+    },
+    {
+      "id": "opps.wage-index",
+      "system": "opps",
+      "name": "60 percent of the rate adjusted by the hospital's wage index",
+      "status": "implemented",
+      "limits": "The wage index is the one the final rule's impact file lists for the hospital's CCN; without one, the ASC wage index of the CBSA entered, or of the one the ZIP code lies in, gives a labeled estimate. Drugs (G, K), blood products (R), brachytherapy sources (U) and skin substitutes (S1) are not wage adjusted.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "asc-rule-2026",
+          "section": "section II.H"
+        },
+        {
+          "document": "chapter-4",
+          "section": "10.8"
+        },
+        {
+          "document": "opps-rule-files-2026"
+        }
+      ]
+    },
+    {
+      "id": "opps.quality-reporting",
+      "system": "opps",
+      "name": "Reduced rate for a hospital that failed quality reporting",
+      "status": "partial",
+      "limits": "From the outpatient Provider Specific File's hospital quality indicator. Without a record in effect on the date, the rate assumes the hospital met the requirements. Not for New Technology APCs, drugs or skin substitutes.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "10.6.2"
+        },
+        {
+          "document": "asc-rule-2026",
+          "section": "section XIV.E"
+        },
+        {
+          "document": "psf-parquet"
+        }
+      ]
+    },
+    {
+      "id": "opps.remedy-offset",
+      "system": "opps",
+      "name": "340B remedy offset for the hospitals in addendum R",
+      "status": "implemented",
+      "limits": "Not for New Technology APCs, whose fixed rates the offset leaves alone (90 FR 53721).",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "opps-addenda",
+          "section": "addendum B notes"
+        },
+        {
+          "document": "opps-rule-files-2026",
+          "section": "addendum R"
+        }
+      ]
+    },
+    {
+      "id": "opps.rural-adjustment",
+      "system": "opps",
+      "name": "7.1 percent more for a rural sole community hospital",
+      "status": "partial",
+      "limits": "From the impact file's rural sole community hospital column. Not for drugs and biologicals, brachytherapy sources, pass-through devices or items paid at cost, nor for skin substitutes, which CMS's OPPS Pricer 2026.2 leaves out. Raised and rounded to the cent before the wage adjustment, as the Pricer computes it.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "10.6.1"
+        },
+        {
+          "document": "asc-rule-2026",
+          "section": "section II.E"
+        }
+      ]
+    },
+    {
+      "id": "opps.packaging",
+      "system": "opps",
+      "name": "Packaging across the claim: comprehensive, observation and composite APCs, conditionally packaged services",
+      "status": "partial",
+      "limits": "The claim is the lines entered for one hospital. Exclusions from comprehensive APCs that CMS describes by kind (ambulance, screenings, preventive services, self-administered drugs, cell and gene therapies) are not in the files, so a service without a copayment on a comprehensive claim is withheld. An observation claim whose visit could be a Level I code, packaging into critical care or trauma response, a claim with a line it cannot rate or with dates in two quarters, the exceptions that pay services on the date of an inpatient-only procedure (modifier CA, a separate procedure), and services with status indicator A or Y on a claim with a comprehensive service are withheld; the other services on the date of an inpatient-only procedure, those another fee schedule would pay included, are not paid.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "10.2.1, 10.2.3, 10.4, 10.4.1, 180.7"
+        },
+        {
+          "document": "asc-rule-2026",
+          "section": "sections II.A.2.b and II.A.2.c"
+        },
+        {
+          "document": "opps-rule-files-2026",
+          "section": "addenda J and M"
+        }
+      ]
+    },
+    {
+      "id": "opps.multiple-procedures",
+      "system": "opps",
+      "name": "Multiple procedure discount: 100 percent of the highest, 50 percent of the others",
+      "status": "partial",
+      "limits": "Status indicator T on one date for one hospital, ranked by the national rate. Discontinued procedures, marked by Level I modifiers, are not priced. A discounted procedure needs whole units.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "10.5"
+        }
+      ]
+    },
+    {
+      "id": "opps.cost-sharing",
+      "system": "opps",
+      "name": "Copayment as a share of the rate, capped at the inpatient deductible",
+      "status": "partial",
+      "limits": "For a service without a copayment, whether the deductible applies is not known. A hospital's election of a lower copayment is not known. The patient's share of a fraction of a unit is not estimated.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "30.2"
+        },
+        {
+          "document": "asc-rule-2026",
+          "section": "section II.I"
+        },
+        {
+          "document": "opps-addenda"
+        }
+      ]
+    },
+    {
+      "id": "opps.modifiers",
+      "system": "opps",
+      "name": "Payment modifiers",
+      "status": "partial",
+      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; other Level II modifiers, such as JG and TB, are reported as partly checked.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "20.6"
+        }
+      ]
+    },
+    {
+      "id": "opps.outliers",
+      "system": "opps",
+      "name": "Outlier payments",
+      "status": "not_implemented",
+      "limits": "Needs the hospital's charges and cost-to-charge ratio.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "10.7"
+        }
+      ]
+    },
+    {
+      "id": "opps.coding-edits",
+      "system": "opps",
+      "name": "NCCI edits for outpatient hospital claims",
+      "status": "not_implemented",
+      "limits": "The outpatient hospital edit tables are not loaded.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-4",
+          "section": "20.6"
         }
       ]
     }

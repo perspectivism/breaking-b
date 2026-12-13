@@ -56,6 +56,13 @@
       "nextSteps": []
     },
     {
+      "code": "area_wage_index",
+      "text": "Estimated with the wage index of {area} before reclassification, not the hospital's own, and without its quality reporting, 340B or rural status. Enter the hospital's CCN for its own estimate.",
+      "summary": "Estimated with an area's wage index, not the hospital's own.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
       "code": "assistant_documentation",
       "text": "Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary.",
       "appliesTo": ["label"],
@@ -87,6 +94,13 @@
       "summary": "Medicare pays the procedure by report.",
       "appliesTo": ["amount", "result"],
       "nextSteps": []
+    },
+    {
+      "code": "cbsa_from_zip",
+      "text": "CBSA {area} was found from ZIP code {zip}: the Census Bureau's ZIP Code Tabulation Area of that number lies in its counties, by CMS's county to CBSA crosswalk. A ZIP code's area is approximate; enter the CBSA if it differs.",
+      "summary": "A CBSA found from the ZIP code, as an approximation.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
     },
     {
       "code": "charge_above",
@@ -157,6 +171,12 @@
       "summary": "The code is not in the code set for the date of service.",
       "appliesTo": ["result"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "conditionally_packaged_kept",
+      "text": "Paid separately: the highest paid of the conditionally packaged services on the claim, into which the others are packaged.",
+      "appliesTo": ["label"],
+      "nextSteps": []
     },
     {
       "code": "contractor_dependent",
@@ -247,6 +267,12 @@
     {
       "code": "first_rental_months",
       "text": "The amount for each of the first three rental months.",
+      "appliesTo": ["label"],
+      "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "hospital_not_known",
+      "text": "Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate.",
       "appliesTo": ["label"],
       "nextSteps": ["enterInput"]
     },
@@ -602,6 +628,27 @@
       "code": "observed_after_cutoff",
       "text": "{release} has no publication date, and Breaking B first saw it on {day}. It cannot tell whether CMS had published it by {cutoff}, so it left it out.",
       "summary": "A release with no publication date was left out.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "opps_not_paid",
+      "text": "The hospital outpatient prospective payment system does not pay this: {status}.",
+      "summary": "Not paid under the hospital outpatient prospective payment system.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": []
+    },
+    {
+      "code": "paid_at_cost",
+      "text": "Medicare pays this at the hospital's cost, from its charges and cost-to-charge ratio: {status}.",
+      "summary": "Paid at the hospital's cost.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["suppliedRate"]
+    },
+    {
+      "code": "paid_through_apc",
+      "text": "Paid once through {apc}, which covers the services it packages.",
+      "summary": "Paid once through another APC, which covers the services it packages.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

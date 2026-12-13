@@ -136,14 +136,59 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         Assert.Empty(await page.ViolationsAsync());
     }
 
+    // EDI-02: an 837I claim whose CCN was found from the billing provider's NPI is listed in review with it, though no line
+    // is flagged, so the reviewer can confirm it.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-06")]
+    public async Task An_837I_claims_suggested_ccn_is_shown_for_review()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        await AddAsync(page, Synthetic837.File(Synthetic837.OneVisitClaim(), version: Synthetic837.Institutional), "claims.837");
+
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByRole(AriaRole.Region, new() { Name = "Claim 1" })).ToContainTextAsync($"Hospital CCN {TestWorld.GeneralCcn}");
+        Assert.Empty(await page.ViolationsAsync());
+    }
+
+    // EDI-02: an 837I claim whose billing NPI matches no CCN shows a Hospital CCN column in review; the CCN entered prices it.
+    [Fact]
+    [Trait("Req", "EDI-02")]
+    [Trait("Req", "PS-06")]
+    public async Task An_837I_claims_hospital_ccn_is_entered_in_review()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+        var body = Synthetic837.OneVisitClaim().Select(s => s.Replace(Synthetic837.FakeNpi, TestWorld.FailingNpi("987654321"), StringComparison.Ordinal));
+        await AddAsync(page, Synthetic837.File(body, version: Synthetic837.Institutional), "claims.837");
+
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(page.GetByText("837I outpatient file", new() { Exact = false }).First).ToBeVisibleAsync();
+        var claim = page.GetByRole(AriaRole.Region, new() { Name = "Claim 1" });
+        await claim.GetByRole(AriaRole.Button, new() { Name = "Edit claim" }).ClickAsync();
+        await claim.GetByLabel("Line 1 hospital CCN").FillAsync(TestWorld.GeneralCcn.ToLowerInvariant());
+        await claim.GetByRole(AriaRole.Button, new() { Name = "Save edits" }).ClickAsync();
+        await Expect(page.GetByText("Claim 1 saved.")).ToBeVisibleAsync();
+        await Expect(claim).ToContainTextAsync($"Hospital CCN {TestWorld.GeneralCcn}");
+        await Expect(claim.Locator("app-status")).ToHaveCountAsync(0);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+        await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+        var row = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" }).GetByRole(AriaRole.Row).Filter(new() { HasText = TestWorld.Visit });
+        await Expect(row).ToContainTextAsync("100.00");
+    }
+
     private async Task<IPage> OpenAsync(string identity) => await web.OpenAsync(identity: identity, roles: "User");
 
-    private static async Task AddAsync(IPage page, string csv)
+    private static async Task AddAsync(IPage page, string csv, string name = "claims.csv")
     {
         await page.Locator("input[type=file]").SetInputFilesAsync(new FilePayload
         {
-            Name = "claims.csv",
-            MimeType = "text/csv",
+            Name = name,
+            MimeType = name.EndsWith(".csv", StringComparison.Ordinal) ? "text/csv" : "text/plain",
             Buffer = Encoding.UTF8.GetBytes(csv),
         });
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1 })).ToBeVisibleAsync();

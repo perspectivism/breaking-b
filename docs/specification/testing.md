@@ -10,6 +10,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 - [Suites](#suites)
 - [Accuracy](#accuracy)
 - [Where accuracy cannot be proven](#where-accuracy-cannot-be-proven)
+- [CMS pricer programs](#cms-pricer-programs)
 - [Load tests](#load-tests)
 - [Entry points](#entry-points)
 - [Test data](#test-data)
@@ -61,7 +62,7 @@ WCAG is the Web Content Accessibility Guidelines.
 | Laboratory | Published rates | Level II rows | No |
 | Contractor schedule | The contractor's published amounts | No: local licensed tier only (First Coast's terms) | Partly: non-participating amounts and limiting charges by formula |
 | ASC | First Coast's published ASC amounts for Florida | No: local licensed tier only (First Coast's terms, and most rows are Level I) | Yes: CMS's national rates wage adjusted by formula |
-| OPPS | Published rates before wage adjustment; CMS pricers, if usable | Level II rows | If a pricer is usable |
+| OPPS | Published rates before wage adjustment, and the manual's worked examples; [CMS's OPPS Pricer](#cms-pricer-programs) once its outputs are compared | Level II rows | Worked examples only, until the pricer's outputs are compared |
 
 _Independent_ means the check could catch a wrong calculation. Comparing a loaded value with the file it came from catches only loading and selection mistakes, and the accuracy report says so. Where the manual's own worked examples are used (the [outpatient copayment](../payment-systems/opps.md#copayment) and [limiting charge](../payment-systems/physician-fee-schedule.md#participation-and-the-limiting-charge)), they count as verified; the physician formula example is never used, since it contradicts its formula.
 
@@ -77,6 +78,15 @@ _Independent_ means the check could catch a wrong calculation. Comparing a loade
 | Confidential unit limits | CMS does not publish them | "No published MUE was found" (medically unlikely edit) |
 | Outliers, elected copayments | Need hospital data | Flagged, not calculated |
 | Contractor adjustments to ambulance rates | Contractors keep the official files | A limitation on each ambulance result |
+
+## CMS pricer programs
+
+PS-07 asks for CMS's published pricer programs and other existing implementations to be evaluated as validation references only. Evaluated 2026-12-12 from [CMS's Pricer source code and software page](https://www.cms.gov/pricersourcecodesoftware):
+
+- **Which systems.** CMS publishes pricers for ten prospective payment systems, each as an executable Java archive and as Java source code: skilled nursing facility, end-stage renal disease, federally qualified health center, home health, hospice, inpatient, inpatient psychiatric, inpatient rehabilitation, long-term care hospital and outpatient (OPPS). It no longer posts COBOL source (since January 2022) and offers no OPPS web or PC pricer. Of the systems Breaking B prices, only OPPS has one; the physician, equipment, ambulance, laboratory, drug and ASC amounts are published directly and compared as such ([accuracy](../accuracy.md)).
+- **What the OPPS Pricer is.** Version 2026.2 v2.16.0 is a Representational State Transfer (REST) service on Java 17 (`POST /price-claim`) for claims from 2020 on. It bundles APC rates, CBSA wage indexes, out-migration adjustments and the list of hospitals subject to the 340B offset, keyed by APC, CBSA and CCN, with no Level I content. It takes each line as the Integrated Outpatient Code Editor (IOCE) leaves it: payment APC, status indicator, payment indicator, discounting formula, packaging and payment adjustment flags, and APC service units, with the hospital's provider data. So it can check the calculation after classification (wage adjustment, multiple procedure discount, deductible, copayment and its cap), not packaging, which the IOCE decides. CMS says the source "cannot be compiled or executed as-is" and gives no support outside its own claims processing; the downloads have no license page.
+- **How Breaking B uses it.** As a reference, never as code or data. Where the manual is silent, its rules are cited on the [OPPS page](../payment-systems/opps.md#multiple-procedures): how the discount spreads across units, and the copayment cap per line. Its outputs, which could serve as expected amounts (TST-02), are not compared yet: the executable needs a Java runtime, which neither the dev container nor CI has ([open item 77](../open-items.md)).
+- **Other implementations.** None is used: an implementation CMS does not publish is not an official source of expected amounts (TST-02).
 
 ## Load tests
 

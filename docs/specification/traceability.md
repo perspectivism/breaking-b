@@ -1,6 +1,6 @@
 # Traceability
 
-Where each of the 332 requirements will be built, tested and documented. **Verified so far:** ADJ-02 to ADJ-05, ADJ-07, ADM-01 to ADM-11, AI-01 to AI-16, API-02 to API-05, ARC-01, ARC-03 to ARC-05, BULK-01 to BULK-04, BULK-06 to BULK-11, CHG-01, CHG-02, CI-01, CI-07, CI-08, CODE-01 to CODE-07, CPT-01, CPT-03 to CPT-10, DB-02 to DB-04, DB-06 to DB-10, DEP-02 to DEP-08, DESC-01 to DESC-05, DOC-02, DOCS-06, DSN-01 to DSN-07, EDI-03, EDI-05, EDI-08, EDI-09, EDI-14, ENG-01 to ENG-04, ENG-06 to ENG-08, ENG-10 to ENG-13, EXP-01, EXP-02, EXP-04 to EXP-10, GEO-01, GEO-02, GLOS-01 to GLOS-03, IAM-01 to IAM-07, INF-01 to INF-05, ING-01 to ING-09, ING-11 to ING-23, LIC-05, LIC-06, MCP-01 to MCP-03, MCP-05, MOD-01, MOD-02, OBJ-01 to OBJ-06, OBS-01, OBS-03, OBS-05, OBS-07, PS-01 to PS-03, PS-05, PS-09 to PS-11, QUAL-01, RES-02 to RES-06, RESP-01 to RESP-05, SCL-01 to SCL-10, SCL-12 to SCL-14, SEC-02 to SEC-04, SEC-06, SEC-07, SEC-11, SEC-12, SEC-14, SEC-15, SRCH-01 to SRCH-06, TDN-01 to TDN-03, TST-02 to TST-04, TST-06, TST-09, TST-10, UI-00, WS-02 and WS-04 to WS-07; every other row is planned. ARC-02, CI-10, DB-05, IAM-08 (for its Compose credentials), ING-10, K8S-01 to K8S-04, LIC-01 (its image labels), LIC-07, LOC-01, LOC-03, OBS-02, OBS-04, SCL-11 and SEC-08 wait for the host test at milestone F1; CI-02 to CI-06, LIC-08 (the base image in the release SBOM), SEC-05 and SEC-13 wait for their first runs on GitHub ([open item 49](../open-items.md)). A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
+Where each of the 332 requirements will be built, tested and documented. **Verified so far:** ADJ-02 to ADJ-08, ADM-01 to ADM-11, AI-01 to AI-16, API-02 to API-05, ARC-01, ARC-03 to ARC-05, BULK-01 to BULK-04, BULK-06 to BULK-11, CHG-01, CHG-02, CI-01, CI-07, CI-08, CODE-01 to CODE-07, CPT-01, CPT-03 to CPT-10, DB-01 to DB-04, DB-06 to DB-10, DEP-02 to DEP-08, DESC-01 to DESC-05, DOC-02, DOCS-06, DSN-01 to DSN-07, DSN-09, EDI-02, EDI-03, EDI-05, EDI-06, EDI-08, EDI-09, EDI-12, EDI-14, ENG-01 to ENG-04, ENG-06 to ENG-13, EXP-01, EXP-02, EXP-04 to EXP-10, GEO-01 to GEO-03, GLOS-01 to GLOS-03, IAM-01 to IAM-07, INF-01 to INF-05, ING-01 to ING-09, ING-11 to ING-23, LIC-05, LIC-06, MCP-01 to MCP-03, MCP-05, MOD-01 to MOD-03, OBJ-01 to OBJ-06, OBS-01, OBS-03, OBS-05, OBS-07, PS-01 to PS-05, PS-07 to PS-11, QUAL-01, RES-01 to RES-06, RESP-01 to RESP-05, SCL-01 to SCL-10, SCL-12 to SCL-14, SEC-02 to SEC-04, SEC-06, SEC-07, SEC-11, SEC-12, SEC-14, SEC-15, SRCH-01 to SRCH-06, TDN-01 to TDN-03, TST-02 to TST-04, TST-06, TST-09, TST-10, UI-00, WS-02 to WS-07; every other row is planned. PS-06 waits for children's and cancer hospitals ([open item 80](../open-items.md)), and WS-01 for a county picker (open item 71). ARC-02, CI-10, DB-05, IAM-08 (for its Compose credentials), ING-10, K8S-01 to K8S-04, LIC-01 (its image labels), LIC-07, LOC-01, LOC-03, OBS-02, OBS-04, SCL-11 and SEC-08 wait for the host test at milestone F1; CI-02 to CI-06, LIC-08 (the base image in the release SBOM), SEC-05 and SEC-13 wait for their first runs on GitHub ([open item 49](../open-items.md)). A row becomes verified at the gate of its last milestone, when its code, tests and document exist and pass; evidence from Azure is added later, in Phase P.
 
 ## Contents
 
@@ -59,10 +59,10 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | PS-01 | A3 | docs | gate review | `docs/payment-systems/README.md` |
 | PS-02 | B4, B7 | Engine | engine, browser | `docs/pricing-explanations.md` |
 | PS-03 | B4, C2, C4, E1 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
-| PS-04 | B4, C1, E1 | Engine | engine, browser | `docs/payment-systems/physician-fee-schedule.md` |
+| PS-04 | B4, C1, E1, E2 | Engine | engine, browser | `docs/payment-systems/physician-fee-schedule.md` |
 | PS-05 | B4, C2, E1 | Engine | engine | `docs/known-limitations.md` |
-| PS-06 | E2 | Engine, Catalog | engine, accuracy, browser | `docs/payment-systems/opps.md` |
-| PS-07 | E2 | tests | accuracy, gate review | `docs/accuracy.md` |
+| PS-06 | E2 | Engine, Pricing, Api, Web | engine, API, browser | `docs/payment-systems/opps.md`, `docs/adr/0039-opps-pricing.md`, `docs/adr/0041-zip-code-areas.md`; the accuracy reference is open ([open items](../open-items.md)) |
+| PS-07 | E2 | tests | accuracy, gate review | `docs/specification/testing.md` (CMS pricer programs); the OPPS Pricer's outputs are not compared yet ([open item 77](../open-items.md)) |
 | PS-08 | B4, C1, E1, E2 | Engine | engine, accuracy | `docs/payment-systems/README.md` |
 | PS-09 | C4 | Ingestion, Engine | ingestion, engine, licensed tier | `docs/payment-systems/contractor-fees.md` |
 | PS-10 | B4, B7, C1 | Engine | engine, API, browser | `docs/pricing-explanations.md` |
@@ -105,14 +105,14 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | CPT-06 | B8, B9, B10 | Admin | integration | `docs/data-licensing.md` |
 | CPT-07 | B2, B11 | all modules | integration, CI check | `docs/data-licensing.md` |
 | CPT-08 | B2 | Ingestion | gate review | `docs/data-licensing.md` |
-| CPT-09 | B2, B3, B8, C3, C4, E1 | Ingestion, Admin | ingestion, API | `docs/data-licensing.md` |
+| CPT-09 | B2, B3, B8, C3, C4, E1, E2 | Ingestion, Admin | ingestion, API | `docs/data-licensing.md` |
 | CPT-10 | B8, B9, B10 | Admin, Catalog | integration, API | `docs/data-licensing.md` |
 | MOD-01 | B3 | Catalog | catalog | `docs/reference/dataset-inventory.md` |
 | MOD-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | MOD-03 | B4, B9, C3, E2 | Engine, Bulk | engine, bulk | `docs/bulk-and-edi.md` |
 | GEO-01 | B3 | Ingestion, Catalog | ingestion | `docs/data-pipeline.md` |
 | GEO-02 | B3 | Ingestion, Catalog | ingestion | `docs/data-pipeline.md` |
-| GEO-03 | E1, E2 | Ingestion, Catalog | ingestion | `docs/payment-systems/opps.md` |
+| GEO-03 | E1, E2 | Ingestion, Pricing, Engine | ingestion, engine | `docs/payment-systems/opps.md`, `docs/adr/0041-zip-code-areas.md` |
 | GEO-04 | B7, C1 | Catalog, Web | catalog, browser | `docs/pricing-explanations.md` |
 | GLOS-01 | B3 | Catalog | catalog, CI check | `docs/glossary.md` |
 | GLOS-02 | B6, B7 | Catalog | API, MCP, browser | `docs/glossary.md` |
@@ -128,13 +128,13 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ING-02 | B2, B12, C2, C4 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-03 | B2, B3 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-04 | B2 | Ingestion | ingestion, integration | `docs/data-pipeline.md` |
-| ING-05 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
+| ING-05 | B2, E2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-06 | B2 | Ingestion | ingestion, integration | `docs/data-pipeline.md` |
 | ING-07 | B2, B8 | Ingestion, Admin | ingestion, admin | `docs/data-pipeline.md` |
 | ING-08 | B3, B4, B5, B8 | Ingestion | ingestion, integration | `docs/deployment/first-run.md` |
 | ING-09 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-10 | B2, B12 | Ingestion | ingestion, integration, host test | `docs/data-pipeline.md` |
-| ING-11 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
+| ING-11 | B2, E2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-12 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-13 | B2 | Ingestion | ingestion | `docs/data-pipeline.md` |
 | ING-14 | B2, B8 | Ingestion, Admin | ingestion, browser | `docs/data-pipeline.md` |
@@ -157,13 +157,13 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ENG-03 | B4, C1, C3, E1 | Engine | engine | `docs/payment-systems/README.md` |
 | ENG-04 | B4 | Engine | engine, architecture | `docs/pricing-explanations.md` |
 | ENG-05 | B4, C1 | Engine | engine | `docs/pricing-explanations.md` |
-| ENG-06 | B4, B6, E1 | Engine | engine, API, MCP | `docs/api.md` |
+| ENG-06 | B4, B6, E1, E2 | Engine | engine, API, MCP | `docs/api.md` |
 | ENG-07 | B4, E1 | Engine | engine | `docs/pricing-explanations.md` |
 | ENG-08 | B4, B6, B12 | Pricing | integration, load | `docs/architecture/overview.md` |
 | ENG-09 | B4, B7, C3, E1, E2 | Engine, Web | engine, API, browser | `docs/pricing-explanations.md` |
 | ENG-10 | C3, E1 | Engine | engine, licensed tier | `docs/payment-systems/coding-edits.md` |
-| ENG-11 | B4, B6, B7, C3, E1 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
-| ENG-12 | B4, B6, B7, B9 | Engine, Pricing | engine, API, MCP, browser | `docs/pricing-explanations.md` |
+| ENG-11 | B4, B6, B7, C3, E1, E2 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
+| ENG-12 | B4, B6, B7, B9, E2 | Engine, Pricing | engine, API, MCP, browser | `docs/pricing-explanations.md` |
 | ENG-13 | B4, B6, B7, B10, E1 | Engine, Pricing, Web | engine, API, MCP, browser | `docs/pricing-explanations.md` |
 
 ## Explanations
@@ -177,7 +177,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | EXP-05 | B6, B7, B8, B9 | Api, Mcp, Web | API, MCP, browser | `docs/pricing-explanations.md` |
 | EXP-06 | B4 | Engine | engine | `docs/pricing-explanations.md` |
 | EXP-07 | B7 | Engine, Pricing, Web | API, MCP, browser | `docs/pricing-explanations.md` |
-| EXP-08 | B4, C3, E1 | Engine | engine, API | `docs/pricing-explanations.md` |
+| EXP-08 | B4, C3, E1, E2 | Engine | engine, API | `docs/pricing-explanations.md` |
 | EXP-09 | B4, B6, B7, B9, B10, C4 | Engine, Web | engine, API, browser | `docs/pricing-explanations.md` |
 | EXP-10 | B7 | Web | browser, accessibility | `docs/pricing-explanations.md` |
 
@@ -199,7 +199,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | DESC-05 | B7 | Api, Mcp, Web | API, MCP, accessibility | `docs/api.md` |
 | WS-01 | B4, B6, B7, C1, E1, E2 | Engine, Web | engine, browser | `docs/pricing-explanations.md` |
 | WS-02 | B7 | Web | browser | `docs/pricing-explanations.md` |
-| WS-03 | B7, C1, E1 | Web, Engine | browser, engine | `docs/pricing-explanations.md` |
+| WS-03 | B7, C1, E1, E2 | Web, Engine | browser, engine | `docs/pricing-explanations.md` |
 | WS-04 | B7 | Web | browser | `docs/pricing-explanations.md` |
 | WS-05 | B7, B9 | Web | browser | `docs/bulk-and-edi.md`, `docs/pricing-explanations.md` |
 | WS-06 | B7 | Web | browser, accessibility | `docs/accessibility.md` |
@@ -243,11 +243,11 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | BULK-10 | B9 | Bulk | bulk, integration | `docs/bulk-and-edi.md` |
 | BULK-11 | B9 | Bulk, Web | bulk, browser | `docs/bulk-and-edi.md` |
 | EDI-01 | B9, C1 | Bulk | bulk, browser | `docs/bulk-and-edi.md` (the rendering provider's taxonomy is read in C1), `docs/adr/0027-claim-locations.md` |
-| EDI-02 | E2 | Bulk | bulk | `docs/bulk-and-edi.md` |
+| EDI-02 | E2 | Bulk, Pricing | bulk, API | `docs/bulk-and-edi.md` (837I files), `docs/adr/0039-opps-pricing.md` |
 | EDI-03 | B9 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | EDI-04 | B9, E2, G1 | Bulk | gate review | `docs/bulk-and-edi.md` |
 | EDI-05 | B9 | tests | gate review, CI check | `docs/development.md` |
-| EDI-06 | B9, C1 | Bulk | bulk, architecture | `docs/bulk-and-edi.md`, `docs/open-items.md` (item 33: taxonomy) |
+| EDI-06 | B9, C1, E2 | Bulk | bulk, architecture | `docs/bulk-and-edi.md`, `docs/open-items.md` (item 33: taxonomy) |
 | EDI-07 | B9, E2, G1 | Bulk | bulk | `docs/bulk-and-edi.md` |
 | EDI-08 | B9 | docs | gate review | `docs/bulk-and-edi.md` |
 | EDI-09 | B9 | docs | gate review | `docs/bulk-and-edi.md` |
@@ -323,7 +323,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | DSN-06 | B7 | Web | accessibility, browser | `docs/specification/user-interface.md` |
 | DSN-07 | B7 | Web | browser | `docs/specification/user-interface.md` |
 | DSN-08 | B7, B9, G1 | Web | browser, accessibility | `docs/pricing-explanations.md` |
-| DSN-09 | B6, B7, C1 | Web, Catalog | browser, API, MCP, licensed tier | `docs/pricing-explanations.md` |
+| DSN-09 | B6, B7, C1, E2 | Web, Catalog | browser, API, MCP, licensed tier | `docs/pricing-explanations.md` |
 | RESP-01 | B7 | Web | browser | `docs/accessibility.md` |
 | RESP-02 | B7, B8, B10 | Web | browser | `docs/specification/user-interface.md` |
 | RESP-03 | B7, B10 | Web | browser, accessibility | `docs/accessibility.md` |
@@ -471,7 +471,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | TST-01 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-02 | B4 | tests | accuracy, gate review | `docs/accuracy.md` |
 | TST-03 | B4, B6, B8 | tests | API, gate review | `docs/development.md` |
-| TST-04 | C1, C2, C3, C4, E1 | tests | licensed tier | `docs/development.md` |
+| TST-04 | C1, C2, C3, C4, E1, E2 | tests | licensed tier | `docs/development.md` |
 | TST-05 | B1, F1 | tests | gate review | `docs/specification/testing.md` |
 | TST-06 | B7 | Web | gate review | `docs/development.md` |
 | TST-07 | B4, F1 | tests | CI check, accuracy | `docs/accuracy.md` |

@@ -41,6 +41,12 @@ public sealed class DrugSystem : PaymentSystem
             return false;
         }
 
+        // In a hospital outpatient department, a drug the OPPS pays is the hospital's (status indicators G and K).
+        if (OppsSystem.Pays(line))
+        {
+            return false;
+        }
+
         // A drug CMS does not list, the contractor prices.
         var code = line.Line.Code;
         return line.Code?.Pricing == PricedAsDrug || (line.Data.Drugs.On(line.Day) is { } release ? Lists(release) : line.Data.Drugs.Releases.Any(Lists));

@@ -42,10 +42,10 @@ public sealed class MappedFile
         _keepLevelOne = keepLevelOne;
         _mayHoldLevelOne = mayHoldLevelOne;
         Member = archive.Find(mapping.Member);
-        if (mapping.Format == MappedFormat.Excel)
+        if (mapping.Format is MappedFormat.Excel or MappedFormat.Parquet)
         {
             using var member = archive.Open(Member);
-            _sheet = Workbook.Read(member, Member);
+            _sheet = mapping.Format == MappedFormat.Excel ? Workbook.Read(member, Member) : Columnar.Read(member, Member);
         }
         else
         {
@@ -410,7 +410,11 @@ public sealed class MappedFile
 
         if (_mapping.Format != MappedFormat.Fixed)
         {
-            return _columns.TryGetValue(field, out var column) && column < cells.Length ? cells[column].Trim() : string.Empty;
+            var text = _columns.TryGetValue(field, out var column) && column < cells.Length ? cells[column].Trim() : string.Empty;
+
+            // Three 2026 OPPS Addendum B files end two codes with a stray byte 0xFF, which no code has; Level I rows are
+            // recognized by the code without it.
+            return _mapping.Fields[field].Type is FieldType.Code or FieldType.Modifier ? text.TrimEnd('\u00ff').TrimEnd() : text;
         }
 
         var (start, length) = (_mapping.Fields[field].Start, _mapping.Fields[field].Length);
@@ -442,7 +446,7 @@ public sealed class MappedFile
     private char Separator()
     {
         var best = (Separator: ',', Cells: 0);
-        foreach (var separator in "\t,")
+        foreach (var separator in "\t,|")
         {
             _separator = separator;
             var cells = Rows().FirstOrDefault(r => r.Any(c => c.Trim().Length > 0))?.Length ?? 0;
@@ -459,7 +463,7 @@ public sealed class MappedFile
         var patterns = _mapping.Fields.Values.Where(f => f.Pattern is not null).Select(f => WholeName(f.Pattern!)).ToList();
         var best = (Separator: ',', Row: 0, Hits: 0);
         ContentException? malformed = null;
-        foreach (var separator in _sheet is null ? ",\t" : ",")
+        foreach (var separator in _sheet is null ? ",\t|" : ",")
         {
             try
             {
@@ -551,6 +555,11 @@ public sealed class MappedFile
             }
 
             used.UnionWith(found);
+        }
+
+        foreach (var name in _mapping.IgnoreIfPresent)
+        {
+            used.UnionWith(Indexes(normalized, Normalize(name)));
         }
 
         foreach (var pattern in _mapping.IgnoreLike)

@@ -60,7 +60,14 @@
                     ]
                   },
                   "cbsa": {
-                    "description": "For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them.",
+                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ccn": {
+                    "description": "For a hospital outpatient department: the hospital\u0027s CMS Certification Number (CCN), six characters, as CMS\u0027s OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI.",
                     "type": [
                       "string",
                       "null"
@@ -96,7 +103,7 @@
                 ]
               },
               "setting": {
-                "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
+                "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
                 "type": [
                   "string",
                   "null"
@@ -1058,7 +1065,14 @@
                     ]
                   },
                   "cbsa": {
-                    "description": "For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them.",
+                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ccn": {
+                    "description": "For a hospital outpatient department: the hospital\u0027s CMS Certification Number (CCN), six characters, as CMS\u0027s OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI.",
                     "type": [
                       "string",
                       "null"
@@ -1094,7 +1108,7 @@
                 ]
               },
               "setting": {
-                "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
+                "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
                 "type": [
                   "string",
                   "null"
@@ -1996,7 +2010,14 @@
                     ]
                   },
                   "cbsa": {
-                    "description": "For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them.",
+                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ccn": {
+                    "description": "For a hospital outpatient department: the hospital\u0027s CMS Certification Number (CCN), six characters, as CMS\u0027s OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI.",
                     "type": [
                       "string",
                       "null"
@@ -2032,7 +2053,7 @@
                 ]
               },
               "setting": {
-                "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
+                "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
                 "type": [
                   "string",
                   "null"
@@ -2400,7 +2421,14 @@
                             ]
                           },
                           "cbsa": {
-                            "description": "For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them.",
+                            "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "ccn": {
+                            "description": "For a hospital outpatient department: the hospital\u0027s CMS Certification Number (CCN), six characters, as CMS\u0027s OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI.",
                             "type": [
                               "string",
                               "null"
@@ -2436,7 +2464,7 @@
                         ]
                       },
                       "setting": {
-                        "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
+                        "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
                         "type": [
                           "string",
                           "null"
@@ -5203,7 +5231,14 @@
                     ]
                   },
                   "cbsa": {
-                    "description": "For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them.",
+                    "description": "For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS\u0027s ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau\u0027s ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ccn": {
+                    "description": "For a hospital outpatient department: the hospital\u0027s CMS Certification Number (CCN), six characters, as CMS\u0027s OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI.",
                     "type": [
                       "string",
                       "null"
@@ -5239,7 +5274,7 @@
                 ]
               },
               "setting": {
-                "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
+                "description": "facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility\u0027s own payment, shown apart. Omitted, the facility and non-facility estimates are shown.",
                 "type": [
                   "string",
                   "null"

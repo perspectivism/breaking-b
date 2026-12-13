@@ -23,7 +23,7 @@ public sealed class PricingEngine
     }
 
     /// <summary>With every payment system this version has.</summary>
-    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new AnesthesiaSystem(), new AscSystem(), new DrugSystem(), new EquipmentSystem(), new LabSystem(), new PhysicianSystem()]);
+    public static PricingEngine Standard { get; } = new([new AmbulanceSystem(), new AnesthesiaSystem(), new AscSystem(), new DrugSystem(), new EquipmentSystem(), new LabSystem(), new OppsSystem(), new PhysicianSystem()]);
 
     /// <summary>The build, which a result needs to be replayed (ING-19).</summary>
     public static string Version { get; } = typeof(PricingEngine).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
@@ -31,11 +31,17 @@ public sealed class PricingEngine
     internal IReadOnlyList<PaymentSystem> Systems => _systems;
 
     /// <summary>
-    /// For each payment system, the dates of service on which every base dataset it needs is loaded (ADM-06, ENG-11):
-    /// a line can be priced on them, data permitting for its code. Between two ranges is a gap.
+    /// For each payment system, the dates of service on which every base dataset it needs is loaded (ADM-06, ENG-11),
+    /// before any change of method this version does not implement: a line can be priced on them, data permitting for
+    /// its code. Between two ranges is a gap.
     /// </summary>
     public IReadOnlyList<SystemDates> PricingDates(Snapshot data) =>
-        [.. _systems.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => new SystemDates(s.Id, s.BaseDatasets, Common([.. s.BaseDatasets.Select(d => data.Serves(d).ToList())])))];
+        [.. _systems.OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => new SystemDates(
+            s.Id, s.BaseDatasets, Common([.. s.BaseDatasets.Select(d => data.Serves(d).ToList()), Implemented(s)])))];
+
+    // The dates before the system's first change of method that this version does not implement.
+    private static List<DateRange> Implemented(PaymentSystem system) =>
+        [new(DateOnly.MinValue, system.MethodChanges.Where(m => !m.Implemented).Select(m => m.From).DefaultIfEmpty(DateOnly.MaxValue).Min())];
 
     // The days every list of ranges contains, as ranges.
     private static List<DateRange> Common(IReadOnlyList<List<DateRange>> lists)
@@ -111,12 +117,22 @@ public sealed class PricingEngine
                 : Array.Empty<InputNeed>(),
         ];
         var own = systems.SelectMany(s => s.Inputs(context)).ToList();
+        if (line.Setting is null && own.All(o => o.Input != "setting") && FacilitySettings(context) is { Length: > 0 } settings)
+        {
+            own.Add(new InputNeed("setting", false, "An ambulatory surgical center or a hospital outpatient department is paid an amount of its own.", settings));
+        }
+
         return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap, available)
         {
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
             Edits = CodingEdits.Facts(line.Code, line.DateOfService, systems.Select(s => s.EditSetting).OfType<EditSetting>(), data),
         };
     }
+
+    // The facility settings whose payment systems list the code, where no other input offers them (PS-ASC, PS-06): a code
+    // only they pay, such as a drug or a clinic visit, is otherwise priced as if in an office.
+    private static string[] FacilitySettings(LineContext line) =>
+        [.. AscSystem.Lists(line) ? [AscSystem.Setting] : Array.Empty<string>(), .. OppsSystem.RowOf(line) is { Indicator: not ("A" or "Y") } ? [OppsSystem.Setting] : Array.Empty<string>()];
 
     // What a publication cutoff means for the request (ING-19).
     private static IEnumerable<Reason> Notes(PricingRequest request, Snapshot data)
@@ -355,6 +371,11 @@ public sealed class PricingEngine
         if (line.Cbsa is { } area && !(area.Length is 2 or 5 && area.All(char.IsAsciiDigit)))
         {
             yield return Invalid("The CBSA", "it must have five digits, or two for a state's rural areas", "cbsa");
+        }
+
+        if (line.Ccn is { } ccn && !(ccn.Length == 6 && ccn.All(c => char.IsAsciiDigit(c) || char.IsAsciiLetterUpper(c))))
+        {
+            yield return Invalid("The CCN", "it must have six digits or capital letters", "ccn");
         }
 
         if (line.SuppliedRate is { Amount: <= 0 or > Most })

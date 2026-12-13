@@ -56,6 +56,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf",
       "retrieved": "2026-12-12"
     },
+    "chapter-4": {
+      "title": "Medicare Claims Processing Manual, chapter 4, 10.5, 10.6.1 and 30.2",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
+      "retrieved": "2026-12-12"
+    },
     "chapter-5": {
       "title": "Medicare Claims Processing Manual, chapter 5, 20.1",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c05.pdf",
@@ -90,6 +95,21 @@
       "title": "Medicare Claims Processing Manual, chapter 20, 140.1.1",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
       "retrieved": "2026-12-09"
+    },
+    "mm14683": {
+      "title": "Medicare Learning Network article MM14683, deductible, coinsurance and premium rates for 2027",
+      "url": "https://www.cms.gov/files/document/mm14683-medicare-deductible-coinsurance-premium-rates-cy-2027-update.pdf",
+      "retrieved": "2026-12-08"
+    },
+    "opps-addenda": {
+      "title": "OPPS quarterly addenda, addendum B notes",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates",
+      "retrieved": "2026-12-12"
+    },
+    "opps-rule-2026": {
+      "title": "CY 2026 OPPS/ASC final rule with comment period, 90 FR 53448",
+      "url": "https://www.federalregister.gov/documents/2025/11/25/2025-20907/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment",
+      "retrieved": "2026-12-12"
     },
     "rvu-layout": {
       "title": "PFS relative value file record layout (RVU27A.pdf), multiple procedure indicator",
@@ -189,6 +209,52 @@
       "from": "2023-07-01",
       "value": 35,
       "source": "insulin"
+    },
+    {
+      "name": "opps-copayment-cap",
+      "from": "2026-01-01",
+      "until": "2027-01-01",
+      "value": 1736,
+      "source": "opps-addenda"
+    },
+    {
+      "name": "opps-copayment-cap",
+      "from": "2027-01-01",
+      "until": "2028-01-01",
+      "value": 1776,
+      "source": "mm14683"
+    },
+    {
+      "name": "opps-labor-share",
+      "from": "2026-01-01",
+      "value": 0.6,
+      "source": "opps-rule-2026"
+    },
+    {
+      "name": "opps-multiple-procedure",
+      "from": "2008-01-01",
+      "value": 0.5,
+      "source": "chapter-4"
+    },
+    {
+      "name": "opps-remedy-offset",
+      "from": "2026-01-01",
+      "until": "2027-01-01",
+      "value": 0.9951,
+      "source": "opps-addenda"
+    },
+    {
+      "name": "opps-reporting-ratio",
+      "from": "2026-01-01",
+      "until": "2027-01-01",
+      "value": 0.9805,
+      "source": "opps-rule-2026"
+    },
+    {
+      "name": "opps-rural-adjustment",
+      "from": "2006-01-01",
+      "value": 1.071,
+      "source": "chapter-4"
     },
     {
       "name": "pfs-assistant",

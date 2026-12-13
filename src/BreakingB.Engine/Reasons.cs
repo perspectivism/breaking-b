@@ -59,11 +59,13 @@ public static class ReasonCodes
     public const string AddOnWithoutPrimary = "add_on_without_primary";
     public const string AmountUnavailable = "amount_unavailable";
     public const string AnesthesiaSupervised = "anesthesia_supervised";
+    public const string AreaWageIndex = "area_wage_index";
     public const string AssistantDocumentation = "assistant_documentation";
     public const string AssumedAlone = "assumed_alone";
     public const string BeforeEdits = "before_edits";
     public const string BeforeFirstRelease = "before_first_release";
     public const string ByReport = "by_report";
+    public const string CbsaFromZip = "cbsa_from_zip";
     public const string ChargeAbove = "charge_above";
     public const string ChargeAboveLimiting = "charge_above_limiting";
     public const string ChargeBelow = "charge_below";
@@ -73,6 +75,7 @@ public static class ReasonCodes
     public const string ClaimsNotLinked = "claims_not_linked";
     public const string CoSurgeryDocumentation = "co_surgery_documentation";
     public const string CodeEnded = "code_ended";
+    public const string ConditionallyPackagedKept = "conditionally_packaged_kept";
     public const string CodeNotYet = "code_not_yet";
     public const string CodeUnknown = "code_unknown";
     public const string ContractorDependent = "contractor_dependent";
@@ -90,6 +93,7 @@ public static class ReasonCodes
     public const string DependsOnLines = "depends_on_lines";
     public const string DrugNotPayable = "drug_not_payable";
     public const string FirstRentalMonths = "first_rental_months";
+    public const string HospitalNotKnown = "hospital_not_known";
     public const string HpsaBonus = "hpsa_bonus";
     public const string HpsaBonusClaimed = "hpsa_bonus_claimed";
     public const string HpsaBonusUndetermined = "hpsa_bonus_undetermined";
@@ -143,6 +147,9 @@ public static class ReasonCodes
     public const string NotPublishedByCms = "not_published_by_cms";
     public const string NotQpEstimate = "not_qp_estimate";
     public const string ObservedAfterCutoff = "observed_after_cutoff";
+    public const string OppsNotPaid = "opps_not_paid";
+    public const string PaidAtCost = "paid_at_cost";
+    public const string PaidThroughApc = "paid_through_apc";
     public const string PatientResponsibilityUnknown = "patient_responsibility_unknown";
     public const string PostoperativeShared = "postoperative_shared";
     public const string PricedByReport = "priced_by_report";

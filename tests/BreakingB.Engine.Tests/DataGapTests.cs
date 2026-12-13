@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Xunit;
 using static BreakingB.Engine.Tests.Synthetic;
 
@@ -191,4 +192,44 @@ public sealed class DataGapTests
     [Trait("Req", "ENG-07")]
     public void First_day_there_is_has_no_earlier_one() =>
         Assert.Empty(Price(Request(Line("1", on: DateOnly.MinValue)), Data(), SyntheticSystem.Of(100)).Offer!.Sets);
+
+    // Available pricing dates and the Status page's Data in use come from this one list, so every dataset must be in it.
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    public void Every_dataset_of_a_snapshot_is_listed_once()
+    {
+        var data = new Snapshot();
+        var properties = typeof(Snapshot).GetProperties()
+            .Where(p => p.PropertyType.IsGenericType && p.PropertyType.GetGenericTypeDefinition() == typeof(Dataset<>))
+            .Select(p => (string)p.PropertyType.GetProperty(nameof(Dataset<int>.Id))!.GetValue(p.GetValue(data))!)
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(properties, data.Datasets.Select(d => d.Id).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    public void A_systems_available_dates_are_those_of_its_datasets()
+    {
+        var data = new Snapshot
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet([], []), Span("2026-01-01", "2027-01-01"))),
+            Lab = Dataset("clinical-lab", Release(new LabRelease(new Dictionary<(string, string), LabRate>().ToFrozenDictionary()), Span("2026-04-01", "2026-10-01"))),
+        };
+        var lab = Assert.Single(new PricingEngine([new LabSystem()]).PricingDates(data));
+        Assert.Equal([Span("2026-04-01", "2026-10-01")], lab.Ranges);
+    }
+
+    // A change of method this version does not implement ends the dates a system can price, whatever data is loaded.
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    public void A_systems_available_dates_end_at_a_change_it_does_not_implement()
+    {
+        var data = new Snapshot
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet([], []), Span("2026-01-01", "2028-01-01"))),
+            Opps = Dataset("opps", Release(new OppsRelease(FrozenDictionary<string, OppsRate>.Empty), Span("2026-01-01", "2028-01-01"))),
+        };
+        var opps = Assert.Single(new PricingEngine([new OppsSystem()]).PricingDates(data));
+        Assert.Equal([Span("2026-01-01", "2027-01-01")], opps.Ranges);
+    }
 }

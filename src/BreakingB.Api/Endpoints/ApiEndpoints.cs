@@ -79,6 +79,9 @@ public static class ApiEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithSummary("Ask to load releases").WithDescription("Accepts an Idempotency-Key header. An identical retry returns the same load; the key reused with other releases gets 422.");
         v1.MapGet("/catalog/loads/{id:guid}", LoadStatusAsync).WithSummary("Follow a load");
+        v1.MapPost("/hospitals/search", SearchHospitals).ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("Find a hospital the OPPS pays, by name, CCN or NPI (PS-06)")
+            .WithDescription("Up to 20, from CMS's OPPS impact file for the date's year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.");
         v1.MapPost("/locations/resolve", ResolveLocation).ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Where a ZIP code is on a date, or why it is not found (GEO-04)");
         v1.MapGet("/sources/{id:guid}", SourceAsync).WithSummary("Where a file came from, with its checksum, field positions and whether its archived copy is served");
@@ -434,6 +437,15 @@ public static class ApiEndpoints
 
     private static async Task<Results<Ok<SourceResponse>, NotFound>> SourceAsync(Guid id, CatalogService catalog, IServiceProvider services) =>
         await catalog.SourceAsync(id, Archived(services)) is { } source ? TypedResults.Ok(source) : TypedResults.NotFound();
+
+    private static Results<Ok<HospitalSearchResponse>, ProblemHttpResult> SearchHospitals(HospitalSearchBody body, HospitalService hospitals, TimeProvider clock)
+    {
+        // A JSON null reaches Q despite its annotation, so it is refused like an empty search.
+        var q = (string?)body.Q ?? string.Empty;
+        return q.Trim().Length is 0 or > HospitalService.LongestQuery
+            ? (ProblemHttpResult)Problems.Invalid([new FieldError("q", $"Enter 1 to {HospitalService.LongestQuery} characters.")])
+            : TypedResults.Ok(hospitals.Search(q, body.Date ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)));
+    }
 
     private static Results<Ok<LocationResponse>, ProblemHttpResult> ResolveLocation(ResolveLocationBody body, LocationService locations, TimeProvider clock)
     {

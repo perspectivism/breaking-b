@@ -27,11 +27,10 @@ Option 1. The raw file is read as a stream in `api` memory and never written. Of
 | Dates of service | All | Pricing |
 | Place of service or setting | All | Pricing |
 | The ZIP code that prices the line, up to nine digits, or a state where that alone prices it | All ([ADR 0027](0027-claim-locations.md) for 837P) | Payment locality. For equipment it is the patient's own |
-| For each 837P claim: the patient's state and ZIP code, the ZIP code where its services were performed (the service facility's or the billing provider's), and the ambulance pickup ZIP code; for a line, its own service facility and pickup ZIP codes | 837P ([ADR 0027](0027-claim-locations.md)) | Locating a line again when review corrects its code or date |
+| For each 837 claim: the patient's state and ZIP code, the ZIP code where its services were performed (the service facility's or the billing provider's), and, for an 837P, the ambulance pickup ZIP code; for an 837P line, its own service facility and pickup ZIP codes | 837P ([ADR 0027](0027-claim-locations.md)), 837I ([ADR 0039](0039-opps-pricing.md)) | Locating a line again when review corrects its code or date |
 | Charge | All | Charge review |
 | Provider taxonomy | 837P | Provider type |
-| Type of bill, revenue code | 837I | Accepts 13x only; packaging |
-| Hospital National Provider Identifier, then the certification number the user confirms | 837I | Wage index; identifies an organization |
+| For each 837I line: the setting, and the hospital's CMS Certification Number (CCN) found for the billing provider's National Provider Identifier (NPI), which the user can change | 837I ([ADR 0039](0039-opps-pricing.md)) | Wage index; identifies an organization. The type of bill and revenue code are checked and not kept; the NPI is not kept |
 | Pricing choices the user adds (such as rental month, patients, participation, deductible, session) | Review ([ADR 0028](0028-job-review.md)) | Pricing |
 | Patient, provider and provider group numbers within the job | Calculated | [Linking claims](#linking-claims) |
 

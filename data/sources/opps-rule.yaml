@@ -1,0 +1,81 @@
+dataset: opps-rule
+version: 1
+title: Hospital outpatient payment rule addenda
+# The addenda CMS publishes with each year's OPPS/ASC final rule, on that rule's page, through CMS's license page. A new
+# year's rule page is added as a landing page (ING-17).
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1834-fc
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc
+links:
+  text: '(?<year>20(2[6-9]|[3-9]\d)) (NFRM|FR) OPPS Addenda( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+licensePages:
+  - /license/ama?file=<path>
+download: { minimumBytes: 1000000, maximumBytes: 60000000 }
+dependsOn: [opps]
+terms:
+  # Most rows of addenda J and M are Level I; they are dropped without an accepted license (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+# The Section 508 copies, checked against the 2026 and 2027 final rules: addendum J's rank of comprehensive codes for
+# choosing the primary one and its complexity adjustments, addendum M's composite assignments, and addendum R's hospitals
+# subject to the 340B remedy offset. A title row, and in M CMS's copyright line, come above the column names. The ranks
+# are written with thousands separators.
+files:
+  - table: opps_rank
+    member: '\d{4} (NFRM|FR) Addendum J ?- Rank for Primary Assignment[ .0-9]*\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      code: { column: HCPCS Code, type: code }
+      rank: { column: Rank Used for Primary Assignment, type: money }
+    ignore:
+      [
+        Short Descriptor,
+        SI,
+        APC Assignment,
+        APC Geometric Mean Cost of Single J1 Unit Claims,
+        Full Claim Population Service Frequency,
+        Single J1 Unit Claim Service Frequency,
+        Geometric Mean Cost of Single J1 Unit Claims,
+        Deleted Code,
+      ]
+  - table: opps_complexity
+    member: '\d{4} (NFRM|FR) Addendum J ?- Complexity Adjustments[ .0-9]*\.csv'
+    format: csv
+    dates: { otherFiles: true }
+    fields:
+      primary_code: { column: Primary HCPCS Code, type: code }
+      secondary_code: { column: Secondary J1 or Add-on HCPCS Code, type: code }
+      apc: { column: Complexity Adjusted APC Assignment, type: text }
+    ignore:
+      [
+        Primary Short Descriptor,
+        Primary SI,
+        Primary APC Assignment,
+        Secondary Short Descriptor,
+        Secondary SI,
+        Secondary APC Assignment,
+        Complexity Adjusted HCPCS Assignment,
+      ]
+  - table: opps_composite
+    member: '\d{4} (NFRM|FR) Addendum M[ .0-9]*\.csv'
+    format: csv
+    dates: { otherFiles: true }
+    fields:
+      code: { column: HCPCS Code, type: code }
+      composite: { column: Composite APC Assignment, type: text }
+    ignore: [Short Descriptor, CI, SI, Single Code APC Assignment]
+  - table: opps_remedy_offset
+    member: '\d{4} (NFRM|FR) Addendum R[ .0-9]*\.csv'
+    format: csv
+    dates: { otherFiles: true }
+    fields:
+      ccn: { column: Provider CCN, type: text }
+    ignore: [Provider Name, State]

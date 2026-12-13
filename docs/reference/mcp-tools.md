@@ -296,7 +296,7 @@ Structured result:
       "heldSince": null,
       "releases": []
     },
-    "… 9 more"
+    "… 22 more"
   ]
 }
 ```

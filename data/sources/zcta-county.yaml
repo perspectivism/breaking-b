@@ -1,0 +1,49 @@
+dataset: zcta-county
+version: 1
+title: ZIP code areas by county
+# The Census Bureau's 2020 ZIP Code Tabulation Area (ZCTA) to county relationship file: a row for each part of a ZCTA in
+# a county, and for each part of a county in no ZCTA. A ZCTA approximates the area of the ZIP code it is named for, so a
+# ZIP code's CBSA found through it is labeled approximate (PS-06). The file is plain text, separated by "|". Its
+# counties are those of 2020: Connecticut's former counties, which CMS's crosswalk no longer lists.
+landingPages:
+  - https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/
+links:
+  text: 'tab(?<year>20)_zcta520_county20_natl\.txt'
+  name: "ZIP code areas by county 20{year}"
+download: { minimumBytes: 1000000, maximumBytes: 20000000, format: text }
+dependsOn: []
+terms:
+  source: https://www.census.gov/about/policies/open-gov.html
+  part: .uscb-main-responsivegrid
+  quote: The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+files:
+  - table: zcta_county
+    member: 'tab20_zcta520_county20_natl\.txt'
+    format: csv
+    dates: { linkYearOnward: true }
+    fields:
+      zcta: { column: GEOID_ZCTA5_20, type: text, blankIsMissing: true }
+      county: { column: GEOID_COUNTY_20, type: text }
+    ignore:
+      - AREALAND_COUNTY_20
+      - AREALAND_PART
+      - AREALAND_ZCTA5_20
+      - AREAWATER_COUNTY_20
+      - AREAWATER_PART
+      - AREAWATER_ZCTA5_20
+      - CLASSFP_COUNTY_20
+      - CLASSFP_ZCTA5_20
+      - FUNCSTAT_COUNTY_20
+      - FUNCSTAT_ZCTA5_20
+      - MTFCC_COUNTY_20
+      - MTFCC_ZCTA5_20
+      - NAMELSAD_COUNTY_20
+      - NAMELSAD_ZCTA5_20
+      - OID_COUNTY_20
+      - OID_ZCTA5_20

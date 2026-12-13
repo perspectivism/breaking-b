@@ -32,6 +32,19 @@ public sealed record LineFields
 
     /// <summary>The place of service code: the line's, else the claim's (S12 item 24B, S13); decides where a home service is priced.</summary>
     public string? PlaceOfService { get; init; }
+
+    /// <summary>
+    /// outpatientHospital for a line of an 837I outpatient claim, type of bill 13x (EDI-02); null otherwise, as no other
+    /// file gives a setting.
+    /// </summary>
+    public string? Setting { get; init; }
+
+    /// <summary>
+    /// The hospital's CMS Certification Number (PS-06): for an 837I line, the one CMS's outpatient Provider Specific File
+    /// lists for the billing provider's NPI, which review can change (EDI-02); null when none or several match. An edit
+    /// replaces it like every other field, so one that leaves it out clears it.
+    /// </summary>
+    public string? Ccn { get; init; }
 }
 
 /// <summary>Why a line waits for review before pricing (EDI-07): its reason code and plain text, never a value from the file.</summary>
@@ -74,7 +87,11 @@ public abstract record ReadItem(int Claim, string Position);
 /// <param name="Places">For 837P: where its lines can be priced (ADR 0027); null for a CSV, whose ZIP code column prices the line.</param>
 /// <param name="Parties">For 837P: who the claim is for and from, to link claims while the file is read (EDI-14).</param>
 public sealed record ReadClaim(int Claim, string Position, string? ControlNumber, IReadOnlyList<ReadLine> Lines, ClaimPlaces? Places = null, ClaimParties? Parties = null)
-    : ReadItem(Claim, Position);
+    : ReadItem(Claim, Position)
+{
+    /// <summary>Whether it is an 837I outpatient claim, type of bill 13x (EDI-02), whose lines take the hospital's CCN.</summary>
+    public bool Institutional { get; init; }
+}
 
 /// <summary>
 /// An 837P claim's patient and billing provider, held in memory only while the file is read, to link claims (EDI-14).
@@ -89,7 +106,11 @@ public sealed record ClaimParties(string? Patient, string? BirthDate, string? Pr
 }
 
 /// <summary>A claim that cannot be used: its position and why, with no value from it (BULK-02, EDI-07).</summary>
-public sealed record SkippedClaim(int Claim, string Position, string Reason) : ReadItem(Claim, Position);
+public sealed record SkippedClaim(int Claim, string Position, string Reason) : ReadItem(Claim, Position)
+{
+    /// <summary>Whether it comes from a group of 837I claims, whatever its type of bill (EDI-02).</summary>
+    public bool Institutional { get; init; }
+}
 
 /// <summary>The whole file is refused (EDI-07 level 1). The message names the problem, never a value from the file.</summary>
 public sealed class UploadRejectedException(string message) : Exception(message);

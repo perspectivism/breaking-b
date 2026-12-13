@@ -23,8 +23,14 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [ncci-mue-practitioner](#ncci-mue-practitioner)
 - [ncci-ptp-outpatient-hospital](#ncci-ptp-outpatient-hospital)
 - [ncci-ptp-practitioner](#ncci-ptp-practitioner)
+- [opps](#opps)
+- [opps-apc](#opps-apc)
+- [opps-hospitals](#opps-hospitals)
+- [opps-rule](#opps-rule)
+- [opsf](#opsf)
 - [part-b-drugs](#part-b-drugs)
 - [physician-fee-schedule](#physician-fee-schedule)
+- [zcta-county](#zcta-county)
 - [zip-locality](#zip-locality)
 - [Documents](#documents)
 - [Related](#related)
@@ -42,7 +48,7 @@ Ambulance fee schedule.
 | Needs | hcpcs, zip-locality |
 | Definition | version 2 |
 
-`.*AFS\d{4}_+PUF(_ext|_rev)?\.(csv|txt)`, comma- or tab-separated, fills `ref.rate_ambulance`. Service dates: the calendar year its link names.
+`.*AFS\d{4}_+PUF(_ext|_rev)?\.(csv|txt)`, separated by commas, tabs or `|`, fills `ref.rate_ambulance`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -70,7 +76,7 @@ Anesthesia conversion factors.
 | Needs | zip-locality |
 | Definition | version 1 |
 
-`Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508\.csv`, comma- or tab-separated, fills `ref.anesthesia_conversion`. Service dates: the calendar year its link names.
+`Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508\.csv`, separated by commas, tabs or `|`, fills `ref.anesthesia_conversion`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -94,7 +100,7 @@ Anesthesia base units.
 | Current Procedural Terminology content | yes |
 | Definition | version 1 |
 
-`Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt`, comma- or tab-separated, fills `ref.anesthesia_base_units`. Service dates: from the year its link names, until a later release.
+`Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt`, separated by commas, tabs or `|`, fills `ref.anesthesia_base_units`. Service dates: from the year its link names, until a later release.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -115,7 +121,7 @@ Ambulatory surgical center payment rates.
 | Needs | hcpcs |
 | Definition | version 1 |
 
-`508-Version-[A-Za-z]{3}-\d{4}-ASC-AA\.csv`, comma- or tab-separated, fills `ref.rate_asc_surgical`. Service dates: the quarter that the month its link names starts.
+`508-Version-[A-Za-z]{3}-\d{4}-ASC-AA\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_surgical`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -127,7 +133,7 @@ Ambulatory surgical center payment rates.
 
 Not used: `Short Descriptor`.
 
-`508-Version-[A-Za-z]{3}-\d{4}-ASC-BB\.csv`, comma- or tab-separated, fills `ref.rate_asc_ancillary`. Service dates: the quarter that the month its link names starts.
+`508-Version-[A-Za-z]{3}-\d{4}-ASC-BB\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_ancillary`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -149,15 +155,25 @@ Ambulatory surgical center wage index.
 | Link text | `FY \d{4} Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, (?<year>20(2[6-9]\|[3-9]\d)) Under the Revised ASC Payment System` |
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
-| Definition | version 1 |
+| Definition | version 2 |
 
-`\d{4} (NFRM |FR )?ASC Wage Index\.csv`, comma- or tab-separated, fills `ref.asc_wage_index`. Service dates: the calendar year its link names.
+`\d{4} (NFRM |FR )?ASC Wage Index\.csv`, separated by commas, tabs or `|`, fills `ref.asc_wage_index`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
 | `CBSA` | `cbsa` | text |  |
 | `CBSA Name` | `name` | text |  |
 | `WI` | `wage_index` | number |  |
+
+`\d{4} (NFRM |FR )?ASC Wage Index County to CBSA Crosswalk ?- (FR \d{4} )?ASC Wage Index(\.[\d.]+)?\.csv`, separated by commas, tabs or `|`, fills `ref.asc_county_cbsa`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `FIPS Code` | `fips` | text |  |
+| `Marks` | `mark` | choice | blank is none; `*` is capped; `**` is transition; `***` is no_rural_area |
+| `County Name` | `county` | text |  |
+| `State` | `state` | text |  |
+| `Final CY CBSA` | `cbsa` | text |  |
 
 ## clinical-lab
 
@@ -173,7 +189,7 @@ Clinical laboratory fee schedule.
 | Needs | hcpcs |
 | Definition | version 1 |
 
-`(PUF_)?CLFS[ _](CY)?\d{4}[ _]Q[1-4]V\d+\.csv`, comma- or tab-separated, fills `ref.rate_clfs`. Service dates: the quarter that the month its link names starts.
+`(PUF_)?CLFS[ _](CY)?\d{4}[ _]Q[1-4]V\d+\.csv`, separated by commas, tabs or `|`, fills `ref.rate_clfs`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -198,7 +214,7 @@ First Coast contractor-priced fees, Florida.
 | Needs | zip-locality |
 | Definition | version 1 |
 
-`mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.txt`, comma- or tab-separated without column names, fills `ref.rate_contractor`. Service dates: the calendar year its link names.
+`mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.txt`, separated by commas, tabs or `|` without column names, fills `ref.rate_contractor`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -239,7 +255,7 @@ Durable medical equipment, prosthetics, orthotics and supplies fee schedule.
 | `Gap-fill indicator`, character 76 | `gap_fill` | choice | `0` is no; `1` is yes |
 | `Rural fee indicator`, character 80 | `rural` | choice | blank is no; `R` is yes |
 
-`Former CBA Fee Schedule File[ _-]+[A-Z]+ ?\d{4}\.csv`, comma- or tab-separated, fills `ref.rate_dme_area`. Service dates: those of the release's other files.
+`Former CBA Fee Schedule File[ _-]+[A-Z]+ ?\d{4}\.csv`, separated by commas, tabs or `|`, fills `ref.rate_dme_area`. Service dates: those of the release's other files.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -252,7 +268,7 @@ Durable medical equipment, prosthetics, orthotics and supplies fee schedule.
 
 Not used: `CATG`, `Description`.
 
-`Former CBA National Mail-Order DTS Fee Schedule[ _-]+[A-Z]+ ?\d{4}\.csv`, comma- or tab-separated, fills `ref.rate_dme_mail_order`. Service dates: those of the release's other files.
+`Former CBA National Mail-Order DTS Fee Schedule[ _-]+[A-Z]+ ?\d{4}\.csv`, separated by commas, tabs or `|`, fills `ref.rate_dme_mail_order`. Service dates: those of the release's other files.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -264,7 +280,7 @@ Not used: `CATG`, `Description`.
 
 Not used: `CATG`, `Description`.
 
-`DME Rural ZIP Code Quarter \d,? \d{4}\.csv`, comma- or tab-separated, fills `ref.dmepos_rural_zip`. Service dates: the quarter its rows name.
+`DME Rural ZIP Code Quarter \d,? \d{4}\.csv`, separated by commas, tabs or `|`, fills `ref.dmepos_rural_zip`. Service dates: the quarter its rows name.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -272,7 +288,7 @@ Not used: `CATG`, `Description`.
 | `DMEPOS RURAL ZIP CODE` | `zip` | text |  |
 | `YEAR/QTR` | `year_quarter` | yearQuarter |  |
 
-`Former CBA ZIP Code File[ _-]+[A-Z]{3} ?\d{4}\.csv`, comma- or tab-separated, fills `ref.dmepos_area_zip`. Service dates: the quarter its rows name.
+`Former CBA ZIP Code File[ _-]+[A-Z]{3} ?\d{4}\.csv`, separated by commas, tabs or `|`, fills `ref.dmepos_area_zip`. Service dates: the quarter its rows name.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -397,7 +413,7 @@ Medically unlikely edits for DME suppliers.
 | Needs | hcpcs |
 | Definition | version 1 |
 
-`MCR_MUE_DMESupplierServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, comma- or tab-separated, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
+`MCR_MUE_DMESupplierServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, separated by commas, tabs or `|`, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -420,7 +436,7 @@ Medically unlikely edits for outpatient hospitals.
 | Needs | hcpcs |
 | Definition | version 1 |
 
-`MCR_MUE_OutpatientHospitalServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, comma- or tab-separated, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
+`MCR_MUE_OutpatientHospitalServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, separated by commas, tabs or `|`, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -443,7 +459,7 @@ Medically unlikely edits for practitioners.
 | Needs | hcpcs |
 | Definition | version 1 |
 
-`MCR_MUE_PractitionerServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, comma- or tab-separated, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
+`MCR_MUE_PractitionerServices_Eff_\d{2}-\d{2}-\d{4}(_R\d*)?\.csv`, separated by commas, tabs or `|`, fills `ref.edit_mue`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -466,7 +482,7 @@ Procedure-to-procedure edits for outpatient hospitals.
 | Needs | hcpcs |
 | Definition | version 1 |
 
-`ccioph-v\d+r\d+-f[1-9]\.txt`, comma- or tab-separated, fills `ref.edit_ptp`. Service dates: the quarter that the month its link names starts.
+`ccioph-v\d+r\d+-f[1-9]\.txt`, separated by commas, tabs or `|`, fills `ref.edit_ptp`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -493,7 +509,7 @@ Procedure-to-procedure edits for practitioners.
 | Needs | hcpcs |
 | Definition | version 1 |
 
-`ccipra-v\d+r\d+-f[1-9]\.txt`, comma- or tab-separated, fills `ref.edit_ptp`. Service dates: the quarter that the month its link names starts.
+`ccipra-v\d+r\d+-f[1-9]\.txt`, separated by commas, tabs or `|`, fills `ref.edit_ptp`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -505,6 +521,162 @@ Procedure-to-procedure edits for practitioners.
 | `PTP Edit Rationale` | `rationale` | text |  |
 
 Not used: `*=in existence`.
+
+## opps
+
+Hospital outpatient payment by HCPCS code.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates>, through a page for each release (`quarterly-addenda-updates/[a-z0-9-]+$`) |
+| Link text | `(?<month>January\|April\|July\|October) (?<year>20(2[6-9]\|[3-9]\d))( ?- ?Updated .+)?` |
+| License pages | `/apps/ama/license.asp?file=<path>`, `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`[^/]*Web[ _]Addendum[ _]B[ ._0-9]*\.(csv|txt)`, separated by commas, tabs or `|`, fills `ref.rate_opps`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `SI` | `indicator` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E1` is E1; `E2` is E2; `F` is F; `G` is G; `H` is H; `H1` is H1; `J1` is J1; `J2` is J2; `K` is K; `K1` is K1; `L` is L; `M` is M; `N` is N; `P` is P; `Q1` is Q1; `Q2` is Q2; `Q3` is Q3; `Q4` is Q4; `R` is R; `S` is S; `S1` is S1; `T` is T; `U` is U; `V` is V; `Y` is Y |
+| `APC` | `apc` | text | blank is missing |
+| `Payment Rate` | `rate` | money | blank is missing |
+| `National Unadjusted Copayment` | `copayment` | money | blank is missing; `.` is not applicable |
+| `Minimum Unadjusted Copayment` | `minimum_copayment` | money | blank is missing |
+| `Adjusted Beneficiary Copayment` | `adjusted_copayment` | money | blank is missing |
+
+Not used: `Short Descriptor`, `Relative Weight`, `IRA Coinsurance Percentage`, `Drug and Device Pass-Through Expiration during Calendar Year`, `Note`, `* Indicates a Change`.
+
+## opps-apc
+
+Hospital outpatient payment by APC.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates>, through a page for each release (`quarterly-addenda-updates/[a-z0-9-]+$`) |
+| Link text | `(?<month>January\|April\|July\|October) (?<year>20(2[6-9]\|[3-9]\d))( ?- ?Updated .+)?` |
+| License pages | `/apps/ama/license.asp?file=<path>`, `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | no |
+| Needs | opps |
+| Definition | version 1 |
+
+`[^/]*Web[ _]Addendum[ _]A[ ._0-9]*\.(csv|txt)`, separated by commas, tabs or `|`, fills `ref.opps_apc`. Service dates: the quarter that the month its link names starts.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `APC` | `apc` | text |  |
+| `Group Title` | `title` | text |  |
+| `SI` | `indicator` | choice | `A` is A; `B` is B; `C` is C; `D` is D; `E1` is E1; `E2` is E2; `F` is F; `G` is G; `H` is H; `H1` is H1; `J1` is J1; `J2` is J2; `K` is K; `K1` is K1; `L` is L; `M` is M; `N` is N; `P` is P; `Q1` is Q1; `Q2` is Q2; `Q3` is Q3; `Q4` is Q4; `R` is R; `S` is S; `S1` is S1; `T` is T; `U` is U; `V` is V; `Y` is Y |
+| `Payment Rate` | `rate` | money | blank is missing |
+| `National Unadjusted Copayment` | `copayment` | money | blank is missing; `.` is not applicable |
+| `Minimum Unadjusted Copayment` | `minimum_copayment` | money | blank is missing |
+| `Adjusted Beneficiary Copayment` | `adjusted_copayment` | money | blank is missing |
+
+Not used: `Relative Weight`, `IRA Coinsurance Percentage`, `Drug and Device Pass-Through Expiration during Calendar Year`, `Note`, `* Indicates a Change`.
+
+## opps-hospitals
+
+Hospitals paid under the outpatient payment system.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1834-fc>, <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc> |
+| Link text | `(?<year>20(2[6-9]\|[3-9]\d)) (NFRM\|FR) OPPS Facility Specific Impacts( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`[^/]*Impact File[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_hospital`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Provider Number` | `ccn` | text |  |
+| `Provider Name` | `name` | text |  |
+| `CBSA Code` | `cbsa` | text |  |
+| `Rural Sole Community and Essential Access Hospitals` | `rural_sch` | choice | `0` is N; `1` is Y |
+| `Post Reclassification Wage Index` | `wage_index` | number |  |
+| `CMHC` | `cmhc` | choice | `N` is N; `Y` is Y |
+
+Not used: `Total Discounted Units`, `All Rural`, `Urban/Rural Geographic Location`, `Region`, `Disproportionate Share Patient Percentage`, `Outpatient Cost-to-Charge Ratio`, `Number of Beds`, `Teaching Hospitals`, `Ownership`, `Provider Lines`, `Cost of Living Adjustment`.
+
+## opps-rule
+
+Hospital outpatient payment rule addenda.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1834-fc>, <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc> |
+| Link text | `(?<year>20(2[6-9]\|[3-9]\d)) (NFRM\|FR) OPPS Addenda( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | opps |
+| Definition | version 1 |
+
+`\d{4} (NFRM|FR) Addendum J ?- Rank for Primary Assignment[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_rank`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `Rank Used for Primary Assignment` | `rank` | money |  |
+
+Not used: `Short Descriptor`, `SI`, `APC Assignment`, `APC Geometric Mean Cost of Single J1 Unit Claims`, `Full Claim Population Service Frequency`, `Single J1 Unit Claim Service Frequency`, `Geometric Mean Cost of Single J1 Unit Claims`, `Deleted Code`.
+
+`\d{4} (NFRM|FR) Addendum J ?- Complexity Adjustments[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_complexity`. Service dates: those of the release's other files.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Primary HCPCS Code` | `primary_code` | code |  |
+| `Secondary J1 or Add-on HCPCS Code` | `secondary_code` | code |  |
+| `Complexity Adjusted APC Assignment` | `apc` | text |  |
+
+Not used: `Primary Short Descriptor`, `Primary SI`, `Primary APC Assignment`, `Secondary Short Descriptor`, `Secondary SI`, `Secondary APC Assignment`, `Complexity Adjusted HCPCS Assignment`.
+
+`\d{4} (NFRM|FR) Addendum M[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_composite`. Service dates: those of the release's other files.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `Composite APC Assignment` | `composite` | text |  |
+
+Not used: `Short Descriptor`, `CI`, `SI`, `Single Code APC Assignment`.
+
+`\d{4} (NFRM|FR) Addendum R[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_remedy_offset`. Service dates: those of the release's other files.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Provider CCN` | `ccn` | text |  |
+
+Not used: `Provider Name`, `State`.
+
+## opsf
+
+Outpatient Provider Specific File.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format> |
+| Link text | `PSF Parquet \((?<month>January\|April\|July\|October) (?<year>20(2[6-9]\|[3-9]\d))(, updated [A-Za-z]+ \d{4})?\)` |
+| Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet`, undefined, fills `ref.opps_provider`. Service dates: from the quarter that the month its link names starts, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `providerCcn` | `ccn` | text |  |
+| `nationalProviderIdentifier` | `npi` | text | blank is missing |
+| `effectiveDate` | `effective` | date |  |
+| `terminationDate` | `termination` | date | blank is missing |
+| `providerType` | `provider_type` | text | blank is missing |
+| `hospitalQualityIndicator` | `quality` | text | blank is missing |
+
+Not used: `fiscalYearBeginDate`, `exportDate`, `waiverIndicator`, `intermediaryNumber`, `specialLocalityIndicator`, `changeCodeWageIndexReclassification`, `msaActualGeographicLocation`, `msaWageIndexLocation`, `costOfLivingAdjustment`, `stateCode`, `topsIndicator`, `operatingCostToChargeRatio`, `cbsaActualGeographicLocation`, `cbsaWageIndexLocation`, `specialWageIndex`, `specialPaymentIndicator`, `esrdChildrenQualityIndicator`, `deviceCostToChargeRatio`, `countyCode`, `paymentCbsa`, `paymentModelAdjustment`, `medicarePerformanceAdjustment`, `supplementalWageIndexIndicator`, `supplementalWageIndex`, `lastUpdated`, `carrierCode`, `localityCode`.
 
 ## part-b-drugs
 
@@ -520,7 +692,7 @@ Part B drug payment limits.
 | Needs | hcpcs |
 | Definition | version 3 |
 
-`.*(ASP Pricing|Payment Limit) File.*\.csv`, comma- or tab-separated, fills `ref.rate_drug`. Service dates: stated in the file (`Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4})`).
+`.*(ASP Pricing|Payment Limit) File.*\.csv`, separated by commas, tabs or `|`, fills `ref.rate_drug`. Service dates: stated in the file (`Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4})`).
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -531,7 +703,7 @@ Part B drug payment limits.
 
 Not used: `Blood AWP%`, `Blood limit`, `Clotting Factor`, `Notes`, `Short Description`, `Vaccine AWP%`, `Vaccine Limit`.
 
-`.*Drugs Not Payable Under Part B.*\.csv`, comma- or tab-separated, fills `ref.drug_not_payable`. Service dates: those of the release's other files.
+`.*Drugs Not Payable Under Part B.*\.csv`, separated by commas, tabs or `|`, fills `ref.drug_not_payable`. Service dates: those of the release's other files.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -634,7 +806,7 @@ Physician fee schedule relative values.
 | `QPP Facility Practice Expense Used for OPPS Payment Amount`, characters 182 to 187 | `opps_pe_facility` | number |  |
 | `QPP Malpractice Used for OPPS Payment Amount`, characters 188 to 193 | `opps_malpractice` | number |  |
 
-`GPCI\d{4}\.csv`, comma- or tab-separated, fills `ref.pfs_gpci`. Service dates: the quarter that the month its link names starts.
+`GPCI\d{4}\.csv`, separated by commas, tabs or `|`, fills `ref.pfs_gpci`. Service dates: the quarter that the month its link names starts.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -645,6 +817,28 @@ Physician fee schedule relative values.
 | `MP GPCI` | `malpractice` | number |  |
 
 Not used: `State`, `Locality Name`.
+
+## zcta-county
+
+ZIP code areas by county.
+
+| | |
+| --- | --- |
+| Listed on | <https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/> |
+| Link text | `tab(?<year>20)_zcta520_county20_natl\.txt` |
+| File | one plain text file, not a ZIP archive |
+| Terms | [Read 2026-12-12](https://www.census.gov/about/policies/open-gov.html). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`tab20_zcta520_county20_natl\.txt`, separated by commas, tabs or `|`, fills `ref.zcta_county`. Service dates: from the year its link names, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `GEOID_ZCTA5_20` | `zcta` | text | blank is missing |
+| `GEOID_COUNTY_20` | `county` | text |  |
+
+Not used: `AREALAND_COUNTY_20`, `AREALAND_PART`, `AREALAND_ZCTA5_20`, `AREAWATER_COUNTY_20`, `AREAWATER_PART`, `AREAWATER_ZCTA5_20`, `CLASSFP_COUNTY_20`, `CLASSFP_ZCTA5_20`, `FUNCSTAT_COUNTY_20`, `FUNCSTAT_ZCTA5_20`, `MTFCC_COUNTY_20`, `MTFCC_ZCTA5_20`, `NAMELSAD_COUNTY_20`, `NAMELSAD_ZCTA5_20`, `OID_COUNTY_20`, `OID_ZCTA5_20`.
 
 ## zip-locality
 

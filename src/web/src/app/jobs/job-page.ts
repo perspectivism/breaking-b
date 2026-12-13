@@ -24,6 +24,7 @@ import {
   choices,
   claimWorksheet,
   countOf,
+  formatName,
   resultRow,
   stateKind,
   stateName,
@@ -43,6 +44,8 @@ interface EditLine {
   charge: string;
   rentalMonth: string;
   patients: string;
+  /** The hospital's CCN, for an 837I line (EDI-02). */
+  ccn: string;
 }
 
 const dateBasisNames: Readonly<Record<string, string>> = {
@@ -95,6 +98,7 @@ export class JobPage implements OnInit {
 
   protected readonly when = when;
   protected readonly stateName = stateName;
+  protected readonly formatName = formatName;
   protected readonly stateKind = stateKind;
   protected readonly statusName = statusName;
   protected readonly statusKind = statusKind;
@@ -174,8 +178,10 @@ export class JobPage implements OnInit {
     }
   }
 
+  // An 837I job lists every claim, so the reviewer can confirm each CCN found from the billing provider's NPI (EDI-02).
   private async readReview(after: number): Promise<void> {
-    const page = await firstValueFrom(this.api.claims(this.id(), after, true));
+    const flaggedOnly = this.job()?.format !== '837i';
+    const page = await firstValueFrom(this.api.claims(this.id(), after, flaggedOnly));
     this.flagged.set(after === 0 ? page.claims : [...this.flagged(), ...page.claims]);
     this.moreFlagged.set(page.next === null ? null : Number(page.next));
   }
@@ -271,6 +277,7 @@ export class JobPage implements OnInit {
         charge: l.fields.charge ?? '',
         rentalMonth: l.fields.rentalMonth?.toString() ?? '',
         patients: l.fields.patients?.toString() ?? '',
+        ccn: l.fields.ccn ?? '',
       })),
       choices: choices(claim),
     });
@@ -317,6 +324,7 @@ export class JobPage implements OnInit {
               charge: text(l.charge),
               rentalMonth: whole(l.rentalMonth),
               patients: whole(l.patients),
+              ccn: text(l.ccn)?.toUpperCase() ?? null,
             },
           })),
         },

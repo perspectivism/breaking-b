@@ -106,7 +106,7 @@ import { gaps, spansText } from './spans';
             </tr>
           </thead>
           <tbody>
-            @for (d of s.datasets.items; track d.dataset) {
+            @for (d of byTitle(s.datasets.items); track d.dataset) {
               <tr>
                 <th scope="row">
                   {{ d.title }}
@@ -254,6 +254,11 @@ export class StatusPage {
         this.failed.set(true);
       },
     });
+  }
+
+  /** The Data in use table's rows, in the order of their titles. */
+  protected byTitle(items: readonly Schemas['DatasetItem'][]): readonly Schemas['DatasetItem'][] {
+    return [...items].sort((a, b) => a.title.localeCompare(b.title, 'en'));
   }
 
   /** Datasets by the titles the Data in use table shows. */

@@ -66,10 +66,10 @@ public static class JobEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .WithSummary("Upload a CSV batch or an 837P file as a job")
+            .WithSummary("Upload a CSV batch, an 837P file or an 837I outpatient file as a job")
             .WithDescription(
                 "The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. "
-                + "With priceAll, the job is queued at once; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, "
+                + "With priceAll, the job is queued at once, unless it is an 837I file with CCNs to confirm; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, "
                 + "the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.");
         jobs.MapGet(string.Empty, ListAsync).WithSummary("Your jobs, newest first");
         jobs.MapGet("/{id:guid}", GetAsync).ProducesProblem(StatusCodes.Status404NotFound).WithSummary("A job's state and progress");
@@ -121,7 +121,7 @@ public static class JobEndpoints
 
     private static async Task<IResult> UploadAsync(
         HttpContext context, Intake intake, IdempotencyKeys keys, InstanceGates gates, NpgsqlDataSource database, TimeProvider clock,
-        [FromQuery][Description("Queue the job at once, without review.")] bool? priceAll,
+        [FromQuery][Description("Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider's NPI waits in review all the same, for the user to confirm them.")] bool? priceAll,
         [FromQuery][Description("Price a line as of a reference date when its own date cannot be priced (ENG-12).")] bool? provisional,
         [FromHeader(Name = "Idempotency-Key")][Description("1 to 255 characters. Send the same key only to retry the same upload.")] string? key)
     {
@@ -283,6 +283,11 @@ public static class JobEndpoints
         }
 
         var errors = claims.SelectMany((c, i) => c.Lines.SelectMany((l, j) => Problem(l.Fields, $"claims[{i}].lines[{j}].fields"))).ToList();
+
+        // One hospital bills an 837I claim, which the OPPS prices as a whole, so its lines name one CCN or none (EDI-02).
+        errors.AddRange(claims.Select((c, i) => (Claim: c, Index: i))
+            .Where(c => c.Claim.Lines.Select(l => l.Fields.Ccn?.Trim().ToUpperInvariant()).Distinct().Count() > 1)
+            .Select(c => new FieldError($"claims[{c.Index}].lines", "The lines of one claim are billed by one hospital: give them the same CCN.")));
         if (errors.Count > 0)
         {
             return Problems.Invalid(errors);
@@ -299,15 +304,37 @@ public static class JobEndpoints
             return NotInReview(job.State);
         }
 
+        var stored = new Dictionary<int, (ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LinePlaces? Places)> Lines)?>();
+        foreach (var claim in claims.Where(c => job.Format != "csv").DistinctBy(c => c.Claim))
+        {
+            stored[claim.Claim] = await JobStore.PlacesAsync(connection, id, claim.Claim);
+        }
+
+        // An edit may send only some lines of a claim, so the lines it leaves out keep their CCN and count too.
+        var split = claims.Select((c, i) => (Claim: c, Index: i))
+            .Where(c => stored.GetValueOrDefault(c.Claim.Claim) is { } k && k.Lines.Values.Any(l => l.Fields.Setting is not null)
+                && k.Lines.Select(l => c.Claim.Lines.LastOrDefault(e => e.Line == l.Key) is { } edit ? edit.Fields.Ccn : l.Value.Fields.Ccn)
+                    .Select(ccn => ccn?.Trim().ToUpperInvariant()).Distinct().Count() > 1)
+            .Select(c => new FieldError($"claims[{c.Index}].lines", "The lines of one claim are billed by one hospital: give them the same CCN."))
+            .ToList();
+        if (split.Count > 0)
+        {
+            return Problems.Invalid(split);
+        }
+
         var levelOne = await gates.ServesLevelOneAsync(caller, context.RequestAborted);
         foreach (var claim in claims)
         {
-            // An 837P line is located again for its payment system from the ZIP codes kept for its claim (ADR 0027),
-            // unless the reviewer typed a ZIP code or state other than the line's.
-            var kept = job.Format == "837p" ? await JobStore.PlacesAsync(connection, id, claim.Claim) : null;
+            // An 837 line is located again for its payment system from the ZIP codes kept for its claim (ADR 0027),
+            // unless the reviewer typed a ZIP code or state other than the line's. An 837I line keeps its setting, and
+            // takes the CCN the edit gives, as every other field: the one matched, another, or none (EDI-02).
+            var kept = stored.GetValueOrDefault(claim.Claim);
             var lines = claim.Lines.Select(l => kept?.Lines.TryGetValue(l.Line, out var stored) == true
-                ? new ReadLine(l.Line, l.Fields with { PlaceOfService = stored.Fields.PlaceOfService }, Places: stored.Places)
-                : new ReadLine(l.Line, l.Fields)).ToList();
+                ? new ReadLine(
+                    l.Line,
+                    l.Fields with { PlaceOfService = stored.Fields.PlaceOfService, Setting = stored.Fields.Setting, Ccn = stored.Fields.Setting is null ? null : l.Fields.Ccn },
+                    Places: stored.Places)
+                : new ReadLine(l.Line, l.Fields with { Setting = null, Ccn = null })).ToList();
             var entered = kept is { } k
                 ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)
                     && (l.Fields.Zip != stored.Fields.Zip || l.Fields.State != stored.Fields.State)).Select(l => l.Number).ToHashSet()
@@ -563,7 +590,7 @@ public static class JobEndpoints
 /// <summary>A job, as its owner sees it (BULK-01). Holds no value from the upload.</summary>
 public sealed record JobBody(
     Guid Id,
-    [property: Description("csv or 837p.")] string Format,
+    [property: Description("csv, 837p or 837i.")] string Format,
     [property: Description("validating, rejected, review, queued, running, complete or failed.")] string State,
     [property: Description("Whether lines are priced as of a reference date when their own date cannot be (ENG-12).")] bool Provisional,
     [property: Description("The data every line is priced with, pinned when the job is queued (ING-19).")] string? BundleId,

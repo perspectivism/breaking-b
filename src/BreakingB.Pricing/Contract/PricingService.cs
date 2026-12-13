@@ -33,10 +33,14 @@ public sealed record UnpricedBody
     public CoverageBody? Coverage { get; init; }
 }
 
-/// <summary>A claim's links to the other claims of its uploaded file (EDI-14).</summary>
+/// <summary>A claim's links to the other claims of its uploaded file (EDI-14), and what its job withholds.</summary>
 /// <param name="Lines">The lines of earlier claims for the same patient and billing provider.</param>
 /// <param name="Unlinked">Whether the claim's patient or billing provider could not be matched reliably.</param>
-public sealed record ClaimLinks(IReadOnlyList<LinkedLine> Lines, bool Unlinked);
+public sealed record ClaimLinks(IReadOnlyList<LinkedLine> Lines, bool Unlinked)
+{
+    /// <summary>By line, why the job withholds its estimates other than the practitioner's (<see cref="PricingRequest.Withheld"/>).</summary>
+    public IReadOnlyDictionary<string, Reason> Withheld { get; init; } = new Dictionary<string, Reason>();
+}
 
 /// <summary>One of: field errors, a request that cannot be priced, or a result.</summary>
 public sealed record PricingOutcome(IReadOnlyList<FieldError> Errors, UnpricedBody? Unpriced, PriceResponse? Result)
@@ -75,7 +79,7 @@ public sealed class PricingService(Snapshots snapshots)
 
         if (links is not null)
         {
-            request = request with { Linked = links.Lines, Unlinked = links.Unlinked };
+            request = request with { Linked = links.Lines, Unlinked = links.Unlinked, Withheld = links.Withheld };
         }
 
         var result = Engine.Price(request, data!);
@@ -253,6 +257,19 @@ public sealed class PricingService(Snapshots snapshots)
                 _ => "lines",
             },
             p.Text))];
+
+    /// <summary>The data a bundle prices with, the current data when it is null; null when the bundle is gone.</summary>
+    public async Task<Snapshot?> DataAsync(long? bundle)
+    {
+        try
+        {
+            return await snapshots.ForAsync(bundle, null);
+        }
+        catch (UnknownBundleException)
+        {
+            return null;
+        }
+    }
 
     private async Task<(PricingRequest? Request, IReadOnlyList<FieldError> Errors, Snapshot? Data)> ReadAsync(PriceRequestBody body)
     {

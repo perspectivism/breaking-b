@@ -3950,6 +3950,94 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/hospitals/search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Find a hospital the OPPS pays, by name, CCN or NPI (PS-06)
+     * @description Up to 20, from CMS's OPPS impact file for the date's year. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['HospitalSearchBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['HospitalSearchResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Too Many Requests */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/jobs': {
     parameters: {
       query?: never;
@@ -4016,13 +4104,13 @@ export interface paths {
     };
     put?: never;
     /**
-     * Upload a CSV batch or an 837P file as a job
-     * @description The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. With priceAll, the job is queued at once; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.
+     * Upload a CSV batch, an 837P file or an 837I outpatient file as a job
+     * @description The body is the file itself, streamed: at most 100 MB and 50,000 claims. It is read once and never stored; only the pricing inputs are kept. With priceAll, the job is queued at once, unless it is an 837I file with CCNs to confirm; otherwise it waits in review. Accepts an Idempotency-Key header: an identical retry returns the same job, the key with other options or other bytes gets 422. A file that cannot be read gets 422, with the reason.
      */
     post: {
       parameters: {
         query?: {
-          /** @description Queue the job at once, without review. */
+          /** @description Queue the job at once, without review. An 837I file whose CCNs were suggested from the billing provider's NPI waits in review all the same, for the user to confirm them. */
           priceAll?: boolean;
           /** @description Price a line as of a reference date when its own date cannot be priced (ENG-12). */
           provisional?: boolean;
@@ -6999,6 +7087,29 @@ export interface components {
       sources: components['schemas']['GlossarySource'][];
       term: string;
     };
+    HospitalItem: {
+      cbsa: string;
+      ccn: string;
+      /** @description ccn, npi or name. */
+      matched: string;
+      name: string;
+      /** @description Whether the impact file lists it as a rural sole community or essential access community hospital. */
+      ruralSoleCommunity: boolean;
+    };
+    HospitalSearchBody: {
+      /**
+       * Format: date
+       * @description The date of service; today when omitted.
+       */
+      date?: null | string;
+      /** @description Words from the hospital's name, its CMS Certification Number (CCN), or its National Provider Identifier (NPI); at most 100 characters. */
+      q?: string;
+    };
+    HospitalSearchResponse: {
+      items: components['schemas']['HospitalItem'][];
+      /** @description Always null in this version: the first 20 are all there is. */
+      next: null | string;
+    };
     /** Format: binary */
     IFormFile: string;
     ImportResponse: {
@@ -7065,7 +7176,7 @@ export interface components {
       failure: null | string;
       /** Format: date-time */
       finishedAt: null | string;
-      /** @description csv or 837p. */
+      /** @description csv, 837p or 837i. */
       format: string;
       /** Format: uuid */
       id: string;
@@ -7229,7 +7340,7 @@ export interface components {
       rentalMonth?: null | number | string;
       /** @description A label; lines that share one were in the same session. */
       session?: null | string;
-      /** @description facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, which takes the facility rate and adds the center's own payment, shown apart. Omitted, the facility and non-facility estimates are shown. */
+      /** @description facility or nonFacility: the physician fee schedule rate (PS-04); asc for an ambulatory surgical center, or outpatientHospital for a hospital outpatient department, which take the facility rate and add the facility's own payment, shown apart. Omitted, the facility and non-facility estimates are shown. */
       setting?: null | string;
       suppliedRate?: null | components['schemas']['SuppliedRateBody'];
       /**
@@ -7262,6 +7373,7 @@ export interface components {
       unavailable: null | components['schemas']['ReasonBody'];
     };
     LineFields: {
+      ccn?: null | string;
       charge?: null | string;
       code?: string;
       /** Format: date */
@@ -7272,6 +7384,7 @@ export interface components {
       placeOfService?: null | string;
       /** Format: int32 */
       rentalMonth?: null | number | string;
+      setting?: null | string;
       state?: null | string;
       units?: null | string;
       zip?: null | string;
@@ -7353,8 +7466,10 @@ export interface components {
       };
     };
     LocationBody: {
-      /** @description For an ambulatory surgical center: its core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. */
+      /** @description For an ambulatory surgical center, or a hospital outpatient department without its CCN: the core-based statistical area (CBSA), five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists them. Without it, the CBSA the ZIP code lies in is used where the Census Bureau's ZIP Code Tabulation Area of the same digits places it in one, labeled cbsa_from_zip. */
       cbsa?: null | string;
+      /** @description For a hospital outpatient department: the hospital's CMS Certification Number (CCN), six characters, as CMS's OPPS impact file lists it. POST /api/v1/hospitals/search finds it by name, CCN or NPI. */
+      ccn?: null | string;
       /** @description The postal abbreviation, for a place without a ZIP code. */
       state?: null | string;
       /** @description Five digits, or nine. */

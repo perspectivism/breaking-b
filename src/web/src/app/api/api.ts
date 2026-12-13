@@ -117,6 +117,14 @@ export class Api {
     return this.http.get<Schemas['RuleCoverageResponse']>('/api/v1/rule-coverage');
   }
 
+  /** Hospitals the OPPS pays, by name, CCN or NPI (PS-06). */
+  searchHospitals(q: string, date: string): Observable<Schemas['HospitalSearchResponse']> {
+    return this.http.post<Schemas['HospitalSearchResponse']>('/api/v1/hospitals/search', {
+      q,
+      date,
+    });
+  }
+
   searchCodes(q: string, date: string): Observable<Schemas['SearchResponse']> {
     return this.http.post<Schemas['SearchResponse']>('/api/v1/codes/search', { q, date });
   }

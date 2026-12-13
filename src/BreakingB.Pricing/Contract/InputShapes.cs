@@ -18,6 +18,8 @@ public static class InputShapes
 
     public static Shape Cbsa { get; } = Get("cbsa");
 
+    public static Shape Ccn { get; } = Get("ccn");
+
     public static Shape Code { get; } = Get("code");
 
     public static Shape MipsPercent { get; } = Get("mipsPercent");

@@ -64,14 +64,17 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         var hashed = new HashingStream(new LimitedStream(body, limits.MostBytes), hmac, heartbeat, clock);
         try
         {
-            var (claims, lines, skipped, flagged) = await ReadIntoAsync(job, hashed, levelOneServed, limits, cancellationToken);
+            var (claims, lines, skipped, flagged, suggested) = await ReadIntoAsync(job, hashed, levelOneServed, limits, cancellationToken);
+
+            // The user confirms a CCN suggested from the billing provider's NPI (EDI-02), so such a job waits in review.
+            var queue = options.PriceAll && !suggested;
 
             // Bytes after the last record count toward the digest, so a retry must match all of them.
             await hashed.DrainAsync(cancellationToken);
             await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
             await JobStore.FinishReadingAsync(
-                connection, job, hmac.GetHashAndReset(), claims, lines, skipped, flagged, options.PriceAll, snapshots.Current?.Bundle, clock.GetUtcNow());
-            return new IntakeResult(job, options.PriceAll ? "queued" : "review");
+                connection, job, hmac.GetHashAndReset(), claims, lines, skipped, flagged, queue, snapshots.Current?.Bundle, clock.GetUtcNow());
+            return new IntakeResult(job, queue ? "queued" : "review");
         }
         catch (UploadRejectedException e)
         {
@@ -88,7 +91,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         }
     }
 
-    private async Task<(int Claims, int Lines, int Skipped, int Flagged)> ReadIntoAsync(
+    private async Task<(int Claims, int Lines, int Skipped, int Flagged, bool Suggested)> ReadIntoAsync(
         Guid job, Stream bytes, bool levelOneServed, UploadLimits limits, CancellationToken cancellationToken)
     {
         var (format, all) = await FormatAsync(bytes, cancellationToken);
@@ -106,12 +109,18 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         var skips = new List<SkippedRow>();
         var firstSkips = new List<SkippedRow>();
         int claims = 0, lines = 0, skipped = 0, flagged = 0;
+        var suggested = false;
         await foreach (var item in items)
         {
             claims++;
             switch (item)
             {
                 case SkippedClaim skip:
+                    if (skip.Institutional)
+                    {
+                        await InstitutionalAsync();
+                    }
+
                     skipped++;
                     skips.Add(new SkippedRow(skip.Claim, skip.Position, skip.Reason));
                     if (firstSkips.Count < ShownSkips)
@@ -120,7 +129,8 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
                     }
 
                     break;
-                case ReadClaim claim:
+                case ReadClaim read:
+                    var claim = read.Institutional ? await HospitalAsync(read) : read;
                     var checkedLines = await JobLines.CheckAsync(pricing, claim.Lines, claim.Places, levelOneServed);
                     flagged += checkedLines.Any(l => l.Flag is not null) ? 1 : 0;
                     lines += claim.Lines.Count;
@@ -141,7 +151,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         }
 
         await FlushAsync();
-        if (format == "837p")
+        if (format is "837p" or "837i")
         {
             await using var connection = await database.OpenConnectionAsync(cancellationToken);
             await JobStore.SettleLinksAsync(connection, job, linker.Uncertain, claims - skipped > 1);
@@ -155,7 +165,34 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
                     + (skipped > firstSkips.Count ? $" {skipped - firstSkips.Count:N0} more claims are skipped." : string.Empty));
         }
 
-        return (claims, lines, skipped, flagged);
+        return (claims, lines, skipped, flagged, suggested);
+
+        // An 837I outpatient claim (EDI-02): the job's format says so from its first claim, and each line takes the CCN
+        // the outpatient Provider Specific File lists for the billing provider's NPI on the line's date, which review
+        // can change. The NPI itself is never kept (BULK-05).
+        async Task<ReadClaim> HospitalAsync(ReadClaim claim)
+        {
+            await InstitutionalAsync();
+
+            // One hospital bills the claim, which the OPPS prices as a whole: its lines take the one CCN every date of
+            // the claim matches, or none, so review gives one (EDI-02).
+            var npi = claim.Parties?.Provider;
+            var found = claim.Lines.Select(l => npi is not null && l.Fields.DateOfService is { } day && snapshots.Current is { } data ? HospitalService.CcnOf(data, npi, day) : null).Distinct().ToList();
+            var ccn = found is [{ } only] ? only : null;
+            suggested |= ccn is not null;
+            return claim with { Lines = [.. claim.Lines.Select(l => l with { Fields = l.Fields with { Ccn = ccn } })] };
+        }
+
+        // A file of 837I claims is an 837I job, even when every claim in it is skipped, such as an inpatient one (EDI-02).
+        async Task InstitutionalAsync()
+        {
+            if (format != "837i")
+            {
+                format = "837i";
+                await using var connection = await database.OpenConnectionAsync(cancellationToken);
+                await JobStore.SetFormatAsync(connection, job, format);
+            }
+        }
 
         async Task FlushAsync()
         {

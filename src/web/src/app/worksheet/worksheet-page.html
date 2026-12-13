@@ -154,18 +154,80 @@
         @if (settingChoices().includes("asc") || worksheet().setting === "asc") {
           <option value="asc">Ambulatory surgical center (place of service 24)</option>
         }
+        @if (
+          settingChoices().includes("outpatientHospital") ||
+          worksheet().setting === "outpatientHospital"
+        ) {
+          <option value="outpatientHospital">
+            Hospital outpatient department (places of service 19 and 22)
+          </option>
+        }
       </select>
       <p id="setting-hint" class="hint">
         The physician fee schedule has a facility rate and a non-facility rate. An ambulatory
-        surgical center takes the facility rate, and the center is paid an amount of its own, shown
-        apart.
+        surgical center or a hospital outpatient department takes the facility rate, and the
+        facility is paid an amount of its own, shown apart.
       </p>
+    </div>
+  }
+  @if (asksCcn()) {
+    <div class="field">
+      <label for="hospital-search">Find the hospital</label>
+      <app-hospital-search
+        [date]="store.searchDate()"
+        [disabled]="locked()"
+        (chosen)="chooseHospital($event)"
+      />
+      <p id="hospital-search-hint" class="hint">
+        By name, CCN or NPI, from CMS's OPPS impact file for the year of service.
+      </p>
+    </div>
+    <div class="field">
+      <label [for]="id('ccn', null)">
+        Hospital's CMS Certification Number (CCN)
+        @if (needsCcn()) {
+          <span class="need">needed for the hospital's amount</span>
+        } @else {
+          <span class="need">optional</span>
+        }
+        @if (changedWorksheet("ccn")) {
+          <app-status kind="info" class="marker">Changed</app-status>
+        }
+      </label>
+      <input
+        [id]="id('ccn', null)"
+        type="text"
+        autocapitalize="characters"
+        spellcheck="false"
+        [maxLength]="shapes.ccn.maxLength"
+        [value]="worksheet().ccn"
+        [readOnly]="locked()"
+        [attr.aria-invalid]="problem('ccn', null) ? true : null"
+        [attr.aria-describedby]="describedBy('ccn', null, 'ccn-hint')"
+        (input)="setWorksheet('ccn', $any($event.target).value)"
+        (blur)="leave('ccn', null)"
+      />
+      <p id="ccn-hint" class="hint">
+        @if (hospital(); as chosen) {
+          @if (chosen.ccn === worksheet().ccn) {
+            {{ chosen.name }}.
+          }
+        }
+        The CCN sets the wage index, with the hospital's reclassifications.
+      </p>
+      @if (problem("ccn", null); as message) {
+        <p class="error" [id]="id('ccn', null) + '-error'">{{ message }}</p>
+      }
     </div>
   }
   @if (asksCbsa()) {
     <div class="field">
       <label [for]="id('cbsa', null)">
-        Ambulatory surgical center's core-based statistical area (CBSA)
+        @if (asksCcn()) {
+          Area's core-based statistical area (CBSA), when the CCN is not known
+        } @else {
+          Ambulatory surgical center's core-based statistical area (CBSA)
+        }
         @if (needsCbsa()) {
           <span class="need">needed for the center's amount</span>
         } @else {
@@ -189,7 +251,14 @@
       />
       <p id="cbsa-hint" class="hint">
         Five digits, or the two-digit state code for a rural area, as CMS's ASC wage index lists
-        them. Half of the center's rate is adjusted by the area's wage index.
+        them.
+        @if (asksCcn()) {
+          Without a CCN, the hospital's amount is a labeled estimate from the area's wage index.
+        } @else {
+          Half of the center's rate is adjusted by the area's wage index.
+        }
+        Left blank, the CBSA the ZIP code lies in is used where it lies in only one, labeled as
+        approximate.
       </p>
       @if (problem("cbsa", null); as message) {
         <p class="error" [id]="id('cbsa', null) + '-error'">{{ message }}</p>

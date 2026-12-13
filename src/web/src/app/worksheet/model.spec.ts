@@ -223,6 +223,23 @@ describe('The request', () => {
     expect(problems({ ...asc, cbsa: '98' })).toEqual([]);
   });
 
+  it('sends the hospital and its area fallback only for a hospital outpatient department [PS-06]', () => {
+    const area = '7'.repeat(5);
+    const hospital = { ...sheet(cane), setting: 'outpatientHospital', ccn: ' syn001 ', cbsa: area };
+    expect(request(hospital).body.lines?.[0]).toEqual(
+      expect.objectContaining({
+        setting: 'outpatientHospital',
+        location: { cbsa: area, ccn: 'SYN001' },
+      }),
+    );
+    expect(request({ ...hospital, setting: 'asc' }).body.lines?.[0].location).toEqual({
+      cbsa: area,
+    });
+    expect(request({ ...hospital, setting: 'facility' }).body.lines?.[0].location).toBeUndefined();
+    expect(problems({ ...hospital, ccn: 'SYN01' }).map((p) => p.field)).toEqual(['ccn']);
+    expect(problems({ ...hospital, ccn: 'SYN01', setting: 'asc' })).toEqual([]);
+  });
+
   it('keeps the settings to choose from beside what the chosen setting needs [WS-02] [WS-03]', () => {
     const input = (name: string, choices: string[] = []) => ({
       input: name,

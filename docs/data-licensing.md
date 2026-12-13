@@ -54,6 +54,8 @@ The CMS datasets rest on CMS's statement that its site "is a public domain web s
 
 First Coast's contractor-priced fees ([contractor fees](payment-systems/contractor-fees.md)) rest on its [terms of use](https://medicare.fcso.com/help-and-references/terms-use), read 2026-12-12: "You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only", keeping the notices; other copying needs First Coast's written permission. Its files hold CPT rows and no license page gates them, so those rows are dropped (open item 63). Deciding whether a deployment's use is Medicare, noncommercial use under these terms is the operator's responsibility.
 
+The Census Bureau's ZIP Code Tabulation Area (ZCTA) to county relationship file ([decision 0041](adr/0041-zip-code-areas.md)) rests on its [open government](https://www.census.gov/about/policies/open-gov.html) page, read 2026-12-12: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Works of the United States government have no copyright (17 U.S.C. 105).
+
 ## License pages
 
 CMS puts some files behind a page that shows the AMA's license. Breaking B reads the text on that page, keeps it verbatim with its checksum and address, and downloads the file only if an Admin has accepted exactly that text. One acceptance covers every file that shows it; a changed text must be accepted again. The file's address must be on `www.cms.gov` under `/files/`. Agents and automation never accept.

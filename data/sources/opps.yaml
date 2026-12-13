@@ -1,0 +1,105 @@
+dataset: opps
+version: 1
+title: Hospital outpatient payment by HCPCS code
+# The quarterly addenda page links a page for each quarter's Addendum A, B and Q; Addendum B's page links its file through
+# CMS's license page, as "Addendum B", "Addendum B - Updated 10/15/2026" or "July 2026 OPPS Addendum B - Updated July
+# 21, 2026".
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates
+releasePage: "quarterly-addenda-updates/[a-z0-9-]+$"
+links:
+  text: '(?<month>January|April|July|October) (?<year>20(2[6-9]|[3-9]\d))( ?- ?Updated .+)?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4}|[A-Z][a-z]+ \d{1,2}, \d{4})'
+  address: "quarterly-addenda-updates/(cy-)?[a-z0-9-]*-addendum-b$"
+  fileText: '([A-Z][a-z]+ \d{4} OPPS )?Addendum B( - Updated .+)?'
+licensePages:
+  - /apps/ama/license.asp?file=<path>
+  - /license/ama?file=<path>
+download: { minimumBytes: 100000, maximumBytes: 30000000 }
+dependsOn: [hcpcs]
+terms:
+  # Most rows are Level I; they are dropped without an accepted license (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-12
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+# The Section 508 copy, comma- or tab-separated, checked against the four 2026 releases. A title, CMS's copyright line,
+# notes and blank lines come above the column names. Status indicators are those of Addendum D1. A copayment of "." means
+# the minimum, 20 percent of the rate, applies. Descriptors, weights, the Inflation Reduction Act coinsurance percentage
+# (the adjusted copayment is read instead), pass-through expiration, notes and change marks are not read.
+files:
+  - table: rate_opps
+    member: '[^/]*Web[ _]Addendum[ _]B[ ._0-9]*\.(csv|txt)'
+    format: csv
+    dates: { linkQuarter: true }
+    fields:
+      code: { column: HCPCS Code, type: code }
+      indicator:
+        column: SI
+        type: choice
+        values:
+          {
+            "A": "A",
+            "B": "B",
+            "C": "C",
+            "D": "D",
+            "E1": "E1",
+            "E2": "E2",
+            "F": "F",
+            "G": "G",
+            "H": "H",
+            "H1": "H1",
+            "J1": "J1",
+            "J2": "J2",
+            "K": "K",
+            "K1": "K1",
+            "L": "L",
+            "M": "M",
+            "N": "N",
+            "P": "P",
+            "Q1": "Q1",
+            "Q2": "Q2",
+            "Q3": "Q3",
+            "Q4": "Q4",
+            "R": "R",
+            "S": "S",
+            "S1": "S1",
+            "T": "T",
+            "U": "U",
+            "V": "V",
+            "Y": "Y",
+          }
+      apc: { column: APC, type: text, blankIsMissing: true }
+      rate: { column: Payment Rate, type: money, blankIsMissing: true }
+      copayment:
+        {
+          column: National Unadjusted Copayment,
+          type: money,
+          blankIsMissing: true,
+          notApplicable: ".",
+        }
+      minimum_copayment:
+        {
+          column: Minimum Unadjusted Copayment,
+          type: money,
+          blankIsMissing: true,
+        }
+      adjusted_copayment:
+        {
+          column: Adjusted Beneficiary Copayment,
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore:
+      [
+        Short Descriptor,
+        Relative Weight,
+        IRA Coinsurance Percentage,
+        Drug and Device Pass-Through Expiration during Calendar Year,
+        Note,
+        "* Indicates a Change",
+      ]

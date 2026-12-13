@@ -7,6 +7,9 @@ public sealed class FirstRunTests
 {
     private const string AscPage = "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda";
     private const string AscRules = "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices";
+    private const string OppsPage = "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates";
+    private const string OppsRules = "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices";
+    private const string OpsfPage = "https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format";
 
     [Fact]
     [Trait("Req", "ING-08")]
@@ -17,12 +20,13 @@ public sealed class FirstRunTests
         await using var bench = await Bench.CreateAsync(datasets);
 
         // Every row of the anesthesia base units is Level I: they load only under a license (CPT-09). The laboratory
-        // files and the coding edits wait for an Admin to accept the license text (ING-20, ING-21); the edits are listed
-        // here twice each, by two pages or as two parts. The ASC wage index has a year on each of two rule pages.
+        // files, the coding edits and the hospital outpatient addenda wait for an Admin to accept the license text (ING-20,
+        // ING-21); the edits are listed here twice each, by two pages or as two parts. The ASC wage index, the outpatient
+        // rule addenda and the hospital impact file have a year on each of two rule pages.
         var expected = datasets.Where(d => d != "anesthesia-base-units").SelectMany(d =>
-            d == "clinical-lab" || d == "ncci-add-on" ? [$"{d} held license"]
-            : d.StartsWith("ncci-", StringComparison.Ordinal) ? [$"{d} held license", $"{d} held license"]
-            : d == "asc-wage-index" ? [$"{d} published", $"{d} published"]
+            d is "clinical-lab" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
+            : d.StartsWith("ncci-", StringComparison.Ordinal) || d == "opps-rule" ? [$"{d} held license", $"{d} held license"]
+            : d is "asc-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]
             : new[] { $"{d} published" });
         Link(FakeCms.AmbulancePage, "CY 2027 File (ZIP)", "ambulance.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance()));
         Link(FakeCms.DrugPage, "October 2026 Medicare Part B Payment Limit Files", "drugs.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n")));
@@ -55,8 +59,40 @@ public sealed class FirstRunTests
         foreach (var (rule, year) in new[] { ("cms-1834-fc", "2026"), ("cms-1850-fc", "2027") })
         {
             Link($"{AscRules}/{rule}", $"FY {year} Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, {year} Under the Revised ASC Payment System",
-                $"wi{year}.zip", Files.Zip(($"{year} FR ASC Wage Index.csv", AscSourceTests.WageIndex(year[2..])), ("padding", new byte[10_000])));
+                $"wi{year}.zip", Files.Zip(
+                    ($"{year} FR ASC Wage Index.csv", AscSourceTests.WageIndex(year[2..])),
+                    ($"{year} FR ASC Wage Index County to CBSA Crosswalk- FR {year} ASC Wage Index.csv", ZipCbsaSourceTests.Crosswalk(ZipCbsaSourceTests.County(year))),
+                    ("padding", new byte[10_000])));
         }
+
+        // The Census Bureau's ZCTAs by county, a plain file in a folder of them.
+        bench.Cms.Page(ZipCbsaSourceTests.CensusFolder, $"""<a href="{ZipCbsaSourceTests.CensusFile}">{ZipCbsaSourceTests.CensusFile}</a>""");
+        bench.Cms.Page("https://www.census.gov/about/policies/open-gov.html", ZipCbsaSourceTests.CensusTerms);
+        bench.Cms.Text(ZipCbsaSourceTests.CensusFolder + ZipCbsaSourceTests.CensusFile, ZipCbsaSourceTests.Census(
+            [.. Enumerable.Range(1, 20_000).Select(i => $"{i}|{ZipCbsaSourceTests.Five(i)}|ZCTA5|1|0|G6350|B5|S|1|{ZipCbsaSourceTests.Five(1001)}|Somewhere County|1|0|G4020|H1|A|1|0")]));
+
+        // The hospital outpatient addenda, each quarter's on its own page, through CMS's license page.
+        bench.Cms.Links(OppsPage, ("October 2026 - Updated 10/15/2026", $"{OppsPage}/october-2026-addendum-b"), ("October 2026 - Updated 10/15/2026", $"{OppsPage}/october-2026-addendum"));
+        bench.Cms.Links($"{OppsPage}/october-2026-addendum-b", ("Addendum B - Updated 10/15/2026", "/apps/ama/license.asp?file=/files/zip/october-2026-opps-addendum-b.zip"));
+        bench.Cms.Links($"{OppsPage}/october-2026-addendum", ("Addendum A - Updated 10/15/2026", "/apps/ama/license.asp?file=/files/zip/october-2026-opps-addendum-a.zip"));
+        foreach (var file in new[] { "october-2026-opps-addendum-b", "october-2026-opps-addendum-a" })
+        {
+            bench.Cms.Page($"https://www.cms.gov/apps/ama/license.asp?file=/files/zip/{file}.zip", "<h1>The terms.</h1>");
+        }
+
+        foreach (var (rule, year, kind) in new[] { ("cms-1834-fc", "2026", "NFRM"), ("cms-1850-fc", "2027", "FR") })
+        {
+            var addenda = $"/files/zip/{year}-opps-addenda.zip";
+            bench.Cms.Page($"https://www.cms.gov/license/ama?file={addenda}", "<h1>The terms.</h1>");
+            bench.Cms.File($"/files/zip/{year}-impacts.zip", Files.Zip(
+                ($"{year} {kind} OPPS Hospital Impact File.csv", OppsSourceTests.Impact("", "990001,Synthetic Medical Center,99,1,0,1.0,1,RURAL,ESC,1%,0.2,$1.00,$1.00,$1.00,1,NONE,3,N,1")),
+                ("padding", new byte[100_000])));
+            bench.Cms.Links($"{OppsRules}/{rule}", ($"{year} {kind} OPPS Addenda", $"/license/ama?file={addenda}"), ($"{year} {kind} OPPS Facility Specific Impacts", $"/files/zip/{year}-impacts.zip"));
+        }
+
+        Link(OpsfPage, "PSF Parquet (July 2026)", "psf-parquet-july-2026.zip", Files.Zip(
+            ("2026Q3/" + OppsSourceTests.ProviderMember, await OppsSourceTests.Parquet(new OppsSourceTests.ProviderRecord { providerCcn = "990001", effectiveDate = new DateTime(2025, 10, 1) })),
+            ("padding", new byte[1_000_000])));
 
         bench.Cms.Links(CodingEditSourceTests.AddOnPage, ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/medicare-ncci-q1-add-code-edits-120126.zip"));
 

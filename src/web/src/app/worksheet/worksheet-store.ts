@@ -578,9 +578,14 @@ function named(errors: readonly FieldError[], ids: ReadonlyMap<string, string>):
   const keys = new Map([...ids].map(([key, id]) => [id, key]));
   return errors.map((e) => {
     const match = /^lines\[(\d+)\]\.(.+)$/.exec(e.field);
-    // The setting and the ASC's area are entered once for the worksheet.
-    if (match && (match[2] === 'setting' || match[2] === 'location.cbsa')) {
-      return { line: null, field: match[2] === 'setting' ? 'setting' : 'cbsa', message: e.message };
+    // The setting, the facility's area and the hospital are entered once for the worksheet.
+    const worksheetField = match
+      ? ({ setting: 'setting', 'location.cbsa': 'cbsa', 'location.ccn': 'ccn' } as const)[
+          match[2] as 'setting' | 'location.cbsa' | 'location.ccn'
+        ]
+      : undefined;
+    if (worksheetField) {
+      return { line: null, field: worksheetField, message: e.message };
     }
     if (match) {
       const field =

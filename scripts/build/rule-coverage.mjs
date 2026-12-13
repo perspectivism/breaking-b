@@ -29,6 +29,7 @@ const SYSTEMS = {
   "physician-fee-schedule": "Physician fee schedule",
   anesthesia: "Anesthesia",
   "clinical-lab": "Clinical laboratory tests",
+  opps: "Hospital outpatient departments",
 };
 const STATUS = {
   implemented: "Implemented",

@@ -58,10 +58,11 @@ internal sealed class Evaluation
     private readonly IReadOnlyList<PaymentSystem> _systems;
     private readonly Snapshot _data;
     private readonly EvaluationOptions _options;
+    private readonly IReadOnlyList<LineRequest> _claim;
 
     private Evaluation(IReadOnlyList<PaymentSystem> systems, IReadOnlyList<LineRequest> lines, Snapshot data, EvaluationOptions options)
     {
-        (_systems, _data, _options) = (systems, data, options);
+        (_systems, _data, _options, _claim) = (systems, data, options, lines);
         Lines = [.. lines.Select(Start)];
     }
 
@@ -76,6 +77,14 @@ internal sealed class Evaluation
         foreach (var system in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => d.System))
         {
             Adjust([.. system], evaluation.Encounter(system.Key));
+        }
+
+        foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null && d.System is not PhysicianSystem))
+        {
+            if (request.Withheld.TryGetValue(draft.Line.Line.Id, out var why))
+            {
+                draft.Unavailable(why);
+            }
         }
 
         CostSharing.Apply(evaluation.Lines, request);
@@ -288,7 +297,7 @@ internal sealed class Evaluation
 
         if (line.Gap is null)
         {
-            Estimate(line, new LineContext(request, basis, _data));
+            Estimate(line, new LineContext(request, basis, _data) { Claim = _claim });
         }
 
         return line;

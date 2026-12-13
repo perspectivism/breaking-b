@@ -15,8 +15,8 @@
   <p class="state">
     <app-status [kind]="stateKind(j.state)">{{ stateName(j.state) }}</app-status>
     <span class="hint"
-      >{{ j.format === "837p" ? "837P file" : "CSV batch" }} added {{ when(j.createdAt) }}; kept
-      until {{ when(j.expiresAt) }}.</span
+      >{{ formatName(j.format) }} added {{ when(j.createdAt) }}; kept until
+      {{ when(j.expiresAt) }}.</span
     >
   </p>
   @if (j.provisional) {
@@ -75,7 +75,15 @@
           </button>
         </div>
 
-        <h3>Flagged claims</h3>
+        @if (j.format === "837i") {
+          <h3>Claims</h3>
+          <p>
+            Each line shows the hospital CCN found for the claim's billing provider's NPI. Confirm
+            it with Price all, or edit the claim to change it.
+          </p>
+        } @else {
+          <h3>Flagged claims</h3>
+        }
         @if (flagged().length === 0) {
           <p class="hint">No claim needs review.</p>
         }
@@ -105,6 +113,9 @@
                       <th scope="col">ZIP code</th>
                       <th scope="col">State</th>
                       <th scope="col">Charge</th>
+                      @if (j.format === "837i") {
+                        <th scope="col">Hospital CCN</th>
+                      }
                       @for (choice of editing()!.choices; track choice) {
                         <th scope="col">{{ choiceNames[choice] }}</th>
                       }
@@ -167,6 +178,17 @@
                             (input)="type(l, 'charge', $event)"
                           />
                         </td>
+                        @if (j.format === "837i") {
+                          <td>
+                            <input
+                              [attr.aria-label]="'Line ' + l.line + ' hospital CCN'"
+                              autocapitalize="characters"
+                              [maxLength]="6"
+                              [value]="l.ccn"
+                              (input)="type(l, 'ccn', $event)"
+                            />
+                          </td>
+                        }
                         @for (choice of editing()!.choices; track choice) {
                           <td>
                             <input
@@ -195,6 +217,9 @@
                 @for (l of c.lines; track l.line) {
                   <li>
                     Line {{ l.line }}: {{ l.fields.code }}
+                    @if (j.format === "837i") {
+                      <span class="hint">· Hospital CCN {{ l.fields.ccn || "not found" }}</span>
+                    }
                     @if (l.flag; as flag) {
                       <app-status kind="caution">{{ flag.text }}</app-status>
                     }
@@ -211,7 +236,9 @@
           </section>
         }
         @if (moreFlagged() !== null) {
-          <button type="button" (click)="moreClaims()">Show more flagged claims</button>
+          <button type="button" (click)="moreClaims()">
+            Show more {{ j.format === "837i" ? "claims" : "flagged claims" }}
+          </button>
         }
       </section>
     }
