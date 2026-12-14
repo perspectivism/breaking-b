@@ -79,6 +79,12 @@ export function loadFailure(error: unknown): string {
     if (error.status === 429) {
       return 'Too many load requests. Wait a moment and try again.';
     }
+    // Such as a year whose releases someone else has loaded since the page was read.
+    const problem = error.error as { errors?: { message?: unknown }[] } | null;
+    const field = problem?.errors?.find((e) => typeof e.message === 'string')?.message;
+    if (error.status === 400 && typeof field === 'string') {
+      return field;
+    }
   }
   return 'The load could not be started. Try again.';
 }

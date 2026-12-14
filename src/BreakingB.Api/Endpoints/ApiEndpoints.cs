@@ -368,10 +368,9 @@ public static class ApiEndpoints
         LoadRequestBody body, CatalogService catalog, IdempotencyKeys keys, TimeProvider clock, HttpContext context,
         [FromHeader(Name = "Idempotency-Key")][System.ComponentModel.Description("1 to 255 characters. Send the same key only to retry the same request.")] string? key)
     {
-        var (releases, problem) = await catalog.ReleasesOfAsync(body.ReleaseIds, body.Year);
-        if (problem is { } invalid)
+        if (CatalogService.CheckLoad(body.ReleaseIds, body.Year) is { } malformed)
         {
-            return (ProblemHttpResult)Problems.Invalid([new FieldError(invalid.Field, invalid.Message)]);
+            return (ProblemHttpResult)Problems.Invalid([new FieldError(malformed.Field, malformed.Message)]);
         }
 
         var caller = Caller.From(context.User);
@@ -397,9 +396,22 @@ public static class ApiEndpoints
             }
         }
 
+        // A year is read from the catalog only after the key is claimed: a retry of a year already loaded or
+        // loading replays the first answer.
         LoadStatusBody status;
         try
         {
+            var (releases, problem) = await catalog.ReleasesOfAsync(body.ReleaseIds, body.Year);
+            if (problem is { } invalid)
+            {
+                if (key is not null)
+                {
+                    await keys.ReleaseAsync(caller.Id, key);
+                }
+
+                return (ProblemHttpResult)Problems.Invalid([new FieldError(invalid.Field, invalid.Message)]);
+            }
+
             status = await catalog.RequestLoadAsync(releases!, caller.Id, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
         }
         catch

@@ -7203,7 +7203,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `releaseIds` | string (uuid)[] |  | From 1 to 50 releases, such as a price result's load step names. Send this or year. |
-| `year` | integer |  | Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many (ADR 0045). Send this or releaseIds. |
+| `year` | integer |  | Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many, joining those of it already loading (ADR 0045). Send this or releaseIds. |
 
 ### LoadStatusBody
 

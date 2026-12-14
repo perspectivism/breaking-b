@@ -4842,7 +4842,7 @@
           "default": null
         },
         "year": {
-          "description": "Load all of a calendar year: every release of it still to load, however many. Send this or releaseIds.",
+          "description": "Load all of a calendar year: every release of it still to load, however many, joining those of it already loading. Send this or releaseIds.",
           "type": [
             "integer",
             "null"

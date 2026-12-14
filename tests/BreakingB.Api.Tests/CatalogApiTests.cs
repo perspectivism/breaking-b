@@ -80,6 +80,10 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         var asked = (await response.JsonAsync()).GetProperty("releases").EnumerateArray().Select(r => r.GetProperty("releaseId").GetGuid());
         Assert.Equal(listed.Order(), asked.Order());
 
+        // Someone else asking for the same year joins the releases already loading.
+        var joined = await (await api.As("second-loader").Post("/api/v1/catalog/loads", new { year = 2018 })).JsonAsync();
+        Assert.Equal(listed.Order(), joined.GetProperty("releases").EnumerateArray().Select(r => r.GetProperty("releaseId").GetGuid()).Order());
+
         // Releases or a year, not both nor neither; a year with nothing left to load, and more than 50 releases, are refused.
         Assert.Equal(HttpStatusCode.BadRequest, (await client.Post("/api/v1/catalog/loads", new { releaseIds = listed.Take(1), year = 2018 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.Post("/api/v1/catalog/loads", new { })).StatusCode);
@@ -117,6 +121,27 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
 
         // A key belongs to the identity that sent it.
         Assert.Equal(HttpStatusCode.Accepted, (await PostWithKeyAsync(api.As("another"), key, two)).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task Retry_of_a_year_returns_the_same_load_once_nothing_is_left_to_load()
+    {
+        var client = api.As("year-retrier");
+        var key = Guid.NewGuid().ToString();
+        var release = await api.ReleaseAsync("Retried year", 2017);
+        var first = await PostWithKeyAsync(client, key, new { year = 2017 });
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            // Loaded: the year has nothing left to load or join.
+            await connection.ExecuteAsync("UPDATE release.release SET status = 'published', published_at = now(), service_dates = '[2017-01-01,2018-01-01)' WHERE id = @release", new { release });
+        }
+
+        var retry = await PostWithKeyAsync(client, key, new { year = 2017 });
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(first.Headers.Location, retry.Headers.Location);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.Post("/api/v1/catalog/loads", new { year = 2017 })).StatusCode);
     }
 
     [Fact]
@@ -209,11 +234,14 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Equal([Roles.Admin, Roles.User], account.GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
     }
 
-    private static Task<HttpResponseMessage> PostWithKeyAsync(HttpClient client, string key, Guid release)
+    private static Task<HttpResponseMessage> PostWithKeyAsync(HttpClient client, string key, Guid release) =>
+        PostWithKeyAsync(client, key, new { releaseIds = new[] { release } });
+
+    private static Task<HttpResponseMessage> PostWithKeyAsync(HttpClient client, string key, object body)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/api/v1/catalog/loads", UriKind.Relative))
         {
-            Content = JsonContent.Create(new { releaseIds = new[] { release } }),
+            Content = JsonContent.Create(body),
         };
         request.Headers.Add("Idempotency-Key", key);
         return client.SendAsync(request, Http.Cancel);

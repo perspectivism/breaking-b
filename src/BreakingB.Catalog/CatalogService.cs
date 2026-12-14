@@ -36,7 +36,7 @@ public sealed record LoadRequestBody
     [Description("From 1 to 50 releases, such as a price result's load step names. Send this or year.")]
     public IReadOnlyList<Guid> ReleaseIds { get; init; } = [];
 
-    [Description("Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many (ADR 0045). Send this or releaseIds.")]
+    [Description("Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many, joining those of it already loading (ADR 0045). Send this or releaseIds.")]
     public int? Year { get; init; }
 }
 
@@ -255,29 +255,44 @@ public sealed class CatalogService(NpgsqlDataSource database)
             [.. years]);
     }
 
-    /// <summary>What Load all of a year asks for: every release of it still to load, with those each needs (ADR 0045).</summary>
-    public async Task<IReadOnlyList<Guid>> YearLoadAsync(int year) =>
-        (await ListAsync(null, year)).Years.SingleOrDefault()?.Load ?? [];
+    /// <summary>
+    /// What Load all of a year asks for: every release of it still to load, with those each needs, and those of it
+    /// already loading, so a second request joins the first (ADR 0045).
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> YearLoadAsync(int year)
+    {
+        var listed = await ListAsync(null, year);
+        var loading = listed.Items.Where(i => i.Status == Camel(nameof(CatalogStatus.Loading))).Select(i => i.ReleaseId);
+        return [.. (listed.Years.SingleOrDefault()?.Load ?? []).Concat(loading).Distinct()];
+    }
+
+    /// <summary>Whether a load request is well formed: it names from 1 to 50 releases, or a calendar year.</summary>
+    public static (string Field, string Message)? CheckLoad(IReadOnlyList<Guid> releaseIds, int? year) => (year, releaseIds.Count) switch
+    {
+        (null, 0) => ("releaseIds", "Send releaseIds or year."),
+        (not null, > 0) => ("releaseIds", "Send releaseIds or year, not both."),
+        ( < 1900 or > 9999, _) => ("year", "Enter a calendar year."),
+        (null, > 50) => ("releaseIds", "Name from 1 to 50 releases, or send year to load all of a year."),
+        _ => null,
+    };
 
     /// <summary>
-    /// The releases a load request names, or, for a year, every release of it still to load; null with the problem
+    /// The releases a load request names, or, for a year, every release of it to load or join; null with the problem
     /// when the request is not a valid one. The rights are checked for each release when the load is asked for.
     /// </summary>
     public async Task<(IReadOnlyList<Guid>? Releases, (string Field, string Message)? Problem)> ReleasesOfAsync(IReadOnlyList<Guid> releaseIds, int? year)
     {
-        if ((year is null) == (releaseIds.Count == 0))
+        if (CheckLoad(releaseIds, year) is { } problem)
         {
-            return (null, ("releaseIds", "Send releaseIds or year."));
+            return (null, problem);
         }
 
-        if (year is { } y)
+        if (year is not { } y)
         {
-            return y is < 1900 or > 9999
-                ? (null, ("year", "Enter a calendar year."))
-                : await YearLoadAsync(y) is { Count: > 0 } all ? (all, null) : (null, ("year", $"Nothing listed for {y} is left to load."));
+            return (releaseIds, null);
         }
 
-        return releaseIds.Count > 50 ? (null, ("releaseIds", "Name from 1 to 50 releases, or send year to load all of a year.")) : (releaseIds, null);
+        return await YearLoadAsync(y) is { Count: > 0 } all ? (all, null) : (null, ("year", $"Nothing listed for {y} is left to load."));
     }
 
     /// <summary>Asks for the releases, joining any load already asked for.</summary>

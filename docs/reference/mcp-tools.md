@@ -727,7 +727,7 @@ Changes data: starts a load. Repeating a call has no further effect.
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |
 | `releaseIds` | string (uuid)[] | no | From 1 to 50 release IDs. Send these or year. |
-| `year` | integer | no | Load all of a calendar year: every release of it still to load, however many. Send this or releaseIds. |
+| `year` | integer | no | Load all of a calendar year: every release of it still to load, however many, joining those of it already loading. Send this or releaseIds. |
 
 | Result field | Type | Description |
 | --- | --- | --- |

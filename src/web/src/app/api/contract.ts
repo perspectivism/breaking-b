@@ -8406,7 +8406,7 @@ export interface components {
       releaseIds?: string[];
       /**
        * Format: int32
-       * @description Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many (ADR 0045). Send this or releaseIds.
+       * @description Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many, joining those of it already loading (ADR 0045). Send this or releaseIds.
        */
       year?: null | number | string;
     };

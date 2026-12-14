@@ -137,6 +137,26 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Contains("no data for 2026-12-10", sent, StringComparison.Ordinal);
     }
 
+    // A provisional estimate as of an earlier date is sent as records too, and its amounts are the engine's (ADR 0045).
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "ENG-12")]
+    public async Task A_provisional_estimate_is_part_of_what_the_answer_stands_on()
+    {
+        object late = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-12-10", location = new { zip = Zip } };
+        var refused = await (await _client.Post("/api/v1/price", new { lines = new[] { late } })).JsonAsync();
+        var date = refused.GetProperty("nextSteps").EnumerateArray().First(s => s.GetProperty("action").GetString() == "referenceDate").GetProperty("value").GetString();
+        object request = new { lines = new[] { late }, referenceDates = new[] { new { lines = new[] { "1" }, date } } };
+        var provisional = await (await _client.Post("/api/v1/price", request)).JsonAsync();
+        var allowed = provisional.GetProperty("provisional").GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString();
+        Foundry.Answer(new { answer = new[] { Sentence($"As of {date} the cane would be ${allowed}.", "fact", "R1") }, noSource = false, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What would it be as of the earlier date?", request })).JsonAsync();
+
+        Assert.Equal($"As of {date} the cane would be ${allowed}.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
+        Assert.Contains("provisional estimate, ", Responses.Last(), StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "AI-01")]
     public async Task A_question_that_needs_a_new_number_gets_it_from_the_engine()

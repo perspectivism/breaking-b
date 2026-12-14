@@ -346,6 +346,26 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         Assert.EndsWith($"Invalid request. lines[0].code: {message}", Text(result), StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "MCP-01")]
+    public async Task Request_load_takes_release_ids_or_a_year_and_not_both()
+    {
+        // Each call counts toward the low load limit here, so each signs in as its own identity.
+        foreach (var (arguments, expected, n) in new (object, string, int)[]
+        {
+            (new { }, "releaseIds: Send releaseIds or year.", 1),
+            (new { releaseIds = new[] { Guid.NewGuid() }, year = 2025 }, "releaseIds: Send releaseIds or year, not both.", 2),
+            (new { year = 1950 }, "year: Nothing listed for 1950 is left to load.", 3),
+        })
+        {
+            await using var client = await ConnectAsync($"load-shape-{n}");
+            var result = await client.CallToolAsync("request_load", Arguments(arguments), cancellationToken: Http.Cancel);
+            Assert.True(result.IsError);
+            Assert.EndsWith($"Invalid request. {expected}", Text(result), StringComparison.Ordinal);
+        }
+    }
+
     private async Task<McpClient> ConnectAsync(string identity, params string[] roles)
     {
         var http = api.As(identity, roles.Length == 0 ? [Roles.User] : roles);

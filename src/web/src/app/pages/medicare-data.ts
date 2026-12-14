@@ -276,6 +276,7 @@ export class MedicareData {
       this.notice.set(`${what}: ${loadOutcome(end)}`);
     } catch (error) {
       this.notice.set(loadFailure(error));
+      this.read();
     } finally {
       this.busy.set(false);
     }

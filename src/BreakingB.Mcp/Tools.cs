@@ -237,7 +237,7 @@ public sealed class Tools(
     public async Task<LoadStatusBody> RequestLoadAsync(
         RequestContext<CallToolRequestParams> context,
         [Description("From 1 to 50 release IDs. Send these or year.")] IReadOnlyList<Guid>? releaseIds = null,
-        [Description("Load all of a calendar year: every release of it still to load, however many. Send this or releaseIds.")] int? year = null)
+        [Description("Load all of a calendar year: every release of it still to load, however many, joining those of it already loading. Send this or releaseIds.")] int? year = null)
     {
         var (releases, problem) = await catalog.ReleasesOfAsync(releaseIds ?? [], year);
         if (problem is { } invalid)
