@@ -122,6 +122,11 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Equal(("refused", "notPermitted"), byRelease[stalled]);
         await using var check = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
         Assert.Equal(0, await check.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.release_command WHERE action = 'load' AND release_id IN (@retried, @stalled)", new { retried, stalled }));
+
+        // An Admin resumes the stalled one.
+        var resumed = await (await api.As("resuming-admin", Roles.Admin).Post("/api/v1/catalog/loads", new { releaseIds = new[] { stalled } })).JsonAsync();
+        Assert.Equal("loading", Assert.Single(resumed.GetProperty("releases").EnumerateArray()).GetProperty("status").GetString());
+        Assert.Equal(1, await check.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.release_command WHERE action = 'load' AND release_id = @stalled", new { stalled }));
     }
 
     [Fact]

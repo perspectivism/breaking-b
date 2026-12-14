@@ -32,8 +32,9 @@ public static class LoadRequests
                 continue;
             }
 
-            // Work already asked for, an Admin's approval or retry included, is joined, never added to. A new load
-            // command is only for a caller the rights allow, also for a release a stalled load left mid-pipeline.
+            // Work already asked for, an Admin's approval or retry included, is joined and adds none. A new load
+            // command is only for a caller the rights allow, also for a release a stalled load left mid-pipeline. An
+            // open load is preferred: recording a release's outcome closes all its open loads together.
             var open = await connection.QueryFirstOrDefaultAsync<Guid?>(
                 """
                 SELECT id FROM ops.release_command c WHERE release_id = @id AND action IN ('approve', 'load', 'retry')
@@ -47,8 +48,22 @@ public static class LoadRequests
                 continue;
             }
 
-            var job = open ?? await connection.QuerySingleAsync<Guid>(
-                "INSERT INTO ops.release_command (release_id, action, requested_by) VALUES (@id, 'load', @requester) RETURNING id", new { id, requester }, transaction);
+            // Only while the release is still to load or mid-pipeline: ingestion may have held it since the catalog was read.
+            var job = open ?? await connection.QuerySingleOrDefaultAsync<Guid?>(
+                """
+                INSERT INTO ops.release_command (release_id, action, requested_by)
+                SELECT @id, 'load', @requester FROM release.release
+                WHERE id = @id AND status IN ('discovered', 'downloaded', 'parsed', 'validated', 'staged')
+                RETURNING id
+                """,
+                new { id, requester },
+                transaction);
+            if (job is null)
+            {
+                tickets.Add(new LoadTicket(id, null, false, LoadRefusal.NeedsAdminReview));
+                continue;
+            }
+
             await connection.ExecuteAsync(
                 "INSERT INTO ops.audit_entry (actor, action, subject) VALUES (@requester, 'request load', @id::text)", new { requester, id }, transaction);
             tickets.Add(new LoadTicket(id, job, open is not null, null));

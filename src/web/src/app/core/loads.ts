@@ -80,10 +80,10 @@ export function loadFailure(error: unknown): string {
       return 'Too many load requests. Wait a moment and try again.';
     }
     // Such as a year whose releases someone else has loaded since the page was read.
-    const problem = error.error as { errors?: { message?: unknown }[] } | null;
+    const problem = error.error as { errors?: ({ message?: unknown } | null)[] } | null;
     const errors = problem?.errors;
     const field = Array.isArray(errors)
-      ? errors.find((e) => typeof e.message === 'string')?.message
+      ? errors.find((e) => typeof e?.message === 'string')?.message
       : undefined;
     if (error.status === 400 && typeof field === 'string') {
       return field;

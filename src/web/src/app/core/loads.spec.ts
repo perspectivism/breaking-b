@@ -16,3 +16,15 @@ describe('loadFailure (ING-23)', () => {
     );
   });
 });
+
+describe('loadFailure with errors not in the expected shape (ING-23)', () => {
+  it('does not throw on errors given as an object or with empty entries', () => {
+    const general = 'The load could not be started. Try again.';
+    expect(
+      loadFailure(new HttpErrorResponse({ status: 400, error: { errors: { year: ['x'] } } })),
+    ).toBe(general);
+    expect(loadFailure(new HttpErrorResponse({ status: 400, error: { errors: [null] } }))).toBe(
+      general,
+    );
+  });
+});
