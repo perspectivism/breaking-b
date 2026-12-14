@@ -86,9 +86,14 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
                 class="primary"
                 [attr.aria-disabled]="store.dataLoad()?.busy || store.inFlight()"
                 (click)="store.loadAndReprice(step)"
+                aria-describedby="load-files-hint"
               >
                 Load data and reprice
               </button>
+              <p class="hint" id="load-files-hint">
+                Loads all {{ step.request?.body?.releaseIds?.length }} Medicare files this line's
+                payment rules read for its date, in one step.
+              </p>
             }
             @if (u.offer; as offer) {
               <app-offer [offer]="offer" />
@@ -110,6 +115,18 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
               </button>
             }
           </div>
+          @if (account.aiOn() && ask(); as a) {
+            <app-ask-box
+              [request]="a.request"
+              [bundleId]="a.bundleId"
+              [lineIds]="a.lineIds"
+              [unpricedLines]="a.unpricedLines"
+              [partialLines]="a.partialLines"
+              [uploadMarked]="a.uploadMarked"
+              [lookups]="bulkLookup()"
+              (lookup)="store.openLookup($event)"
+            />
+          }
         } @else {
           @let r = p.outcome.result;
           @for (label of r.labels; track label.reason) {
@@ -172,8 +189,10 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
           @if (account.aiOn() && ask(); as a) {
             <app-ask-box
               [request]="a.request"
-              [bundleId]="r.bundleId ?? null"
+              [bundleId]="a.bundleId"
               [lineIds]="a.lineIds"
+              [unpricedLines]="a.unpricedLines"
+              [partialLines]="a.partialLines"
               [uploadMarked]="a.uploadMarked"
               [lookups]="bulkLookup()"
               (lookup)="store.openLookup($event)"
@@ -350,12 +369,27 @@ export class Results {
   /** What Ask about this price is about: the inputs last priced, whatever was edited since (WS-07, WS-05). */
   protected readonly ask = computed(() => {
     const priced = this.priced();
-    if (priced?.outcome.kind !== 'priced') {
+    if (!priced) {
       return null;
     }
+    const outcome = priced.outcome;
+    const lines = outcome.kind === 'priced' ? outcome.result.lines : [];
+    const only = outcome.kind === 'unpriced' ? [outcome.result.line ?? '1'] : [];
     return {
       request: request(priced.worksheet).body,
-      lineIds: priced.outcome.result.lines.map((l) => l.id),
+      bundleId: outcome.kind === 'priced' ? (outcome.result.bundleId ?? null) : null,
+      lineIds: outcome.kind === 'priced' ? lines.map((l) => l.id) : only,
+      unpricedLines:
+        outcome.kind === 'priced' ? lines.filter((l) => l.unavailable).map((l) => l.id) : only,
+      partialLines: lines
+        .filter(
+          (l) =>
+            !l.unavailable &&
+            l.estimates.some((e) =>
+              Object.values(e.amounts).some((a) => a.status === 'unavailable'),
+            ),
+        )
+        .map((l) => l.id),
       uploadMarked: hasUploadMarks(priced.worksheet),
     };
   });

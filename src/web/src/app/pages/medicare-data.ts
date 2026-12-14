@@ -39,7 +39,8 @@ interface Dataset {
 /**
  * The Medicare data page (ING-23, EP-17): every release the publishers list for each dataset, by year, with its
  * status and the dates of service ready to price. **Load** and **Load year** ask for the release and the releases it
- * needs to price the same dates; the page follows the load and says when it ends.
+ * needs to price the same dates, and **Load all of <year>** for every release of the year still to load; the page
+ * follows the load and says when it ends.
  */
 @Component({
   selector: 'app-medicare-data',
@@ -59,6 +60,21 @@ interface Dataset {
           <option [value]="y" [selected]="y === year()">{{ y }}</option>
         }
       </select>
+      @if (yearLoad().length > 0) {
+        <button
+          type="button"
+          class="primary"
+          [attr.aria-disabled]="busy()"
+          aria-describedby="load-all-hint"
+          (click)="load(yearLoad(), 'All of ' + year())"
+        >
+          Load all of {{ year() }}
+        </button>
+        <p class="hint" id="load-all-hint">
+          Loads every {{ year() }} release not loaded yet, for every payment system, with the files
+          each needs, in one step.
+        </p>
+      }
     }
     <p class="notice" role="status">{{ notice() }}</p>
     @if (failed()) {
@@ -176,6 +192,11 @@ export class MedicareData {
   /** Every year listed, newest first. */
   protected readonly years = computed(() =>
     [...new Set((this.catalog()?.items ?? []).map((i) => Number(i.year)))].sort((a, b) => b - a),
+  );
+
+  /** What Load all asks for in the year shown: every release still to load, each once (ING-23, ADR 0045). */
+  protected readonly yearLoad = computed(
+    () => this.catalog()?.years.find((y) => Number(y.year) === this.year())?.load ?? [],
   );
 
   /** The year shown: the one chosen, else this year if listed, else the newest. */

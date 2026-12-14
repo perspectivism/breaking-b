@@ -63,7 +63,7 @@ public sealed record CitationBody
 {
     public required string Id { get; init; }
 
-    [Description("step, document, source or finding: a web lookup finding, with the page Breaking B fetched for it.")]
+    [Description("step, result (why a line or amount was or was not priced, a label, a check or a next step), document, source or finding: a web lookup finding, with the page Breaking B fetched for it.")]
     public required string Kind { get; init; }
 
     public required string Title { get; init; }
@@ -114,7 +114,7 @@ public sealed record AnswerReview(int Sentences, int Dropped, int UnknownAmounts
 public sealed partial class Questions(Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-1";
+    public const string PromptVersion = "question-2";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -136,9 +136,12 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         """
         You answer one question about Medicare Part B pricing for Breaking B, which calculated the estimate. Use only the
         data you are given: the trace steps of the estimate (IDs starting with S, or W for a changed line), the files they
-        read (IDs starting with F), and CMS passages (IDs starting with P). Write short sentences in plain language.
-        Mark a sentence "fact" only when a step, file or passage you cite states it, and cite those IDs. Mark anything else
-        "interpretation". Never write a web address. Never write a dollar amount that is not in a step. Never calculate.
+        read (IDs starting with F), the result's records (IDs starting with R): why a line or an amount could or could not
+        be priced, the labels on it, the checks run and what the person can do next, and CMS passages (IDs starting with
+        P). To say why something was or was not priced, cite the R records that state it. Write short sentences in plain
+        language for someone who is not a billing expert. Mark a sentence "fact" only when a step, record, file or passage
+        you cite states it, and cite those IDs. Mark anything else "interpretation". Never write a web address. Never
+        write a dollar amount that is not in a step or a record. Never calculate.
         Web lookup findings (IDs starting with G) are what Breaking B read from a web page it fetched, with passages of that
         page; cite one only for what its page states, and say whether Breaking B verified it.
         If the data does not support an answer, set noSource to true and leave answer empty.
@@ -228,6 +231,10 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             }
 
             data.AddSteps(explained, body.Line, "S");
+
+            // Why each line and amount was or was not priced, from the same request and data, so an answer about a gap
+            // is grounded in the engine's own reasons, not only in its steps (AI-01, RES-04, ADR 0045).
+            data.AddResult(await pricing.PriceAsync(request, rights, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), Channels.Ai), body.Line);
             if (data.TraceLength > LongestTrace)
             {
                 return new QuestionOutcome(null, [new FieldError("line", "The request is too large to ask about whole. Name the line to ask about.")], null);
@@ -305,7 +312,10 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
     private static AiRequest Ask(string question, Data data, bool levelOne, WhatIfBody? again)
     {
-        var parts = new List<AiPart> { new("question", question), new("steps", data.StepsJson()), new("files", data.FilesJson()), new("passages", data.PassagesJson()) { Document = true } };
+        var parts = new List<AiPart>
+        {
+            new("question", question), new("steps", data.StepsJson()), new("result", data.ResultsJson()), new("files", data.FilesJson()), new("passages", data.PassagesJson()) { Document = true },
+        };
         if (data.HasFindings)
         {
             parts.Add(new AiPart("findings", data.FindingsJson()) { Document = true });
@@ -467,7 +477,103 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
         public Dictionary<string, CitationBody> Citations { get; } = new(StringComparer.Ordinal);
 
-        public int TraceLength => StepsJson().Length + FilesJson().Length;
+        public int TraceLength => StepsJson().Length + FilesJson().Length + ResultsJson().Length;
+
+        private readonly List<object> _results = [];
+
+        public string ResultsJson() => JsonSerializer.Serialize(_results, Json);
+
+        /// <summary>
+        /// The result's records, citable as R1, R2 and so on: why a line or amount is unavailable, what needs attention
+        /// and its next steps, the labels, the checks and the state of loading missing data. Its amounts are the
+        /// engine's, so an answer may state them.
+        /// </summary>
+        public void AddResult(PricingOutcome outcome, string? only)
+        {
+            if (outcome.Unpriced is { } unpriced)
+            {
+                Add(unpriced.Line, "why it could not be priced", unpriced.Detail, new
+                {
+                    reason = unpriced.Reason,
+                    availablePricingDates = Ranges(unpriced.AvailablePricingDates),
+                    nextSteps = unpriced.NextSteps.Select(s => s.Action),
+                    dataLoad = unpriced.Data?.Outcome,
+                });
+                return;
+            }
+
+            foreach (var line in outcome.Result?.Lines.Where(l => only is null || l.Id == only) ?? [])
+            {
+                if (line.Unavailable is { } why)
+                {
+                    Add(line.Id, "why it could not be priced", why.Text, new { reason = why.Reason, availablePricingDates = Ranges(line.AvailablePricingDates), dataLoad = line.Data?.Outcome });
+                }
+
+                foreach (var item in line.Attention)
+                {
+                    Add(line.Id, "needs attention", item.Text, new { reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) });
+                }
+
+                foreach (var estimate in line.Estimates)
+                {
+                    var system = estimate.PaymentSystem;
+                    foreach (var (kind, amount) in estimate.Amounts)
+                    {
+                        if (amount.Value is { } value)
+                        {
+                            Remember(value);
+                        }
+
+                        foreach (var scenario in amount.Scenarios ?? [])
+                        {
+                            Remember(scenario.Value);
+                        }
+
+                        if (amount is { Status: "unavailable", Reason: { } gap })
+                        {
+                            Add(line.Id, $"{system}, why the {kind} amount is unavailable", gap.Text, new { paymentSystem = system, amount = kind, reason = gap.Reason });
+                        }
+                    }
+
+                    foreach (var label in estimate.Facts.Defaults)
+                    {
+                        Add(line.Id, $"{system}, label", label.Text, new { paymentSystem = system, reason = label.Reason });
+                    }
+
+                    foreach (var item in estimate.Attention)
+                    {
+                        Add(line.Id, $"{system}, needs attention", item.Text, new { paymentSystem = system, reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) });
+                    }
+
+                    foreach (var check in estimate.Checks)
+                    {
+                        Add(line.Id, $"{system}, check {check.Check}", $"{check.Check}: {check.Status}", new
+                        {
+                            paymentSystem = system,
+                            check = check.Check,
+                            status = check.Status,
+                            reasons = check.Reasons.Select(r => r.Text),
+                            findings = check.Findings.Select(f => f.Text),
+                        });
+                    }
+                }
+            }
+
+            foreach (var label in outcome.Result?.Labels ?? [])
+            {
+                Add(null, "label on the whole result", label.Text, new { reason = label.Reason });
+            }
+        }
+
+        private void Add(string? line, string what, string text, object details)
+        {
+            var id = $"R{_results.Count + 1}";
+            Citations[id] = new CitationBody { Id = id, Kind = "result", Title = line is null ? $"Result, {what}: {text}" : $"Line {line}, {what}: {text}", Line = line };
+            _results.Add(new { id, line, what, text, details });
+        }
+
+        private static IEnumerable<string> Ranges(IReadOnlyList<DateRangeBody> ranges) =>
+            ranges.Select(r => $"{r.From:yyyy-MM-dd} to {r.To:yyyy-MM-dd}");
 
         public void AddSteps(ExplanationResponse explained, string? only, string prefix)
         {

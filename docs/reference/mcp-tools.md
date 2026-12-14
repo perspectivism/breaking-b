@@ -530,6 +530,7 @@ Reads only. Repeating a call has no further effect.
 | --- | --- | --- |
 | `items` | object[] |  |
 | `ready` | object[] | The dates of service each dataset can price now. |
+| `years` | object[] | For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request. |
 
 Example arguments:
 
@@ -578,7 +579,13 @@ Structured result:
       "load": []
     }
   ],
-  "ready": []
+  "ready": [],
+  "years": [
+    {
+      "year": 2026,
+      "load": []
+    }
+  ]
 }
 ```
 

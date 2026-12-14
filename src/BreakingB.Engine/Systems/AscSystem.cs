@@ -49,6 +49,8 @@ public sealed class AscSystem : PaymentSystem
     // The wage index is no base for the rates paid everywhere alike, so a missing year is reported where it is needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["asc", "hcpcs"];
 
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "zcta-county"];
+
     // The lesser of the charge and the rate, line by line (chapter 14, 40); the multiple procedure discount last (40.5).
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1, "Lesser of the charge and the ASC payment amount"), new AscMultipleProcedureRule(2), new AscAncillaryRule(3)];
 

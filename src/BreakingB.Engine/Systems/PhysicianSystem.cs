@@ -70,6 +70,8 @@ public sealed class PhysicianSystem : PaymentSystem
     // A ZIP code is optional: without one, the amount is national.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs", "physician-fee-schedule", "zip-locality"];
 
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["contractor-fees-first-coast", "hpsa-mental-health", "hpsa-primary-care"];
+
     public override IReadOnlyList<Adjustment> Adjustments { get; } =
     [
         new InjectionRule(1),

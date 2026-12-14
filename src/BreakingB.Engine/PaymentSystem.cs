@@ -32,6 +32,24 @@ public abstract class PaymentSystem
     /// <summary>The NCCI edit tables its claims are tested against (ENG-10); null for none.</summary>
     public virtual EditSetting? EditSetting => Engine.EditSetting.Practitioner;
 
+    /// <summary>
+    /// The datasets beyond its base amount inputs and edit tables that some of its lines read (ENG-11 tiers 2 and 3),
+    /// such as a hospital's wage index or a shortage area's bonus.
+    /// </summary>
+    protected virtual IReadOnlyList<string> OtherDatasets => [];
+
+    /// <summary>Every dataset it reads, so that one load brings all of them for a date (ING-23, ADR 0045).</summary>
+    public IReadOnlyList<string> Datasets =>
+        [.. BaseDatasets.Concat(OtherDatasets).Concat(EditDatasets(EditSetting)).Distinct().Order(StringComparer.Ordinal)];
+
+    // CMS publishes PTP and add-on code edits for practitioners; DME MACs use only their MUEs (CodingEdits).
+    private static string[] EditDatasets(EditSetting? setting) => setting switch
+    {
+        Engine.EditSetting.Practitioner => ["ncci-add-on", "ncci-mue-practitioner", "ncci-ptp-practitioner"],
+        Engine.EditSetting.Supplier => ["ncci-mue-dme-supplier"],
+        _ => [],
+    };
+
     /// <summary>When the method of calculating changed or will change (ENG-12).</summary>
     public virtual IReadOnlyList<MethodChange> MethodChanges => [];
 

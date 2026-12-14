@@ -18,9 +18,17 @@ export const suggestedQuestions: readonly string[] = [
   'What changed since last year?',
 ];
 
+/** Suggested first for a line that could not be priced, or one with an amount missing (AI-01, ADR 0045). */
+export const unpricedQuestions: readonly string[] = [
+  "Why couldn't this be priced?",
+  'What would it take to price it?',
+];
+export const partialQuestions: readonly string[] = ['Why is an amount missing?'];
+
 /**
- * **Ask about this price** (AI-01, RES-03): a question about one line of the estimate shown, answered from its calculation
- * trace and CMS documents, each fact with its citations and interpretation labeled. A result priced from an upload
+ * **Ask about this price** (AI-01, RES-03): a question about one line of the result shown, answered from its calculation
+ * trace, its reasons, labels and checks, and CMS documents, each fact with its citations and interpretation labeled.
+ * It is offered for a line that could not be priced too, to say why (ADR 0045). A result priced from an upload
  * gets the general questions only (BULK-08, WS-05). A changed price the answer needed comes from the engine, with
  * its own amounts.
  */
@@ -31,10 +39,14 @@ export const suggestedQuestions: readonly string[] = [
   template: `
     <section class="ask" aria-labelledby="ask-heading">
       <h3 id="ask-heading">Ask about this price</h3>
-      <p class="hint">Answers cite the calculation and CMS documents. AI never sets a price.</p>
+      <p class="hint">
+        Ask questions to learn more about this result, such as why a line could or couldn't be
+        priced and what you can do next. Answers cite Breaking B's calculation and reasons and CMS
+        documents. AI never sets a price.
+      </p>
       @if (!uploadMarked()) {
         <ul class="suggested" aria-label="Suggested questions">
-          @for (q of suggested; track q) {
+          @for (q of suggested(); track q) {
             <li>
               <button type="button" class="chip" (click)="question.set(q)">{{ q }}</button>
             </li>
@@ -171,6 +183,9 @@ export class AskBox {
   readonly lineIds = input.required<readonly string[]>();
   /** Whether any input came from an upload: then only general questions (WS-05). */
   readonly uploadMarked = input(false);
+  /** The lines with no estimate, and those with an amount missing, which get questions about why. */
+  readonly unpricedLines = input<readonly string[]>([]);
+  readonly partialLines = input<readonly string[]>([]);
   /** The lines a web lookup can fill, with their fields, when web lookup is on (AI-04). */
   readonly lookups = input<readonly Schemas['LookupItemBody'][]>([]);
   /** The same approval as everywhere: the lookup preview for the asked line (AI-01, AI-04). */
@@ -178,7 +193,14 @@ export class AskBox {
 
   private readonly api = inject(Api);
   protected readonly predefined = predefinedQuestions;
-  protected readonly suggested = suggestedQuestions;
+  protected readonly suggested = computed(() => {
+    const line = this.chosenLine();
+    return line !== null && this.unpricedLines().includes(line)
+      ? unpricedQuestions
+      : line !== null && this.partialLines().includes(line)
+        ? [...partialQuestions, ...suggestedQuestions]
+        : suggestedQuestions;
+  });
   protected readonly line = signal<string | null>(null);
   protected readonly chosenLine = computed(() => this.line() ?? this.lineIds().at(0) ?? null);
   /** What a web lookup could fill on the asked line; never for upload-marked estimates (BULK-08). */

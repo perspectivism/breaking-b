@@ -278,6 +278,8 @@ The two-date view shows the first table; a date range adds the step chart and it
 
 ```text
 +-- Ask about this price --------------------------------+
+| Ask questions to learn more about this result, such    |
+| as why a line could or couldn't be priced.             |
 | (Why this payment system?) (What changed since last    |
 |  year?)                                                |
 | [ Ask a question                              ] [Ask]  |
@@ -403,8 +405,8 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 
 ```text
 +------------------------------------------------------------------------------+
-| Medicare data                                     Year [2026 v]  [Load year] |
-| Equipment           Ready to price: <dates>                                  |
+| Medicare data                              Year [2026 v]  [Load all of 2026] |
+| Equipment           Ready to price: <dates>                      [Load year] |
 | Release  | Effective | Published | Status                         |          |
 | DME26-D  | <dates>   | <date>    | Ready to price                 |          |
 | DME26-C  | <dates>   | <date>    | Available to load              | [Load]   |
@@ -415,8 +417,8 @@ Reconciliation (R4), from **Attach 835** on an 837 job's page, or an 835 dropped
 ```text
 +----------------------------+
 | Medicare data  [2026 v]    |
-| [Load year]                |
-| Equipment                v |
+| [Load all of 2026]         |
+| Equipment  [Load year]   v |
 |  DME26-D  Ready to price   |
 |  DME26-C  Available [Load] |
 +----------------------------+

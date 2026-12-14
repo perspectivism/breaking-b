@@ -30,6 +30,9 @@ public sealed class PricingEngine
 
     internal IReadOnlyList<PaymentSystem> Systems => _systems;
 
+    /// <summary>Every dataset each payment system reads, by its ID (ING-23).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Datasets => _systems.ToDictionary(s => s.Id, s => s.Datasets, StringComparer.Ordinal);
+
     /// <summary>
     /// For each payment system, the dates of service on which every base dataset it needs is loaded (ADM-06, ENG-11),
     /// before any change of method this version does not implement: a line can be priced on them, data permitting for

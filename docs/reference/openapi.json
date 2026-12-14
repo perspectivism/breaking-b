@@ -8195,7 +8195,8 @@
       "CatalogResponse": {
         "required": [
           "items",
-          "ready"
+          "ready",
+          "years"
         ],
         "type": "object",
         "properties": {
@@ -8211,6 +8212,13 @@
               "$ref": "#/components/schemas/ReadySpan"
             },
             "description": "The dates of service each dataset can price now."
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YearLoad"
+            },
+            "description": "For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request."
           }
         }
       },
@@ -8418,7 +8426,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "step, document, source or finding: a web lookup finding, with the page Breaking B fetched for it."
+            "description": "step, result (why a line or amount was or was not priced, a label, a check or a next step), document, source or finding: a web lookup finding, with the page Breaking B fetched for it."
           },
           "title": {
             "type": "string"
@@ -15129,6 +15137,31 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "YearLoad": {
+        "required": [
+          "year",
+          "load"
+        ],
+        "type": "object",
+        "properties": {
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "load": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Empty when the year has nothing to load."
           }
         }
       }

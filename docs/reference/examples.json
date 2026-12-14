@@ -4212,7 +4212,15 @@
             ]
           }
         ],
-        "ready": []
+        "ready": [],
+        "years": [
+          {
+            "year": 2026,
+            "load": [
+              "00000000-0000-4000-8000-000000000003"
+            ]
+          }
+        ]
       }
     }
   },
@@ -8869,7 +8877,7 @@
         "noSource": false,
         "priceAgain": null,
         "model": "gpt-6-luna-2026-01-01",
-        "promptVersion": "question-1"
+        "promptVersion": "question-2"
       }
     }
   },
@@ -8899,7 +8907,7 @@
         "noSource": true,
         "priceAgain": null,
         "model": "gpt-6-luna-2026-01-01",
-        "promptVersion": "question-1"
+        "promptVersion": "question-2"
       }
     }
   },
@@ -11359,7 +11367,13 @@
             "load": []
           }
         ],
-        "ready": []
+        "ready": [],
+        "years": [
+          {
+            "year": 2026,
+            "load": []
+          }
+        ]
       }
     }
   },

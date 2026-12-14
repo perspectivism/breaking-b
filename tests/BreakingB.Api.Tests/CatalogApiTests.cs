@@ -32,6 +32,11 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Equal(JsonValueKind.Null, item.GetProperty("publishedOn").ValueKind);
         Assert.Equal([listed], item.GetProperty("load").EnumerateArray().Select(r => r.GetGuid()));
         Assert.Equal(JsonValueKind.Array, catalog.GetProperty("ready").ValueKind);
+
+        // Load all of a year asks for every release of the year listed, in one request (ADR 0045).
+        var year = Assert.Single(catalog.GetProperty("years").EnumerateArray());
+        Assert.Equal(2021, year.GetProperty("year").GetInt32());
+        Assert.Equal([listed], year.GetProperty("load").EnumerateArray().Select(r => r.GetGuid()));
     }
 
     [Fact]

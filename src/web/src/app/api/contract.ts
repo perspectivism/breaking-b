@@ -7579,6 +7579,8 @@ export interface components {
       items: components['schemas']['CatalogItem'][];
       /** @description The dates of service each dataset can price now. */
       ready: components['schemas']['ReadySpan'][];
+      /** @description For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request. */
+      years: components['schemas']['YearLoad'][];
     };
     CatalogStateBody: {
       /** @description load, askAdmin, loading, needsAdminReview, notListed or notPublishedYet. */
@@ -7630,7 +7632,7 @@ export interface components {
       /** Format: int32 */
       firstPage?: null | number | string;
       id: string;
-      /** @description step, document, source or finding: a web lookup finding, with the page Breaking B fetched for it. */
+      /** @description step, result (why a line or amount was or was not priced, a label, a check or a next step), document, source or finding: a web lookup finding, with the page Breaking B fetched for it. */
       kind: string;
       /** Format: int32 */
       lastPage?: null | number | string;
@@ -9451,6 +9453,12 @@ export interface components {
       rentalMonth: null | number | string;
       setting: null | string;
       units: null | string;
+    };
+    YearLoad: {
+      /** @description Empty when the year has nothing to load. */
+      load: string[];
+      /** Format: int32 */
+      year: number | string;
     };
   };
   responses: never;

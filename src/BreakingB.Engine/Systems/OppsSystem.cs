@@ -96,6 +96,8 @@ public sealed class OppsSystem : PaymentSystem
     // The hospitals, the final rule's addenda and the Provider Specific File are no base: a missing one is reported where needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs", "opps"];
 
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "hospital-enrollments", "ipps-wage-index", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "zcta-county"];
+
     // Packaging across the claim first, then the multiple procedure discount on what is still paid (chapter 4, 10.4, 10.5).
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new OppsPackagingRule(1), new OppsMultipleProcedureRule(2)];
 
@@ -1217,6 +1219,15 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
                     break;
                 case OppsClaim.PaidAs paid:
                     var line = draft.Line;
+
+                    // The APC's indicator, not the line's own, decides what the hospital must supply, such as its wage
+                    // index. CMS's payers (J1, J2, V and Q3) are all wage adjusted, so this only guards the rule's order.
+                    if (OppsSystem.HospitalOf(line, paid.Apc.Indicator, paid.Apc.Apc) is { Problem: { } problem })
+                    {
+                        draft.Unavailable(problem);
+                        break;
+                    }
+
                     var national = new TraceValue($"National unadjusted rate of APC {paid.Apc.Apc}", paid.Apc.Rate!.Value, line.Data.OppsApc.Source(line.Data.OppsApc.On(line.Day)!, paid.Apc.Row, "rate", line.Day));
                     var title = new TraceFact("APC", $"{paid.Apc.Apc} {paid.Apc.Title}", line.Data.OppsApc.Source(line.Data.OppsApc.On(line.Day)!, paid.Apc.Row, "title", line.Day));
                     var rate = OppsSystem.Adjust(line, draft, national, paid.Apc.Indicator, paid.Apc.Apc, [title]);

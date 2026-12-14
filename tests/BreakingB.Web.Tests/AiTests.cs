@@ -140,6 +140,40 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         }
     }
 
+    // A line that could not be priced offers the box too, with questions about why (ADR 0045). The synthetic cane is
+    // priced to June 30, 2026 only.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-04")]
+    public async Task A_line_that_could_not_be_priced_can_be_asked_why()
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await WorksheetAsync(TestWorld.Cane, 320);
+            await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
+            await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByLabel("Line 1 date of service").FillAsync("2026-08-01");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price", Exact = true }).ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Estimate unavailable" })).ToBeVisibleAsync();
+
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await Expect(ask).ToContainTextAsync("Ask questions to learn more about this result, such as why a line could or couldn't be priced");
+            await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "What would it take to price it?" })).ToBeVisibleAsync();
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Why couldn't this be priced?" }).ClickAsync();
+            await Expect(ask.GetByLabel("Ask a question")).ToHaveValueAsync("Why couldn't this be priced?");
+            await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "Why this payment system?" })).ToHaveCountAsync(0);
+
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
     [Fact]
     [Trait("Req", "BULK-08")]
     [Trait("Req", "WS-05")]

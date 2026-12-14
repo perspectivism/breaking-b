@@ -55,7 +55,7 @@ The result reads in the same order every time:
 3. **Each line**, with its fee schedule and allowed amounts, where the rate came from (the dataset's name, release and the dates it is effective for), the coverage indicator, charge review, and any CMS reference amount, labeled _Reference only, excluded from Medicare totals_.
 4. **Show the math** opens the [steps](#step-by-step-math). Selecting a number in a step shows its evidence: **Summary** names the file, row and field as published, with the file's publisher, release, retrieval date, checksum and links; **File rows** shows the fields of each source row the calculation used, with their positions. Selecting the evidence returns to the number. **Download archived copy** appears only where the file's terms permit serving it, and permission is checked again on each download; otherwise the citation says why.
 5. **Copy calculation** copies the line's amounts, labels, steps and citations as plain text. Nothing is stored.
-6. When AI features are on, **Ask about this price** answers a question about the estimate from its steps and Centers for Medicare & Medicaid Services (CMS) documents ([AI features](ai-features.md#ask-about-this-price)).
+6. When AI features are on, **Ask about this price** answers a question about the estimate from its steps, its reasons, labels and checks, and Centers for Medicare & Medicaid Services (CMS) documents, also for a line that could not be priced ([AI features](ai-features.md#ask-about-this-price)).
 7. **Checks**, **Charge review**, [**Compare dates**](#other-dates) and **Documents** follow, then the note that this is an Original Medicare Part B estimate.
 
 On a phone, the same result reads in one column:
@@ -130,7 +130,7 @@ Beside each total or subtotal: how many lines it includes, and which it leaves o
 
 The dates that can be priced are worked out from the releases loaded. A gap between releases is shown as a gap.
 
-When CMS lists a release that covers the date and your account may load it, the result offers **Load data and reprice**: the release loads with the same checks as scheduled loading, and the worksheet prices again once it is ready. Otherwise the result says whether the data is loading, needs an Admin's review, or must be loaded by an Admin. The **Medicare data** page lists every release and which dates are ready to price ([data pipeline](data-pipeline.md#loading-on-demand)).
+When CMS lists a release that covers the date and your account may load it, the result offers **Load data and reprice**: in one step, every file the line's payment rules read for the date loads with the same checks as scheduled loading, and the worksheet prices again once it is ready ([decision 0045](adr/0045-one-click-data-and-grounded-gaps.md)). Otherwise the result says whether the data is loading, needs an Admin's review, or must be loaded by an Admin. The **Medicare data** page lists every release and which dates are ready to price ([data pipeline](data-pipeline.md#loading-on-demand)).
 
 When an Admin has turned web lookup on, a line missing a code's description, a rate that loaded data cannot give, or, for a service Medicare does not pay, a provider's price also offers **Look up … on the web · Paid lookup**, after every other step. With several such lines, **Look up missing information** covers them in one preview. See [web lookup](ai-features.md#web-lookup).
 

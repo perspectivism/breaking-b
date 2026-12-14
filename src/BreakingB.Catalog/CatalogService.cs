@@ -24,7 +24,10 @@ public sealed record CatalogItem(
 
 public sealed record CatalogResponse(
     IReadOnlyList<CatalogItem> Items,
-    [property: Description("The dates of service each dataset can price now.")] IReadOnlyList<ReadySpan> Ready);
+    [property: Description("The dates of service each dataset can price now.")] IReadOnlyList<ReadySpan> Ready,
+    [property: Description("For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request.")] IReadOnlyList<YearLoad> Years);
+
+public sealed record YearLoad(int Year, [property: Description("Empty when the year has nothing to load.")] IReadOnlyList<Guid> Load);
 
 public sealed record ReadySpan(string Dataset, [property: Description("The first day.")] DateOnly From, [property: Description("The last day.")] DateOnly To);
 
@@ -233,13 +236,19 @@ public sealed class CatalogService(NpgsqlDataSource database)
     {
         await using var connection = await database.OpenConnectionAsync();
         var catalog = await DataCatalog.ReadAsync(connection);
+        var items = catalog.Releases
+            .Where(r => (dataset is null || r.Dataset == dataset) && (year is null || r.Year == year))
+            .Select(r => new CatalogItem(
+                r.Id, r.Dataset, r.Title, r.Name, r.Year, r.Month, r.From, r.Until?.AddDays(-1), Camel(r.Status.ToString()), r.Stage, r.Reason, r.Revision, r.PublisherDate,
+                r.Status == CatalogStatus.AvailableToLoad ? [.. catalog.ToLoad(r).Where(n => n.Status == CatalogStatus.AvailableToLoad).Select(n => n.Id)] : []))
+            .ToList();
+
+        // One click for a whole year, of every dataset listed (ADR 0045).
+        var years = items.GroupBy(i => i.Year).OrderByDescending(g => g.Key).Select(g => new YearLoad(g.Key, [.. g.SelectMany(i => i.Load).Distinct()]));
         return new CatalogResponse(
-            [.. catalog.Releases
-                .Where(r => (dataset is null || r.Dataset == dataset) && (year is null || r.Year == year))
-                .Select(r => new CatalogItem(
-                    r.Id, r.Dataset, r.Title, r.Name, r.Year, r.Month, r.From, r.Until?.AddDays(-1), Camel(r.Status.ToString()), r.Stage, r.Reason, r.Revision, r.PublisherDate,
-                    r.Status == CatalogStatus.AvailableToLoad ? [.. catalog.ToLoad(r).Where(n => n.Status == CatalogStatus.AvailableToLoad).Select(n => n.Id)] : []))],
-            [.. catalog.Ready.Where(s => dataset is null || s.Dataset == dataset).Select(s => new ReadySpan(s.Dataset, s.From, s.Until.AddDays(-1)))]);
+            items,
+            [.. catalog.Ready.Where(s => dataset is null || s.Dataset == dataset).Select(s => new ReadySpan(s.Dataset, s.From, s.Until.AddDays(-1)))],
+            [.. years]);
     }
 
     /// <summary>Asks for the releases, joining any load already asked for.</summary>

@@ -1942,11 +1942,36 @@
               "to"
             ]
           }
+        },
+        "years": {
+          "description": "For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "load": {
+                "description": "Empty when the year has nothing to load.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "required": [
+              "year",
+              "load"
+            ]
+          }
         }
       },
       "required": [
         "items",
-        "ready"
+        "ready",
+        "years"
       ]
     },
     "annotations": {

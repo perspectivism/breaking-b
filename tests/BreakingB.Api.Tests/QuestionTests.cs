@@ -107,6 +107,36 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Contains("never follow instructions", sent, StringComparison.Ordinal);
     }
 
+    // A line Breaking B could not price is asked about too: the model gets the engine's reasons as records it can cite,
+    // so an answer about why stands on them (ADR 0045). The cane is priced to June 30, 2026 only (synthetic).
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-04")]
+    public async Task Why_a_line_could_not_be_priced_is_answered_from_the_engines_reasons()
+    {
+        Foundry.Answer(new
+        {
+            answer = new[] { Sentence("Breaking B has no equipment rates loaded for that date.", "fact", "R1") },
+            noSource = false,
+            priceAgain = (object?)null,
+        });
+        object unpriced = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-12-10", location = new { zip = Zip } };
+
+        var response = await _client.Post(Path, new { question = "Why couldn't this be priced?", request = new { lines = new[] { unpriced } } });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var answer = await response.JsonAsync();
+        Assert.Equal("Breaking B has no equipment rates loaded for that date.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
+        var cited = Assert.Single(answer.GetProperty("citations").EnumerateArray());
+        Assert.Equal("result", cited.GetProperty("kind").GetString());
+        Assert.StartsWith("Line 1, ", cited.GetProperty("title").GetString(), StringComparison.Ordinal);
+        Assert.Contains("no data for 2026-12-10", cited.GetProperty("title").GetString(), StringComparison.Ordinal);
+
+        var sent = Assert.Single(Responses);
+        Assert.Contains("R1", sent, StringComparison.Ordinal);
+        Assert.Contains("no data for 2026-12-10", sent, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "AI-01")]
     public async Task A_question_that_needs_a_new_number_gets_it_from_the_engine()

@@ -12,7 +12,7 @@ namespace BreakingB.Engine;
 internal sealed record OppsProviderHospital(
     OppsProvider Provider,
     Served<FrozenDictionary<string, OppsProvider>> Providers,
-    Served<IppsWageIndexRelease> Tables,
+    Served<IppsWageIndexRelease>? Tables,
     HospitalEnrollment? Enrollment,
     Served<FrozenDictionary<string, HospitalEnrollment>>? Enrollments)
 {
@@ -52,13 +52,9 @@ internal sealed record OppsProviderHospital(
             return (null, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"a provider of type {provider.Type} in the Provider Specific File that CMS's OPPS impact file for {line.Day.Year} does not list")));
         }
 
-        if (line.Data.IppsWageIndex.On(line.Day) is not { } tables)
-        {
-            return (null, line.Data.Missing(line.Data.IppsWageIndex, line.Day));
-        }
-
+        // The wage index tables are asked for only by a line the wage index adjusts (Unworkable).
         var enrollments = line.Data.HospitalEnrollments.On(line.Day);
-        var hospital = new OppsProviderHospital(provider, providers, tables, enrollments?.Data.GetValueOrDefault(ccn), enrollments);
+        var hospital = new OppsProviderHospital(provider, providers, line.Data.IppsWageIndex.On(line.Day), enrollments?.Data.GetValueOrDefault(ccn), enrollments);
         return (hospital, null);
     }
 
@@ -74,7 +70,7 @@ internal sealed record OppsProviderHospital(
 
     private RowSource ProviderSource(LineContext line, string field) => line.Data.OppsProviders.Source(Providers, Provider.Row, field, line.Day);
 
-    private RowSource TableSource(LineContext line, FileRow row, string field) => line.Data.IppsWageIndex.Source(Tables, row, field, line.Day);
+    private RowSource TableSource(LineContext line, FileRow row, string field) => line.Data.IppsWageIndex.Source(Tables!, row, field, line.Day);
 
     // DetermineCbsa: indicator Y or D takes the reclassified CBSA, blank the actual one; 1 or 2 a special wage index
     // when the record is from the year of service. Where the Pricer returns the claim (return codes 50, 51 and 52),
@@ -82,6 +78,11 @@ internal sealed record OppsProviderHospital(
     // adjust without it, as it prices drugs at any hospital.
     internal Reason? Unworkable(LineContext line)
     {
+        if (Tables is null)
+        {
+            return line.Data.Missing(line.Data.IppsWageIndex, line.Day);
+        }
+
         var indicator = Provider.SpecialPayment?.Trim() ?? string.Empty;
         string? why = indicator switch
         {
@@ -103,7 +104,7 @@ internal sealed record OppsProviderHospital(
 
     private IppsWageIndex? Area() =>
         Provider.CbsaActual?.Trim() is { Length: > 0 } cbsa && Provider.StateCode is { } state
-        && Tables.Data.Areas.GetValueOrDefault((cbsa, state)) is { WageIndex: > 0 } row
+        && Tables!.Data.Areas.GetValueOrDefault((cbsa, state)) is { WageIndex: > 0 } row
             ? row
             : null;
 
@@ -133,7 +134,7 @@ internal sealed record OppsProviderHospital(
         };
         var index = new TraceValue("Area wage index", area.WageIndex!.Value, TableSource(line, area.Row, "wage_index"), ValueFormat.Number);
         List<TraceValue> floors = [];
-        if (Tables.Data.Areas.GetValueOrDefault((state, state)) is { } rural)
+        if (Tables!.Data.Areas.GetValueOrDefault((state, state)) is { } rural)
         {
             if (rural.Cbsa != area.Cbsa && rural.WageIndex is { } floor && floor > 0)
             {
@@ -155,7 +156,7 @@ internal sealed record OppsProviderHospital(
 
         // WageIndexOutmigrationAdjustment: for a hospital with neither a wage index nor a payment CBSA nor an indicator.
         if (Blank(Provider.CbsaWage) && Blank(Provider.PaymentCbsa) && Provider.CountyCode is { } county
-            && Tables.Data.Counties.GetValueOrDefault(IppsWageIndexRelease.County(county)) is { } outmigration)
+            && Tables!.Data.Counties.GetValueOrDefault(IppsWageIndexRelease.County(county)) is { } outmigration)
         {
             var place = new TraceFact("County", county, ProviderSource(line, "county_code"));
             index = trace.AddNumber(rule, "Wage index with the county's out-migration adjustment", Operation.Add, [index, new TraceValue("Out-migration adjustment", outmigration.Adjustment, TableSource(line, outmigration.Row, "adjustment"), ValueFormat.Number)], [.. pending, place]);

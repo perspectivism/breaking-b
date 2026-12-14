@@ -411,6 +411,13 @@ public sealed class OppsTests
             Assert.Contains(source.Facts.Labels, l => l.Code == ReasonCodes.CostReportPayments);
             Assert.DoesNotContain(source.Facts.Labels, l => l.Code == ReasonCodes.PsfWageIndex);
         }
+
+        // Without the inpatient wage index tables, only the line the wage index adjusts lacks data, and says which.
+        var untabled = Unlisted with { IppsWageIndex = Dataset<IppsWageIndexRelease>("ipps-wage-index") };
+        Assert.Equal("50.00", Estimate(Done(Brachytherapy, ccn: Children), data: untabled).Show()[0]);
+        var waiting = Estimate(Done(Procedure, ccn: Children), data: untabled);
+        Assert.Equal(ReasonCodes.NoDataForDate, waiting.Show()[0]);
+        Assert.Equal("The ipps-wage-index data", waiting.Amounts[Enum.GetValues<AmountKind>()[0]].Reason!.Details["source"]);
     }
 
     // A code only the OPPS pays here offers its setting, which no physician fee schedule rate asks for.

@@ -2320,7 +2320,7 @@ Response `200`:
   "noSource": false,
   "priceAgain": null,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-1"
+  "promptVersion": "question-2"
 }
 ```
 
@@ -2348,7 +2348,7 @@ Response `200`:
   "noSource": true,
   "priceAgain": null,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-1"
+  "promptVersion": "question-2"
 }
 ```
 
@@ -2625,7 +2625,15 @@ Response `200`:
       ]
     }
   ],
-  "ready": []
+  "ready": [],
+  "years": [
+    {
+      "year": 2026,
+      "load": [
+        "00000000-0000-4000-8000-000000000003"
+      ]
+    }
+  ]
 }
 ```
 
@@ -6396,6 +6404,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `items` | [CatalogItem](#catalogitem)[] | yes |  |
 | `ready` | [ReadySpan](#readyspan)[] | yes | The dates of service each dataset can price now. |
+| `years` | [YearLoad](#yearload)[] | yes | For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request. |
 
 ### CatalogStateBody
 
@@ -6457,7 +6466,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | string | yes |  |
-| `kind` | string | yes | step, document, source or finding: a web lookup finding, with the page Breaking B fetched for it. |
+| `kind` | string | yes | step, result (why a line or amount was or was not priced, a label, a check or a next step), document, source or finding: a web lookup finding, with the page Breaking B fetched for it. |
 | `title` | string | yes |  |
 | `url` | string |  | For document: the CMS address Breaking B downloaded, with the page where known; for finding: the page Breaking B fetched. Never an address a model wrote. |
 | `section` | string |  |  |
@@ -8197,6 +8206,13 @@ string (binary)
 | `modifiers` | string[] | yes |  |
 | `setting` | string | yes |  |
 | `rentalMonth` | integer | yes |  |
+
+### YearLoad
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `year` | integer | yes |  |
+| `load` | string (uuid)[] | yes | Empty when the year has nothing to load. |
 
 ## Related
 

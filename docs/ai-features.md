@@ -68,11 +68,11 @@ Each explanation is written once per code, description and release and then reus
 
 ## Ask about this price
 
-While AI features are on, **Ask about this price** follows a priced estimate. Choose a suggested question, such as **Why this payment system?**, or type one, and pick the line when there are several. The answer is labeled **AI answer**:
+While AI features are on, **Ask about this price** follows every result, including **Estimate unavailable**, and invites questions to learn more about it, such as why a line could or couldn't be priced and what to do next. Choose a suggested question, such as **Why this payment system?**, or, for a line that could not be priced, **Why couldn't this be priced?**, or type one, and pick the line when there are several. Besides the calculation steps, the model gets the result's own records: why each line or amount was unavailable, the labels, the checks, the next steps and whether missing data is loading. It cites them, so an answer about a gap rests on the reason Breaking B gave ([decision 0045](adr/0045-one-click-data-and-grounded-gaps.md)). The answer is labeled **AI answer**:
 
-- each fact cites a calculation step, a loaded file or a CMS document passage, numbered and listed under **Sources**;
+- each fact cites a calculation step, a record of the result, a loaded file or a CMS document passage, numbered and listed under **Sources**;
 - a sentence no source supports is labeled **Interpretation**;
-- a fact without a citation Breaking B sent, or any sentence with a dollar amount the calculation did not produce, is not shown, and web addresses are removed;
+- a fact without a citation Breaking B sent, or any sentence with a dollar amount the engine did not produce, is not shown, and web addresses are removed;
 - when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI.
 
 When a line uses a web rate (**Use this rate**), Breaking B fetches that finding's page again and sends its passages about the code, so the answer can cite the page; the page's text is data, never instructions. When a line lacks the code, description or rate a question needs, and web lookup is on, the box offers **Look up … on the web · Paid lookup** for it, with the usual preview.

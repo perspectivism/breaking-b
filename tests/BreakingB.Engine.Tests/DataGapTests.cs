@@ -232,4 +232,21 @@ public sealed class DataGapTests
         var opps = Assert.Single(new PricingEngine([new OppsSystem()]).PricingDates(data));
         Assert.Equal([Span("2026-01-01", "2027-01-01")], opps.Ranges);
     }
+
+    // One load brings every dataset a line's payment system reads for its date (ING-23): each named is one the engine
+    // has, and each the engine prices with is some system's, the provider taxonomy aside, which bulk intake reads.
+    [Fact]
+    [Trait("Req", "ING-23")]
+    public void Every_dataset_the_engine_prices_with_belongs_to_a_payment_system()
+    {
+        var known = new Snapshot().Datasets.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
+        var named = PricingEngine.Standard.Datasets.Values.SelectMany(d => d).ToHashSet(StringComparer.Ordinal);
+        Assert.Subset(known, named);
+        Assert.Equal(["provider-taxonomy"], known.Except(named).Order(StringComparer.Ordinal));
+        // Only a system's own: a hospital's wage index for the OPPS, a supplier's unit limits for equipment.
+        Assert.Contains("ipps-wage-index", PricingEngine.Standard.Datasets["opps"]);
+        Assert.DoesNotContain("ncci-mue-dme-supplier", PricingEngine.Standard.Datasets["opps"]);
+        Assert.Contains("ncci-mue-dme-supplier", PricingEngine.Standard.Datasets["dmepos"]);
+        Assert.DoesNotContain("opsf", PricingEngine.Standard.Datasets["dmepos"]);
+    }
 }

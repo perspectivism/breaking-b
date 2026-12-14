@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using BreakingB.Api.Hosting;
+using BreakingB.Catalog;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.Extensions.DependencyInjection;
@@ -232,6 +233,42 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.DoesNotContain("load", refused.GetProperty("nextSteps").EnumerateArray().Select(s => s.GetProperty("action").GetString()));
 
         static string?[] Ids(JsonElement ids) => [.. ids.EnumerateArray().Select(i => i.GetString())];
+    }
+
+    // One step loads everything the line's payment system reads for the date that the caller may load: here the code
+    // set and the unit limits beside the drug rates. A held edit table does not stop it; the reprice reports it.
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "ENG-11")]
+    public async Task One_load_step_brings_every_dataset_the_payment_system_reads()
+    {
+        Guid codes = new("00000000-0000-7000-8000-000000000041"), limits = new("00000000-0000-7000-8000-000000000042"), pairs = new("00000000-0000-7000-8000-000000000043");
+        var catalog = new DataCatalog(
+            [
+                .. TestWorld.Catalog.Releases,
+                Listed(codes, "hcpcs", CatalogStatus.AvailableToLoad),
+                Listed(limits, "ncci-mue-practitioner", CatalogStatus.AvailableToLoad),
+                Listed(pairs, "ncci-ptp-practitioner", CatalogStatus.NeedsAdminReview),
+            ],
+            TestWorld.Catalog.Ready,
+            new Dictionary<string, string[]>());
+        api.Use(Snapshot, catalog);
+        var problem = await (await _client.Post("/api/v1/price", new { lines = new[] { DrugLine("1", "2026-12-10") } })).JsonAsync();
+        Assert.Equal("load", problem.GetProperty("data").GetProperty("outcome").GetString());
+        var load = problem.GetProperty("nextSteps")[0].GetProperty("request").GetProperty("body").GetProperty("releaseIds");
+        Assert.Equal([OctoberDrugs, codes, limits], load.EnumerateArray().Select(i => i.GetGuid()));
+
+        static CatalogRelease Listed(Guid id, string dataset, CatalogStatus status) => new()
+        {
+            Id = id,
+            Dataset = dataset,
+            Title = $"Synthetic {dataset} data",
+            Name = $"Synthetic {dataset} October 2026",
+            Year = 2026,
+            Month = 10,
+            Status = status,
+            TermsVerified = true,
+        };
     }
 
     [Fact]

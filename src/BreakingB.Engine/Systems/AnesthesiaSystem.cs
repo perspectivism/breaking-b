@@ -48,6 +48,8 @@ public sealed class AnesthesiaSystem : PaymentSystem
 
     public override IReadOnlyList<string> BaseDatasets { get; } = ["anesthesia", "anesthesia-base-units", "zip-locality"];
 
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["physician-fee-schedule"];
+
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new MedicalDirectionRule(1), new ChargeCap(LesserOf, 2)];
 
     /// <summary>The payment modifiers on the line.</summary>

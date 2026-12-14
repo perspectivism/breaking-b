@@ -22,7 +22,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 
 | Feature | Input | Output | Who decides |
 | --- | --- | --- | --- |
-| Ask about this price | Question, trace, CMS passages | Cited answer | The reader |
+| Ask about this price | Question, trace, the result's reasons, labels and checks, CMS passages | Cited answer | The reader |
 | Semantic search | Search text | Ranked codes, mixed with text matches | The user picks |
 | Plain-language explanation | A loaded description | Labeled text beside the original | The reader |
 | Web lookup | Approved fields only | Findings, apart from prices | The user |
@@ -143,7 +143,7 @@ As built in B10:
 - **Use this rate** sends `suppliedRate` with source `web_lookup` and the finding ID only; the server reads the amount and qualifiers from the record of the caller's own finding or a shared one, and refuses an expired or retired one with "This web finding is no longer available. Run the lookup again." The engine refuses the rate with `rate_mismatch` when the line's code, modifiers, date of service, contractor or locality differ from the finding's. The worksheet clears the choice when the line's modifiers, date or ZIP code change.
 - **Retries.** The gate tries a throttled (429) call up to 3 times in all, waiting for Foundry's `Retry-After` (at most 8 seconds) or 1 then 2 seconds. Each try passes the limits again and has its own ledger row. A call with no reply is not retried, since it may have been paid for.
 - **Asking with a finding.** When a line uses a web rate, or the question names a finding, Breaking B fetches the finding's page again and sends up to 8 passages about the code as documents (`G1`, …, at most 3 findings), cited by the page's provenance record.
-- **Not built in B10** ([open item 40](../open-items.md)): prices on candidates from a phrase; one lookup from a phrase that also finds the description and rate (it finds the code, and the rest comes from loaded data or a lookup from the result); **Ask about this price** on an unavailable estimate, which has no calculation to cite and already shows its reason and next steps.
+- **Not built in B10** ([open item 40](../open-items.md)): prices on candidates from a phrase; one lookup from a phrase that also finds the description and rate (it finds the code, and the rest comes from loaded data or a lookup from the result). **Ask about this price** on an unavailable estimate was built in F1, grounded in the result's records ([decision 0045](../adr/0045-one-click-data-and-grounded-gaps.md)).
 - **MCP.** `web_lookup` stores what would be sent for 10 minutes and returns a page address where the person confirms it in the web app; the agent reads the outcome with the approval ID.
 
 **Extraction schema:**

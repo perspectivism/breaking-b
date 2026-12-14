@@ -40,7 +40,13 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
         await Expect(held).ToContainTextAsync("Needs Admin review");
         await Expect(held).ToContainTextAsync(App.HeldDetail);
         await Expect(page.GetByText("Nothing listed for 2025.")).ToHaveCountAsync(2);
+
+        // A held release is the Admin's to review, so 2025 has nothing for Load all; 2026 does (ADR 0045).
+        var loadAll = page.GetByRole(AriaRole.Button, new() { Name = "Load all of", Exact = false });
+        await Expect(loadAll).ToHaveCountAsync(0);
         await page.GetByLabel("Year", new() { Exact = true }).SelectOptionAsync("2026");
+        await Expect(loadAll).ToHaveAccessibleNameAsync("Load all of 2026");
+        await Expect(loadAll).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^Loads every 2026 release not loaded yet"));
 
         var name = width == 1280 ? App.AmbulanceWide : App.AmbulanceNarrow;
         var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = name });
