@@ -502,16 +502,35 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                 return;
             }
 
-            foreach (var line in outcome.Result?.Lines.Where(l => only is null || l.Id == only) ?? [])
+            if (outcome.Result is not { } result)
+            {
+                return;
+            }
+
+            AddLines(result.Lines, result.Labels, string.Empty, only);
+            if (result.Provisional is { } provisional)
+            {
+                AddLines(provisional.Lines, provisional.Labels, "provisional estimate, ", only);
+            }
+
+            if (result.Supplied is { } supplied)
+            {
+                AddLines(supplied.Lines, supplied.Labels, "estimate with your supplied rate, ", only);
+            }
+        }
+
+        private void AddLines(IReadOnlyList<LineBodyResult> lines, IReadOnlyList<ReasonBody> labels, string scenario, string? only)
+        {
+            foreach (var line in lines.Where(l => only is null || l.Id == only))
             {
                 if (line.Unavailable is { } why)
                 {
-                    Add(line.Id, "why it could not be priced", why.Text, new { reason = why.Reason, availablePricingDates = Ranges(line.AvailablePricingDates), dataLoad = line.Data?.Outcome });
+                    Add(line.Id, scenario + "why it could not be priced", why.Text, new { reason = why.Reason, availablePricingDates = Ranges(line.AvailablePricingDates), dataLoad = line.Data?.Outcome });
                 }
 
                 foreach (var item in line.Attention)
                 {
-                    Add(line.Id, "needs attention", item.Text, new { reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) });
+                    Add(line.Id, scenario + "needs attention", item.Text, new { reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) });
                 }
 
                 foreach (var estimate in line.Estimates)
@@ -524,30 +543,30 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                             Remember(value);
                         }
 
-                        foreach (var scenario in amount.Scenarios ?? [])
+                        foreach (var met in amount.Scenarios ?? [])
                         {
-                            Remember(scenario.Value);
+                            Remember(met.Value);
                         }
 
                         if (amount is { Status: "unavailable", Reason: { } gap })
                         {
-                            Add(line.Id, $"{system}, why the {kind} amount is unavailable", gap.Text, new { paymentSystem = system, amount = kind, reason = gap.Reason });
+                            Add(line.Id, scenario + $"{system}, why the {kind} amount is unavailable", gap.Text, new { paymentSystem = system, amount = kind, reason = gap.Reason });
                         }
                     }
 
                     foreach (var label in estimate.Facts.Defaults)
                     {
-                        Add(line.Id, $"{system}, label", label.Text, new { paymentSystem = system, reason = label.Reason });
+                        Add(line.Id, scenario + $"{system}, label", label.Text, new { paymentSystem = system, reason = label.Reason });
                     }
 
                     foreach (var item in estimate.Attention)
                     {
-                        Add(line.Id, $"{system}, needs attention", item.Text, new { paymentSystem = system, reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) });
+                        Add(line.Id, scenario + $"{system}, needs attention", item.Text, new { paymentSystem = system, reason = item.Reason, affects = item.Affects, nextSteps = item.NextSteps.Select(s => s.Action) });
                     }
 
                     foreach (var check in estimate.Checks)
                     {
-                        Add(line.Id, $"{system}, check {check.Check}", $"{check.Check}: {check.Status}", new
+                        Add(line.Id, scenario + $"{system}, check {check.Check}", $"{check.Check}: {check.Status}", new
                         {
                             paymentSystem = system,
                             check = check.Check,
@@ -559,9 +578,9 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                 }
             }
 
-            foreach (var label in outcome.Result?.Labels ?? [])
+            foreach (var label in labels)
             {
-                Add(null, "label on the whole result", label.Text, new { reason = label.Reason });
+                Add(null, scenario + "label on the whole result", label.Text, new { reason = label.Reason });
             }
         }
 

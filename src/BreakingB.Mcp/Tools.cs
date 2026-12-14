@@ -232,19 +232,21 @@ public sealed class Tools(
 
     [McpServerTool(Name = "request_load", Title = "Load data", ReadOnly = false, Idempotent = true, Destructive = false, OpenWorld = false, UseStructuredContent = true)]
     [Description(
-        "Ask to load releases from the catalog, such as the ones a price result's load step names. A request for a release already loading joins it. "
+        "Ask to load releases from the catalog, such as the ones a price result's load step names, or all of a year. A request for a release already loading joins it. "
         + "Follow it with get_load_status. Held releases and licenses stay with an Admin in the web app.")]
     public async Task<LoadStatusBody> RequestLoadAsync(
         RequestContext<CallToolRequestParams> context,
-        [Description("From 1 to 50 release IDs.")] IReadOnlyList<Guid> releaseIds)
+        [Description("From 1 to 50 release IDs. Send these or year.")] IReadOnlyList<Guid>? releaseIds = null,
+        [Description("Load all of a calendar year: every release of it still to load, however many. Send this or releaseIds.")] int? year = null)
     {
-        if (releaseIds.Count is 0 or > 50)
+        var (releases, problem) = await catalog.ReleasesOfAsync(releaseIds ?? [], year);
+        if (problem is { } invalid)
         {
-            throw Invalid([new FieldError("releaseIds", "Name from 1 to 50 releases.")]);
+            throw Invalid([new FieldError(invalid.Field, invalid.Message)]);
         }
 
         var caller = CallerOf(context);
-        return await catalog.RequestLoadAsync(releaseIds, caller.Id, rights(caller), Today);
+        return await catalog.RequestLoadAsync(releases!, caller.Id, rights(caller), Today);
     }
 
     [McpServerTool(Name = "get_load_status", Title = "Follow a load", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]

@@ -25,7 +25,7 @@ public sealed record CatalogItem(
 public sealed record CatalogResponse(
     IReadOnlyList<CatalogItem> Items,
     [property: Description("The dates of service each dataset can price now.")] IReadOnlyList<ReadySpan> Ready,
-    [property: Description("For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request.")] IReadOnlyList<YearLoad> Years);
+    [property: Description("For each year listed, newest first, what Load all of it loads: every release of the year still to load, with those each needs, each once. Ask for it with the year in a load request.")] IReadOnlyList<YearLoad> Years);
 
 public sealed record YearLoad(int Year, [property: Description("Empty when the year has nothing to load.")] IReadOnlyList<Guid> Load);
 
@@ -33,7 +33,11 @@ public sealed record ReadySpan(string Dataset, [property: Description("The first
 
 public sealed record LoadRequestBody
 {
+    [Description("From 1 to 50 releases, such as a price result's load step names. Send this or year.")]
     public IReadOnlyList<Guid> ReleaseIds { get; init; } = [];
+
+    [Description("Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many (ADR 0045). Send this or releaseIds.")]
+    public int? Year { get; init; }
 }
 
 public sealed record LoadedRelease(
@@ -249,6 +253,31 @@ public sealed class CatalogService(NpgsqlDataSource database)
             items,
             [.. catalog.Ready.Where(s => dataset is null || s.Dataset == dataset).Select(s => new ReadySpan(s.Dataset, s.From, s.Until.AddDays(-1)))],
             [.. years]);
+    }
+
+    /// <summary>What Load all of a year asks for: every release of it still to load, with those each needs (ADR 0045).</summary>
+    public async Task<IReadOnlyList<Guid>> YearLoadAsync(int year) =>
+        (await ListAsync(null, year)).Years.SingleOrDefault()?.Load ?? [];
+
+    /// <summary>
+    /// The releases a load request names, or, for a year, every release of it still to load; null with the problem
+    /// when the request is not a valid one. The rights are checked for each release when the load is asked for.
+    /// </summary>
+    public async Task<(IReadOnlyList<Guid>? Releases, (string Field, string Message)? Problem)> ReleasesOfAsync(IReadOnlyList<Guid> releaseIds, int? year)
+    {
+        if ((year is null) == (releaseIds.Count == 0))
+        {
+            return (null, ("releaseIds", "Send releaseIds or year."));
+        }
+
+        if (year is { } y)
+        {
+            return y is < 1900 or > 9999
+                ? (null, ("year", "Enter a calendar year."))
+                : await YearLoadAsync(y) is { Count: > 0 } all ? (all, null) : (null, ("year", $"Nothing listed for {y} is left to load."));
+        }
+
+        return releaseIds.Count > 50 ? (null, ("releaseIds", "Name from 1 to 50 releases, or send year to load all of a year.")) : (releaseIds, null);
     }
 
     /// <summary>Asks for the releases, joining any load already asked for.</summary>

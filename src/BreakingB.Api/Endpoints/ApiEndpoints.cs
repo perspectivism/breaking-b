@@ -368,9 +368,10 @@ public static class ApiEndpoints
         LoadRequestBody body, CatalogService catalog, IdempotencyKeys keys, TimeProvider clock, HttpContext context,
         [FromHeader(Name = "Idempotency-Key")][System.ComponentModel.Description("1 to 255 characters. Send the same key only to retry the same request.")] string? key)
     {
-        if (body.ReleaseIds.Count is 0 or > 50)
+        var (releases, problem) = await catalog.ReleasesOfAsync(body.ReleaseIds, body.Year);
+        if (problem is { } invalid)
         {
-            return (ProblemHttpResult)Problems.Invalid([new FieldError("releaseIds", "Name from 1 to 50 releases.")]);
+            return (ProblemHttpResult)Problems.Invalid([new FieldError(invalid.Field, invalid.Message)]);
         }
 
         var caller = Caller.From(context.User);
@@ -381,7 +382,7 @@ public static class ApiEndpoints
 
         if (key is not null)
         {
-            var fingerprint = IdempotencyKeys.Fingerprint("POST", "/api/v1/catalog/loads", JsonSerializer.SerializeToUtf8Bytes(body.ReleaseIds.Order().ToList()));
+            var fingerprint = IdempotencyKeys.Fingerprint("POST", "/api/v1/catalog/loads", body.Year is { } year ? JsonSerializer.SerializeToUtf8Bytes(new { year }) : JsonSerializer.SerializeToUtf8Bytes(body.ReleaseIds.Order().ToList()));
             var claim = await keys.ClaimAsync(caller.Id, key, fingerprint, LoadKeyKept, context.RequestAborted);
             switch (claim.State)
             {
@@ -399,7 +400,7 @@ public static class ApiEndpoints
         LoadStatusBody status;
         try
         {
-            status = await catalog.RequestLoadAsync(body.ReleaseIds, caller.Id, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+            status = await catalog.RequestLoadAsync(releases!, caller.Id, Rights(context), DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
         }
         catch
         {

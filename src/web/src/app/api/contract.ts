@@ -7579,7 +7579,7 @@ export interface components {
       items: components['schemas']['CatalogItem'][];
       /** @description The dates of service each dataset can price now. */
       ready: components['schemas']['ReadySpan'][];
-      /** @description For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request. */
+      /** @description For each year listed, newest first, what Load all of it loads: every release of the year still to load, with those each needs, each once. Ask for it with the year in a load request. */
       years: components['schemas']['YearLoad'][];
     };
     CatalogStateBody: {
@@ -8402,7 +8402,13 @@ export interface components {
       status: string;
     };
     LoadRequestBody: {
+      /** @description From 1 to 50 releases, such as a price result's load step names. Send this or year. */
       releaseIds?: string[];
+      /**
+       * Format: int32
+       * @description Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many (ADR 0045). Send this or releaseIds.
+       */
+      year?: null | number | string;
     };
     LoadStatusBody: {
       /** Format: uuid */

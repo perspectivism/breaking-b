@@ -530,7 +530,7 @@ Reads only. Repeating a call has no further effect.
 | --- | --- | --- |
 | `items` | object[] |  |
 | `ready` | object[] | The dates of service each dataset can price now. |
-| `years` | object[] | For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request. |
+| `years` | object[] | For each year listed, newest first, what Load all of it loads: every release of the year still to load, with those each needs, each once. Ask for it with the year in a load request. |
 
 Example arguments:
 
@@ -720,13 +720,14 @@ Structured result:
 
 ## request_load
 
-**Load data.** Ask to load releases from the catalog, such as the ones a price result's load step names. A request for a release already loading joins it. Follow it with get_load_status. Held releases and licenses stay with an Admin in the web app.
+**Load data.** Ask to load releases from the catalog, such as the ones a price result's load step names, or all of a year. A request for a release already loading joins it. Follow it with get_load_status. Held releases and licenses stay with an Admin in the web app.
 
 Changes data: starts a load. Repeating a call has no further effect.
 
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |
-| `releaseIds` | string (uuid)[] | yes | From 1 to 50 release IDs. |
+| `releaseIds` | string (uuid)[] | no | From 1 to 50 release IDs. Send these or year. |
+| `year` | integer | no | Load all of a calendar year: every release of it still to load, however many. Send this or releaseIds. |
 
 | Result field | Type | Description |
 | --- | --- | --- |

@@ -1944,7 +1944,7 @@
           }
         },
         "years": {
-          "description": "For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request.",
+          "description": "For each year listed, newest first, what Load all of it loads: every release of the year still to load, with those each needs, each once. Ask for it with the year in a load request.",
           "type": "array",
           "items": {
             "type": "object",
@@ -4825,22 +4825,31 @@
   {
     "name": "request_load",
     "title": "Load data",
-    "description": "Ask to load releases from the catalog, such as the ones a price result\u0027s load step names. A request for a release already loading joins it. Follow it with get_load_status. Held releases and licenses stay with an Admin in the web app.",
+    "description": "Ask to load releases from the catalog, such as the ones a price result\u0027s load step names, or all of a year. A request for a release already loading joins it. Follow it with get_load_status. Held releases and licenses stay with an Admin in the web app.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "releaseIds": {
-          "description": "From 1 to 50 release IDs.",
-          "type": "array",
+          "description": "From 1 to 50 release IDs. Send these or year.",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string",
             "format": "uuid"
-          }
+          },
+          "default": null
+        },
+        "year": {
+          "description": "Load all of a calendar year: every release of it still to load, however many. Send this or releaseIds.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null
         }
-      },
-      "required": [
-        "releaseIds"
-      ]
+      }
     },
     "outputSchema": {
       "type": "object",

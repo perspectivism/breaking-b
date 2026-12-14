@@ -6404,7 +6404,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `items` | [CatalogItem](#catalogitem)[] | yes |  |
 | `ready` | [ReadySpan](#readyspan)[] | yes | The dates of service each dataset can price now. |
-| `years` | [YearLoad](#yearload)[] | yes | For each year listed, newest first, what Load all asks for: every release of the year still to load, with those each needs, each once. Send them in one load request. |
+| `years` | [YearLoad](#yearload)[] | yes | For each year listed, newest first, what Load all of it loads: every release of the year still to load, with those each needs, each once. Ask for it with the year in a load request. |
 
 ### CatalogStateBody
 
@@ -7202,7 +7202,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `releaseIds` | string (uuid)[] |  |  |
+| `releaseIds` | string (uuid)[] |  | From 1 to 50 releases, such as a price result's load step names. Send this or year. |
+| `year` | integer |  | Load all of a calendar year: every release of it the catalog lists as still to load, with those each needs, however many (ADR 0045). Send this or releaseIds. |
 
 ### LoadStatusBody
 

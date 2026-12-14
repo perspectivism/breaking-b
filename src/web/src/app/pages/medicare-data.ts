@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { Api, type Schemas } from '../api/api';
+import { Api, type LoadWhat, type Schemas } from '../api/api';
 import { Loads, loadFailure, loadOutcome, loadReason } from '../core/loads';
 import { Status, type StatusKind } from '../shared/status';
 
@@ -66,7 +66,7 @@ interface Dataset {
           class="primary"
           [attr.aria-disabled]="busy()"
           aria-describedby="load-all-hint"
-          (click)="load(yearLoad(), 'All of ' + year())"
+          (click)="load({ year: year() }, 'All of ' + year())"
         >
           Load all of {{ year() }}
         </button>
@@ -254,7 +254,7 @@ export class MedicareData {
     });
   }
 
-  protected async load(releaseIds: readonly string[], what: string): Promise<void> {
+  protected async load(releases: LoadWhat, what: string): Promise<void> {
     if (this.busy()) {
       return;
     }
@@ -263,7 +263,7 @@ export class MedicareData {
     this.notice.set(`Asking to load ${what}…`);
     try {
       const end = await this.loads.follow(
-        releaseIds,
+        releases,
         (status) => {
           this.notice.set(`${what}: ${loadOutcome(status)}`);
           this.refused.set(

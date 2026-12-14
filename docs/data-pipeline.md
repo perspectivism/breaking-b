@@ -303,7 +303,7 @@ A request becomes a job that `ingest commands` carries out; later requests for t
 
 One step loads everything a date needs ([decision 0045](adr/0045-one-click-data-and-grounded-gaps.md)). The rule decides the outcome from the datasets a line reports missing and those they depend on; when the caller may load them, the step also asks for every other dataset the line's payment systems read for the date that the caller may load, such as a hospital's wage index tables or the coding edit tables. A held or refused one of those does not stop the step; the reprice reports it if a line needs it. A line whose code set is missing names no payment system, so the step covers every system that reads the missing data.
 
-In the web app, the **Medicare data** page (linked in the footer) lists the releases by dataset and year, with the dates each dataset can price. **Load** asks for a release and the releases it needs to price the same dates; **Load year** asks for every release a dataset's year still needs; **Load all of `<year>`** asks for every release of the year shown, for every payment system, in one step. The catalog in the REST API and MCP returns the same list for each year as `years`. The page follows the load and says when it ends, or why a release was not loaded. The worksheet offers **Load data and reprice** where a result's next step is a load, saying how many files it loads, and code search offers **Load data for `<date>`** when no code set is loaded for the date and the caller may load one; the REST code search returns those releases as `load`.
+In the web app, the **Medicare data** page (linked in the footer) lists the releases by dataset and year, with the dates each dataset can price. **Load** asks for a release and the releases it needs to price the same dates; **Load year** asks for every release a dataset's year still needs; **Load all of `<year>`** asks for every release of the year shown, for every payment system, in one step. The catalog in the Representational State Transfer (REST) application programming interface (API) and the Model Context Protocol (MCP) server returns that list for each year as `years`, and a load request that names the `year` instead of release IDs loads all of it, however many releases it holds. The page follows the load and says when it ends, or why a release was not loaded. The worksheet offers **Load data and reprice** where a result's next step is a load, saying how many releases it loads, and code search offers **Load data for `<date>`** when no code set is loaded for the date and the caller may load one; the REST code search returns those releases as `load`.
 
 ## Recovery
 
@@ -335,7 +335,7 @@ An Admin changes these in administration; they are stored as `ingestion` in `ops
 | Applications that may load data      | None                    |
 | Limits for rows and amounts          | As in [Checks](#checks) |
 
-Publication, earlier years and limits can differ by dataset, and a dataset can be paused. Who may load data takes effect with the application programming interface that asks.
+Publication, earlier years and limits can differ by dataset, and a dataset can be paused. Who may load data takes effect with the API that asks.
 
 ## Not built yet
 

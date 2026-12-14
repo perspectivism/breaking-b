@@ -245,6 +245,7 @@ public sealed class DataGapTests
         Assert.Equal(["provider-taxonomy"], known.Except(named).Order(StringComparer.Ordinal));
         // Only a system's own: a hospital's wage index for the OPPS, a supplier's unit limits for equipment.
         Assert.Contains("ipps-wage-index", PricingEngine.Standard.Datasets["opps"]);
+        Assert.All(PricingEngine.Standard.Datasets.Values, d => Assert.Contains("hcpcs", d));
         Assert.DoesNotContain("ncci-mue-dme-supplier", PricingEngine.Standard.Datasets["opps"]);
         Assert.Contains("ncci-mue-dme-supplier", PricingEngine.Standard.Datasets["dmepos"]);
         Assert.DoesNotContain("opsf", PricingEngine.Standard.Datasets["dmepos"]);

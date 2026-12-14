@@ -231,8 +231,17 @@ Estimate unavailable, both widths:
 | <reason from the catalog>                              |
 | Available pricing dates: <ranges>                      |
 | [Load data and reprice]                                |
+| Loads all <n> Medicare releases this line's payment    |
+| rules read for its date, in one step.                  |
 | [Show provisional estimate as of <date>]               |
 | [Choose another date]                                  |
++--------------------------------------------------------+
++-- Ask about this price --------------------------------+
+| Ask questions to learn more about this result, such    |
+| as why a line could or couldn't be priced.             |
+| (Why couldn't this be priced?) (What would it take to  |
+|  price it?)                                            |
+| [ Ask a question                              ] [Ask]  |
 +--------------------------------------------------------+
 ```
 

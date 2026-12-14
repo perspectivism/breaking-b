@@ -61,6 +61,32 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, (await api.As("admin", Roles.Admin).Get(location)).StatusCode);
     }
 
+    // Load all of a year names the year, not its releases, so a year of more than the 50 a request may name loads in
+    // one request (ADR 0045). Synthetic releases.
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "API-03")]
+    public async Task Load_all_of_a_year_asks_for_every_release_of_it_in_one_request()
+    {
+        var listed = new List<Guid>();
+        for (var i = 1; i <= 55; i++)
+        {
+            listed.Add(await api.ReleaseAsync($"Whole year {i}", 2018));
+        }
+
+        var client = api.As("year-loader");
+        var response = await client.Post("/api/v1/catalog/loads", new { year = 2018 });
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var asked = (await response.JsonAsync()).GetProperty("releases").EnumerateArray().Select(r => r.GetProperty("releaseId").GetGuid());
+        Assert.Equal(listed.Order(), asked.Order());
+
+        // Releases or a year, not both nor neither; a year with nothing left to load, and more than 50 releases, are refused.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.Post("/api/v1/catalog/loads", new { releaseIds = listed.Take(1), year = 2018 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.Post("/api/v1/catalog/loads", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.Post("/api/v1/catalog/loads", new { year = 1990 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.Post("/api/v1/catalog/loads", new { releaseIds = listed.Take(51) })).StatusCode);
+    }
+
     [Fact]
     [Trait("Req", "ING-23")]
     [Trait("Req", "IAM-02")]

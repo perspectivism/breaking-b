@@ -38,9 +38,12 @@ public abstract class PaymentSystem
     /// </summary>
     protected virtual IReadOnlyList<string> OtherDatasets => [];
 
-    /// <summary>Every dataset it reads, so that one load brings all of them for a date (ING-23, ADR 0045).</summary>
+    /// <summary>
+    /// Every dataset it reads, so that one load brings all of them for a date (ING-23, ADR 0045): the code set, which
+    /// every line is checked against first, included.
+    /// </summary>
     public IReadOnlyList<string> Datasets =>
-        [.. BaseDatasets.Concat(OtherDatasets).Concat(EditDatasets(EditSetting)).Distinct().Order(StringComparer.Ordinal)];
+        [.. BaseDatasets.Append("hcpcs").Concat(OtherDatasets).Concat(EditDatasets(EditSetting)).Distinct().Order(StringComparer.Ordinal)];
 
     // CMS publishes PTP and add-on code edits for practitioners; DME MACs use only their MUEs (CodingEdits).
     private static string[] EditDatasets(EditSetting? setting) => setting switch

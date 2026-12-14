@@ -418,6 +418,10 @@ public sealed class OppsTests
         var waiting = Estimate(Done(Procedure, ccn: Children), data: untabled);
         Assert.Equal(ReasonCodes.NoDataForDate, waiting.Show()[0]);
         Assert.Equal("The ipps-wage-index data", waiting.Amounts[Enum.GetValues<AmountKind>()[0]].Reason!.Details["source"]);
+
+        // A special wage index is the record's own, and a reclassified hospital's is not worked out with or without them.
+        Assert.Equal("970.00", Estimate(Done(Procedure, ccn: Cancer), data: untabled).Show()[0]);
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: Reclassified), data: untabled).Show()[0]);
     }
 
     // A code only the OPPS pays here offers its setting, which no physician fee schedule rate asks for.

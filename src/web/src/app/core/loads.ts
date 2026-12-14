@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, type Schemas } from '../api/api';
+import { Api, type LoadWhat, type Schemas } from '../api/api';
 
 type LoadStatus = Schemas['LoadStatusBody'];
 
@@ -43,15 +43,15 @@ export class Loads {
   private readonly api = inject(Api);
 
   /**
-   * Asks for the releases, joining any load already running, then checks as often as the server asks until the
-   * load ends or `stopped` says to stop. Each status goes to `update`; the last is returned.
+   * Asks for the releases, or all of a year, joining any load already running, then checks as often as the server
+   * asks until the load ends or `stopped` says to stop. Each status goes to `update`; the last is returned.
    */
   async follow(
-    releaseIds: readonly string[],
+    what: LoadWhat,
     update: (status: LoadStatus) => void,
     stopped: () => boolean = () => false,
   ): Promise<LoadStatus> {
-    const first = await firstValueFrom(this.api.load(releaseIds));
+    const first = await firstValueFrom(this.api.load(what));
     let status = first.body as LoadStatus;
     update(status);
     const wait = Math.min(60, Math.max(1, Number(first.headers.get('Retry-After')) || defaultWait));

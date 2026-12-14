@@ -78,12 +78,14 @@ internal sealed record OppsProviderHospital(
     // adjust without it, as it prices drugs at any hospital.
     internal Reason? Unworkable(LineContext line)
     {
-        if (Tables is null)
+        var indicator = Provider.SpecialPayment?.Trim() ?? string.Empty;
+
+        // Only a hospital without an indicator reads the tables: a special wage index is the record's own.
+        if (indicator.Length == 0 && Tables is null)
         {
             return line.Data.Missing(line.Data.IppsWageIndex, line.Day);
         }
 
-        var indicator = Provider.SpecialPayment?.Trim() ?? string.Empty;
         string? why = indicator switch
         {
             "" when Area() is null => $"the inpatient wage index table for {line.Day.Year} has no wage index for CBSA {Provider.CbsaActual?.Trim() ?? "(none)"} in state {Provider.StateCode ?? "(none)"}",

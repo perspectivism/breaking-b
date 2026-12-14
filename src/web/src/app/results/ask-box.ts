@@ -41,7 +41,7 @@ export const partialQuestions: readonly string[] = ['Why is an amount missing?']
       <h3 id="ask-heading">Ask about this price</h3>
       <p class="hint">
         Ask questions to learn more about this result, such as why a line could or couldn't be
-        priced and what you can do next. Answers cite Breaking B's calculation and reasons and CMS
+        priced and what you can do next. Answers cite Breaking B's calculation, its reasons and CMS
         documents. AI never sets a price.
       </p>
       @if (!uploadMarked()) {

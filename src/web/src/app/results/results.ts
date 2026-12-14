@@ -91,8 +91,7 @@ import { checkWord, dataText, dollars, fillsText, systemName } from './view';
                 Load data and reprice
               </button>
               <p class="hint" id="load-files-hint">
-                Loads all {{ step.request?.body?.releaseIds?.length }} Medicare files this line's
-                payment rules read for its date, in one step.
+                {{ loadText(step) }}
               </p>
             }
             @if (u.offer; as offer) {
@@ -364,6 +363,14 @@ export class Results {
     if (key) {
       this.store.useFinding(key, use ? finding.id : '');
     }
+  }
+
+  /** What Load data and reprice loads, in a sentence (ADR 0045). */
+  protected loadText(step: Schemas['NextStepBody']): string {
+    const count = step.request?.body.releaseIds?.length ?? 0;
+    return count === 1
+      ? "Loads the Medicare release this line's payment rules read for its date."
+      : `Loads all ${String(count)} Medicare releases this line's payment rules read for its date, in one step.`;
   }
 
   /** What Ask about this price is about: the inputs last priced, whatever was edited since (WS-07, WS-05). */

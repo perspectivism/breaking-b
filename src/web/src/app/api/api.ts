@@ -3,6 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { components } from './contract';
 
+/** What a load asks for: releases by ID, or all of a calendar year. */
+export type LoadWhat = readonly string[] | { readonly year: number };
+
 /** The REST API's types (API-01), generated from its OpenAPI document. */
 export type Schemas = components['schemas'];
 
@@ -85,11 +88,11 @@ export class Api {
     );
   }
 
-  /** Asks to load releases; the answer carries Retry-After (ING-23). */
-  load(releaseIds: readonly string[]): Observable<HttpResponse<Schemas['LoadStatusBody']>> {
+  /** Asks to load releases, or all of a year; the answer carries Retry-After (ING-23, ADR 0045). */
+  load(what: LoadWhat): Observable<HttpResponse<Schemas['LoadStatusBody']>> {
     return this.http.post<Schemas['LoadStatusBody']>(
       '/api/v1/catalog/loads',
-      { releaseIds },
+      Array.isArray(what) ? { releaseIds: what } : what,
       { observe: 'response' },
     );
   }

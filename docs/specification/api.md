@@ -274,6 +274,7 @@ Next steps are in priority order, official data first; a step appears only if th
 | `GET /datasets` | `{"bundleId":"<id>","items":[{"dataset":"dmepos","title":"<title>","checkedAt":"<time>","heldSince":null,"releases":[{"releaseId":"<id>","name":"DME26-D","pricingDates":[{"from":"<date>","to":"<date>"}]}]}]}` |
 | `GET /catalog?dataset=dmepos&year=2026` | `{"items":[{"releaseId":"<id>","dataset":"dmepos","name":"DME26-D","year":2026,"status":"readyToPrice"}]}` |
 | `POST /catalog/loads` `{"releaseIds":["<id>"]}` | `202`, `Location`, `Retry-After`; `{"id":"<id>","status":"loading","releases":[{"releaseId":"<id>","status":"loading","reason":null}]}` |
+| `POST /catalog/loads` `{"year":2025}` | As above, for every release of 2025 still to load and those each needs |
 | `GET /catalog/loads/{id}` | `{"id":"<id>","status":"partial","releases":[{"releaseId":"<id>","status":"refused","reason":"needsAdminReview"}]}` |
 | `POST /locations/resolve` `{"zip":"<zip>","date":"2026-11-03"}` | `{"status":"notFound","zip":"<zip>","state":null,"reason":{"reason":"zip_unknown","text":"<from the catalog>"},"nearby":[]}`; `nearby` lists ZIP codes with their localities once a ZIP area source is loaded |
 | `POST /hospitals/search` `{"q":"<name>","date":"<date>"}` | `{"items":[{"ccn":"<number>","name":"<name>"}],"next":null}` (the CMS Certification Number) |
@@ -357,7 +358,7 @@ At `/mcp`, over stateless Streamable HTTP (protocol revision 2026-07-28, and the
 | `explain_price` | A pricing request and bundle ID | As `POST /explanations` |
 | `get_glossary` | Term | As `GET /glossary` |
 | `get_dataset_status` |  | As `GET /datasets` |
-| `list_catalog`, `request_load`, `get_load_status` | Filter; release IDs; load ID | As the REST catalog |
+| `list_catalog`, `request_load`, `get_load_status` | Filter; release IDs or a year; load ID | As the REST catalog |
 | `web_lookup` (paid; only if enabled) | Lines and fields | A preview and approval link; then per-field outcomes |
 
 ```json
