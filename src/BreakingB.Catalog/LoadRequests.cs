@@ -26,23 +26,27 @@ public static class LoadRequests
         foreach (var id in releases.Distinct())
         {
             var release = catalog.Releases.FirstOrDefault(r => r.Id == id);
-            var refusal = release is null ? LoadRefusal.NotFound
-                : release.Status is CatalogStatus.AwaitingLicense or CatalogStatus.NeedsAdminReview ? LoadRefusal.NeedsAdminReview
-                : release.Status == CatalogStatus.AvailableToLoad ? permission.Refuses(release, today)
-                : (LoadRefusal?)null;
-            if (refusal is not null || release!.Status == CatalogStatus.ReadyToPrice)
+            if (release is null || release.Status is CatalogStatus.ReadyToPrice or CatalogStatus.AwaitingLicense or CatalogStatus.NeedsAdminReview)
+            {
+                tickets.Add(new LoadTicket(id, null, false, release is null ? LoadRefusal.NotFound : release.Status == CatalogStatus.ReadyToPrice ? null : LoadRefusal.NeedsAdminReview));
+                continue;
+            }
+
+            // Work already asked for, an Admin's approval or retry included, is joined, never added to. A new load
+            // command is only for a caller the rights allow, also for a release a stalled load left mid-pipeline.
+            var open = await connection.QueryFirstOrDefaultAsync<Guid?>(
+                """
+                SELECT id FROM ops.release_command c WHERE release_id = @id AND action IN ('approve', 'load', 'retry')
+                  AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) ORDER BY action = 'load' DESC, id LIMIT 1
+                """,
+                new { id },
+                transaction);
+            if (open is null && permission.Refuses(release, today) is { } refusal)
             {
                 tickets.Add(new LoadTicket(id, null, false, refusal));
                 continue;
             }
 
-            var open = await connection.QueryFirstOrDefaultAsync<Guid?>(
-                """
-                SELECT id FROM ops.release_command c WHERE release_id = @id AND action = 'load'
-                  AND NOT EXISTS (SELECT FROM release.command_outcome o WHERE o.command_id = c.id) ORDER BY id LIMIT 1
-                """,
-                new { id },
-                transaction);
             var job = open ?? await connection.QuerySingleAsync<Guid>(
                 "INSERT INTO ops.release_command (release_id, action, requested_by) VALUES (@id, 'load', @requester) RETURNING id", new { id, requester }, transaction);
             await connection.ExecuteAsync(
@@ -58,7 +62,7 @@ public static class LoadRequests
         [.. await connection.QueryAsync<LoadJob>(
             """
             SELECT c.id AS Job, c.release_id AS Release, o.succeeded AS Succeeded, o.detail AS Detail
-            FROM ops.release_command c LEFT JOIN release.command_outcome o ON o.command_id = c.id WHERE c.id = ANY (@jobs) AND c.action = 'load' ORDER BY c.id
+            FROM ops.release_command c LEFT JOIN release.command_outcome o ON o.command_id = c.id WHERE c.id = ANY (@jobs) AND c.action IN ('approve', 'load', 'retry') ORDER BY c.id
             """,
             new { jobs = jobs.ToArray() })];
 }

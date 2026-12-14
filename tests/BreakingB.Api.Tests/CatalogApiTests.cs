@@ -101,6 +101,39 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         Assert.Equal(["refused", "notPermitted"], StatusFields.Select(p => release.GetProperty(p).GetString()));
     }
 
+    // Loading covers an Admin's retry and a load stalled mid-pipeline: a caller without the rights joins the first
+    // and is refused the second, and never adds a load command to either.
+    [Fact]
+    [Trait("Req", "ING-23")]
+    [Trait("Req", "IAM-02")]
+    public async Task Caller_without_rights_joins_an_admins_work_and_adds_none()
+    {
+        var (retried, stalled) = (await api.ReleaseAsync("Admin retry", 2025), await api.ReleaseAsync("Stalled", 2025));
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync("INSERT INTO ops.release_command (release_id, action, requested_by) VALUES (@retried, 'retry', 'an-admin')", new { retried });
+            await connection.ExecuteAsync("UPDATE release.release SET status = 'parsed' WHERE id = @stalled", new { stalled });
+        }
+
+        var load = await (await api.As("no-rights-app", Roles.ApiClient).Post("/api/v1/catalog/loads", new { releaseIds = new[] { retried, stalled } })).JsonAsync();
+
+        var byRelease = load.GetProperty("releases").EnumerateArray().ToDictionary(r => r.GetProperty("releaseId").GetGuid(), r => (r.GetProperty("status").GetString(), r.GetProperty("reason").GetString()));
+        Assert.Equal(("loading", null), byRelease[retried]);
+        Assert.Equal(("refused", "notPermitted"), byRelease[stalled]);
+        await using var check = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        Assert.Equal(0, await check.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.release_command WHERE action = 'load' AND release_id IN (@retried, @stalled)", new { retried, stalled }));
+    }
+
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task A_refused_request_frees_its_key()
+    {
+        var client = api.As("freed-key");
+        var key = Guid.NewGuid().ToString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostWithKeyAsync(client, key, new { year = 1951 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await PostWithKeyAsync(client, key, await api.ReleaseAsync("After a refusal", 2025))).StatusCode);
+    }
+
     [Fact]
     [Trait("Req", "API-03")]
     public async Task Identical_retry_returns_the_same_load_and_a_changed_one_is_refused()

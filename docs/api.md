@@ -28,7 +28,7 @@ Every path under `/api` needs sign-in, and every path but `/api/about` and the l
 
 | Caller | The token needs |
 | --- | --- |
-| A person, in the web app or their own program | The `app.access` scope, the web app's client ID or one the operator lists in `Authentication:Entra:RestClientIds`, and a role |
+| A person, in the web app or their own program | The `app.access` scope, the web app's client identifier (ID) or one the operator lists in `Authentication:Entra:RestClientIds`, and a role |
 | A program | The API client or Batch client application role, with no scope |
 | Administration, `/api/v1/admin` | The web app's own token and the Admin role; nothing else |
 
@@ -81,7 +81,7 @@ In a request of several lines the same members sit on each line, and the respons
 
 The body names one of:
 
-- `releaseIds`: 1 to 50 release identifiers (IDs) from `GET /api/v1/catalog`, such as a release's `load` list;
+- `releaseIds`: 1 to 50 release IDs from `GET /api/v1/catalog`, such as a release's `load` list;
 - `year`: a calendar year, to load every release of it still to load, with those each needs, however many, and join those already loading ([decision 0045](adr/0045-one-click-data-and-grounded-gaps.md)). A year with nothing to load or join is `400`.
 
 Send an `Idempotency-Key` header (1 to 255 characters) to retry safely, as the [Internet Engineering Task Force draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) describes:

@@ -299,7 +299,7 @@ The catalog (ING-23) lists every release CMS does, with a status: ready to price
 
 Of several, the lowest in the table is the headline. A paid web lookup is open only if every missing dataset is not listed or needs an Admin to load it.
 
-A request becomes a job that `ingest commands` carries out; later requests for the same release join it. Every request is audited.
+A request becomes a job that `ingest commands` carries out; later requests for the same release join it, and so does a request for a release an Admin is approving or retrying. A new job is added only for a caller the load rights allow, so joining never repeats an Admin's work. Every request is audited.
 
 One step loads everything a date needs ([decision 0045](adr/0045-one-click-data-and-grounded-gaps.md)). The rule decides the outcome from the datasets a line reports missing and those they depend on; when the caller may load them, the step also asks for every other dataset the line's payment systems read for the date that the caller may load, such as a hospital's wage index tables or the coding edit tables. A held or refused one of those does not stop the step; the reprice reports it if a line needs it. A line whose code set is missing names no payment system, so the step covers every system that reads the missing data.
 
