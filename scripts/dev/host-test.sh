@@ -36,7 +36,8 @@
 #      across pods while the api scales from two to three (SCL-11).
 #      With --previous: the previous release first, then upgrade, smoke,
 #      rollback with the migrated database kept, smoke.
-# Afterwards, also after a failure or an interrupt, it removes the
+# A failed step first prints its containers or pods, events and last log
+# lines. Afterwards, also after a failure or an interrupt, it removes the
 # cluster, the kubeconfig, the Compose project with its volumes, the
 # test images and the worktree. Your running stack, its volumes and
 # your Kubernetes configuration are never touched.
@@ -126,9 +127,33 @@ step() {
     --argjson seconds $(($(date +%s) - start)) '{name: $name, result: $result, seconds: $seconds}' >>"$steps_file"
   if [ "$rc" -ne 0 ]; then
     failed=1
+    ( set +e; diagnose "$1" ) >&2 2>&1 || true
     echo "host-test: step failed: $name" >&2
     exit 1
   fi
+}
+
+# What a failed step leaves behind, printed before cleanup removes it: the
+# containers or pods, their state and their last log lines. The synthetic
+# configuration holds no real data; passwords are read from files and never
+# logged.
+diagnose() {
+  case "$1" in
+    compose_test)
+      say "Compose containers"
+      dc --profile host-test ps --all
+      say "Compose logs (last 60 lines a container)"
+      dc --profile host-test logs --no-color --tail 60
+      ;;
+    database | install_previous | install_candidate | smoke | about | rate_limit | rollback)
+      say "Pods and jobs in $namespace"
+      k get pods,jobs -o wide
+      say "Recent events in $namespace"
+      k get events --sort-by=.lastTimestamp | tail -n 40
+      say "Logs (last 40 lines a container)"
+      k logs --all-containers --prefix --tail 40 -l "app.kubernetes.io/instance=$release"
+      ;;
+  esac
 }
 
 node_image() {
