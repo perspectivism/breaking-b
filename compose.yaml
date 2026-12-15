@@ -97,8 +97,8 @@ services:
 
   # One-shot: the schema, then each unit's login with only its roles
   # (DB-06). It alone reads the superuser's password and the units'.
-  # Their volumes sit beside the read-only bootstrap mount, not inside it,
-  # where Docker could not create their mount points.
+  # The units' volumes mount beside the read-only bootstrap mount: Docker
+  # cannot create mount points inside a read-only mount.
   migrate:
     <<: [*image, *hardened]
     command: [dotnet, BreakingB.Worker.dll, migrate]
