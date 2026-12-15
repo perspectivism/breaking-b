@@ -43,9 +43,9 @@ WORKDIR /app
 COPY --from=build /app/ ./
 USER $APP_UID
 EXPOSE 8080
-# The .NET base image runs everything through ENTRYPOINT ["/usr/bin/dotnet"].
-# Cleared, so a command runs as written: Compose, and Kubernetes for a pod
-# that sets no command, keep the entrypoint, and ["dotnet", ...] would run
-# the launcher on "dotnet", which it reads as a missing SDK command.
+# The .NET base image sets ENTRYPOINT ["/usr/bin/dotnet"], which Compose
+# keeps when a service sets only a command, and Kubernetes when a pod sets
+# none. Cleared, so ["dotnet", ...] runs as written, not as "dotnet dotnet
+# ...", which fails with exit 155 (no software development kit (SDK)).
 ENTRYPOINT []
 CMD ["dotnet", "BreakingB.Api.dll"]
