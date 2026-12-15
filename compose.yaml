@@ -97,6 +97,8 @@ services:
 
   # One-shot: the schema, then each unit's login with only its roles
   # (DB-06). It alone reads the superuser's password and the units'.
+  # Their volumes sit beside the read-only bootstrap mount, not inside it,
+  # where Docker could not create their mount points.
   migrate:
     <<: [*image, *hardened]
     command: [dotnet, BreakingB.Worker.dll, migrate]
@@ -107,22 +109,22 @@ services:
       <<: *app-environment
       ConnectionStrings__Database: Host=postgres;Database=breakingb;Username=postgres;SSL Mode=Disable
       Database__Logins__api__Name: breakingb_api
-      Database__Logins__api__PasswordFile: /run/breakingb/units/api/password
+      Database__Logins__api__PasswordFile: /run/breakingb-units/api/password
       Database__Logins__ingest__Name: breakingb_ingest
-      Database__Logins__ingest__PasswordFile: /run/breakingb/units/ingest/password
+      Database__Logins__ingest__PasswordFile: /run/breakingb-units/ingest/password
       Database__Logins__worker__Name: breakingb_worker
-      Database__Logins__worker__PasswordFile: /run/breakingb/units/worker/password
+      Database__Logins__worker__PasswordFile: /run/breakingb-units/worker/password
       Database__Readers__0__Name: breakingb_reader
-      Database__Readers__0__PasswordFile: /run/breakingb/units/reader/password
+      Database__Readers__0__PasswordFile: /run/breakingb-units/reader/password
     group_add: ["999"]
     networks: [data, telemetry]
     restart: "no"
     volumes:
-      - secrets-api:/run/breakingb/units/api:ro
+      - secrets-api:/run/breakingb-units/api:ro
       - secrets-bootstrap:/run/breakingb:ro
-      - secrets-ingest:/run/breakingb/units/ingest:ro
-      - secrets-reader:/run/breakingb/units/reader:ro
-      - secrets-worker:/run/breakingb/units/worker:ro
+      - secrets-ingest:/run/breakingb-units/ingest:ro
+      - secrets-reader:/run/breakingb-units/reader:ro
+      - secrets-worker:/run/breakingb-units/worker:ro
 
   # The web app, REST API and MCP server. ai-setup.sh calls it app.
   app:
