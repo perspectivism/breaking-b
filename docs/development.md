@@ -42,7 +42,7 @@ Pinned in `.devcontainer/Dockerfile` and `.devcontainer/devcontainer.json`. Down
 | Tool | Version | Source |
 | --- | --- | --- |
 | Base image | `mcr.microsoft.com/devcontainers/base` 3.0.14 (Ubuntu 24.04), by digest | Dockerfile |
-| .NET software development kit (SDK) | 10.0.404 | `dotnet` feature |
+| .NET software development kit (SDK) | 10.0.405 | `dotnet` feature |
 | Node.js long-term support (LTS), npm | 26.14.0 | `node` feature |
 | Azure command-line interface (CLI) | 2.94.0 | `azure-cli` feature |
 | Bicep | 0.49.2 | Dockerfile (the feature's download has no checksum); `AZURE_BICEP_USE_BINARY_FROM_PATH` points `az bicep` at it |

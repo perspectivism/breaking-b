@@ -9,7 +9,7 @@ RUN npm ci --ignore-scripts
 COPY src/web/ ./
 RUN npm run build
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:8e275ae10c1e25bad09a33afd15ae38a96fb8c7b7183b3a158a35d58e4dd46da AS build
 WORKDIR /repo
 COPY Directory.Build.props Directory.Packages.props global.json nuget.config .editorconfig LICENSE NOTICE ./
 COPY data/ai/ data/ai/
@@ -30,7 +30,7 @@ ARG SOURCE=""
 COPY scripts/build/build-metadata.sh /tmp/build-metadata.sh
 RUN sh /tmp/build-metadata.sh src/build-metadata.txt "$REVISION" "$SOURCE" > /app/build-metadata.json
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled@sha256:9ff147edbb811d8943cef69d05ede5b54f1420e90e3485e2a09150b7ebc0a832
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled@sha256:b0d2fb5222beaf8dd6501192a8cafbef42a04fcfcc72602ecd4c4e756aacc2fb
 ARG REVISION=""
 ARG SOURCE=""
 ARG VERSION=""
