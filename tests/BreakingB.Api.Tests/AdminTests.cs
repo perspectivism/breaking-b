@@ -33,7 +33,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await connection.ExecuteAsync(
             """
             DELETE FROM search.cpt_description; DELETE FROM ops.cpt_upload; DELETE FROM ops.ai_attestation; DELETE FROM ops.license_acceptance;
-            DELETE FROM release.cpt_removal_outcome; DELETE FROM ops.cpt_removal; DELETE FROM ops.setting WHERE key IN ('cpt', 'ai', 'retention');
+            DELETE FROM release.cpt_removal_outcome; DELETE FROM ops.cpt_removal; DELETE FROM ops.setting WHERE key IN ('ai', 'cpt', 'ingestion', 'retention');
             DELETE FROM release.license_text;
             INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
             VALUES (@LicenseSha, 'https://www.cms.gov/l', 'Synthetic license text.', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z');
