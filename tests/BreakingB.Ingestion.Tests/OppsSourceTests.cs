@@ -110,6 +110,7 @@ public sealed class OppsSourceTests
                 ",Addendum J for CY2026 complexity adjustments of combinations of comprehensive HCPCS codes,,,,,,,,",
                 "Primary HCPCS Code,Primary Short Descriptor,Primary SI,Primary APC Assignment,Secondary J1 or Add-on HCPCS Code,Secondary Short Descriptor,Secondary SI,Secondary APC Assignment,Complexity Adjusted HCPCS Assignment,Complexity Adjusted APC Assignment",
                 "C9600,Synthetic,J1,5193,C9601,Synthetic,J1,5192,C960A,5194",
+                "C9600,Synthetic,J1,5193,C9601,Synthetic,J1,5192,C960A,5194 ",
                 $"C9600,Synthetic,J1,5193,{one},Synthetic,J1,5072,C960B,5194")),
             (CompositeMember, Csv(
                 ",Addendum M.- HCPCS Codes for Assignment to Composite APCs for CY 2026,,,,",
@@ -132,6 +133,25 @@ public sealed class OppsSourceTests
         Assert.Equal(["C8901|8007 or 8008", "G0451|8010"], read[2].Read().Select(Flat));
         Assert.Equal(["990001"], read[3].Read().Select(Flat));
         Assert.Equal([1, 1, 1, 0], read.Select(r => r.LevelOneRowsDropped));
+    }
+
+    [Fact]
+    [Trait("Req", "DB-02")]
+    public void A_complexity_adjustment_repeated_in_every_cell_is_read_once_and_one_that_differs_is_not()
+    {
+        static List<string> Read(params string[] rows)
+        {
+            using var archive = new SourceArchive(new MemoryStream(Files.Zip((ComplexityMember, Csv([
+                "Primary HCPCS Code,Primary Short Descriptor,Primary SI,Primary APC Assignment,Secondary J1 or Add-on HCPCS Code,Secondary Short Descriptor,Secondary SI,Secondary APC Assignment,Complexity Adjusted HCPCS Assignment,Complexity Adjusted APC Assignment",
+                .. rows])))));
+            return [.. new MappedFile(archive, Definition("opps-rule").Files[1], keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat)];
+        }
+
+        const string Row = "C9600,Synthetic,J1,5193,C9601,Synthetic,J1,5192,C960A,5194";
+        Assert.Equal(["C9600|C9601|5194"], Read(Row, Row));
+        // Another value under the same key is left for the key check to refuse.
+        Assert.Equal(["C9600|C9601|5194", "C9600|C9601|5195"], Read(Row, Row.Replace(",5194", ",5195", StringComparison.Ordinal)));
+        Assert.Equal(2, Read(Row, Row.Replace("Synthetic,J1,5192", "Other,J1,5192", StringComparison.Ordinal)).Count);
     }
 
     [Theory]

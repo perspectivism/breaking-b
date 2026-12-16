@@ -131,7 +131,10 @@ function file(f) {
       : ` Lines with ${r.skip.map(code).join(" or ")} at character ${r.start} are skipped.`
     : "";
   const headers = f.headerRows === 0 ? " without column names" : "";
-  return `${code(f.member)}, ${format}${headers}, fills ${code(`ref.${f.table}`)}. Service dates: ${dates}.${layout}${records}\n\n| Published field | Loaded as | Type | Special values |\n| --- | --- | --- | --- |\n${rows.join("")}\n${ignored}`;
+  const repeats = f.repeatedRowsOnce
+    ? " A row that repeats another in every cell is read once."
+    : "";
+  return `${code(f.member)}, ${format}${headers}, fills ${code(`ref.${f.table}`)}. Service dates: ${dates}.${layout}${records}${repeats}\n\n| Published field | Loaded as | Type | Special values |\n| --- | --- | --- | --- |\n${rows.join("")}\n${ignored}`;
 }
 
 function rules(field) {

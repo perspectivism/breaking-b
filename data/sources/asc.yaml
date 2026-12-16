@@ -1,5 +1,5 @@
 dataset: asc
-version: 2
+version: 3
 title: Ambulatory surgical center payment rates
 landingPages:
   - https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda
@@ -100,6 +100,8 @@ files:
   - table: rate_asc_ancillary
     member: '(508-Version-[A-Za-z]{3}-\d{4}-ASC-BB|[A-Za-z]+ \d{4} ASC Addenda - Addendum BB\.\d{2}\.\d{2}\.\d{2,4})\.csv'
     format: csv
+    # The January 2026 file lists one row twice, the same in every column.
+    repeatedRowsOnce: true
     dates: { linkQuarter: true }
     notes: 'NOTE \d+:.*'
     fields:

@@ -1,5 +1,5 @@
 dataset: opps-rule
-version: 1
+version: 2
 title: Hospital outpatient payment rule addenda
 # The addenda CMS publishes with each year's OPPS/ASC final rule, on that rule's page, through CMS's license page. A new
 # year's rule page is added as a landing page (ING-17).
@@ -49,6 +49,8 @@ files:
   - table: opps_complexity
     member: '\d{4} (NFRM|FR) Addendum J ?- Complexity Adjustments[ .0-9]*\.csv'
     format: csv
+    # The 2026 NFRM file lists one pair of codes twice, the same in every column.
+    repeatedRowsOnce: true
     dates: { otherFiles: true }
     fields:
       primary_code: { column: Primary HCPCS Code, type: code }

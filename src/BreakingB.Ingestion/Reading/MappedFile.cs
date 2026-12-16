@@ -86,8 +86,14 @@ public sealed class MappedFile
     {
         LevelOneRowsDropped = 0;
         var placeholder = _mapping.Placeholder is null ? null : WholeName(_mapping.Placeholder);
+        var seen = _mapping.RepeatedRowsOnce ? new HashSet<string>(StringComparer.Ordinal) : null;
         foreach (var (row, cells) in Records())
         {
+            if (seen is not null && !seen.Add(string.Join('\u001f', cells.Select(c => c.Trim()))))
+            {
+                continue;
+            }
+
             if (placeholder is not null && Codes(cells).Any(c => c.Type == FieldType.Code && !IsLevelOne(c.Type, c.Text) && !IsLevelTwo(c.Type, c.Text) && placeholder.IsMatch(c.Text)))
             {
                 continue;

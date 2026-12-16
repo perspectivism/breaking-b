@@ -45,6 +45,12 @@ public sealed class FileMapping
     /// <summary>Columns known and not used that only some releases have, such as a mark CMS adds in later quarters.</summary>
     public List<string> IgnoreIfPresent { get; init; } = [];
 
+    /// <summary>
+    /// Whether a row that repeats an earlier one in every cell is read once, for a file known to repeat a row. Rows with
+    /// one key and any other difference are still refused, and without this any repeated key is (DB-02).
+    /// </summary>
+    public bool RepeatedRowsOnce { get; init; }
+
     /// <summary>Pattern for how the notes below the last row begin.</summary>
     public string? Notes { get; init; }
 

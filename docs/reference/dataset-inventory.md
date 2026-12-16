@@ -122,7 +122,7 @@ Ambulatory surgical center payment rates.
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `(508-Version-[A-Za-z]{3}-\d{4}-ASC-AA|[A-Za-z]+ \d{4} ASC Addenda - Addendum AA\.\d{2}\.\d{2}\.\d{2,4})\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_surgical`. Service dates: the quarter that the month its link names starts.
 
@@ -136,7 +136,7 @@ Ambulatory surgical center payment rates.
 
 Not used: `Short Descriptor`.
 
-`(508-Version-[A-Za-z]{3}-\d{4}-ASC-BB|[A-Za-z]+ \d{4} ASC Addenda - Addendum BB\.\d{2}\.\d{2}\.\d{2,4})\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_ancillary`. Service dates: the quarter that the month its link names starts.
+`(508-Version-[A-Za-z]{3}-\d{4}-ASC-BB|[A-Za-z]+ \d{4} ASC Addenda - Addendum BB\.\d{2}\.\d{2}\.\d{2,4})\.csv`, separated by commas, tabs or `|`, fills `ref.rate_asc_ancillary`. Service dates: the quarter that the month its link names starts. A row that repeats another in every cell is read once.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -677,7 +677,7 @@ Hospital outpatient payment rule addenda.
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | opps |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `\d{4} (NFRM|FR) Addendum J ?- Rank for Primary Assignment[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_rank`. Service dates: the calendar year its link names.
 
@@ -688,7 +688,7 @@ Hospital outpatient payment rule addenda.
 
 Not used: `Short Descriptor`, `SI`, `APC Assignment`, `APC Geometric Mean Cost of Single J1 Unit Claims`, `Full Claim Population Service Frequency`, `Single J1 Unit Claim Service Frequency`, `Geometric Mean Cost of Single J1 Unit Claims`, `Deleted Code`.
 
-`\d{4} (NFRM|FR) Addendum J ?- Complexity Adjustments[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_complexity`. Service dates: those of the release's other files.
+`\d{4} (NFRM|FR) Addendum J ?- Complexity Adjustments[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_complexity`. Service dates: those of the release's other files. A row that repeats another in every cell is read once.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |

@@ -1,5 +1,6 @@
 using BreakingB.Ingestion.Reading;
 using BreakingB.Ingestion.Sources;
+using BreakingB.Ingestion.Storage;
 using Xunit;
 
 namespace BreakingB.Ingestion.Tests;
@@ -99,22 +100,32 @@ public sealed class LicensedSourceTests
         };
         var definition = SourceDefinition.Parse(Repository.Source(dataset));
 
-        var (licensed, levelOne) = Read(path, definition, table, keepLevelOne: true);
-        var (unlicensed, dropped) = Read(path, definition, table, keepLevelOne: false);
+        var (licensed, levelOne, keys) = Read(path, definition, table, keepLevelOne: true);
+        var (unlicensed, dropped, _) = Read(path, definition, table, keepLevelOne: false);
 
         Assert.True(licensed >= least, $"{licensed} rows");
         Assert.Equal(levelOne, dropped);
         Assert.Equal(licensed, unlicensed + dropped);
+        // Each row has a key of its own, as loading requires (DB-02).
+        Assert.True(keys == licensed, $"{licensed - keys} rows repeat a key");
     }
 
-    // Counts only: the rows read, and the Level I rows among them (dropped without a license).
-    private static (int Rows, int Dropped) Read(string path, SourceDefinition definition, string table, bool keepLevelOne)
+    // Counts only: the rows read, the Level I rows among them (dropped without a license), and the distinct keys.
+    private static (int Rows, int Dropped, int Keys) Read(string path, SourceDefinition definition, string table, bool keepLevelOne)
     {
         using var stream = File.OpenRead(path);
         using var archive = new SourceArchive(stream);
         var mapping = definition.Files.Where(m => m.Table == table).Single(m => archive.Has(m.Member));
         var file = new MappedFile(archive, mapping, keepLevelOne, definition.Terms.LevelOne != LevelOneContent.Absent);
-        var rows = file.Read().Count();
-        return (rows, file.LevelOneRowsDropped);
+        var key = LoadTarget.Find(table).Keys.ToList();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var rows = 0;
+        foreach (var record in file.Read())
+        {
+            rows++;
+            keys.Add(string.Join('\u001f', key.Select(k => Convert.ToString(record.Fields[k].Value, System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
+        return (rows, file.LevelOneRowsDropped, keys.Count);
     }
 }
