@@ -34,7 +34,7 @@ public sealed class LabLicensedTests
     {
         var file = $"26clabq{quarter}.zip";
         var path = Path.Combine(Folder, file);
-        Assert.SkipUnless(File.Exists(path), "No licensed files here.");
+        LicensedFiles.Require(path);
         var day = DateOnly.ParseExact(last, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var data = await LoadAsync(path, file, $"26CLABQ{quarter}");
         data = data with { Codes = Sample.Codes(data.Lab.Releases.Single().Data.Rates.Keys.Select(k => k.Code).Distinct(), ["QW"]) };

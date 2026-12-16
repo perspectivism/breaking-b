@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using BreakingB.Engine;
@@ -8,48 +9,68 @@ using Xunit;
 namespace BreakingB.Accuracy.Tests;
 
 /// <summary>
-/// Licensed tier (TST-04): the physician fee schedule against CMS's national payment amount file, for every HCPCS
-/// Level II row, where the licensed copies are in data/licensed/; and, loaded under an accepted license
-/// (decision 0046), for every Level I row in every eighth locality. Failures name a Level I row by its line in the file,
-/// never by its code. Skipped elsewhere; it writes nothing, so no amount or code from these files is committed.
-/// Expected amounts: PFALL27A.txt in pfrev27a-posted-11-12-2026.zip, from
-/// https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file, retrieved 2026-12-11.
+/// Licensed tier (TST-04): the physician fee schedule against CMS's national payment amount files, for every row of
+/// every locality, Level I rows under an accepted license (decision 0046), in each quarter's release paired with its own
+/// relative value file. 26A and 27A are CMS's whole schedules; 26B to 26D hold the rows CMS revised that quarter. Failures
+/// name a Level I row by its line in the file, never by its code. Skipped where the files are not, as in CI; it writes
+/// nothing, so no amount or code from these files is committed.
+/// Expected amounts: the PFREV releases on https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file,
+/// retrieved 2026-12-16, with relative values from https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files,
+/// retrieved 2026-12-16.
 /// </summary>
 public sealed class PhysicianLicensedTests
 {
     private const string Page = "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files";
-    private const string RelativeValues = "rvu27a-updated-11-24-2026.zip";
-    private const string PaymentAmounts = "pfrev27a-posted-11-12-2026.zip";
-    private const string Release = "RVU27A";
 
-    // The payment amount file was posted before the relative value file's update of 2026-11-24, which changed this code.
-    private static readonly HashSet<string> ChangedSince = ["G0903"];
+    // Each payment amount file with the relative value release CMS posted for the same quarter, the link text CMS gives that
+    // release, a date of service in the quarter, and the ZIP code file's effective year and quarter.
+    private static readonly Quarter[] Quarters =
+    [
+        new("26A", "rvu26a.zip", "RVU26A - Updated 12/29/2025 (ZIP)", "pfrev26a-updated-12-29-2025.zip", new(2026, 1, 15), "20261"),
+        new("26B", "rvu26b-updated-05-01-2026.zip", "RVU26B - Updated 05/01/2026 (ZIP)", "pfrev26b-updated-03-10-2026.zip", new(2026, 4, 15), "20262"),
+        new("26C", "rvu26c-updated-06-30-2026.zip", "RVU26C - Updated 06/30/2026 (ZIP)", "pfrev26c-posted-06-30-2026.zip", new(2026, 7, 15), "20263"),
+        new("26D", "rvu26d-updated-08-26-2026.zip", "RVU26D - Updated 08/26/2026 (ZIP)", "pfrev26d-posted-08-25-2026.zip", new(2026, 10, 15), "20264"),
+        new("27A", "rvu27a-updated-12-08-2026.zip", "RVU27A - Updated 12/08/2026 (ZIP)", "pfrev27a-posted-12-08-2026.zip", new(2027, 1, 15), "20271"),
+    ];
 
-    private static readonly string Folder = Path.Combine(Repository.Root, "data", "licensed");
+    public static TheoryData<string, bool> Cases()
+    {
+        var cases = new TheoryData<string, bool>();
+        foreach (var quarter in Quarters)
+        {
+            cases.Add(quarter.Name, false);
+            cases.Add(quarter.Name, true);
+        }
+
+        return cases;
+    }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [MemberData(nameof(Cases))]
     [Trait("Req", "TST-04")]
     [Trait("Req", "ADJ-10")]
     [Trait("Req", "CPT-02")]
     [Trait("Rule", "physician-fee-schedule.formula")]
     [Trait("Rule", "physician-fee-schedule.imaging-cap")]
-    public async Task Every_amount_matches_the_national_payment_amount_file(bool levelOne)
+    public async Task Every_amount_matches_the_national_payment_amount_file(string name, bool levelOne)
     {
-        var (relative, amounts) = (Path.Combine(Folder, RelativeValues), Path.Combine(Folder, PaymentAmounts));
-        Assert.SkipUnless(File.Exists(relative) && File.Exists(amounts), "No licensed files here.");
+        var quarter = Quarters.Single(q => q.Name == name);
+        var (relative, amounts) = (Path.Combine(LicensedFiles.Folder, quarter.RelativeValues), Path.Combine(LicensedFiles.Folder, quarter.Amounts));
+        LicensedFiles.Require(relative, amounts);
         var zips = Localities(relative).Select((l, i) => (l, Zip: (i + 1).ToString("D5", CultureInfo.InvariantCulture))).ToDictionary(z => z.l, z => z.Zip);
-        var data = await LoadAsync(relative, zips, levelOne);
+        var data = await LoadAsync(quarter, relative, zips, levelOne);
 
-        // Under the license, the Level I rows of every eighth locality: the Level II run covers every locality.
-        var sampled = zips.Keys.Order().Where((_, i) => i % 8 == 0).ToHashSet();
-        var rows = Rows(amounts).Where(r => levelOne ? r.LevelOne && sampled.Contains((r.Contractor, r.Locality)) : !r.LevelOne).ToList();
+        // A revision file may revise rows of one level only, so a level can have none; the file as a whole cannot.
+        var all = Rows(amounts).ToList();
+        Assert.NotEmpty(all);
+        var rows = all.Where(r => r.LevelOne == levelOne).ToList();
         var modifiers = rows.Select(r => r.Modifier).Where(m => m.Length > 0).Append("TC").Distinct().ToList();
         data = data with { Codes = Sample.Codes(data.Physician.Releases.Single().Data.Codes, modifiers) };
 
-        var (compared, mismatched) = (0, new List<string>());
-        foreach (var row in rows)
+        // Pricing only reads the snapshot, so the rows are priced in parallel; a race would show as a mismatch.
+        var mismatched = new ConcurrentBag<string>();
+        var compared = 0;
+        Parallel.ForEach(rows, row =>
         {
             foreach (var (setting, expected) in new[] { (PhysicianSystem.NonFacility, row.NonFacility), (PhysicianSystem.Facility, row.Facility) })
             {
@@ -58,7 +79,7 @@ public sealed class PhysicianLicensedTests
                     Id = "1",
                     Code = row.Code,
                     Modifiers = row.Modifier.Length == 0 ? [] : [row.Modifier],
-                    DateOfService = new DateOnly(2027, 1, 15),
+                    DateOfService = quarter.Service,
                     Zip = zips[(row.Contractor, row.Locality)],
                     Setting = setting,
                     Qualifying = row.Qualifying,
@@ -66,17 +87,18 @@ public sealed class PhysicianLicensedTests
                 var priced = Sample.PriceLine(line, data);
                 var allowed = priced.Estimates.Count > 0 ? priced.Estimates[0].Amounts[AmountKind.Allowed] : null;
                 var actual = allowed?.Value;
-                compared++;
-                if (actual != expected && !ChangedSince.Contains(row.Code))
+                Interlocked.Increment(ref compared);
+                if (actual != expected)
                 {
-                    mismatched.Add($"{(row.LevelOne ? $"Level I row at line {row.Line}" : $"{row.Code} {row.Modifier}")} {row.Contractor}/{row.Locality} {setting} qp={row.Qualifying}: {expected} expected, {actual?.ToString(CultureInfo.InvariantCulture) ?? allowed?.Reason?.Code ?? priced.Unavailable?.Code ?? "none"}");
+                    mismatched.Add($"{(row.LevelOne ? $"Level I row at line {row.Line} of {row.File}" : $"{row.Code} {row.Modifier}")} {row.Contractor}/{row.Locality} {setting} qp={row.Qualifying}: {expected} expected, {actual?.ToString(CultureInfo.InvariantCulture) ?? allowed?.Reason?.Code ?? priced.Unavailable?.Code ?? "none"}");
                 }
             }
-        }
+        });
 
-        Assert.True(compared > 100_000, $"{compared} amounts compared");
-        TestContext.Current.SendDiagnosticMessage($"{compared} amounts of {(levelOne ? "Level I" : "Level II")} rows compared");
-        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {compared} differ, such as:\n{string.Join('\n', mismatched.Take(20))}");
+        Assert.Equal(rows.Count * 2, compared);
+        Assert.True(compared >= quarter.Least, $"{compared} amounts compared");
+        TestContext.Current.SendDiagnosticMessage($"{quarter.Name} {(levelOne ? "Level I" : "Level II")}: {compared} amounts compared, {mismatched.Count} differ");
+        Assert.True(mismatched.IsEmpty, $"{quarter.Name}: {mismatched.Count} of {compared} differ, such as:\n{string.Join('\n', mismatched.Order(StringComparer.Ordinal).Take(20))}");
     }
 
     // The contractors and localities of the release's GPCI file, which the ZIP code file must list too.
@@ -96,13 +118,13 @@ public sealed class PhysicianLicensedTests
         return found;
     }
 
-    private static async Task<Snapshot> LoadAsync(string relative, Dictionary<(string Contractor, string Locality), string> zips, bool levelOne)
+    private static async Task<Snapshot> LoadAsync(Quarter quarter, string relative, Dictionary<(string Contractor, string Locality), string> zips, bool levelOne)
     {
         await using var bench = await Bench.CreateAsync("physician-fee-schedule", "zip-locality");
         if (levelOne)
         {
             // The license page CMS shows for the file's path, and an Admin's acceptance of its text.
-            bench.Cms.Page("https://www.cms.gov/license/ama?file=/files/zip/" + RelativeValues, "<h1>The terms.</h1>");
+            bench.Cms.Page("https://www.cms.gov/license/ama?file=/files/zip/" + quarter.RelativeValues, "<h1>The terms.</h1>");
             await bench.ExecuteAsync(
                 """
                 INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
@@ -111,30 +133,64 @@ public sealed class PhysicianLicensedTests
                 new { sha = BreakingB.Ingestion.Download.PageText.Sha256("The terms.") });
         }
 
+        var release = "RVU" + quarter.Name;
+        var releasePage = $"{Page}/{release.ToLowerInvariant()}";
         bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
-        bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, [.. zips.Select(z => $"XX{z.Value}{z.Key.Contractor}{z.Key.Locality} Z9   0 A".PadRight(75) + "20271")]));
-        bench.Cms.Links(Page, (Release, "/medicare/payment/fee-schedules/physician/pfs-relative-value-files/rvu27a"));
-        bench.Cms.Links($"{Page}/rvu27a", ("RVU27A - Updated 11/24/2026 (ZIP)", "/files/zip/" + RelativeValues));
-        bench.Cms.File("/files/zip/" + RelativeValues, await File.ReadAllBytesAsync(relative, TestContext.Current.CancellationToken));
+        bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, [.. zips.Select(z => $"XX{z.Value}{z.Key.Contractor}{z.Key.Locality} Z9   0 A".PadRight(75) + quarter.ZipQuarter)]));
+        bench.Cms.Links(Page, (release, new Uri(releasePage).AbsolutePath));
+        bench.Cms.Links(releasePage, (quarter.LinkText, "/files/zip/" + quarter.RelativeValues));
+        bench.Cms.File("/files/zip/" + quarter.RelativeValues, await File.ReadAllBytesAsync(relative, TestContext.Current.CancellationToken));
         await bench.CheckAsync();
-        var held = await bench.QueryAsync<string>("SELECT coalesce(held_detail, '') FROM release.release WHERE name = @name", new { name = Release });
-        Assert.True(await bench.StatusAsync(Release) == "published", held);
+        var held = await bench.QueryAsync<string>("SELECT coalesce(held_detail, '') FROM release.release WHERE name = @name", new { name = release });
+        Assert.True(await bench.StatusAsync(release) == "published", held);
         await using var connection = await bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
         return await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"));
     }
 
-    // The paid statuses' rows, by the positions in the file's layout (PF27PA.pdf); OPPS-capped rows carry the capped
-    // amount. A row is Level I by its code or its modifier.
+    // Every payment amount file of a release: 2027's one, whose column 133 says whether a row is a qualifying participant's,
+    // and 2026's two inner archives, one of qualifying participants' amounts (_QP) and one of the others' (_nonQP).
     private static IEnumerable<Row> Rows(string path)
     {
         using var archive = ZipFile.OpenRead(path);
-        var entry = archive.Entries.Single(e => e.Name.StartsWith("PFALL", StringComparison.Ordinal) && e.Name.EndsWith(".txt", StringComparison.Ordinal));
-        using var reader = new StreamReader(entry.Open(), System.Text.Encoding.Latin1);
+        foreach (var entry in archive.Entries.Where(e => e.Name.EndsWith(".txt", StringComparison.Ordinal)))
+        {
+            foreach (var row in Rows(entry.Open(), entry.Name, qualifying: null))
+            {
+                yield return row;
+            }
+        }
+
+        foreach (var inner in archive.Entries.Where(e => e.Name.EndsWith(".zip", StringComparison.Ordinal)))
+        {
+            var qualifying = inner.Name.Contains("_nonQP", StringComparison.Ordinal)
+                ? false
+                : inner.Name.Contains("_QP", StringComparison.Ordinal) ? true : throw new InvalidDataException($"{inner.Name} names neither kind of amount.");
+            using var copy = new MemoryStream();
+            using (var stream = inner.Open())
+            {
+                stream.CopyTo(copy);
+            }
+
+            copy.Position = 0;
+            using var nested = new ZipArchive(copy);
+            var text = nested.Entries.Single(e => e.Name.EndsWith(".txt", StringComparison.Ordinal));
+            foreach (var row in Rows(text.Open(), $"{inner.Name}/{text.Name}", qualifying))
+            {
+                yield return row;
+            }
+        }
+    }
+
+    // The paid statuses' rows, by the positions in the file's layout (PF26PA.pdf, PF27PA.pdf); OPPS-capped rows carry the
+    // capped amount. A row is Level I by its code or its modifier.
+    private static IEnumerable<Row> Rows(Stream stream, string file, bool? qualifying)
+    {
+        using var reader = new StreamReader(stream, System.Text.Encoding.Latin1);
         var number = 0;
         while (reader.ReadLine() is { } text)
         {
             number++;
-            if (text.Length < 133)
+            if (text.Length < 129)
             {
                 continue;
             }
@@ -155,12 +211,24 @@ public sealed class PhysicianLicensedTests
                 At(17, 18),
                 capped ? Math.Min(Amount(35, 44), Amount(107, 116)) : Amount(35, 44),
                 capped ? Math.Min(Amount(48, 57), Amount(120, 129)) : Amount(48, 57),
-                At(133, 133) == "1",
+                qualifying ?? At(133, 133) switch
+                {
+                    "1" => true,
+                    "9" => false,
+                    var other => throw new InvalidDataException($"Line {number} of {file} has QPP indicator '{other}'."),
+                },
                 CodeShape.IsLevelOne(code) || CodeShape.IsLevelOneModifier(modifier),
+                file,
                 number);
         }
     }
 
+    private sealed record Quarter(string Name, string RelativeValues, string LinkText, string Amounts, DateOnly Service, string ZipQuarter)
+    {
+        // A whole schedule compares hundreds of thousands of amounts at each level; a quarter's revisions, whatever it revised.
+        public int Least => Name.EndsWith('A') ? 100_000 : 0;
+    }
+
     private sealed record Row(
-        string Code, string Modifier, string Contractor, string Locality, decimal NonFacility, decimal Facility, bool Qualifying, bool LevelOne, int Line);
+        string Code, string Modifier, string Contractor, string Locality, decimal NonFacility, decimal Facility, bool Qualifying, bool LevelOne, string File, int Line);
 }

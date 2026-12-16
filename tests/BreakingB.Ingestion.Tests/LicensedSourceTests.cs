@@ -24,9 +24,9 @@ public sealed class LicensedSourceTests
         { "rvu26d-updated-08-26-2026.zip", "rate_pfs", 15000 },
         { "rvu26d-updated-08-26-2026.zip", "rate_pfs_qp", 10000 },
         { "rvu26d-updated-08-26-2026.zip", "pfs_gpci", 100 },
-        { "rvu27a-updated-11-24-2026.zip", "rate_pfs", 15000 },
-        { "rvu27a-updated-11-24-2026.zip", "rate_pfs_qp", 15000 },
-        { "rvu27a-updated-11-24-2026.zip", "pfs_gpci", 100 },
+        { "rvu27a-updated-12-08-2026.zip", "rate_pfs", 15000 },
+        { "rvu27a-updated-12-08-2026.zip", "rate_pfs_qp", 15000 },
+        { "rvu27a-updated-12-08-2026.zip", "pfs_gpci", 100 },
         // Earlier years under other names; 2013's codes lost their leading zeros.
         { "2010anesbase.zip", "anesthesia_base_units", 200 },
         { "2011anesbasefin.zip", "anesthesia_base_units", 200 },
@@ -94,7 +94,7 @@ public sealed class LicensedSourceTests
     public void A_licensed_file_is_read_whole_with_a_license_and_without_Level_I_rows_without_one(string file, string table, int least)
     {
         var path = Path.Combine(Folder, file);
-        Assert.SkipUnless(File.Exists(path), "No licensed files here.");
+        LicensedFiles.Require(path);
         // A table several datasets fill names its dataset too.
         var named = table.Split('|') is [var t, var d] ? d : null;
         table = named is null ? table : table.Split('|')[0];

@@ -40,7 +40,7 @@ public sealed class AscLicensedTests
     [Trait("Rule", "asc.wage-index")]
     public async Task Every_row_prices_as_the_contractor_lists_it()
     {
-        Assert.SkipUnless(new[] { Addenda, WageIndex, NextWageIndex, Contractor }.All(f => File.Exists(Path.Combine(Folder, f))), "No licensed files here.");
+        LicensedFiles.Require(new[] { Addenda, WageIndex, NextWageIndex, Contractor }.Select(f => Path.Combine(Folder, f)));
         var rows = Rows(Path.Combine(Folder, Contractor)).ToList();
         var data = await LoadAsync(rows.Select(r => r.Code));
 

@@ -41,7 +41,7 @@ public sealed class OppsLicensedTests
     [Trait("Rule", "opps.wage-index")]
     public async Task Every_row_paid_alone_prices_at_its_published_rate_where_the_wage_index_is_1()
     {
-        Assert.SkipUnless(File.Exists(Path.Combine(Folder, Addendum)), "No licensed files here.");
+        LicensedFiles.Require(Path.Combine(Folder, Addendum));
         var data = await LoadAsync();
         var rows = data.Opps.Releases.Single().Data.Codes.Where(r => Alone.Contains(r.Value.Indicator) && r.Value.Rate is not null).ToList();
         data = data with

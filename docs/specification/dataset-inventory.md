@@ -52,7 +52,7 @@ Layout notes:
 | Dataset | Location | Cadence | Route | CPT |
 | --- | --- | --- | --- | --- |
 | Physician relative values ([rules](../payment-systems/physician-fee-schedule.md)) | [Relative value files](https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files) | Quarterly (`RVU26A` to `RVU26D`, `RVU27A`) | Direct | Yes |
-| Physician national payment amounts | [National payment file](https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file) | `PFREV27A` listed | Not checked | Yes |
+| Physician national payment amounts | [National payment file](https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file) | `PFREV26A` to `PFREV26D` and `PFREV27A` listed | Direct | Yes |
 | Anesthesia conversion factors ([rules](../payment-systems/anesthesia.md)) | [Anesthesiologists center](https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center) | Yearly; 2027 out | Direct | No |
 | Anesthesia base units | Same page | Last posted 2022 | Direct | Yes |
 | Clinical laboratory ([rules](../payment-systems/clinical-lab.md)) | [Files](https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files) | Quarterly (`26CLABQ1` to `26CLABQ4`) | License page, linked from each quarter's page | Yes: 2,195 of 2,243 rows in the fourth quarter of 2026 |
@@ -128,55 +128,7 @@ The CGS guides say they are for conducting Medicare business only. Breaking B ci
 
 ## Licensed artifacts
 
-The licensed tier needs two sets of terms accepted before its files are downloaded: the [CMS license page](https://www.cms.gov/license/ama) text with the copyright line 1995 to 2025, and those of First Coast. The files were downloaded that day to the local `data/licensed/` folder. Agents never open them.
-
-| Needed for | File | SHA-256 |
-| --- | --- | --- |
-| Accuracy tests | `pfrev26d-posted-08-25-2026.zip` | `4a6130bcceb35932cb5fb22966108c5b844fa5e87de8b1c5a9e7b3cb5cdfb85f` |
-| Accuracy tests | `pfrev27a-posted-11-12-2026.zip` | `08e97cbc29fbc5e80b6bc5f2151b73531adedc9c4d392179575ec7beb2880c02` |
-| R2 coding edits | `add-code-edits-medicare-effective-10012026.zip` | `5db57504bfb8c1c4d45b901506ba4ac6a9c8990523cfec42ae253e095c041465` |
-| R2 coding edits | `medicare-ncci-2026-q4-hospital-ptp-edits-ccioph-v323r0-f1.zip` | `fdf7651190e17f601e9a7112ea9a3107d078469c3bb49a42a79785afc4e83fe6` |
-| R2 coding edits | `medicare-ncci-2026q4-hospital-ptp-edits-ccioph-v323r0-f2.zip` | `5f39fb6295824ad7199a10eb97c91d478def1ad1a06052dda4879c25efd7004f` |
-| R2 coding edits | `medicare-ncci-2026q4-hospital-ptp-edits-ccioph-v323r0-f3.zip` | `e323c7c723c9a8ba67e01e6c82f695e2e605877f1404b4d9a02e133c16b685a9` |
-| R2 coding edits | `medicare-ncci-2026q4-hospital-ptp-edits-ccioph-v323r0-f4.zip` | `0e731c4c0f5a2150d1c7d9fced946f2ac06421a538b7a78fc093bf17eb64912b` |
-| R2 coding edits | `medicare-ncci-2026q4-practitioner-ptp-edits-ccipra-v323r0-f1.zip` | `40adc15de0b5cf9470f874b4a0183a2edb285783f2c1c3db35ab27e1a0b032e2` |
-| R2 coding edits | `medicare-ncci-2026q4-practitioner-ptp-edits-ccipra-v323r0-f2.zip` | `e0c916cc5b0bf1b7d1dea454a02f024fa1f8b8c819da0f86f144ab1d6ff5343d` |
-| R2 coding edits | `medicare-ncci-2026q4-practitioner-ptp-edits-ccipra-v323r0-f3.zip` | `79024324e5f2ac9666a5183c9b256a79cd217f1c495d0f69d53c2a1b9d98b208` |
-| R2 coding edits | `medicare-ncci-2026q4-practitioner-ptp-edits-ccipra-v323r0-f4.zip` | `028a6d91e27ab177a70f125db22f3f3e898f66345852e7f5470e2065796ef545` |
-| R2 coding edits | `medicare-ncci-q1-2027-dme-supplier-services-mue-table.zip` | `bdac9f4b77896c495bd7294d4b919f9436cf8d2767abf399973980f9e8a913c1` |
-| R2 coding edits | `medicare-ncci-q1-2027-facility-outpatient-hospital-services-mue-table.zip` | `bd0b790581eace654995a0db9bd3f534236ec3b1736cf8d0079dd1f3aadd00d3` |
-| R2 coding edits | `medicare-ncci-q1-2027-hospital-ptp-edits-ccioph-v330r0-f1.zip` | `fe917b48b47d8b1254e132fc7cd9cafc9c32fe7fe7ada9a0c51e0f09698f2473` |
-| R2 coding edits | `medicare-ncci-q1-2027-hospital-ptp-edits-ccioph-v330r0-f2.zip` | `ee5292c2f4bafec0e170f09529b678ef656e5b4eec6652adf2f9fb735033abca` |
-| R2 coding edits | `medicare-ncci-q1-2027-hospital-ptp-edits-ccioph-v330r0-f3.zip` | `1b824e24925787ca8c477da850b9d4ba839bb21c66a803ad4aa5119f7260b3ff` |
-| R2 coding edits | `medicare-ncci-q1-2027-hospital-ptp-edits-ccioph-v330r0-f4.zip` | `7e563fe2d7ce2c702d6103daafd77daa4f71a73f52e1598cf34d81b977e36039` |
-| R2 coding edits | `medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f1.zip` | `87e0e6af5deff55cd7b6eb54d4c1e8e0c9a21d381d0d2eb66bfcb6813e41ffe3` |
-| R2 coding edits | `medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f2.zip` | `a1f660174121ac659b0418f572fd14034f5f656e4e2451dec011bf970a688566` |
-| R2 coding edits | `medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f3.zip` | `e0710c82170c28d363987216a8716fafef008b262b741b4df8fb4bfe005d538e` |
-| R2 coding edits | `medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f4.zip` | `5d4740595fb731b26c1aea3ff921ee940396c8a4858df04e40faf44110454e62` |
-| R2 coding edits | `medicare-ncci-q1-2027-practitioner-services-mue-table.zip` | `dae4b7a1c31c9932bfb49f60fffdd8f823f65735b8b92f4561aad5e68476fcc9` |
-| R2 coding edits | `medicare-ncci-q1-add-code-edits-120126.zip` | `3646c34b45598bafa58fd89245ce1647f214b4691f0672f1f666e4d5329702d9` |
-| R2 contractor fees (First Coast) | `mpfsdb-fl03-c-2026.zip` | `869ab4d5cdc6ff85c1721d9e02ebde8119a7067577846aaceb0a7079f55b9ce5` |
-| R2 contractor fees (First Coast) | `mpfsdb-fl04-c-2026.zip` | `637e13309ab0a46b831bdc37be31385def77aae4387dd3a88371cae7a9d1e916` |
-| R2 contractor fees (First Coast) | `mpfsdb-fl99-c-2026.zip` | `b661527160e44040a1a3bc075cc1d10bd44eff006d8a324b05ac94d01d28ea75` |
-| R2 pricing | `2010anesbase.zip` | `19bd4115f854e04b3bbc9f2fa59ea70f623e78762e93bd4996896d8536e5817b` |
-| R2 pricing | `2011anesbasefin.zip` | `4d94a38083e2e40096ca9e04c20628dc688cd1a0da13c3afc96e0c59b0b6aeb9` |
-| R2 pricing | `2012anesbasefin.zip` | `ee7059f2ae7d03707883c9b681e17917073d6a1c76cf0181d7519cdadc993d35` |
-| R2 pricing | `2013-anesthesia-baseunits-cpt.zip` | `763ed13d679f96506d587593a924cdfb63b2811c29ea347c1e78895c6a767c1c` |
-| R2 pricing | `2014-anesthesia-baseunits-cpt.zip` | `67651ec3b982745a7920afeacb6c4f3e8daa30974ff543d4e1c73282407a36ab` |
-| R2 pricing | `2018-anesthesia-baseunits-cpt.zip` | `d4aaeb4822174e78870a7daf837f98f7d31294981fa28e9cd246cc33499babb6` |
-| R2 pricing | `2022-anesthesia-base-units-cpt-code.zip` | `3fbb43abb6ef2f4ba7680995c94572d7cc69f503a1c123264565223b2e2502d1` |
-| R2 pricing | `26clabq4.zip` | `d6d0de8539519cc52dd51faaff53e6fbc008d38a03c528b0e351658e31b688f3` |
-| R2 pricing | `rvu26a.zip` | `91b9bdd5459bc4c19d4f8203410b29a672db37def2e70f01ef627b8b18fc7482` |
-| R2 pricing | `rvu26d-updated-08-26-2026.zip` | `521ff0f4ecbf13b5d99dc1dc04d9f82e5361e55c6b4b6b3033043598bf8406e6` |
-| R2 pricing | `rvu27a-updated-11-24-2026.zip` | `745572a3d3aa15c4aa05c0e281303d71cc1fec57aef3c08902dc41058ebbf6e6` |
-| R3 pricing | `October-2026-OPPS-Addendum-B.zip` | `2fc507a1fa6715eb2c702049a18912a33017003606550f61345ae1b48b00bf5b` |
-| R3 pricing | `april-2026-asc-approved-hcpcs-code-payment-rates.zip` | `a52356caf444dbf2102e0a277214fdb47313763a3b93671e82432670cc03263e` |
-| R3 pricing | `january-2026-asc-approved-hcpcs-code-payment-rates.zip` | `725fdd89da62a0651b56e070ec74059901ff7174db5eb3be899d26effe64d8b3` |
-| R3 pricing | `july-2026-asc-approved-hcpcs-code-payment-rates.zip` | `f2d6e0a94df507f0ed8d78672f8738cd63564dab386c087c80a1c2bbe466baee` |
-| R3 pricing | `october-2026-asc-approved-hcpcs-code-payment-rates.zip` | `476285fa325f29dbac2f193f3a37a5bf5f3d286fb5cdb04dcfd4f9dc455f10a8` |
-| R3 pricing (public, for the licensed tier) | `2026-asc-wage-index.zip` | `9ac99fd19aa6deaaf8d51ee3d0069c03b04ee3a4bf035b5b85ba9a12e5da7564` |
-| R3 pricing (public, for the licensed tier) | `2027-asc-wage-index.zip` | `e818e7212a96b5c6213a7f0b6034a3a519e6e0d6c79a871c6b4699284ac76964` |
-| R3 contractor ASC fees (First Coast) | `asc-fl-oct-2026.xlsx` | `b1b4fd934acc5d891e27864cdd75169694e22c299bd9c82e526bb67aba5da3df` |
+The licensed tier needs two sets of terms accepted before its files are downloaded: the [CMS license page](https://www.cms.gov/license/ama) text with the copyright line 1995 to 2025, and those of First Coast. `scripts/dev/fetch-licensed.sh --terms-accepted` downloads every file the licensed tier reads into the local `data/licensed/` folder, which git ignores, and keeps a file only if its SHA-256 matches [`scripts/dev/licensed-files.tsv`](../../scripts/dev/licensed-files.tsv). That list records each file's path, address and hash; every address was read from its publisher's page and matched on 2026-12-16. The files are the physician relative value and national payment amount files of 2026 and 2027, the 2010 to 2022 anesthesia base units, the 2026 clinical laboratory quarters, the October 2026 and January 2027 coding edit tables, the 2026 and 2027 outpatient and ambulatory surgical center (ASC) addenda and wage indexes, a Provider Specific File, First Coast's 2026 Florida fees, and chapters 12 and 23 of the Medicare Claims Processing Manual.
 
 ## Gaps
 

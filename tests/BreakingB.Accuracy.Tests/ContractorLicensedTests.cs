@@ -43,7 +43,7 @@ public sealed class ContractorLicensedTests
     public async Task Every_level_two_fee_prices_as_the_contractor_lists_it()
     {
         var files = Localities.Select(l => Path.Combine(Folder, FileName(l))).Append(Path.Combine(Folder, RelativeValues)).ToList();
-        Assert.SkipUnless(files.All(File.Exists), "No licensed files here.");
+        LicensedFiles.Require(files);
         var zips = GpciLocalities(Path.Combine(Folder, RelativeValues)).Select((l, i) => (l, Zip: (i + 1).ToString("D5", CultureInfo.InvariantCulture))).ToDictionary(z => z.l, z => z.Zip);
         var data = await LoadAsync(zips);
         Assert.Equal(3, data.ContractorFees.Releases.Count);

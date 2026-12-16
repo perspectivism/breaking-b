@@ -39,7 +39,7 @@ public sealed class CodingEditLicensedTests
     {
         var file = $"medicare-ncci-q1-2027-{setting}-services-mue-table.zip";
         var path = Path.Combine(Folder, file);
-        Assert.SkipUnless(File.Exists(path), "No licensed files here.");
+        LicensedFiles.Require(path);
         await using var bench = await Bench.CreateAsync(dataset);
         bench.Cms.Page(Base + "medicare-ncci-medically-unlikely-edits-mues", $"<ul><li><a href=\"/files/zip/{file}\">{text}</a> - Effective January 1, 2027; Posted December 5, 2026</li></ul>");
         bench.Cms.Page(Base + "medicare-ncci-medically-unlikely-edit-mue-archive", $"<p><a href=\"/files/zip/medicare-ncci-2026-q4-{setting}-services-mue-table.zip\">Effective Oct. 1, 2026 (ZIP)</a></p>");
@@ -72,7 +72,7 @@ public sealed class CodingEditLicensedTests
     {
         const string file = "medicare-ncci-q1-add-code-edits-120126.zip";
         var path = Path.Combine(Folder, file);
-        Assert.SkipUnless(File.Exists(path), "No licensed files here.");
+        LicensedFiles.Require(path);
         await using var bench = await Bench.CreateAsync("ncci-add-on");
         bench.Cms.Links(Base + "medicare-ncci-add-code-edits", ("Add-On Code Edits for Medicare effective 01012027 (ZIP)", "/files/zip/" + file));
         Serve(bench, file, await File.ReadAllBytesAsync(path, Cancel));
@@ -105,7 +105,7 @@ public sealed class CodingEditLicensedTests
     public async Task Ptp_edits_in_effect_deny_the_column_two_code_unless_a_modifier_bypasses_them()
     {
         var files = Enumerable.Range(1, 4).Select(p => $"medicare-ncci-q1-2027-practitioner-ptp-edits-ccipra-v330r0-f{p}.zip").ToList();
-        Assert.SkipUnless(files.All(f => File.Exists(Path.Combine(Folder, f))), "No licensed files here.");
+        LicensedFiles.Require(files.Select(f => Path.Combine(Folder, f)));
         await using var bench = await Bench.CreateAsync("ncci-ptp-practitioner");
         var links = new StringBuilder();
         foreach (var (file, part) in files.Select((f, i) => (f, i + 1)))
