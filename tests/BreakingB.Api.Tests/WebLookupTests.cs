@@ -633,6 +633,18 @@ public sealed class WebLookupTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "CPT-11")]
+    public async Task A_dental_code_is_not_looked_up_without_the_ADA_license()
+    {
+        var dental = new { id = "1", code = "D" + new string('0', 3) + "1", dateOfService = "2026-08-01" };
+
+        var response = await _client.Post(Path, Lookup(false, [dental], Item("1", RateField)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("accept the ADA license", await response.Content.ReadAsStringAsync(Http.Cancel));
+    }
+
+    [Fact]
     [Trait("Req", "IAM-02")]
     [Trait("Req", "AI-04")]
     public async Task An_application_runs_paid_lookups_only_when_an_admin_enables_it()

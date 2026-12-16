@@ -144,17 +144,23 @@ internal static class Validation
         var range = part ? $"AND {first} BETWEEN (SELECT min({first}) FROM {table.Name}) AND (SELECT max({first}) FROM {table.Name})" : "";
 
         // A release that keeps the Level I rows its baseline was loaded without (CPT-04) is compared on its other rows.
+        // Dental rows, kept only while the ADA license holds (CPT-11), are left out on both sides.
         var staged = table.Name;
+        var dental = target.Keys.Contains("code") ? "AND code !~ '^D[0-9]{4}$'" : "";
         if (target.Keys.Contains("code") && !await connection.ExecuteScalarAsync<bool>(
             $"SELECT EXISTS (SELECT FROM ref.{target.Table} WHERE release_id = ANY(@baseline) AND code ~ '^[0-9]')", new { baseline }, commandTimeout: 0))
         {
-            staged = $"(SELECT * FROM {table.Name} WHERE code !~ '^[0-9]')";
+            staged = $"(SELECT * FROM {table.Name} WHERE code !~ '^[0-9]' {dental})";
+        }
+        else if (dental.Length > 0)
+        {
+            staged = $"(SELECT * FROM {table.Name} WHERE true {dental})";
         }
 
         var (added, removed, before) = await connection.QuerySingleAsync<(long, long, long)>(
             $"""
             SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL), count(o.release_id)
-            FROM {staged} n FULL JOIN (SELECT * FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {range}) o ON {Same(target)}
+            FROM {staged} n FULL JOIN (SELECT * FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {range} {dental}) o ON {Same(target)}
             """,
             new { baseline },
             commandTimeout: 0);

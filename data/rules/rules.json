@@ -798,7 +798,7 @@
       "system": "physician-fee-schedule",
       "name": "Payment status",
       "status": "implemented",
-      "limits": "Status R is priced from the published relative values and labeled restricted coverage. Status C is priced from a Medicare contractor's fees where they are loaded (physician-fee-schedule.contractor-fee), and otherwise left to the contractor.",
+      "limits": "Status R is priced from the published relative values and labeled restricted coverage; status R without relative values (most of them dental codes) is contractor priced, as CMS's file layout says, and the national payment amount file has no row for it. Status C, and status R without relative values, are priced from a Medicare contractor's fees where they are loaded (physician-fee-schedule.contractor-fee), and otherwise left to the contractor.",
       "evidence": "unverified",
       "sources": [
         {

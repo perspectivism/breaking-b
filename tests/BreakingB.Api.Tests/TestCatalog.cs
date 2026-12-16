@@ -32,6 +32,41 @@ public static class TestCatalog
     }
 
     /// <summary>
+    /// A published physician fee schedule release for 2026 whose relative value file gave one dental code, built here
+    /// from its shape, a description (CPT-11); and, when <paramref name="licensed"/>, an Admin's ADA confirmation.
+    /// The code and its description are made up.
+    /// </summary>
+    public static async Task<string> DentalAsync(NpgsqlDataSource database, bool licensed)
+    {
+        var code = "D" + new string('9', 3) + "8";
+        await using var connection = await database.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title) VALUES ('physician-fee-schedule', 'Synthetic physician data') ON CONFLICT DO NOTHING;
+            INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+            VALUES ('00000000-0000-7000-8000-000000000020', 'https://www.cms.gov/p', '2026-12-01', 'test', true, true, true, true, false);
+            INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
+            VALUES ('00000000-0000-7000-8000-000000000021', 'physician-fee-schedule', 'Synthetic RVU', 2026, 'https://www.cms.gov/p', 'https://www.cms.gov/p.zip',
+              'published', '[2026-01-01,2027-01-01)', now(), now());
+            INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+            VALUES ('00000000-0000-7000-8000-000000000022', '00000000-0000-7000-8000-000000000021', 'p.zip', 'https://www.cms.gov/p',
+              'https://www.cms.gov/p.zip', repeat('c', 64), 10, 'download', '00000000-0000-7000-8000-000000000020', now());
+            INSERT INTO ref.dental_description (release_id, service_dates, code, modifier, description, not_applicable, artifact_id, source_member, source_row)
+            VALUES ('00000000-0000-7000-8000-000000000021', '[2026-01-01,2027-01-01)', @code, '', 'Synthetic tooth care', '{}',
+              '00000000-0000-7000-8000-000000000022', 'p.txt', 7);
+            """,
+            new { code });
+        if (licensed)
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @sha, 'x', 'admin')",
+                new { sha = BreakingB.Admin.DentalNotice.Sha256 });
+        }
+
+        return code;
+    }
+
+    /// <summary>
     /// A citation for the files <see cref="TestWorld"/>'s rows cite (artifact <see cref="Guid.Empty"/>), with the
     /// fields' published names and positions and an archived copy with the checksum given that may be served. Synthetic.
     /// </summary>

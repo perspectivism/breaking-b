@@ -39,7 +39,7 @@ Option 1.
 - Good: published amounts become estimates for the contractor's own localities, with their source.
 - Good: the participation amounts follow the same rule as every other fee schedule amount, and the licensed tier shows they agree with the contractor's.
 - Bad: the rules across lines on a contractor's amount rest on the indicators, not on a statement from First Coast (open item 64).
-- Bad: one contractor, one year and Level II rows only in a download (open items 63 and 65).
+- Bad: one contractor, one year and Level II rows only in a download (open items 63 and 65). [Decision 0047](0047-license-checklist.md) lets an Admin accept the contractor's terms as the license for its Level I rows.
 
 ## Related
 

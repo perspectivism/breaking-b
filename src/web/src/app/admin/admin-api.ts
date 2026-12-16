@@ -205,6 +205,20 @@ export class AdminApi {
     return this.http.get<Schemas['RoleList']>(`${admin}/roles`);
   }
 
+  licenses(): Observable<Schemas['LicensesBody']> {
+    return this.http.get<Schemas['LicensesBody']>(`${admin}/licenses`);
+  }
+
+  acceptLicenses(body: Schemas['LicenseChoicesBody']): Observable<Schemas['LicensesBody']> {
+    return this.http.post<Schemas['LicensesBody']>(`${admin}/licenses/acceptances`, body);
+  }
+
+  withdrawLicense(license: string): Observable<Schemas['LicensesBody']> {
+    return this.http.delete<Schemas['LicensesBody']>(
+      `${admin}/licenses/${encodeURIComponent(license)}/acceptance`,
+    );
+  }
+
   cpt(): Observable<Schemas['CptBody']> {
     return this.http.get<Schemas['CptBody']>(`${admin}/cpt`);
   }

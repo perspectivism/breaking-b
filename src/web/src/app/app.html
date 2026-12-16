@@ -45,7 +45,7 @@
         <router-outlet />
       } @else if (account.isAdmin()) {
         @defer {
-          <app-setup-wizard (finished)="account.check()" />
+          <app-setup-wizard (finished)="setupFinished()" />
         } @placeholder {
           <p class="checking" role="status">Opening setup…</p>
         }

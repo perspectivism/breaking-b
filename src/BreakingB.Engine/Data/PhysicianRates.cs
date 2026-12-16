@@ -19,6 +19,12 @@ public sealed record PhysicianRate
 {
     public required string Status { get; init; }
 
+    /// <summary>
+    /// Whether the contractor sets the amount: status C, or status R without relative values, which CMS's file layout says
+    /// the contractor prices if the service is covered (RVU27A.pdf) and for which the national payment amount file has no row.
+    /// </summary>
+    public bool ContractorPriced => Status == "C" || (Status == "R" && Work == 0 && PeNonfacility == 0 && PeFacility == 0 && Malpractice == 0);
+
     public required decimal Work { get; init; }
 
     public required decimal PeNonfacility { get; init; }

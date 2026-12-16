@@ -15,8 +15,11 @@ public sealed class PhysicianSourceTests
     internal const string NonQpp2026 = "PPRRVU2026_Oct_nonQPP.txt";
     internal const string Qpp2026 = "PPRRVU2026_Oct_QPP.txt";
 
+    // Synthetic: the shape of a dental code (D and four digits), built at run time so no file holds one (CPT-11).
+    internal static readonly string DentalShaped = "D" + new string('0', 3) + "1";
+
     // The definition's files, in order.
-    private const int Rates2026 = 0, Qp2026 = 1, Rates2027 = 2, Qp2027 = 3, Gpci = 4;
+    private const int Rates2026 = 0, Qp2026 = 1, Rates2027 = 2, Qp2027 = 3, Dental2026 = 4, Dental2027 = 5, Gpci = 6;
 
     [Fact]
     [Trait("Req", "ING-04")]
@@ -51,6 +54,52 @@ public sealed class PhysicianSourceTests
         Assert.False(archive.Has(Definition().Files[Rates2027].Member));
         using var later = new SourceArchive(new MemoryStream(Rvu(Member2027, Rate2027("G0130"))));
         Assert.False(later.Has(Definition().Files[Rates2026].Member));
+    }
+
+    [Theory]
+    [Trait("Req", "CPT-11")]
+    [InlineData(Rates2027, Dental2027)]
+    [InlineData(Rates2026, Dental2026)]
+    public void Dental_rows_and_their_descriptions_are_read_only_under_the_ADA_license(int rates, int dental)
+    {
+        var zip = rates == Rates2027
+            ? Rvu(Member2027, Rate2027(DentalShaped, status: "R"), Rate2027("G0130"))
+            : Files.Zip((NonQpp2026, Lines(Rate2026(DentalShaped), Rate2026("G0130"))));
+        var definition = Definition();
+        string Code(SourceRecord r) => (string)r.Fields["code"].Value!;
+
+        // Without the license the dental row is counted and dropped, and the description table takes nothing.
+        using (var archive = new SourceArchive(new MemoryStream(zip)))
+        {
+            var file = new MappedFile(archive, definition.Files[rates], keepLevelOne: false, mayHoldLevelOne: true);
+            Assert.Equal(["G0130"], file.Read().Select(Code));
+            Assert.Equal(1, file.DentalRows);
+            Assert.Empty(new MappedFile(archive, definition.Files[dental], keepLevelOne: false, mayHoldLevelOne: true).Read());
+        }
+
+        // Under it, the rates keep the row, and the description table takes that row only.
+        using var licensed = new SourceArchive(new MemoryStream(zip));
+        Assert.Equal([DentalShaped, "G0130"], new MappedFile(licensed, definition.Files[rates], keepLevelOne: false, mayHoldLevelOne: true, keepDental: true).Read().Select(Code));
+        Assert.Equal([$"{DentalShaped}||MADE UP"], new MappedFile(licensed, definition.Files[dental], keepLevelOne: false, mayHoldLevelOne: true, keepDental: true).Read().Select(Flat));
+    }
+
+    [Theory]
+    [Trait("Req", "CPT-11")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_filtered_copy_keeps_dental_rows_and_their_descriptions_only_under_the_ADA_license(bool keepDental)
+    {
+        using var archive = new SourceArchive(new MemoryStream(Rvu(Member2027, Rate2027(DentalShaped, status: "R"), Rate2027("G0130"))));
+        var definition = Definition();
+        var files = new[] { Rates2027, Qp2027, Dental2027 }.Select(i => new MappedFile(archive, definition.Files[i], keepLevelOne: false, mayHoldLevelOne: true, keepDental)).ToList();
+        using var copy = new MemoryStream();
+        MappedFile.WriteFiltered(files, copy);
+        var text = Encoding.UTF8.GetString(copy.ToArray());
+
+        // No description is written but a dental code's, and that only with its row.
+        Assert.Equal(keepDental, text.Contains(DentalShaped, StringComparison.Ordinal));
+        Assert.Equal(keepDental ? 1 : 0, text.Split("MADE UP").Length - 1);
+        Assert.Contains("G0130", text, StringComparison.Ordinal);
     }
 
     [Fact]

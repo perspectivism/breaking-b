@@ -456,7 +456,7 @@ public sealed class PipelineTests : IAsyncLifetime
         await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
         var yaml = Repository.Source("contractor-fees-first-coast");
         Assert.Contains(from, yaml, StringComparison.Ordinal);
-        yaml = yaml.Replace("version: 2\n", "version: 3\n", StringComparison.Ordinal).Replace(from, to, StringComparison.Ordinal);
+        yaml = yaml.Replace("version: 3\n", "version: 4\n", StringComparison.Ordinal).Replace(from, to, StringComparison.Ordinal);
         Assert.Contains("mapping pack", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
     }
 

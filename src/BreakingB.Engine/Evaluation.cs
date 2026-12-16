@@ -94,11 +94,19 @@ internal sealed class Evaluation
     /// <summary>Whether a code or modifier of the line is known not to be valid on a day; null when all are.</summary>
     /// <remarks>
     /// The code set is HCPCS Level II (CODE-02), so it cannot show that a Level I code or modifier is unknown: the
-    /// payment systems' own files, which list Level I rows only under a license (CPT-02, CPT-09), decide those.
+    /// payment systems' own files, which list Level I rows only under a license (CPT-02, CPT-09), decide those. CMS's code
+    /// file leaves out the dental codes too: under the ADA license (CPT-11) the fee schedule's files decide them, and
+    /// without it they are not used.
     /// </remarks>
-    public static Reason? Invalid(LineRequest line, CodeSet codes, DateOnly day)
+    public static Reason? Invalid(LineRequest line, CodeSet codes, DateOnly day, bool dental)
     {
-        if (codes.Check(line.Code, day) is not CodeValidity.Valid and var code && !(code == CodeValidity.Unknown && CodeShape.IsLevelOne(line.Code)))
+        var check = codes.Check(line.Code, day);
+        if (check == CodeValidity.Unknown && CodeShape.IsDental(line.Code))
+        {
+            return dental ? null : new Reason(ReasonCodes.DentalContentDisabled, ("code", line.Code), ("field", "code"));
+        }
+
+        if (check is not CodeValidity.Valid and var code && !(code == CodeValidity.Unknown && CodeShape.IsLevelOne(line.Code)))
         {
             var entry = codes.Codes.GetValueOrDefault(line.Code);
             return code switch
@@ -287,12 +295,12 @@ internal sealed class Evaluation
         }
 
         var codes = _data.Codes.On(basis.Day)?.Data;
-        line.Gap = codes is null ? _data.Missing(_data.Codes, basis.Day) : Invalid(request, codes, basis.Day);
+        line.Gap = codes is null ? _data.Missing(_data.Codes, basis.Day) : Invalid(request, codes, basis.Day, _data.DentalContent);
         if (basis.Provisional)
         {
             var then = _data.Codes.On(request.DateOfService)?.Data;
             line.Unverified = then is null;
-            line.Gap = (then is null ? null : Invalid(request, then, request.DateOfService)) ?? line.Gap;
+            line.Gap = (then is null ? null : Invalid(request, then, request.DateOfService, _data.DentalContent)) ?? line.Gap;
         }
 
         if (line.Gap is null)

@@ -62,6 +62,7 @@ public static class PricingData
             Codes = reference.Codes,
             ContractorFees = await releases.EachAsync("contractor-fees-first-coast", ReadContractorFeesAsync),
             CptContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.cpt_content"),
+            DentalContent = await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.dental_content"),
             Drugs = await releases.EachAsync("part-b-drugs", ReadDrugsAsync),
             Equipment = await releases.EachAsync("dmepos", async (c, release) => new EquipmentRelease(await ReadEquipmentAsync(c, release), areas[release])),
             Held = await ReadHeldAsync(connection),

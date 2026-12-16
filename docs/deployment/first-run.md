@@ -8,6 +8,7 @@ Abbreviations: architecture decision record (ADR).
 
 - [Prerequisites](#prerequisites)
 - [Steps](#steps)
+- [Licenses](#licenses)
 - [What you get](#what-you-get)
 - [Changing a choice later](#changing-a-choice-later)
 - [Troubleshooting](#troubleshooting)
@@ -38,6 +39,10 @@ Sign in to the web app as an Admin; setup opens by itself. Nothing is saved unti
 4. **AI features.** On or off; it stays off when no Foundry resource is connected. Web lookup is a separate choice, needing AI on: the screen states the search backend's data-handling and cost terms, and turning it on confirms them. The same section sets the usage limits, which an Admin can change later in **Settings**, and the application identities that may run paid lookups ([AI features](../ai-features.md)).
 5. **Finish.** Review and finish. The worksheet opens, and everyone else can sign in.
 
+## Licenses
+
+**Finish setup** opens the Licenses page. It lists the CPT license, the American Dental Association (ADA) license for dental codes, and each Medicare contractor's terms of use, which cover the CPT rows of its fee files. Each shows its text with its statements unticked. Tick every statement of each license you hold, choose where CPT content is served, then **Accept selected and load data**: Breaking B accepts them together and loads the current year, with what the licenses add within about a minute ([data licensing](../data-licensing.md#licenses-page)).
+
 ## What you get
 
 The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06). Its AI section shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity.
@@ -46,7 +51,7 @@ The Status page, under **Administration** in the footer, lists the instance's ad
 
 ## Changing a choice later
 
-Each choice has its own page under **Administration**: CPT content, Settings, and Webhooks for notices. Setup cannot be run again. Every change is in the audit log.
+Each choice has its own page under **Administration**: Licenses, CPT content, Settings, and Webhooks for notices. Setup cannot be run again. Every change is in the audit log.
 
 ## Troubleshooting
 

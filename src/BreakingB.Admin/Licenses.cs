@@ -1,0 +1,328 @@
+using System.Security.Cryptography;
+using System.Text;
+using Dapper;
+using Npgsql;
+
+namespace BreakingB.Admin;
+
+/// <summary>The licenses an Admin accepts in one checklist (ADR 0047), by the identifiers stored with each text and acceptance.</summary>
+public static class LicenseIds
+{
+    /// <summary>The AMA license CMS shows for its files with CPT content (CPT-04).</summary>
+    public const string Ama = "ama";
+
+    /// <summary>The ADA's copyright on dental codes, which start with D (CPT-11).</summary>
+    public const string Ada = "ada";
+}
+
+/// <summary>
+/// What Breaking B shows for the dental codes (CPT-11). CMS's files state the American Dental Association's copyright,
+/// and neither CMS nor the ADA publishes license terms to accept online, so the Admin confirms that a license covers
+/// this instance. A changed notice must be confirmed again.
+/// </summary>
+public static class DentalNotice
+{
+    public const string SourceUrl = "https://www.ada.org/publications/cdt";
+
+    public const string Body =
+        "CMS's physician fee schedule relative value files state that the dental codes (D codes) in them are copyright " +
+        "of the American Dental Association (ADA), all rights reserved. These codes and their descriptions are the ADA's " +
+        "Code on Dental Procedures and Nomenclature (CDT). The ADA does not publish license terms to accept online; it " +
+        "licenses CDT by agreement (" + SourceUrl + "). Breaking B loads, shows and serves dental codes, their descriptions " +
+        "and their rows in CMS's files only while an Admin confirms below that such a license covers this instance. " +
+        "Withdrawing the confirmation removes what was loaded from them; CMS's original files, archived as CMS published " +
+        "them, are then neither read with their dental rows nor served. While confirmed, dental content is used everywhere Breaking B uses codes: the web " +
+        "app, the REST API, bulk pricing, the MCP server, and the AI features this instance has enabled (Microsoft " +
+        "Foundry and, when enabled, web lookup). These terms are between you and the ADA.";
+
+    public const string Read =
+        "I have read the notice above, and I am authorized to confirm the statement below for myself or on behalf of my organization.";
+
+    public const string Held =
+        "I confirm that I or my organization hold a license from the American Dental Association that permits the use of CDT codes and their descriptions in this Breaking B instance, including access by its other users and MCP clients and sending them to the AI services this instance has enabled.";
+
+    /// <summary>
+    /// The notice's checksum. Migration 0045 writes it into <c>release.dental_content</c>, so pricing, search and
+    /// ingestion agree on which notice holds: changing <see cref="Body"/> needs a migration that redefines that view with
+    /// the new checksum and asks for a dental removal. A test fails until one does.
+    /// </summary>
+    public static readonly string Sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Body)));
+
+    public static IReadOnlyList<string> Statements { get; } = [Read, Held];
+}
+
+/// <summary>The confirmations for a Medicare contractor's terms, accepted as the license for the Level I rows of its files (CPT-12).</summary>
+public static class ContractorStatements
+{
+    public const string Accept =
+        "I have read and accept these terms, and I am authorized to accept them for myself or on behalf of my organization.";
+
+    public const string Permitted =
+        "I confirm that my use of this contractor's files in this Breaking B instance, including the CPT content in them, is permitted under these terms and under the AMA license accepted here.";
+
+    public static IReadOnlyList<string> All { get; } = [Accept, Permitted];
+}
+
+/// <summary>A dataset whose terms page is the license for its Level I rows, from its source definition (CPT-12).</summary>
+public sealed record ContractorTerms(string Dataset, string Title, string Source);
+
+/// <summary>Who accepted a license's text, and when.</summary>
+public sealed record LicenseHeld(string TextSha256, string AcceptedBy, DateTimeOffset AcceptedAt);
+
+/// <summary>
+/// One license on the checklist: its text as shown, the confirmations it needs (none pre-checked), whether an accepted
+/// one holds, why it no longer does, the license it also needs, and why it cannot be accepted yet.
+/// </summary>
+public sealed record LicenseItem(
+    string Id,
+    string Name,
+    string Holder,
+    string Covers,
+    string? SourceUrl,
+    string? Text,
+    string? TextSha256,
+    IReadOnlyList<string> Statements,
+    LicenseHeld? Held,
+    string? Withdrawn,
+    string? Requires,
+    string? Waiting)
+{
+    /// <summary>Whether the license holds now.</summary>
+    public bool Holds => Held is not null && Withdrawn is null;
+}
+
+/// <summary>An Admin's choice on the checklist: a license, the text shown, and the confirmations ticked.</summary>
+public sealed record LicenseChoice(string License, string TextSha256, IReadOnlyList<string> Confirmed);
+
+/// <summary>Reads and changes the licenses on the checklist (ADR 0047).</summary>
+public static class Licenses
+{
+    /// <summary>Every license this instance can accept: the AMA license, the ADA notice, then each contractor's terms.</summary>
+    public static async Task<IReadOnlyList<LicenseItem>> ReadAsync(NpgsqlConnection connection, IReadOnlyList<ContractorTerms> contractors, DateOnly today, NpgsqlTransaction? transaction = null)
+    {
+        var cpt = await CptState.ReadAsync(connection, today, transaction);
+        var held = (await connection.QueryAsync<HeldRow>(
+            """
+            SELECT license, text_sha256 AS TextSha256, ends_on AS EndsOn, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt
+            FROM ops.license_acceptance WHERE withdrawn_at IS NULL AND license <> 'ama'
+            """,
+            transaction: transaction)).ToDictionary(h => h.License);
+        var texts = (await connection.QueryAsync<TextRow>(
+            """
+            SELECT DISTINCT ON (license) license, sha256, source_url AS SourceUrl, body FROM release.license_text
+            WHERE license NOT IN ('ama', 'ada') ORDER BY license, last_read_at DESC, first_read_at DESC
+            """,
+            transaction: transaction)).ToDictionary(t => t.License);
+
+        var upload = cpt.Settings.Mode == CptSettings.Upload;
+        var ama = new LicenseItem(
+            LicenseIds.Ama,
+            "CPT codes and descriptions",
+            "American Medical Association (AMA), as CMS shows its license",
+            "Level I (CPT) codes, modifiers and descriptions in CMS's files",
+            cpt.Current?.SourceUrl,
+            cpt.Current?.Body,
+            cpt.Current?.Sha256,
+            Statements.For(upload ? CptSettings.Upload : CptSettings.Download),
+            cpt.Accepted is { } a ? new LicenseHeld(a.TextSha256, a.AcceptedBy, a.AcceptedAt) : null,
+            cpt.Accepted is null ? null : cpt.Withdrawn ?? (cpt.Licensed ? null : "CPT content is set to None."),
+            null,
+            cpt.Current is null ? "Breaking B reads CMS's license text when it first checks for CMS files." : null);
+
+        held.TryGetValue(LicenseIds.Ada, out var ada);
+        var dental = new LicenseItem(
+            LicenseIds.Ada,
+            "Dental codes and descriptions",
+            "American Dental Association (ADA)",
+            "Dental codes, which start with D, their descriptions and their rows in CMS's files",
+            DentalNotice.SourceUrl,
+            DentalNotice.Body,
+            DentalNotice.Sha256,
+            DentalNotice.Statements,
+            ada is null ? null : new LicenseHeld(ada.TextSha256, ada.AcceptedBy, Utc(ada.AcceptedAt)),
+            ada is null ? null : Ended(ada, today) ?? (ada.TextSha256 != DentalNotice.Sha256 ? "Breaking B's notice has changed. Read and confirm it again." : null),
+            null,
+            null);
+
+        var items = new List<LicenseItem> { ama, dental };
+        foreach (var contractor in contractors.OrderBy(c => c.Title, StringComparer.Ordinal))
+        {
+            texts.TryGetValue(contractor.Dataset, out var text);
+            held.TryGetValue(contractor.Dataset, out var accepted);
+            items.Add(new LicenseItem(
+                contractor.Dataset,
+                $"{contractor.Title}: terms of use",
+                "The Medicare contractor that publishes the files",
+                "The Level I (CPT) rows of this contractor's fee files; also needs the AMA license",
+                text?.SourceUrl ?? contractor.Source,
+                text?.Body,
+                text?.Sha256,
+                ContractorStatements.All,
+                accepted is null ? null : new LicenseHeld(accepted.TextSha256, accepted.AcceptedBy, Utc(accepted.AcceptedAt)),
+                accepted is null ? null : Ended(accepted, today)
+                    ?? (text is not null && text.Sha256 != accepted.TextSha256 ? "The contractor changed its terms. Read and accept the new terms." : null)
+                    ?? (ama.Holds ? null : "Not in use: the AMA license is not accepted, and these rows need both."),
+                LicenseIds.Ama,
+                text is null ? "Breaking B reads these terms when it first checks for the contractor's files." : null));
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// Accepts the licenses chosen, at once, each with exactly the confirmations it needs (CPT-04, CPT-11, CPT-12). A
+    /// contractor's terms need the AMA license, held or chosen with them. Accepting the AMA license keeps Upload your own
+    /// when that is the mode, and otherwise sets Download from CMS files.
+    /// </summary>
+    public static async Task AcceptAsync(
+        NpgsqlConnection connection, string actor, IReadOnlyList<LicenseChoice> choices, IReadOnlyList<ContractorTerms> contractors, DateOnly today)
+    {
+        if (choices.Count == 0)
+        {
+            throw new AdminException("Choose at least one license.");
+        }
+
+        if (choices.GroupBy(c => c.License).Any(g => g.Count() > 1))
+        {
+            throw new AdminException("Choose each license once.");
+        }
+
+        await using var transaction = await connection.BeginTransactionAsync();
+        var items = (await ReadAsync(connection, contractors, today, transaction)).ToDictionary(i => i.Id);
+        foreach (var choice in choices)
+        {
+            if (!items.TryGetValue(choice.License, out var item))
+            {
+                throw new AdminException($"There is no license {choice.License}.");
+            }
+
+            if (item.TextSha256 is null || item.Waiting is not null)
+            {
+                throw new AdminException(item.Waiting ?? $"{item.Name}: there is no text to accept yet.");
+            }
+
+            if (item.TextSha256 != choice.TextSha256)
+            {
+                throw new AdminException($"{item.Name}: the text has changed since you opened it. Read the new text.");
+            }
+
+            if (!item.Statements.SequenceEqual(choice.Confirmed))
+            {
+                throw new AdminException($"{item.Name}: confirm each statement to accept it.");
+            }
+
+            if (item.Requires is { } needed && !items[needed].Holds && !choices.Any(c => c.License == needed))
+            {
+                throw new AdminException($"{item.Name}: accept the {items[needed].Name} license too; these files' Level I rows need both.");
+            }
+        }
+
+        foreach (var choice in choices.OrderBy(c => c.License == LicenseIds.Ama ? 0 : 1))
+        {
+            var item = items[choice.License];
+            if (choice.License == LicenseIds.Ama)
+            {
+                var mode = item.Statements.SequenceEqual(Statements.For(CptSettings.Upload)) ? CptSettings.Upload : CptSettings.Download;
+                await CptActions.AcceptAsync(connection, actor, mode, choice.TextSha256, choice.Confirmed, null, today, transaction);
+                continue;
+            }
+
+            await connection.ExecuteAsync(
+                "UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = @actor WHERE license = @License AND withdrawn_at IS NULL",
+                new { actor, choice.License },
+                transaction);
+            Guid id;
+            try
+            {
+                id = await connection.QuerySingleAsync<Guid>(
+                    """
+                    INSERT INTO ops.license_acceptance (license, text_sha256, source_url, accepted_by, purpose, statements)
+                    VALUES (@License, @TextSha256, @SourceUrl, @actor, 'use', @statements) RETURNING id
+                    """,
+                    new { choice.License, choice.TextSha256, item.SourceUrl, actor, statements = item.Statements.ToArray() },
+                    transaction);
+            }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                // Another Admin accepted it at the same moment; nothing of this request is kept.
+                throw new AdminException($"{item.Name}: another Admin accepted it at the same time. Open the page again.");
+            }
+            await Audit.AddAsync(connection, actor, "accept license", choice.License, null, new { license = choice.TextSha256, statements = item.Statements, acceptance = id }, transaction);
+        }
+
+        await RequestCheckAsync(connection, actor, transaction);
+        await transaction.CommitAsync();
+    }
+
+    /// <summary>When a removal of dental content was asked for, while ingestion has not finished it (CPT-11).</summary>
+    public static async Task<DateTimeOffset?> DentalRemovalPendingAsync(NpgsqlConnection connection) =>
+        await connection.QuerySingleOrDefaultAsync<DateTime?>(
+            """
+            SELECT max(r.requested_at) FROM ops.cpt_removal r
+            WHERE r.scope = 'dental' AND NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id)
+            """) is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null;
+
+    /// <summary>
+    /// Asks ingestion to check at once the datasets an accepted license changes (CPT-04), so what it lets in loads within a
+    /// minute: the autoscaler counts the request as one about data.
+    /// </summary>
+    internal static Task RequestCheckAsync(NpgsqlConnection connection, string actor, NpgsqlTransaction transaction) =>
+        connection.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by, scope) VALUES (@actor, 'licenses')", new { actor }, transaction);
+
+    /// <summary>
+    /// Withdraws one license. The AMA license stops CPT content at once (CPT-10); the ADA notice asks ingestion to remove
+    /// dental content (CPT-11); a contractor's terms ask it to remove the Level I rows of the contractor's files (CPT-12).
+    /// </summary>
+    public static async Task WithdrawAsync(NpgsqlConnection connection, string actor, string license, DateOnly today)
+    {
+        if (license == LicenseIds.Ama)
+        {
+            await CptActions.WithdrawAsync(connection, actor, today);
+            return;
+        }
+
+        await using var transaction = await connection.BeginTransactionAsync();
+        var withdrawn = await connection.ExecuteAsync(
+            "UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = @actor WHERE license = @license AND withdrawn_at IS NULL",
+            new { actor, license },
+            transaction);
+        if (withdrawn == 0)
+        {
+            throw new AdminException("That license is not accepted.");
+        }
+
+        if (license == LicenseIds.Ada)
+        {
+            // Web lookup findings for dental codes quote or restate the ADA's content, so they go at once; ingestion removes the rest.
+            await connection.ExecuteAsync("DELETE FROM search.lookup_finding WHERE code ~ '^D[0-9]{4}$'", transaction: transaction);
+            await connection.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by, scope) VALUES (@actor, 'dental')", new { actor }, transaction);
+        }
+        else
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO ops.cpt_removal (requested_by, scope, dataset) VALUES (@actor, 'contractor', @license)", new { actor, license }, transaction);
+        }
+
+        await Audit.AddAsync(connection, actor, "withdraw license", license, null, null, transaction);
+        await transaction.CommitAsync();
+    }
+
+    private static string? Ended(HeldRow row, DateOnly today) => row.EndsOn is { } end && end < today ? $"The license ended on {end:yyyy-MM-dd}." : null;
+
+    private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    private sealed class HeldRow
+    {
+        public string License { get; init; } = string.Empty;
+
+        public string TextSha256 { get; init; } = string.Empty;
+
+        public DateOnly? EndsOn { get; init; }
+
+        public string AcceptedBy { get; init; } = string.Empty;
+
+        public DateTime AcceptedAt { get; init; }
+    }
+
+    private sealed record TextRow(string License, string Sha256, string SourceUrl, string Body);
+}

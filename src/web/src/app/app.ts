@@ -89,6 +89,12 @@ export class App {
     this.help().open();
   }
 
+  /** Setup done: the Licenses page is next, to accept the licenses that let in more codes and load data (ADM-10). */
+  protected setupFinished(): void {
+    this.account.check();
+    void this.router.navigateByUrl('/admin/licenses');
+  }
+
   /** A code chosen in search goes into the worksheet, from any screen (SRCH-01). */
   protected chosen(item: Schemas['SearchItem']): void {
     this.worksheet.addFromSearch(item);

@@ -208,6 +208,12 @@ public sealed class SourceDefinition
             throw new InvalidDataException("A workbook or Parquet file cannot be read from a release that may hold Level I content.");
         }
 
+        // Terms that are a license cover Level I rows, which a filtered copy leaves out (CPT-12).
+        if (Terms.License && (Terms.LevelOne == LevelOneContent.Absent || LicensePages.Count > 0 || Terms.LicenseRequired))
+        {
+            throw new InvalidDataException("terms.license is for a file with Level I content and no license page: not with levelOne absent, licensePages or licenseRequired.");
+        }
+
         // A catalog lists one plain file for each release, under the release's title.
         if (Catalog == CatalogFormat.Dcat && (ReleasePage is not null || LicensePages.Count > 0 || Download.Format != DownloadFormat.Text || Terms.LicenseRequired))
         {
@@ -330,6 +336,13 @@ public sealed class TermsRule
     /// license page of the first <see cref="SourceDefinition.LicensePages"/> form for its path is the one accepted.
     /// </summary>
     public bool LicenseRequired { get; init; }
+
+    /// <summary>
+    /// Whether these terms are the license for the files' Level I rows (CPT-12): a Medicare contractor whose files link
+    /// directly, with no license page. Breaking B keeps the page's text for an Admin to accept on the license checklist,
+    /// and keeps the Level I rows only while that text is accepted beside the AMA license.
+    /// </summary>
+    public bool License { get; init; }
 
     internal bool Permits => VerifiedOn is not null && MayRetrieve && MayStore && MayUse;
 

@@ -53,6 +53,15 @@ public sealed class Artifact
 
     public DateTime RetrievedAt { get; init; }
 
+    /// <summary>How many rows with a dental code the file has, once its filtered copy is written (CPT-11).</summary>
+    public int? DentalRows { get; init; }
+
+    /// <summary>Whether the filtered copy keeps the dental rows, as it does while the ADA license holds (CPT-11).</summary>
+    public bool FilteredDental { get; init; }
+
+    /// <summary>Whether the rows published from the file include its dental rows (CPT-11).</summary>
+    public bool DentalPublished { get; init; }
+
     /// <summary>The archived copy.</summary>
     public string ArchivedSha256 => FilteredSha256 ?? Sha256;
 }
@@ -83,7 +92,7 @@ public static class HeldReason
 
     public const string Layout = "layout";
 
-    /// <summary>Nobody has accepted the license text its page shows.</summary>
+    /// <summary>Nobody has accepted the license text its page shows, or a license was withdrawn while it loaded.</summary>
     public const string License = "license";
 
     /// <summary>Its link has no form Breaking B knows (ING-21).</summary>

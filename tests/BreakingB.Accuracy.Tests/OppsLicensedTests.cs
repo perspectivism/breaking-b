@@ -71,6 +71,10 @@ public sealed class OppsLicensedTests
             }
         }
 
+        // Dental rows, under the ADA notice, priced like the others: the addendum publishes rates for some of them.
+        var dental = rows.Count(r => CodeShape.IsDental(r.Key));
+        TestContext.Current.SendDiagnosticMessage($"OPPS: {rows.Count} rows compared, {dental} of them dental, {mismatched.Count} differ");
+        Assert.True(dental > 0, "No dental row was compared.");
         Assert.True(rows.Count > 2000, $"{rows.Count} rows compared");
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count} differ, such as {string.Join(", ", mismatched.Take(20))}");
     }
@@ -88,8 +92,10 @@ public sealed class OppsLicensedTests
             INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
             INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')
             ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+            -- The ADA notice confirmed, so the dental rows load and are compared too (CPT-11).
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @ada, 'x', 'admin');
             """,
-            new { sha = PageText.Sha256(Terms) });
+            new { sha = PageText.Sha256(Terms), ada = BreakingB.Admin.DentalNotice.Sha256 });
         await bench.CheckAsync();
         var held = await bench.ListAsync<string>("SELECT concat_ws(': ', dataset_id, name, status, held_detail) FROM release.release WHERE status <> 'published' UNION ALL SELECT n::text FROM release.notice n");
         Assert.True(await bench.QueryAsync<long>("SELECT count(*) FROM release.release WHERE status = 'published'") == 1, string.Join("; ", held));

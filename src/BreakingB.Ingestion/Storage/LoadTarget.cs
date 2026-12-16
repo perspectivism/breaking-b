@@ -37,6 +37,13 @@ public sealed class LoadTarget
             new("name", ColumnKind.Text),
             new("wage_index", ColumnKind.Number),
         ]),
+        // The descriptions of dental codes (CPT-11): none without the ADA license, so a release may have none.
+        new("dental_description",
+        [
+            new("code", ColumnKind.Code, Key: true),
+            new("modifier", ColumnKind.Modifier, Key: true),
+            new("description", ColumnKind.Text, Optional: true),
+        ], isShortList: true),
         new("dmepos_area_zip",
         [
             new("state", ColumnKind.Text),
@@ -373,6 +380,15 @@ public sealed class LoadTarget
     public IEnumerable<string> Keys => Columns.Where(c => c.Key).Select(c => c.Name);
 
     public IEnumerable<string> Amounts => Columns.Where(c => c.Kind == ColumnKind.Amount).Select(c => c.Name);
+
+    /// <summary>
+    /// Every column that holds a code or a modifier, so removing licensed content (CPT-06, CPT-11, CPT-12) finds a code in
+    /// any of them, as loading does, and never a text column that only has a similar name.
+    /// </summary>
+    internal static IReadOnlyList<(string Table, string Column, ColumnKind Kind)> CodeColumns { get; } =
+        [.. Targets.Values
+            .SelectMany(t => t.Columns.Where(c => c.Kind is ColumnKind.Code or ColumnKind.Modifier).Select(c => (t.Table, c.Name, c.Kind)))
+            .OrderBy(c => c.Table, StringComparer.Ordinal).ThenBy(c => c.Name, StringComparer.Ordinal)];
 
     public static LoadTarget Find(string table) =>
         Targets.GetValueOrDefault(table) ?? throw new InvalidDataException($"There is no table {table} to load.");

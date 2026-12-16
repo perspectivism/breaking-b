@@ -298,6 +298,13 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "dental_content_disabled",
+      "text": "{code} is a dental code, and dental codes are not enabled on this instance.",
+      "summary": "Dental codes are not enabled on this instance.",
+      "appliesTo": ["result"],
+      "nextSteps": []
+    },
+    {
       "code": "depends_on_lines",
       "text": "It depends on the setting or qualifying status of line {lines}, which is not entered.",
       "summary": "It depends on another line's setting or qualifying status, which is not entered.",
@@ -964,7 +971,7 @@
     },
     {
       "code": "restricted_coverage",
-      "text": "Status R, restricted coverage: special coverage instructions apply, and CMS's file layout says the contractor prices the service if it is covered. This is the amount CMS publishes.",
+      "text": "Status R, restricted coverage: special coverage instructions apply. CMS's file layout says the contractor prices the service if it is covered; where CMS publishes relative values for it, this estimate uses them.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

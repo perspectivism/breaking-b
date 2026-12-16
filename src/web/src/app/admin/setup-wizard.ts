@@ -201,6 +201,10 @@ const steps: readonly { readonly id: Step; readonly text: string }[] = [
           <ul>
             <li>CPT content: {{ modeNames[mode()] }}</li>
             <li>
+              Next: the Licenses page, where you can accept the dental and contractor licenses and
+              load data
+            </li>
+            <li>
               Check data every {{ hoursOf(ingestion().checkEvery) }} hours;
               {{
                 ingestion().autoPublish !== false ? 'publish by itself' : 'publish after approval'

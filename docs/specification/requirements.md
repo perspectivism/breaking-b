@@ -1,6 +1,6 @@
 # Functional requirements
 
-What Breaking B does: 207 requirements with their acceptance criteria. Quality, security and delivery requirements are in [Non-functional requirements](non-functional-requirements.md).
+What Breaking B does: 209 requirements with their acceptance criteria. Quality, security and delivery requirements are in [Non-functional requirements](non-functional-requirements.md).
 
 ## Contents
 
@@ -102,6 +102,8 @@ Full text: [Spec 2, section 6](../../specs/02-application/spec.md#6-code-sets-an
 | CPT-08 | The Stark law code list is never a source | No source definition names it |
 | CPT-09 | Without a license, retrieve and store only what terms permit | Level I rows never stored; only filtered archives kept; checks report `partially_checked` |
 | CPT-10 | Permissions fail closed, per channel | Revocation, an ended license or changed text stops serving, jobs and AI use at once |
+| CPT-11 | Dental content only under an Admin's ADA confirmation | Without it, no dental row is loaded, shown or served and a dental line is refused; withdrawal removes them |
+| CPT-12 | A contractor's terms accepted as the license for its Level I rows | Rows load only with the terms and the AMA license accepted; withdrawal removes them |
 | MOD-01 | Date-effective modifier catalog | A modifier outside its dates is invalid |
 | MOD-02 | Searchable, ordered, multi-select modifier control | Usable by keyboard; recommendations never hide valid options |
 | MOD-03 | One ordered modifier list per line, validated the same everywhere | An invalid combination is flagged with no amount in every channel and never dropped |

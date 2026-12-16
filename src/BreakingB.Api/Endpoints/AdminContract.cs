@@ -21,6 +21,23 @@ public sealed record PaymentModifiersBody(
     }
 }
 
+/// <summary>The license checklist (ADR 0047): every license, none accepted for the Admin.</summary>
+public sealed record LicensesBody(
+    [property: Description("The AMA license, the ADA notice, then each contractor's terms, with the confirmations each needs.")] IReadOnlyList<LicenseItem> Licenses,
+    [property: Description("When a removal of dental content was asked for, while ingestion has not finished it.")] DateTimeOffset? DentalRemovalPending)
+{
+    public static async Task<LicensesBody> ReadAsync(NpgsqlConnection connection, DateOnly today) =>
+        new(
+            await BreakingB.Admin.Licenses.ReadAsync(connection, await ContractorsAsync(connection), today),
+            await BreakingB.Admin.Licenses.DentalRemovalPendingAsync(connection));
+
+    /// <summary>The datasets whose terms are the license for their Level I rows, from the definitions in use (CPT-12).</summary>
+    public static async Task<IReadOnlyList<ContractorTerms>> ContractorsAsync(NpgsqlConnection connection) =>
+        [.. (await BreakingB.Ingestion.Storage.DefinitionStore.ActiveAsync(connection))
+            .Where(a => a.Definition.Terms.License)
+            .Select(a => new ContractorTerms(a.Definition.Dataset, a.Definition.Title, a.Definition.Terms.Source))];
+}
+
 /// <summary>Every role's payment modifiers, confirmed at once (ADR 0021).</summary>
 public sealed record PaymentModifierConfirmation(
     [property: Description("The modifiers by role key. An empty list says the role has no modifier.")] IReadOnlyDictionary<string, IReadOnlyList<string>> Modifiers);

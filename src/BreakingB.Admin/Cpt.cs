@@ -81,21 +81,23 @@ public sealed record CptState(CptSettings Settings, LicenseText? Current, Accept
 
     private bool Has(string destination) => Ai.Any(l => l.Destination == destination);
 
-    public static async Task<CptState> ReadAsync(NpgsqlConnection connection, DateOnly today)
+    public static async Task<CptState> ReadAsync(NpgsqlConnection connection, DateOnly today, NpgsqlTransaction? transaction = null)
     {
         var settings = await Admin.Settings.ReadAsync<CptSettings>(connection, CptSettings.Key);
         var current = await connection.QuerySingleOrDefaultAsync<LicenseRow>(
-            "SELECT sha256, source_url AS SourceUrl, body, first_read_at AS FirstReadAt, last_read_at AS LastReadAt FROM release.license_text ORDER BY last_read_at DESC, first_read_at DESC LIMIT 1");
+            "SELECT sha256, source_url AS SourceUrl, body, first_read_at AS FirstReadAt, last_read_at AS LastReadAt FROM release.license_text WHERE license = 'ama' ORDER BY last_read_at DESC, first_read_at DESC LIMIT 1",
+            transaction: transaction);
         var accepted = await connection.QuerySingleOrDefaultAsync<AcceptanceRow>(
             """
             SELECT id, text_sha256 AS TextSha256, source_url AS SourceUrl, purpose, statements, ends_on AS EndsOn, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt
             FROM ops.license_acceptance
-            WHERE withdrawn_at IS NULL ORDER BY accepted_at DESC LIMIT 1
-            """);
+            WHERE withdrawn_at IS NULL AND license = 'ama' ORDER BY accepted_at DESC LIMIT 1
+            """,
+            transaction: transaction);
         var ai = accepted is null ? [] : await connection.QueryAsync<AiRow>(
-            "SELECT destination, statement, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt FROM ops.ai_attestation WHERE withdrawn_at IS NULL AND acceptance_id = @Id", new { accepted.Id });
+            "SELECT destination, statement, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt FROM ops.ai_attestation WHERE withdrawn_at IS NULL AND acceptance_id = @Id", new { accepted.Id }, transaction);
         var uploads = await connection.QueryAsync<UploadRow>(
-            "SELECT id, file_name AS FileName, sha256, edition_year AS EditionYear, descriptions, uploaded_by AS UploadedBy, uploaded_at AS UploadedAt FROM ops.cpt_upload ORDER BY uploaded_at");
+            "SELECT id, file_name AS FileName, sha256, edition_year AS EditionYear, descriptions, uploaded_by AS UploadedBy, uploaded_at AS UploadedAt FROM ops.cpt_upload ORDER BY uploaded_at", transaction: transaction);
         return new CptState(
             settings,
             current is null ? null : new LicenseText(current.Sha256, current.SourceUrl, current.Body, Utc(current.FirstReadAt), Utc(current.LastReadAt)),

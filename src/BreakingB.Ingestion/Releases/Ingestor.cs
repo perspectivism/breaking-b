@@ -83,15 +83,47 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         return failures;
     }
 
-    /// <summary>Carries out a removal of all CPT content an Admin asked for (CPT-06), before anything else.</summary>
+    /// <summary>
+    /// Carries out a removal of all CPT content an Admin asked for (CPT-06), of dental content when the ADA license was
+    /// withdrawn (CPT-11), and of a contractor's Level I rows when its terms were (CPT-12), before anything else.
+    /// </summary>
     public async Task<bool> RemoveCptContentAsync(CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        return await CptRemoval.RunAsync(connection, archive, cancellationToken);
+        var cpt = await CptRemoval.RunAsync(connection, archive, cancellationToken);
+        var dental = await CptRemoval.RunDentalAsync(connection, archive, cancellationToken);
+        return await CptRemoval.RunContractorAsync(connection, archive, cancellationToken) || cpt || dental;
     }
 
-    /// <summary>Checks every dataset that is due. A failure in one does not stop the others.</summary>
-    public async Task CheckAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Checks at once the datasets checked under other licenses than those accepted now (CPT-04, CPT-11, CPT-12), when an
+    /// Admin asked by accepting one, so the content it lets in loads within a minute rather than at the next hourly check.
+    /// </summary>
+    public async Task CheckLicensedAsync(CancellationToken cancellationToken)
+    {
+        List<Guid> pending;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            pending = await CptRemoval.PendingChecksAsync(connection);
+        }
+
+        if (pending.Count == 0)
+        {
+            return;
+        }
+
+        await CheckAsync(cancellationToken, licensedOnly: true);
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            await CptRemoval.CloseChecksAsync(connection, pending, "Checked the datasets the licenses change.", cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Checks every dataset that is due, or with <paramref name="licensedOnly"/> only those last checked under other
+    /// licenses. A failure in one does not stop the others.
+    /// </summary>
+    public async Task CheckAsync(CancellationToken cancellationToken, bool licensedOnly = false)
     {
         IngestionSettings settings;
         IReadOnlyList<ActiveDefinition> definitions;
@@ -110,7 +142,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             {
                 // One each: what happens to a connection ends with its dataset.
                 await using var connection = await database.OpenConnectionAsync(cancellationToken);
-                await CheckAsync(new ReleaseStore(connection), active, settings, cancellationToken);
+                await CheckAsync(new ReleaseStore(connection), active, settings, licensedOnly, cancellationToken);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -261,7 +293,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
     }
 
-    private async Task CheckAsync(ReleaseStore store, ActiveDefinition active, IngestionSettings settings, CancellationToken cancellationToken)
+    private async Task CheckAsync(ReleaseStore store, ActiveDefinition active, IngestionSettings settings, bool licensedOnly, CancellationToken cancellationToken)
     {
         var definition = active.Definition;
         var own = settings.For(definition.Dataset);
@@ -269,7 +301,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await store.RecordDatasetAsync(definition);
         await using var gate = await DatasetLock.TakeAsync(store.Connection, definition.Dataset, TimeSpan.Zero, cancellationToken);
         var state = await store.CptStateAsync();
-        if (gate is null || own.Paused || !await store.DueAsync(definition.Dataset, now - settings.CheckEvery, state))
+        if (gate is null || own.Paused || !await store.DueAsync(definition.Dataset, licensedOnly ? null : now - settings.CheckEvery, state))
         {
             return;
         }
@@ -392,8 +424,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             return false;
         }
 
-        // The same file again: retrieved for the Level I rows a license now covers (CPT-04).
-        var cause = fetched.File.Sha256 == artifact.Sha256 ? "a license now covers its Level I rows" : "the publisher replaced the file";
+        // The same file again: retrieved because a license changed what it keeps (CPT-04, CPT-11), or its archived copy was removed.
+        var cause = fetched.File.Sha256 == artifact.Sha256 ? fetched.Again ?? "retrieved again" : "the publisher replaced the file";
         if (release.Status == ReleaseStatus.Held)
         {
             await store.RejectAsync(release.Id, cause, System);

@@ -14,12 +14,36 @@ internal static class Publisher
     // Any constant works, as long as every version of the application uses the same one.
     internal const long BundleLock = 0x42_42_42_55_4E; // "BBBUN"
 
+    /// <param name="content">The licensed content the rows hold, checked again under the lock a removal takes.</param>
     public static async Task PublishAsync(
-        ReleaseStore store, Release release, Artifact artifact, IReadOnlyList<(StagingTable Table, MappedFile File)> files, DateSpan dates, string actor)
+        ReleaseStore store, Release release, Artifact artifact, IReadOnlyList<(StagingTable Table, MappedFile File)> files, DateSpan dates, string actor,
+        LicensedContent content)
     {
         var connection = store.Connection;
         await using var transaction = await connection.BeginTransactionAsync();
         await LockBundlesAsync(connection, transaction);
+
+        // A license withdrawn while the file was read has had its removal run, or it waits on this lock: nothing it
+        // covered is published after it (CPT-10, CPT-11, CPT-12). The release is held as unlicensed, and every check tries it again.
+        if (!await connection.ExecuteScalarAsync<bool>(
+            """
+            SELECT (NOT @Dental OR (SELECT enabled FROM release.dental_content))
+              AND (NOT @LevelOne OR (EXISTS (SELECT FROM ops.setting WHERE key = 'cpt' AND value->>'mode' IN ('download', 'upload'))
+                AND EXISTS (SELECT FROM ops.license_acceptance WHERE license = 'ama' AND withdrawn_at IS NULL
+                  AND (ends_on IS NULL OR ends_on >= (now() AT TIME ZONE 'UTC')::date))))
+              AND (@TermsLicense::text IS NULL OR EXISTS (SELECT FROM ops.license_acceptance WHERE license = @TermsLicense AND withdrawn_at IS NULL
+                AND (ends_on IS NULL OR ends_on >= (now() AT TIME ZONE 'UTC')::date)))
+            """,
+            content,
+            transaction))
+        {
+            throw new HoldException(ReleaseStatus.Staged, HeldReason.License, "A license was withdrawn while the file was read. The next check reads it again.");
+        }
+
+        await connection.ExecuteAsync(
+            "UPDATE release.artifact SET dental_published = @Dental, dental_rows = coalesce(@DentalRows, dental_rows) WHERE id = @Id",
+            new { content.Dental, content.DentalRows, artifact.Id },
+            transaction);
         foreach (var (table, file) in files)
         {
             await table.PublishAsync(transaction);
@@ -69,3 +93,10 @@ internal static class Publisher
             new { cause, Channel },
             transaction);
 }
+
+/// <summary>The licensed content a release's rows hold, so publishing checks the licenses still cover it.</summary>
+/// <param name="LevelOne">Its Level I rows were read from the original under a license (CPT-04).</param>
+/// <param name="Dental">Its dental rows were kept under the ADA license (CPT-11).</param>
+/// <param name="TermsLicense">The contractor dataset whose terms licensed its Level I rows (CPT-12), if any.</param>
+/// <param name="DentalRows">How many dental rows the file has, when all of them were read; otherwise null.</param>
+public sealed record LicensedContent(bool LevelOne, bool Dental, string? TermsLicense, int? DentalRows);

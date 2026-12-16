@@ -123,7 +123,8 @@ public sealed class LicensedSourceTests
         using var stream = File.OpenRead(path);
         using var archive = new SourceArchive(stream);
         var mapping = definition.Files.Where(m => m.Table == table).Single(m => archive.Has(m.Member));
-        var file = new MappedFile(archive, mapping, keepLevelOne, definition.Terms.LevelOne != LevelOneContent.Absent);
+        // Dental rows kept: what is counted here is the Level I rows a license lets in (CPT-11 is tested apart).
+        var file = new MappedFile(archive, mapping, keepLevelOne, definition.Terms.LevelOne != LevelOneContent.Absent, keepDental: true);
         var key = LoadTarget.Find(table).Keys.ToList();
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var rows = 0;

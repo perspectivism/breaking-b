@@ -11,6 +11,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     {
         ["audit"] = "Audit log",
         ["cpt"] = "CPT content",
+        ["licenses"] = "Licenses",
         ["releases"] = "Releases",
         ["roles"] = "Roles",
         ["settings"] = "Settings",
@@ -132,6 +133,46 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await page.GetByRole(AriaRole.Button, new() { Name = "Withdraw the license" }).ClickAsync();
         await Expect(page.GetByText("Serving now: nowhere", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByText("Shown once CPT content is in force", new() { Exact = false })).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-04")]
+    [Trait("Req", "CPT-11")]
+    [Trait("Req", "ADM-10")]
+    public async Task An_admin_accepts_every_fully_ticked_license_at_once_and_can_withdraw_each()
+    {
+        var page = await OpenAsync("/admin/licenses");
+        var accept = page.GetByRole(AriaRole.Button, new() { Name = "Accept selected and load data" });
+        var cpt = page.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" });
+        var dental = page.GetByRole(AriaRole.Region, new() { Name = "Dental codes and descriptions" });
+        await Expect(cpt.Locator("pre")).ToContainTextAsync("Synthetic license text");
+        await Expect(dental.Locator("pre")).ToContainTextAsync("American Dental Association");
+        await Expect(accept).ToBeDisabledAsync();
+
+        // None is ticked to begin with; a license with one statement unticked is not accepted.
+        var dentalStatements = dental.GetByRole(AriaRole.Checkbox);
+        Assert.Equal(2, await dentalStatements.CountAsync());
+        await dentalStatements.Nth(0).CheckAsync();
+        await Expect(accept).ToBeDisabledAsync();
+        await dentalStatements.Nth(1).CheckAsync();
+        var cptStatements = cpt.GetByRole(AriaRole.Group, new() { Name = "Confirm each statement to accept" }).GetByRole(AriaRole.Checkbox);
+        for (var i = 0; i < await cptStatements.CountAsync(); i++)
+        {
+            await cptStatements.Nth(i).CheckAsync();
+        }
+
+        await cpt.GetByLabel("Web app", new() { Exact = true }).CheckAsync();
+        var violations = await page.AccessibilityAsync();
+        Assert.True(violations.Length == 0, violations.Describe());
+        await accept.ClickAsync();
+        await Expect(cpt.GetByText("Accepted by", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(dental.GetByText("Accepted by", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Accepted." })).ToBeVisibleAsync();
+
+        await dental.GetByRole(AriaRole.Button, new() { Name = "Withdraw Dental codes and descriptions" }).ClickAsync();
+        await Expect(dental.GetByText("Not accepted")).ToBeVisibleAsync();
+        await cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" }).ClickAsync();
+        await Expect(cpt.GetByRole(AriaRole.Button, new() { Name = "Withdraw CPT codes and descriptions" })).ToHaveCountAsync(0);
     }
 
     [Fact]

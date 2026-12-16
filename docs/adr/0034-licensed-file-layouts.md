@@ -37,7 +37,7 @@ Option 3, chosen by the maintainer on 2026-12-11, who holds the licenses ("it's 
 - Good: definitions follow the published layouts, and the licensed tier checks them against the real files.
 - Good: indicators are typed by the values the layout defines, so a shifted column is refused.
 - Bad: an agent sees licensed content, so a masking mistake could leak a code into its output. Output is masked by shape, and nothing written from it is committed without the CPT guard.
-- Bad: the relative value file's header also states the ADA's copyright on dental codes, which start with D. Breaking B stores those codes, with no description, as it stores other Level II codes; whether that needs a license of its own is an [open item](../open-items.md) for the maintainer.
+- Bad: the relative value file's header also states the ADA's copyright on dental codes, which start with D. Breaking B stores those codes, with no description, as it stores other Level II codes; whether that needs a license of its own is an [open item](../open-items.md) for the maintainer. Decided in [decision 0047](0047-license-checklist.md): dental content loads only under an Admin's ADA confirmation.
 
 ## Related
 

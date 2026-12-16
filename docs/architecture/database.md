@@ -58,6 +58,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.anesthesia_conversion" : artifact_id
   "release.artifact" ||--o{ "ref.asc_county_cbsa" : artifact_id
   "release.artifact" ||--o{ "ref.asc_wage_index" : artifact_id
+  "release.artifact" ||--o{ "ref.dental_description" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_area_zip" : artifact_id
   "release.artifact" ||--o{ "ref.dmepos_rural_zip" : artifact_id
   "release.artifact" ||--o{ "ref.drug_not_payable" : artifact_id
@@ -111,6 +112,7 @@ erDiagram
   "release.release" ||--o{ "ref.anesthesia_conversion" : release_id
   "release.release" ||--o{ "ref.asc_county_cbsa" : release_id
   "release.release" ||--o{ "ref.asc_wage_index" : release_id
+  "release.release" ||--o{ "ref.dental_description" : release_id
   "release.release" ||--o{ "ref.dmepos_area_zip" : release_id
   "release.release" ||--o{ "ref.dmepos_rural_zip" : release_id
   "release.release" ||--o{ "ref.drug_not_payable" : release_id

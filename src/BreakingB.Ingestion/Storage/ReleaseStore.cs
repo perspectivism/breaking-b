@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BreakingB.Admin;
 using BreakingB.Ingestion.Download;
 using BreakingB.Ingestion.Reading;
 using BreakingB.Ingestion.Releases;
@@ -101,10 +102,15 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     /// Whether the dataset is due for a check: last checked at or before a time, or under another CPT license state, since
     /// an Admin's acceptance can let in held files and the Level I rows of filtered ones (CPT-04).
     /// </summary>
-    public async Task<bool> DueAsync(string dataset, DateTimeOffset checkedBy, string state) =>
-        await connection.QuerySingleOrDefaultAsync<bool?>(
-            "SELECT checked_at IS NULL OR checked_at <= @checkedBy OR checked_under IS DISTINCT FROM @state FROM release.dataset WHERE id = @dataset",
-            new { dataset, checkedBy = checkedBy.UtcDateTime, state }) ?? true;
+    /// <param name="checkedBy">Null for a dataset checked before, only under other licenses: what a newly accepted license changes.</param>
+    public async Task<bool> DueAsync(string dataset, DateTimeOffset? checkedBy, string state) =>
+        checkedBy is { } by
+            ? await connection.QuerySingleOrDefaultAsync<bool?>(
+                "SELECT checked_at IS NULL OR checked_at <= @checkedBy OR checked_under IS DISTINCT FROM @state FROM release.dataset WHERE id = @dataset",
+                new { dataset, checkedBy = by.UtcDateTime, state }) ?? true
+            : await connection.QuerySingleOrDefaultAsync<bool?>(
+                "SELECT checked_at IS NOT NULL AND checked_under IS DISTINCT FROM @state FROM release.dataset WHERE id = @dataset",
+                new { dataset, state }) ?? false;
 
     /// <summary>The newest revision of every release of the dataset that its pages listed at a time.</summary>
     public async Task<IReadOnlyList<Release>> ListedAsync(string dataset, DateTimeOffset listedAt) =>
@@ -201,7 +207,8 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     public Task<Artifact?> ArtifactAsync(Guid release) =>
         connection.QueryFirstOrDefaultAsync<Artifact>(
             """
-            SELECT id AS Id, sha256 AS Sha256, filtered_sha256 AS FilteredSha256, etag AS Etag, last_modified AS LastModified, retrieved_at AS RetrievedAt
+            SELECT id AS Id, sha256 AS Sha256, filtered_sha256 AS FilteredSha256, etag AS Etag, last_modified AS LastModified, retrieved_at AS RetrievedAt,
+              dental_rows AS DentalRows, filtered_dental AS FilteredDental, dental_published AS DentalPublished
             FROM release.artifact WHERE release_id = @release ORDER BY id DESC LIMIT 1
             """,
             new { release });
@@ -255,8 +262,12 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
         return (await ArtifactAsync(release.Id))!;
     }
 
-    public Task RecordFilteredAsync(Guid artifact, string sha256) =>
-        connection.ExecuteAsync("UPDATE release.artifact SET filtered_sha256 = @sha256 WHERE id = @artifact", new { artifact, sha256 });
+    /// <param name="dentalRows">The rows with a dental code in the file, kept or not (CPT-11).</param>
+    /// <param name="dental">Whether the filtered copy keeps them.</param>
+    public Task RecordFilteredAsync(Guid artifact, string sha256, int dentalRows, bool dental) =>
+        connection.ExecuteAsync(
+            "UPDATE release.artifact SET filtered_sha256 = @sha256, dental_rows = @dentalRows, filtered_dental = @dental WHERE id = @artifact",
+            new { artifact, sha256, dentalRows, dental });
 
     public Task RecordLayoutDiffAsync(Guid release, LayoutDiff diff) =>
         connection.ExecuteAsync(
@@ -286,26 +297,52 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             new { release })];
 
     /// <summary>Whether an acceptance of the text stands: not withdrawn, and before any end date the license states (CPT-10).</summary>
-    public Task<bool> IsAcceptedAsync(string licenseSha256) =>
+    /// <param name="license">The license the text is of: ama, or a contractor dataset whose terms are its license (CPT-12).</param>
+    public Task<bool> IsAcceptedAsync(string licenseSha256, string license = LicenseIds.Ama) =>
         connection.QuerySingleAsync<bool>(
             """
-            SELECT EXISTS (SELECT FROM ops.license_acceptance WHERE text_sha256 = @licenseSha256 AND withdrawn_at IS NULL
+            SELECT EXISTS (SELECT FROM ops.license_acceptance WHERE text_sha256 = @licenseSha256 AND license = @license AND withdrawn_at IS NULL
               AND (ends_on IS NULL OR ends_on >= (now() AT TIME ZONE 'UTC')::date))
             """,
-            new { licenseSha256 });
+            new { licenseSha256, license });
+
+    /// <summary>
+    /// Whether dental rows are kept: an Admin confirmed the ADA notice Breaking B shows now, and it has not ended (CPT-11).
+    /// Read from the view pricing and search read, so every part of Breaking B agrees.
+    /// </summary>
+    public Task<bool> KeepsDentalAsync() =>
+        connection.QuerySingleAsync<bool>("SELECT enabled FROM release.dental_content");
+
+    /// <summary>Marks a file archived only as published, under a license, because it could not be filtered: it is never served, and a removal deletes it.</summary>
+    public Task RecordUnfilteredLicensedAsync(Guid artifact) =>
+        connection.ExecuteAsync("UPDATE release.artifact SET unfiltered_licensed = true WHERE id = @artifact", new { artifact });
+
+    /// <summary>Whether an acceptance of the AMA license holds: not withdrawn, and before any end date it states (CPT-10, CPT-12).</summary>
+    public Task<bool> HoldsAmaLicenseAsync() =>
+        connection.QuerySingleAsync<bool>(
+            """
+            SELECT EXISTS (SELECT FROM ops.license_acceptance WHERE license = 'ama' AND withdrawn_at IS NULL
+              AND (ends_on IS NULL OR ends_on >= (now() AT TIME ZONE 'UTC')::date))
+            """);
+
+    /// <summary>The checksum of the license text last read at a page, for when the page cannot be read now.</summary>
+    public Task<string?> LastLicenseTextAsync(string sourceUrl, string license) =>
+        connection.QuerySingleOrDefaultAsync<string?>(
+            "SELECT sha256 FROM release.license_text WHERE source_url = @sourceUrl AND license = @license ORDER BY last_read_at DESC LIMIT 1",
+            new { sourceUrl, license });
 
     /// <summary>Whether Level I rows are kept: in Download from CMS files mode (CPT-02) and in Upload your own, where pricing still uses CMS files (CPT-03); otherwise they are dropped (CPT-09).</summary>
     public Task<bool> KeepsLevelOneAsync() =>
         connection.QuerySingleAsync<bool>("SELECT EXISTS (SELECT FROM ops.setting WHERE key = 'cpt' AND value->>'mode' IN ('download', 'upload'))");
 
-    /// <summary>Keeps a license page's text verbatim, once per version.</summary>
-    public Task RecordLicenseTextAsync(string sha256, string sourceUrl, string body) =>
+    /// <summary>Keeps a license page's text verbatim, once per version, with the license it is of.</summary>
+    public Task RecordLicenseTextAsync(string sha256, string sourceUrl, string body, string license = LicenseIds.Ama) =>
         connection.ExecuteAsync(
             """
-            INSERT INTO release.license_text (sha256, source_url, body) VALUES (@sha256, @sourceUrl, @body)
+            INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (@sha256, @sourceUrl, @body, @license)
             ON CONFLICT (sha256) DO UPDATE SET last_read_at = now()
             """,
-            new { sha256, sourceUrl, body });
+            new { sha256, sourceUrl, body, license });
 
     /// <summary>Tells the Admins that a dataset's pages cannot be used, until they can be again.</summary>
     public Task NoticePageAsync(string dataset, string? problem) =>

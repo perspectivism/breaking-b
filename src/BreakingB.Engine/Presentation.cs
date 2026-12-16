@@ -242,7 +242,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
                     yield return new NextStep(NextAction.ReferenceDate, Date: set.Date);
                     break;
                 case "suppliedRate" when affects.Contains(AmountKind.FeeSchedule)
-                    && data.Codes.On(line.Request.DateOfService) is { } codes && Evaluation.Invalid(line.Request, codes.Data, line.Request.DateOfService) is null:
+                    && data.Codes.On(line.Request.DateOfService) is { } codes && Evaluation.Invalid(line.Request, codes.Data, line.Request.DateOfService, data.DentalContent) is null:
                     yield return new NextStep(NextAction.SuppliedRate, System: system);
                     break;
                 default:

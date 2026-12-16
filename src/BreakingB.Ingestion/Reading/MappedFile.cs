@@ -22,6 +22,7 @@ public sealed class MappedFile
     private readonly FileMapping _mapping;
     private readonly Encoding _encoding = StrictUtf8;
     private readonly bool _keepLevelOne;
+    private readonly bool _keepDental;
     private readonly List<string[]> _top = [];
     private readonly Dictionary<string, int> _columns = [];
     private readonly List<(string Name, int Column)> _spread = [];
@@ -33,13 +34,15 @@ public sealed class MappedFile
     /// <summary>Opens the file and matches its structure.</summary>
     /// <param name="keepLevelOne">Whether an accepted license lets Level I rows through (CPT-09).</param>
     /// <param name="mayHoldLevelOne">Whether the file may hold Level I content, so that no values of unknown columns are shown.</param>
+    /// <param name="keepDental">Whether the ADA license lets rows with a dental code through (CPT-11).</param>
     /// <exception cref="LayoutException">The structure is not the mapped one.</exception>
     /// <exception cref="ContentException">The file is missing or cannot be read.</exception>
-    public MappedFile(SourceArchive archive, FileMapping mapping, bool keepLevelOne, bool mayHoldLevelOne)
+    public MappedFile(SourceArchive archive, FileMapping mapping, bool keepLevelOne, bool mayHoldLevelOne, bool keepDental = false)
     {
         _archive = archive;
         _mapping = mapping;
         _keepLevelOne = keepLevelOne;
+        _keepDental = keepDental;
         _mayHoldLevelOne = mayHoldLevelOne;
         Member = archive.Find(mapping.Member);
         if (mapping.Format is MappedFormat.Excel or MappedFormat.Parquet)
@@ -81,10 +84,14 @@ public sealed class MappedFile
     /// <summary>The rows without the licensed ones; complete once <see cref="Read"/> has been read through.</summary>
     public int LevelOneRowsDropped { get; private set; }
 
+    /// <summary>The rows with a dental code, kept or not (CPT-11); complete once <see cref="Read"/> has been read through.</summary>
+    public int DentalRows { get; private set; }
+
     /// <summary>The records, in order. The first bad value throws <see cref="ContentException"/>.</summary>
     public IEnumerable<SourceRecord> Read()
     {
         LevelOneRowsDropped = 0;
+        DentalRows = 0;
         var placeholder = _mapping.Placeholder is null ? null : WholeName(_mapping.Placeholder);
         var seen = _mapping.RepeatedRowsOnce ? new HashSet<string>(StringComparer.Ordinal) : null;
         foreach (var (row, cells) in Records())
@@ -95,6 +102,18 @@ public sealed class MappedFile
             }
 
             if (placeholder is not null && Codes(cells).Any(c => c.Type == FieldType.Code && !IsLevelOne(c.Type, c.Text) && !IsLevelTwo(c.Type, c.Text) && placeholder.IsMatch(c.Text)))
+            {
+                continue;
+            }
+
+            // Dental first: a dental row not kept is not counted as a Level I one, such as one with a Level I modifier.
+            var dental = IsDental(cells);
+            if (dental)
+            {
+                DentalRows++;
+            }
+
+            if (!Takes(dental))
             {
                 continue;
             }
@@ -238,7 +257,7 @@ public sealed class MappedFile
     private List<string> FilteredLines()
     {
         var lines = Rows().Select(_ => string.Empty).ToList();
-        foreach (var (row, cells) in Records().Where(r => IsLevelTwo(r.Cells)))
+        foreach (var (row, cells) in Records().Where(r => IsLevelTwo(r.Cells) && Takes(IsDental(r.Cells))))
         {
             var fields = _mapping.Fields.Where(f => !IsWithheld(f.Value, Cell(cells, f.Key))).Select(f => f.Value).ToList();
             for (var i = 0; i < cells.Length; i++)
@@ -266,7 +285,7 @@ public sealed class MappedFile
         IEnumerable<string> Keep(string[] cells, int i) =>
             i == _headerRow - 1 ? cells
             : i < _headerRow ? cells.Select(c => dates?.Match(Clean(c)) is { Success: true } match ? match.Value : string.Empty)
-            : IsLevelTwo(cells) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
+            : IsLevelTwo(cells) && Takes(IsDental(cells)) ? cells.Select((c, column) => keep.Contains(column) ? c : string.Empty)
             : [];
 
         Csv.Write(writer, Rows().Select(Keep));
@@ -446,6 +465,11 @@ public sealed class MappedFile
     private static bool IsLevelTwo(FieldType type, string text) => type == FieldType.Code ? CodeShape.IsLevelTwo(text) : CodeShape.IsLevelTwoModifier(text);
 
     private bool IsLevelOne(string[] cells) => Codes(cells).Any(c => IsLevelOne(c.Type, c.Text));
+
+    private bool IsDental(string[] cells) => Codes(cells).Any(c => c.Type == FieldType.Code && CodeShape.IsDental(c.Text));
+
+    // A dental row is taken only under the ADA license, and a table of dental rows takes nothing else (CPT-11).
+    private bool Takes(bool dental) => dental ? _keepDental : _mapping.Only != RowSet.Dental;
 
     private bool IsLevelTwo(string[] cells) =>
         _mapping.Fields.Where(f => f.Value.Type is FieldType.Code or FieldType.Modifier)

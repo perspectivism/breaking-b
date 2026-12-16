@@ -229,7 +229,7 @@ First Coast contractor-priced fees, Florida.
 | Terms | [Read 2026-12-16](https://medicare.fcso.com/help-and-references/terms-use). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | zip-locality |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.txt`, separated by commas, tabs or `|` without column names, fills `ref.rate_contractor`. Service dates: the calendar year its link names.
 
@@ -809,7 +809,7 @@ Physician fee schedule relative values.
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs, zip-locality |
-| Definition | version 4 |
+| Definition | version 5 |
 
 `PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 
@@ -892,6 +892,22 @@ Physician fee schedule relative values.
 | `QPP Non-Facility Practice Expense Used for OPPS Payment Amount`, characters 176 to 181 | `opps_pe_nonfacility` | number |  |
 | `QPP Facility Practice Expense Used for OPPS Payment Amount`, characters 182 to 187 | `opps_pe_facility` | number |  |
 | `QPP Malpractice Used for OPPS Payment Amount`, characters 188 to 193 | `opps_malpractice` | number |  |
+
+`PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.dental_description`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code`, characters 1 to 5 | `code` | code |  |
+| `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
+| `Description`, characters 8 to 57 | `description` | description | blank is missing |
+
+`PPRRVU\d{4}_[A-Za-z]{3}\.txt`, fixed-width, fills `ref.dental_description`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code`, characters 1 to 5 | `code` | code |  |
+| `Modifier`, characters 6 to 7 | `modifier` | modifier | blank is none |
+| `Description`, characters 8 to 57 | `description` | description | blank is missing |
 
 `GPCI\d{4}\.csv`, separated by commas, tabs or `|`, fills `ref.pfs_gpci`. Service dates: the quarter that the month its link names starts.
 

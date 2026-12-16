@@ -60,6 +60,9 @@ public sealed class FileMapping
     /// </summary>
     public string? Placeholder { get; init; }
 
+    /// <summary>Which rows the table takes: all, or only those with a dental code (CPT-11), for a table of them.</summary>
+    public RowSet Only { get; init; }
+
     internal void Check()
     {
         _ = Sources.SourceDefinition.Pattern(Member);
@@ -214,6 +217,15 @@ public sealed class FileMapping
         Dates.Check(this);
         Storage.LoadTarget.Find(Table).Check(this);
     }
+}
+
+/// <summary>The rows of a file a table takes.</summary>
+public enum RowSet
+{
+    All,
+
+    /// <summary>Rows whose code is a dental code (CPT-11), kept only while the ADA license holds.</summary>
+    Dental,
 }
 
 public enum MappedFormat

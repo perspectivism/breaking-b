@@ -4159,6 +4159,206 @@
         }
       }
     },
+    "/api/v1/admin/licenses": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Every license this instance can accept, in one checklist: its text, confirmations and state (ADR 0047)",
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicensesBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/licenses/acceptances": {
+      "post": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Accept the licenses chosen on the checklist at once, each with its confirmations (CPT-04, CPT-11, CPT-12)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenseChoicesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicensesBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/licenses/{license}/acceptance": {
+      "delete": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Withdraw one license (CPT-10, CPT-11, CPT-12)",
+        "parameters": [
+          {
+            "name": "license",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicensesBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/cpt": {
       "get": {
         "tags": [
@@ -7938,7 +8138,7 @@
               "null",
               "string"
             ],
-            "description": "terms_do_not_permit, level_i_content or not_archived; null when available."
+            "description": "terms_do_not_permit, level_i_content, dental_content or not_archived; null when available."
           },
           "text": {
             "type": [
@@ -9208,7 +9408,7 @@
           },
           "source": {
             "type": "string",
-            "description": "Who published it: CMS, or AMA for a description from a CPT file an Admin uploaded (CPT-03)."
+            "description": "Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code\u0027s description from CMS\u0027s relative value file, under the ADA license (CPT-11)."
           }
         }
       },
@@ -10744,6 +10944,151 @@
           }
         }
       },
+      "LicenseChoiceBody": {
+        "required": [
+          "license",
+          "textSha256",
+          "confirmed"
+        ],
+        "type": "object",
+        "properties": {
+          "license": {
+            "type": "string",
+            "description": "The license\u0027s id, as listed: ama, ada or a contractor dataset."
+          },
+          "textSha256": {
+            "type": "string",
+            "description": "The text\u0027s SHA-256, as shown."
+          },
+          "confirmed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each statement confirmed, exactly as shown, in order."
+          }
+        }
+      },
+      "LicenseChoicesBody": {
+        "required": [
+          "choices"
+        ],
+        "type": "object",
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseChoiceBody"
+            }
+          }
+        }
+      },
+      "LicenseHeld": {
+        "required": [
+          "textSha256",
+          "acceptedBy",
+          "acceptedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "textSha256": {
+            "type": "string"
+          },
+          "acceptedBy": {
+            "type": "string"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LicenseItem": {
+        "required": [
+          "id",
+          "name",
+          "holder",
+          "covers",
+          "sourceUrl",
+          "text",
+          "textSha256",
+          "statements",
+          "held",
+          "withdrawn",
+          "requires",
+          "waiting"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "covers": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "textSha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "held": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LicenseHeld"
+              }
+            ]
+          },
+          "withdrawn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requires": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "waiting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "holds": {
+            "type": "boolean"
+          }
+        }
+      },
       "LicenseText": {
         "required": [
           "sha256",
@@ -10769,6 +11114,30 @@
           },
           "lastReadAt": {
             "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LicensesBody": {
+        "required": [
+          "licenses",
+          "dentalRemovalPending"
+        ],
+        "type": "object",
+        "properties": {
+          "licenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseItem"
+            },
+            "description": "The AMA license, the ADA notice, then each contractor\u0027s terms, with the confirmations each needs."
+          },
+          "dentalRemovalPending": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When a removal of dental content was asked for, while ingestion has not finished it.",
             "format": "date-time"
           }
         }

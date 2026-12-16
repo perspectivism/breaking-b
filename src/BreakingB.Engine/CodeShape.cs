@@ -11,6 +11,9 @@ public static partial class CodeShape
 
     public static bool IsLevelOne(string code) => code.Length == 5 && char.IsAsciiDigit(code[0]);
 
+    /// <summary>A dental code: D and four digits, the American Dental Association's (CPT-11). Kept only under its license.</summary>
+    public static bool IsDental(string code) => code.Length == 5 && code[0] == 'D' && code.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
+
     public static bool IsLevelTwoModifier(string modifier) =>
         modifier.Length == 2 && char.IsAsciiLetterUpper(modifier[0]) && (char.IsAsciiLetterUpper(modifier[1]) || char.IsAsciiDigit(modifier[1]));
 

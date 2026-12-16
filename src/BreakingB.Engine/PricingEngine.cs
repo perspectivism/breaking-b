@@ -220,7 +220,7 @@ public sealed class PricingEngine
     {
         var rate = line.SuppliedRate!;
         var context = new LineContext(line, new DateBasis(line.DateOfService, false), data);
-        if (data.Codes.On(line.DateOfService) is not { } codes || Evaluation.Invalid(line, codes.Data, line.DateOfService) is not null)
+        if (data.Codes.On(line.DateOfService) is not { } codes || Evaluation.Invalid(line, codes.Data, line.DateOfService, data.DentalContent) is not null)
         {
             return new Reason(ReasonCodes.RateCodeUnknown);
         }

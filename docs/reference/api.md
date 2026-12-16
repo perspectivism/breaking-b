@@ -4323,6 +4323,30 @@ Response `200`:
 }
 ```
 
+### GET `/api/v1/admin/licenses`
+
+Every license this instance can accept, in one checklist: its text, confirmations and state (ADR 0047)
+
+**Responses:** 200 [LicensesBody](#licensesbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### POST `/api/v1/admin/licenses/acceptances`
+
+Accept the licenses chosen on the checklist at once, each with its confirmations (CPT-04, CPT-11, CPT-12)
+
+**Body:** [LicenseChoicesBody](#licensechoicesbody)
+
+**Responses:** 200 [LicensesBody](#licensesbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
+### DELETE `/api/v1/admin/licenses/{license}/acceptance`
+
+Withdraw one license (CPT-10, CPT-11, CPT-12)
+
+| Parameter | In | Required | Type | Description |
+| --- | --- | --- | --- | --- |
+| `license` | path | yes | string |  |
+
+**Responses:** 200 [LicensesBody](#licensesbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
+
 ### GET `/api/v1/admin/cpt`
 
 CPT content: mode, license text, attestations, channels and uploads (ADM-02)
@@ -6339,7 +6363,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `available` | boolean | yes |  |
-| `reason` | string | yes | terms_do_not_permit, level_i_content or not_archived; null when available. |
+| `reason` | string | yes | terms_do_not_permit, level_i_content, dental_content or not_archived; null when available. |
 | `text` | string | yes | Why, in plain language; null when available. |
 
 ### AttentionBody
@@ -6676,7 +6700,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | --- | --- | --- | --- |
 | `text` | string | yes |  |
 | `type` | string | yes | long, medium or short. |
-| `source` | string | yes | Who published it: CMS, or AMA for a description from a CPT file an Admin uploaded (CPT-03). |
+| `source` | string | yes | Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11). |
 
 ### DifferenceBody
 
@@ -7077,6 +7101,53 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `landingPages` | string[] | yes | The new landing pages, each an https:// address on the official site the dataset is published on. |
+
+### LicenseChoiceBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `license` | string | yes | The license's id, as listed: ama, ada or a contractor dataset. |
+| `textSha256` | string | yes | The text's SHA-256, as shown. |
+| `confirmed` | string[] | yes | Each statement confirmed, exactly as shown, in order. |
+
+### LicenseChoicesBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `choices` | [LicenseChoiceBody](#licensechoicebody)[] | yes |  |
+
+### LicenseHeld
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `textSha256` | string | yes |  |
+| `acceptedBy` | string | yes |  |
+| `acceptedAt` | string (date-time) | yes |  |
+
+### LicenseItem
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | string | yes |  |
+| `name` | string | yes |  |
+| `holder` | string | yes |  |
+| `covers` | string | yes |  |
+| `sourceUrl` | string | yes |  |
+| `text` | string | yes |  |
+| `textSha256` | string | yes |  |
+| `statements` | string[] | yes |  |
+| `held` | [LicenseHeld](#licenseheld) | yes |  |
+| `withdrawn` | string | yes |  |
+| `requires` | string | yes |  |
+| `waiting` | string | yes |  |
+| `holds` | boolean |  |  |
+
+### LicensesBody
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `licenses` | [LicenseItem](#licenseitem)[] | yes | The AMA license, the ADA notice, then each contractor's terms, with the confirmations each needs. |
+| `dentalRemovalPending` | string (date-time) | yes | When a removal of dental content was asked for, while ingestion has not finished it. |
 
 ### LicenseText
 

@@ -19,7 +19,7 @@ internal static class PhysicianLines
     /// one of them.
     /// </summary>
     public static bool ContractorPriced(LineContext line) =>
-        PhysicianSystem.RateOf(line)?.Status == PhysicianSystem.ContractorStatus && PhysicianSystem.Contractor(line, PhysicianSystem.SettingOf(line) ?? PhysicianSystem.Facility).Fee is not null;
+        PhysicianSystem.RateOf(line)?.ContractorPriced == true && PhysicianSystem.Contractor(line, PhysicianSystem.SettingOf(line) ?? PhysicianSystem.Facility).Fee is not null;
 
     /// <summary>RT or LT, when the line has one of them only.</summary>
     public static string? Side(LineContext line) =>
@@ -260,7 +260,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
     // The row a line ranks by: that of a line with an amount, or a status C surgery whose contractor fee is missing. That
     // one has no amount, so the day's other surgeries are withheld with it rather than ranked without it (ENG-11).
     private static PhysicianRate? Ranking(LineContext line) =>
-        PhysicianLines.Indicated(line) ?? (PhysicianSystem.RateOf(line) is { Status: PhysicianSystem.ContractorStatus, MultipleProcedure: "2" or "3" } rate ? rate : null);
+        PhysicianLines.Indicated(line) ?? (PhysicianSystem.RateOf(line) is { ContractorPriced: true, MultipleProcedure: "2" or "3" } rate ? rate : null);
 
     private static string Key(LineContext line, string category) =>
         $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}";
@@ -360,7 +360,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             var members = group.Where(o => o.Line.Code != code && PhysicianLines.Indicated(o)?.EndoscopyBase == code).ToList();
             var family = members.Count + group.Count(o => o.Line.Code == code);
             return (members.Count > 1 || (members.Count == 1 && family > 1)) && group.Count > family
-                && group[0].Data.Physician.On(group[0].Day)?.Data.Find(code)?.Status == PhysicianSystem.ContractorStatus;
+                && group[0].Data.Physician.On(group[0].Day)?.Data.Find(code)?.ContractorPriced == true;
         });
 
     public override void Apply(IReadOnlyList<Draft> linked)
@@ -558,7 +558,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             if (basis is null)
             {
                 var line = draft.Line;
-                draft.Incomplete(line.Data.Physician.On(line.Day)!.Data.Find(baseCode)?.Status == PhysicianSystem.ContractorStatus
+                draft.Incomplete(line.Data.Physician.On(line.Day)!.Data.Find(baseCode)?.ContractorPriced == true
                     ? new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the multiple procedure reduction of an endoscopy whose base amount the Medicare contractor sets"))
                     : new Reason(ReasonCodes.ModifiersNotPublished, ("code", baseCode), ("modifiers", "no modifier"), ("field", "code")));
                 continue;

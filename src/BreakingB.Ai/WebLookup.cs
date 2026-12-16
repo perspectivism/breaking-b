@@ -128,6 +128,8 @@ public sealed class WebLookup(
 {
     public const string Feature = "web_lookup";
     public const string PromptVersion = "web-lookup-1";
+
+    public const string DentalNotEnabled = "Dental codes are not looked up here. An Admin can accept the ADA license on the Licenses page (CPT-11).";
     public const int MostItems = 50;
     public const int MostPhrase = 200;
     public const int MostFetched = 3;
@@ -200,6 +202,7 @@ public sealed class WebLookup(
 
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var lines = body.Request?.Lines ?? [];
+        var dental = await DentalKeptAsync(cancellationToken);
         for (var i = 0; i < body.Items.Count; i++)
         {
             var item = body.Items[i];
@@ -227,6 +230,10 @@ public sealed class WebLookup(
             else if (line.UploadMarked.Count > 0)
             {
                 errors.Add(new FieldError($"items[{i}].line", "Web lookup is never used with uploaded data (BULK-08)."));
+            }
+            else if (!dental && CodeShape.IsDental(line.Code.Trim().ToUpperInvariant()))
+            {
+                errors.Add(new FieldError($"items[{i}].line", DentalNotEnabled));
             }
         }
 
@@ -355,6 +362,7 @@ public sealed class WebLookup(
             FROM search.lookup_finding f JOIN search.fetched_page p ON p.id = f.page_id
             WHERE f.id = ANY(@ids) AND (f.owner = @owner OR f.shared) AND f.retired_at IS NULL AND f.expires_at > @now
               AND (NOT f.level_one OR @levelOne)
+              AND (f.code !~ '^D[0-9]{4}$' OR (SELECT enabled FROM release.dental_content))
             """,
             new { ids = ids.ToArray(), owner, now = clock.GetUtcNow(), levelOne = await LevelOneKeptAsync(connection) },
             cancellationToken: cancellationToken));
@@ -384,6 +392,7 @@ public sealed class WebLookup(
             FROM search.lookup_finding f JOIN search.fetched_page p ON p.id = f.page_id
             WHERE f.id = ANY(@wanted) AND f.kind = 'rate' AND (f.owner = @owner OR f.shared) AND f.retired_at IS NULL AND f.expires_at > @now
               AND f.payment_system IS NOT NULL AND (NOT f.level_one OR @levelOne)
+              AND (f.code !~ '^D[0-9]{4}$' OR (SELECT enabled FROM release.dental_content))
             """,
             new { wanted, owner, now = clock.GetUtcNow(), levelOne = await LevelOneKeptAsync(connection) },
             cancellationToken: cancellationToken));
@@ -545,6 +554,13 @@ public sealed class WebLookup(
         }
 
         var plan = new LookupPlan(JsonSerializer.Deserialize<List<PlannedField>>(items, Json) ?? [], [], false);
+
+        // Asked for while the ADA license held, and confirmed after it was withdrawn (CPT-11).
+        if (plan.Fields.Any(f => f.Wanted?.Code is { } code && CodeShape.IsDental(code)) && !await DentalKeptAsync(cancellationToken))
+        {
+            return (null, DentalNotEnabled);
+        }
+
         var outcome = await RunAsync(plan, owner, cancellationToken);
         await using (var connection = await database.OpenConnectionAsync(CancellationToken.None))
         {
@@ -1012,11 +1028,13 @@ public sealed class WebLookup(
             return new LookupFieldBody(wanted.Field, "failed", failed.Message, sent, [], false);
         }
 
-        // A Level I finding, such as a code a model wrote for a phrase, stands only under the web search attestation (CPT-10).
+        // A Level I finding, such as a code a model wrote for a phrase, stands only under the web search attestation (CPT-10),
+        // and a dental one only under the ADA license (CPT-11).
         var keepLevelOne = await LevelOneKeptAsync(cancellationToken);
+        var keepDental = await DentalKeptAsync(cancellationToken);
         var checkedFindings = extracted.Findings
             .Select(x => (x.Page, Checked: WebFindings.Check(x.Found, wanted, x.Page.Page.Text, x.Page.Publisher)))
-            .Where(x => x.Checked is not null && (keepLevelOne || !LevelOne(x.Checked)))
+            .Where(x => x.Checked is not null && (keepLevelOne || !LevelOne(x.Checked)) && (keepDental || !CodeShape.IsDental(x.Checked.Found.Code)))
             .OrderByDescending(x => x.Checked!.Verified && x.Page.Publisher.MayVerify)
             .DistinctBy(x => (x.Checked!.Found.Code, x.Checked.Amount))
             .Take(WebFindings.MostCandidates)
@@ -1320,7 +1338,7 @@ public sealed class WebLookup(
             SELECT id FROM search.lookup_finding
             WHERE retired_at IS NULL AND expires_at > @now AND kind = @Field AND code = @Code AND (owner = @owner OR shared)
               AND (shared OR EXISTS (SELECT FROM search.fetched_page p WHERE p.id = page_id AND p.publisher_kind = 'cms'))
-              AND (NOT level_one OR @levelOne)
+              AND (NOT level_one OR @levelOne) AND (code !~ '^D[0-9]{4}$' OR (SELECT enabled FROM release.dental_content))
               AND CASE WHEN effective_from IS NULL AND effective_to IS NULL THEN date_of_service = @DateOfService
                        ELSE coalesce(effective_from, '-infinity'::date) <= @DateOfService AND coalesce(effective_to, 'infinity'::date) >= @DateOfService END
               AND (kind <> 'rate' OR (state IS NOT DISTINCT FROM @State AND contractor IS NOT DISTINCT FROM @Contractor
@@ -1394,6 +1412,13 @@ public sealed class WebLookup(
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         return await LevelOneKeptAsync(connection);
+    }
+
+    /// <summary>Whether dental codes may be looked up and their findings kept: the ADA license is confirmed (CPT-11).</summary>
+    private async Task<bool> DentalKeptAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        return await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.dental_content");
     }
 
     private async Task<bool> LevelOneKeptAsync(NpgsqlConnection connection) =>

@@ -7,6 +7,9 @@ public sealed class ContractorLoadTests : IAsyncLifetime
 {
     private const string Name = "First Coast contractor-priced fees 2026, Florida locality 04";
 
+    // The rows of the release in use: a file loaded again is a new revision, and the earlier one keeps its rows.
+    private const string InUse = "SELECT count(*) FROM ref.rate_contractor WHERE release_id IN (SELECT id FROM release.active_releases())";
+
     private Bench _bench = null!;
 
     public async ValueTask InitializeAsync()
@@ -46,5 +49,55 @@ public sealed class ContractorLoadTests : IAsyncLifetime
             ["limiting_charge|LIMITING CHARGE|6", "nonpar|NON-PAR AMOUNT|5", "par|PAR AMOUNT|4"],
             await _bench.ListAsync<string>(
                 "SELECT concat_ws('|', field, published_name, position) FROM release.source_field WHERE table_name = 'rate_contractor' AND field IN ('par', 'nonpar', 'limiting_charge') ORDER BY field"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-12")]
+    [Trait("Req", "CPT-04")]
+    public async Task Accepting_the_terms_with_the_AMA_license_loads_the_level_one_rows_at_once_and_withdrawing_them_removes_them()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        await _bench.CheckAsync();
+        Assert.Equal(3, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_contractor"));
+
+        // The terms page is the license, recorded as the contractor's when the files were checked.
+        var terms = await _bench.QueryAsync<string>("SELECT sha256 FROM release.license_text WHERE license = 'contractor-fees-first-coast'");
+
+        // The terms alone do not let the rows in, even with CPT content set to download: they need a held AMA license too.
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('contractor-fees-first-coast', 'use', @terms, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
+            INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses');
+            """,
+            new { terms });
+        await _bench.Ingestor.CheckLicensedAsync(cancel);
+        Assert.Equal(3, await _bench.QueryAsync<long>(InUse));
+
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (repeat('1', 64), 'x', 'admin');
+            INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses');
+            """);
+        await _bench.Ingestor.CheckLicensedAsync(cancel);
+        Assert.Equal(4, await _bench.QueryAsync<long>(InUse));
+        Assert.Equal([Files.LevelOneShape], await _bench.ListAsync<string>(InUse.Replace("count(*)", "code", StringComparison.Ordinal) + " AND code ~ '^[0-9]'"));
+        Assert.Equal(0, await _bench.QueryAsync<long>(
+            "SELECT count(*) FROM ops.cpt_removal r WHERE NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id)"));
+        var original = await _bench.QueryAsync<string>("SELECT sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @Name ORDER BY a.retrieved_at DESC LIMIT 1", new { Name });
+        Assert.Contains(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
+
+        // Withdrawn: the rows and the original go; the Level II rows stay.
+        await _bench.ExecuteAsync(
+            """
+            UPDATE ops.license_acceptance SET withdrawn_at = now() WHERE license = 'contractor-fees-first-coast';
+            INSERT INTO ops.cpt_removal (requested_by, scope, dataset) VALUES ('admin', 'contractor', 'contractor-fees-first-coast');
+            """);
+        Assert.True(await _bench.Ingestor.RemoveCptContentAsync(cancel));
+        Assert.Equal(3, await _bench.QueryAsync<long>(InUse));
+        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_contractor WHERE code ~ '^[0-9]'"));
+        Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
+        Assert.Equal("Deleted 1 Level I rows and 1 archived originals.", await _bench.QueryAsync<string>(
+            "SELECT o.detail FROM release.cpt_removal_outcome o JOIN ops.cpt_removal r ON r.id = o.removal_id WHERE r.scope = 'contractor'"));
     }
 }

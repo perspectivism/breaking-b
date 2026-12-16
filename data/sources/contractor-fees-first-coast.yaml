@@ -1,5 +1,5 @@
 dataset: contractor-fees-first-coast
-version: 2
+version: 3
 title: First Coast contractor-priced fees, Florida
 landingPages:
   - https://medicare.fcso.com/fees
@@ -13,7 +13,8 @@ links:
 download: { minimumBytes: 50000, maximumBytes: 10000000 }
 dependsOn: [zip-locality]
 terms:
-  # Medicare, noncommercial use; the files hold CPT content, dropped without an accepted license (CPT-09). The
+  # Medicare, noncommercial use. The files hold CPT content, kept once an Admin accepts these terms as their license
+  # beside the AMA license (CPT-12), and dropped otherwise (CPT-09). The
   # revision of July 28, 2026 kept the same terms, on a redesigned site whose page has no main element, so the article is
   # read.
   source: https://medicare.fcso.com/help-and-references/terms-use
@@ -25,6 +26,7 @@ terms:
   mayUse: true
   mayServeFile: false
   levelOne: present
+  license: true
 # The tab-separated copy, which has no column names; they are those of the workbook and the PDF beside it. The PDF of
 # First Coast's physician fee schedule gives the notes: "# - These amounts apply when service is performed in a facility
 # setting" and "C - The payment for the technical component is capped at the OPPS amount"

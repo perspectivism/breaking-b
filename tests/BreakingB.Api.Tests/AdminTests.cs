@@ -268,7 +268,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Empty(removed.GetProperty("uploads").EnumerateArray());
         Assert.NotEqual(JsonValueKind.Null, removed.GetProperty("removalPending").ValueKind);
         Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM search.cpt_description"));
-        Assert.Equal(1, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.cpt_removal"));
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'cpt'"));
     }
 
     [Fact]
@@ -541,6 +541,114 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     {
         var page = await Ok(await _admin.Get(Admin + "/cpt"));
         await Ok(await Accept("download", LicenseSha, [.. page.GetProperty("statements").GetProperty("download").EnumerateArray().Select(s => s.GetString()!)], endsOn));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-04")]
+    [Trait("Req", "CPT-11")]
+    [Trait("Req", "CPT-12")]
+    public async Task The_checklist_accepts_every_fully_confirmed_license_at_once_and_asks_ingestion_to_load_what_they_add()
+    {
+        const string Contractor = "contractor-fees-first-coast";
+        using var admin = api.As("admin-licenses", Roles.Admin);
+        const string TermsSha = "3333333333333333333333333333333333333333333333333333333333333333";
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at, license)
+                VALUES (@TermsSha, 'https://contractor.example.com/terms', 'Synthetic contractor terms.', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', @Contractor)
+                """,
+                new { TermsSha, Contractor });
+        }
+
+        var page = await Ok(await admin.Get(Admin + "/licenses"));
+        var items = page.GetProperty("licenses").EnumerateArray().ToDictionary(l => l.GetProperty("id").GetString()!);
+        Assert.Equal(["ama", "ada", Contractor], items.Keys.Take(3));
+        Assert.All(items.Values, l => Assert.Equal(JsonValueKind.Null, l.GetProperty("held").ValueKind));
+        Assert.Equal("ama", items[Contractor].GetProperty("requires").GetString());
+        Choice Of(string id) => new(id, items[id].GetProperty("textSha256").GetString()!, [.. items[id].GetProperty("statements").EnumerateArray().Select(s => s.GetString()!)]);
+
+        // Each statement, as shown; the text as shown; the AMA license with a contractor's terms. Nothing is accepted.
+        await Refused(await Choose(admin, Of("ada") with { Confirmed = Of("ada").Confirmed[..1] }), "confirm each statement");
+        await Refused(await Choose(admin, Of("ada") with { TextSha256 = new string('4', 64) }), "the text has changed");
+        await Refused(await Choose(admin, Of(Contractor)), "accept the CPT codes and descriptions license too");
+        await Refused(await admin.Post(Admin + "/licenses/acceptances", new { choices = Array.Empty<Choice>() }), "Choose at least one");
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post(Admin + "/licenses/acceptances", new { })).StatusCode);
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM ops.license_acceptance"));
+
+        var accepted = await Ok(await Choose(admin, Of("ama"), Of("ada"), Of(Contractor)));
+        Assert.All(accepted.GetProperty("licenses").EnumerateArray().Take(3), l => Assert.True(l.GetProperty("holds").GetBoolean(), l.GetProperty("id").GetString()));
+        Assert.Equal(
+            ["ada use", "ama download", $"{Contractor} use"],
+            await QueryAsync<string>("SELECT license || ' ' || purpose FROM ops.license_acceptance WHERE withdrawn_at IS NULL ORDER BY license"));
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM release.dental_content WHERE enabled"));
+        Assert.True(await CountAsync("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'licenses'") >= 1);
+
+        // Pricing takes the license as it stands at its next refresh, without waiting for a new bundle.
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        await CountAsync("INSERT INTO release.bundle (cause) VALUES ('synthetic license test') RETURNING id");
+        await snapshots.RefreshAsync(Http.Cancel);
+        Assert.True(snapshots.Current!.DentalContent);
+        Assert.Equal("download", (await Ok(await admin.Get(Admin + "/cpt"))).GetProperty("mode").GetString());
+
+        // Withdrawing the ADA notice turns dental content off at once and asks ingestion to remove it; a contractor's
+        // terms, its files' Level I rows.
+        var withdrawn = await Ok(await admin.DeleteAsync(new Uri(Admin + "/licenses/ada/acceptance", UriKind.Relative), Http.Cancel));
+        Assert.NotEqual(JsonValueKind.Null, withdrawn.GetProperty("dentalRemovalPending").ValueKind);
+        Assert.Equal(0, await CountAsync("SELECT count(*) FROM release.dental_content WHERE enabled"));
+        var bundle = snapshots.Current!.Bundle;
+        await snapshots.RefreshAsync(Http.Cancel);
+        Assert.Equal(bundle, snapshots.Current!.Bundle);
+        Assert.False(snapshots.Current!.DentalContent);
+        await CountAsync("DELETE FROM release.bundle WHERE cause = 'synthetic license test' RETURNING id");
+        await snapshots.RefreshAsync(Http.Cancel);
+
+        // A contractor's terms are not in use without the AMA license.
+        await Ok(await admin.DeleteAsync(new Uri(Admin + "/licenses/ama/acceptance", UriKind.Relative), Http.Cancel));
+        var terms = (await Ok(await admin.Get(Admin + "/licenses"))).GetProperty("licenses").EnumerateArray().Single(l => l.GetProperty("id").GetString() == Contractor);
+        Assert.StartsWith("Not in use", terms.GetProperty("withdrawn").GetString(), StringComparison.Ordinal);
+        await Ok(await admin.DeleteAsync(new Uri($"{Admin}/licenses/{Contractor}/acceptance", UriKind.Relative), Http.Cancel));
+        Assert.Equal([Contractor], await QueryAsync<string>("SELECT dataset FROM ops.cpt_removal WHERE scope = 'contractor'"));
+        await Refused(await admin.DeleteAsync(new Uri($"{Admin}/licenses/{Contractor}/acceptance", UriKind.Relative), Http.Cancel), "not accepted");
+        Assert.Equal(
+            ["ada accept license", "ada withdraw license", $"{Contractor} accept license", $"{Contractor} withdraw license"],
+            await QueryAsync<string>($"SELECT subject || ' ' || action FROM ops.audit_entry WHERE subject IN ('ada', '{Contractor}') ORDER BY subject, id"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-11")]
+    public async Task Only_the_notice_this_version_shows_turns_dental_content_on()
+    {
+        // A migration writes the notice's checksum into the view; a changed notice fails here until another one does.
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @other, 'x', 'admin-one')",
+            new { other = new string('5', 64) });
+        Assert.False(await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.dental_content"));
+        await connection.ExecuteAsync(
+            """
+            UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = 'admin-one' WHERE license = 'ada';
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin-one');
+            """,
+            new { DentalNotice.Sha256 });
+        Assert.True(await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.dental_content"));
+    }
+
+    private sealed record Choice(string License, string TextSha256, string[] Confirmed);
+
+    private static Task<HttpResponseMessage> Choose(HttpClient admin, params Choice[] choices) => admin.Post(Admin + "/licenses/acceptances", new { choices });
+
+    private async Task<long> CountAsync(string sql)
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        return await connection.ExecuteScalarAsync<long>(sql);
+    }
+
+    private async Task<List<string>> QueryAsync<T>(string sql)
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        return [.. (await connection.QueryAsync<T>(sql)).Select(v => v!.ToString()!)];
     }
 
     private async Task AcceptUploadAsync()

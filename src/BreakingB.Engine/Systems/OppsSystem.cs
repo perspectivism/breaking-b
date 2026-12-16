@@ -204,7 +204,7 @@ public sealed class OppsSystem : PaymentSystem
 
     // A line whose code or a modifier is not valid on its date has no estimate, so nothing may rest on it (EDI-07, MOD-03).
     internal static bool Invalid(LineContext line, LineRequest other) =>
-        line.Data.Codes.On(other.DateOfService) is { } codes && Evaluation.Invalid(other, codes.Data, other.DateOfService) is not null;
+        line.Data.Codes.On(other.DateOfService) is { } codes && Evaluation.Invalid(other, codes.Data, other.DateOfService, line.Data.DentalContent) is not null;
 
     // The lines that could decide whether a Q4 test is packaged but that the claim cannot see.
     private static List<string> Unseen(LineContext line) =>

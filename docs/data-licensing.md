@@ -8,7 +8,9 @@ What Breaking B may download, keep and show. This is a description of the softwa
 - [Without a license](#without-a-license)
 - [Terms of each source](#terms-of-each-source)
 - [License pages](#license-pages)
+- [Licenses page](#licenses-page)
 - [CPT content](#cpt-content)
+- [Dental content](#dental-content)
 - [Where CPT content never goes](#where-cpt-content-never-goes)
 - [X12 transactions](#x12-transactions)
 - [For contributors](#for-contributors)
@@ -20,6 +22,8 @@ The Centers for Medicare & Medicaid Services (CMS) prices services by Healthcare
 
 - **Level II** codes are published by CMS.
 - **Level I** codes are Current Procedural Terminology (CPT), which the American Medical Association (AMA) licenses.
+
+Dental codes, which start with D, are the American Dental Association's (ADA) Code on Dental Procedures and Nomenclature (CDT). CMS's files carry them with the ADA's copyright, and Breaking B keeps them only under [dental content](#dental-content).
 
 A new installation uses Level II only, until an Admin chooses [CPT content](#cpt-content) and accepts its license.
 
@@ -52,7 +56,7 @@ How a file is linked never decides. A source without verified terms is not downl
 
 The CMS datasets rest on CMS's statement that its site "is a public domain web site" ([Link to us](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us), read 2026-12-08). That does not extend to CPT content on it.
 
-First Coast's contractor-priced fees ([contractor fees](payment-systems/contractor-fees.md)) rest on its [terms of use](https://medicare.fcso.com/help-and-references/terms-use), revised July 28, 2026 and read 2026-12-16: "You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only", keeping the notices; other copying needs First Coast's written permission. The revision kept them as they were, on a redesigned page whose terms Breaking B reads from its article. Its files hold CPT rows and no license page gates them, so those rows are dropped (open item 63). Deciding whether a deployment's use is Medicare, noncommercial use under these terms is the operator's responsibility.
+First Coast's contractor-priced fees ([contractor fees](payment-systems/contractor-fees.md)) rest on its [terms of use](https://medicare.fcso.com/help-and-references/terms-use), revised July 28, 2026 and read 2026-12-16: "You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only", keeping the notices; other copying needs First Coast's written permission. The revision kept them as they were, on a redesigned page whose terms Breaking B reads from its article. Its files hold CPT rows, and no license page gates them: an Admin can accept these terms on the [Licenses page](#licenses-page) as the license for those rows, which load only while the AMA license is accepted too ([decision 0047](adr/0047-license-checklist.md)). Otherwise they are dropped. Deciding whether a deployment's use is Medicare, noncommercial use under these terms is the operator's responsibility.
 
 CMS's Medicare Provider and Supplier Taxonomy Crosswalk on `data.cms.gov`, which bulk jobs read for the [provider type](bulk-and-edi.md#837p-files), rests on the same statement. Its taxonomy codes are the National Uniform Claim Committee (NUCC) code set, which the AMA copyrights; NUCC's site says commercial products using it need a license (nucc.org, read 2026-12-13). Breaking B commits no taxonomy code: tests use made-up ones, each deployment downloads the crosswalk from CMS, and the file is never offered for download. Whether a deployment's use fits NUCC's terms is the operator's responsibility (open item 86). CMS's Hospital Enrollments, also on `data.cms.gov`, rests on the same statement and holds no code set.
 
@@ -64,7 +68,19 @@ CMS puts some files behind a page that shows the AMA's license. Breaking B reads
 
 A direct link does not establish permission (ING-20). CMS links the medically unlikely edit (MUE) and add-on code edit tables directly, though they hold CPT content, and whether its license covers them is an open question ([Phase A](specification/phase-a-questions.md), item 10). Their definitions say so (`licenseRequired`): such a file is downloaded only once an Admin has accepted the license text CMS shows for its path on the same license page, the one it shows for the procedure-to-procedure (PTP) edit files. Without it, the release waits as `held` with the reason `license`.
 
-A license page can also cover a file that is used without one. CMS links the physician fee schedule relative value files directly, and shows its license for their path all the same; their definition lists that page without `licenseRequired` ([decision 0046](adr/0046-level-one-rows-of-directly-linked-files.md)). Such a file loads without its CPT rows, and with them once Level I content is kept and an Admin has accepted the text the page shows for it. A release loaded before that is downloaded again at the next check and loaded as a new revision. Accepting or withdrawing the license, or changing the CPT content mode, makes every dataset due at the worker's next run.
+A license page can also cover a file that is used without one. CMS links the physician fee schedule relative value files directly, and shows its license for their path all the same; their definition lists that page without `licenseRequired` ([decision 0046](adr/0046-level-one-rows-of-directly-linked-files.md)). Such a file loads without its CPT rows, and with them once Level I content is kept and an Admin has accepted the text the page shows for it. A release loaded before that is downloaded again at the next check and loaded as a new revision. Accepting or withdrawing the license, or changing the CPT content mode, makes every dataset due at the worker's next run; an acceptance also asks the ingest job that carries out requests, every minute, to check those datasets then.
+
+## Licenses page
+
+The Licenses page lists every license this instance can accept, and first-run setup ends on it ([decision 0047](adr/0047-license-checklist.md)):
+
+| License | Covers | Accepted by confirming |
+| --- | --- | --- |
+| CPT codes and descriptions | Level I rows of CMS's files | The text CMS's license page shows, with its statements ([CPT content](#cpt-content)) |
+| Dental codes and descriptions | Dental rows and descriptions in every file | Breaking B's notice: the Admin has read it and holds an ADA license covering this instance |
+| A contractor's terms of use | The CPT rows of that contractor's files | The terms the contractor shows; needs the AMA license too |
+
+Each shows its text and source, and its statements unticked. **Accept selected and load data** accepts every license whose statements are all ticked, saves where CPT content is served, and loads all of the current year; files already loaded are loaded again with what the licenses add within about a minute. Each license can be withdrawn on its own, and every acceptance and withdrawal is in the audit log.
 
 ## CPT content
 
@@ -82,7 +98,19 @@ Download and Upload need the license text CMS shows, whose terms are between the
 - **AI use.** Foundry models, MCP clients and web search each need their own confirmed line.
 - **Archive.** With a license, the original file is archived beside the filtered copy, and pricing reads the original.
 - **Uploads.** UTF-8 comma-separated values with the header `code,type,description`, one description a row, `type` being `long`, `medium` or `short`: at most 50 megabytes (MB) and 200,000 rows. The operator converts their AMA file to it; a problem names the line only, never its content. Uploaded descriptions are searched with CMS's, each labeled AMA, where CPT content is shown; a code no CMS fee schedule loaded for the date lists is shown as "Not priced by Medicare" and never estimated ([search](search.md#searching)). Several uploads can be kept; for each code and description type, the newest one is shown.
-- **Removal.** One action, after the Admin types `remove all CPT content`, deletes uploaded descriptions, web lookup findings that may hold CPT content, every lookup approval, confirmed or not, and the payment modifiers with their confirmation, at once, and withdraws the license. Ingestion then deletes CPT rows from every reference table and the archived originals, keeping filtered copies and checksums, and publishes a new pricing bundle so every instance reloads without them. Results priced with that content can no longer be replayed exactly.
+- **Removal.** One action, after the Admin types `remove all CPT content`, deletes uploaded descriptions, web lookup findings that may hold CPT content, every lookup approval, confirmed or not, and the payment modifiers with their confirmation, at once, and withdraws the license. Ingestion then deletes rows with a CPT code or modifier in any code column of every reference table, and the archived originals, keeping filtered copies and checksums, and publishes a new pricing bundle so every instance reloads without them. Results priced with that content can no longer be replayed exactly.
+
+## Dental content
+
+The ADA publishes no license terms to accept online; it licenses CDT by agreement. CMS's license pages show only the AMA's terms (read 2026-12-16). So the Admin confirms Breaking B's own notice, and whether their ADA license covers this use is between them and the ADA.
+
+- **Without the confirmation.** Dental rows are dropped as files are read and left out of filtered copies; a dental code on a line is refused as not enabled, and search does not list it.
+- **With it.** Dental rows load in every dataset, and their descriptions load from the physician fee schedule's relative value files. Dental content then goes wherever other codes go: the web app, the REST API, bulk results, MCP and the AI features this instance enables.
+- **Withdrawal.** Dental content stops being searched, looked up and served as downloads at once, and priced within a minute, at each server's next refresh. Web lookup findings for dental codes are deleted at once. Ingestion then deletes dental rows from every reference table, descriptions, cached AI explanations of them and the filtered copies that keep them. Originals archived under the AMA license stay as CMS published them; they are read without their dental rows, and not served as downloads.
+- **A changed notice.** When a new version of Breaking B changes the notice, dental content is off until an Admin confirms the new one.
+- **Upgrading.** Data loaded before the license checklist kept dental rows; the upgrade removes them, and the filtered copies that may hold them, which are downloaded again at the next check while CMS still lists them. A published release whose archived copy is gone is downloaded again the same way.
+
+Every dental row of the relative value files has status R, I or N and no relative values, and CMS's national payment amount files have none, so the physician fee schedule leaves a dental service to the contractor ([physician fee schedule](payment-systems/physician-fee-schedule.md#how-breaking-b-prices-it)). Outpatient Addendum B and the ambulatory surgical center (ASC) addenda publish rates for dental procedures, which are priced as their other rows are.
 
 ## Where CPT content never goes
 

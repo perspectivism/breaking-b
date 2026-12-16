@@ -10,7 +10,8 @@ namespace BreakingB.Ingestion.Releases;
 
 /// <summary>A file just downloaded, or supplied by an Admin (ING-21), not yet archived.</summary>
 /// <param name="ImportedName">The name of the file an Admin supplied; null for a download.</param>
-internal sealed record Fetched(DownloadedFile File, Stream Content, string? ImportedName = null) : IAsyncDisposable
+/// <param name="Again">Why the same file was retrieved again, when it was.</param>
+internal sealed record Fetched(DownloadedFile File, Stream Content, string? ImportedName = null, string? Again = null) : IAsyncDisposable
 {
     public ValueTask DisposeAsync() => Content.DisposeAsync();
 }
@@ -76,15 +77,24 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     {
         var licensed = await EnsurePermittedAsync(store, definition, release, fetching: true, cancellationToken);
 
-        // A file kept without its Level I rows is retrieved again once a license covers them (CPT-04).
-        var refill = licensed && artifact.FilteredSha256 is not null && !archive.Has(artifact.Sha256);
+        // A file kept without its Level I rows is retrieved again once a license covers them (CPT-04). A published one is
+        // also retrieved again when its dental rows, or rows not yet counted in a file that has codes, are published
+        // otherwise than the ADA license now says (CPT-11), and when its archived copy was removed with them. A held
+        // release is left for its Admin: loading it again would take away what they are deciding on.
+        var published = release.Status == ReleaseStatus.Published;
+        var hasCodes = definition.Files.Any(f => f.Fields.Values.Any(v => v.Type == FieldType.Code));
+        var again = licensed && artifact.FilteredSha256 is not null && !archive.Has(artifact.Sha256) ? "a license now covers its Level I rows"
+            : published && hasCodes && (artifact.DentalRows ?? 1) > 0 && await store.KeepsDentalAsync() != artifact.DentalPublished ? "the ADA license changed what it keeps"
+            : published && !archive.Has(artifact.ArchivedSha256) ? "its archived copy was removed"
+            : null;
+        var refill = again is not null;
         var content = Temporary();
         DownloadedFile? file = null;
         try
         {
             file = await downloader.DownloadIfChangedAsync(
                 new Uri(release.FileUrl!), Expected(definition), content, refill ? null : artifact.Etag, refill ? null : artifact.LastModified, cancellationToken);
-            return file is null || (file.Sha256 == artifact.Sha256 && !refill) ? null : new Fetched(file, content);
+            return file is null || (file.Sha256 == artifact.Sha256 && !refill) ? null : new Fetched(file, content, Again: again);
         }
         finally
         {
@@ -164,6 +174,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         var licensed = await EnsurePermittedAsync(store, definition, run.Release, fetching, cancellationToken, readTerms: fetched?.ImportedName is not null);
         // Only the original holds Level I rows: read again from the copy without them, the file is read as without a license.
         licensed = licensed && (fetching || fetched is not null || archive.Has(artifact!.Sha256));
+        var keepDental = await store.KeepsDentalAsync();
         if (fetching)
         {
             (fetched, run.Release) = await FetchAsync(run, cancellationToken);
@@ -187,21 +198,24 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             await store.MarkReadWithAsync(run.Release.Id, definition.Version);
             if (fetched is not null)
             {
-                await ArchiveAsync(run, artifact, fetched, licensed, cancellationToken);
+                await ArchiveAsync(run, artifact, fetched, licensed, keepDental, cancellationToken);
                 artifact = (await store.ArtifactAsync(run.Release.Id))!;
             }
         }
 
-        await PublishAsync(run, artifact, licensed, cancellationToken);
+        await PublishAsync(run, artifact, licensed, keepDental, cancellationToken);
     }
 
-    private async Task PublishAsync(Run run, Artifact artifact, bool licensed, CancellationToken cancellationToken)
+    private async Task PublishAsync(Run run, Artifact artifact, bool licensed, bool keepDental, CancellationToken cancellationToken)
     {
         var (store, definition, id) = (run.Store, run.Active.Definition, run.Release.Id);
-        // A license lets the original be read while it is archived; otherwise the filtered copy is (CPT-09).
-        using var source = Source(definition, run.Release, archive.Open(licensed && archive.Has(artifact.Sha256) ? artifact.Sha256 : artifact.ArchivedSha256));
+        // A license lets the original be read while it is archived; otherwise the filtered copy is (CPT-09). Dental rows
+        // are read under the ADA license from the original, or from a filtered copy written under it (CPT-11).
+        var original = licensed && archive.Has(artifact.Sha256);
+        using var source = Source(definition, run.Release, archive.Open(original ? artifact.Sha256 : artifact.ArchivedSha256));
         var mayHoldLevelOne = definition.Terms.LevelOne != LevelOneContent.Absent;
-        var (opened, dates) = Open(run, source, licensed, mayHoldLevelOne);
+        keepDental = keepDental && (original || artifact.FilteredSha256 is null || artifact.FilteredDental);
+        var (opened, dates) = Open(run, source, licensed, mayHoldLevelOne, keepDental);
         opened.ForEach(o => o.File.CheckYear(dates));
 
         var loaded = new List<(StagingTable Table, MappedFile File)>();
@@ -248,7 +262,14 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             }
 
             await RecordAdaptationsAsync(run, [.. loaded.Select(l => l.File)]);
-            await Publisher.PublishAsync(store, run.Release, artifact, loaded, dates, run.Actor);
+            // The file's dental rows are counted whenever the original was read; a filtered copy may lack some, such as
+            // those with a Level I modifier, so its count stands as written.
+            var counted = original || artifact.FilteredSha256 is null;
+            await Publisher.PublishAsync(
+                store, run.Release, artifact, loaded, dates, run.Actor,
+                new LicensedContent(
+                    original && mayHoldLevelOne, keepDental, original && definition.Terms.License ? definition.Dataset : null,
+                    counted ? loaded.Select(l => l.File.DentalRows).DefaultIfEmpty().Max() : null));
         }
         finally
         {
@@ -280,18 +301,27 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             throw new HoldException(ReleaseStatus.Discovered, HeldReason.Link, $"The file is not on the site {definition.Title} is published on: {release.FileUrl}");
         }
 
+        string? terms = null;
         if (fetching || readTerms)
         {
-            var terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken, definition.Terms.Part);
+            terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken, definition.Terms.Part);
             if (!terms.Contains(PageText.Clean(definition.Terms.Quote), StringComparison.OrdinalIgnoreCase))
             {
                 throw new HoldException(ReleaseStatus.Discovered, HeldReason.Terms, $"The terms at {definition.Terms.Source} have changed.");
+            }
+
+            // Terms that are a license are kept as read, for an Admin to accept on the license checklist (CPT-12).
+            if (definition.Terms.License)
+            {
+                await store.RecordLicenseTextAsync(PageText.Sha256(terms), definition.Terms.Source, terms, definition.Dataset);
             }
         }
 
         if (!release.NeedsLicense)
         {
-            return await CoveredAsync(store, definition, release, cancellationToken);
+            return definition.Terms.License
+                ? await TermsCoverAsync(store, definition, terms, cancellationToken)
+                : await CoveredAsync(store, definition, release, cancellationToken);
         }
 
         // A direct link does not establish permission: where the terms say a license is needed, the license page CMS
@@ -330,12 +360,50 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         }
         catch (HoldException)
         {
-            return false;
+            // The text last read at the page stands while it is down, so a file read again from the archive keeps its rows.
+            return await store.LastLicenseTextAsync(page.AbsoluteUri, LicenseIds.Ama) is { } last && await store.IsAcceptedAsync(last);
         }
 
         var sha256 = PageText.Sha256(license);
         await store.RecordLicenseTextAsync(sha256, page.AbsoluteUri, license);
         return await store.IsAcceptedAsync(sha256);
+    }
+
+    /// <summary>
+    /// Whether a contractor's terms, as its license (CPT-12), cover the Level I rows of its files: while Level I content is
+    /// kept and an Admin has accepted the text the page shows now. Otherwise, or when the page cannot be read, the rows
+    /// are dropped as without a license.
+    /// </summary>
+    private async Task<bool> TermsCoverAsync(ReleaseStore store, SourceDefinition definition, string? terms, CancellationToken cancellationToken)
+    {
+        // The contractor's terms cover its Level I rows only beside a held AMA license (CPT-12).
+        if (!await store.KeepsLevelOneAsync() || !await store.HoldsAmaLicenseAsync())
+        {
+            return false;
+        }
+
+        if (terms is null)
+        {
+            try
+            {
+                terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken, definition.Terms.Part);
+            }
+            catch (HoldException)
+            {
+                // Read again from the archive while the page is down: the text last read stands, so the rows are not dropped.
+                return await store.LastLicenseTextAsync(definition.Terms.Source, definition.Dataset) is { } last
+                    && await store.IsAcceptedAsync(last, definition.Dataset);
+            }
+
+            if (!terms.Contains(PageText.Clean(definition.Terms.Quote), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        var sha256 = PageText.Sha256(terms);
+        await store.RecordLicenseTextAsync(sha256, definition.Terms.Source, terms, definition.Dataset);
+        return await store.IsAcceptedAsync(sha256, definition.Dataset);
     }
 
     private async Task<string> ReadTermsAsync(string address, string reason, CancellationToken cancellationToken, string part = "main")
@@ -392,7 +460,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     /// Archives the file without Level I rows (CPT-09), and also the original when a license covers it, so removing CPT
     /// content (CPT-06) deletes the original and keeps the filtered copy.
     /// </summary>
-    private async Task ArchiveAsync(Run run, Artifact artifact, Fetched fetched, bool licensed, CancellationToken cancellationToken)
+    private async Task ArchiveAsync(Run run, Artifact artifact, Fetched fetched, bool licensed, bool keepDental, CancellationToken cancellationToken)
     {
         fetched.Content.Position = 0;
         if (licensed || run.Active.Definition.Terms.LevelOne == LevelOneContent.Absent)
@@ -407,30 +475,34 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
 
         if (!licensed)
         {
-            await SaveFilteredAsync(run, artifact, fetched, cancellationToken);
+            await SaveFilteredAsync(run, artifact, fetched, keepDental, cancellationToken);
             return;
         }
 
         try
         {
             fetched.Content.Position = 0;
-            await SaveFilteredAsync(run, artifact, fetched, cancellationToken);
+            await SaveFilteredAsync(run, artifact, fetched, keepDental, cancellationToken);
         }
         catch (ContentException)
         {
             // The license covers the file as it is. Without a filtered copy its original is never served, and a removal deletes it.
+            await run.Store.RecordUnfilteredLicensedAsync(artifact.Id);
         }
     }
 
-    private async Task SaveFilteredAsync(Run run, Artifact artifact, Fetched fetched, CancellationToken cancellationToken)
+    /// <param name="keepDental">Whether the copy keeps the rows with a dental code, as it does under the ADA license (CPT-11).</param>
+    private async Task SaveFilteredAsync(Run run, Artifact artifact, Fetched fetched, bool keepDental, CancellationToken cancellationToken)
     {
+        var dentalRows = 0;
         await using var filtered = Temporary();
         using (var source = Source(run.Active.Definition, run.Release, fetched.Content))
         using (var zip = new ZipArchive(filtered, ZipArchiveMode.Create, leaveOpen: true))
         {
             // Read through first: nothing is archived of a file with a row that cannot be told apart, or without a file it should have.
-            var files = Open(run, source, keepLevelOne: false, mayHoldLevelOne: true).Files.Select(f => f.File).ToList();
+            var files = Open(run, source, keepLevelOne: false, mayHoldLevelOne: true, keepDental).Files.Select(f => f.File).ToList();
             files.ForEach(f => _ = f.Read().Count());
+            dentalRows = files.Select(f => f.DentalRows).DefaultIfEmpty().Max();
             foreach (var same in files.GroupBy(f => f.Member))
             {
                 await using var member = await EntryAsync(zip, same.Key, cancellationToken);
@@ -448,14 +520,16 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         var sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(filtered, cancellationToken));
         filtered.Position = 0;
         await archive.SaveAsync(sha256, filtered, cancellationToken);
-        await run.Store.RecordFilteredAsync(artifact.Id, sha256);
+        await run.Store.RecordFilteredAsync(artifact.Id, sha256, dentalRows, keepDental);
     }
 
     /// <summary>Opens the files, without those an older release may lack, and finds the dates they are for.</summary>
-    private static (List<(FileMapping Mapping, MappedFile File)> Files, DateSpan Dates) Open(Run run, SourceArchive source, bool keepLevelOne, bool mayHoldLevelOne)
+    private static (List<(FileMapping Mapping, MappedFile File)> Files, DateSpan Dates) Open(
+        Run run, SourceArchive source, bool keepLevelOne, bool mayHoldLevelOne, bool keepDental = false)
     {
         var mappings = run.Active.Definition.Files;
-        var files = mappings.Where(m => (m.AbsentBefore is null && m.AbsentFrom is null) || source.Has(m.Member)).Select(m => (Mapping: m, File: new MappedFile(source, m, keepLevelOne, mayHoldLevelOne))).ToList();
+        var files = mappings.Where(m => (m.AbsentBefore is null && m.AbsentFrom is null) || source.Has(m.Member))
+            .Select(m => (Mapping: m, File: new MappedFile(source, m, keepLevelOne, mayHoldLevelOne, keepDental))).ToList();
         if (files.GroupBy(f => f.Mapping.Table).FirstOrDefault(g => g.Count() > 1) is { } twice)
         {
             throw new ContentException($"Two files fill {twice.Key}.");

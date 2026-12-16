@@ -24,7 +24,7 @@ public static class CptActions
             throw new AdminException("Choose Download from CMS files or Upload your own; None needs no license.");
         }
 
-        var state = await CptState.ReadAsync(connection, today);
+        var state = await CptState.ReadAsync(connection, today, outer);
         if (state.Current is not { } current)
         {
             throw new AdminException("Breaking B has not read CMS's license text yet. It reads it when it next checks for CMS files.");
@@ -59,6 +59,7 @@ public static class CptActions
         var settings = state.Settings with { Mode = mode };
         await SaveAsync(connection, actor, state.Settings, settings, transaction);
         await Audit.AddAsync(connection, actor, "accept license", mode, null, new { license = textSha256, mode, statements = needed, endsOn, acceptance = id }, transaction);
+        await Licenses.RequestCheckAsync(connection, actor, transaction);
         await work.CommitAsync();
     }
 
@@ -195,6 +196,12 @@ public static class CptActions
         // The payment modifiers read from CMS's manuals, and their confirmation (ADR 0021).
         var modifiers = await connection.ExecuteAsync("DELETE FROM ops.payment_modifier; DELETE FROM release.payment_modifier_reading", transaction: transaction);
         await WithdrawAllAsync(connection, actor, transaction);
+
+        // A contractor's terms cover the CPT content of its files only beside the AMA license (CPT-12).
+        await connection.ExecuteAsync(
+            "UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = @actor WHERE withdrawn_at IS NULL AND license NOT IN ('ama', 'ada')",
+            new { actor },
+            transaction);
         await SaveAsync(connection, actor, state.Settings, new CptSettings(), transaction);
         await connection.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by) VALUES (@actor)", new { actor }, transaction);
         await Audit.AddAsync(connection, actor, "remove all CPT content", "cpt", null, new { uploads, findings, approvals, modifiers }, transaction);
@@ -206,14 +213,14 @@ public static class CptActions
         await connection.QuerySingleOrDefaultAsync<DateTime?>(
             """
             SELECT r.requested_at FROM ops.cpt_removal r
-            WHERE NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id) ORDER BY r.requested_at DESC LIMIT 1
+            WHERE r.scope = 'cpt' AND NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id) ORDER BY r.requested_at DESC LIMIT 1
             """) is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)) : null;
 
     private static Task<int> WithdrawAllAsync(NpgsqlConnection connection, string actor, NpgsqlTransaction transaction) =>
         connection.ExecuteAsync(
             """
             UPDATE ops.ai_attestation SET withdrawn_at = now(), withdrawn_by = @actor WHERE withdrawn_at IS NULL;
-            UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = @actor WHERE withdrawn_at IS NULL;
+            UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = @actor WHERE withdrawn_at IS NULL AND license = 'ama';
             """,
             new { actor },
             transaction);

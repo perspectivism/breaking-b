@@ -7149,7 +7149,7 @@
           {
             "dataset": "contractor-fees-first-coast",
             "title": "First Coast contractor-priced fees, Florida",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7383,7 +7383,7 @@
           {
             "dataset": "physician-fee-schedule",
             "title": "Physician fee schedule relative values",
-            "version": 4,
+            "version": 5,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7525,7 +7525,7 @@
           {
             "dataset": "contractor-fees-first-coast",
             "title": "First Coast contractor-priced fees, Florida",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7759,7 +7759,7 @@
           {
             "dataset": "physician-fee-schedule",
             "title": "Physician fee schedule relative values",
-            "version": 4,
+            "version": 5,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [

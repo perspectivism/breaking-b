@@ -54,6 +54,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. |  | label |  |
 | `default_practitioner` | Priced as a physician's service. Enter the practitioner type if someone else provided it. |  | label | Enter |
 | `default_units` | Assumes 1 unit. |  | label | Enter |
+| `dental_content_disabled` | {code} is a dental code, and dental codes are not enabled on this instance. | Dental codes are not enabled on this instance. | result |  |
 | `depends_on_lines` | It depends on the setting or qualifying status of line {lines}, which is not entered. | It depends on another line's setting or qualifying status, which is not entered. | amount, charge, label |  |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
 | `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
@@ -155,7 +156,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `reported_share_exceeds_allowed` | The deductible and coinsurance the remittance reports are more than the estimated allowed amount. |  | amount |  |
 | `requested_date` | Calculated for the requested date. |  | label |  |
 | `requires_claim_history` | It needs earlier claims that Breaking B cannot see. |  | check |  |
-| `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply, and CMS's file layout says the contractor prices the service if it is covered. This is the amount CMS publishes. |  | label |  |
+| `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply. CMS's file layout says the contractor prices the service if it is covered; where CMS publishes relative values for it, this estimate uses them. |  | label |  |
 | `return_full_value` | This procedure has no preoperative, intraoperative or postoperative share, so a return to the operating room is paid in full. |  | label |  |
 | `setting_rarely_performed` | CMS marks this service as rarely or never performed in this setting. |  | label |  |
 | `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | check, fact |  |

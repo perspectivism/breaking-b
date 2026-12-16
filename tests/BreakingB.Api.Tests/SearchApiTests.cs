@@ -101,6 +101,39 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
     public void Duplicates_and_cut_short_descriptions_are_shown_once(string first, string second, int count) =>
         Assert.Equal(count, Descriptions.Distinct([new(first, "long", "CMS"), new(second, "short", "CMS")]).Count);
 
+    [Fact]
+    [Trait("Req", "CPT-11")]
+    [Trait("Req", "SRCH-01")]
+    public async Task A_dental_code_is_found_with_its_ADA_description_only_while_the_ADA_license_is_confirmed()
+    {
+        var code = await TestCatalog.DentalAsync(api.Database.Source, licensed: false);
+        async Task<JsonElement> SearchAsync(string q) =>
+            (await (await api.As("searcher").Post("/api/v1/codes/search", new { q, date = "2026-05-01" })).JsonAsync()).GetProperty("items");
+
+        Assert.Empty((await SearchAsync(code)).EnumerateArray());
+        Assert.Empty((await SearchAsync("tooth care")).EnumerateArray());
+
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await Dapper.SqlMapper.ExecuteAsync(
+            connection,
+            "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @sha, 'x', 'admin')",
+            new { sha = BreakingB.Admin.DentalNotice.Sha256 });
+        try
+        {
+            var found = (await SearchAsync(code))[0];
+            Assert.Equal((code, "exact"), (found.GetProperty("code").GetString(), found.GetProperty("matched").GetString()));
+            var description = found.GetProperty("descriptions")[0];
+            Assert.Equal(["Synthetic tooth care", "short", "ADA"], DescriptionFields.Select(p => description.GetProperty(p).GetString()));
+            Assert.Equal(code, (await SearchAsync("tooth care"))[0].GetProperty("code").GetString());
+        }
+        finally
+        {
+            await Dapper.SqlMapper.ExecuteAsync(connection, "UPDATE ops.license_acceptance SET withdrawn_at = now() WHERE license = 'ada'");
+        }
+
+        Assert.Empty((await SearchAsync(code)).EnumerateArray());
+    }
+
     public sealed class Factory : ApiFactory
     {
         /// <summary>A synthetic 2025 code set the publisher lists and nobody has loaded.</summary>

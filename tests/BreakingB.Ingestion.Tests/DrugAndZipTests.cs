@@ -442,6 +442,137 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal("held file", await _bench.StatusAsync(Name));
     }
 
+    [Fact]
+    [Trait("Req", "CPT-11")]
+    public async Task Dental_rows_load_only_under_the_ADA_license_and_withdrawing_it_removes_them_with_the_copy_that_kept_them()
+    {
+        const string Rows = "SELECT code FROM ref.rate_drug WHERE release_id IN (SELECT id FROM release.active_releases()) ORDER BY code COLLATE \"C\"";
+        const string Latest = "SELECT dental_rows, filtered_dental, dental_published, filtered_sha256 FROM release.artifact ORDER BY retrieved_at DESC LIMIT 1";
+        Drugs("/files/zip/october.zip", $"J0001,d,1 MG,10.5,20\n{Dental},d,1 MG,9.5,20\n");
+        License("The terms.");
+        Cms.Links(FakeCms.DrugPage, (October, LicenseLink));
+        await AcceptAsync("The terms.", "none");
+        await _bench.CheckAsync();
+
+        // Without the ADA license the dental row is counted, and neither loaded nor kept in the archived copy.
+        Assert.Equal(["J0001"], await _bench.ListAsync<string>(Rows));
+        var before = await _bench.QueryAsync<(int?, bool, bool, string?)>(Latest);
+        Assert.Equal((1, false, false), (before.Item1, before.Item2, before.Item3));
+
+        // Accepted: the next check of the licensed datasets loads the file again with it.
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin');
+            INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses');
+            """,
+            new { DentalNotice.Sha256 });
+        await _bench.Ingestor.CheckLicensedAsync(Cancel);
+        Assert.Equal([Dental, "J0001"], await _bench.ListAsync<string>(Rows));
+        var kept = await _bench.QueryAsync<(int?, bool, bool, string?)>(Latest);
+        Assert.Equal((1, true, true), (kept.Item1, kept.Item2, kept.Item3));
+        Assert.Contains(_bench.Archived, f => f.EndsWith(kept.Item4!, StringComparison.Ordinal));
+
+        // Withdrawn: the rows go from every release, and so does the copy that kept them; the rest stays.
+        await _bench.ExecuteAsync(
+            """
+            UPDATE ops.license_acceptance SET withdrawn_at = now() WHERE license = 'ada';
+            INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'dental');
+            """);
+        Assert.True(await _bench.Ingestor.RemoveCptContentAsync(Cancel));
+        Assert.Equal(["J0001"], await _bench.ListAsync<string>(Rows));
+        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_drug WHERE code = @Dental", new { Dental }));
+        Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(kept.Item4!, StringComparison.Ordinal));
+        Assert.Equal((false, false), await _bench.QueryAsync<(bool, bool)>("SELECT bool_or(filtered_dental), bool_or(dental_published) FROM release.artifact"));
+        Assert.StartsWith("Deleted 1 dental rows", await _bench.QueryAsync<string>(
+            "SELECT o.detail FROM release.cpt_removal_outcome o JOIN ops.cpt_removal r ON r.id = o.removal_id WHERE r.scope = 'dental'"), StringComparison.Ordinal);
+
+        // The published release gets its archived copy back at the next check, without its dental row, once.
+        await _bench.CheckAsync();
+        var restored = await _bench.QueryAsync<(int?, bool, bool, string?)>(Latest);
+        Assert.Equal((1, false, false), (restored.Item1, restored.Item2, restored.Item3));
+        Assert.Contains(_bench.Archived, f => f.EndsWith(restored.Item4!, StringComparison.Ordinal));
+        Assert.Equal(["J0001"], await _bench.ListAsync<string>(Rows));
+        var revisions = await _bench.QueryAsync<long>("SELECT count(*) FROM release.release");
+        await _bench.CheckAsync();
+        Assert.Equal(revisions, await _bench.QueryAsync<long>("SELECT count(*) FROM release.release"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-11")]
+    public async Task A_held_release_is_left_for_its_Admin_when_the_ADA_license_changes()
+    {
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        Drugs("/files/zip/october.zip", $"J0001,d,1 MG,10.5,20\n{Dental},d,1 MG,9.5,20\n");
+        License("The terms.");
+        Cms.Links(FakeCms.DrugPage, (October, LicenseLink));
+        await AcceptAsync("The terms.", "none");
+        await _bench.CheckAsync();
+        Assert.Equal("held approval", await _bench.StatusAsync(October));
+        var revisions = await _bench.QueryAsync<long>("SELECT count(*) FROM release.release");
+
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin');
+            INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses');
+            """,
+            new { DentalNotice.Sha256 });
+        await _bench.Ingestor.CheckLicensedAsync(Cancel);
+        await _bench.CheckAsync();
+        Assert.Equal("held approval", await _bench.StatusAsync(October));
+        Assert.Equal(revisions, await _bench.QueryAsync<long>("SELECT count(*) FROM release.release"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-11")]
+    public async Task A_dental_removal_asked_for_before_the_ADA_license_is_accepted_again_removes_nothing()
+    {
+        Drugs("/files/zip/october.zip", $"J0001,d,1 MG,10.5,20\n{Dental},d,1 MG,9.5,20\n");
+        License("The terms.");
+        Cms.Links(FakeCms.DrugPage, (October, LicenseLink));
+        await AcceptAsync("The terms.", "none");
+        await _bench.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin')",
+            new { DentalNotice.Sha256 });
+        await _bench.CheckAsync();
+        Assert.Equal(1, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_drug WHERE code = @Dental", new { Dental }));
+
+        await _bench.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'dental')");
+        Assert.True(await _bench.Ingestor.RemoveCptContentAsync(Cancel));
+        Assert.Equal(1, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_drug WHERE code = @Dental", new { Dental }));
+        Assert.Equal("The ADA license was accepted again; nothing was removed.", await _bench.QueryAsync<string>("SELECT detail FROM release.cpt_removal_outcome"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-06")]
+    [Trait("Req", "CPT-11")]
+    public async Task Removals_read_every_code_column_and_never_a_text_column_with_a_similar_name()
+    {
+        Drugs("/files/zip/october.zip", "J0001,d,1 MG,10.5,20\n");
+        License("The terms.");
+        Cms.Links(FakeCms.DrugPage, (October, LicenseLink));
+        await AcceptAsync("The terms.", "none");
+        await _bench.CheckAsync();
+        var (release, artifact) = await _bench.QueryAsync<(Guid, Guid)>("SELECT release_id, id FROM release.artifact");
+
+        // Pairs of coding edits: a Level I or dental code in either column makes the row licensed content; the modifier
+        // indicator (0, 1 or 9) is not a modifier.
+        foreach (var (row, one, two, indicator) in new[] { (1, "J0001", Files.LevelOneShape, "1"), (2, Dental, "J0001", "1"), (3, "J0001", "J0002", "1"), (4, "J0001", "J0002", "9") })
+        {
+            await _bench.ExecuteAsync(
+                """
+                INSERT INTO ref.edit_ptp (release_id, service_dates, column_one, column_two, effective, modifier_indicator, rationale, not_applicable, artifact_id, source_member, source_row)
+                VALUES (@release, '[2026-10-01,2027-01-01)', @one, @two, '2026-10-01', @indicator, 'r', '{}', @artifact, 'm', @row)
+                """,
+                new { release, artifact, one, two, indicator, row });
+        }
+
+        await _bench.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by) VALUES ('admin'); INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'dental')");
+        Assert.True(await _bench.Ingestor.RemoveCptContentAsync(Cancel));
+        Assert.Equal([3, 4], await _bench.ListAsync<int>("SELECT source_row FROM ref.edit_ptp ORDER BY source_row"));
+    }
+
+    private static readonly string Dental = "D" + new string('0', 3) + "1";
+
     private void Drugs(string path, string rows, string dates = "Effective October 1, 2026 through December 31, 2026") =>
         Cms.File(path, Files.DrugRelease(Files.Drugs(rows, dates: dates)));
 

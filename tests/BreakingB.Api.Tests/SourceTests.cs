@@ -105,6 +105,50 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
     }
 
     [Fact]
+    [Trait("Req", "CPT-12")]
+    public async Task An_original_archived_unfiltered_under_a_license_is_never_served_as_a_file()
+    {
+        var link = $"/api/v1/sources/{Factory.Served}/file";
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync("UPDATE release.artifact SET unfiltered_licensed = true WHERE id = @Served", new { Factory.Served });
+        try
+        {
+            var refused = await api.As("reader").Get(link);
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal("level_i_content", (await refused.JsonAsync()).GetProperty("reason").GetString());
+        }
+        finally
+        {
+            await connection.ExecuteAsync("UPDATE release.artifact SET unfiltered_licensed = false WHERE id = @Served", new { Factory.Served });
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-11")]
+    public async Task A_copy_that_kept_dental_rows_is_served_only_while_the_ADA_license_holds()
+    {
+        var link = $"/api/v1/sources/{Factory.Filtered}/file";
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync("UPDATE release.artifact SET filtered_dental = true WHERE id = @Filtered", new { Factory.Filtered });
+        try
+        {
+            var refused = await api.As("reader").Get(link);
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal("dental_content", (await refused.JsonAsync()).GetProperty("reason").GetString());
+
+            await connection.ExecuteAsync(
+                "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin')",
+                new { BreakingB.Admin.DentalNotice.Sha256 });
+            Assert.Equal(HttpStatusCode.OK, (await api.As("reader").Get(link)).StatusCode);
+        }
+        finally
+        {
+            await connection.ExecuteAsync(
+                "UPDATE release.artifact SET filtered_dental = false WHERE id = @Filtered; DELETE FROM ops.license_acceptance WHERE license = 'ada'", new { Factory.Filtered });
+        }
+    }
+
+    [Fact]
     [Trait("Req", "EXP-03")]
     [Trait("Req", "CPT-06")]
     public async Task Access_is_checked_when_downloading_so_a_withdrawal_applies_to_an_older_link()
@@ -138,6 +182,12 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
         try
         {
             await gates.RefreshAsync(Http.Cancel);
+
+            // The original holds every row CMS published: one with dental rows, or not yet counted, waits for the ADA license (CPT-11).
+            Assert.Equal(HttpStatusCode.Forbidden, (await api.As("reader").Get(link)).StatusCode);
+            await connection.ExecuteAsync("UPDATE release.artifact SET dental_rows = 1 WHERE id = @LevelI", new { Factory.LevelI });
+            Assert.Equal(HttpStatusCode.Forbidden, (await api.As("reader").Get(link)).StatusCode);
+            await connection.ExecuteAsync("UPDATE release.artifact SET dental_rows = 0 WHERE id = @LevelI", new { Factory.LevelI });
             Assert.Equal(HttpStatusCode.OK, (await api.As("reader").Get(link)).StatusCode);
 
             // Withdrawn, checked when the user downloads: an older link stops working at once.
@@ -147,7 +197,9 @@ public sealed class SourceTests(SourceTests.Factory api) : IClassFixture<SourceT
         }
         finally
         {
-            await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'; DELETE FROM ops.license_acceptance; DELETE FROM release.license_text");
+            await connection.ExecuteAsync(
+                "DELETE FROM ops.setting WHERE key = 'cpt'; DELETE FROM ops.license_acceptance; DELETE FROM release.license_text; UPDATE release.artifact SET dental_rows = NULL WHERE id = @LevelI",
+                new { Factory.LevelI });
             await gates.RefreshAsync(Http.Cancel);
         }
     }

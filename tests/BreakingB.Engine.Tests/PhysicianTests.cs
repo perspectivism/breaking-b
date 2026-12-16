@@ -76,6 +76,11 @@ public sealed class PhysicianTests
     private const string ZeroDayPair = "G0106";
     private const string ContractorZeroDay = "G0076";
 
+    // A synthetic status R row without relative values, which the contractor prices (RVU27A.pdf, status R), and a
+    // dental-shaped code built at run time: CMS's relative value files give every dental row status R and no relative values.
+    private const string RestrictedByContractor = "G0077";
+    private static readonly string Dental = "D" + new string('0', 3) + "1";
+
     // Synthetic modifiers in the Level I shape, each confirmed for one payment rule as an Admin would (ADR 0021). The
     // return to the operating room is also paid apart from the global package, as the manual lists it among those.
     private const string Bilaterally = "9A";
@@ -121,6 +126,8 @@ public sealed class PhysicianTests
         [
             (Visit, "", Rate("A", 2, 1.5m, 0.5m, 0.1m)),
             (Restricted, "", Rate("R", 2, 1.5m, 0.5m, 0.1m)),
+            (RestrictedByContractor, "", Rate("R", 0, 0, 0, 0)),
+            (Dental, "", Rate("R", 0, 0, 0, 0)),
             (Injection, "", Rate("T", 0.1m, 0.4m, 0.4m, 0.01m)),
             (Bundled, "", Rate("B", 1, 1, 1, 0.1m)),
             (ByContractor, "", Rate("C", 0, 0, 0, 0, pctc: "1")),
@@ -192,7 +199,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -214,6 +221,7 @@ public sealed class PhysicianTests
                 ("00001", "01", ContractorSurgery, "", "none", 200m, 190m, 218.50m, Row("rate_contractor", 4)),
                 ("00001", "01", ContractorImaging, "", "none", 50m, 47.50m, 54.63m, Row("rate_contractor", 5)),
                 ("00001", "01", FacilityOnly, "", "facility", 70m, 66.50m, 76.48m, Row("rate_contractor", 6)),
+                ("00001", "01", RestrictedByContractor, "", "none", 60m, 57m, 65.55m, Row("rate_contractor", 7)),
             ]),
             Span("2026-01-01", "2027-01-01"))),
         PrimaryCareShortage = Dataset("hpsa-primary-care", Release(new Dictionary<string, FileRow> { [Listed] = Row("hpsa_zip", 1) }.ToFrozenDictionary())),
@@ -619,6 +627,44 @@ public sealed class PhysicianTests
         var estimate = Single(Service(Restricted) with { Setting = "nonFacility", Qualifying = false });
         Assert.Equal("108.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
         Assert.Contains(ReasonCodes.RestrictedCoverage, estimate.Facts.Labels.Codes());
+    }
+
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.status")]
+    [Trait("Rule", "physician-fee-schedule.contractor-fee")]
+    public void Status_R_without_relative_values_is_priced_by_the_contractor_not_at_zero()
+    {
+        // CMS's layout: a covered status R service is contractor priced; the national payment amount file has no row for
+        // an R row without relative values. The contractor's 60.00 is the fixture's.
+        var estimates = Assert.IsType<Encounter>(Price(Request(Service(RestrictedByContractor) with { Zip = Listed })).Requested).Line().Estimates;
+        Assert.All(estimates, e => Assert.Equal("60.00", e.Amounts[AmountKind.FeeSchedule].Show()));
+        Assert.All(estimates, e => Assert.Contains(ReasonCodes.RestrictedCoverage, e.Facts.Labels.Codes()));
+        Assert.Contains(Assert.Single(estimates[0].Trace, s => s.Rule == "physician-fee-schedule.contractor-fee").Facts, f => f is { Name: "Payment status", Value: "R" });
+
+        // Without a ZIP code, no contractor is known: left to the contractor, never 0.00.
+        Assert.All(
+            Assert.IsType<Encounter>(Price(Request(Service(RestrictedByContractor))).Requested).Line().Estimates,
+            e => Assert.Equal(ReasonCodes.ContractorPriced, e.Amounts[AmountKind.FeeSchedule].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-11")]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.status")]
+    public void A_dental_code_is_refused_until_the_ADA_license_is_held_and_then_left_to_the_contractor()
+    {
+        var refused = Assert.IsType<Encounter>(Price(Request(Service(Dental) with { Zip = Listed })).Requested).Line();
+        Assert.Equal(ReasonCodes.DentalContentDisabled, refused.Unavailable!.Code);
+
+        var held = World with { DentalContent = true };
+        Assert.All(
+            Assert.IsType<Encounter>(Price(Request(Service(Dental)), held).Requested).Line().Estimates,
+            e => Assert.Equal(ReasonCodes.ContractorPriced, e.Amounts[AmountKind.FeeSchedule].Show()));
+        Assert.All(
+            Assert.IsType<Encounter>(Price(Request(Service(Dental) with { Zip = Listed }), held).Requested).Line().Estimates,
+            e => Assert.Equal(ReasonCodes.IndividualConsideration, e.Amounts[AmountKind.FeeSchedule].Show()));
     }
 
     [Fact]

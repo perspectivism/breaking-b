@@ -98,12 +98,25 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         var row = await connection.QuerySingleOrDefaultAsync<DescriptionRow>(
             """
             SELECT c.code, coalesce(c.long_description, c.short_description) AS Text, c.long_description IS NOT NULL AS IsLong,
-              c.release_id AS ReleaseId, rel.name AS ReleaseName, c.artifact_id AS ArtifactId, c.source_member AS Member, c.source_row AS Row
+              c.release_id AS ReleaseId, rel.name AS ReleaseName, c.artifact_id AS ArtifactId, c.source_member AS Member, c.source_row AS Row,
+              'hcpcs' AS Dataset, CASE WHEN c.long_description IS NOT NULL THEN 'long_description' ELSE 'short_description' END AS Field
             FROM ref.hcpcs_code c
               JOIN release.active_releases() r ON r.id = c.release_id AND r.serves @> @date::date
               JOIN release.release rel ON rel.id = c.release_id
             WHERE r.dataset_id = 'hcpcs' AND c.code = @code AND c.service_dates @> @date::date
               AND coalesce(c.long_description, c.short_description) IS NOT NULL
+            UNION ALL
+            -- A dental code's description is the ADA's, read from CMS's relative value file only while an Admin holds
+            -- the ADA license (CPT-11); it is not in CMS's HCPCS file.
+            (SELECT d.code, d.description, false, d.release_id, rel.name, d.artifact_id, d.source_member, d.source_row,
+              'physician-fee-schedule', 'description'
+            FROM ref.dental_description d
+              JOIN release.active_releases() r ON r.id = d.release_id AND r.serves @> @date::date
+              JOIN release.release rel ON rel.id = d.release_id
+            WHERE r.dataset_id = 'physician-fee-schedule' AND d.code = @code AND d.service_dates @> @date::date
+              AND d.description IS NOT NULL AND (SELECT enabled FROM release.dental_content)
+            ORDER BY rel.name DESC, d.modifier = '' DESC
+            LIMIT 1)
             """,
             new { code, date });
         if (row is null)
@@ -182,12 +195,12 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         {
             Kind = "file",
             SourceId = row.ArtifactId,
-            Dataset = "hcpcs",
+            Dataset = row.Dataset,
             Release = row.ReleaseName,
             ReleaseId = row.ReleaseId,
             File = row.Member,
             Row = row.Row,
-            Field = row.IsLong ? "long_description" : "short_description",
+            Field = row.Field,
         },
         Cached = cached,
         Model = model,
@@ -197,7 +210,8 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
     [GeneratedRegex(@"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:gov|com|org|net|edu|io|us)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Address();
 
-    private sealed record DescriptionRow(string Code, string Text, bool IsLong, Guid ReleaseId, string ReleaseName, Guid ArtifactId, string Member, int Row);
+    private sealed record DescriptionRow(
+        string Code, string Text, bool IsLong, Guid ReleaseId, string ReleaseName, Guid ArtifactId, string Member, int Row, string Dataset, string Field);
 
     private sealed record CachedRow(string Text, string? Model);
 

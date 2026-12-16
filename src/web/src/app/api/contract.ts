@@ -1277,6 +1277,228 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/admin/licenses': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Every license this instance can accept, in one checklist: its text, confirmations and state (ADR 0047) */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LicensesBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/licenses/{license}/acceptance': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Withdraw one license (CPT-10, CPT-11, CPT-12) */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          license: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LicensesBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/admin/licenses/acceptances': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept the licenses chosen on the checklist at once, each with its confirmations (CPT-04, CPT-11, CPT-12) */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['LicenseChoicesBody'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LicensesBody'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+        /** @description Service Unavailable */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/problem+json': components['schemas']['ProblemDetails'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/admin/mappings': {
     parameters: {
       query?: never;
@@ -7502,7 +7724,7 @@ export interface components {
     };
     ArchivedCopy: {
       available: boolean;
-      /** @description terms_do_not_permit, level_i_content or not_archived; null when available. */
+      /** @description terms_do_not_permit, level_i_content, dental_content or not_archived; null when available. */
       reason: null | string;
       /** @description Why, in plain language; null when available. */
       text: null | string;
@@ -7869,7 +8091,7 @@ export interface components {
       status?: string;
     };
     DescriptionItem: {
-      /** @description Who published it: CMS, or AMA for a description from a CPT file an Admin uploaded (CPT-03). */
+      /** @description Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11). */
       source: string;
       text: string;
       /** @description long, medium or short. */
@@ -8283,6 +8505,47 @@ export interface components {
     LandingPagesBody: {
       /** @description The new landing pages, each an https:// address on the official site the dataset is published on. */
       landingPages: string[];
+    };
+    LicenseChoiceBody: {
+      /** @description Each statement confirmed, exactly as shown, in order. */
+      confirmed: string[];
+      /** @description The license's id, as listed: ama, ada or a contractor dataset. */
+      license: string;
+      /** @description The text's SHA-256, as shown. */
+      textSha256: string;
+    };
+    LicenseChoicesBody: {
+      choices: components['schemas']['LicenseChoiceBody'][];
+    };
+    LicenseHeld: {
+      /** Format: date-time */
+      acceptedAt: string;
+      acceptedBy: string;
+      textSha256: string;
+    };
+    LicenseItem: {
+      covers: string;
+      held: null | components['schemas']['LicenseHeld'];
+      holder: string;
+      holds?: boolean;
+      id: string;
+      name: string;
+      requires: null | string;
+      sourceUrl: null | string;
+      statements: string[];
+      text: null | string;
+      textSha256: null | string;
+      waiting: null | string;
+      withdrawn: null | string;
+    };
+    LicensesBody: {
+      /**
+       * Format: date-time
+       * @description When a removal of dental content was asked for, while ingestion has not finished it.
+       */
+      dentalRemovalPending: null | string;
+      /** @description The AMA license, the ADA notice, then each contractor's terms, with the confirmations each needs. */
+      licenses: components['schemas']['LicenseItem'][];
     };
     LicenseText: {
       body: string;

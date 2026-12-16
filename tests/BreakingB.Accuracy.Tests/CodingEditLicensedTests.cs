@@ -167,15 +167,17 @@ public sealed class CodingEditLicensedTests
         bench.Cms.File(path, content);
     }
 
+    // Under the AMA license and the ADA confirmation (CPT-11), so the dental rows CMS's tables hold are compared too.
     private static async Task<Snapshot> LoadAsync(Bench bench, IEnumerable<string> codes)
     {
         await bench.ExecuteAsync(
             """
             INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @ada, 'x', 'admin');
             INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')
             ON CONFLICT (key) DO UPDATE SET value = excluded.value;
             """,
-            new { sha = PageText.Sha256(Terms) });
+            new { sha = PageText.Sha256(Terms), ada = BreakingB.Admin.DentalNotice.Sha256 });
         await bench.CheckAsync();
         var published = await bench.QueryAsync<long>("SELECT count(*) FROM release.release WHERE status = 'published'");
         var held = await bench.ListAsync<string>("SELECT concat_ws(': ', name, held_detail) FROM release.release WHERE status <> 'published'");

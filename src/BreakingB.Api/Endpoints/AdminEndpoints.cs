@@ -85,6 +85,10 @@ public static class AdminEndpoints
         admin.MapDelete("/webhooks/{id:guid}", RemoveWebhookAsync).WithSummary("Remove a webhook");
         admin.MapPost("/webhooks/{id:guid}/test", TestWebhookAsync).WithSummary("Send a test event to a webhook, and say how it answered");
         admin.MapGet("/roles", RolesAsync).WithSummary("Who holds which app role, read from Entra (ADM-07)");
+        admin.MapGet("/licenses", LicensesAsync).WithSummary("Every license this instance can accept, in one checklist: its text, confirmations and state (ADR 0047)");
+        admin.MapPost("/licenses/acceptances", AcceptLicensesAsync)
+            .WithSummary("Accept the licenses chosen on the checklist at once, each with its confirmations (CPT-04, CPT-11, CPT-12)");
+        admin.MapDelete("/licenses/{license}/acceptance", WithdrawLicenseAsync).WithSummary("Withdraw one license (CPT-10, CPT-11, CPT-12)");
         admin.MapGet("/cpt", CptAsync).WithSummary("CPT content: mode, license text, attestations, channels and uploads (ADM-02)");
         admin.MapPost("/cpt/acceptance", AcceptAsync).WithSummary("Accept CMS's license text for a mode, with its confirmations (CPT-04)");
         admin.MapDelete("/cpt/acceptance", WithdrawAsync).WithSummary("Withdraw the license; CPT content stops being used at once (CPT-10)");
@@ -612,6 +616,30 @@ public static class AdminEndpoints
     private static async Task<Ok<RoleList>> RolesAsync(RoleDirectory roles, HttpContext context) =>
         TypedResults.Ok(await roles.ListAsync(context.RequestAborted));
 
+    private static async Task<Ok<LicensesBody>> LicensesAsync(NpgsqlDataSource database, TimeProvider clock)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        return TypedResults.Ok(await LicensesBody.ReadAsync(connection, Today(clock)));
+    }
+
+    private static async Task<Ok<LicensesBody>> AcceptLicensesAsync(LicenseChoicesBody body, NpgsqlDataSource database, TimeProvider clock, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        var contractors = await LicensesBody.ContractorsAsync(connection);
+        await Licenses.AcceptAsync(
+            connection, Caller.From(context.User).Id, [.. (body.Choices ?? []).Select(c => new LicenseChoice(c?.License ?? "", c?.TextSha256 ?? "", c?.Confirmed ?? []))], contractors, Today(clock));
+        await Refresh(context);
+        return TypedResults.Ok(await LicensesBody.ReadAsync(connection, Today(clock)));
+    }
+
+    private static async Task<Ok<LicensesBody>> WithdrawLicenseAsync(string license, NpgsqlDataSource database, TimeProvider clock, HttpContext context)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await Licenses.WithdrawAsync(connection, Caller.From(context.User).Id, license, Today(clock));
+        await Refresh(context);
+        return TypedResults.Ok(await LicensesBody.ReadAsync(connection, Today(clock)));
+    }
+
     private static async Task<Ok<CptBody>> CptAsync(NpgsqlDataSource database, TimeProvider clock, IConfiguration configuration)
     {
         await using var connection = await database.OpenConnectionAsync();
@@ -772,6 +800,14 @@ public sealed record AcceptanceBody(
     [property: Description("The license text's SHA-256, as shown.")] string TextSha256,
     [property: Description("Each statement confirmed, exactly as shown, in order.")] IReadOnlyList<string> Confirmed,
     [property: Description("Only when the license states an end date.")] DateOnly? EndsOn);
+
+/// <summary>The licenses an Admin accepts at once on the checklist (ADR 0047).</summary>
+public sealed record LicenseChoicesBody(IReadOnlyList<LicenseChoiceBody> Choices);
+
+public sealed record LicenseChoiceBody(
+    [property: Description("The license's id, as listed: ama, ada or a contractor dataset.")] string License,
+    [property: Description("The text's SHA-256, as shown.")] string TextSha256,
+    [property: Description("Each statement confirmed, exactly as shown, in order.")] IReadOnlyList<string> Confirmed);
 
 public sealed record AiUseBody([property: Description("foundry, mcp or web_search.")] string Destination, string Confirmed);
 

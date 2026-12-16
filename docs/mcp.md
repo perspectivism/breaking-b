@@ -152,7 +152,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Bulk job: Estimate unavailable, Priced as of a reference date, Lines included | `status` `unavailable`, `provisional`; `totals[].included`, `excluded`, `referenceDate` | none |
 | Bulk job: Downloads, Include each line's steps | `results.csv`, `summary.csv`, `results.json`, `results.ndjson`, `trace` | none |
 | Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs`; `GET /api/v1/admin/jobs` | none: administration is not offered to agents |
-| Releases, Sources, Waiting for a decision, Settings, Webhooks, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/cpt` | none |
+| Releases, Sources, Waiting for a decision, Settings, Webhooks, Licenses, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/licenses`, `GET /api/v1/admin/cpt` | none |
 | Setup: **Finish setup** | `GET /api/v1/admin/setup`, `POST /api/v1/admin/setup` | none |
 | Settings: **Save data updates**, **Save bulk jobs**, **Save AI features** | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
 | Settings: **Export settings**, Import a settings file | `GET /api/v1/admin/settings/export`, `POST /api/v1/admin/settings/import` | none |
@@ -161,6 +161,8 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Sources: **Move landing pages** | `PUT /api/v1/admin/sources/{dataset}/landing-pages` | none |
 | Sources: **Edit definition**, **Save for approval** | `GET /api/v1/admin/sources/{dataset}/definition`, `POST /api/v1/admin/mappings` | none |
 | Sources: **Try on** a release, **Approve**, **Reject** | `POST /api/v1/admin/mappings/{id}/trial`, `POST /api/v1/admin/mappings/{id}/decision` | none |
+| Licenses: **Accept selected and load data** | `POST /api/v1/admin/licenses/acceptances`, `PUT /api/v1/admin/cpt/channels`, `POST /api/v1/catalog/loads` with `year` | none |
+| Licenses: **Withdraw** | `DELETE /api/v1/admin/licenses/{license}/acceptance` | none |
 | CPT content: **Accept the license**, **Accept and continue** | `POST /api/v1/admin/cpt/acceptance`, `mode`: `download`, `upload` | none |
 | CPT content: Where CPT content is served, **Save channels** | `PUT /api/v1/admin/cpt/channels` | none |
 | CPT content: AI use of CPT content, **Allow**, **Withdraw** | `POST /api/v1/admin/cpt/ai`, `DELETE /api/v1/admin/cpt/ai/{destination}` | none |

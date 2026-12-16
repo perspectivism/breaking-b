@@ -351,8 +351,12 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `id` | uuid | yes | `uuidv7()` |
 | `requested_by` | text | yes |  |
 | `requested_at` | timestamp with time zone | yes | `now()` |
+| `scope` | text | yes | `'cpt'::text` |
+| `dataset` | text |  |  |
 
 - `PRIMARY KEY (id)`
+- `CHECK (((scope = 'contractor'::text) = (dataset IS NOT NULL)))`
+- `CHECK ((scope = ANY (ARRAY['cpt'::text, 'dental'::text, 'contractor'::text, 'licenses'::text])))`
 
 ### ops.cpt_upload
 
@@ -429,11 +433,15 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `statements` | text[] | yes | `'{}'::text[]` |
 | `ends_on` | date |  |  |
 | `withdrawn_by` | text |  |  |
+| `license` | text | yes | `'ama'::text` |
 
 - `PRIMARY KEY (id)`
+- `CHECK (((license = 'ama'::text) = (purpose = ANY (ARRAY['download'::text, 'upload'::text]))))`
 - `CHECK (((withdrawn_by IS NULL) OR (withdrawn_at IS NOT NULL)))`
-- `CHECK ((purpose = ANY (ARRAY['download'::text, 'upload'::text])))`
+- `CHECK ((license ~ '^[a-z0-9][a-z0-9-]{1,63}$'::text))`
+- `CHECK ((purpose = ANY (ARRAY['download'::text, 'upload'::text, 'use'::text])))`
 - `CHECK ((text_sha256 ~ '^[0-9a-f]{64}$'::text))`
+- `UNIQUE INDEX btree (license) WHERE ((withdrawn_at IS NULL) AND (license <> 'ama'::text))`
 
 ### ops.load_request
 
@@ -660,6 +668,26 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((cbsa ~ '^([0-9]{2}|[0-9]{5})$'::text))`
 - `CHECK ((wage_index >= (0)::numeric))`
+
+### ref.dental_description
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `modifier` | text | yes |  |
+| `description` | text |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((code ~ '^D[0-9]{4}$'::text))`
+- `INDEX btree (code)`
+- `INDEX btree (release_id)`
 
 ### ref.dmepos_area_zip
 
@@ -1542,6 +1570,10 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `retrieved_at` | timestamp with time zone | yes |  |
 | `etag` | text |  |  |
 | `last_modified` | timestamp with time zone |  |  |
+| `dental_rows` | integer |  |  |
+| `filtered_dental` | boolean | yes | `false` |
+| `dental_published` | boolean | yes | `false` |
+| `unfiltered_licensed` | boolean | yes | `false` |
 
 - `PRIMARY KEY (id)`
 - `UNIQUE (release_id, sha256)`
@@ -1549,6 +1581,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (terms_id) REFERENCES release.terms(id)`
 - `CHECK (((supplied_by = 'import'::text) OR (download_url IS NOT NULL)))`
 - `CHECK ((byte_length > 0))`
+- `CHECK ((dental_rows >= 0))`
 - `CHECK ((filtered_sha256 ~ '^[0-9a-f]{64}$'::text))`
 - `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
 - `CHECK ((supplied_by = ANY (ARRAY['download'::text, 'import'::text])))`
@@ -1674,9 +1707,11 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `body` | text | yes |  |
 | `first_read_at` | timestamp with time zone | yes | `now()` |
 | `last_read_at` | timestamp with time zone | yes | `now()` |
+| `license` | text | yes | `'ama'::text` |
 
 - `PRIMARY KEY (sha256)`
 - `CHECK (((length(body) >= 1) AND (length(body) <= 200000)))`
+- `CHECK ((license ~ '^[a-z0-9][a-z0-9-]{1,63}$'::text))`
 - `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
 
 ### release.notice

@@ -58,7 +58,7 @@ public sealed class PhysicianLicensedTests
         var (relative, amounts) = (Path.Combine(LicensedFiles.Folder, quarter.RelativeValues), Path.Combine(LicensedFiles.Folder, quarter.Amounts));
         LicensedFiles.Require(relative, amounts);
         var zips = Localities(relative).Select((l, i) => (l, Zip: (i + 1).ToString("D5", CultureInfo.InvariantCulture))).ToDictionary(z => z.l, z => z.Zip);
-        var data = await LoadAsync(quarter, relative, zips, levelOne);
+        var (data, _) = await LoadAsync(quarter, relative, zips, levelOne, dental: false);
 
         // A revision file may revise rows of one level only, so a level can have none; the file as a whole cannot.
         var all = Rows(amounts).ToList();
@@ -101,6 +101,121 @@ public sealed class PhysicianLicensedTests
         Assert.True(mismatched.IsEmpty, $"{quarter.Name}: {mismatched.Count} of {compared} differ, such as:\n{string.Join('\n', mismatched.Order(StringComparer.Ordinal).Take(20))}");
     }
 
+    /// <summary>
+    /// Under an accepted ADA license (CPT-11), every dental row of the relative value file loads with its status and
+    /// description, and none is priced from relative values: CMS gives dental rows status R, I or N and no relative values,
+    /// its layout says a covered status R service is contractor priced (RVU26D.pdf, RVU27A.pdf), and the national payment
+    /// amount files have no dental row. With no contractor's dental fees loaded, R is left to the contractor; Medicare
+    /// does not pay I and N. Failures name a row by its line, never by its code.
+    /// </summary>
+    [Theory]
+    [InlineData("26D", "PPRRVU2026_Oct_nonQPP.csv")]
+    [InlineData("27A", "PPRRVU2027_Jan.csv")]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "CPT-11")]
+    [Trait("Req", "PS-09")]
+    [Trait("Rule", "physician-fee-schedule.status")]
+    public async Task Under_the_ADA_license_every_dental_row_loads_and_none_is_priced_from_relative_values(string name, string member)
+    {
+        var quarter = Quarters.Single(q => q.Name == name);
+        var relative = Path.Combine(LicensedFiles.Folder, quarter.RelativeValues);
+        LicensedFiles.Require(relative);
+        var zips = Localities(relative).Select((l, i) => (l, Zip: (i + 1).ToString("D5", CultureInfo.InvariantCulture))).ToDictionary(z => z.l, z => z.Zip);
+        var (data, descriptions) = await LoadAsync(quarter, relative, zips, levelOne: true, dental: true);
+        var rows = DentalRows(relative, member).ToList();
+        Assert.NotEmpty(rows);
+        Assert.Equal(rows.Where(r => r.Described).Select(r => r.Code).Distinct().Count(), descriptions);
+
+        var rates = data.Physician.Releases.Single().Data;
+        data = data with { Codes = Sample.Codes(rates.Codes, [.. rows.Select(r => r.Modifier).Where(m => m.Length > 0).Append("TC").Distinct()]) };
+        var zip = zips.Values.First();
+        var wrong = new List<string>();
+        foreach (var row in rows)
+        {
+            if (rates.Find(row.Code, row.Modifier)?.Status is var loaded && loaded != row.Status)
+            {
+                wrong.Add($"line {row.Line}: status {row.Status} in the file, {loaded ?? "no row"} loaded");
+                continue;
+            }
+
+            var line = new LineRequest
+            {
+                Id = "1",
+                Code = row.Code,
+                Modifiers = row.Modifier.Length == 0 ? [] : [row.Modifier],
+                DateOfService = quarter.Service,
+                Zip = zip,
+                Setting = PhysicianSystem.NonFacility,
+            };
+            var priced = Sample.PriceLine(line, data);
+            var allowed = priced.Estimates.Count > 0 ? priced.Estimates[0].Amounts[AmountKind.Allowed] : null;
+            var outcome = allowed?.Value?.ToString(CultureInfo.InvariantCulture) ?? allowed?.Reason?.Code ?? priced.Unavailable?.Code ?? "none";
+            var right = outcome == (row.Status == "R" ? ReasonCodes.ContractorPriced : ReasonCodes.MedicareDoesNotPay);
+            if (!right)
+            {
+                wrong.Add($"line {row.Line}: status {row.Status} gave {outcome}");
+            }
+        }
+
+        TestContext.Current.SendDiagnosticMessage($"{name}: {rows.Count} dental rows, {descriptions} descriptions, {wrong.Count} wrong");
+        Assert.True(wrong.Count == 0, $"{name}: {wrong.Count} of {rows.Count} dental rows wrong, such as:\n{string.Join('\n', wrong.Take(20))}");
+    }
+
+    // The dental rows of the relative value file's CSV member, read apart from the loader: code, modifier, status, whether
+    // a description is given, and the line.
+    private static IEnumerable<DentalRow> DentalRows(string relative, string member)
+    {
+        using var archive = ZipFile.OpenRead(relative);
+        using var reader = new StreamReader(archive.Entries.Single(e => e.Name == member).Open(), System.Text.Encoding.Latin1);
+        var number = 0;
+        while (reader.ReadLine() is { } text)
+        {
+            number++;
+            if (Cells(text) is [var code, var modifier, var description, var status, ..] && CodeShape.IsDental(code))
+            {
+                yield return new DentalRow(code, modifier.Trim(), status.Trim(), description.Trim().Length > 0, number);
+            }
+        }
+    }
+
+    // One CSV line's cells, with quoted cells unquoted.
+    private static List<string> Cells(string text)
+    {
+        var cells = new List<string>();
+        var cell = new System.Text.StringBuilder();
+        var quoted = false;
+        foreach (var c in text)
+        {
+            if (quoted)
+            {
+                if (c == '"')
+                {
+                    quoted = false;
+                }
+                else
+                {
+                    cell.Append(c);
+                }
+            }
+            else if (c == '"')
+            {
+                quoted = true;
+            }
+            else if (c == ',')
+            {
+                cells.Add(cell.ToString());
+                cell.Clear();
+            }
+            else
+            {
+                cell.Append(c);
+            }
+        }
+
+        cells.Add(cell.ToString());
+        return cells;
+    }
+
     // The contractors and localities of the release's GPCI file, which the ZIP code file must list too.
     private static List<(string Contractor, string Locality)> Localities(string relative)
     {
@@ -118,7 +233,8 @@ public sealed class PhysicianLicensedTests
         return found;
     }
 
-    private static async Task<Snapshot> LoadAsync(Quarter quarter, string relative, Dictionary<(string Contractor, string Locality), string> zips, bool levelOne)
+    private static async Task<(Snapshot Data, int Descriptions)> LoadAsync(
+        Quarter quarter, string relative, Dictionary<(string Contractor, string Locality), string> zips, bool levelOne, bool dental)
     {
         await using var bench = await Bench.CreateAsync("physician-fee-schedule", "zip-locality");
         if (levelOne)
@@ -133,6 +249,14 @@ public sealed class PhysicianLicensedTests
                 new { sha = BreakingB.Ingestion.Download.PageText.Sha256("The terms.") });
         }
 
+        if (dental)
+        {
+            // An Admin's confirmation of the ADA notice (CPT-11).
+            await bench.ExecuteAsync(
+                "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @sha, 'x', 'admin')",
+                new { sha = BreakingB.Admin.DentalNotice.Sha256 });
+        }
+
         var release = "RVU" + quarter.Name;
         var releasePage = $"{Page}/{release.ToLowerInvariant()}";
         bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
@@ -144,7 +268,8 @@ public sealed class PhysicianLicensedTests
         var held = await bench.QueryAsync<string>("SELECT coalesce(held_detail, '') FROM release.release WHERE name = @name", new { name = release });
         Assert.True(await bench.StatusAsync(release) == "published", held);
         await using var connection = await bench.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        return await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"));
+        var descriptions = await bench.QueryAsync<long>("SELECT count(DISTINCT code) FROM ref.dental_description WHERE description IS NOT NULL");
+        return (await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle")), (int)descriptions);
     }
 
     // Every payment amount file of a release: 2027's one, whose column 133 says whether a row is a qualifying participant's,
@@ -228,6 +353,8 @@ public sealed class PhysicianLicensedTests
         // A whole schedule compares hundreds of thousands of amounts at each level; a quarter's revisions, whatever it revised.
         public int Least => Name.EndsWith('A') ? 100_000 : 0;
     }
+
+    private sealed record DentalRow(string Code, string Modifier, string Status, bool Described, int Line);
 
     private sealed record Row(
         string Code, string Modifier, string Contractor, string Locality, decimal NonFacility, decimal Facility, bool Qualifying, bool LevelOne, string File, int Line);

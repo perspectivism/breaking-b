@@ -101,7 +101,7 @@ public sealed record SourceField(
 
 public sealed record ArchivedCopy(
     bool Available,
-    [property: Description("terms_do_not_permit, level_i_content or not_archived; null when available.")] string? Reason,
+    [property: Description("terms_do_not_permit, level_i_content, dental_content or not_archived; null when available.")] string? Reason,
     [property: Description("Why, in plain language; null when available.")] string? Text)
 {
     public static readonly ArchivedCopy Served = new(true, null, null);
@@ -111,6 +111,9 @@ public sealed record ArchivedCopy(
 
     public static readonly ArchivedCopy LevelIContent = new(
         false, "level_i_content", "This copy holds CPT content, which this instance does not serve as files. Use the publisher's link, and match the file by its checksum.");
+
+    public static readonly ArchivedCopy DentalContent = new(
+        false, "dental_content", "This copy holds dental codes, which this instance serves only while an Admin confirms the ADA license. Use the publisher's link, and match the file by its checksum.");
 
     public static readonly ArchivedCopy NotArchived = new(
         false, "not_archived", "This instance has no archived copy of this file. Use the publisher's link, and match the file by its checksum.");
@@ -195,7 +198,8 @@ public sealed class CatalogService(NpgsqlDataSource database)
             return null;
         }
 
-        if (levelOne && row.MayServeFile && row.NeedsLicense && archived(row.Sha256))
+        // An original holds every dental row CMS published, so it is served under the ADA license, or when it has none (CPT-11).
+        if (levelOne && row.MayServeFile && (row.NeedsLicense || row.UnfilteredLicensed) && (row.DentalEnabled || row.DentalRows == 0) && archived(row.Sha256))
         {
             return (new ServedFile(row.Sha256, row.File), ArchivedCopy.Served);
         }
@@ -217,10 +221,12 @@ public sealed class CatalogService(NpgsqlDataSource database)
     }
 
     // Level I rows are removed before archiving unless a license covered the file (CPT-09), so only an unfiltered
-    // copy of a file that needed a license can hold them; serving those waits for the CPT file channel (CPT-10).
+    // copy of a file that needed a license can hold them; serving those waits for the CPT file channel (CPT-10). Dental
+    // rows stay in a filtered copy written under the ADA license, and in a file kept unfiltered (CPT-11).
     private static ArchivedCopy Copy(SourceRow row, Func<string, bool> archived) =>
         !row.MayServeFile ? ArchivedCopy.TermsDoNotPermit
-        : row.FilteredSha256 is null && row.NeedsLicense ? ArchivedCopy.LevelIContent
+        : row.FilteredSha256 is null && (row.NeedsLicense || row.UnfilteredLicensed) ? ArchivedCopy.LevelIContent
+        : !row.DentalEnabled && (row.FilteredSha256 is null ? row.DentalRows > 0 : row.FilteredDental) ? ArchivedCopy.DentalContent
         : !archived(row.FilteredSha256 ?? row.Sha256) ? ArchivedCopy.NotArchived
         : ArchivedCopy.Served;
 
@@ -229,7 +235,8 @@ public sealed class CatalogService(NpgsqlDataSource database)
             """
             SELECT a.id AS Id, a.file_name AS File, a.download_url AS Url, a.landing_url AS LandingPage, a.sha256 AS Sha256,
               a.filtered_sha256 AS FilteredSha256, a.retrieved_at AS Retrieved, a.supplied_by AS SuppliedBy, r.id AS ReleaseId, r.name AS Release, r.dataset_id AS Dataset,
-              d.title AS DatasetTitle, t.may_serve_file AS MayServeFile, r.needs_license AS NeedsLicense
+              d.title AS DatasetTitle, t.may_serve_file AS MayServeFile, r.needs_license AS NeedsLicense,
+              a.dental_rows AS DentalRows, a.filtered_dental AS FilteredDental, a.unfiltered_licensed AS UnfilteredLicensed, (SELECT enabled FROM release.dental_content) AS DentalEnabled
             FROM release.artifact a JOIN release.release r ON r.id = a.release_id JOIN release.dataset d ON d.id = r.dataset_id
               JOIN release.terms t ON t.id = a.terms_id
             WHERE a.id = @id
@@ -372,5 +379,13 @@ public sealed class CatalogService(NpgsqlDataSource database)
         public bool MayServeFile { get; init; }
 
         public bool NeedsLicense { get; init; }
+
+        public int? DentalRows { get; init; }
+
+        public bool FilteredDental { get; init; }
+
+        public bool UnfilteredLicensed { get; init; }
+
+        public bool DentalEnabled { get; init; }
     }
 }

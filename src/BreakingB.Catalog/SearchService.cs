@@ -39,7 +39,7 @@ public sealed record SearchItem(
 public sealed record DescriptionItem(
     string Text,
     [property: Description("long, medium or short.")] string Type,
-    [property: Description("Who published it: CMS, or AMA for a description from a CPT file an Admin uploaded (CPT-03).")] string Source);
+    [property: Description("Who published it: CMS; AMA for a description from a CPT file an Admin uploaded (CPT-03); ADA for a dental code's description from CMS's relative value file, under the ADA license (CPT-11).")] string Source);
 
 /// <summary>Descriptions shown once each (DESC-02).</summary>
 public static partial class Descriptions
@@ -83,7 +83,10 @@ public sealed class SearchService(NpgsqlDataSource database)
     /// <summary>The most results one search returns.</summary>
     public const int Most = 20;
 
-    /// <summary>CMS's codes for the date, and the codes of CPT files an Admin uploaded (CPT-03), ranked together.</summary>
+    /// <summary>
+    /// CMS's codes for the date, the codes of CPT files an Admin uploaded (CPT-03), and the dental codes of the relative
+    /// value file while the ADA license holds (CPT-11), ranked together.
+    /// </summary>
     public async Task<SearchResponse> CodesAsync(string q, DateOnly date)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -91,13 +94,16 @@ public sealed class SearchService(NpgsqlDataSource database)
         await using var connection = await database.OpenConnectionAsync();
         var cms = await connection.QueryAsync<Found>(Sql("ref.hcpcs_code", "code"), Parameters(q, date));
         var uploaded = await connection.QueryAsync<Uploaded>(UploadedSql, Parameters(q, date));
+        var dental = await connection.QueryAsync<Found>(DentalSql, Parameters(q, date));
         SearchMetrics.Record("code", started);
 
-        // An uploaded code is Level I, which CMS's code file does not hold (CODE-02), so each code comes from one list.
+        // An uploaded code is Level I and a dental code the ADA's, neither of which CMS's code file holds (CODE-02), so
+        // each code comes from one list.
         var tiers = new[] { "exact", "prefix", "words", "similar" };
         return new SearchResponse(
             [.. cms.Select(r => (Item: Item(r), r.Matched, r.Score))
                 .Concat(uploaded.Select(r => (Item: Item(r), r.Matched, r.Score)))
+                .Concat(dental.Select(r => (Item: DentalItem(r), r.Matched, r.Score)))
                 .OrderBy(r => Array.IndexOf(tiers, r.Matched)).ThenByDescending(r => r.Score).ThenBy(r => r.Item.Code, StringComparer.Ordinal)
                 .Take(Most)
                 .Select(r => r.Item)],
@@ -182,6 +188,39 @@ public sealed class SearchService(NpgsqlDataSource database)
         FROM scored ORDER BY tier, score DESC, code LIMIT {Most}
         """;
 
+    /// <summary>
+    /// The search of dental codes (CPT-11), with the parameters of <see cref="Sql"/>: the descriptions the physician fee
+    /// schedule release serving the date was loaded with, only while the ADA license holds. A release holds about a
+    /// thousand, so they are matched after its rows are read through the release index.
+    /// </summary>
+    internal static readonly string DentalSql =
+        $"""
+        WITH release AS (
+          SELECT id FROM release.active_releases() WHERE dataset_id = '{DentalDataset}' AND serves @> @date::date),
+        dental AS (
+          SELECT DISTINCT ON (code) code, description FROM ref.dental_description
+          WHERE release_id = ANY (ARRAY(SELECT id FROM release)) AND service_dates @> @date::date
+            AND description IS NOT NULL AND (SELECT enabled FROM release.dental_content)
+          ORDER BY code, modifier = '' DESC, modifier),
+        candidate AS (
+          SELECT code, description,
+            CASE WHEN code = upper(@q) THEN 1
+              WHEN code LIKE upper(@prefix) || '%' THEN 2
+              WHEN to_tsvector('english', description) @@ websearch_to_tsquery('english', @q) THEN 3
+              WHEN description %> @q THEN 4 END AS tier,
+            ts_rank(to_tsvector('english', description), websearch_to_tsquery('english', @q)) + word_similarity(@q, description) AS score
+          FROM dental)
+        SELECT code AS Code, NULL AS Long, description AS Short, (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched,
+          score::float8 AS Score, false AS LongMatched
+        FROM candidate WHERE tier IS NOT NULL ORDER BY tier, score DESC, code LIMIT {Most}
+        """;
+
+    /// <summary>The dataset whose relative value file gives the dental descriptions (CPT-11).</summary>
+    public const string DentalDataset = "physician-fee-schedule";
+
+    /// <summary>Who holds the copyright of a dental code's description (CPT-11).</summary>
+    public const string Ada = "ADA";
+
     /// <summary>The parameters of <see cref="Sql"/>; a prefix search treats LIKE's wildcards as absent.</summary>
     internal static object Parameters(string q, DateOnly date) =>
         new { q, prefix = q.Replace("%", string.Empty, StringComparison.Ordinal).Replace("_", string.Empty, StringComparison.Ordinal), date };
@@ -218,6 +257,10 @@ public sealed class SearchService(NpgsqlDataSource database)
             MatchedDescription = matchedOther ? row.Short : null,
         };
     }
+
+    // A dental code's description from CMS's relative value file: an abbreviation, labeled with the ADA as its holder.
+    private static SearchItem DentalItem(Found row) =>
+        new(row.Code, row.Short, row.Short, row.Matched) { Descriptions = row.Short is { } text ? [new(text, "short", Ada)] : [] };
 
     private sealed record Found(string Code, string? Long, string? Short, string Matched, double Score, bool LongMatched);
 

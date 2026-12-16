@@ -46,7 +46,18 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
         if (newest is null || newest == held?.Snapshot?.Bundle)
         {
             // With nothing published, requests price against no data, so they are told what to load rather than to retry.
-            Volatile.Write(ref _state, newest is null ? new State(new Snapshot(), catalog, Empty: true) : held! with { Catalog = catalog });
+            var state = newest is null ? new State(new Snapshot(), catalog, Empty: true) : held! with { Catalog = catalog };
+
+            // An accepted or withdrawn license applies at this refresh, not at the next bundle (CPT-10, CPT-11).
+            if (newest is not null && state.Snapshot is { } priced
+                && await connection.QuerySingleAsync<(bool Cpt, bool Dental)>(
+                    "SELECT (SELECT enabled FROM release.cpt_content), (SELECT enabled FROM release.dental_content)") is var now
+                && (priced.CptContent, priced.DentalContent) != now)
+            {
+                state = state with { Snapshot = priced with { CptContent = now.Cpt, DentalContent = now.Dental } };
+            }
+
+            Volatile.Write(ref _state, state);
             return false;
         }
 
@@ -89,7 +100,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 });
             }
 
-            return await task;
+            return LicensedAsNow(await task, current);
         }
 
         if (cutoff > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
@@ -116,8 +127,14 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 ? await PricingData.ReadAsync(own, same)
                 : throw new SnapshotUnavailableException("Data was published while it was read. Try again.");
         }));
-        return published.Label(data);
+        return published.Label(LicensedAsNow(data, current));
     }
+
+    // Licenses apply as they stand now, whatever bundle or day is priced (CPT-10, CPT-11).
+    private static Snapshot LicensedAsNow(Snapshot data, Snapshot current) =>
+        (data.CptContent, data.DentalContent) == (current.CptContent, current.DentalContent)
+            ? data
+            : data with { CptContent = current.CptContent, DentalContent = current.DentalContent };
 
     private Task<Snapshot>? Cached(string key)
     {

@@ -46,9 +46,6 @@ public sealed class PhysicianSystem : PaymentSystem
     // Paid from the relative values.
     internal static readonly FrozenSet<string> Priced = new[] { "A", "R", "T" }.ToFrozenSet();
 
-    // Priced by the Medicare contractor (RVU file layout, attachment A).
-    internal const string ContractorStatus = "C";
-
     // Paid as part of another service.
     private static readonly FrozenSet<string> Bundled = new[] { "B", "P" }.ToFrozenSet();
 
@@ -200,8 +197,13 @@ public sealed class PhysicianSystem : PaymentSystem
             return null;
         }
 
-        if (row.Status == ContractorStatus)
+        if (row.ContractorPriced)
         {
+            if (row.Status == "R")
+            {
+                draft.Label(new Reason(ReasonCodes.RestrictedCoverage));
+            }
+
             return ContractorRate(line, draft, status);
         }
 
@@ -389,7 +391,7 @@ public sealed class PhysicianSystem : PaymentSystem
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)
     {
-        yield return RateOf(line)?.Status == ContractorStatus
+        yield return RateOf(line)?.ContractorPriced == true
             ? new InputNeed("zip", false, "The Medicare contractor for the place where the service was provided sets the amount. Without a ZIP code there is none.", []) { Rule = ContractorFee }
             : new InputNeed("zip", false, "The amount depends on the locality where the service was provided. Without a ZIP code it is national.", []) { Rule = Formula };
 
@@ -428,7 +430,7 @@ public sealed class PhysicianSystem : PaymentSystem
                 _ => "Facilities and offices have different rates.",
             };
             string[] options = [Facility, NonFacility, .. asc ? [AscSystem.Setting] : Array.Empty<string>(), .. hospital ? [OppsSystem.Setting] : Array.Empty<string>()];
-            yield return new InputNeed("setting", false, why, options) { Rule = RateOf(line)?.Status == ContractorStatus ? ContractorFee : Formula };
+            yield return new InputNeed("setting", false, why, options) { Rule = RateOf(line)?.ContractorPriced == true ? ContractorFee : Formula };
         }
 
         if (line.Line.Qualifying is null && Qualifying(line).Count > 1)

@@ -42,6 +42,30 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         return await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM search.code_explanation");
     }
 
+    [Theory]
+    [Trait("Req", "AI-14")]
+    [Trait("Req", "CPT-11")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_dental_code_is_explained_from_its_relative_value_file_description_only_under_the_ADA_license(bool licensed)
+    {
+        var code = await TestCatalog.DentalAsync(_api.Database.Source, licensed);
+        Foundry.Answer(new { text = "Synthetic care of a tooth." });
+
+        var response = await _client.Post(Path, new { code, date = "2026-05-01" });
+        if (!licensed)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal(0, await CachedAsync());
+            return;
+        }
+
+        var explained = await response.JsonAsync();
+        Assert.Equal(("Synthetic care of a tooth.", "Synthetic tooth care"), (explained.GetProperty("text").GetString(), explained.GetProperty("original").GetString()));
+        var source = explained.GetProperty("source");
+        Assert.Equal(("physician-fee-schedule", "description", 7), (source.GetProperty("dataset").GetString(), source.GetProperty("field").GetString(), source.GetProperty("row").GetInt32()));
+    }
+
     [Fact]
     [Trait("Req", "AI-14")]
     [Trait("Req", "EXP-09")]
