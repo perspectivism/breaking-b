@@ -53,7 +53,7 @@ The Key Vault and the Foundry resource stay soft-deleted for their retention per
 bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID> --purge
 ```
 
-After the deletion it asks you to type `purge`, even with `--yes`, then purges the Key Vault, the Foundry resource and the deleted app registrations. This cannot be undone.
+After the deletion it lists the deployment's soft-deleted Key Vault, Foundry resource and app registrations, asks you to type `purge`, even with `--yes`, then purges them. It finds them by the deployment ID, so it also works after an earlier teardown without `--purge`. This cannot be undone.
 
 ## Troubleshooting
 

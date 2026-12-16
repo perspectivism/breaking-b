@@ -125,8 +125,53 @@ fi
 NODE_GROUP=$(out nodeResourceGroup | jq -r '. // empty' 2>/dev/null || true)
 CLUSTER_ID=$(jq -r 'map(select(test("/managedclusters/[^/]+$"))) | first // empty' <<<"$OWNED")
 
+# ---------------------------------------------------------------------
+# Optional purge, with its own confirmation (TDN-02, DS-23). Soft-deleted
+# vaults and Foundry resources keep their tags, so they are found by the
+# deployment ID even after the group and its deployment record are gone.
+# ---------------------------------------------------------------------
+purge() {
+  bb_step "3. Purge"
+  local vaults accounts apps answer name location app
+  vaults=$(az keyvault list-deleted --resource-type vault --query "[?properties.tags.\"breaking-b-deployment\"=='$ID'].[name, properties.location]" -o tsv)
+  accounts=$(az cognitiveservices account list-deleted --query "[?tags.\"breaking-b-deployment\"=='$ID'].[name, location]" -o tsv)
+  # The ones deleted in this run, and any deleted before it, by their unique names.
+  apps=$({
+    jq -r '.[].id' <<<"$APPS"
+    az rest --method get --url "https://graph.microsoft.com/v1.0/directory/deletedItems/microsoft.graph.application?\$select=id,uniqueName&\$top=999" \
+      --query "value[?uniqueName=='breaking-b-$ID' || uniqueName=='breaking-b-$ID-mcp'].id" -o tsv 2>/dev/null || true
+  } | sed '/^$/d' | sort -u)
+  if [[ -z $vaults && -z $accounts && -z $apps ]]; then
+    bb_info "Nothing to purge: deployment $ID has no soft-deleted Key Vault, Foundry resource or app registration."
+    return
+  fi
+  {
+    echo "Purging removes these for good, and their names become free again:"
+    [[ -z $vaults ]] || cut -f1 <<<"$vaults" | sed 's/^/  - Key Vault /'
+    [[ -z $accounts ]] || cut -f1 <<<"$accounts" | sed 's/^/  - Foundry resource /'
+    [[ -z $apps ]] || awk '{ print "  - app registration " $0 }' <<<"$apps"
+  } >&2
+  answer=$(bb_tty_read "Type purge to continue: ")
+  if [[ $answer != purge ]]; then
+    bb_info "Not purged."
+    return
+  fi
+  while IFS=$'\t' read -r name location; do
+    [[ -z $name ]] || az keyvault purge --name "$name" --location "$location" -o none
+  done <<<"$vaults"
+  while IFS=$'\t' read -r name location; do
+    [[ -z $name ]] || az cognitiveservices account purge -g "$GROUP" -n "$name" -l "$location" -o none
+  done <<<"$accounts"
+  for app in $apps; do
+    az rest --method delete --url "https://graph.microsoft.com/v1.0/directory/deletedItems/$app" -o none 2>/dev/null || true
+  done
+}
+
 if [[ $(jq length <<<"$OWNED") == 0 && $(jq length <<<"$APPS") == 0 ]]; then
   bb_info "Nothing left: no resource or app registration belongs to deployment $ID."
+  if ((PURGE)); then
+    purge
+  fi
   exit 0
 fi
 
@@ -215,33 +260,9 @@ if [[ -n $NODE_GROUP ]]; then
   [[ $(az group exists -n "$NODE_GROUP") == false ]] || bb_warn "The node resource group $NODE_GROUP still exists; Azure removes it with the cluster. Check again later."
 fi
 
-# ---------------------------------------------------------------------
-# Optional purge, with its own confirmation (TDN-02, DS-23).
-# ---------------------------------------------------------------------
-NAME=$(jq -r '.name.value // empty' <<<"$PARAMS")
-LOCATION=$(jq -r '.location.value // empty' <<<"$PARAMS")
 if ((PURGE)); then
-  bb_step "3. Purge"
-  [[ -n $NAME && -n $LOCATION ]] || bb_die "The deployment's name and region are not recorded; purge in the Azure portal: Key vaults, Manage deleted vaults, and Foundry, Manage deleted resources."
-  bb_info "Purging removes the soft-deleted Key Vault, Foundry resource and app registrations for good; their names become free again."
-  answer=$(bb_tty_read "Type purge to continue: ")
-  if [[ $answer == purge ]]; then
-    vault=kv-$NAME
-    vault=${vault:0:24}
-    if [[ -n $(az keyvault list-deleted --resource-type vault --query "[?name=='$vault'].name" -o tsv) ]]; then
-      az keyvault purge --name "$vault" --location "$LOCATION" -o none
-    fi
-    if [[ -n $(az cognitiveservices account list-deleted --query "[?name=='ai-$NAME'].name" -o tsv) ]]; then
-      az cognitiveservices account purge -g "$GROUP" -n "ai-$NAME" -l "$LOCATION" -o none
-    fi
-    jq -r '.[].id' <<<"$APPS" | while IFS= read -r app; do
-      az rest --method delete --url "https://graph.microsoft.com/v1.0/directory/deletedItems/$app" -o none 2>/dev/null || true
-    done
-  else
-    bb_info "Not purged."
-  fi
+  purge
 fi
-
 # ---------------------------------------------------------------------
 # Recheck (TDN-03).
 # ---------------------------------------------------------------------

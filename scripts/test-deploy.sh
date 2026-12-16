@@ -86,6 +86,7 @@ case "$*" in
   *"applications(uniqueName="*) app=$(grep -Eo "uniqueName='[^']*'" <<<"$*" | cut -d"'" -f2)
     grep -qx "$app" "$FAKE/apps" 2>/dev/null || exit 3
     [[ $* == *"-o none"* ]] || jq -n --arg n "$app" '{id: ("app-" + $n), appId: ("client-" + $n), displayName: $n}' ;;
+  *"/directory/deletedItems/microsoft.graph.application?"*) cat "$FAKE/deleted-apps" 2>/dev/null || true ;;
   "rest --method delete "*) echo "$*" >>"$FAKE/purged" ;;
   "keyvault list-deleted "*) cat "$FAKE/deleted-vaults" 2>/dev/null || true ;;
   "keyvault certificate show "*) exit 3 ;;
@@ -561,17 +562,30 @@ check "in a reused group with an unrelated resource, teardown deletes only what 
 
 owned_world
 echo breakingbsyn >"$FAKE/created-by"
-echo kv-breakingbsyn >"$FAKE/deleted-vaults"
+printf 'kv-breakingbsyn\teastus2\n' >"$FAKE/deleted-vaults"
 t23() {
   echo nope >"$FAKE/answers"
   BB_TTY=$FAKE/answers teardown --yes --purge && ! grep -q "^keyvault purge" "$FAKE/az.log" && grep -q "Not purged" "$FAKE/out" || return 1
   owned_world
   echo breakingbsyn >"$FAKE/created-by"
-  echo kv-breakingbsyn >"$FAKE/deleted-vaults"
+  printf 'kv-breakingbsyn\teastus2\n' >"$FAKE/deleted-vaults"
   echo purge >"$FAKE/answers"
   BB_TTY=$FAKE/answers teardown --yes --purge && grep -q "^keyvault purge --name kv-breakingbsyn --location eastus2" "$FAKE/az.log"
 }
 check "purging soft-deleted resources needs its own confirmation, even with --yes (TDN-02, DS-23)" t23
+
+world
+echo false >"$FAKE/group-exists"
+echo "[]" >"$FAKE/resources.json"
+printf 'kv-breakingbsyn\teastus2\n' >"$FAKE/deleted-vaults"
+echo app-old >"$FAKE/deleted-apps"
+t23b() {
+  echo purge >"$FAKE/answers"
+  BB_TTY=$FAKE/answers teardown --purge && grep -q "Nothing left" "$FAKE/out" &&
+    grep -q "^keyvault purge --name kv-breakingbsyn --location eastus2" "$FAKE/az.log" && grep -q "deletedItems/app-old" "$FAKE/purged"
+}
+check "a later teardown --purge finds what an earlier teardown left soft-deleted, by the deployment tag (TDN-02, DS-23)" t23b
+rm -f "$FAKE/deleted-apps"
 
 # --- db-connect.sh -------------------------------------------------
 
