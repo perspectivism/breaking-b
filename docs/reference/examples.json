@@ -7161,7 +7161,7 @@
           {
             "dataset": "dmepos",
             "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
-            "version": 4,
+            "version": 5,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7383,7 +7383,7 @@
           {
             "dataset": "physician-fee-schedule",
             "title": "Physician fee schedule relative values",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7537,7 +7537,7 @@
           {
             "dataset": "dmepos",
             "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
-            "version": 4,
+            "version": 5,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -7759,7 +7759,7 @@
           {
             "dataset": "physician-fee-schedule",
             "title": "Physician fee schedule relative values",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [

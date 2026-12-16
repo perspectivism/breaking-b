@@ -112,10 +112,11 @@ function file(f) {
     return row(where, code(name), field.type, rules(field));
   });
   if (f.spread) {
-    const { name, value, none } = f.spread;
+    const { name, value, none, blankIsNone } = f.spread;
+    const empty = [none && `${code(none)}`, blankIsNone && "a blank"].filter(Boolean).join(" or ");
     rows.push(
       row("Every other column's name", code(name), "text", ""),
-      row("Its cells, one row each", code(value), "money", none ? `${code(none)} is no row` : ""),
+      row("Its cells, one row each", code(value), "money", empty ? `${empty} is no row` : ""),
     );
   }
   const unused = [...(f.ignore ?? []), ...(f.ignoreIfPresent ?? [])];

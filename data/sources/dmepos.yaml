@@ -1,5 +1,5 @@
 dataset: dmepos
-version: 4
+version: 5
 title: Durable medical equipment, prosthetics, orthotics and supplies fee schedule
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule
@@ -86,7 +86,8 @@ files:
       modifier: { column: Mod, type: modifier, blankIsNone: true }
       modifier_2: { column: Mod2, type: modifier, blankIsNone: true }
       modifier_3: { column: Mod3, type: modifier, blankIsNone: true }
-    spread: { name: area, value: fee, none: "." }
+    # The 2026 files write "." for an area without a fee; the January 2027 file leaves the cell empty.
+    spread: { name: area, value: fee, none: ".", blankIsNone: true }
     ignore: [CATG, Description]
   - table: rate_dme_mail_order
     member: 'Former CBA National Mail-Order DTS Fee Schedule[ _-]+[A-Z]+ ?\d{4}\.csv'

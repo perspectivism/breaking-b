@@ -241,7 +241,7 @@ Durable medical equipment, prosthetics, orthotics and supplies fee schedule.
 | Terms | [Read 2026-12-08](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | hcpcs, zip-locality |
-| Definition | version 4 |
+| Definition | version 5 |
 
 `DMEPOS(\d{2})?_[A-Z]{3}\.txt`, fixed-width, fills `ref.rate_dme`. Service dates: those of the release's other files. A row starts with `~` at character 5.
 
@@ -267,7 +267,7 @@ Durable medical equipment, prosthetics, orthotics and supplies fee schedule.
 | `Mod2` | `modifier_2` | modifier | blank is none |
 | `Mod3` | `modifier_3` | modifier | blank is none |
 | Every other column's name | `area` | text |  |
-| Its cells, one row each | `fee` | money | `.` is no row |
+| Its cells, one row each | `fee` | money | `.` or a blank is no row |
 
 Not used: `CATG`, `Description`.
 

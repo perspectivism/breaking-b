@@ -245,6 +245,9 @@ public sealed class SpreadRule
 
     /// <summary>What a cell holds when there is no amount, so no row.</summary>
     public string? None { get; init; }
+
+    /// <summary>Whether an empty cell also means there is no amount; otherwise it is refused, as a shifted column could be.</summary>
+    public bool BlankIsNone { get; init; }
 }
 
 /// <summary>What the text at one place of each line says about the line.</summary>

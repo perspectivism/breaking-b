@@ -134,7 +134,7 @@ A file with column names can also have:
 | `headerRows` | How many rows the column names take, when names go on below them. 0 for a comma- or tab-separated file without names: each field then gives its column's position in `start`, and `column` names it in messages |
 | `ignoreLike` | Patterns for the whole names of unused columns whose names change each release, such as one naming the year |
 | `ignoreIfPresent` | Unused columns only some releases have, such as a mark CMS adds in later quarters; `ignore` columns must be in every release |
-| `spread` | For a grid with a column for each place: where the column's name and its amount go. Every column neither mapped nor ignored becomes rows; `none` is what a cell without an amount holds |
+| `spread` | For a grid with a column for each place: where the column's name and its amount go. Every column neither mapped nor ignored becomes rows; `none` is what a cell without an amount holds, and `blankIsNone` lets it be empty too |
 
 Each field of a file has:
 

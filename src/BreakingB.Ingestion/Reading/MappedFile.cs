@@ -117,7 +117,7 @@ public sealed class MappedFile
             foreach (var (name, column) in _spread)
             {
                 var text = column < cells.Length ? cells[column].Trim() : string.Empty;
-                if (text.Length > 0 && text == spread.None)
+                if (text.Length > 0 ? text == spread.None : spread.BlankIsNone)
                 {
                     continue;
                 }

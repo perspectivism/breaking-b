@@ -93,7 +93,9 @@ public sealed class EquipmentRateTests : IAsyncLifetime
     {
         Assert.Equal(["Far, XX"], Area(AreaGrid("\"Near, XX\",\"Far, XX\"", "E0100,NU,,,IN,               .,33.44,Made up")).Read().Select(r => r.Fields["area"].Value));
         Assert.Equal(["Near, XX", "Far, XX"], Area(AreaGrid("\"Near, XX\",\"Far, XX\"", "E0100,NU,,,IN,11.22,33.44,Made up")).Read().Select(r => r.Fields["area"].Value));
-        Assert.Contains("fee is blank", Assert.Throws<ContentException>(() => Area(AreaGrid("\"Near, XX\",\"Far, XX\"", "E0100,NU,,,IN,11.22,,Made up")).Read().ToList()).Message, StringComparison.Ordinal);
+        // The January 2027 file leaves the cell empty instead; without blankIsNone, an empty cell is refused.
+        Assert.Equal(["Near, XX"], Area(AreaGrid("\"Near, XX\",\"Far, XX\"", "E0100,NU,,,IN,11.22,,Made up")).Read().Select(r => r.Fields["area"].Value));
+        Assert.Contains("fee is blank", Assert.Throws<ContentException>(() => Area(AreaGrid("\"Near, XX\",\"Far, XX\"", "E0100,NU,,,IN,11.22,,Made up"), blankIsNone: false).Read().ToList()).Message, StringComparison.Ordinal);
         Assert.Contains("repeated", Assert.Throws<ContentException>(() => Area(AreaGrid("\"Near, XX\",\"NEAR,XX\"", "E0100,NU,,,IN,11.22,33.44,Made up"))).Message, StringComparison.Ordinal);
     }
 
@@ -104,9 +106,9 @@ public sealed class EquipmentRateTests : IAsyncLifetime
 
     [Theory]
     [Trait("Req", "ING-15")]
-    [InlineData("spread: { name: area, value: fee, none: \".\" }", "spread: { name: code, value: fee }")]
-    [InlineData("spread: { name: area, value: fee, none: \".\" }", "spread: { name: fee, value: area }")]
-    [InlineData("spread: { name: area, value: fee, none: \".\" }", "spread: { name: area, value: elsewhere }")]
+    [InlineData("spread: { name: area, value: fee, none: \".\", blankIsNone: true }", "spread: { name: code, value: fee }")]
+    [InlineData("spread: { name: area, value: fee, none: \".\", blankIsNone: true }", "spread: { name: fee, value: area }")]
+    [InlineData("spread: { name: area, value: fee, none: \".\", blankIsNone: true }", "spread: { name: area, value: elsewhere }")]
     [InlineData("state: { column: State, start: 28, length: 7, type: text }", "state: { column: State, start: 28, length: 7, type: text, blankIsNone: true }")]
     [InlineData("dates: { quarter: true }", "dates: { otherFiles: true }")]
     public void Definition_that_makes_no_sense_is_refused(string part, string replacement) =>
@@ -122,11 +124,17 @@ public sealed class EquipmentRateTests : IAsyncLifetime
     private static string AreaGrid(string areas, params string[] rows) =>
         $"\"Equipment,\",,,,,,\r\nHCPCS,Mod,Mod2,Mod3,CATG,{areas},Description\r\n{string.Join("\r\n", rows)}\r\n";
 
-    private static MappedFile Area(string content) => new(
-        new SourceArchive(new MemoryStream(Files.Zip("Former CBA Fee Schedule File - OCT2026.csv", content))),
-        SourceDefinition.Parse(Repository.Source("dmepos")).Files.Single(f => f.Table == "rate_dme_area"),
-        keepLevelOne: false,
-        mayHoldLevelOne: false);
+    // With the real definition, or one whose grid refuses an empty cell.
+    private static MappedFile Area(string content, bool blankIsNone = true)
+    {
+        var yaml = Repository.Source("dmepos");
+        yaml = blankIsNone ? yaml : yaml.Replace("none: \".\", blankIsNone: true }", "none: \".\" }", StringComparison.Ordinal);
+        return new(
+            new SourceArchive(new MemoryStream(Files.Zip("Former CBA Fee Schedule File - OCT2026.csv", content))),
+            SourceDefinition.Parse(yaml).Files.Single(f => f.Table == "rate_dme_area"),
+            keepLevelOne: false,
+            mayHoldLevelOne: false);
+    }
 
 
     private static byte[] Replace(byte[] release, string part, string replacement)
