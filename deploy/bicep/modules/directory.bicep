@@ -8,6 +8,8 @@ extension 'br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0'
 param uniqueName string
 param displayName string
 param hostname string
+@description('Whether the hostname is on a domain verified in the tenant, where Entra accepts an https identifier.')
+param hostnameVerified bool
 param oidcIssuer string
 param grafanaSubject string
 
@@ -28,12 +30,15 @@ var roles = [
 var appScopeId = guid(uniqueName, 'app.access')
 var mcpScopeId = guid(uniqueName, 'mcp.access')
 var roleId = toObject(roles, r => r.value, r => guid(uniqueName, 'role', r.value))
+// Entra accepts an https identifier only on a verified domain; api://<tenant ID>/<string> needs none
+// (https://learn.microsoft.com/entra/identity-platform/identifier-uri-restrictions).
+var identifier = hostnameVerified ? 'https://${hostname}/mcp' : 'api://${tenant().tenantId}/${uniqueName}'
 
 resource app 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: uniqueName
   displayName: displayName
   signInAudience: 'AzureADMyOrg'
-  identifierUris: ['https://${hostname}/mcp']
+  identifierUris: [identifier]
   appRoles: [
     for r in roles: {
       id: roleId[r.value]
@@ -142,5 +147,5 @@ output principalId string = principal.id
 output appRoles object = { principalId: principal.id, Admin: roleId.Admin, User: roleId.User }
 output mcpClientId string = mcpClient.appId
 output mcpClientObjectId string = mcpClient.id
-output webScope string = 'https://${hostname}/mcp/app.access'
-output mcpScope string = 'https://${hostname}/mcp/mcp.access'
+output webScope string = '${identifier}/app.access'
+output mcpScope string = '${identifier}/mcp.access'

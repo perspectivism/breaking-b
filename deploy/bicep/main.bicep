@@ -19,6 +19,9 @@ param size string = 'small'
 @description('The custom domain name people use, such as breaking-b.example.com (ADR 0014).')
 param hostname string
 
+@description('Whether the hostname is on a domain verified in the Entra tenant: then the app\'s identifier is https://<hostname>/mcp, which interactive MCP sign-in needs (ADR 0011); otherwise api://<tenant ID>/<app name>.')
+param hostnameVerified bool = false
+
 @description('An Azure DNS zone\'s resource ID for the hostname\'s record; empty when the operator adds it elsewhere.')
 param dnsZoneResourceId string = ''
 
@@ -224,6 +227,7 @@ module directory 'modules/directory.bicep' = {
     uniqueName: 'breaking-b-${deploymentId}'
     displayName: 'Breaking B (${deploymentId})'
     hostname: hostname
+    hostnameVerified: hostnameVerified
     oidcIssuer: cluster.outputs.oidcIssuer
     grafanaSubject: 'system:serviceaccount:${namespace}:${release}-grafana'
     admins: admins

@@ -597,6 +597,19 @@ elif ! has_role '["AI Administrator","Application Administrator","Cloud Applicat
   bb_warn "You may not grant sign-in consent for the organization; people will consent at first sign-in."
 fi
 
+# Entra accepts an https application ID URI only on a domain verified in the tenant, or a subdomain of one
+# (https://learn.microsoft.com/entra/identity-platform/identifier-uri-restrictions). On one, the app's identifier is
+# https://<hostname>/mcp, which interactive MCP sign-in needs (ADR 0011); otherwise api://<tenant ID>/<app name>,
+# and everything else works. Any member may read the verified domains (User.Read).
+VERIFIED_DOMAINS=$(az rest --method get --url "https://graph.microsoft.com/v1.0/organization?\$select=verifiedDomains" \
+  --query "value[0].verifiedDomains[].name" -o json 2>/dev/null || echo null)
+HOSTNAME_VERIFIED=$(jq -r --arg host "$HOST" 'if type == "array" then any(.[]; ascii_downcase as $d | $host == $d or ($host | endswith("." + $d))) else "unknown" end' <<<"$VERIFIED_DOMAINS")
+if [[ $HOSTNAME_VERIFIED != true ]]; then
+  [[ $HOSTNAME_VERIFIED == unknown ]] && bb_warn "Could not read this tenant's verified domains, so $HOST is treated as unverified."
+  bb_warn "$HOST is not on a domain verified in this Entra tenant: sign-in works, but MCP clients cannot sign in interactively. To allow it, verify the domain in Entra (Entra ID > Domain names) and run deploy.sh again."
+  HOSTNAME_VERIFIED=false
+fi
+
 # principal ENTRY: prints {objectId, name, type} for a user principal name or
 # an object ID, or for a display name that only one user or group has (IAM-05);
 # prints the matches as an array when it is not exactly one.
@@ -745,7 +758,7 @@ fi
 
 ATTENTION_JSON=$(if ((${#ATTENTION[@]})); then printf '%s\n' "${ATTENTION[@]}" | jq -R . | jq -sc .; else echo '[]'; fi)
 jq -n \
-  --arg id "$ID" --arg name "$NAME" --arg location "$LOCATION" --arg size "$SIZE" --arg host "$HOST" \
+  --arg id "$ID" --arg name "$NAME" --arg location "$LOCATION" --arg size "$SIZE" --arg host "$HOST" --argjson verified "$HOSTNAME_VERIFIED" \
   --arg zone "$DNS_ZONE" --argjson created "$CREATED_GROUP" --arg deployer "$DEPLOYER" --arg type "$DEPLOYER_TYPE" \
   --argjson admins "$ADMINS_PARAM" --argjson users "$USERS_PARAM" --argjson readers "$READERS" \
   --argjson consent "$CONSENT" --argjson cidrs "$API_CIDRS" --argjson zones "$(on "$ZONES" && echo true || echo false)" \
@@ -754,7 +767,7 @@ jq -n \
   --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
   --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --argjson attention "$ATTENTION_JSON" '
   {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
-   parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host,
+   parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, hostnameVerified: $verified,
      dnsZoneResourceId: $zone, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
      zoneRedundant: $zones, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,

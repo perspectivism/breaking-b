@@ -82,6 +82,7 @@ case "$*" in
   *"/providers/Microsoft.Authorization/permissions"*) cat "$FAKE/permissions.json" ;;
   *"memberOf/microsoft.graph.directoryRole"*) cat "$FAKE/roles.json" ;;
   *"authorizationPolicy"*) echo true ;;
+  *"/v1.0/organization?"*) cat "$FAKE/domains.json" 2>/dev/null || exit 1 ;;
   *"applications(uniqueName="*) app=$(grep -Eo "uniqueName='[^']*'" <<<"$*" | cut -d"'" -f2)
     grep -qx "$app" "$FAKE/apps" 2>/dev/null || exit 3
     [[ $* == *"-o none"* ]] || jq -n --arg n "$app" '{id: ("app-" + $n), appId: ("client-" + $n), displayName: $n}' ;;
@@ -165,6 +166,7 @@ world() {
   jq -n '[{name: {value: "standardSyntheticFamily"}, currentValue: 0, limit: 100}, {name: {value: "cores"}, currentValue: 0, limit: 100}]' >"$FAKE/vm-usage.json"
   echo '{"value": [{"actions": ["*"], "notActions": []}]}' >"$FAKE/permissions.json"
   echo '["Application Administrator"]' >"$FAKE/roles.json"
+  echo '["contoso.onmicrosoft.com", "Example.com"]' >"$FAKE/domains.json"
   echo '[]' >"$FAKE/assigned.json"
   jq -n --arg a "$ALICE" '[{objectId: $a, name: "alice@example.com", displayName: "Alice Synthetic"}]' >"$FAKE/users.json"
   jq -n --arg t "$TEAM" --arg t1 "$TWIN1" --arg t2 "$TWIN2" \
@@ -214,6 +216,20 @@ t1() {
     grep -q "^3. First data load" "$FAKE/breaking-b-breakingbsyn.txt"
 }
 check "--yes deploys with defaults: tags the new group, makes the deployer Admin, prints and saves every summary section (DEP-06, DS-01, DS-04)" t1
+
+world
+t1d() { deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == true ]] && ! grep -q "not on a domain verified" "$FAKE/out"; }
+check "a hostname under a domain verified in the tenant gets the https identifier MCP sign-in needs (ADR 0011)" t1d
+
+world
+echo '["contoso.onmicrosoft.com"]' >"$FAKE/domains.json"
+t1e() { deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == false ]] && grep -q "bb.example.com is not on a domain verified in this Entra tenant" "$FAKE/out"; }
+check "a hostname on an unverified domain deploys, with a warning that MCP clients cannot sign in interactively (ADR 0011)" t1e
+
+world
+rm "$FAKE/domains.json"
+t1f() { deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == false ]] && grep -q "Could not read this tenant's verified domains" "$FAKE/out"; }
+check "when the verified domains cannot be read, the hostname is treated as unverified and the deploy goes on (ADR 0011)" t1f
 
 world
 t2() {
