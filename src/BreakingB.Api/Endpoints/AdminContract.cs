@@ -66,9 +66,7 @@ public sealed record Addresses(Uri App, Uri ApiDocs, Uri Mcp, Uri? Grafana)
 {
     public static Addresses Of(HttpContext context, IConfiguration configuration)
     {
-        var origin = configuration["Mcp:Resource"] is { } configured && Uri.TryCreate(configured, UriKind.Absolute, out var uri)
-            ? uri.GetLeftPart(UriPartial.Authority)
-            : $"{context.Request.Scheme}://{context.Request.Host}";
+        var origin = BreakingB.Mcp.PublicAddress.Origin(context, configuration);
         var grafana = Uri.TryCreate(configuration["Status:GrafanaUrl"], UriKind.Absolute, out var g) && g.Scheme == Uri.UriSchemeHttps ? g : null;
         return new Addresses(new Uri(origin + "/"), new Uri(origin + "/openapi/v1.json"), new Uri(origin + "/mcp"), grafana);
     }

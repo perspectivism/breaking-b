@@ -3,7 +3,9 @@ using BreakingB.Api.Hosting;
 using BreakingB.Identity;
 using BreakingB.Pricing;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -150,6 +152,23 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.False(document.TryGetProperty("servers", out var servers) && servers.GetArrayLength() > 0);
         var bare = await production.CreateClient(new() { AllowAutoRedirect = false }).Get("/openapi");
         Assert.Equal("/openapi/v1.json", bare.Headers.Location?.OriginalString);
+    }
+
+    [Theory]
+    [Trait("Req", "MCP-03")]
+    [Trait("Req", "AI-04")]
+    [InlineData("https://breaking-b.example.com/mcp", "https://breaking-b.example.com")]
+    [InlineData("http://breaking-b.example.com/mcp", "http://forged.example.net")]
+    [InlineData(null, "http://forged.example.net")]
+    public void Links_name_the_configured_https_address_and_not_the_requests_host(string? resource, string expected)
+    {
+        // An approval link or sign-in challenge sent to a forged Host would point a person at another site; only an
+        // unset or non-https Mcp:Resource, which Production refuses to start with, falls back to the request.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Mcp:Resource"] = resource }).Build();
+        var context = new DefaultHttpContext();
+        context.Request.Scheme = "http";
+        context.Request.Host = new HostString("forged.example.net");
+        Assert.Equal(expected, BreakingB.Mcp.PublicAddress.Origin(context, configuration));
     }
 
     private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null, string? database = null) : WebApplicationFactory<Program>

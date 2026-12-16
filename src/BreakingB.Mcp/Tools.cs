@@ -203,11 +203,13 @@ public sealed class Tools(
         return Result(context, await lookup.RequestApprovalAsync(plan, caller.Id, cancellationToken));
     }
 
-    // The approval page is in the web app at this server's own address.
+    // The approval page is in the web app at the deployment's public address, never one a request's Host header names.
     private static McpLookupResult Result(RequestContext<CallToolRequestParams> context, BreakingB.Ai.LookupApprovalBody approval)
     {
-        var request = (context.Services?.GetService(typeof(Microsoft.AspNetCore.Http.IHttpContextAccessor)) as Microsoft.AspNetCore.Http.IHttpContextAccessor)?.HttpContext?.Request;
-        var site = request is null ? new Uri("https://localhost/") : new Uri($"{request.Scheme}://{request.Host}/");
+        var http = (context.Services?.GetService(typeof(Microsoft.AspNetCore.Http.IHttpContextAccessor)) as Microsoft.AspNetCore.Http.IHttpContextAccessor)?.HttpContext;
+        var configuration = context.Services?.GetService(typeof(Microsoft.Extensions.Configuration.IConfiguration)) as Microsoft.Extensions.Configuration.IConfiguration;
+        var origin = configuration is null ? null : http is null ? PublicAddress.Configured(configuration) : PublicAddress.Origin(http, configuration);
+        var site = new Uri((origin ?? "https://localhost") + "/");
         var outcome = approval.Outcome is { } o
             ? new McpLookupOutcome(o.Lines, o.Limits, o.Backend, [.. o.ExternalFindings.Select(f => new McpFinding(
                 f with { Description = null, Quote = null, Provider = null }, new McpFindingText(f.Description, f.Quote, f.Provider)))])

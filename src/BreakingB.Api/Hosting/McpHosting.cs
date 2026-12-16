@@ -71,7 +71,7 @@ public static class McpHosting
     /// <summary>Production never takes the metadata's address from a request's Host header, so it needs Mcp:Resource.</summary>
     public static void RequireResource(IHostEnvironment environment, IConfiguration configuration)
     {
-        if (environment.IsProduction() && Resource(configuration) is null)
+        if (environment.IsProduction() && PublicAddress.Configured(configuration) is null)
         {
             throw new InvalidOperationException("Set Mcp:Resource to this deployment's public https address. In Production, MCP sign-in metadata never takes its address from a request.");
         }
@@ -82,11 +82,11 @@ public static class McpHosting
 
     /// <summary>The challenge on a 401 from /mcp, naming the metadata (RFC 9728, section 5.1).</summary>
     public static string Challenge(HttpContext context, IConfiguration configuration) =>
-        $"Bearer resource_metadata=\"{Origin(context, configuration)}{MetadataPaths[0]}\"";
+        $"Bearer resource_metadata=\"{PublicAddress.Origin(context, configuration)}{MetadataPaths[0]}\"";
 
     public static ResourceMetadata Metadata(HttpContext context, IConfiguration configuration)
     {
-        var resource = Origin(context, configuration) + Path;
+        var resource = PublicAddress.Origin(context, configuration) + Path;
         var tenant = configuration["Mcp:TenantId"] ?? configuration[$"{EntraSignIn.Section}:TenantId"];
         return new ResourceMetadata(
             resource,
@@ -96,13 +96,6 @@ public static class McpHosting
             "Breaking B");
     }
 
-    private static string Origin(HttpContext context, IConfiguration configuration) =>
-        Resource(configuration) ?? $"{context.Request.Scheme}://{context.Request.Host}";
-
-    private static string? Resource(IConfiguration configuration) =>
-        configuration["Mcp:Resource"] is { } configured && Uri.TryCreate(configured, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
-            ? uri.GetLeftPart(UriPartial.Authority)
-            : null;
 
     /// <summary>Marks a tool call over the per-request limit, for <see cref="Guard"/> to answer as a tool error.</summary>
     public static readonly object Throttled = new();
