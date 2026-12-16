@@ -20,6 +20,7 @@ jobs:
   links:
     name: Links and anchors
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -35,6 +36,7 @@ jobs:
   mermaid:
     name: Mermaid diagrams
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
