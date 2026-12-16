@@ -8,7 +8,9 @@ CLAUDE.md
 specs/
 
 # Generated
+# CHANGELOG.md: release-please writes it in its own format (asterisk bullets, double blank lines).
 **/package-lock.json
+CHANGELOG.md
 **/packages.lock.json
 docs/accuracy.md
 docs/adr/README.md
