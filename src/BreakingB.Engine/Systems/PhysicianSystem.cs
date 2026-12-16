@@ -77,16 +77,18 @@ public sealed class PhysicianSystem : PaymentSystem
     [
         new InjectionRule(1),
         new BilateralRule(2),
-        new GlobalShareRule(3),
-        new CoSurgeryRule(4),
-        new MultipleProcedureRule(5),
+
+        // Multiple surgeries are ranked by their fee schedule amounts (chapter 12, 40.6.C.6), so before the shares of
+        // split care and of two surgeons, which each surgeon is paid of that amount (40.4, 40.8.C).
+        new MultipleProcedureRule(3),
+        new GlobalShareRule(4),
+        new CoSurgeryRule(5),
         new ImagingCapRule(6),
         new AssistantRule(7),
         new PractitionerRule(8),
         new ParticipationRule(9),
         // Both sides of a bilateral procedure pay the lesser of their total charge and its amount, except under
         // indicator 3, which pays each side on its own (RVU file layout, bilateral surgery indicator).
-        new SameDayVisitRule(11),
         new ChargeCap(LesserOf, 10, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
     ];
 

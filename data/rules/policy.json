@@ -120,6 +120,11 @@
       "title": "2 U.S.C. 901a(6)",
       "url": "https://www.govinfo.gov/link/uscode/2/901a",
       "retrieved": "2026-12-09"
+    },
+    "transmittal-14517": {
+      "title": "CMS Transmittal R14071OTN, change request 14517: reduction of payment for separately identifiable E/M services on the same day as a 0-day global surgical procedure",
+      "url": "https://www.cms.gov/files/document/r14071otn.pdf",
+      "retrieved": "2026-12-16"
     }
   },
   "parameters": [
@@ -364,6 +369,12 @@
       "from": "2026-01-01",
       "value": 0.85,
       "source": "chapter-12-practitioners"
+    },
+    {
+      "name": "pfs-same-day-visit",
+      "from": "2027-01-01",
+      "value": 0.8,
+      "source": "transmittal-14517"
     },
     {
       "name": "pfs-therapy-assistant",

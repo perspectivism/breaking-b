@@ -140,7 +140,9 @@ public sealed class EquipmentSystem : PaymentSystem
             return;
         }
 
-        if (flows.Count == 1 && Flows.TryGetValue(flows[0], out var share))
+        // CMS's files publish no row for these modifiers (2026 and 2027 releases); should one appear, its amount already
+        // reflects the flow, so the share is not applied again.
+        if (flows.Count == 1 && Flows.TryGetValue(flows[0], out var share) && !Published(line, flows[0]))
         {
             if (!StationaryOxygen.Contains(line.Line.Code) || !line.Line.Modifiers.Contains(Rental))
             {
@@ -332,6 +334,11 @@ public sealed class EquipmentSystem : PaymentSystem
             : (null, new Reason(ReasonCodes.InputInvalid, ("input", "The rental month"), ("problem", $"modifier {marked[0]} marks another"), ("field", "rentalMonth")));
     }
 
+    // Whether the item's fee file row is keyed by the flow modifier, so its amount is CMS's for that flow.
+    private static bool Published(LineContext line, string flow) =>
+        line.Data.Equipment.On(line.Day)?.Data.Rates is { } rates && rates.Modifiers.Contains(flow)
+        && rates.Items[line.Line.Code].ContainsKey(EquipmentRates.Key(line.Line.Modifiers.Where(rates.Modifiers.Contains)));
+
     private static TraceFact MonthFact(LineRequest line) => line.RentalMonth is { } month
         ? new TraceFact("Rental month", month.ToString(System.Globalization.CultureInfo.InvariantCulture), new EntrySource("rentalMonth"))
         : Entered("Rental month", line.Modifiers.First(MonthModifiers.ContainsKey));
@@ -344,6 +351,16 @@ public sealed class EquipmentSystem : PaymentSystem
         if (item.TryGetValue(EquipmentRates.Key(modifiers), out var prices))
         {
             return (prices, null, null);
+        }
+
+        // A flow modifier that CMS publishes for other items only: the share is applied to this item's amount.
+        if (modifiers.Any(Flows.ContainsKey))
+        {
+            modifiers.RemoveAll(Flows.ContainsKey);
+            if (item.TryGetValue(EquipmentRates.Key(modifiers), out prices))
+            {
+                return (prices, null, null);
+            }
         }
 
         if (modifiers.Contains("NU") && IsComplexWheelchair(line.Line.Code) && item.TryGetValue(Rented(EquipmentRates.Key(modifiers)), out prices))

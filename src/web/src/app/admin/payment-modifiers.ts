@@ -9,6 +9,7 @@ type Role = Schemas['PaymentModifierState'];
 const manualNames: Readonly<Record<string, string>> = {
   'claims-manual-12': 'Claims Processing Manual, chapter 12',
   'claims-manual-23': 'Claims Processing Manual, chapter 23',
+  'transmittal-14517': 'Transmittal R14071OTN',
 };
 
 /**
@@ -24,16 +25,16 @@ const manualNames: Readonly<Record<string, string>> = {
     @if (body(); as b) {
       @if (b.enabled) {
         <p class="hint">
-          Read from CMS’s manuals when they change. Check each against the manual’s words, then
-          confirm them all; pricing uses only confirmed modifiers. Separate modifiers with commas;
-          leave a field empty for none.
+          Read from CMS’s manuals and instructions when they change. Check each against CMS’s words,
+          then confirm them all; pricing uses only confirmed modifiers. Separate modifiers or codes
+          with commas; leave a field empty for none.
         </p>
         <div class="scroll" tabindex="0" role="region" aria-label="Payment modifiers">
           <table>
             <thead>
               <tr>
                 <th scope="col">Rule</th>
-                <th scope="col">CMS’s manual</th>
+                <th scope="col">CMS’s words</th>
                 <th scope="col">Use</th>
                 <th scope="col">Status</th>
               </tr>
@@ -50,7 +51,8 @@ const manualNames: Readonly<Record<string, string>> = {
                       }
                       @if (r.url) {
                         <a [href]="r.url + (r.page ? '#page=' + r.page : '')" rel="noopener"
-                          >{{ manualNames[r.document] ?? r.document }}, §{{ r.section
+                          >{{ manualNames[r.document] ?? r.document
+                          }}{{ r.section ? ', §' + r.section : ''
                           }}{{ r.page ? ', page ' + r.page : '' }}</a
                         >
                       }
@@ -60,7 +62,7 @@ const manualNames: Readonly<Record<string, string>> = {
                   </td>
                   <td>
                     <label class="visually-hidden" [for]="'modifiers-' + r.role"
-                      >Modifiers for {{ r.name }}</label
+                      >Use for {{ r.name }}</label
                     >
                     <input
                       type="text"

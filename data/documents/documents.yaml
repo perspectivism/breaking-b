@@ -5,7 +5,7 @@
 # section whose latest revision is listed, unless it is excepted, is free of it; in another, the file
 # with this checksum is. Everything else counts as holding it. The search was for code-shaped text,
 # mentions of CPT, and words that descriptions of procedures use; the chapters were not read whole.
-version: 2
+version: 3
 terms:
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
   quote: It is a public domain web site.
@@ -105,6 +105,9 @@ documents:
         on: 2026-12-08,
         sha256: 2dcf041d64ced660002626b230f3b5a5e08550407c92e3725b6b1827132ead16,
       }
+  - id: transmittal-14517
+    title: CMS Transmittal R14071OTN, change request 14517, same-day visit reduction
+    url: https://www.cms.gov/files/document/r14071otn.pdf
   - id: zip-layout
     title: Record layout of the ZIP code file
     dataset: zip-locality

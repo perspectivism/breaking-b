@@ -15,6 +15,8 @@ internal static class PaymentModifierRoles
     public const string PreoperativeOnly = "preoperative-only";
     public const string ReducedServices = "reduced-services";
     public const string ReturnToOperatingRoom = "return-to-operating-room";
+    public const string SameDayVisitCodes = "same-day-visit-codes";
+    public const string SameDayVisitModifier = "same-day-visit-modifier";
     public const string SeparatePayment = "separate-payment";
     public const string SurgicalCareOnly = "surgical-care-only";
     public const string TeamSurgeons = "team-surgeons";

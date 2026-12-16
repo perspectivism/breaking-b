@@ -81,7 +81,7 @@ No 2026 row has a work GPCI below 1.0; 49 rows in 2027 do. A later change in law
 
 ## Open questions
 
-1. How to round the final amount; S2 does not say. Breaking B rounds once, to the cent.
+1. How to round the final amount; S2 does not say. Breaking B rounds once, to the cent, and then rounds the medically directed 50 percent again, as the physician fee schedule rounds each adjusted amount (chapter 12, 40.6.C.17). No published amount per service was found to check either against.
 2. The exact QZ amount, which S2 states only as a ceiling; Breaking B uses the full amount.
 3. Teaching anesthesiologist rules (S2, 100.1.4 and 140.5).
 

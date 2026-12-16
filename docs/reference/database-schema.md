@@ -1037,7 +1037,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `PRIMARY KEY (release_id, ccn)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
-- `CHECK ((ccn ~ '^[0-9A-Z]{6,10}$'::text))`
+- `CHECK ((ccn ~ '^[0-9A-Z]{6,11}$'::text))`
 
 ### ref.opps_rank
 

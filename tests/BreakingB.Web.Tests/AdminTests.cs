@@ -121,10 +121,10 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Bilateral procedure" })).ToContainTextAsync("Not found");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
-        await page.GetByLabel("Modifiers for Unusual services").FillAsync("QC, QD");
+        await page.GetByLabel("Use for Unusual services").FillAsync("QC, QD");
         await page.GetByRole(AriaRole.Button, new() { Name = "Confirm all" }).ClickAsync();
         await Expect(page.GetByText("Unusual services takes one modifier", new() { Exact = false })).ToBeVisibleAsync();
-        await page.GetByLabel("Modifiers for Unusual services").FillAsync("qc");
+        await page.GetByLabel("Use for Unusual services").FillAsync("qc");
         await page.GetByRole(AriaRole.Button, new() { Name = "Confirm all" }).ClickAsync();
         await Expect(page.GetByText("Pricing uses them now", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(unusual).ToContainTextAsync("Confirmed by");

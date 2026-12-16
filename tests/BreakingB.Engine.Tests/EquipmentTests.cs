@@ -46,6 +46,9 @@ public sealed class EquipmentTests
         Item(Portable, "RR", "OX", 20),
         Item(Portable, "RR QF", "OX", 40),
         .. new[] { "E0424", "E0439", "E1391" }.Select(c => Item(c, "RR", "OX", 80)),
+
+        // Synthetic: CMS publishes no QG row; this one tests that a published flow amount is not adjusted again.
+        Item("E0424", "QG RR", "OX", 125),
         .. Chairs.Select(c => Item(c, "RR", "CR", 150)),
         Item("B4150", string.Empty, "PEN", 1, area: 1),
         Item(Strips, "NU", "SU", 3),
@@ -293,15 +296,17 @@ public sealed class EquipmentTests
     [InlineData(PowerChair, ReasonCodes.ModifiersNotPublished)]
     public void Only_a_complex_power_wheelchair_can_be_bought(string code, string expected) => Assert.Equal(expected, Fee(Item(code, "NU")));
 
-    // Claims Processing Manual, chapter 20, 130.6: half below 1 liter a minute, half as much again above 4.
+    // Claims Processing Manual, chapter 20, 130.6: half below 1 liter a minute, half as much again above 4. Where the fee
+    // file publishes the flow row itself, its amount is taken as published.
     [Theory]
     [Trait("Rule", "dmepos.oxygen-flow")]
     [InlineData(Concentrator, "QE", "40.00")]
     [InlineData(Concentrator, "QA", "40.00")]
     [InlineData(Concentrator, "QG", "120.00")]
-    [InlineData("E0424", "QG", "120.00")]
     [InlineData("E0439", "QG", "120.00")]
     [InlineData("E1391", "QG", "120.00")]
+    [InlineData("E0424", "QG", "125.00")]
+    [InlineData("E0424", "QE", "40.00")]
     [InlineData(Concentrator, "QR", "120.00")]
     [InlineData(Concentrator, "QF", "130.00")]
     [InlineData(Concentrator, "QE QG", ReasonCodes.ModifiersConflict)]

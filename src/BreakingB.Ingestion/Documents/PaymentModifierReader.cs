@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using BreakingB.Admin;
@@ -28,6 +29,10 @@ public static partial class PaymentModifierReader
         ["preoperative-only"] = Field("Preoperative Percentage"),
         ["reduced-services"] = Quoted("significantly less than usually required may be billed with the {0} modifier"),
         ["return-to-operating-room"] = Quoted("physicians use CPT modifier {0} for these return trips"),
+
+        // Transmittal R14071OTN's summary names the visits as ranges of codes, and the modifier.
+        ["same-day-visit-codes"] = new(@"(?<words>office/outpatient Evaluation and Management \(E/M\) services, Current Procedural Technology \(CPT\) codes (?<ranges>[0-9]{5} ?[-–] ?[0-9]{5}(?:, ?[0-9]{5} ?[-–] ?[0-9]{5})*))", RegexOptions.CultureInvariant),
+        ["same-day-visit-modifier"] = new(@"(?<words>in conjunction with an E/M visit on the same day when billed with modifier (?<modifier>[0-9A-Z]{2})(?![0-9A-Za-z]))", RegexOptions.CultureInvariant),
         ["separate-payment"] = new(@"(?<words>Separate payment is allowed for visits and procedures billed with modifier (?<list>[^.]{1,120})\.)", RegexOptions.CultureInvariant),
         ["surgical-care-only"] = Field("Intraoperative Percentage"),
         ["team-surgeons"] = Field("Team Surgeons"),
@@ -68,9 +73,28 @@ public static partial class PaymentModifierReader
     }
 
     private static List<string> Modifiers(Match match) =>
-        match.Groups["modifier"].Success
-            ? [match.Groups["modifier"].Value]
-            : [.. Token().Matches(match.Groups["list"].Value).Select(m => m.Groups["modifier"].Value).Distinct()];
+        match.Groups["ranges"].Success ? Expand(match.Groups["ranges"].Value)
+        : match.Groups["modifier"].Success ? [match.Groups["modifier"].Value]
+        : [.. Token().Matches(match.Groups["list"].Value).Select(m => m.Groups["modifier"].Value).Distinct()];
+
+    // Every code of each range, in order; nothing when a range runs backwards or past 100 codes, which no list of visits
+    // does, so a misread is reported as not found.
+    private static List<string> Expand(string ranges)
+    {
+        var codes = new List<string>();
+        foreach (Match range in Range().Matches(ranges))
+        {
+            var (first, last) = (int.Parse(range.Groups["first"].Value, CultureInfo.InvariantCulture), int.Parse(range.Groups["last"].Value, CultureInfo.InvariantCulture));
+            if (last < first || last - first >= 100)
+            {
+                return [];
+            }
+
+            codes.AddRange(Enumerable.Range(first, last - first + 1).Select(c => c.ToString("D5", CultureInfo.InvariantCulture)));
+        }
+
+        return [.. codes.Distinct()];
+    }
 
     // The table's header and its length and position columns are layout, not words.
     private static string Clean(string text) =>
@@ -87,6 +111,9 @@ public static partial class PaymentModifierReader
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Spaces();
+
+    [GeneratedRegex("(?<first>[0-9]{5}) ?[-–] ?(?<last>[0-9]{5})", RegexOptions.CultureInvariant)]
+    private static partial Regex Range();
 
     // A modifier in a list: on its own, after a hyphen, or in quotes, never inside a longer word.
     [GeneratedRegex(@"(?<![0-9A-Za-z])-?(?<modifier>[0-9A-Z]{2})(?![0-9A-Za-z])", RegexOptions.CultureInvariant)]

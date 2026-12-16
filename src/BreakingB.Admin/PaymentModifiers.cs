@@ -12,9 +12,10 @@ namespace BreakingB.Admin;
 /// <param name="Name">What an Admin sees.</param>
 /// <param name="Rule">The rule in the rule coverage list that applies it.</param>
 /// <param name="Document">The manual, by its ID in the document list.</param>
-/// <param name="Section">The section that names the modifiers.</param>
+/// <param name="Section">The section that names the modifiers; none in a document without numbered sections.</param>
 /// <param name="Several">Whether the role takes more than one modifier.</param>
-public sealed record PaymentModifierRole(string Role, string Name, string Rule, string Document, string Section, bool Several = false);
+/// <param name="Codes">Whether the role lists HCPCS codes rather than modifiers.</param>
+public sealed record PaymentModifierRole(string Role, string Name, string Rule, string Document, string? Section, bool Several = false, bool Codes = false);
 
 /// <summary>One role on the CPT content page: what the manual says and what an Admin confirmed.</summary>
 /// <param name="Found">The modifiers in the current version of the manual; empty when its words were not found.</param>
@@ -58,14 +59,19 @@ public static partial class PaymentModifiers
         new("preoperative-only", "Preoperative management only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
         new("reduced-services", "Reduced services", "physician-fee-schedule.modifiers", "claims-manual-12", "40.2"),
         new("return-to-operating-room", "Return to the operating room for a related procedure", "physician-fee-schedule.global-surgery", "claims-manual-12", "40.2"),
+        new("same-day-visit-codes", "Visits reduced with a 0-day surgery on the same day, from 2027 (codes)", "physician-fee-schedule.same-day-reduction", "transmittal-14517", null, Several: true, Codes: true),
+        new("same-day-visit-modifier", "Visit billed with a 0-day surgery on the same day, from 2027", "physician-fee-schedule.same-day-reduction", "transmittal-14517", null),
         new("separate-payment", "Paid apart from the global surgical package", "physician-fee-schedule.global-surgery", "claims-manual-12", "40.4", Several: true),
         new("surgical-care-only", "Surgical care only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
         new("team-surgeons", "Team surgery", "physician-fee-schedule.co-surgeons", "claims-manual-23", "50.6"),
         new("unusual-services", "Unusual services", "physician-fee-schedule.modifiers", "claims-manual-12", "40.2"),
     ];
 
-    /// <summary>Modifiers two roles may share: the manual lists a return to the operating room among those paid apart.</summary>
-    private static readonly (string, string)[] Shared = [("return-to-operating-room", "separate-payment")];
+    /// <summary>
+    /// Modifiers two roles may share: the manual lists a return to the operating room among those paid apart, and the 2027
+    /// same-day reduction's modifier is one of them too.
+    /// </summary>
+    private static readonly (string, string)[] Shared = [("return-to-operating-room", "separate-payment"), ("same-day-visit-modifier", "separate-payment")];
 
     /// <summary>Every role with the current manual's reading and the confirmation.</summary>
     public static async Task<IReadOnlyList<PaymentModifierState>> ReadAsync(NpgsqlConnection connection)
@@ -110,13 +116,14 @@ public static partial class PaymentModifiers
         foreach (var role in Roles.Where(r => modifiers.ContainsKey(r.Role)))
         {
             var given = modifiers[role.Role];
-            if (given.Any(m => !Modifier().IsMatch(m)))
+            var what = role.Codes ? "code" : "modifier";
+            if (given.Any(m => !(role.Codes ? Code() : Modifier()).IsMatch(m)))
             {
-                problems.Add($"{role.Name}: a modifier is two letters or digits.");
+                problems.Add(role.Codes ? $"{role.Name}: a code is five letters or digits." : $"{role.Name}: a modifier is two letters or digits.");
             }
             else if (given.Distinct().Count() != given.Count)
             {
-                problems.Add($"{role.Name}: a modifier is given twice.");
+                problems.Add($"{role.Name}: a {what} is given twice.");
             }
             else if (!role.Several && given.Count > 1)
             {
@@ -182,4 +189,7 @@ public static partial class PaymentModifiers
 
     [GeneratedRegex("^[0-9A-Z]{2}$", RegexOptions.CultureInvariant)]
     private static partial Regex Modifier();
+
+    [GeneratedRegex("^[0-9A-Z]{5}$", RegexOptions.CultureInvariant)]
+    private static partial Regex Code();
 }

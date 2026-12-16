@@ -1004,6 +1004,7 @@ What answers can cite, and where each is [treated as holding](../data-pipeline.m
 | Equipment fee schedule readme: `DMEREAD \d{4}\.pdf` in dmepos | Unless the file is the one reviewed on 2026-12-08 |
 | [Medicare Learning Network article MM14683: deductible, coinsurance and premium rates for 2027](https://www.cms.gov/files/document/mm14683-medicare-deductible-coinsurance-premium-rates-cy-2027-update.pdf) | Unless the file is the one reviewed on 2026-12-08 |
 | [Medicare Learning Network article MM14697: equipment fee schedule for 2027](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf) | Unless the file is the one reviewed on 2026-12-08 |
+| [CMS Transmittal R14071OTN, change request 14517, same-day visit reduction](https://www.cms.gov/files/document/r14071otn.pdf) | Not reviewed, so treated as yes |
 | Record layout of the ZIP code file: `ZIP5lyout\.txt` in zip-locality | Unless the file is the one reviewed on 2026-12-08 |
 | Record layout of the ZIP+4 file: `ZIP9lyout\.txt` in zip-locality | Unless the file is the one reviewed on 2026-12-08 |
 

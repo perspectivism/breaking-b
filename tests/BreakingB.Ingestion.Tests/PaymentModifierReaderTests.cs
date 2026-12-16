@@ -43,6 +43,30 @@ public sealed class PaymentModifierReaderTests
 
     [Fact]
     [Trait("Req", "DOC-01")]
+    public void The_same_day_transmittal_gives_every_code_of_its_ranges_and_its_modifier()
+    {
+        // Synthetic: the summary of Transmittal R14071OTN, across two chunks of a document without sections, with codes in
+        // a shape built at run time and a letter-first modifier.
+        static string Code(int last) => new string('9', 4) + last.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Chunk[] chunks =
+        [
+            new(null, null, null, 1, 1, $"apply a payment reduction to office/outpatient Evaluation and Management (E/M) services, Current Procedural\nTechnology (CPT) codes {Code(0)}-{Code(2)}, {Code(5)}-"),
+            new(null, null, null, 2, 2, $"{Code(6)}, and to downwardly adjust payment by 20 percent for procedures that the same physician furnishes in conjunction with an E/M visit on the same day when billed with\nmodifier QZ."),
+        ];
+
+        var read = PaymentModifierReader.Read("transmittal-14517", chunks).ToDictionary(r => r.Role);
+        Assert.Equal([Code(0), Code(1), Code(2), Code(5), Code(6)], read["same-day-visit-codes"].Modifiers);
+        Assert.Equal((1, null), (read["same-day-visit-codes"].Page, read["same-day-visit-codes"].Section));
+        Assert.Equal(["QZ"], read["same-day-visit-modifier"].Modifiers);
+        Assert.Equal(2, read["same-day-visit-modifier"].Page);
+
+        // A range that runs backwards is a misread: nothing is found.
+        Chunk[] backwards = [new(null, null, null, 1, 1, $"office/outpatient Evaluation and Management (E/M) services, Current Procedural Technology (CPT) codes {Code(5)}-{Code(2)}, and")];
+        Assert.Empty(PaymentModifierReader.Read("transmittal-14517", backwards).Single(r => r.Role == "same-day-visit-codes").Modifiers);
+    }
+
+    [Fact]
+    [Trait("Req", "DOC-01")]
     public void A_document_without_payment_modifiers_is_not_read() =>
         Assert.False(PaymentModifierReader.Reads("claims-manual-15"));
 }

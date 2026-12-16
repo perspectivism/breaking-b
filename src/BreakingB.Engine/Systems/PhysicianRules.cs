@@ -224,47 +224,6 @@ internal sealed class BilateralRule(int position) : Adjustment
 /// session (40.6.A), except a return to the operating room for complications, which the complications rule alone prices
 /// (40.4.C, and 40.6.D).
 /// </summary>
-/// <summary>
-/// From 2027, all but the highest-valued service are paid 20 percent less when an office or outpatient visit is billed
-/// the same day, by the same practitioner (or one of the same specialty in the same group practice), as a service with a
-/// 0-day global period (CY 2027 PFS final rule, 91 FR 70992, November 9, 2026, on separately identifiable visits). The visit is
-/// marked by the modifier an Admin confirmed for separate payment (ADR 0021). This version does not calculate it: rather
-/// than pay those lines in full, it leaves them unpriced and says why.
-/// </summary>
-internal sealed class SameDayVisitRule(int position) : Adjustment
-{
-    private static readonly DateOnly Start = new(2027, 1, 1);
-
-    public override string Rule => PhysicianSystem.SameDayReduction;
-
-    public override int Position => position;
-
-    public override DateRange Dates => new(Start, DateOnly.MaxValue);
-
-    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter)
-    {
-        if (line.Line.DateOfService < Start || !(Visit(line) || ZeroDay(line)))
-        {
-            return null;
-        }
-
-        var same = encounter.Where(o => o.Line.DateOfService == line.Line.DateOfService && PhysicianLines.SamePractitioner(o, line)).ToList();
-        return same.Any(Visit) && same.Any(o => ZeroDay(o) && !Visit(o)) ? $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}" : null;
-    }
-
-    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        Link(line, encounter) is null ? null : new(ReasonCodes.NotImplementedInRelease, ("what", "the 2027 reduction of 20 percent to all but the highest-valued service when an office or outpatient visit is billed the same day as a procedure with a 0-day global period"));
-
-    public override void Apply(IReadOnlyList<Draft> linked)
-    {
-        // Never reached: Lacks leaves every linked line unpriced.
-    }
-
-    private static bool Visit(LineContext line) => PaymentModifierRoles.Has(line, PaymentModifierRoles.SeparatePayment);
-
-    private static bool ZeroDay(LineContext line) => PhysicianSystem.RateOf(line)?.GlobalDays == "000";
-}
-
 internal sealed class MultipleProcedureRule(int position) : Adjustment
 {
     private const string Surgery = "surgery";
@@ -276,21 +235,86 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
     // The most surgeries ranked; later ones are paid by report.
     private const int Ranked = 5;
 
+    // From this date of service, an office or outpatient visit billed with the modifier CMS names is ranked with the
+    // same day's 0-day global surgeries (Transmittal R14071OTN, change request 14517).
+    private static readonly DateOnly SameDayStart = new(2027, 1, 1);
+
     public override string Rule => PhysicianSystem.MultipleProcedures;
 
     public override int Position => position;
 
-    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        PhysicianLines.Indicated(line) is { } rate && Category(rate) is { } category && !(category == Surgery && PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom))
-            ? $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}"
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (SameDayVisit(line))
+        {
+            return encounter.Any(o => o.Line.Id != line.Line.Id && o.Line.DateOfService == line.Line.DateOfService && PhysicianLines.SamePractitioner(o, line) && ZeroDaySurgery(o))
+                ? Key(line, Surgery)
+                : null;
+        }
+
+        return PhysicianLines.Indicated(line) is { } rate && Category(rate) is { } category && !(category == Surgery && PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom))
+            ? Key(line, category)
             : null;
+    }
+
+    private static string Key(LineContext line, string category) =>
+        $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}";
+
+    /// <summary>
+    /// From 2027, an office or outpatient visit, by the codes and modifier an Admin confirmed from CMS's instruction
+    /// (ADR 0021): such a visit on the day of a 0-day global surgery of the same practitioner is ranked with it.
+    /// </summary>
+    internal static bool SameDayVisit(LineContext line) =>
+        line.Line.DateOfService >= SameDayStart
+        && line.Data.PaymentModifiers.TryGetValue(PaymentModifierRoles.SameDayVisitCodes, out var codes) && codes.Contains(line.Line.Code)
+        && PaymentModifierRoles.Has(line, PaymentModifierRoles.SameDayVisitModifier);
+
+    // The modifier paid apart from the global package, on this line or the visit beside it, when the 2027 reduction may
+    // apply and the visits or modifier CMS names are not confirmed.
+    private static string? Unsure(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (line.Line.DateOfService < SameDayStart || (Confirmed(line, PaymentModifierRoles.SameDayVisitCodes) && Confirmed(line, PaymentModifierRoles.SameDayVisitModifier)))
+        {
+            return null;
+        }
+
+        var day = encounter.Where(o => o.Line.DateOfService == line.Line.DateOfService && PhysicianLines.SamePractitioner(o, line)).ToList();
+        var apart = day.FirstOrDefault(o => !ZeroDaySurgery(o) && PaymentModifierRoles.Has(o, PaymentModifierRoles.SeparatePayment));
+        return apart is not null && day.Any(ZeroDaySurgery) && (line.Line.Id == apart.Line.Id || ZeroDaySurgery(line)) ? PaymentModifierRoles.On(apart, PaymentModifierRoles.SeparatePayment) : null;
+
+        static bool Confirmed(LineContext line, string role) => line.Data.PaymentModifiers.TryGetValue(role, out var listed) && listed.Count > 0;
+    }
+
+    // A surgery the multiple surgery rules rank, with a global surgery indicator of 000 (R14071OTN, requirement 1).
+    private static bool ZeroDaySurgery(LineContext line) =>
+        PhysicianLines.Indicated(line) is { GlobalDays: "000", MultipleProcedure: "2" or "3" } && !PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom);
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
     {
+        // Until the visits and modifier CMS names are confirmed, a visit paid apart from the global package cannot be told
+        // from one the 2027 reduction applies to: neither it nor the 0-day surgery beside it is priced in full.
+        if (Unsure(line, encounter) is { } modifier)
+        {
+            return new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", modifier), ("field", "modifiers"));
+        }
+
         // A single procedure, with nothing to rank against, is reduced by nothing and needs no share (ENG-11).
         if (Link(line, encounter) is not { } key || (line.Units <= 1 && !encounter.Any(o => o != line && Link(o, encounter) == key)))
         {
             return null;
+        }
+
+        // CMS ranks a visit with 0-day surgeries; with a surgery of another global period that day, its instruction does
+        // not say how, so none of them is priced.
+        var group = encounter.Where(o => Link(o, encounter) == key).ToList();
+        if (group.Any(SameDayVisit) && group.Any(o => !SameDayVisit(o) && !ZeroDaySurgery(o)))
+        {
+            return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the 2027 same-day reduction when a visit is billed with surgeries of more than one global period"));
+        }
+
+        if (SameDayVisit(line))
+        {
+            return PhysicianLines.Percent(line, "pfs-same-day-visit", "Share after the same-day reduction") is null ? PhysicianLines.NoParameter(line, "Share after the same-day reduction") : null;
         }
 
         // The diagnostic and therapy reductions take apart relative values, which a contractor's fee has none of.
@@ -322,6 +346,12 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {
+        if (linked.Any(d => SameDayVisit(d.Line)))
+        {
+            Surgeries(linked);
+            return;
+        }
+
         switch (Category(PhysicianLines.Indicated(linked[0].Line)!))
         {
             case Surgery:
@@ -359,8 +389,9 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
     private static List<T> Rank<T>(IEnumerable<T> items, Func<T, decimal> amount, Func<T, Draft> draft) =>
         [.. items.Select((item, i) => (item, i)).OrderByDescending(x => amount(x.item)).ThenByDescending(x => draft(x.item).Line.Line.Charge ?? 0).ThenBy(x => x.i).Select(x => x.item)];
 
-    // One procedure: a unit of a line, both lines of a bilateral pair, or an endoscopy family, with its amount.
-    private sealed record Procedure(IReadOnlyList<Draft> Drafts, decimal Amount, bool WholeLines);
+    // One procedure: a unit of a line, both lines of a bilateral pair, or an endoscopy family, with its amount. A visit
+    // ranked with the surgeries (R14071OTN) is one too.
+    private sealed record Procedure(IReadOnlyList<Draft> Drafts, decimal Amount, bool WholeLines, bool Visit = false);
 
     private static void Surgeries(IReadOnlyList<Draft> linked)
     {
@@ -399,6 +430,14 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             procedures.Add(new Procedure(members, members.Sum(d => d.Running!.Value), true));
         }
 
+        // Each unit of a visit is ranked by its own amount, as a surgery's is.
+        foreach (var draft in linked.Where(d => SameDayVisit(d.Line)))
+        {
+            var units = (int)decimal.Ceiling(draft.Line.Units);
+            procedures.AddRange(Enumerable.Repeat(new Procedure([draft], draft.Running!.Value / units, units == 1, true), units));
+            done.Add(draft);
+        }
+
         foreach (var draft in linked.Where(d => !done.Contains(d)))
         {
             if (PhysicianLines.OtherSide(draft.Line, encounter) is { } other && linked.FirstOrDefault(d => d.Line == other) is { } pair && !done.Contains(pair))
@@ -421,9 +460,36 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         }
 
         var ranked = Rank(procedures, p => p.Amount, p => p.Drafts[0]);
+
+        // With visits ranked in (R14071OTN): each visit but the highest-valued service is paid 20 percent less. A single
+        // 0-day surgery below a single visit is too (requirement 1.1.4); with two or more surgeries, each pays half as usual.
+        var visits = procedures.Count(p => p.Visit);
+        var surgeries = procedures.Where(p => !p.Visit).ToList();
+        var sameDay = visits > 0 ? PhysicianLines.Percent(linked[0].Line, "pfs-same-day-visit", "Share after the same-day reduction")! : null;
+        var lone = visits == 1 && ranked[0].Visit && surgeries is [{ WholeLines: true, Drafts: [var single] }] ? single : null;
         foreach (var draft in linked)
         {
             var places = ranked.Select((p, i) => (p, i)).Where(x => x.p.Drafts.Contains(draft)).Select(x => x.i).ToList();
+            if (sameDay is not null && (SameDayVisit(draft.Line) || draft == lone))
+            {
+                var lower = places.Count(i => i > 0);
+                if (lower == 0)
+                {
+                    continue;
+                }
+
+                if (lower == places.Count && places.Count == 1)
+                {
+                    draft.Change(PhysicianSystem.SameDayReduction, "After the same-day reduction", Operation.Multiply, sameDay, true, [Place(places[0])]);
+                }
+                else
+                {
+                    ReduceUnits(draft, lower, sameDay, "same-day", PhysicianSystem.SameDayReduction);
+                }
+
+                continue;
+            }
+
             if (places.Any(i => i >= Ranked))
             {
                 draft.Incomplete(new Reason(ReasonCodes.ByReport, ("why", "the sixth and later surgeries on a day")));
@@ -637,9 +703,8 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             []);
     }
 
-    private static void ReduceUnits(Draft draft, int reduced, TraceValue share, string name)
+    private static void ReduceUnits(Draft draft, int reduced, TraceValue share, string name, string rule = PhysicianSystem.MultipleProcedures)
     {
-        var rule = PhysicianSystem.MultipleProcedures;
         var unit = draft.Trace.Add(rule, "Amount for one unit", Operation.Divide, [draft.Running!, draft.Line.UnitsValue]);
         var kept = draft.Trace.Add(rule, $"Reduced amount for one unit, by the {name} reduction", Operation.Multiply, [unit, share], true);
         var less = draft.Trace.Add(rule, "Reduction for one unit", Operation.Subtract, [unit, kept]);

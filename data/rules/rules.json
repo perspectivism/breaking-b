@@ -239,6 +239,11 @@
       "title": "CMS notice of March 8, 2013, Mandatory Payment Reductions",
       "url": "https://www.cms.gov/outreach-and-education/outreach/ffsprovpartprog/downloads/2013-03-08-standalone.pdf",
       "retrieved": "2026-12-09"
+    },
+    "transmittal-14517": {
+      "title": "CMS Transmittal R14071OTN, change request 14517",
+      "url": "https://www.cms.gov/files/document/r14071otn.pdf",
+      "retrieved": "2026-12-16"
     }
   },
   "rules": [
@@ -1238,10 +1243,13 @@
       "id": "physician-fee-schedule.same-day-reduction",
       "system": "physician-fee-schedule",
       "name": "Same-day visit and procedure reduction, from 2027",
-      "status": "not_implemented",
-      "limits": "Not calculated. The final rule pays all but the highest-valued service 20 percent less when an office or outpatient visit is billed the same day, by the same practitioner, as a procedure with a 0-day global period. From 2027-01-01, a line with the modifier an Admin confirmed for separate payment and a 0-day global procedure on the same day by the same practitioner are left unpriced with this reason, not paid in full. Telling office and outpatient visits from other visits needs their Level I codes (open item).",
+      "status": "implemented",
+      "limits": "From 2027-01-01, an office or outpatient visit billed with the modifier CMS names, on the day of a 0-day global surgery (multiple procedure indicator 2 or 3) of the same practitioner, is ranked with the surgeries: the highest pays in full, other surgeries half, visits 20 percent less, and a single surgery below a single visit 20 percent less. The visits and modifier are Level I content, read from the transmittal while CPT content is enabled and confirmed by an Admin; until both are confirmed, such a visit and the surgery beside it are left unpriced. With a surgery of another global period that day, the transmittal does not say how to rank, so those lines are left unpriced. Sees only the lines entered, as one practitioner's.",
       "evidence": "unverified",
       "sources": [
+        {
+          "document": "transmittal-14517"
+        },
         {
           "document": "pfs-2027-rule"
         }
