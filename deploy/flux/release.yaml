@@ -1,11 +1,15 @@
 # The chart from GitHub Container Registry, installed only once its keyless signature from the project's release
 # workflow verifies (SEC-13), with this deployment's values. The workflow publishes only from main (a release made
 # with the workflow's own token starts no run at the tag), so its signing identity is the workflow at main.
+# Both objects live in flux-system, the namespace of the Azure fluxConfiguration: the microsoft.flux extension
+# enforces multi-tenancy by default, so Flux applies only objects in that namespace, with its flux-applier service
+# account (https://learn.microsoft.com/azure/azure-arc/kubernetes/conceptual-gitops-flux2#multi-tenancy). The chart
+# installs into breaking-b, and Helm keeps its release history there.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   name: breaking-b
-  namespace: breaking-b
+  namespace: flux-system
 spec:
   interval: 10m
   url: oci://ghcr.io/perspectivism/charts/breaking-b
@@ -24,10 +28,12 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: breaking-b
-  namespace: breaking-b
+  namespace: flux-system
 spec:
   interval: 10m
   releaseName: breaking-b
+  targetNamespace: breaking-b
+  storageNamespace: breaking-b
   chartRef:
     kind: OCIRepository
     name: breaking-b

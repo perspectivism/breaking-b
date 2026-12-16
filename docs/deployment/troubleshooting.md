@@ -49,7 +49,7 @@ On Azure, Flux installs and upgrades the release. To see its state without clust
 az k8s-configuration flux show -g rg-breaking-b -c <cluster name> -t managedClusters -n breaking-b
 ```
 
-`complianceState` is `Compliant` when the release is installed; otherwise `statuses` names the object that is not ready and why. With cluster access (`az aks get-credentials` and kubelogin), `kubectl get helmrelease,ocirepository -n breaking-b` shows the same. A HelmRelease that failed three times is rolled back to the previous release, with the newer database schema kept ([upgrade](upgrade.md#going-back)).
+`complianceState` is `Compliant` when the release is installed; otherwise `statuses` names the object that is not ready and why. With cluster access (`az aks get-credentials` and kubelogin), `kubectl get helmrelease,ocirepository -n flux-system` shows the same. A HelmRelease that failed three times is rolled back to the previous release, with the newer database schema kept ([upgrade](upgrade.md#going-back)).
 
 ## Pods
 
