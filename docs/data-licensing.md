@@ -64,6 +64,8 @@ CMS puts some files behind a page that shows the AMA's license. Breaking B reads
 
 A direct link does not establish permission (ING-20). CMS links the medically unlikely edit (MUE) and add-on code edit tables directly, though they hold CPT content, and whether its license covers them is an open question ([Phase A](specification/phase-a-questions.md), item 10). Their definitions say so (`licenseRequired`): such a file is downloaded only once an Admin has accepted the license text CMS shows for its path on the same license page, the one it shows for the procedure-to-procedure (PTP) edit files. Without it, the release waits as `held` with the reason `license`.
 
+A license page can also cover a file that is used without one. CMS links the physician fee schedule relative value files directly, and shows its license for their path all the same; their definition lists that page without `licenseRequired` ([decision 0046](adr/0046-level-one-rows-of-directly-linked-files.md)). Such a file loads without its CPT rows, and with them once Level I content is kept and an Admin has accepted the text the page shows for it. A release loaded before that is downloaded again at the next check and loaded as a new revision. Accepting or withdrawing the license, or changing the CPT content mode, makes every dataset due at the worker's next run.
+
 ## CPT content
 
 An Admin chooses one mode on the CPT content page or in first-run setup:

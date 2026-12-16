@@ -1,5 +1,5 @@
 dataset: physician-fee-schedule
-version: 2
+version: 3
 title: Physician fee schedule relative values
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files
@@ -21,6 +21,10 @@ terms:
   mayUse: true
   mayServeFile: false
   levelOne: present
+# CMS links the files directly, and shows its AMA license for their path on this page (read 2026-12-16): the Level I
+# rows are kept once an Admin has accepted that text (CPT-02, CPT-04).
+licensePages:
+  - /license/ama?file=<path>
 # Layouts from the release's documentation (RVU26D.pdf, RVU27A.pdf): the fixed-width files, since the comma-separated
 # ones repeat column names across five header rows. Each file starts with HDR lines.
 # The indicators are choices of the values the documentation defines, stored as published, so a shifted column is

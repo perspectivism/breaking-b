@@ -117,13 +117,22 @@ public sealed class PhysicianSystem : PaymentSystem
             : (release, release.Data.Find(code), string.Empty, null);
     }
 
+    /// <summary>
+    /// Whether a modifier picks a laboratory physician's interpretation, PC/TC indicator 6, with a status this schedule
+    /// owns: the physician fee schedule pays it, while the code's global row is excluded because the clinical laboratory
+    /// fee schedule pays the test itself (RVU file layout, PC/TC indicator 6).
+    /// </summary>
+    internal static bool PaysInterpretation(LineContext line) =>
+        line.Data.Physician.On(line.Day) is { } release
+        && line.Line.Modifiers.Any(m => release.Data.Find(line.Line.Code, m) is { Pctc: "6" } row && Own.Contains(row.Status));
+
     /// <summary>The row a line is priced from, when it has one with a payment status.</summary>
     internal static PhysicianRate? RateOf(LineContext line) => Find(line).Rate;
 
     public override bool Applies(LineContext line)
     {
         var code = line.Line.Code;
-        return line.Data.Physician.On(line.Day) is { } release ? Owns(release) : line.Code?.Pricing == PricedByRvus || line.Data.Physician.Releases.Any(Owns);
+        return PaysInterpretation(line) || (line.Data.Physician.On(line.Day) is { } release ? Owns(release) : line.Code?.Pricing == PricedByRvus || line.Data.Physician.Releases.Any(Owns));
 
         bool Owns(Served<PhysicianRelease> r) => r.Data.Find(code) is { } global ? Own.Contains(global.Status) : r.Data.Codes.Contains(code) && line.Code?.Pricing == PricedByRvus;
     }

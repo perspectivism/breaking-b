@@ -1,3 +1,4 @@
+using BreakingB.Ingestion.Download;
 using Xunit;
 
 namespace BreakingB.Ingestion.Tests;
@@ -42,6 +43,48 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         Assert.Equal(
             ["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"],
             await _bench.ListAsync<string>("SELECT concat_ws('|', contractor, locality, work, practice_expense, malpractice) FROM ref.pfs_gpci ORDER BY 1"));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "CPT-04")]
+    [Trait("Req", "CPT-09")]
+    public async Task Level_one_rows_load_as_a_revision_once_the_license_shown_for_the_files_path_is_accepted()
+    {
+        // CMS links the file directly; its license page for the file's path shows the text an Admin accepts.
+        Release(PhysicianSourceTests.Rate2027("G0130"), PhysicianSourceTests.Rate2027(Files.LevelOneShape));
+        _bench.Cms.Page("https://www.cms.gov/license/ama?file=/files/zip/rvu27a-updated-11-24-2026.zip", "<h1>The terms.</h1>");
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27A));
+        Assert.Equal(["G0130"], await _bench.ListAsync<string>("SELECT code FROM ref.rate_pfs ORDER BY source_row"));
+
+        // Accepted, but with Level I content off: the rows stay out. No time passes; the change alone makes a check due.
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'none'), 'admin');
+            """,
+            new { sha = PageText.Sha256("The terms.") });
+        await _bench.Ingestor.CheckAsync(TestContext.Current.CancellationToken);
+        Assert.Null(await _bench.StatusAsync(Rvu27A, revision: 2));
+
+        var sent = _bench.Cms.FilesSent;
+        await _bench.ExecuteAsync("UPDATE ops.setting SET value = jsonb_build_object('mode', 'download'), updated_at = now() WHERE key = 'cpt'");
+        await _bench.Ingestor.CheckAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27A, revision: 2));
+        Assert.Equal(sent + 1, _bench.Cms.FilesSent);
+        Assert.Equal(
+            ["G0130", Files.LevelOneShape],
+            await _bench.ListAsync<string>(
+                "SELECT code FROM ref.rate_pfs WHERE release_id = (SELECT id FROM release.release WHERE name = 'RVU27A' AND revision = 2) ORDER BY source_row"));
+        Assert.Equal(
+            "a license now covers its Level I rows",
+            await _bench.QueryAsync<string>(
+                "SELECT cause FROM release.release_event e JOIN release.release r ON r.id = e.release_id WHERE r.revision = 2 AND e.to_status = 'discovered'"));
+
+        // Checked under this state, the dataset waits for its interval again.
+        await _bench.Ingestor.CheckAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(sent + 1, _bench.Cms.FilesSent);
     }
 
     [Fact]

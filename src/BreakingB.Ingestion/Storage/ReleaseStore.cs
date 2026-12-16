@@ -80,15 +80,31 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
         }
     }
 
-    public Task MarkCheckedAsync(string dataset, DateTimeOffset now) =>
-        connection.ExecuteAsync("UPDATE release.dataset SET checked_at = @now, failed_runs = 0 WHERE id = @dataset", new { dataset, now = now.UtcDateTime });
+    /// <param name="state">The CPT license state the check ran under, from <see cref="CptStateAsync"/> as it began.</param>
+    public Task MarkCheckedAsync(string dataset, DateTimeOffset now, string state) =>
+        connection.ExecuteAsync(
+            "UPDATE release.dataset SET checked_at = @now, checked_under = @state, failed_runs = 0 WHERE id = @dataset", new { dataset, now = now.UtcDateTime, state });
+
+    /// <summary>The CPT license state: the newest acceptance and withdrawal, and the last change of the CPT content mode.</summary>
+    public Task<string> CptStateAsync() =>
+        connection.QuerySingleAsync<string>(
+            """
+            SELECT concat((SELECT max(accepted_at) FROM ops.license_acceptance), '|', (SELECT max(withdrawn_at) FROM ops.license_acceptance), '|',
+              (SELECT updated_at FROM ops.setting WHERE key = 'cpt'))
+            """);
 
     /// <summary>Counts a check of the dataset that failed; the next one that succeeds clears the count (OBS-05).</summary>
     public Task MarkFailedAsync(string dataset) =>
         connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = failed_runs + 1 WHERE id = @dataset", new { dataset });
 
-    public async Task<DateTimeOffset?> CheckedAtAsync(string dataset) =>
-        await connection.QuerySingleOrDefaultAsync<DateTime?>("SELECT checked_at FROM release.dataset WHERE id = @dataset", new { dataset });
+    /// <summary>
+    /// Whether the dataset is due for a check: last checked at or before a time, or under another CPT license state, since
+    /// an Admin's acceptance can let in held files and the Level I rows of filtered ones (CPT-04).
+    /// </summary>
+    public async Task<bool> DueAsync(string dataset, DateTimeOffset checkedBy, string state) =>
+        await connection.QuerySingleOrDefaultAsync<bool?>(
+            "SELECT checked_at IS NULL OR checked_at <= @checkedBy OR checked_under IS DISTINCT FROM @state FROM release.dataset WHERE id = @dataset",
+            new { dataset, checkedBy = checkedBy.UtcDateTime, state }) ?? true;
 
     /// <summary>The newest revision of every release of the dataset that its pages listed at a time.</summary>
     public async Task<IReadOnlyList<Release>> ListedAsync(string dataset, DateTimeOffset listedAt) =>
@@ -127,7 +143,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
 
     /// <summary>A new revision of a release whose publisher replaced the file (ING-22).</summary>
     /// <param name="published">The date on the page now. One that did not change with the file is the old file's.</param>
-    public Task<Guid> AddRevisionAsync(Release release, DateOnly? published) =>
+    public Task<Guid> AddRevisionAsync(Release release, DateOnly? published, string cause = "the publisher replaced the file") =>
         connection.QuerySingleAsync<Guid>(
             """
             WITH added AS (
@@ -140,10 +156,10 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
               FROM release.release r WHERE id = @Id RETURNING id),
             recorded AS (
               INSERT INTO release.release_event (release_id, to_status, cause, actor)
-              SELECT id, 'discovered', 'the publisher replaced the file', 'system' FROM added)
+              SELECT id, 'discovered', @cause, 'system' FROM added)
             SELECT id FROM added
             """,
-            new { release.Id, published });
+            new { release.Id, published, cause });
 
     /// <summary>Records a step. A notice that the release is held stays open until the release is settled, since it may be held again.</summary>
     public Task MoveAsync(Guid release, string status, string cause, string actor, NpgsqlTransaction? transaction = null) =>

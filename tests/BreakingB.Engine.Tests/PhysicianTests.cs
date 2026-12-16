@@ -55,6 +55,9 @@ public sealed class PhysicianTests
     // Synthetic row whose amount for both sides, rounded once, is an odd cent.
     private const string OddCentSides = "G0128";
 
+    // Synthetic rows for a laboratory physician's interpretation: the global row excluded, the interpretation's row paid.
+    private const string LabInterpretation = "G0131";
+
     // Synthetic rows for the diagnostic cardiovascular (6) and ophthalmology (7) reductions.
     private const string Cardiovascular = "G0403";
     private const string Ophthalmology = "G0117";
@@ -142,6 +145,8 @@ public sealed class PhysicianTests
             (BothSidesPriced, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "2")),
             (EachSide, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "3")),
             (OddCentSides, "", Rate("A", 1.17m, 0, 0, 0, multiple: "2", bilateral: "1")),
+            (LabInterpretation, "", Rate("X", 0, 0, 0, 0, pctc: "9")),
+            (LabInterpretation, LevelOneShaped, Rate("A", 0.36m, 0.15m, 0.15m, 0.01m, pctc: "6")),
             (Cardiovascular, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "6")),
             (Cardiovascular, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "6")),
             (Ophthalmology, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "7")),
@@ -179,7 +184,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -691,6 +696,29 @@ public sealed class PhysicianTests
         // 26.33 for the right side; the left is paid the rest, 26.32, not a second 26.33.
         var pair = Price(Request(Surgical(OddCentSides, "1", first), Surgical(OddCentSides, "2", second))).Requested;
         Assert.Equal([firstAmount, secondAmount], pair!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Fact]
+    [Trait("Req", "PS-03")]
+    [Trait("Rule", "physician-fee-schedule.formula")]
+    public void A_laboratory_physicians_interpretation_is_paid_here_and_not_as_the_test()
+    {
+        // PC/TC indicator 6 (RVU file layout): the clinical laboratory fee schedule pays the test, which the global row
+        // excludes; the interpretation's row is paid here, (0.36 + 0.15 + 0.01) x 30 = 15.60 (synthetic rows).
+        var world = World with
+        {
+            Lab = Dataset("clinical-lab", Release(new LabRelease(new Dictionary<(string, string), LabRate>
+            {
+                [(LabInterpretation, "")] = new(new DateOnly(2026, 1, 1), "N", 12.34m, Row("rate_clfs", 1)),
+            }.ToFrozenDictionary()))),
+        };
+        var interpretation = Service(LabInterpretation) with { Modifiers = [LevelOneShaped], Setting = PhysicianSystem.NonFacility, Qualifying = false };
+        var line = Synthetic.Price(Request(interpretation), world, new PhysicianSystem(), new LabSystem()).Requested.Line();
+        var estimate = Assert.Single(line.Estimates);
+        Assert.Equal(("physician-fee-schedule", "15.60"), (estimate.System, estimate.Amounts[AmountKind.FeeSchedule].Show()));
+
+        // Without the interpretation's modifier, the line is the test.
+        Assert.Equal(["clinical-lab"], Synthetic.Price(Request(Service(LabInterpretation)), world, new PhysicianSystem(), new LabSystem()).Requested.Line().Estimates.Select(e => e.System));
     }
 
     [Fact]

@@ -791,10 +791,11 @@ Physician fee schedule relative values.
 | --- | --- |
 | Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files>, through a page for each release (`pfs-relative-value-files/rvu\d{2}[a-d]$`) |
 | Link text | `RVU(?<year>2[6-9]\|[3-9]\d)(?<quarter>[A-D])( - Updated \d{1,2}/\d{1,2}/\d{4})?( \(ZIP\))?` |
+| License pages | `/license/ama?file=<path>` |
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs, zip-locality |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 

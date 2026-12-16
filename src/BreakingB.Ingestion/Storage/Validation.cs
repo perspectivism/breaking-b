@@ -142,10 +142,19 @@ internal static class Validation
         var target = table.Target;
         var first = target.Keys.First();
         var range = part ? $"AND {first} BETWEEN (SELECT min({first}) FROM {table.Name}) AND (SELECT max({first}) FROM {table.Name})" : "";
+
+        // A release that keeps the Level I rows its baseline was loaded without (CPT-04) is compared on its other rows.
+        var staged = table.Name;
+        if (target.Keys.Contains("code") && !await connection.ExecuteScalarAsync<bool>(
+            $"SELECT EXISTS (SELECT FROM ref.{target.Table} WHERE release_id = ANY(@baseline) AND code ~ '^[0-9]')", new { baseline }, commandTimeout: 0))
+        {
+            staged = $"(SELECT * FROM {table.Name} WHERE code !~ '^[0-9]')";
+        }
+
         var (added, removed, before) = await connection.QuerySingleAsync<(long, long, long)>(
             $"""
             SELECT count(*) FILTER (WHERE o.release_id IS NULL), count(*) FILTER (WHERE n.release_id IS NULL), count(o.release_id)
-            FROM {table.Name} n FULL JOIN (SELECT * FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {range}) o ON {Same(target)}
+            FROM {staged} n FULL JOIN (SELECT * FROM ref.{target.Table} WHERE release_id = ANY(@baseline) {range}) o ON {Same(target)}
             """,
             new { baseline },
             commandTimeout: 0);

@@ -74,18 +74,21 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     public async Task<Fetched?> FetchIfReplacedAsync(
         ReleaseStore store, SourceDefinition definition, Release release, Artifact artifact, CancellationToken cancellationToken)
     {
-        await EnsurePermittedAsync(store, definition, release, fetching: true, cancellationToken);
+        var licensed = await EnsurePermittedAsync(store, definition, release, fetching: true, cancellationToken);
+
+        // A file kept without its Level I rows is retrieved again once a license covers them (CPT-04).
+        var refill = licensed && artifact.FilteredSha256 is not null && !archive.Has(artifact.Sha256);
         var content = Temporary();
         DownloadedFile? file = null;
         try
         {
             file = await downloader.DownloadIfChangedAsync(
-                new Uri(release.FileUrl!), Expected(definition), content, artifact.Etag, artifact.LastModified, cancellationToken);
-            return file is null || file.Sha256 == artifact.Sha256 ? null : new Fetched(file, content);
+                new Uri(release.FileUrl!), Expected(definition), content, refill ? null : artifact.Etag, refill ? null : artifact.LastModified, cancellationToken);
+            return file is null || (file.Sha256 == artifact.Sha256 && !refill) ? null : new Fetched(file, content);
         }
         finally
         {
-            if (file is null || file.Sha256 == artifact.Sha256)
+            if (file is null || (file.Sha256 == artifact.Sha256 && !refill))
             {
                 await content.DisposeAsync();
             }
@@ -159,6 +162,8 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         var fetching = fetched is null && (artifact is null || !archive.Has(artifact.ArchivedSha256));
         // A file an Admin supplied is used only under terms read again now, as a download is (ING-20, ING-21).
         var licensed = await EnsurePermittedAsync(store, definition, run.Release, fetching, cancellationToken, readTerms: fetched?.ImportedName is not null);
+        // Only the original holds Level I rows: read again from the copy without them, the file is read as without a license.
+        licensed = licensed && (fetching || fetched is not null || archive.Has(artifact!.Sha256));
         if (fetching)
         {
             (fetched, run.Release) = await FetchAsync(run, cancellationToken);
@@ -286,7 +291,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
 
         if (!release.NeedsLicense)
         {
-            return false;
+            return await CoveredAsync(store, definition, release, cancellationToken);
         }
 
         // A direct link does not establish permission: where the terms say a license is needed, the license page CMS
@@ -302,6 +307,35 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         return await store.IsAcceptedAsync(sha256)
             ? await store.KeepsLevelOneAsync()
             : throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted its license.");
+    }
+
+    /// <summary>
+    /// Whether a license covers the Level I rows of a file that is used without one (CPT-02, CPT-04): CMS links the file
+    /// directly, and its definition names the license page CMS shows for the file's path. The rows are kept only while
+    /// Level I content is kept and an Admin has accepted that page's text; otherwise, or when the page cannot be read,
+    /// they are dropped as without a license, and a later check loads the file again once they are covered.
+    /// </summary>
+    private async Task<bool> CoveredAsync(ReleaseStore store, SourceDefinition definition, Release release, CancellationToken cancellationToken)
+    {
+        if (definition.LicensePages.Count == 0 || definition.Terms.LevelOne == LevelOneContent.Absent || release.FileUrl is not { } file
+            || LicensePageLink.For(definition.LicensePages[0], new Uri(file)) is not { } page || !await store.KeepsLevelOneAsync())
+        {
+            return false;
+        }
+
+        string license;
+        try
+        {
+            license = await ReadTermsAsync(page.AbsoluteUri, HeldReason.License, cancellationToken);
+        }
+        catch (HoldException)
+        {
+            return false;
+        }
+
+        var sha256 = PageText.Sha256(license);
+        await store.RecordLicenseTextAsync(sha256, page.AbsoluteUri, license);
+        return await store.IsAcceptedAsync(sha256);
     }
 
     private async Task<string> ReadTermsAsync(string address, string reason, CancellationToken cancellationToken, string part = "main")

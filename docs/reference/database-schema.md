@@ -1610,6 +1610,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `loadable` | boolean | yes | `false` |
 | `may_retrieve` | boolean | yes | `false` |
 | `failed_runs` | integer | yes | `0` |
+| `checked_under` | text |  |  |
 
 - `PRIMARY KEY (id)`
 - `CHECK ((failed_runs >= 0))`

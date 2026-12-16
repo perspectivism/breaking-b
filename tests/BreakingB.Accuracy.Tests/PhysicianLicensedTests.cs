@@ -9,9 +9,9 @@ namespace BreakingB.Accuracy.Tests;
 
 /// <summary>
 /// Licensed tier (TST-04): the physician fee schedule against CMS's national payment amount file, for every HCPCS
-/// Level II row, where the licensed copies are in data/licensed/. The relative values load as ingestion
-/// loads them without a license, so Level I rows are dropped. Skipped elsewhere; it writes nothing, so no amount from
-/// these files is committed.
+/// Level II row, where the licensed copies are in data/licensed/; and, loaded under an accepted license
+/// (decision 0046), for every Level I row in every eighth locality. Failures name a Level I row by its line in the file,
+/// never by its code. Skipped elsewhere; it writes nothing, so no amount or code from these files is committed.
 /// Expected amounts: PFALL27A.txt in pfrev27a-posted-11-12-2026.zip, from
 /// https://www.cms.gov/medicare/payment/fee-schedules/physician/national-payment-amount-file, retrieved 2026-12-11.
 /// </summary>
@@ -27,21 +27,29 @@ public sealed class PhysicianLicensedTests
 
     private static readonly string Folder = Path.Combine(Repository.Root, "data", "licensed");
 
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Req", "TST-04")]
     [Trait("Req", "ADJ-10")]
+    [Trait("Req", "CPT-02")]
     [Trait("Rule", "physician-fee-schedule.formula")]
     [Trait("Rule", "physician-fee-schedule.imaging-cap")]
-    public async Task Every_level_two_amount_matches_the_national_payment_amount_file()
+    public async Task Every_amount_matches_the_national_payment_amount_file(bool levelOne)
     {
         var (relative, amounts) = (Path.Combine(Folder, RelativeValues), Path.Combine(Folder, PaymentAmounts));
         Assert.SkipUnless(File.Exists(relative) && File.Exists(amounts), "No licensed files here.");
         var zips = Localities(relative).Select((l, i) => (l, Zip: (i + 1).ToString("D5", CultureInfo.InvariantCulture))).ToDictionary(z => z.l, z => z.Zip);
-        var data = await LoadAsync(relative, zips);
-        data = data with { Codes = Sample.Codes(data.Physician.Releases.Single().Data.Codes, ["TC"]) };
+        var data = await LoadAsync(relative, zips, levelOne);
+
+        // Under the license, the Level I rows of every eighth locality: the Level II run covers every locality.
+        var sampled = zips.Keys.Order().Where((_, i) => i % 8 == 0).ToHashSet();
+        var rows = Rows(amounts).Where(r => levelOne ? r.LevelOne && sampled.Contains((r.Contractor, r.Locality)) : !r.LevelOne).ToList();
+        var modifiers = rows.Select(r => r.Modifier).Where(m => m.Length > 0).Append("TC").Distinct().ToList();
+        data = data with { Codes = Sample.Codes(data.Physician.Releases.Single().Data.Codes, modifiers) };
 
         var (compared, mismatched) = (0, new List<string>());
-        foreach (var row in Rows(amounts))
+        foreach (var row in rows)
         {
             foreach (var (setting, expected) in new[] { (PhysicianSystem.NonFacility, row.NonFacility), (PhysicianSystem.Facility, row.Facility) })
             {
@@ -55,16 +63,19 @@ public sealed class PhysicianLicensedTests
                     Setting = setting,
                     Qualifying = row.Qualifying,
                 };
-                var actual = Sample.Price(line, data).Amounts[AmountKind.Allowed].Value;
+                var priced = Sample.PriceLine(line, data);
+                var allowed = priced.Estimates.Count > 0 ? priced.Estimates[0].Amounts[AmountKind.Allowed] : null;
+                var actual = allowed?.Value;
                 compared++;
                 if (actual != expected && !ChangedSince.Contains(row.Code))
                 {
-                    mismatched.Add($"{row.Code} {row.Modifier} {row.Contractor}/{row.Locality} {setting} qp={row.Qualifying}: {expected} expected, {actual?.ToString(CultureInfo.InvariantCulture) ?? "none"}");
+                    mismatched.Add($"{(row.LevelOne ? $"Level I row at line {row.Line}" : $"{row.Code} {row.Modifier}")} {row.Contractor}/{row.Locality} {setting} qp={row.Qualifying}: {expected} expected, {actual?.ToString(CultureInfo.InvariantCulture) ?? allowed?.Reason?.Code ?? priced.Unavailable?.Code ?? "none"}");
                 }
             }
         }
 
         Assert.True(compared > 100_000, $"{compared} amounts compared");
+        TestContext.Current.SendDiagnosticMessage($"{compared} amounts of {(levelOne ? "Level I" : "Level II")} rows compared");
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {compared} differ, such as:\n{string.Join('\n', mismatched.Take(20))}");
     }
 
@@ -85,9 +96,21 @@ public sealed class PhysicianLicensedTests
         return found;
     }
 
-    private static async Task<Snapshot> LoadAsync(string relative, Dictionary<(string Contractor, string Locality), string> zips)
+    private static async Task<Snapshot> LoadAsync(string relative, Dictionary<(string Contractor, string Locality), string> zips, bool levelOne)
     {
         await using var bench = await Bench.CreateAsync("physician-fee-schedule", "zip-locality");
+        if (levelOne)
+        {
+            // The license page CMS shows for the file's path, and an Admin's acceptance of its text.
+            bench.Cms.Page("https://www.cms.gov/license/ama?file=/files/zip/" + RelativeValues, "<h1>The terms.</h1>");
+            await bench.ExecuteAsync(
+                """
+                INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+                INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
+                """,
+                new { sha = BreakingB.Ingestion.Download.PageText.Sha256("The terms.") });
+        }
+
         bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
         bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, [.. zips.Select(z => $"XX{z.Value}{z.Key.Contractor}{z.Key.Locality} Z9   0 A".PadRight(75) + "20271")]));
         bench.Cms.Links(Page, (Release, "/medicare/payment/fee-schedules/physician/pfs-relative-value-files/rvu27a"));
@@ -100,15 +123,17 @@ public sealed class PhysicianLicensedTests
         return await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"));
     }
 
-    // The paid statuses' Level II rows, by the positions in the file's layout (PF27PA.pdf); OPPS-capped rows carry the
-    // capped amount. Level I codes and modifiers are skipped unread.
+    // The paid statuses' rows, by the positions in the file's layout (PF27PA.pdf); OPPS-capped rows carry the capped
+    // amount. A row is Level I by its code or its modifier.
     private static IEnumerable<Row> Rows(string path)
     {
         using var archive = ZipFile.OpenRead(path);
         var entry = archive.Entries.Single(e => e.Name.StartsWith("PFALL", StringComparison.Ordinal) && e.Name.EndsWith(".txt", StringComparison.Ordinal));
         using var reader = new StreamReader(entry.Open(), System.Text.Encoding.Latin1);
+        var number = 0;
         while (reader.ReadLine() is { } text)
         {
+            number++;
             if (text.Length < 133)
             {
                 continue;
@@ -116,7 +141,7 @@ public sealed class PhysicianLicensedTests
 
             string At(int from, int to) => text[(from - 1)..to].Trim();
             var (code, modifier) = (At(22, 26), At(30, 31));
-            if (CodeShape.IsLevelOne(code) || CodeShape.IsLevelOneModifier(modifier) || At(69, 69) is not ("A" or "R" or "T"))
+            if (At(69, 69) is not ("A" or "R" or "T"))
             {
                 continue;
             }
@@ -130,9 +155,12 @@ public sealed class PhysicianLicensedTests
                 At(17, 18),
                 capped ? Math.Min(Amount(35, 44), Amount(107, 116)) : Amount(35, 44),
                 capped ? Math.Min(Amount(48, 57), Amount(120, 129)) : Amount(48, 57),
-                At(133, 133) == "1");
+                At(133, 133) == "1",
+                CodeShape.IsLevelOne(code) || CodeShape.IsLevelOneModifier(modifier),
+                number);
         }
     }
 
-    private sealed record Row(string Code, string Modifier, string Contractor, string Locality, decimal NonFacility, decimal Facility, bool Qualifying);
+    private sealed record Row(
+        string Code, string Modifier, string Contractor, string Locality, decimal NonFacility, decimal Facility, bool Qualifying, bool LevelOne, int Line);
 }

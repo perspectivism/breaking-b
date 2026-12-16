@@ -32,7 +32,7 @@ public sealed class LabSystem : PaymentSystem
     // date, in any loaded one; so a missing or held release is reported as such.
     // In a hospital outpatient department, a test the claim packages is the OPPS's (status indicator Q4).
     public override bool Applies(LineContext line) =>
-        !OppsSystem.Pays(line) && (line.Code?.Pricing == LabSchedule
+        !OppsSystem.Pays(line) && !PhysicianSystem.PaysInterpretation(line) && (line.Code?.Pricing == LabSchedule
         || (line.Data.Lab.On(line.Day) is { } release ? release.Data.Lists(line.Line.Code) : line.Data.Lab.Releases.Any(r => r.Data.Lists(line.Line.Code))));
 
     // Assignment is mandatory; an unassigned claim is processed as assigned (chapter 16, 30.1).

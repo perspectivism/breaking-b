@@ -49,7 +49,7 @@ Neither the deductible nor the coinsurance applies to tests paid on an assigned 
 
 ## How Breaking B prices it
 
-- **Which codes.** Those the quarter's file lists on the date of service, and those whose first HCPCS pricing indicator is the laboratory fee schedule's, 21. So with no release loaded, such a code says the data is missing or held. The code set's later pricing indicators are not read, so a code with 21 only there, such as P9612, says so only once a release is loaded.
+- **Which codes.** Those the quarter's file lists on the date of service, and those whose first HCPCS pricing indicator is the laboratory fee schedule's, 21. A line whose modifier picks a laboratory physician's interpretation in the relative value file (PC/TC indicator 6) is the [physician fee schedule](physician-fee-schedule.md#policy-indicators)'s instead. So with no release loaded, such a code says the data is missing or held. The code set's later pricing indicators are not read, so a code with 21 only there, such as P9612, says so only once a release is loaded.
 - **Amount.** `rate x units`, rounded to the cent. The rate needs no location: the file's rates are national.
 - **QW.** With QW on the line, the file's QW row, which carries the same rate as the code's own row in the files read; where the file lists none, the code's own row. Whether the laboratory may perform the test as waived is not checked.
 - **No estimate,** each with its reason: indicator L (the contractor prices it); a code with pricing indicator 21 that the quarter's file has no rate for (no rate listed); a date before the row's effective date (not yet effective).

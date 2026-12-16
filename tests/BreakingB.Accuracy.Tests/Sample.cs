@@ -29,12 +29,15 @@ internal static class Sample
 
     public static Dataset<T> MadeUp<T>(string dataset, T data) => new(dataset, "made up", [new(Guid.Empty, "made up", [new(new DateOnly(2026, 1, 1), new DateOnly(2028, 1, 1))], data)]);
 
-    public static LineEstimate Price(LineRequest line, Snapshot data)
+    public static LineEstimate Price(LineRequest line, Snapshot data) => Assert.Single(PriceLine(line, data).Estimates);
+
+    /// <summary>The line's result, estimated or not.</summary>
+    public static LineResult PriceLine(LineRequest line, Snapshot data)
     {
         var request = new PricingRequest { Lines = [line], Deductibles = new Dictionary<int, Deductible> { [line.DateOfService.Year] = new(DeductibleStatus.Met) } };
         var result = PricingEngine.Standard.Price(request, data);
         Assert.Empty(result.Problems);
-        return Assert.Single(Assert.Single(result.Requested!.Lines).Estimates);
+        return Assert.Single(result.Requested!.Lines);
     }
 
     private static CodeEntry Entry(string code) => new() { Code = code, Added = DateOnly.MinValue, Row = MadeUpRow };

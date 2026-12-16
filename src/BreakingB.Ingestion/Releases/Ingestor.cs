@@ -268,7 +268,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         var now = time.GetUtcNow();
         await store.RecordDatasetAsync(definition);
         await using var gate = await DatasetLock.TakeAsync(store.Connection, definition.Dataset, TimeSpan.Zero, cancellationToken);
-        if (gate is null || own.Paused || await store.CheckedAtAsync(definition.Dataset) > now - settings.CheckEvery)
+        var state = await store.CptStateAsync();
+        if (gate is null || own.Paused || !await store.DueAsync(definition.Dataset, now - settings.CheckEvery, state))
         {
             return;
         }
@@ -308,7 +309,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
 
         await RevalidateAsync(store, active, own, cancellationToken);
-        await store.MarkCheckedAsync(definition.Dataset, now);
+        await store.MarkCheckedAsync(definition.Dataset, now, state);
         IngestionMetrics.Ran(definition.Dataset, ok: true);
     }
 
@@ -391,12 +392,14 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             return false;
         }
 
+        // The same file again: retrieved for the Level I rows a license now covers (CPT-04).
+        var cause = fetched.File.Sha256 == artifact.Sha256 ? "a license now covers its Level I rows" : "the publisher replaced the file";
         if (release.Status == ReleaseStatus.Held)
         {
-            await store.RejectAsync(release.Id, "the publisher replaced the file", System);
+            await store.RejectAsync(release.Id, cause, System);
         }
 
-        var revision = await store.GetAsync(await store.AddRevisionAsync(release, published));
+        var revision = await store.GetAsync(await store.AddRevisionAsync(release, published, cause));
         await _pipeline.LoadAsync(store, active, settings, revision, System, cancellationToken, fetched: fetched);
         return true;
     }

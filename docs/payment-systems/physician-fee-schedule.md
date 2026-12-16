@@ -60,7 +60,7 @@ Each release is a ZIP archive with the relative value file in three formats, the
 - The fixed-width file is read rather than the comma-separated one, whose column names are spread over five rows and repeat. Its lines start with a few header lines (`HDR`) that state copyrights, including the American Dental Association's for the dental codes, which start with D. No description is read from it.
 - Each indicator must be one of the values the layout defines, so a shifted column is refused rather than read wrongly.
 - CMS lists some services before assigning their codes, under stand-ins such as a G followed by three X's; those rows are skipped.
-- Without an accepted license, rows with Level I codes or modifiers are dropped (CPT-09). Professional-component rows carry a Level I modifier, so without a license only global and technical-component rows remain.
+- Without an accepted license, rows with Level I codes or modifiers are dropped (CPT-09). Professional-component rows carry a Level I modifier, so without a license only global and technical-component rows remain. With one, they load once an Admin accepts the license text CMS shows for the file ([decision 0046](../adr/0046-level-one-rows-of-directly-linked-files.md)).
 - The GPCI file's work column names the floor: the 2026 file notes that the 1.0 floor was extended through January 1, 2027 (Section 6208 of the Continuing Appropriations Act, 2026); the 2027 file has none.
 
 ## Formula
@@ -96,7 +96,7 @@ S3 documents the contractors' database. Whether the public files use the same va
 | --- | --- |
 | Status | Whether and how the service is paid (PS-08) |
 | Global surgery | Days of related care included in the payment |
-| Professional and technical component | Whether the service splits into components |
+| Professional and technical component | Whether the service splits into components. Under 6, a laboratory physician's interpretation: its professional component row is paid here, while the clinical laboratory fee schedule pays the test |
 | Multiple procedure | Which reduction applies |
 | Bilateral | Whether the 150 percent adjustment applies |
 | Assistant, co-surgeon, team | Whether more than one surgeon may be paid |

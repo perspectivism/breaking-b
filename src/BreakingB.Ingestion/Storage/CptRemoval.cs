@@ -6,8 +6,9 @@ namespace BreakingB.Ingestion.Storage;
 
 /// <summary>
 /// Carries out an Admin's removal of all CPT content (CPT-06), the part ingestion owns: Level I rows in every reference
-/// table, and the archived originals of files a license covered, whose filtered copies and checksums stay. A new pricing
-/// bundle makes every API instance reload its snapshot without them. Uploaded descriptions were deleted when it was asked.
+/// table, and the archived originals beside a filtered copy, kept while a license covered them, whose filtered copies and
+/// checksums stay. A new pricing bundle makes every API instance reload its snapshot without them. Uploaded descriptions
+/// were deleted when it was asked.
 /// Document chunks need nothing: one that may hold Level I content is stored without its text.
 /// </summary>
 internal static class CptRemoval
@@ -40,8 +41,8 @@ internal static class CptRemoval
 
         var originals = (await connection.QueryAsync<string>(
             """
-            SELECT DISTINCT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id
-            WHERE r.needs_license AND a.sha256 IS DISTINCT FROM a.filtered_sha256
+            SELECT DISTINCT sha256 FROM release.artifact
+            WHERE filtered_sha256 IS NOT NULL AND sha256 <> filtered_sha256
             """,
             transaction: transaction)).ToList();
 
