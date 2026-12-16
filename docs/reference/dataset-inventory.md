@@ -226,10 +226,10 @@ First Coast contractor-priced fees, Florida.
 | --- | --- |
 | Listed on | <https://medicare.fcso.com/fees> |
 | Link text | `Download` |
-| Terms | [Read 2026-12-12](https://medicare.fcso.com/help-and-references/terms-use). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Terms | [Read 2026-12-16](https://medicare.fcso.com/help-and-references/terms-use). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | zip-locality |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `mpfsdb-fl(?<locality>03|04|99)-c-\d{4}\.txt`, separated by commas, tabs or `|` without column names, fills `ref.rate_contractor`. Service dates: the calendar year its link names.
 

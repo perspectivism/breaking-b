@@ -17,9 +17,9 @@ public sealed class ContractorSourceTests
     internal const string Member = "mpfsdb-fl04-c-2026.txt";
     internal const string Terms = "https://medicare.fcso.com/help-and-references/terms-use";
 
-    /// <summary>The words of First Coast's terms the source definition rests on, as on its page.</summary>
+    /// <summary>The words of First Coast's terms the source definition rests on, in the page's article as since July 2026.</summary>
     internal const string TermsText =
-        "<p>You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only, provided that you keep the notices.</p>";
+        "<article><p>You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only, provided that you keep the notices.</p></article>";
 
     [Fact]
     [Trait("Req", "PS-09")]

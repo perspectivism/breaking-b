@@ -1,5 +1,5 @@
 dataset: contractor-fees-first-coast
-version: 1
+version: 2
 title: First Coast contractor-priced fees, Florida
 landingPages:
   - https://medicare.fcso.com/fees
@@ -13,10 +13,13 @@ links:
 download: { minimumBytes: 50000, maximumBytes: 10000000 }
 dependsOn: [zip-locality]
 terms:
-  # Medicare, noncommercial use; the files hold CPT content, dropped without an accepted license (CPT-09).
+  # Medicare, noncommercial use; the files hold CPT content, dropped without an accepted license (CPT-09). The
+  # revision of July 28, 2026 kept the same terms, on a redesigned site whose page has no main element, so the article is
+  # read.
   source: https://medicare.fcso.com/help-and-references/terms-use
+  part: article
   quote: You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only
-  verifiedOn: 2026-12-12
+  verifiedOn: 2026-12-16
   mayRetrieve: true
   mayStore: true
   mayUse: true
