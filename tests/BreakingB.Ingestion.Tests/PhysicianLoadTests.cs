@@ -144,6 +144,18 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
             await bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE dataset_id = 'anesthesia-base-units'"),
             StringComparison.Ordinal);
         Assert.Equal(0, await bench.QueryAsync<long>("SELECT count(*) FROM ref.anesthesia_base_units"));
+
+        // Once a license covers its rows, the file is retrieved again and loads as a revision (CPT-04).
+        bench.Cms.Page("https://www.cms.gov/license/ama?file=/files/zip/2022-anesthesia-base-units-cpt-code.zip", "<h1>The terms.</h1>");
+        await bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
+            """,
+            new { sha = PageText.Sha256("The terms.") });
+        await bench.Ingestor.CheckAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("published", await bench.StatusAsync("2022 Anesthesia base units by CPT code (ZIP)", revision: 2));
+        Assert.Equal(1, await bench.QueryAsync<long>("SELECT count(*) FROM ref.anesthesia_base_units"));
     }
 
     internal static byte[] AnesthesiaRelease() => Files.Zip(
