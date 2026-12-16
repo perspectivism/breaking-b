@@ -52,6 +52,9 @@ public sealed class PhysicianTests
     private const string BothSidesPriced = "G0186";
     private const string EachSide = "G0168";
 
+    // Synthetic row whose amount for both sides, rounded once, is an odd cent.
+    private const string OddCentSides = "G0128";
+
     // Synthetic rows for the diagnostic cardiovascular (6) and ophthalmology (7) reductions.
     private const string Cardiovascular = "G0403";
     private const string Ophthalmology = "G0117";
@@ -138,6 +141,7 @@ public sealed class PhysicianTests
             (OneSideOnly, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "0")),
             (BothSidesPriced, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "2")),
             (EachSide, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "3")),
+            (OddCentSides, "", Rate("A", 1.17m, 0, 0, 0, multiple: "2", bilateral: "1")),
             (Cardiovascular, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "6")),
             (Cardiovascular, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "6")),
             (Ophthalmology, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "7")),
@@ -175,7 +179,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -676,6 +680,19 @@ public sealed class PhysicianTests
         Assert.Equal(["540.00", "405.00"], [units.Amounts[AmountKind.FeeSchedule].Show(), units.Amounts[AmountKind.Allowed].Show()]);
     }
 
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    [InlineData("RT", "LT", "26.33", "26.32")]
+    [InlineData("LT", "RT", "26.32", "26.33")]
+    public void Both_sides_add_up_to_150_percent_rounded_once(string first, string second, string firstAmount, string secondAmount)
+    {
+        // Facility: 1.17 x 30 = 35.10 for one side; 150 percent is 52.65 (chapter 12, 40.7.C). Halved, 26.325 rounds to
+        // 26.33 for the right side; the left is paid the rest, 26.32, not a second 26.33.
+        var pair = Price(Request(Surgical(OddCentSides, "1", first), Surgical(OddCentSides, "2", second))).Requested;
+        Assert.Equal([firstAmount, secondAmount], pair!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
     [Fact]
     [Trait("Req", "ENG-03")]
     [Trait("Rule", "physician-fee-schedule.bilateral")]
@@ -794,6 +811,22 @@ public sealed class PhysicianTests
     {
         var encounter = Price(Request([.. codes.Select((c, i) => Surgical(c, (i + 1).ToString(CultureInfo.InvariantCulture)))])).Requested;
         Assert.Equal(expected, encounter!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    // Each unit is an endoscopy of its own (chapter 12, 40.6.C): the highest unit pays in full, each other what it adds to
+    // the base of 60.00. Units: G0105 at 120.00, G0121 at 150.00 (synthetic rows, as above).
+    [InlineData(1, 2, "150.00", "120.00")] // 150.00 in full; the member's two units each add 120.00 - 60.00.
+    [InlineData(2, 1, "240.00", "60.00")] // The larger's first unit 150.00 and its second 90.00; the member adds 60.00.
+    public void Each_unit_of_an_endoscopy_is_ranked_and_reduced_on_its_own(int largeUnits, int memberUnits, string large, string member)
+    {
+        var encounter = Price(Request(Surgical(LargeEndoscopy, "1") with { Units = largeUnits }, Surgical(Endoscopy, "2") with { Units = memberUnits })).Requested;
+        Assert.Equal([large, member], encounter!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+
+        // One line of two units is a family too: 120.00 and what the second adds to the base, 60.00.
+        Assert.Equal("180.00", Single(Surgical(Endoscopy, "1") with { Units = 2 }).Amounts[AmountKind.Allowed].Show());
     }
 
     [Theory]
@@ -983,6 +1016,21 @@ public sealed class PhysicianTests
         // For a qualifying participant, both at its factor: 1.85 x 31 = 57.35 against 1.55 x 31 = 48.05.
         var qualifying = Single(Imaged(LargeImaging, "1", "TC") with { Qualifying = true });
         Assert.Equal(["57.35", "48.05"], [qualifying.Amounts[AmountKind.FeeSchedule].Show(), qualifying.Amounts[AmountKind.Allowed].Show()]);
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Rule", "physician-fee-schedule.imaging-cap")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Each_unit_of_an_imaging_line_is_capped_after_its_own_reduction()
+    {
+        // CR 7848, 7848.14: apply the reduction, then compare each reduced service with the OPPS amount. One unit is
+        // 55.50, the next 50 percent of it, 27.75; each against (0 + 1.5 + 0.05) x 30 = 46.50 gives 46.50 + 27.75 = 74.25,
+        // as two lines of one unit each do, not 83.25 against 93.00.
+        var twoUnits = Single(Imaged(LargeImaging, "1", "TC") with { Units = 2 });
+        Assert.Equal("74.25", twoUnits.Amounts[AmountKind.Allowed].Show());
+        var twoLines = Assert.IsType<Encounter>(Price(Request(Imaged(LargeImaging, "1", "TC"), Imaged(LargeImaging, "2", "TC"))).Requested).Lines;
+        Assert.Equal(["46.50", "27.75"], twoLines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
     }
 
     [Fact]

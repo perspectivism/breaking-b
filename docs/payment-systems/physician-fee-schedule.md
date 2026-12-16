@@ -125,7 +125,7 @@ From S3 unless noted. Each payment is the lower of the charge and the adjusted a
 | --- | --- |
 | 0 | None |
 | 2 | Rank by fee schedule amount: 100 percent for the first, 50 percent for the second to fifth, then by report |
-| 3 | Endoscopies with the same base: full amount for the highest, then each other one's amount above the base; the family is then ranked with other procedures |
+| 3 | Endoscopies with the same base, each unit apart: full amount for the highest, then each other one's amount above the base; the family is then ranked with other procedures |
 | 4 | Diagnostic imaging: technical component reduced 50 percent, professional component 5 percent |
 | 5 | Therapy: practice expense reduced 50 percent |
 | 6 | Diagnostic cardiovascular: technical component reduced 25 percent |
@@ -142,10 +142,10 @@ Which services reduce each other, and which one is paid in full:
 
 - The facility or non-facility rate is chosen first (S2, 40.6.A).
 - For 4, 6 and 7, a service billed with both components is priced as two, and its components, reduced as needed, added together again (S9, S10).
-- The imaging cap comes after the reduction: the lower of the cap and the reduced amount (S10).
+- The imaging cap comes after the reduction: the lower of the cap and the reduced amount (S10), for each unit, since each unit is reduced on its own.
 - S9 and S10 have worked examples that can serve as tests, with synthetic codes. S9 gives the professional reduction of its time; S3 has the current one.
 - Surgeries of equal amounts rank by billed charge (S2, 40.6.C).
-- A bilateral procedure with bilateral indicator 1 pays 150 percent, and is ranked as one amount (S2, 40.6.C and 40.7).
+- A bilateral procedure with bilateral indicator 1 pays 150 percent, rounded once, and is ranked as one amount (S2, 40.6.C and 40.7). Billed as RT and LT lines, the right side is paid the rounded half and the left the rest.
 - Adjusted amounts round to the nearest cent (S2, 40.6.C).
 
 ## Surgical assistants and co-surgeons

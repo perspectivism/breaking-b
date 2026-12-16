@@ -51,6 +51,12 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     /// </summary>
     internal TraceValue? Discount { get; set; }
 
+    /// <summary>
+    /// What the diagnostic multiple procedure reduction took from each unit of the line, the unit it leaves whole first;
+    /// null when it reduced nothing. The OPPS imaging cap compares each unit with its cap (CR 7848).
+    /// </summary>
+    internal decimal[]? UnitReductions { get; set; }
+
     /// <summary>On a claim that is not assigned, the most the patient can owe in all (ADJ-02, ADJ-08); null otherwise.</summary>
     public TraceValue? Ceiling { get; set; }
 

@@ -202,9 +202,16 @@ internal sealed class BilateralRule(int position) : Adjustment
                 draft.Change(Rule, "Amount for both sides", Operation.Multiply, PhysicianLines.Percent(line, "pfs-bilateral", "Bilateral share")!, true);
             }
 
-            if (!both)
+            if (!both && draft.Running is { } whole)
             {
+                // CMS rounds the payment for both sides once (chapter 12, 40.7.C): the right side takes the rounded half
+                // and the left the rest, so the two lines add up to it and an odd cent is not paid twice.
                 draft.Change(Rule, "Share of this side", Operation.Divide, sides, true);
+                var over = draft.Running!.Value * sides.Value - whole.Value;
+                if (over != 0 && line.Line.Modifiers.Contains(PhysicianSystem.Left))
+                {
+                    draft.Change(Rule, "Cent left over when the amount for both sides was halved", Operation.Subtract, new TraceValue("Rounding difference", over, new StatedByRule(Rule)));
+                }
             }
         }
     }
@@ -363,8 +370,9 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         var done = new HashSet<Draft>();
 
         // Endoscopies with the same base form one family, paid before ranking with the rest (chapter 12, 40.6.C.13 and 14):
-        // two members, or a member and its base. A base alone is no family, even where its row names itself as the base.
-        foreach (var family in linked.Where(d => Base(d) is not null).GroupBy(d => Base(d)!).Where(f => f.Count(d => d.Line.Line.Code != f.Key) switch
+        // two members, counting each unit, or a member and its base. A base alone is no family, even where its row names
+        // itself as the base.
+        foreach (var family in linked.Where(d => Base(d) is not null).GroupBy(d => Base(d)!).Where(f => f.Where(d => d.Line.Line.Code != f.Key).Sum(d => (int)decimal.Ceiling(d.Line.Units)) switch
         {
             0 => false,
             1 => linked.Any(o => o.Line.Line.Code == f.Key),
@@ -440,16 +448,19 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         }
     }
 
-    // The highest pays in full; each other pays what it adds to the base, and the base alone nothing.
+    // The highest procedure pays in full; each other pays what it adds to the base, and the base alone nothing. Each unit
+    // of a line is a procedure of its own, ranked by its own amount (chapter 12, 40.6.C).
     private static void Endoscopies(List<Draft> members, string baseCode)
     {
-        var ranked = Rank(members.Where(d => d.Line.Line.Code != baseCode), d => d.Running!.Value, d => d);
+        static int Units(Draft d) => (int)decimal.Ceiling(d.Line.Units);
+        var top = Rank(members.Where(d => d.Line.Line.Code != baseCode).SelectMany(d => Enumerable.Repeat(d, Units(d))), d => d.Running!.Value / Units(d), d => d).FirstOrDefault();
+        var ranked = members.Where(d => d.Line.Line.Code != baseCode && Units(d) - (d == top ? 1 : 0) > 0).ToList();
         foreach (var draft in members.Where(d => d.Line.Line.Code == baseCode))
         {
             draft.Change(PhysicianSystem.MultipleProcedures, "Base endoscopy billed with others of its family", Operation.Multiply, new TraceValue("Share", 0, new StatedByRule(PhysicianSystem.MultipleProcedures), ValueFormat.Percent));
         }
 
-        foreach (var draft in ranked.Skip(1))
+        foreach (var draft in ranked)
         {
             var basis = BaseAmount(draft, baseCode);
             if (basis is null)
@@ -461,11 +472,20 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
                 continue;
             }
 
-            draft.Change(PhysicianSystem.MultipleProcedures, "Amount beyond the base endoscopy", Operation.Subtract, basis);
-            if (draft.Running?.Value < 0)
+            var source = new StatedByRule(PhysicianSystem.MultipleProcedures);
+            var units = Units(draft);
+            var reduced = units - (draft == top ? 1 : 0);
+            var unit = draft.Running!.Value / units;
+            if (unit < basis.Value)
             {
-                draft.Change(PhysicianSystem.MultipleProcedures, "Amount beyond the base endoscopy", Operation.LesserOf, new TraceValue("Least", 0, new StatedByRule(PhysicianSystem.MultipleProcedures)));
+                // A unit worth less than the base adds nothing: only the unit paid in full keeps its amount.
+                var kept = draft == top ? draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Amount for one unit", Operation.Divide, [draft.Running!, draft.Line.UnitsValue]) : new TraceValue("Least", 0, source);
+                draft.Change(PhysicianSystem.MultipleProcedures, "Amount beyond the base endoscopy", Operation.LesserOf, kept);
+                continue;
             }
+
+            draft.Change(PhysicianSystem.MultipleProcedures, "Amount beyond the base endoscopy", Operation.Subtract,
+                reduced == 1 ? basis : draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Base amount for each unit not paid in full", Operation.Multiply, [basis, PhysicianLines.Count("Units", reduced, source)]));
         }
     }
 
@@ -538,6 +558,15 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
 
             var kept = draft.Trace.Add(PhysicianSystem.MultipleProcedures, $"Reduced {name} for one unit", Operation.Multiply, [component, share], true);
             var less = draft.Trace.Add(PhysicianSystem.MultipleProcedures, $"Reduction of the {name} for one unit", Operation.Subtract, [component, kept]);
+
+            // The units it reduces are the line's last ones: the first is whole when the line ranks first.
+            var units = (int)decimal.Ceiling(draft.Line.Units);
+            draft.UnitReductions ??= new decimal[units];
+            for (var i = units - reduced; i < units; i++)
+            {
+                draft.UnitReductions[i] += less.Value;
+            }
+
             draft.Change(PhysicianSystem.MultipleProcedures, $"After the {name} reduction", Operation.Subtract, draft.Trace.Add(
                 PhysicianSystem.MultipleProcedures, "Reduction", Operation.Multiply, [less, PhysicianLines.Count("Units reduced", reduced, new StatedByRule(PhysicianSystem.MultipleProcedures))]));
         }
@@ -656,6 +685,24 @@ internal sealed class ImagingCapRule(int position) : Adjustment
             var malpractice = new TraceValue("OPPS malpractice RVU", opps.Malpractice, PhysicianSystem.Source(line, release!, row, "opps_malpractice"), ValueFormat.Number);
             var unit = PhysicianSystem.Amount(
                 line, draft, PhysicianSystem.Rvu(line, release!, rate!, "Work RVU", rate!.Work, "work"), practice, malpractice, PhysicianSystem.ConversionFactor(line, draft, release!, rate!)!, "OPPS amount for one unit", []);
+            if (draft.UnitReductions is { } reductions && reductions.Any(r => r > 0))
+            {
+                // Each service after its reduction is compared with the OPPS amount, then the lesser amounts are added
+                // (CR 7848, requirement 7848.14: "first apply the MPPR, compare the reduced amount with the OPPS cap").
+                var source = new StatedByRule(PhysicianSystem.MultipleProcedures);
+                var whole = draft.Trace.Add(Rule, "Amount for one unit before the multiple procedure reduction", Operation.Divide,
+                    [draft.Trace.Add(Rule, "Amount before the multiple procedure reduction", Operation.Add, [draft.Running!, new TraceValue("Multiple procedure reductions", reductions.Sum(), source)]), line.UnitsValue]);
+                var parts = reductions.GroupBy(r => r).OrderBy(g => g.Key).Select(g =>
+                {
+                    var one = g.Key == 0 ? whole : draft.Trace.Add(Rule, "Reduced amount for one unit", Operation.Subtract, [whole, new TraceValue("Reduction for one unit", g.Key, source)]);
+                    var lesser = draft.Trace.Add(Rule, "Lesser of the unit's amount and the OPPS amount", Operation.LesserOf, [one, unit]);
+                    return draft.Trace.Add(Rule, "For these units", Operation.Multiply, [lesser, PhysicianLines.Count("Units", g.Count(), source)], true);
+                }).ToList();
+                var capped = parts.Count == 1 ? parts[0] : draft.Trace.Add(Rule, "Units each at the lesser amount", Operation.Add, parts);
+                draft.Change(Rule, "Lesser of the fee schedule amount and the OPPS amount, unit by unit", Operation.LesserOf, capped);
+                continue;
+            }
+
             var cap = line.Units == 1 ? unit : draft.Trace.Add(Rule, "OPPS amount", Operation.Multiply, [unit, line.UnitsValue], true);
             draft.Change(Rule, "Lesser of the fee schedule amount and the OPPS amount", Operation.LesserOf, cap);
         }
