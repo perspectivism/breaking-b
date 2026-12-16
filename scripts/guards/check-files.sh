@@ -29,12 +29,12 @@ usage() { echo "Usage: $0 --staged | --commit <sha>..." >&2; exit 2; }
 # 1. Forbidden file names (secrets, keys, kubeconfigs, local deploy
 #    configuration, spec working logs)
 # ---------------------------------------------------------------------
-forbidden_re='(^|/)\.env($|\.)|(^|/)deploy\.env$|^specs/(.*/)?progress\.md$'
+forbidden_re='(^|/)\.env($|\.)|(^|/)ai-setup\.env$|(^|/)deploy\.env$|^specs/(.*/)?progress\.md$'
 forbidden_re+='|\.(azureProfile|cer|crt|jks|key|keystore|kubeconfig|p12|pem|pfx|publishsettings|secret|secrets|snk)$'
 forbidden_re+='|(^|/)id_(rsa|ecdsa|ed25519)|(^|/)\.kube/|(^|/)\.azure/|(^|/)secrets/'
 forbidden_re+='|(^|/)\.(netrc|npmrc|pypirc)$|(^|/)token[^/]*\.txt$|-secrets?\.yaml$'
 forbidden_re+='|credentials[^/]*\.json$|service-account[^/]*\.json$|deployment-outputs[^/]*\.json$'
-forbidden_re+='|\.local\.bicepparam$|\.parameters\.local\.json$|appsettings\.[^/]*[Ll]ocal\.json$'
+forbidden_re+='|\.local\.bicepparam$|\.parameters\.local\.json$|^deploy/bicep/main\.parameters\.json$|appsettings\.[^/]*[Ll]ocal\.json$'
 allowed_re='(^|/)\.env\.example$|(^|/)deploy\.env\.example$'
 # A file named like a kubeconfig is blocked, except Markdown docs about one.
 kube_name_re='(^|/)kubeconfig'
