@@ -399,6 +399,12 @@ public sealed class FieldMapping
     /// <summary>Whether a blank modifier means there is none. A row's key can hold that, but not a missing value.</summary>
     public bool BlankIsNone { get; init; }
 
+    /// <summary>
+    /// For a code column saved from a spreadsheet as numbers: a code of three or four digits lost its leading zeros and
+    /// is read as five digits, before anything else reads it, so a Level I code is still recognized.
+    /// </summary>
+    public bool LeadingZerosDropped { get; init; }
+
     /// <summary>Whether a zero is a missing value, because the layout does not define it as an amount.</summary>
     public bool ZeroIsMissing { get; init; }
 

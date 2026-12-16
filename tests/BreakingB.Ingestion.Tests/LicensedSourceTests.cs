@@ -27,6 +27,13 @@ public sealed class LicensedSourceTests
         { "rvu27a-updated-11-24-2026.zip", "rate_pfs", 15000 },
         { "rvu27a-updated-11-24-2026.zip", "rate_pfs_qp", 15000 },
         { "rvu27a-updated-11-24-2026.zip", "pfs_gpci", 100 },
+        // Earlier years under other names; 2013's codes lost their leading zeros.
+        { "2010anesbase.zip", "anesthesia_base_units", 200 },
+        { "2011anesbasefin.zip", "anesthesia_base_units", 200 },
+        { "2012anesbasefin.zip", "anesthesia_base_units", 200 },
+        { "2013-anesthesia-baseunits-cpt.zip", "anesthesia_base_units", 200 },
+        { "2014-anesthesia-baseunits-cpt.zip", "anesthesia_base_units", 200 },
+        { "2018-anesthesia-baseunits-cpt.zip", "anesthesia_base_units", 200 },
         { "2022-anesthesia-base-units-cpt-code.zip", "anesthesia_base_units", 200 },
         { "26clabq1.zip", "rate_clfs", 2000 },
         // Until October 2026 the addenda were named like "January 2026 ASC Addenda - Addendum AA.02.05.2026.csv".

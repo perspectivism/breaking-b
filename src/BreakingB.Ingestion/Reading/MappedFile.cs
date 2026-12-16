@@ -427,7 +427,10 @@ public sealed class MappedFile
 
             // Three 2026 OPPS Addendum B files end two codes with a stray byte 0xFF, which no code has; Level I rows are
             // recognized by the code without it.
-            return _mapping.Fields[field].Type is FieldType.Code or FieldType.Modifier ? text.TrimEnd('\u00ff').TrimEnd() : text;
+            text = _mapping.Fields[field].Type is FieldType.Code or FieldType.Modifier ? text.TrimEnd('\u00ff').TrimEnd() : text;
+            return _mapping.Fields[field] is { Type: FieldType.Code, LeadingZerosDropped: true } && text.Length is 3 or 4 && text.All(char.IsAsciiDigit)
+                ? text.PadLeft(5, '0')
+                : text;
         }
 
         var (start, length) = (_mapping.Fields[field].Start, _mapping.Fields[field].Length);

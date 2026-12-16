@@ -146,6 +146,7 @@ function rules(field) {
     field.continues && "continues",
     field.blankIsMissing && "blank is missing",
     field.blankIsNone && "blank is none",
+    field.leadingZerosDropped && "3 or 4 digits get their leading zeros back",
     field.zeroIsMissing && "zero is missing",
     field.notApplicable && `${code(field.notApplicable)} is not applicable`,
     field.absentBefore && `absent before ${day(field.absentBefore)}`,

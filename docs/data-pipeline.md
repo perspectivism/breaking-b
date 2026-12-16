@@ -151,6 +151,7 @@ Each field of a file has:
 | `type` | `choice`, `code`, `date` (YYYYMMDD), `julianDate` (YYYYDDD), `description`, `modifier`, `money`, `number`, `text`, `year` or `yearQuarter`. A `description` is text that could quote [licensed content](#licensed-content) |
 | `blankIsMissing`, `zeroIsMissing`, `notApplicable` | Values that are not amounts. Otherwise a blank is an error, and zero is zero |
 | `blankIsNone` | A blank modifier means there is none |
+| `leadingZerosDropped` | For a code column saved from a spreadsheet as numbers: a code of 3 or 4 digits is read with its leading zeros back, before Level I rows are recognized |
 | `absentBefore` | Files for earlier dates lack the column |
 | `values` | For a `choice`, what to store for each published value |
 

@@ -101,9 +101,23 @@ Anesthesia base units.
 | License pages | `/license/ama?file=<path>`, `/apps/ama/license.asp?file=<path>` |
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
-| Definition | version 1 |
+| Definition | version 2 |
 
-`Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt`, separated by commas, tabs or `|`, fills `ref.anesthesia_base_units`. Service dates: from the year its link names, until a later release.
+`(2010anesBASEfin\.csv|201[12]anesBASEfin\.txt)`, separated by commas, tabs or `|`, fills `ref.anesthesia_base_units`. Service dates: from the year its link names, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `CODE` | `code` | code |  |
+| `2022` | `base_units` | number |  |
+
+`2013anesBASEfin\.csv`, separated by commas, tabs or `|`, fills `ref.anesthesia_base_units`. Service dates: from the year its link names, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `CODE` | `code` | code | 3 or 4 digits get their leading zeros back |
+| `2022` | `base_units` | number |  |
+
+`(2014anesBASEfin\.txt|cms\d+f_cy_\d{4}_anesthesia_base_units\.txt|Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt)`, separated by commas, tabs or `|`, fills `ref.anesthesia_base_units`. Service dates: from the year its link names, until a later release.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |

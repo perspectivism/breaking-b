@@ -1,5 +1,5 @@
 dataset: anesthesia-base-units
-version: 1
+version: 2
 title: Anesthesia base units
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center
@@ -22,12 +22,34 @@ terms:
   levelOne: present
 files:
   # CMS posts base units again only when they change; its anesthesia page says they are unchanged for 2026 and 2027.
+  # The years posted so far (2010 to 2014, 2018 and 2022) share one layout, under several names: 2010 and 2013 as
+  # comma-separated files, the others tab-separated.
   - table: anesthesia_base_units
-    member: 'Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt'
+    member: '(2010anesBASEfin\.csv|201[12]anesBASEfin\.txt)'
+    absentFrom: 2013-01-01
     format: csv
     dates: { linkYearOnward: true }
     # "CODE" and the year, with "BASE" and "UNIT" below the year.
     headerRows: 3
-    fields:
+    fields: &fields
       code: { column: CODE, type: code }
       base_units: { column: "2022", pattern: '\d{4}', type: number }
+  # 2013's comma-separated copy was saved with the codes as numbers, so their leading zeros are gone; its workbook
+  # keeps them as text, five digits each (checked 2026-12-16).
+  - table: anesthesia_base_units
+    member: '2013anesBASEfin\.csv'
+    absentBefore: 2013-01-01
+    absentFrom: 2014-01-01
+    format: csv
+    dates: { linkYearOnward: true }
+    headerRows: 3
+    fields:
+      code: { column: CODE, type: code, leadingZerosDropped: true }
+      base_units: { column: "2022", pattern: '\d{4}', type: number }
+  - table: anesthesia_base_units
+    member: '(2014anesBASEfin\.txt|cms\d+f_cy_\d{4}_anesthesia_base_units\.txt|Section 508 compliant version of CY_\d{4}_Anesthesia_Base_Units_\d+\.txt)'
+    absentBefore: 2014-01-01
+    format: csv
+    dates: { linkYearOnward: true }
+    headerRows: 3
+    fields: *fields

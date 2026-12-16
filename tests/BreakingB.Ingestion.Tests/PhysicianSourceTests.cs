@@ -127,7 +127,7 @@ public sealed class PhysicianSourceTests
         var definition = SourceDefinition.Parse(Repository.Source("anesthesia-base-units"));
         var zip = Files.Zip(("Section 508 compliant version of CY_2022_Anesthesia_Base_Units_110921.txt", Encoding.UTF8.GetBytes($"CODE\t2022\n\tBASE\n\tUNIT\n{Files.LevelOneShape}\t5\n")));
         using var archive = new SourceArchive(new MemoryStream(zip));
-        var file = new MappedFile(archive, definition.Files[0], licensed, mayHoldLevelOne: true);
+        var file = new MappedFile(archive, definition.Files[2], licensed, mayHoldLevelOne: true);
         Assert.Equal(rows, file.Read().Count());
         Assert.Equal(1, file.LevelOneRowsDropped);
         Assert.Equal(new DateSpan(new DateOnly(2022, 1, 1), MappedFile.Onward), file.ServiceDates(new(2022)));
@@ -202,6 +202,32 @@ public sealed class PhysicianSourceTests
         }
 
         return line.ToString();
+    }
+
+    [Theory]
+    [Trait("Req", "ING-04")]
+    [Trait("Req", "CPT-09")]
+    [InlineData("2010anesBASEfin.csv", ",", 0)]
+    [InlineData("2011anesBASEfin.txt", "\t", 0)]
+    [InlineData("2013anesBASEfin.csv", ",", 1)]
+    [InlineData("cms1676f_cy_2018_anesthesia_base_units.txt", "\t", 2)]
+    public void Base_units_of_earlier_years_are_read_by_their_names_and_2013s_codes_get_their_zeros_back(string member, string separator, int mapping)
+    {
+        // Every row is Level I: built at run time, and kept only with a license. 2013's copy dropped the leading zeros.
+        var code = Files.LevelOneShape;
+        var written = member.StartsWith("2013", StringComparison.Ordinal) ? code.TrimStart('0').Insert(0, "1")[..4] : code;
+        var expected = member.StartsWith("2013", StringComparison.Ordinal) ? written.PadLeft(5, '0') : code;
+        var text = string.Join("\n", $"CODE{separator}2013", $"{separator}BASE", $"{separator}UNIT", $"{written}{separator}5") + "\n";
+        var definition = SourceDefinition.Parse(Repository.Source("anesthesia-base-units"));
+        using var archive = new SourceArchive(new MemoryStream(Files.Zip((member, Encoding.UTF8.GetBytes(text)), ("x.xlsx", [1]))));
+        Assert.Equal(mapping, definition.Files.FindIndex(m => archive.Has(m.Member)));
+        Assert.Single(definition.Files, m => archive.Has(m.Member));
+
+        var licensed = new MappedFile(archive, definition.Files[mapping], keepLevelOne: true, mayHoldLevelOne: true);
+        Assert.Equal([$"{expected}|5"], licensed.Read().Select(Flat));
+        var unlicensed = new MappedFile(archive, definition.Files[mapping], keepLevelOne: false, mayHoldLevelOne: true);
+        Assert.Empty(unlicensed.Read());
+        Assert.Equal(1, unlicensed.LevelOneRowsDropped);
     }
 
     private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("physician-fee-schedule"));

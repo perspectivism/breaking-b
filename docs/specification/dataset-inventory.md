@@ -158,6 +158,12 @@ The licensed tier needs two sets of terms accepted before its files are download
 | R2 contractor fees (First Coast) | `mpfsdb-fl03-c-2026.zip` | `869ab4d5cdc6ff85c1721d9e02ebde8119a7067577846aaceb0a7079f55b9ce5` |
 | R2 contractor fees (First Coast) | `mpfsdb-fl04-c-2026.zip` | `637e13309ab0a46b831bdc37be31385def77aae4387dd3a88371cae7a9d1e916` |
 | R2 contractor fees (First Coast) | `mpfsdb-fl99-c-2026.zip` | `b661527160e44040a1a3bc075cc1d10bd44eff006d8a324b05ac94d01d28ea75` |
+| R2 pricing | `2010anesbase.zip` | `19bd4115f854e04b3bbc9f2fa59ea70f623e78762e93bd4996896d8536e5817b` |
+| R2 pricing | `2011anesbasefin.zip` | `4d94a38083e2e40096ca9e04c20628dc688cd1a0da13c3afc96e0c59b0b6aeb9` |
+| R2 pricing | `2012anesbasefin.zip` | `ee7059f2ae7d03707883c9b681e17917073d6a1c76cf0181d7519cdadc993d35` |
+| R2 pricing | `2013-anesthesia-baseunits-cpt.zip` | `763ed13d679f96506d587593a924cdfb63b2811c29ea347c1e78895c6a767c1c` |
+| R2 pricing | `2014-anesthesia-baseunits-cpt.zip` | `67651ec3b982745a7920afeacb6c4f3e8daa30974ff543d4e1c73282407a36ab` |
+| R2 pricing | `2018-anesthesia-baseunits-cpt.zip` | `d4aaeb4822174e78870a7daf837f98f7d31294981fa28e9cd246cc33499babb6` |
 | R2 pricing | `2022-anesthesia-base-units-cpt-code.zip` | `3fbb43abb6ef2f4ba7680995c94572d7cc69f503a1c123264565223b2e2502d1` |
 | R2 pricing | `26clabq4.zip` | `d6d0de8539519cc52dd51faaff53e6fbc008d38a03c528b0e351658e31b688f3` |
 | R2 pricing | `rvu26a.zip` | `91b9bdd5459bc4c19d4f8203410b29a672db37def2e70f01ef627b8b18fc7482` |
