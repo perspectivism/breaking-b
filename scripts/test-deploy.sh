@@ -502,10 +502,20 @@ t29e() {
 }
 check "the bundled deploy.sh removes its files when it stops early too" t29e
 
+world
+t29f() {
+  local script
+  for script in deploy teardown db-connect; do
+    (cd "$FAKE" && cat "$WORK/bundle/$script.sh" | PATH="$WORK/bin:$PATH" bash -s -- --help) >"$FAKE/out" 2>&1
+    [[ $? == 2 ]] && grep -qx "Usage:" "$FAKE/out" && grep -q "^  $script.sh " "$FAKE/out" || return 1
+  done
+}
+check "each bundled asset, piped, prints its own help, and db-connect.sh is one of them (DEP-01, DB-09)" t29f
+
 t29b() {
   ! "$ROOT/scripts/build/bundle-deploy.sh" --release 9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --template "$WORK/main.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
     ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest sha256:0 --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
-    ! grep -n "source \"\$HERE" "$WORK/bundle/deploy.sh" "$WORK/bundle/teardown.sh" | grep -v "type -t bb_value" >>"$FAKE/out"
+    ! grep -n "source \"\$HERE" "$WORK/bundle/deploy.sh" "$WORK/bundle/teardown.sh" "$WORK/bundle/db-connect.sh" | grep -v "type -t bb_value" >>"$FAKE/out"
 }
 check "the bundler refuses a release that is not a tag or a digest that is not one, and the assets source no repository file" t29b
 

@@ -195,7 +195,7 @@ test("[API-05] MCP: a field removed behind a local reference breaks", () => {
 
 function fakeGit(answers) {
   return (...args) => {
-    const answer = answers[args[0]];
+    const answer = answers[args.join(" ")] ?? answers[args[0]];
     if (answer instanceof Error) throw answer;
     return answer;
   };
@@ -207,11 +207,21 @@ test("[API-05] a shallow clone fails the check", () =>
 test("[API-05] before the first release there is nothing to compare", () =>
   assert.deepEqual(lastRelease(fakeGit({ "rev-parse": "false", tag: "" })), { tag: null }));
 
-test("[API-05] the newest reachable release tag is compared", () =>
+const merged = "tag --merged HEAD --list v* --sort=-v:refname";
+
+test("[API-05] the newest release in the branch's history is compared", () =>
   assert.deepEqual(
-    lastRelease(fakeGit({ "rev-parse": "false", tag: "v1.1.0\nv1.0.0", describe: "v1.1.0" })),
+    lastRelease(
+      fakeGit({ "rev-parse": "false", tag: "v1.2.0\nv1.1.0\nv1.0.0", [merged]: "v1.1.0\nv1.0.0" }),
+    ),
     { tag: "v1.1.0" },
   ));
+
+test("[API-05] a branch older than every release has nothing to compare, and says why", () => {
+  const found = lastRelease(fakeGit({ "rev-parse": "false", tag: "v1.0.0", [merged]: "" }));
+  assert.equal(found.tag, null);
+  assert.match(found.note, /began before the first release/);
+});
 
 test("[API-05] a git failure fails the check", () =>
   assert.throws(

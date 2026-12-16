@@ -107,7 +107,11 @@ readonly CERTIFICATE=breaking-b
 readonly PROVIDERS=(Microsoft.Consumption Microsoft.ContainerService Microsoft.DBforPostgreSQL Microsoft.KeyVault
   Microsoft.KubernetesConfiguration Microsoft.ManagedIdentity Microsoft.Network Microsoft.Storage)
 
-usage() { sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+# A bundled release asset carries its help in BB_USAGE, since piped it has no file to read.
+usage() {
+  if [[ -n ${BB_USAGE-} ]]; then printf '%s\n' "$BB_USAGE"; else sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//'; fi >&2
+  exit 2
+}
 
 ROOT=$(bb_root)
 SHOW=0

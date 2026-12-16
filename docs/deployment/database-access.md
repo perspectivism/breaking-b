@@ -52,16 +52,17 @@ When psql exits, or the script fails or is interrupted, it removes the relay pod
 - The Azure Kubernetes Service RBAC Writer role (RBAC: role-based access control) on the cluster's `breaking-b` namespace. `deploy.sh` gives it to the person who deploys; give it to others in the Azure portal, under the cluster's **Access control (IAM)**, scoped to the namespace. Writer can also run pods as any service account in that namespace, which can reach what those identities reach; give it only to people who operate the deployment.
 - A database login: you, or a group you are in, on the deployment's readers list (`--readers` in [deploy.sh](azure.md), or `BREAKINGB_READERS`). Readers have read-only access.
 
-**Connect:**
+**Connect:** each release has `db-connect.sh` as an asset, like `deploy.sh`; from a clone it is `deploy/scripts/db-connect.sh`.
 
 ```bash
-bash deploy/scripts/db-connect.sh --resource-group rg-breaking-b
+curl -sLO https://github.com/perspectivism/breaking-b/releases/download/v<version>/db-connect.sh
+bash db-connect.sh --resource-group rg-breaking-b
 ```
 
 With one deployment in the subscription, the deployment is found from its tags; otherwise add `--deployment-id`. To sign in as a group you are in, pass `--user "<group name>"`. Arguments after `--` go to psql:
 
 ```bash
-bash deploy/scripts/db-connect.sh --resource-group rg-breaking-b -- -c 'select count(*) from ref.hcpcs_code'
+bash db-connect.sh --resource-group rg-breaking-b -- -c 'select count(*) from ref.hcpcs_code'
 ```
 
 Every option is in [deploy flags](../reference/deploy-flags.md).

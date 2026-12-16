@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Makes the release assets deploy.sh and teardown.sh (Spec 2 CI-04, DEP-01):
+# Makes the release assets deploy.sh, teardown.sh and db-connect.sh (Spec 2
+# CI-04, DEP-01, DB-09):
 # each a single file that runs on its own, piped from curl or downloaded,
 # with scripts/lib/common.sh inline. deploy.sh also carries the compiled
 # Azure template and data/ai/models.json, written to a temporary directory
@@ -47,6 +48,15 @@ done
 # body FILE: the script without its first line (the interpreter line).
 body() { tail -n +2 "$1"; }
 
+# usage FILE: the script's help as BB_USAGE, which its usage() prints; piped
+# from curl, the script has no file of its own for usage() to read.
+usage() {
+  echo "BB_USAGE=\$(cat <<'$END'"
+  sed -n '/^# Usage:/,/^# Requires/p' "$1" | sed 's/^# \{0,1\}//'
+  echo "$END"
+  echo ')'
+}
+
 # The stamp lines must exist exactly once, or the asset would not install
 # the release it names.
 stamp() {
@@ -75,6 +85,7 @@ stamp() {
   cat "$models"
   echo "$END"
   echo 'export BB_TEMPLATE_FILE=$BB_BUNDLE_DIR/main.json BB_MODELS_FILE=$BB_BUNDLE_DIR/models.json'
+  usage "$root/deploy/scripts/deploy.sh"
   stamp "$root/deploy/scripts/deploy.sh" | tail -n +2
 } >"$out/deploy.sh"
 
@@ -84,9 +95,20 @@ stamp() {
   echo "# scripts/lib/common.sh inline, then deploy/scripts/teardown.sh."
   echo 'set -euo pipefail'
   body "$library"
+  usage "$root/deploy/scripts/teardown.sh"
   body "$root/deploy/scripts/teardown.sh"
 } >"$out/teardown.sh"
 
-chmod +x "$out/deploy.sh" "$out/teardown.sh"
-bash -n "$out/deploy.sh" && bash -n "$out/teardown.sh"
-echo "bundle-deploy: $out/deploy.sh and $out/teardown.sh for $release"
+{
+  echo '#!/usr/bin/env bash'
+  echo "# Breaking B $release db-connect.sh, bundled by scripts/build/bundle-deploy.sh:"
+  echo "# scripts/lib/common.sh inline, then deploy/scripts/db-connect.sh."
+  echo 'set -euo pipefail'
+  body "$library"
+  usage "$root/deploy/scripts/db-connect.sh"
+  body "$root/deploy/scripts/db-connect.sh"
+} >"$out/db-connect.sh"
+
+chmod +x "$out/deploy.sh" "$out/teardown.sh" "$out/db-connect.sh"
+bash -n "$out/deploy.sh" && bash -n "$out/teardown.sh" && bash -n "$out/db-connect.sh"
+echo "bundle-deploy: $out/deploy.sh, $out/teardown.sh and $out/db-connect.sh for $release"

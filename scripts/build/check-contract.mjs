@@ -199,10 +199,19 @@ export function lastRelease(run) {
         "This clone is shallow, so the last release cannot be found: fetch full history and tags (API-05).",
     };
   }
-  if (run("tag", "--list", "v*", "--sort=-v:refname") === "") {
+  if (run("tag", "--list", "v*") === "") {
     return { tag: null };
   }
-  return { tag: run("describe", "--tags", "--abbrev=0", "--match", "v*") };
+  // The newest release in this branch's history. A branch that began before the first release has none: its
+  // contract cannot have broken one, and CI checks the pull request's merge with main, which has them.
+  const reachable = run("tag", "--merged", "HEAD", "--list", "v*", "--sort=-v:refname");
+  if (reachable === "") {
+    return {
+      tag: null,
+      note: "This branch began before the first release, so it has no release to compare with; rebase onto main to compare (API-05).",
+    };
+  }
+  return { tag: reachable.split("\n")[0] };
 }
 
 function git(...args) {
@@ -214,13 +223,13 @@ function git(...args) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const { tag, error } = lastRelease(git);
+  const { tag, error, note } = lastRelease(git);
   if (error) {
     console.error(error);
     process.exit(1);
   }
   if (tag === null) {
-    console.log("No release tag yet, so no contract to compare with (API-05).");
+    console.log(note ?? "No release tag yet, so no contract to compare with (API-05).");
     process.exit(0);
   }
   const problems = [];

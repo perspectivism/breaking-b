@@ -31,7 +31,11 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)
 [[ $(type -t bb_value) == function ]] || source "$HERE/../../scripts/lib/common.sh"
 
 readonly NAMESPACE=breaking-b
-usage() { sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+# A bundled release asset carries its help in BB_USAGE, since piped it has no file to read.
+usage() {
+  if [[ -n ${BB_USAGE-} ]]; then printf '%s\n' "$BB_USAGE"; else sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed 's/^# \{0,1\}//'; fi >&2
+  exit 2
+}
 
 PURGE=0
 [[ -f deploy.env ]] && BB_CONFIG=deploy.env
