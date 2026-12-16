@@ -475,6 +475,28 @@ public sealed class PhysicianTests
     }
 
     [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "physician-fee-schedule.same-day-reduction")]
+    public void From_2027_a_separately_paid_visit_with_a_zero_day_procedure_is_not_priced_in_full()
+    {
+        // CY 2027 PFS final rule (91 FR 70992, 2026-11-09): from 2027-01-01, all but the highest-valued service are paid
+        // 20 percent less when an office or outpatient visit is billed the same day, by the same practitioner, as a
+        // procedure with a 0-day global period. Not calculated in this version, so neither line is paid in full.
+        static IReadOnlyList<string> Allowed(string day, params string[] visitModifiers) =>
+            [.. Assert.IsType<Encounter>(Price(Request(
+                Line("1", Visit, On(day), modifiers: visitModifiers) with { Setting = "nonFacility", Qualifying = false },
+                Line("2", MinorProcedure, On(day)) with { Setting = "nonFacility", Qualifying = false }), World with { PaymentModifiers = Confirmed }).Requested)
+                .Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show())];
+
+        Assert.Equal([ReasonCodes.NotImplementedInRelease, ReasonCodes.NotImplementedInRelease], Allowed("2027-01-15", Apart));
+
+        // Before 2027, and in 2027 without the visit's modifier, the rule does not apply: (2 + 1.5 + 0.1) x 30 = 108.00 and
+        // (2 + 1 + 0.5) x 30 = 105.00.
+        Assert.Equal(["108.00", "105.00"], Allowed("2026-12-31", Apart));
+        Assert.Equal(["108.00", "105.00"], Allowed("2027-01-15"));
+    }
+
+    [Fact]
     [Trait("Req", "PS-09")]
     [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
     public void A_diagnostic_reduction_with_a_contractor_priced_service_is_not_estimated()

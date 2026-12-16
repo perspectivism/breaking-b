@@ -20,6 +20,7 @@ public sealed class PhysicianSystem : PaymentSystem
     internal const string Mips = "physician-fee-schedule.mips";
     internal const string Modifiers = "physician-fee-schedule.modifiers";
     internal const string MultipleProcedures = "physician-fee-schedule.multiple-procedures";
+    internal const string SameDayReduction = "physician-fee-schedule.same-day-reduction";
     internal const string ParticipationRule = "physician-fee-schedule.participation";
     internal const string Practitioner = "physician-fee-schedule.practitioner";
     internal const string QualifyingRule = "physician-fee-schedule.qualifying";
@@ -85,6 +86,7 @@ public sealed class PhysicianSystem : PaymentSystem
         new ParticipationRule(9),
         // Both sides of a bilateral procedure pay the lesser of their total charge and its amount, except under
         // indicator 3, which pays each side on its own (RVU file layout, bilateral surgery indicator).
+        new SameDayVisitRule(11),
         new ChargeCap(LesserOf, 10, otherSide: (line, encounter) => RateOf(line)?.Bilateral is "0" or "1" or "2" ? PhysicianLines.OtherSide(line, encounter) : null),
     ];
 

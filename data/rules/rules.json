@@ -1239,7 +1239,7 @@
       "system": "physician-fee-schedule",
       "name": "Same-day visit and procedure reduction, from 2027",
       "status": "not_implemented",
-      "limits": "The visit is marked by a Level I modifier, which needs an Admin's confirmation (ADR 0021).",
+      "limits": "Not calculated. The final rule pays all but the highest-valued service 20 percent less when an office or outpatient visit is billed the same day, by the same practitioner, as a procedure with a 0-day global period. From 2027-01-01, a line with the modifier an Admin confirmed for separate payment and a 0-day global procedure on the same day by the same practitioner are left unpriced with this reason, not paid in full. Telling office and outpatient visits from other visits needs their Level I codes (open item).",
       "evidence": "unverified",
       "sources": [
         {

@@ -217,6 +217,47 @@ internal sealed class BilateralRule(int position) : Adjustment
 /// session (40.6.A), except a return to the operating room for complications, which the complications rule alone prices
 /// (40.4.C, and 40.6.D).
 /// </summary>
+/// <summary>
+/// From 2027, all but the highest-valued service are paid 20 percent less when an office or outpatient visit is billed
+/// the same day, by the same practitioner (or one of the same specialty in the same group practice), as a service with a
+/// 0-day global period (CY 2027 PFS final rule, 91 FR 70992, November 9, 2026, on separately identifiable visits). The visit is
+/// marked by the modifier an Admin confirmed for separate payment (ADR 0021). This version does not calculate it: rather
+/// than pay those lines in full, it leaves them unpriced and says why.
+/// </summary>
+internal sealed class SameDayVisitRule(int position) : Adjustment
+{
+    private static readonly DateOnly Start = new(2027, 1, 1);
+
+    public override string Rule => PhysicianSystem.SameDayReduction;
+
+    public override int Position => position;
+
+    public override DateRange Dates => new(Start, DateOnly.MaxValue);
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (line.Line.DateOfService < Start || !(Visit(line) || ZeroDay(line)))
+        {
+            return null;
+        }
+
+        var same = encounter.Where(o => o.Line.DateOfService == line.Line.DateOfService && PhysicianLines.SamePractitioner(o, line)).ToList();
+        return same.Any(Visit) && same.Any(o => ZeroDay(o) && !Visit(o)) ? $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}" : null;
+    }
+
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
+        Link(line, encounter) is null ? null : new(ReasonCodes.NotImplementedInRelease, ("what", "the 2027 reduction of 20 percent to all but the highest-valued service when an office or outpatient visit is billed the same day as a procedure with a 0-day global period"));
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        // Never reached: Lacks leaves every linked line unpriced.
+    }
+
+    private static bool Visit(LineContext line) => PaymentModifierRoles.Has(line, PaymentModifierRoles.SeparatePayment);
+
+    private static bool ZeroDay(LineContext line) => PhysicianSystem.RateOf(line)?.GlobalDays == "000";
+}
+
 internal sealed class MultipleProcedureRule(int position) : Adjustment
 {
     private const string Surgery = "surgery";
