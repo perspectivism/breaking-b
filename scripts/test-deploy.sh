@@ -265,6 +265,19 @@ t7() { deploy --yes && [[ $(jq -r '.parameters.name.value' "$FAKE/params.json") 
 check "the default name is breakingb with a random suffix (DEP-02)" t7
 
 world
+t7b() {
+  deploy --yes --name breakingbsyn --size standard --ai on --defender on --budget 700 || return 1
+  first=$(jq -c '.parameters.aiDeployments.value' "$FAKE/params.json")
+  # An update with only the group and name keeps every setting; a flag still changes one.
+  deploy --yes --name breakingbsyn && grep -q "Updating: the defaults are the settings of breaking-b-breakingbsyn" "$FAKE/out" &&
+    [[ $(param size) == '"standard"' && $(param aiEnabled) == true && $(param defender) == true && $(param budgetAmount) == 700 ]] &&
+    [[ $(param aiDeployments) == "$first" ]] || return 1
+  deploy --yes --name breakingbsyn --size large && [[ $(param size) == '"large"' && $(param defender) == true ]] &&
+    [[ $(param aiDeployments | jq -c '[.[].capacity] | unique') == "[100]" && $(param budgetAmount) != 700 ]]
+}
+check "an update starts from the deployment's last settings, and a flag still changes one (DEP-02)" t7b
+
+world
 echo '{"value": [{"actions": ["*/read"], "notActions": []}]}' >"$FAKE/permissions.json"
 t8() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "You may not create resource groups" "$FAKE/out"; }
 check "missing permission stops before anything is created and names what is needed (DEP-04, DS-07)" t8

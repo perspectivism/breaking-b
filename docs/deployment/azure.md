@@ -82,7 +82,7 @@ Run `deploy.sh --show-endpoints` from any signed-in machine to print it again fr
 
 ## Run it again or change settings
 
-Running `deploy.sh` again with the same resource group and `--name` updates the deployment in place; the database and its data stay. [Upgrade](upgrade.md) covers moving to a new release.
+Running `deploy.sh` again with the same resource group and `--name` updates the deployment in place, starting from the settings it last ran with; the database and its data stay. [Upgrade](upgrade.md) covers moving to a new release.
 
 The release's `deploy.sh` also names the commit its tag pointed to when it was released, and Flux reads its manifests at that commit, so moving the tag later changes nothing in your cluster. A `deploy.sh` from a checkout, or `--release` naming another release, uses the tag.
 

@@ -26,7 +26,7 @@ Run the new release's `deploy.sh` with the same resource group and `--name`, as 
 curl -sL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash -s -- --resource-group rg-breaking-b --name <name>
 ```
 
-It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. Azure Kubernetes Service (AKS) applies Kubernetes patches and node images by itself.
+It starts from the settings the deployment last ran with, such as its size, hostname, AI models and budget; a flag, variable or config file changes one. It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. Azure Kubernetes Service (AKS) applies Kubernetes patches and node images by itself.
 
 ## Helm into your own cluster
 

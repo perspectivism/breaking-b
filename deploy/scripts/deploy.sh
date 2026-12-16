@@ -407,17 +407,32 @@ if ((AFTER)); then
 fi
 
 bb_step "2. Settings"
-LOCATION=$(lower "$(bb_value LOCATION eastus2 "Region")")
 GROUP=$(bb_value RESOURCE_GROUP rg-breaking-b "Resource group")
 random_name() { printf 'breakingb%s' "$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 5)"; }
 NAME_DEFAULT=$(random_name)
 NAME=$(bb_value NAME "$NAME_DEFAULT" "Name prefix")
 [[ $NAME =~ ^[a-z][a-z0-9]{2,15}$ ]] || bb_die "The name prefix is 3 to 16 lowercase letters and digits, starting with a letter: $NAME"
-SIZE=$(bb_value SIZE small "Size (small, standard, large)")
+# An update starts from the settings the deployment last ran with; a flag,
+# variable or config file still changes one (DEP-02).
+PREVIOUS='{}'
+if [[ $(az group exists -n "$GROUP") == true ]]; then
+  previous=$(bb_optional DEPLOYMENT_ID)
+  previous=$(bb_deployment_name "$GROUP" "${previous:-$NAME}")
+  [[ -z $previous ]] || PREVIOUS=$(az deployment group show -g "$GROUP" -n "$previous" --query properties.parameters -o json 2>/dev/null || echo '{}')
+  [[ $PREVIOUS == '{}' ]] || bb_info "Updating: the defaults are the settings of $previous."
+fi
+# was KEY DEFAULT: the setting the deployment last ran with, as asked for.
+was() {
+  jq -r --arg k "$1" --arg d "$2" '.[$k].value // $d
+    | if type == "boolean" then (if . then "on" else "off" end) elif type == "array" then join(",") else tostring end' <<<"$PREVIOUS"
+}
+LOCATION=$(lower "$(bb_value LOCATION "$(was location eastus2)" "Region")")
+SIZE=$(bb_value SIZE "$(was size small)" "Size (small, standard, large)")
 [[ $SIZE =~ ^(small|standard|large)$ ]] || bb_die "The size is small, standard or large, not $SIZE."
-HOST=$(lower "$(bb_value HOSTNAME "" "Hostname people use, such as breaking-b.example.com (a domain you own)")")
+HOST=$(lower "$(bb_value HOSTNAME "$(was hostname "")" "Hostname people use, such as breaking-b.example.com (a domain you own)")")
 [[ $HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || bb_die "Not a hostname: $HOST"
 DNS_ZONE=$(bb_optional DNS_ZONE)
+DNS_ZONE=${DNS_ZONE:-$(was dnsZoneResourceId "")}
 if [[ -n $DNS_ZONE ]]; then
   zone_name=$(az resource show --ids "$DNS_ZONE" --query name -o tsv 2>/dev/null) ||
     bb_die "No DNS zone $DNS_ZONE, or you may not read it."
@@ -425,17 +440,17 @@ if [[ -n $DNS_ZONE ]]; then
 fi
 CERTIFICATE_FILE=$(bb_optional CERTIFICATE_FILE)
 [[ -z $CERTIFICATE_FILE || -r $CERTIFICATE_FILE ]] || bb_die "Cannot read the certificate file $CERTIFICATE_FILE."
-AI=$(bb_value AI off "AI features (on, off)")
+AI=$(bb_value AI "$(was aiEnabled off)" "AI features (on, off)")
 # opt NAME DEFAULT: a setting DEP-02 does not ask for.
 opt() { local value; value=$(bb_optional "$1"); printf '%s' "${value:-$2}"; }
-ZONES=$(opt ZONE_REDUNDANT off)
+ZONES=$(opt ZONE_REDUNDANT "$(was zoneRedundant off)")
 if on "$ZONES" && [[ $SIZE == small ]]; then
   bb_warn "Zone redundancy needs standard or large; small stays in one zone."
   ZONES=off
 fi
 # Optional security features, off by default for their cost (SEC-15).
-DEFENDER=$(opt DEFENDER off)
-AUDIT_LOGS=$(opt AUDIT_LOGS off)
+DEFENDER=$(opt DEFENDER "$(was defender off)")
+AUDIT_LOGS=$(opt AUDIT_LOGS "$(was auditLogs off)")
 RELEASE=$(bb_value RELEASE "$STAMPED_RELEASE" "Release to install, such as v1.2.0")
 [[ $RELEASE =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] || bb_die "Not a release tag: $RELEASE"
 DIGEST=$(bb_value IMAGE_DIGEST "$STAMPED_IMAGE_DIGEST" "Image digest of $RELEASE (sha256:...)")
@@ -444,10 +459,12 @@ DIGEST=$(bb_value IMAGE_DIGEST "$STAMPED_IMAGE_DIGEST" "Image digest of $RELEASE
 # cannot change; another release, or a checkout, is read at its tag.
 RELEASE_COMMIT=""
 [[ $RELEASE != "$STAMPED_RELEASE" ]] || RELEASE_COMMIT=$STAMPED_RELEASE_COMMIT
-BUDGET=$(opt BUDGET "$((($(cost "$SIZE") + 99) / 100 * 100))")
+BUDGET=$((($(cost "$SIZE") + 99) / 100 * 100))
+[[ $SIZE != "$(was size "")" ]] || BUDGET=$(was budgetAmount "$BUDGET")
+BUDGET=$(opt BUDGET "$BUDGET")
 [[ $BUDGET =~ ^[1-9][0-9]*$ ]] || bb_die "The budget is a whole number of US dollars."
-BUDGET_EMAIL=$(opt BUDGET_EMAIL "$(az account show --query user.name -o tsv)")
-CIDRS=$(bb_optional API_SERVER_CIDRS)
+BUDGET_EMAIL=$(opt BUDGET_EMAIL "$(was budgetEmails "$(az account show --query user.name -o tsv)")")
+CIDRS=$(opt API_SERVER_CIDRS "$(was apiServerAllowedCidrs "")")
 ID=$(bb_optional DEPLOYMENT_ID)
 ATTENTION=()
 # attend NOTE: something left for the operator, shown now and in the summary.
@@ -675,9 +692,13 @@ AI_DEPLOYMENTS='[]'
 AI_PLAN=()
 LIMITS='{}'
 if on "$AI"; then
-  AI_SKU=$(bb_value AI_SKU DataZoneStandard "AI deployment type")
+  # ran ROLE FIELD: what the deployment last ran a role's model with, if anything.
+  ran() { jq -r --arg r "$1" --arg f "$2" '[.aiDeployments.value[]? | select(.role == $r or $r == "")][0][$f] // empty | tostring' <<<"$PREVIOUS"; }
+  sku=$(ran "" sku)
+  AI_SKU=$(bb_value AI_SKU "${sku:-DataZoneStandard}" "AI deployment type")
   # The size presets' planned capacity (docs/specification/deployment.md#size-presets).
   case $SIZE in small) capacity=30 ;; standard) capacity=60 ;; large) capacity=100 ;; esac
+  [[ $SIZE != "$(was size "")" || -z $(ran "" capacity) ]] || capacity=$(ran "" capacity)
   AI_CAPACITY=$(bb_value AI_CAPACITY "$capacity" "Capacity for each model deployment, thousands of tokens per minute")
   [[ $AI_CAPACITY =~ ^[1-9][0-9]*$ ]] || bb_die "The AI capacity is a whole number of thousands of tokens per minute."
   MODELS_JSON=$(bb_az_json cognitiveservices model list -l "$LOCATION")
@@ -687,7 +708,9 @@ if on "$AI"; then
   planned='{}'
   while IFS= read -r role; do
     key=$(tr '[:lower:]' '[:upper:]' <<<"$role")
-    wanted=$(bb_value "AI_MODEL_$key" "$(bb_model_default "$role" model)" "Model for $role")
+    wanted=$(bb_model_default "$role" model)
+    [[ -z $(ran "$role" model) ]] || wanted=$(ran "$role" model)@$(ran "$role" version)
+    wanted=$(bb_value "AI_MODEL_$key" "$wanted" "Model for $role")
     model=${wanted%@*}
     version=""
     [[ $wanted == *@* ]] && version=${wanted#*@}
