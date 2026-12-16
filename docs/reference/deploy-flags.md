@@ -51,6 +51,7 @@ file; flags win, then the environment, then the file, then a prompt):
   --users LIST               USERS: the same, for the User role
   --readers LIST             READERS: the same, for read-only database access
   --no-deployer-admin        NO_DEPLOYER_ADMIN=1: do not make yourself an Admin
+                             (a service principal deploying never is one)
   --ai on|off                AI: AI features (default off)
   --ai-sku NAME              AI_SKU, the deployment type
                              (default DataZoneStandard)

@@ -41,6 +41,7 @@
 #   --users LIST               USERS: the same, for the User role
 #   --readers LIST             READERS: the same, for read-only database access
 #   --no-deployer-admin        NO_DEPLOYER_ADMIN=1: do not make yourself an Admin
+#                              (a service principal deploying never is one)
 #   --ai on|off                AI: AI features (default off)
 #   --ai-sku NAME              AI_SKU, the deployment type
 #                              (default DataZoneStandard)
@@ -674,11 +675,14 @@ ADMINS=$PRINCIPALS
 if on "$(bb_optional NO_DEPLOYER_ADMIN)"; then
   [[ $(jq length <<<"$ADMINS") -gt 0 ]] ||
     bb_die "--no-deployer-admin needs at least one user in BREAKINGB_ADMINS; nobody would be an Admin (IAM-04)."
-else
-  ADMINS=$(jq -c --arg id "$DEPLOYER" --arg type "$DEPLOYER_TYPE" 'if any(.[]; .objectId == $id) then . else . + [{objectId: $id, type: $type, name: "you"}] end' <<<"$ADMINS")
+elif [[ $DEPLOYER_TYPE == User ]]; then
+  ADMINS=$(jq -c --arg id "$DEPLOYER" 'if any(.[]; .objectId == $id) then . else . + [{objectId: $id, type: "User", name: "you"}] end' <<<"$ADMINS")
 fi
-[[ $DEPLOYER_TYPE == User ]] || [[ $(jq '[.[] | select(.type != "ServicePrincipal")] | length' <<<"$ADMINS") -gt 0 ]] ||
-  bb_die "A service principal cannot sign in to the web app; name an Admin in BREAKINGB_ADMINS."
+# A service principal is never made an Admin: it cannot sign in to the web
+# app, and the role would only give a pipeline's identity rights it does not
+# need. Someone who can sign in must be named instead (IAM-04).
+[[ $DEPLOYER_TYPE == User ]] || [[ $(jq length <<<"$ADMINS") -gt 0 ]] ||
+  bb_die "You are signed in as a service principal, which cannot sign in to the web app and is never made an Admin. Name the Admins with --admins (a group is easiest to keep up to date)."
 principals User "$(bb_optional USERS)"
 USERS=$PRINCIPALS
 principals "database reader" "$(bb_optional READERS)"

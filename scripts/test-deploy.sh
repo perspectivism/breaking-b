@@ -27,10 +27,11 @@ readonly ALICE=00000000-0000-0000-0000-00000000000b
 readonly TEAM=00000000-0000-0000-0000-00000000000c
 readonly TWIN1=00000000-0000-0000-0000-00000000000d
 readonly TWIN2=00000000-0000-0000-0000-00000000000e
+readonly PIPELINE=00000000-0000-0000-0000-00000000000f
 DIGEST=sha256:$(printf '0%.0s' {1..64})
 readonly DIGEST
 readonly RG_ID=/subscriptions/$SUB/resourceGroups/rg-synthetic
-export SUB RG_ID ME
+export SUB RG_ID ME PIPELINE
 
 # A synthetic compiled template: deploy.sh reads only the size presets.
 jq -n '{variables: {presets: {
@@ -49,7 +50,8 @@ case "$*" in
   "version -o json") jq -n --arg v "$(cat "$FAKE/az-version")" '{"azure-cli": $v}' ;;
   "account show") echo '{}' ;;
   "account show --query id -o tsv") echo "$SUB" ;;
-  "account show --query user.type -o tsv") echo user ;;
+  "account show --query user.type -o tsv") cat "$FAKE/user-type" 2>/dev/null || echo user ;;
+  "ad sp show --id "*) echo "$PIPELINE" ;;
   "account show --query user.name -o tsv") echo jane@example.com ;;
   "account list "*) echo "$SUB" ;;
   "account set "*) ;;
@@ -338,6 +340,15 @@ check "a display name that one user has, and a group's object ID, are accepted (
 world
 t10c() { ! deploy --yes --name breakingbsyn --admins "Synthetic twins" && [[ $(created) == 0 ]] && grep -q "Synthetic twins names 2 users or groups" "$FAKE/out" && grep -q "Group Synthetic twins $TWIN1" "$FAKE/out" && grep -q "Group Synthetic twins $TWIN2" "$FAKE/out"; }
 check "a display name that several groups share stops the script and lists them (IAM-05)" t10c
+
+world
+echo servicePrincipal >"$FAKE/user-type"
+t10h() {
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "never made an Admin. Name the Admins with --admins" "$FAKE/out" || return 1
+  deploy --yes --name breakingbsyn --admins "Synthetic team" && [[ $(param admins) == "[{\"objectId\":\"$TEAM\",\"type\":\"Group\"}]" ]] &&
+    ! grep -q "$PIPELINE\",\"type\":\"ServicePrincipal" "$FAKE/params.json"
+}
+check "a service principal deploying is never made an Admin, and needs someone named who can sign in (IAM-04)" t10h
 
 world
 t10d() { ! deploy --yes --name breakingbsyn --users "Nobody synthetic" && [[ $(created) == 0 ]] && grep -q "No user or group Nobody synthetic in this tenant (in the User list)" "$FAKE/out"; }

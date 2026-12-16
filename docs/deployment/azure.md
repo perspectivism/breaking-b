@@ -92,7 +92,7 @@ The release's `deploy.sh` also names the commit its tag pointed to when it was r
 
 1. Create an Entra application, or a user-assigned managed identity, with the roles [Prerequisites](#prerequisites) lists for the person deploying.
 2. Add a federated credential to it with the issuer `https://token.actions.githubusercontent.com`, the audience `api://AzureADTokenExchange` and the subject `repo:<owner>/<repository>:environment:azure`, so only jobs in that environment can use it ([Deploy to Azure App Service by using GitHub Actions](https://learn.microsoft.com/azure/app-service/deploy-github-actions#manually-set-up-a-github-actions-workflow), retrieved 2026-12-11).
-3. In GitHub, create the environment `azure` with required reviewers, and give it the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` (identifiers, not secrets) and `BREAKINGB_DEPLOY_ENV`: the lines of a `deploy.env` (copy `deploy.env.example`). The identity is not a person, so set the Admins and the budget email there, with `BREAKINGB_NO_DEPLOYER_ADMIN=1`.
+3. In GitHub, create the environment `azure` with required reviewers, and give it the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` (identifiers, not secrets) and `BREAKINGB_DEPLOY_ENV`: the lines of a `deploy.env` (copy `deploy.env.example`). The identity is not a person and is never made an Admin, so set `BREAKINGB_ADMINS` (a group is easiest to keep up to date) and the budget email there.
 4. Run **Deploy** with the release tag. It previews the changes (**what-if**) unless you clear that box.
 
 ## Remove it
