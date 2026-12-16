@@ -78,7 +78,7 @@ public sealed class PhysicianSystem : PaymentSystem
         new InjectionRule(1),
         new BilateralRule(2),
 
-        // Multiple surgeries are ranked by their fee schedule amounts (chapter 12, 40.6.C.6), so before the shares of
+        // Multiple surgeries are ranked by their fee schedule amounts (chapter 12, 40.6.C.10), so before the shares of
         // split care and of two surgeons, which each surgeon is paid of that amount (40.4, 40.8.C).
         new MultipleProcedureRule(3),
         new GlobalShareRule(4),

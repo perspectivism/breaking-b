@@ -72,6 +72,10 @@ public sealed class PhysicianTests
     private const string MinorProcedure = "G0103";
     private const string LargeMinorProcedure = "G0129";
 
+    // Synthetic 0-day rows: a bilateral procedure, and a status C surgery the contractor lists no fee for.
+    private const string ZeroDayPair = "G0106";
+    private const string ContractorZeroDay = "G0076";
+
     // Synthetic modifiers in the Level I shape, each confirmed for one payment rule as an Admin would (ADR 0021). The
     // return to the operating room is also paid apart from the global package, as the manual lists it among those.
     private const string Bilaterally = "9A";
@@ -156,6 +160,8 @@ public sealed class PhysicianTests
             (DocumentedSurgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", assistant: "2", coSurgeons: "1", team: "0", globalDays: "090", shares: new(0.10m, 0.70m, 0.20m))),
             (MinorProcedure, "", Rate("A", 2, 1, 1, 0.5m, multiple: "2", coSurgeons: "0", globalDays: "000", shares: new(0, 0, 0))),
             (LargeMinorProcedure, "", Rate("A", 5, 4, 3, 1, multiple: "2", globalDays: "000", shares: new(0, 0, 0))),
+            (ZeroDayPair, "", Rate("A", 1, 1, 1, 0, multiple: "2", bilateral: "1", globalDays: "000", shares: new(0, 0, 0))),
+            (ContractorZeroDay, "", Rate("C", 0, 0, 0, 0, multiple: "2", globalDays: "000")),
         ];
 
     private static readonly (string Contractor, string Locality, Gpci Gpci)[] Indices =
@@ -186,7 +192,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -523,19 +529,70 @@ public sealed class PhysicianTests
         Assert.Equal(["108.00", "105.00"], SameDay("2026-12-31", [Apart], [MinorProcedure], confirmed: false));
     }
 
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "physician-fee-schedule.same-day-reduction")]
+    public void Until_the_same_day_visits_are_confirmed_no_amount_they_could_change_is_priced()
+    {
+        string[] unconfirmed = [ReasonCodes.ModifierRuleUnconfirmed, ReasonCodes.ModifierRuleUnconfirmed, ReasonCodes.ModifierRuleUnconfirmed];
+
+        // A surgery of another global period that day ranks with the visit and the 0-day surgery.
+        Assert.Equal(unconfirmed, SameDay("2027-01-15", [Apart], [LargeMinorProcedure, SmallSurgery], confirmed: false));
+
+        // A second visit of the day may be one too.
+        Assert.Equal(unconfirmed, Allowed(SameDayLines("2027-01-15", [Apart], [Line("2", Visit, On("2027-01-15"), modifiers: [Apart])], confirmed: false, surgeries: [MinorProcedure])));
+
+        // So may a visit with a Level I modifier no Admin confirmed.
+        Assert.Equal([ReasonCodes.ModifierRuleUnconfirmed, ReasonCodes.ModifierRuleUnconfirmed], SameDay("2027-01-15", [LevelOneShaped], [MinorProcedure], confirmed: false));
+
+        // A surgery paid apart from its own global package is no visit: the return to the operating room, nonfacility
+        // (5 + 4 + 1) x 30 = 300.00 at its intraoperative 70 percent, 210.00, is not ranked; the 0-day procedure pays in full.
+        var returned = Price(
+            Request(Line("1", MajorSurgery, On("2027-01-15"), modifiers: [Returned]) with { Setting = "nonFacility", Qualifying = false }, Line("2", MinorProcedure, On("2027-01-15")) with { Setting = "nonFacility", Qualifying = false }),
+            World with { PaymentModifiers = Confirmed }).Requested;
+        Assert.Equal(["210.00", "105.00"], Allowed(returned!));
+
+        // Beside a visit, the return to the operating room is still not ranked, so it is priced; the others wait.
+        var withVisit = Allowed(SameDayLines("2027-01-15", [Apart], [Line("2", MajorSurgery, On("2027-01-15"), modifiers: [Returned])], confirmed: false, surgeries: [MinorProcedure]));
+        Assert.Equal([ReasonCodes.ModifierRuleUnconfirmed, "210.00", ReasonCodes.ModifierRuleUnconfirmed], withVisit);
+
+        // Imaging (multiple procedure indicator 4) is no visit, whatever its modifiers: the visit without one, nonfacility
+        // 108.00, and the 0-day procedure, 105.00, are priced as before 2027.
+        var imaging = Allowed(SameDayLines("2027-01-15", [], [Line("2", Imaging, On("2027-01-15"), modifiers: [LevelOneShaped])], confirmed: false, surgeries: [MinorProcedure]));
+        Assert.Equal(["108.00", "105.00"], [imaging[0], imaging[2]]);
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.same-day-reduction")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    public void A_bilateral_zero_day_procedure_ranks_at_its_bilateral_amount()
+    {
+        // Nonfacility: (1 + 1 + 0) x 30 = 60.00 a side; both sides 90.00, below the visit's 108.00. The visit pays in full;
+        // the procedure, the only surgery, 20 percent less (R14071OTN, 1.1.4): 72.00 on one line, or 36.00 a side.
+        Assert.Equal(["108.00", "72.00"], Allowed(SameDayLines("2027-01-15", [Apart], [Line("2", ZeroDayPair, On("2027-01-15"), modifiers: [Bilaterally])])));
+        Assert.Equal(["108.00", "36.00", "36.00"], Allowed(SameDayLines("2027-01-15", [Apart], [Line("2", ZeroDayPair, On("2027-01-15"), modifiers: ["RT"]), Line("3", ZeroDayPair, On("2027-01-15"), modifiers: ["LT"])])));
+    }
+
     // The visit, then the surgeries, by one practitioner on one day, in the non-facility setting.
-    private static string[] SameDay(string day, string[] visitModifiers, string[] surgeries, int visitUnits = 1, bool confirmed = true)
+    private static string[] SameDay(string day, string[] visitModifiers, string[] surgeries, int visitUnits = 1, bool confirmed = true) =>
+        Allowed(SameDayLines(day, visitModifiers, [], visitUnits, confirmed, surgeries));
+
+    private static Encounter SameDayLines(string day, string[] visitModifiers, LineRequest[] others, int visitUnits = 1, bool confirmed = true, string[]? surgeries = null)
     {
         var modifiers = confirmed
             ? new Dictionary<string, IReadOnlyList<string>>(Confirmed) { ["same-day-visit-codes"] = [Visit], ["same-day-visit-modifier"] = [Apart] }
             : Confirmed;
         LineRequest[] lines =
         [
-            Line("1", Visit, On(day), modifiers: visitModifiers) with { Setting = "nonFacility", Qualifying = false, Units = visitUnits },
-            .. surgeries.Select((c, i) => Line((i + 2).ToString(CultureInfo.InvariantCulture), c, On(day)) with { Setting = "nonFacility", Qualifying = false }),
+            Line("1", Visit, On(day), modifiers: visitModifiers) with { Units = visitUnits },
+            .. others,
+            .. (surgeries ?? []).Select((c, i) => Line((i + 2 + others.Length).ToString(CultureInfo.InvariantCulture), c, On(day))),
         ];
-        return [.. Assert.IsType<Encounter>(Price(Request(lines), World with { PaymentModifiers = modifiers }).Requested).Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show())];
+        return Assert.IsType<Encounter>(Price(Request([.. lines.Select(l => l with { Setting = "nonFacility", Qualifying = false })]), World with { PaymentModifiers = modifiers }).Requested);
     }
+
+    private static string[] Allowed(Encounter encounter) => [.. encounter.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show())];
 
     [Fact]
     [Trait("Req", "PS-09")]
@@ -859,7 +916,7 @@ public sealed class PhysicianTests
         Assert.Equal(["202.50", "202.50", "52.50"], bilateral!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
     }
 
-    // Surgeries are ranked by their fee schedule amounts (chapter 12, 40.6.C.6), not by the share of split care or of two
+    // Surgeries are ranked by their fee schedule amounts (chapter 12, 40.6.C.10), not by the share of split care or of two
     // surgeons that is paid of them (40.4, 40.8.C).
     [Fact]
     [Trait("Req", "ENG-03")]
@@ -1065,6 +1122,31 @@ public sealed class PhysicianTests
         var lines = Enumerable.Range(1, 6).Select(i => Surgical(SmallSurgery, i.ToString(CultureInfo.InvariantCulture))).ToArray();
         var encounter = Price(Request(lines)).Requested;
         Assert.Equal(ReasonCodes.ByReport, encounter.Estimate("6").Amounts[AmountKind.Allowed].Show());
+
+        // A visit ranked with them from 2027 is no surgery (40.6.C.12): with five 0-day procedures, none is the sixth.
+        // Nonfacility: the visit 108.00 in full, each procedure (2 + 1 + 0.5) x 30 = 105.00 at half.
+        Assert.Equal(["108.00", "52.50", "52.50", "52.50", "52.50", "52.50"], SameDay("2027-01-15", [Apart], [.. Enumerable.Repeat(MinorProcedure, 5)]));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.bilateral")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Both_sides_on_one_line_rank_at_their_150_percent()
+    {
+        // Facility: 1.17 x 30 = 35.10 a side, 52.65 for both on one line (40.7.C), below the other surgery's
+        // (2 + 1 + 0.5) x 30 = 105.00. That pays in full; both sides half, 26.325 rounded to 26.33 (40.6.C.16).
+        Assert.Equal(["26.33", "105.00"], AllowedConfirming(Surgical(OddCentSides, "1", Bilaterally), Surgical(SmallSurgery, "2")));
+    }
+
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Without_a_contractor_fee_for_one_surgery_the_others_of_the_day_are_not_ranked()
+    {
+        // The status C surgery has no amount to rank by, so the other is withheld rather than paid in full.
+        var lines = Assert.IsType<Encounter>(Price(Request(Surgical(ContractorZeroDay, "1") with { Zip = Listed }, Surgical(SmallSurgery, "2") with { Zip = Listed })).Requested).Lines;
+        Assert.Equal(ReasonCodes.LinkedLineUnavailable, lines[1].Unavailable?.Code ?? lines[1].Estimates[0].Amounts[AmountKind.Allowed].Show());
     }
 
     [Fact]
@@ -1183,9 +1265,9 @@ public sealed class PhysicianTests
     }
 
     // The non-participating amount is rounded to the cent before the limiting charge is taken of it. CMS's payment amount
-    // file layout describes one multiplication by 109.25 percent (PF27PA, retrieved 2026-12-16), but the amounts Medicare
-    // contractors publish follow the rounded chain: of the 2026 schedules of WPS (Iowa) and First Coast (Florida locality
-    // 03), every limiting charge matches it, and those where the two differ (1,852 and 175 rows) match only it.
+    // file layout describes one multiplication by 109.25 percent (PF27PA, retrieved 2026-12-16), but the limiting charges in
+    // Medicare contractors' published fee schedules follow the rounded chain (WPS for Iowa and First Coast for Florida,
+    // checked 2026-12-16).
     [Fact]
     [Trait("Req", "ADJ-02")]
     [Trait("Rule", "physician-fee-schedule.limiting-charge")]

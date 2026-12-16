@@ -252,10 +252,15 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
                 : null;
         }
 
-        return PhysicianLines.Indicated(line) is { } rate && Category(rate) is { } category && !(category == Surgery && PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom))
+        return Ranking(line) is { } rate && Category(rate) is { } category && !(category == Surgery && PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom))
             ? Key(line, category)
             : null;
     }
+
+    // The row a line ranks by: that of a line with an amount, or a status C surgery whose contractor fee is missing. That
+    // one has no amount, so the day's other surgeries are withheld with it rather than ranked without it (ENG-11).
+    private static PhysicianRate? Ranking(LineContext line) =>
+        PhysicianLines.Indicated(line) ?? (PhysicianSystem.RateOf(line) is { Status: PhysicianSystem.ContractorStatus, MultipleProcedure: "2" or "3" } rate ? rate : null);
 
     private static string Key(LineContext line, string category) =>
         $"{line.Line.DateOfService:yyyy-MM-dd}|{PhysicianLines.Practitioner(line)}|{category}{(category == Imaging ? $"|{line.Line.Session}" : string.Empty)}";
@@ -269,8 +274,9 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         && line.Data.PaymentModifiers.TryGetValue(PaymentModifierRoles.SameDayVisitCodes, out var codes) && codes.Contains(line.Line.Code)
         && PaymentModifierRoles.Has(line, PaymentModifierRoles.SameDayVisitModifier);
 
-    // The modifier paid apart from the global package, on this line or the visit beside it, when the 2027 reduction may
-    // apply and the visits or modifier CMS names are not confirmed.
+    // When the 2027 reduction may apply and the visits or modifier CMS names are not confirmed: the modifier of a line
+    // that may be such a visit, for every line whose amount the ranking could change, every possible visit and every
+    // surgery the multiple surgery rules rank that day.
     private static string? Unsure(LineContext line, IReadOnlyList<LineContext> encounter)
     {
         if (line.Line.DateOfService < SameDayStart || (Confirmed(line, PaymentModifierRoles.SameDayVisitCodes) && Confirmed(line, PaymentModifierRoles.SameDayVisitModifier)))
@@ -279,15 +285,28 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         }
 
         var day = encounter.Where(o => o.Line.DateOfService == line.Line.DateOfService && PhysicianLines.SamePractitioner(o, line)).ToList();
-        var apart = day.FirstOrDefault(o => !ZeroDaySurgery(o) && PaymentModifierRoles.Has(o, PaymentModifierRoles.SeparatePayment));
-        return apart is not null && day.Any(ZeroDaySurgery) && (line.Line.Id == apart.Line.Id || ZeroDaySurgery(line)) ? PaymentModifierRoles.On(apart, PaymentModifierRoles.SeparatePayment) : null;
+        if (!day.Any(ZeroDaySurgery) || day.FirstOrDefault(o => Doubt(o) is not null) is not { } visit)
+        {
+            return null;
+        }
+
+        return Doubt(line) is not null || (Surgical(line) && !PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom)) ? Doubt(visit) : null;
 
         static bool Confirmed(LineContext line, string role) => line.Data.PaymentModifiers.TryGetValue(role, out var listed) && listed.Count > 0;
     }
 
+    // Of a line whose row has a visit's shape, the modifier that may make it a visit the 2027 reduction applies to: the
+    // one paid apart from the global package, or a Level I modifier no Admin confirmed. Every visit R14071OTN names has
+    // global period XXX and multiple procedure indicator 0 in the January 2027 relative value file (checked 2026-12-16).
+    private static string? Doubt(LineContext line) =>
+        PhysicianSystem.RateOf(line) is not { GlobalDays: "XXX", MultipleProcedure: "0" } ? null
+        : PaymentModifierRoles.On(line, PaymentModifierRoles.SeparatePayment) ?? line.Line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m) && !PaymentModifierRoles.Confirmed(line, m));
+
+    private static bool Surgical(LineContext line) => PhysicianSystem.RateOf(line)?.MultipleProcedure is "2" or "3";
+
     // A surgery the multiple surgery rules rank, with a global surgery indicator of 000 (R14071OTN, requirement 1).
     private static bool ZeroDaySurgery(LineContext line) =>
-        PhysicianLines.Indicated(line) is { GlobalDays: "000", MultipleProcedure: "2" or "3" } && !PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom);
+        Ranking(line) is { GlobalDays: "000", MultipleProcedure: "2" or "3" } && !PaymentModifierRoles.Has(line, PaymentModifierRoles.ReturnToOperatingRoom);
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
     {
@@ -318,7 +337,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         }
 
         // The diagnostic and therapy reductions take apart relative values, which a contractor's fee has none of.
-        var category = Category(PhysicianLines.Indicated(line)!)!;
+        var category = Category(Ranking(line)!)!;
         if (category != Surgery && encounter.Any(o => Link(o, encounter) == key && PhysicianLines.ContractorPriced(o)))
         {
             return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the multiple procedure reduction of a diagnostic or therapy service whose amount the Medicare contractor sets"));
@@ -452,7 +471,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
                 var units = bilateral ? 1 : (int)decimal.Ceiling(draft.Line.Units);
 
                 // One side whose other side is not ranked with it, as when that side lacks this rule's data, ranks as the pair it is half of.
-                var half = draft.Trace.Steps.Any(s => s.Rule == PhysicianSystem.BilateralRule) && !PhysicianLines.BothSides(draft.Line);
+                var half = draft.Trace.Steps.Any(s => s.Rule == PhysicianSystem.BilateralRule) && PhysicianLines.Side(draft.Line) is not null;
                 var amount = half ? draft.Running!.Value * 2 : draft.Running!.Value / units;
                 procedures.AddRange(Enumerable.Repeat(new Procedure([draft], amount, units == 1), units));
                 done.Add(draft);
@@ -466,11 +485,18 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         var visits = procedures.Count(p => p.Visit);
         var surgeries = procedures.Where(p => !p.Visit).ToList();
         var sameDay = visits > 0 ? PhysicianLines.Percent(linked[0].Line, "pfs-same-day-visit", "Share after the same-day reduction")! : null;
-        var lone = visits == 1 && ranked[0].Visit && surgeries is [{ WholeLines: true, Drafts: [var single] }] ? single : null;
+        // A surgery of two drafts is a bilateral pair or an endoscopy family; only the pair is one code (R14071OTN, 1.1.4).
+        IReadOnlyList<Draft> lone = visits == 1 && ranked[0].Visit && surgeries is [{ WholeLines: true, Drafts: var only }]
+            && (only is [_] || (only is [var right, var left] && PhysicianLines.OtherSide(right.Line, encounter)?.Line.Id == left.Line.Line.Id))
+            ? only
+            : [];
+
+        // The sixth and later surgeries are counted among surgeries only: a visit has no multiple surgery indicator.
+        var bySurgery = ranked.Where(p => !p.Visit).ToList();
         foreach (var draft in linked)
         {
             var places = ranked.Select((p, i) => (p, i)).Where(x => x.p.Drafts.Contains(draft)).Select(x => x.i).ToList();
-            if (sameDay is not null && (SameDayVisit(draft.Line) || draft == lone))
+            if (sameDay is not null && (SameDayVisit(draft.Line) || lone.Contains(draft)))
             {
                 var lower = places.Count(i => i > 0);
                 if (lower == 0)
@@ -490,7 +516,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
                 continue;
             }
 
-            if (places.Any(i => i >= Ranked))
+            if (bySurgery.Select((p, i) => (p, i)).Any(x => x.p.Drafts.Contains(draft) && x.i >= Ranked))
             {
                 draft.Incomplete(new Reason(ReasonCodes.ByReport, ("why", "the sixth and later surgeries on a day")));
                 continue;
