@@ -722,12 +722,12 @@ Outpatient Provider Specific File.
 | | |
 | --- | --- |
 | Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format> |
-| Link text | `PSF Parquet \((?<month>January\|April\|July\|October) (?<year>20(2[6-9]\|[3-9]\d))(, updated [A-Za-z]+ \d{4})?\)` |
+| Link text | `PSF Parquet \((?<month>January\|February\|March\|April\|May\|June\|July\|August\|September\|October\|November\|December) (?<year>20(2[5-9]\|[3-9]\d))(, updated [A-Za-z]+ \d{4})?\)`, not `psf-parquet-january-2026\.zip` |
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
-| Definition | version 2 |
+| Definition | version 3 |
 
-`OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet`, undefined, fills `ref.opps_provider`. Service dates: from the quarter that the month its link names starts, until a later release.
+`OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet`, undefined, fills `ref.opps_provider`. Service dates: from the month its link names, until a later release.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |

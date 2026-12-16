@@ -140,4 +140,41 @@ public sealed class SchemaTests : IAsyncLifetime
         var error = await Assert.ThrowsAsync<PostgresException>(() => Insert("a", "[2026-12-01,2026-12-02)"));
         Assert.Equal(PostgresErrorCodes.ExclusionViolation, error.SqlState);
     }
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [InlineData("990001", true)]
+    [InlineData("99A001", true)]
+    [InlineData("990001A", true)]
+    [InlineData("990001H0001", true)] // A CCN and a suffix, as 17 of CMS's 2026 records write it (migration 0044).
+    [InlineData("990001H00012", false)]
+    [InlineData("99001", false)]
+    [InlineData("990001 ", false)]
+    [InlineData("99a001", false)]
+    [InlineData("", false)]
+    public async Task A_provider_specific_file_ccn_is_kept_as_cms_writes_it_and_nothing_else(string ccn, bool allowed)
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
+        await connection.ExecuteAsync("""
+            INSERT INTO release.dataset VALUES ('synthetic', 'Synthetic');
+            INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+              VALUES ('x', '2026-12-08', 'x', true, true, true, true, false);
+            INSERT INTO release.release (dataset_id, name, year, landing_url, link) VALUES ('synthetic', 'a', 2026, 'x', 'x');
+            INSERT INTO release.artifact (release_id, file_name, landing_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+              SELECT r.id, 'x', 'x', repeat('0', 64), 1, 'import', t.id, now() FROM release.release r, release.terms t;
+            """);
+        Task Insert() => connection.ExecuteAsync("""
+            INSERT INTO ref.opps_provider (release_id, service_dates, ccn, effective, not_applicable, artifact_id, source_member, source_row)
+            SELECT r.id, '[2026-07-01,)', @ccn, '2000-08-01', '{}', a.id, 'x', 1 FROM release.release r JOIN release.artifact a ON a.release_id = r.id
+            """, new { ccn });
+        if (allowed)
+        {
+            await Insert();
+        }
+        else
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(Insert);
+            Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
+        }
+    }
 }

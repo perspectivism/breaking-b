@@ -1,12 +1,15 @@
 dataset: opsf
-version: 2
+version: 3
 title: Outpatient Provider Specific File
-# CMS's quarterly Provider Specific Files in Parquet format, one archive a quarter with every provider file. Only the
-# outpatient file's latest record for each provider is read.
+# CMS's Provider Specific Files in Parquet format, an archive about each quarter (November 2026's came mid-quarter) with
+# every provider file. Only the outpatient file's latest record for each provider is read. From July 2025, so dates from
+# January 2026 are covered: the January 2026 archive holds only the inpatient files (checked 2026-12-16), so it is not
+# a release here, and October 2025's covers those dates until April 2026's.
 landingPages:
   - https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format
 links:
-  text: 'PSF Parquet \((?<month>January|April|July|October) (?<year>20(2[6-9]|[3-9]\d))(, updated [A-Za-z]+ \d{4})?\)'
+  text: 'PSF Parquet \((?<month>January|February|March|April|May|June|July|August|September|October|November|December) (?<year>20(2[5-9]|[3-9]\d))(, updated [A-Za-z]+ \d{4})?\)'
+  exclude: 'psf-parquet-january-2026\.zip'
 download: { minimumBytes: 1000000, maximumBytes: 100000000 }
 dependsOn: []
 terms:
@@ -18,18 +21,18 @@ terms:
   mayUse: true
   mayServeFile: true
   levelOne: absent
-# The outpatient file's latest record only (OPSF_LRO), checked against the July 2026 release: its fields are those of the
+# The outpatient file's latest record only (OPSF_LRO), checked against the July 2025 to November 2026 releases: its fields are those of the
 # Medicare Claims Processing Manual, chapter 4, section 50.1. Read: the CCN, the National Provider Identifier (NPI), the
 # record's effective and termination dates, the provider type and the hospital quality indicator ("1" met or not
 # required, blank not met), and, for a hospital CMS's OPPS impact file does not list, what CMS's OPPS Pricer works its
 # wage index out from (ADR 0044): the waiver indicator, the special payment indicator, the actual geographic, wage index
 # and payment CBSAs, the special wage index, the state and county codes, and the supplemental wage index and its flag.
-# Each record states its own dates; a release covers its quarter and later ones.
+# Each record states its own dates; a release covers its link's month and later ones.
 files:
   - table: opps_provider
     member: 'OPSF_LRO_\d{4}-\d{2}-\d{2}\.parquet'
     format: parquet
-    dates: { linkQuarterOnward: true }
+    dates: { linkMonthOnward: true }
     fields:
       ccn: { column: providerCcn, type: text }
       npi:

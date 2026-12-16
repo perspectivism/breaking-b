@@ -185,6 +185,10 @@ public sealed class OppsSourceTests
         Assert.Equal(
             ["990001|1234567890|2025-10-01||16|1|N|||||||||", $"990002||2024-01-01|2026-03-31|05||N||{Area}|||0.8854|01|{county}|1|0.9123"],
             mapped.Read().Select(Flat));
+
+        // A release covers its link's month onward, including one posted mid-quarter.
+        Assert.Equal(new DateOnly(2026, 7, 1), mapped.ServiceDates(new LinkDates(2026, 7))!.Value.From);
+        Assert.Equal(new DateOnly(2026, 11, 1), mapped.ServiceDates(new LinkDates(2026, 11))!.Value.From);
     }
 
     [Fact]
@@ -297,13 +301,16 @@ public sealed class OppsSourceTests
         var impact = Assert.Single(Discovery.Read(Definition("opps-hospitals"), page, rule));
         Assert.Equal((2027, false, "https://www.cms.gov/files/zip/2027-fr-opps-facility-specific-impacts.zip"), (impact.Year, impact.NeedsLicense, impact.File?.AbsoluteUri));
 
+        // November 2026's came mid-quarter; January 2026's holds no outpatient file, so October 2025's covers its dates.
         const string parquet = """
-            <main><ul><li><a href="/files/zip/psf-parquet-july-2026.zip">PSF Parquet (July 2026)</a></li>
+            <main><ul><li><a href="/files/zip/psf-parquet-november-2026.zip">PSF Parquet (November 2026)</a></li>
+            <li><a href="/files/zip/psf-parquet-july-2026.zip">PSF Parquet (July 2026)</a></li>
+            <li><a href="/files/zip/psf-parquet-january-2026.zip">PSF Parquet (January 2026)</a></li>
             <li><a href="/files/zip/psf-parquet-october-2025-updated-december-2025.zip">PSF Parquet (October 2025, updated December 2025)</a></li>
             <li><a href="/files/zip/psf-sas-april-2026.zip">PSF SAS (April 2026)</a></li></ul></main>
             """;
-        var provider = Assert.Single(Discovery.Read(Definition("opsf"), new Uri("https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format"), parquet));
-        Assert.Equal((2026, 7), (provider.Year, provider.Month));
+        var providers = Discovery.Read(Definition("opsf"), new Uri("https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format"), parquet);
+        Assert.Equal([(2026, 11), (2026, 7), (2025, 10)], providers.Select(p => (p.Year, p.Month)));
     }
 
     [Fact]
