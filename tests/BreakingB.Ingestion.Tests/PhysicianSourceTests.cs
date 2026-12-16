@@ -86,6 +86,12 @@ public sealed class PhysicianSourceTests
         Assert.Equal(["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"], Read(Rvu(Member2027, Rate2027("G0130")), Gpci).Select(Flat));
         var earlier = Files.Zip((NonQpp2026, Lines(Rate2026("G0130"))), ("GPCI2026.csv", Encoding.UTF8.GetBytes(GpciFile(2026, "with"))));
         Assert.Equal(2, Read(earlier, Gpci).Count);
+
+        // RVU26A lists the 2026 work GPCI without and with the 1.0 floor, which H.R. 7148 extended through 2026.
+        var both = GpciFile(2026, "with").Replace("2026 PW GPCI (with 1.0 Floor)", "2026 PW GPCI (without 1.0 Floor),2026 PW GPCI (with 1.0 Floor)***", StringComparison.Ordinal)
+            .Replace("XX,01,SOMEWHERE,1.025", "XX,01,SOMEWHERE,0.980,1.025", StringComparison.Ordinal).Replace("XX,02,ELSEWHERE**,1.000", "XX,02,ELSEWHERE**,1.000,1.000", StringComparison.Ordinal);
+        var january = Files.Zip((NonQpp2026, Lines(Rate2026("G0130"))), ("GPCI2026.csv", Encoding.UTF8.GetBytes(both)));
+        Assert.Equal(["CONTR|01|1.025|0.950|0.600", "CONTR|02|1.000|1.000|1.100"], Read(january, Gpci).Select(Flat));
     }
 
     [Fact]

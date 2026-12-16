@@ -1,5 +1,5 @@
 dataset: physician-fee-schedule
-version: 3
+version: 4
 title: Physician fee schedule relative values
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files
@@ -536,12 +536,15 @@ files:
       contractor:
         { column: Medicare Administrative Contractor (MAC), type: text }
       locality: { column: Locality Number, type: text }
-      # From 2026 the name says whether the 1.0 floor applies: with it in 2026, without it in 2027.
+      # From 2026 the name says whether the 1.0 floor applies: with it in 2026, without it in 2027. RVU26A, published
+      # while the floor ran only through January 31, 2026, lists both; Section 6208 of H.R. 7148 then extended it through
+      # January 1, 2027, as RVU26B and later state, so every 2026 work GPCI is the floored one.
       work:
         column: PW GPCI
-        pattern: '\d{4} PW GPCI \(with(out)? 1\.0 Floor\)\**'
+        pattern: '(2026 PW GPCI \(with 1\.0 Floor\)|20(2[0-57-9]|[3-9]\d) PW GPCI \(with(out)? 1\.0 Floor\))\**'
         type: number
       practice_expense:
         { column: PE GPCI, pattern: '\d{4} PE GPCI', type: number }
       malpractice: { column: MP GPCI, pattern: '\d{4} MP GPCI', type: number }
     ignore: [State, Locality Name]
+    ignoreIfPresent: [2026 PW GPCI (without 1.0 Floor)]

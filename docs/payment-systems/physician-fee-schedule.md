@@ -61,7 +61,7 @@ Each release is a ZIP archive with the relative value file in three formats, the
 - Each indicator must be one of the values the layout defines, so a shifted column is refused rather than read wrongly.
 - CMS lists some services before assigning their codes, under stand-ins such as a G followed by three X's; those rows are skipped.
 - Without an accepted license, rows with Level I codes or modifiers are dropped (CPT-09). Professional-component rows carry a Level I modifier, so without a license only global and technical-component rows remain. With one, they load once an Admin accepts the license text CMS shows for the file ([decision 0046](../adr/0046-level-one-rows-of-directly-linked-files.md)).
-- The GPCI file's work column names the floor: the 2026 file notes that the 1.0 floor was extended through January 1, 2027 (Section 6208 of the Continuing Appropriations Act, 2026); the 2027 file has none.
+- The GPCI file's work column names the floor: the 2026 file notes that the 1.0 floor was extended through January 1, 2027 (Section 6208 of the Continuing Appropriations Act, 2026); the 2027 file has none. RVU26A, published while the floor ran only through January 31, 2026, lists the work GPCI both without and with it; Breaking B reads the floored one, which that extension makes right for every 2026 date.
 
 ## Formula
 

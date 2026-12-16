@@ -160,6 +160,7 @@ The licensed tier needs two sets of terms accepted before its files are download
 | R2 contractor fees (First Coast) | `mpfsdb-fl99-c-2026.zip` | `b661527160e44040a1a3bc075cc1d10bd44eff006d8a324b05ac94d01d28ea75` |
 | R2 pricing | `2022-anesthesia-base-units-cpt-code.zip` | `3fbb43abb6ef2f4ba7680995c94572d7cc69f503a1c123264565223b2e2502d1` |
 | R2 pricing | `26clabq4.zip` | `d6d0de8539519cc52dd51faaff53e6fbc008d38a03c528b0e351658e31b688f3` |
+| R2 pricing | `rvu26a.zip` | `91b9bdd5459bc4c19d4f8203410b29a672db37def2e70f01ef627b8b18fc7482` |
 | R2 pricing | `rvu26d-updated-08-26-2026.zip` | `521ff0f4ecbf13b5d99dc1dc04d9f82e5361e55c6b4b6b3033043598bf8406e6` |
 | R2 pricing | `rvu27a-updated-11-24-2026.zip` | `745572a3d3aa15c4aa05c0e281303d71cc1fec57aef3c08902dc41058ebbf6e6` |
 | R3 pricing | `October-2026-OPPS-Addendum-B.zip` | `2fc507a1fa6715eb2c702049a18912a33017003606550f61345ae1b48b00bf5b` |

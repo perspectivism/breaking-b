@@ -795,7 +795,7 @@ Physician fee schedule relative values.
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs, zip-locality |
-| Definition | version 3 |
+| Definition | version 4 |
 
 `PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 
@@ -889,7 +889,7 @@ Physician fee schedule relative values.
 | `PE GPCI` | `practice_expense` | number |  |
 | `MP GPCI` | `malpractice` | number |  |
 
-Not used: `State`, `Locality Name`.
+Not used: `State`, `Locality Name`, `2026 PW GPCI (without 1.0 Floor)`.
 
 ## provider-taxonomy
 

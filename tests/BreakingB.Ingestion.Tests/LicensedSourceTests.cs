@@ -16,6 +16,10 @@ public sealed class LicensedSourceTests
     public static TheoryData<string, string, int> Files => new()
     {
         // File, table, smallest plausible number of rows with an accepted license.
+        // RVU26A lists the 2026 work GPCI without and with the 1.0 floor.
+        { "rvu26a.zip", "rate_pfs", 15000 },
+        { "rvu26a.zip", "rate_pfs_qp", 10000 },
+        { "rvu26a.zip", "pfs_gpci", 100 },
         { "rvu26d-updated-08-26-2026.zip", "rate_pfs", 15000 },
         { "rvu26d-updated-08-26-2026.zip", "rate_pfs_qp", 10000 },
         { "rvu26d-updated-08-26-2026.zip", "pfs_gpci", 100 },
