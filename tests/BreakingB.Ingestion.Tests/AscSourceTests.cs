@@ -47,6 +47,20 @@ public sealed class AscSourceTests
         Assert.Equal(["J1100|none|K2|0.69|0.10", "C1713|non_opioid|J7||"], mapped.Read().Select(Flat));
     }
 
+    [Fact]
+    [Trait("Req", "ING-04")]
+    public void Addenda_before_october_2026_are_read_by_their_older_names_and_one_lower_case_indicator()
+    {
+        // Until October 2026 the copies were named by quarter and posting date; one row of addendum BB wrote "k5".
+        var file = Ancillary("J1100,,Synthetic,,k5,0.0123,$0.69 ,");
+        using var archive = new SourceArchive(new MemoryStream(Files.Zip(
+            ("April 2026 ASC Addenda.04.02.26.xlsx", [1]),
+            ("508 Version April 2026 ASC Addenda/April 2026 ASC Addenda - Addendum AA.04.02.26.csv", Surgical("G0105,,Synthetic,N,D5,,")),
+            ("508 Version April 2026 ASC Addenda/April 2026 ASC Addenda - Addendum BB.04.02.26.csv", file))));
+        Assert.Equal(["J1100|none|K5|0.69|"], new MappedFile(archive, Definition("asc").Files[1], keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat));
+        Assert.Single(new MappedFile(archive, Definition("asc").Files[0], keepLevelOne: false, mayHoldLevelOne: true).Read());
+    }
+
     [Theory]
     [Trait("Req", "ING-05")]
     [InlineData("G0105,****,Synthetic,Y,G2,1,$1.00", "is not a listed value")]

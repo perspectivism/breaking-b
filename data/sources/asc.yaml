@@ -1,5 +1,5 @@
 dataset: asc
-version: 1
+version: 2
 title: Ambulatory surgical center payment rates
 landingPages:
   - https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda
@@ -23,14 +23,15 @@ terms:
   mayUse: true
   mayServeFile: false
   levelOne: present
-# Addenda AA and BB as their comma-separated (Section 508) copies, checked against the October 2026 release. A title,
+# Addenda AA and BB as their comma-separated (Section 508) copies, checked against the 2026 releases; until October 2026
+# CMS named them like "January 2026 ASC Addenda - Addendum AA.02.05.2026.csv", in the same layout. A title,
 # CMS's copyright line for Level I and dental codes and a blank line come above the column names; notes come below the
 # rows. The column after the code, without a name, holds CMS's asterisks: "*" a temporary office-based designation,
 # "**" a preventive service without deductible or coinsurance, "***" a non-opioid alternative. Payment indicators are
 # those of addendum DD1. Descriptors are not read.
 files:
   - table: rate_asc_surgical
-    member: '508-Version-[A-Za-z]{3}-\d{4}-ASC-AA\.csv'
+    member: '(508-Version-[A-Za-z]{3}-\d{4}-ASC-AA|[A-Za-z]+ \d{4} ASC Addenda - Addendum AA\.\d{2}\.\d{2}\.\d{2,4})\.csv'
     format: csv
     dates: { linkQuarter: true }
     notes: 'NOTE \d+:.*'
@@ -60,8 +61,7 @@ files:
           column: Payment Indicator,
           pattern: '[A-Za-z]+ \d{4} Payment Indicator',
           type: choice,
-          values:
-            {
+          values: {
               "A2": "A2",
               "B5": "B5",
               "D1": "D1",
@@ -74,6 +74,8 @@ files:
               "J8": "J8",
               "K2": "K2",
               "K5": "K5",
+              # One row of addendum BB in January to July 2026 writes it in lower case; October's corrects it.
+              "k5": "K5",
               "K7": "K7",
               "L1": "L1",
               "L6": "L6",
@@ -96,7 +98,7 @@ files:
     ignore: [Short Descriptor]
     ignoreLike: ['[A-Za-z]+ \d{4} +Payment Weight']
   - table: rate_asc_ancillary
-    member: '508-Version-[A-Za-z]{3}-\d{4}-ASC-BB\.csv'
+    member: '(508-Version-[A-Za-z]{3}-\d{4}-ASC-BB|[A-Za-z]+ \d{4} ASC Addenda - Addendum BB\.\d{2}\.\d{2}\.\d{2,4})\.csv'
     format: csv
     dates: { linkQuarter: true }
     notes: 'NOTE \d+:.*'

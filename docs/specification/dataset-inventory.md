@@ -164,6 +164,9 @@ The licensed tier needs two sets of terms accepted before its files are download
 | R2 pricing | `rvu26d-updated-08-26-2026.zip` | `521ff0f4ecbf13b5d99dc1dc04d9f82e5361e55c6b4b6b3033043598bf8406e6` |
 | R2 pricing | `rvu27a-updated-11-24-2026.zip` | `745572a3d3aa15c4aa05c0e281303d71cc1fec57aef3c08902dc41058ebbf6e6` |
 | R3 pricing | `October-2026-OPPS-Addendum-B.zip` | `2fc507a1fa6715eb2c702049a18912a33017003606550f61345ae1b48b00bf5b` |
+| R3 pricing | `april-2026-asc-approved-hcpcs-code-payment-rates.zip` | `a52356caf444dbf2102e0a277214fdb47313763a3b93671e82432670cc03263e` |
+| R3 pricing | `january-2026-asc-approved-hcpcs-code-payment-rates.zip` | `725fdd89da62a0651b56e070ec74059901ff7174db5eb3be899d26effe64d8b3` |
+| R3 pricing | `july-2026-asc-approved-hcpcs-code-payment-rates.zip` | `f2d6e0a94df507f0ed8d78672f8738cd63564dab386c087c80a1c2bbe466baee` |
 | R3 pricing | `october-2026-asc-approved-hcpcs-code-payment-rates.zip` | `476285fa325f29dbac2f193f3a37a5bf5f3d286fb5cdb04dcfd4f9dc455f10a8` |
 | R3 pricing (public, for the licensed tier) | `2026-asc-wage-index.zip` | `9ac99fd19aa6deaaf8d51ee3d0069c03b04ee3a4bf035b5b85ba9a12e5da7564` |
 | R3 pricing (public, for the licensed tier) | `2027-asc-wage-index.zip` | `e818e7212a96b5c6213a7f0b6034a3a519e6e0d6c79a871c6b4699284ac76964` |
