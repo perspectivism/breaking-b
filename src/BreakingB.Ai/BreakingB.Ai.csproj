@@ -8,6 +8,7 @@
     <EmbeddedResource Include="../../data/ai/models.json" LogicalName="models.json" />
     <EmbeddedResource Include="../../data/ai/publishers.json" LogicalName="publishers.json" />
     <InternalsVisibleTo Include="BreakingB.Api.Tests" />
+    <InternalsVisibleTo Include="BreakingB.Web.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AngleSharp" />

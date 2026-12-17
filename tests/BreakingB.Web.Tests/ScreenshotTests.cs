@@ -1,3 +1,4 @@
+using BreakingB.Ai;
 using BreakingB.Api.Hosting;
 using BreakingB.Api.Tests;
 using BreakingB.Engine;
@@ -26,8 +27,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
     private const string Day = "2026-05-01";
 
-    /// <summary>A synthetic contractor page the web lookup screenshot finds a rate on; <see cref="FakeWeb"/> serves it.</summary>
-    private const string LookupPage = "https://www.cgsmedicare.com/jc/synthetic-fees.html";
+    /// <summary>A synthetic page of a made-up contractor that the web lookup screenshot finds a rate on; <see cref="FakeWeb"/> serves it.</summary>
+    private const string LookupPage = "https://www.contractor.example/synthetic-fees.html";
 
     private static readonly string[] FirstStep = ["S1"];
 
@@ -291,6 +292,10 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         var page = await OpenAsync(1280, $"/jobs/{id}", "Bulk job", "User", owner);
         var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
         await Expect(reconciliation).ToContainTextAsync("Potential underpayment");
+
+        // The rows and the provider-level adjustments load after the summary.
+        await Expect(reconciliation.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" })).ToContainTextAsync("TESTCLAIM2");
+        await Expect(reconciliation.GetByRole(AriaRole.Region, new() { Name = "Provider-level adjustments" })).ToBeVisibleAsync();
         return await reconciliation.ScreenshotAsync(Shot());
     }
 
@@ -328,11 +333,14 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
     /// <summary>
     /// A web lookup finding (AI-04, ENG-13): the cane on a day in 2027, which no synthetic data covers, a rate found on a
-    /// synthetic contractor page, shown with its source and quote and unchecked until Use this rate is chosen.
+    /// made-up contractor's synthetic page, shown with its source and quote and unchecked until Use this rate is chosen.
     /// </summary>
     private async Task<byte[]> WebLookupAsync()
     {
         const string Quote = "E0100 NU XX 2027-01-01 to 2027-06-30 $123.45 per unit";
+
+        // A made-up contractor, so the made-up rate is credited to no real one.
+        Publishers.AddSynthetic("Synthetic Contractor", "contractor.example");
         web.Web.Page(LookupPage, $"Synthetic fee schedule for state XX. {Quote}. Other rows follow.");
         await web.AiAsync(true, webLookup: true);
         try

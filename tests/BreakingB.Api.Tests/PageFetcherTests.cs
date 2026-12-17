@@ -258,6 +258,18 @@ public sealed class PageFetcherTests
         Assert.Equal(kind != Publisher.Other, publisher.MayVerify);
     }
 
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public void A_synthetic_publisher_for_tests_can_only_be_on_a_reserved_example_host()
+    {
+        Assert.Throws<ArgumentException>(() => Publishers.AddSynthetic("Synthetic", "synthetic-contractor.com"));
+        Assert.Equal(Publisher.Other, Publishers.Of(new Uri("https://synthetic-contractor.com/")).Kind);
+
+        Publishers.AddSynthetic("Synthetic Contractor", "contractor.example");
+        var publisher = Publishers.Of(new Uri("https://www.contractor.example/fees.html"));
+        Assert.Equal((Publisher.Contractor, "Synthetic Contractor"), (publisher.Kind, publisher.Name));
+    }
+
     private static byte[] V6(byte a, byte b, byte c, byte d)
     {
         var bytes = new byte[16];

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Text.Json;
 
@@ -25,6 +26,8 @@ public static class Publishers
 
     private static readonly PublisherFile File = Load();
 
+    private static ImmutableList<Entry> synthetic = [];
+
     public static Publisher Of(Uri address)
     {
         var host = address.IdnHost.TrimEnd('.');
@@ -38,9 +41,24 @@ public static class Publishers
             return new Publisher(Publisher.Cms, "CMS");
         }
 
-        return File.Contractors.FirstOrDefault(c => Covers(c.Host, host)) is { } contractor
+        return File.Contractors.Concat(synthetic).FirstOrDefault(c => Covers(c.Host, host)) is { } contractor
             ? new Publisher(Publisher.Contractor, contractor.Name)
             : new Publisher(Publisher.Other, host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host);
+    }
+
+    /// <summary>
+    /// Adds a made-up contractor for tests, so a screenshot or test can show a verified finding without crediting a made-up
+    /// rate to a real one. Its host must be under the <c>example</c> top-level domain, which RFC 2606 reserves, so no real
+    /// site can match it.
+    /// </summary>
+    internal static void AddSynthetic(string name, string host)
+    {
+        if (!host.EndsWith(".example", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("A synthetic publisher's host must be under the reserved example domain.", nameof(host));
+        }
+
+        ImmutableInterlocked.Update(ref synthetic, list => list.Any(e => e.Host.Equals(host, StringComparison.OrdinalIgnoreCase)) ? list : list.Add(new Entry(name, host)));
     }
 
     private static bool Covers(string listed, string host) =>

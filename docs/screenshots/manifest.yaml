@@ -114,7 +114,7 @@ screenshots:
       - docs/deployment/first-run.md
   - file: web-lookup-finding.png
     page: Worksheet results, Web lookup results
-    state: The cane with NU on 2027-02-01, which no synthetic data covers, with web lookup on, after a lookup approved with a recorded finding from a synthetic page on a contractor's site (made-up rate and state XX).
+    state: The cane with NU on 2027-02-01, which no synthetic data covers, with web lookup on, after a lookup approved with a recorded finding from a synthetic page of a made-up contractor on a reserved example host (made-up rate and state XX).
     viewport: 1280
     theme: light
     alt: "Web lookup results for a cane on a day Breaking B has no rate for: a rate found on a synthetic page, labeled Published rate from web lookup, with its amount, unit, state, modifiers and effective dates, the quote from the page, the publisher linked to its page with the retrieval time, and Use this rate unticked."
