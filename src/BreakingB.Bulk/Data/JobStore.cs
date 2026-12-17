@@ -214,11 +214,15 @@ public static class JobStore
             """,
             new { job, digest, claims, lines, skipped, flagged, queue, bundle, now });
 
-    /// <summary>The file was refused: nothing read from it stays (BULK-01).</summary>
+    /// <summary>
+    /// The file was refused: nothing read from it stays (BULK-01), including the batches saved before the refusal: lines,
+    /// skipped claims, and claims with their patient, service and pickup ZIP codes.
+    /// </summary>
     public static async Task RejectAsync(NpgsqlConnection connection, Guid job, string rejection)
     {
         await using var transaction = await connection.BeginTransactionAsync();
         await connection.ExecuteAsync("DELETE FROM job.job_input WHERE job_id = @job", new { job }, transaction);
+        await connection.ExecuteAsync("DELETE FROM job.job_claim WHERE job_id = @job", new { job }, transaction);
         await connection.ExecuteAsync("DELETE FROM job.job_skipped WHERE job_id = @job", new { job }, transaction);
         await connection.ExecuteAsync("UPDATE job.job SET state = 'rejected', rejection = @rejection WHERE id = @job", new { job, rejection }, transaction);
         await transaction.CommitAsync();

@@ -355,6 +355,22 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal(HttpStatusCode.Accepted, (await UploadAsync(client, DrugCsv, key: "bad-1")).StatusCode);
     }
 
+    // The trailer is read last, after a batch of 1,000 lines and their claims has been saved: a refusal there removes
+    // them too, with the claims' ZIP codes.
+    [Fact]
+    [Trait("Req", "BULK-01")]
+    [Trait("Req", "EDI-14")]
+    public async Task A_file_refused_at_its_trailer_keeps_nothing_saved_before()
+    {
+        var client = api.As("owner-rejected-late");
+        var file = string.Concat(Synthetic837.Large(claims: 1_001, linesPerClaim: 1)).Replace("IEA*1*000000001", "IEA*1*000000002", StringComparison.Ordinal);
+        var refused = await UploadAsync(client, file);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        var location = refused.Headers.Location!.ToString();
+        Assert.Equal("rejected", (await (await client.Get(location)).JsonAsync()).GetProperty("state").GetString());
+        Assert.Equal((0, 0, 0), (await api.CountAsync("job.job_input", location), await api.CountAsync("job.job_claim", location), await api.CountAsync("job.job_skipped", location)));
+    }
+
     [Fact]
     [Trait("Req", "BULK-03")]
     public async Task A_declared_body_over_the_limit_is_refused_before_it_is_read()
