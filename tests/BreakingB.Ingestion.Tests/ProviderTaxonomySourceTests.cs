@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using BreakingB.Ingestion.Download;
@@ -115,6 +116,24 @@ public sealed class ProviderTaxonomySourceTests
         Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace("requiresLicense: nucc\n", "", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
         Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace("requiresLicense: nucc", "requiresLicense: ada", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
         Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(Repository.Source("ambulance") + "requiresLicense: nucc\n")).Message, StringComparison.Ordinal);
+    }
+
+    // On 2026-12-17 the www. host of NUCC's site redirected to an unrelated site that loads a third-party script, while
+    // nucc.org itself served NUCC's pages. Admins follow the notice's link, so no committed file may point to that host.
+    [Fact]
+    [Trait("Req", "EDI-01")]
+    public void Links_to_NUCC_use_its_own_host()
+    {
+        Assert.Equal("nucc.org", new Uri(BreakingB.Admin.TaxonomyNotice.SourceUrl).Host);
+        var redirected = "www." + "nucc" + ".org";
+        var start = new ProcessStartInfo("git", "ls-files -z") { WorkingDirectory = Repository.Root, RedirectStandardOutput = true };
+        using var git = Process.Start(start)!;
+        var files = git.StandardOutput.ReadToEnd().Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        git.WaitForExit();
+        Assert.Equal(0, git.ExitCode);
+        Assert.NotEmpty(files);
+        Assert.DoesNotContain(files, f => File.Exists(Path.Combine(Repository.Root, f))
+            && File.ReadAllText(Path.Combine(Repository.Root, f)).Contains(redirected, StringComparison.OrdinalIgnoreCase));
     }
 
     private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("provider-taxonomy"));

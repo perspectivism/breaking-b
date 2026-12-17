@@ -13,6 +13,10 @@ public sealed class TestDatabase : IAsyncDisposable
     // The advisory lock key for those turns, held on the server's own database, never a test's.
     private const int MigrationGate = 7301;
 
+    // Every test process shares one server. While the licensed tier loads full CMS files and the other suites run, a new
+    // connection has taken longer than Npgsql's default 15 seconds to open, so tests wait longer before failing.
+    private const int ConnectSeconds = 60;
+
     private readonly string _server;
     private readonly string _name;
 
@@ -30,8 +34,9 @@ public sealed class TestDatabase : IAsyncDisposable
 
     public static async Task<TestDatabase> CreateAsync()
     {
-        var server = Environment.GetEnvironmentVariable("TEST_DATABASE_CONNECTION_STRING")
-            ?? throw new InvalidOperationException("Run the tests with make test, which starts a database.");
+        var server = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("TEST_DATABASE_CONNECTION_STRING")
+            ?? throw new InvalidOperationException("Run the tests with make test, which starts a database."))
+        { Timeout = ConnectSeconds }.ConnectionString;
         var name = $"test_{Guid.NewGuid():N}";
         await using var source = NpgsqlDataSource.Create(server);
         await using var connection = await source.OpenConnectionAsync();

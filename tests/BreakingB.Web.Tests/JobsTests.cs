@@ -262,7 +262,8 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             MimeType = name.EndsWith(".csv", StringComparison.Ordinal) ? "text/csv" : "text/plain",
             Buffer = Encoding.UTF8.GetBytes(csv),
         });
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1, Exact = true })).ToBeVisibleAsync();
+        // The job page opens once the file is read; under the full test run that can take longer than the default wait.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1, Exact = true })).ToBeVisibleAsync(new() { Timeout = 15_000 });
     }
 
     /// <summary>The screen neither scrolls sideways nor fails the automated checks at any width (RESP-04, A11Y-01).</summary>
