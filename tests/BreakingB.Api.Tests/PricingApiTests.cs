@@ -523,7 +523,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         var edit = Assert.Single((await response.JsonAsync()).GetProperty("lines")[0].GetProperty("edits").EnumerateArray());
         Assert.Equal(("common.mue", "Synthetic ncci-mue-dme-supplier data", "mue_limit_line"), (edit.GetProperty("rule").GetString(), edit.GetProperty("table").GetString(), edit.GetProperty("text").GetProperty("reason").GetString()));
         Assert.Equal(
-            $"Up to 10 units of {Cane} on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale (Synthetic release).",
+            $"Up to 10 units of {Cane} on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale.",
             edit.GetProperty("text").GetProperty("text").GetString());
         Assert.Equal(1, edit.GetProperty("source").GetProperty("row").GetInt32());
         Assert.Empty(edit.GetProperty("primaries").EnumerateArray());

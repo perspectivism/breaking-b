@@ -89,20 +89,21 @@ export function statusBars(counts: readonly Schemas['ReconciliationStatusCount']
     .filter((b) => b.lines + b.claims > 0);
 }
 
-/** Where a row's lines are: the priced line in the job, and the line in the 835 file. */
-export function rowPlace(row: Schemas['ReconciliationResult']): string {
-  const parts: string[] = [];
-  if (row.priced) {
-    parts.push(`Claim ${String(row.priced.claim)}, line ${String(row.priced.line)}`);
-  }
+/** Where the row's line is in the job, or a dash when no priced line matched. */
+export function jobPlace(row: Schemas['ReconciliationResult']): string {
+  return row.priced ? `Claim ${String(row.priced.claim)}, line ${String(row.priced.line)}` : '—';
+}
+
+/** Where the row's line is in the attached 835 files, or a dash when no remittance line matched. */
+export function remittancePlace(row: Schemas['ReconciliationResult']): string {
   const r = row.remittance;
-  if (r) {
-    parts.push(
-      `835 file ${String(r.file)}, claim ${String(r.claim)}` +
-        (r.line === null || r.line === undefined ? '' : `, line ${String(r.line)}`),
-    );
+  if (!r) {
+    return '—';
   }
-  return parts.join(' · ');
+  return (
+    `File ${String(r.file)}, claim ${String(r.claim)}` +
+    (r.line === null || r.line === undefined ? '' : `, line ${String(r.line)}`)
+  );
 }
 
 /** The code with its modifiers, as priced, else as paid. */

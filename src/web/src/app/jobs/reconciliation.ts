@@ -22,7 +22,8 @@ import {
   reconciliationStatusKind,
   reconciliationStatusName,
   rowCode,
-  rowPlace,
+  jobPlace,
+  remittancePlace,
   statusBars,
 } from './reconciliation-view';
 
@@ -70,7 +71,8 @@ export class Reconciliation implements OnInit {
   protected readonly stateName = reconciliationStateName;
   protected readonly statusName = reconciliationStatusName;
   protected readonly statusKind = reconciliationStatusKind;
-  protected readonly place = rowPlace;
+  protected readonly jobPlace = jobPlace;
+  protected readonly remittancePlace = remittancePlace;
   protected readonly code = rowCode;
   protected readonly comparisonName = comparisonName;
   protected readonly money = moneyText;

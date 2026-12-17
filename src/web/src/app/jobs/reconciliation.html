@@ -89,9 +89,10 @@
           <thead>
             <tr>
               <th scope="col">Claim</th>
-              <th scope="col">Lines</th>
+              <th scope="col">In the job</th>
+              <th scope="col">In the 835</th>
               <th scope="col">Code</th>
-              <th scope="col">Estimate</th>
+              <th scope="col">Payment system</th>
               <th scope="col" class="amount">Estimated allowed</th>
               <th scope="col" class="amount">Reported allowed</th>
               <th scope="col" class="amount">Estimated payment</th>
@@ -105,7 +106,8 @@
             @for (r of rows(); track $index) {
               <tr>
                 <th scope="row">{{ r.controlNumber ?? "—" }}</th>
-                <td>{{ place(r) }}</td>
+                <td>{{ jobPlace(r) }}</td>
+                <td>{{ remittancePlace(r) }}</td>
                 <td>{{ code(r) }}</td>
                 @if (r.comparisons?.[0]; as c) {
                   <td>{{ comparisonName(c) }}</td>
@@ -149,6 +151,7 @@
                   </th>
                   <td></td>
                   <td></td>
+                  <td></td>
                   <td>{{ comparisonName(c) }}</td>
                   <td class="amount">{{ money(c.estimatedAllowed) }}</td>
                   <td class="amount">{{ money(c.reportedAllowed) }}</td>
@@ -161,7 +164,7 @@
               }
             } @empty {
               <tr>
-                <td colspan="11" class="hint">No rows.</td>
+                <td colspan="12" class="hint">No rows.</td>
               </tr>
             }
           </tbody>
@@ -180,6 +183,9 @@
     <p class="hint">As reported; provider-level adjustments are never allocated to claims.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="Attached 835 files">
       <table>
+        <caption>
+          Attached 835 files
+        </caption>
         <thead>
           <tr>
             <th scope="col">835 file</th>
@@ -209,6 +215,9 @@
     @if (providerAdjustments().length > 0) {
       <div class="scroll apart" tabindex="0" role="region" aria-label="Provider-level adjustments">
         <table>
+          <caption>
+            Provider-level adjustments
+          </caption>
           <thead>
             <tr>
               <th scope="col">835 file</th>

@@ -23,10 +23,10 @@ type Item = Schemas['LookupItemBody'];
 type Response = Schemas['LookupResponse'];
 
 const fieldNames: Readonly<Record<string, string>> = {
-  code: 'code',
-  description: 'description',
-  rate: 'rate',
-  priceReference: 'price reference',
+  code: 'Code',
+  description: 'Description',
+  rate: 'Rate',
+  priceReference: 'Price reference',
 };
 
 /** What an amount is, as the finding's record says (AI-04, PS-11). */
@@ -137,6 +137,7 @@ const outcomeNames: Readonly<Record<string, string>> = {
               <p class="hint">{{ x.note }}</p>
             }
             @if (x.quote) {
+              <p class="hint quote-label">The source page says:</p>
               <blockquote>{{ x.quote }}</blockquote>
             }
             @if (x.unverifiedBecause.length > 0) {

@@ -553,21 +553,21 @@
     },
     {
       "code": "mue_limit_day",
-      "text": "Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. A policy limit that is not overridden (adjudication indicator 2). CMS's rationale: {rationale} ({release}).",
+      "text": "Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. A policy limit that is not overridden (adjudication indicator 2). CMS's rationale: {rationale}.",
       "summary": "A medically unlikely edit per day, based on policy.",
       "appliesTo": ["fact"],
       "nextSteps": []
     },
     {
       "code": "mue_limit_day_clinical",
-      "text": "Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. The Medicare contractor may pay more with evidence that they were provided and medically necessary (adjudication indicator 3). CMS's rationale: {rationale} ({release}).",
+      "text": "Up to {limit} {units} of {code} a day for the patient, from all its lines and claims. The Medicare contractor may pay more with evidence that they were provided and medically necessary (adjudication indicator 3). CMS's rationale: {rationale}.",
       "summary": "A medically unlikely edit per day, based on clinical benchmarks.",
       "appliesTo": ["fact"],
       "nextSteps": []
     },
     {
       "code": "mue_limit_line",
-      "text": "Up to {limit} {units} of {code} on each claim line (adjudication indicator 1). CMS's rationale: {rationale} ({release}).",
+      "text": "Up to {limit} {units} of {code} on each claim line (adjudication indicator 1). CMS's rationale: {rationale}.",
       "summary": "A medically unlikely edit per claim line.",
       "appliesTo": ["fact"],
       "nextSteps": []

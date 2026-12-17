@@ -46,6 +46,13 @@ const statusKinds: Readonly<Partial<Record<string, StatusKind>>> = {
   rolled_back: 'muted',
 };
 
+const statusNames: Readonly<Partial<Record<string, string>>> = {
+  held: 'Held',
+  published: 'Published',
+  rejected: 'Rejected',
+  rolled_back: 'Rolled back',
+};
+
 const reasons: Readonly<Partial<Record<string, string>>> = {
   approval: 'Waits for approval',
   error: 'Failed unexpectedly',
@@ -86,9 +93,11 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
         <section class="card" [attr.aria-labelledby]="'release-' + r.id">
           <h2 [id]="'release-' + r.id">{{ r.datasetTitle }}: {{ r.name }}</h2>
           <p>
-            <app-status [kind]="statusKinds[r.status] ?? 'info'">{{ r.status }}</app-status>
+            <app-status [kind]="statusKinds[r.status] ?? 'info'">{{
+              (statusNames[r.status] ?? r.status) + (r.heldReason ? ':' : '')
+            }}</app-status>
             @if (r.heldReason) {
-              — {{ reasons[r.heldReason] ?? r.heldReason }}
+              {{ reasons[r.heldReason] ?? r.heldReason }}
             }
             @if (r.from) {
               · Dates of service {{ r.from }} to {{ r.to ?? 'open' }}
@@ -102,7 +111,9 @@ const reasons: Readonly<Partial<Record<string, string>>> = {
             <ul>
               @for (c of r.checks; track c.name) {
                 <li>
-                  <app-status [kind]="c.passed ? 'neutral' : 'critical'">{{ c.name }}</app-status>
+                  <app-status [kind]="c.passed ? 'neutral' : 'critical'"
+                    >{{ checkName(c.name) }}:</app-status
+                  >
                   {{ c.detail }}
                 </li>
               }
@@ -204,6 +215,12 @@ export class ReleasesPage {
   protected readonly filter = signal('held');
   protected readonly notice = signal('');
   protected readonly statusKinds = statusKinds;
+  protected readonly statusNames = statusNames;
+
+  /** A check's recorded name, as a label. */
+  protected checkName(name: string): string {
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  }
   protected readonly account = inject(AccountService);
   /** The release a mapping proposal is being asked for (AI-05). */
   protected readonly proposing = signal<string | null>(null);

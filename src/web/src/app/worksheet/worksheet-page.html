@@ -555,43 +555,6 @@
                 @if (problem("code", line.key); as message) {
                   <p class="error" [id]="id('code', line.key) + '-error'">{{ message }}</p>
                 }
-                @if (inputs(line.key)?.coverage; as coverage) {
-                  <p class="hint coverage">
-                    @if (coverage.notCovered) {
-                      <app-status kind="critical">Not covered</app-status>
-                    }
-                    {{ coverage.text }}
-                    @if (coverage.source) {
-                      <span class="source">{{ sourceText(coverage.source) }}</span>
-                    }
-                  </p>
-                }
-                @if (inputs(line.key)?.edits?.length) {
-                  <div class="hint edits">
-                    <p class="edits-label">
-                      CMS coding edits, for reference; they change no amount:
-                    </p>
-                    <ul [attr.aria-label]="'Line ' + n + ' coding edits'">
-                      @for (edit of inputs(line.key)!.edits; track $index) {
-                        <li>
-                          {{ edit.table }}: {{ edit.text.text }}
-                          @for (note of edit.notes; track note.reason) {
-                            {{ note.text }}
-                          }
-                          @if (edit.source) {
-                            <span class="source">{{ sourceText(edit.source) }}</span>
-                          }
-                          @if (edit.primaries.length) {
-                            <details class="primaries">
-                              <summary>Primary codes ({{ edit.primaries.length }})</summary>
-                              <p>{{ edit.primaries.join(", ") }}</p>
-                            </details>
-                          }
-                        </li>
-                      }
-                    </ul>
-                  </div>
-                }
               </td>
               <td>
                 <label [for]="id('modifiers', line.key)" class="cell-label">
@@ -716,6 +679,48 @@
                     }
                   }
                 }
+                <!-- Coverage and coding edits follow the description they are about. -->
+                @if (inputs(line.key)?.coverage; as coverage) {
+                  <p class="hint coverage">
+                    @if (coverage.notCovered) {
+                      <app-status kind="critical">Not covered</app-status>
+                    }
+                    {{ coverage.text }}
+                    @if (coverage.source) {
+                      <span class="source">{{ sourceText(coverage.source) }}</span>
+                    }
+                  </p>
+                }
+                @if (inputs(line.key)?.edits?.length) {
+                  <div class="hint coding-edits">
+                    <p class="edits-label">
+                      CMS coding edits, for reference; they change no amount:
+                    </p>
+                    <ul [attr.aria-label]="'Line ' + n + ' coding edits'">
+                      @for (edit of inputs(line.key)!.edits; track $index) {
+                        <li>
+                          <!-- The source line names the edit table; without one, the text does. -->
+                          @if (!edit.source) {
+                            {{ edit.table }}:
+                          }
+                          {{ edit.text.text }}
+                          @for (note of edit.notes; track note.reason) {
+                            {{ note.text }}
+                          }
+                          @if (edit.source) {
+                            <span class="source">{{ sourceText(edit.source) }}</span>
+                          }
+                          @if (edit.primaries.length) {
+                            <details class="primaries">
+                              <summary>Primary codes ({{ edit.primaries.length }})</summary>
+                              <p>{{ edit.primaries.join(", ") }}</p>
+                            </details>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
                 @if (inputs(line.key); as inputs) {
                   @if (inputs.unavailable; as reason) {
                     <app-status kind="muted">{{ reason.text }}</app-status>
@@ -791,7 +796,11 @@
                             }
                             @if (rules.find(why.rule); as rule) {
                               <p>
-                                Rule: {{ rule.name }}.
+                                <!-- The rule is named unless the reason above already says it. -->
+                                @if (!why.reason.toLowerCase().includes(rule.name.toLowerCase())) {
+                                  Rule: {{ rule.name }}.
+                                }
+                                Source:
                                 @for (c of rule.sources; track c.url; let last = $last) {
                                   <a [href]="c.url" rel="noopener noreferrer" target="_blank"
                                     >{{ c.title }}{{ c.section ? ", " + c.section : "" }}</a

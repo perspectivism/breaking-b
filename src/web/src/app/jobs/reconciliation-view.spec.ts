@@ -6,7 +6,8 @@ import {
   reconciliationStatusKind,
   reconciliationStatusName,
   rowCode,
-  rowPlace,
+  jobPlace,
+  remittancePlace,
   statusBars,
 } from './reconciliation-view';
 
@@ -60,7 +61,10 @@ describe('reconciliation view', () => {
   });
 
   it('shows both lines of a row, and adjustments with a meaning only where CMS gives one [RCN-03]', () => {
-    expect(rowPlace(row)).toBe('Claim 1, line 2 · 835 file 1, claim 4, line 1');
+    expect(jobPlace(row)).toBe('Claim 1, line 2');
+    expect(remittancePlace(row)).toBe('File 1, claim 4, line 1');
+    expect(jobPlace({ ...row, priced: null })).toBe('—');
+    expect(remittancePlace({ ...row, remittance: null })).toBe('—');
     expect(rowCode(row)).toBe('J0739 JW');
     expect(adjustmentsText(row.remittance?.adjustments)).toBe(
       'CO-45 $15.00; PR-2 $6.00 (Coinsurance)',

@@ -241,9 +241,10 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(why).ToHaveAttributeAsync("aria-expanded", "true");
         await Expect(page.GetByText("Medicare pays on the lesser of the charge and the fee schedule amount.")).ToBeVisibleAsync();
 
-        // The explanation cites the rule that asks, with the rule's CMS sources as links.
+        // The explanation already says what the rule does, so it cites only the rule's CMS sources, as links.
         var explained = page.Locator(".why-text").Filter(new() { HasText = "lesser of the charge" });
-        await Expect(explained).ToContainTextAsync("Rule: Lesser of the charge and the fee schedule amount.");
+        await Expect(explained).ToContainTextAsync("Source:");
+        await Expect(explained).Not.ToContainTextAsync("Rule:");
         await Expect(explained.GetByRole(AriaRole.Link).First).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex("^https://"));
 
         // The line shows CMS's coverage indicator for the code, or says there is none (CODE-06).
@@ -263,9 +264,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
 
         // The cane's medically unlikely edit for equipment suppliers, with its row; it changes no amount (synthetic).
         var edits = page.GetByRole(AriaRole.List, new() { Name = "Line 1 coding edits" });
-        await Expect(edits).ToContainTextAsync($"Synthetic ncci-mue-dme-supplier data: Up to 10 units of {Cane} on each claim line (adjudication indicator 1).");
+        await Expect(edits).ToContainTextAsync($"Up to 10 units of {Cane} on each claim line (adjudication indicator 1).");
+        // The source line names the edit table, so the text does not repeat it.
+        await Expect(edits).Not.ToContainTextAsync("data: Up to");
         await Expect(edits).ToContainTextAsync("edit_mue.txt row 1");
-        await Expect(page.Locator(".hint.edits")).ToContainTextAsync("CMS coding edits, for reference; they change no amount:");
+        await Expect(page.Locator(".hint.coding-edits")).ToContainTextAsync("CMS coding edits, for reference; they change no amount:");
         Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
     }
 

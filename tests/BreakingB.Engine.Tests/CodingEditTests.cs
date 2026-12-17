@@ -370,7 +370,7 @@ public sealed class CodingEditTests
         var a = Assert.Single(engine.Inputs(Line("1", A), data).Edits);
         Assert.Equal(("common.mue", "The ncci-mue-practitioner data", ReasonCodes.MueLimitDay), (a.Rule, a.Table, a.Text.Code));
         Assert.Equal(
-            "Up to 2 units of TEST-0001 a day for the patient, from all its lines and claims. A policy limit that is not overridden (adjudication indicator 2). CMS's rationale: Synthetic rationale (Synthetic release).",
+            "Up to 2 units of TEST-0001 a day for the patient, from all its lines and claims. A policy limit that is not overridden (adjudication indicator 2). CMS's rationale: Synthetic rationale.",
             a.Text.Text);
         Assert.Equal(("ncci-mue-practitioner", 1, "units"), (a.Source!.Dataset, a.Source.Row.Number, a.Source.Field));
 
@@ -423,7 +423,7 @@ public sealed class CodingEditTests
         var supplier = new SyntheticSystem((A, 100, Always)) { Edits = EditSetting.Supplier };
         var data = Edits(practitioner: Limits(limits: (A, 9, 1)), supplier: Limits(limits: (A, 1, 1)), addOns: AddOns((A, 1, B)));
         var fact = Assert.Single(new PricingEngine([supplier]).Inputs(Line("1", A), data).Edits);
-        Assert.Equal(("The ncci-mue-dme-supplier data", "Up to 1 unit of TEST-0001 on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale (Synthetic release)."), (fact.Table, fact.Text.Text));
+        Assert.Equal(("The ncci-mue-dme-supplier data", "Up to 1 unit of TEST-0001 on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale."), (fact.Table, fact.Text.Text));
     }
 
     private static Snapshot Edits(PairEdits? pairs = null, UnitLimits? practitioner = null, UnitLimits? supplier = null, AddOnEdits? addOns = null)

@@ -505,7 +505,7 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.GetByRole(AriaRole.Button, new() { Name = "Look up the rate on the web · Paid lookup" }).ClickAsync();
             var preview = page.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
             await Expect(preview).ToContainTextAsync("Line 1");
-            await Expect(preview).ToContainTextAsync("rate: sends");
+            await Expect(preview).ToContainTextAsync("Rate: sends");
             await Expect(preview).Not.ToContainTextAsync(TestWorld.Zip);
             Assert.Equal(sentBefore, web.Foundry.Requests.Count);
 

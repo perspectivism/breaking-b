@@ -485,7 +485,7 @@ Structured result:
           "table": "Synthetic ncci-mue-dme-supplier data",
           "text": {
             "reason": "mue_limit_line",
-            "text": "Up to 10 units of E0100 on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale (Synthetic release)."
+            "text": "Up to 10 units of E0100 on each claim line (adjudication indicator 1). CMS's rationale: Synthetic rationale."
           },
           "source": {
             "kind": "file",
