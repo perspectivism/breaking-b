@@ -8203,6 +8203,7 @@ export interface components {
       bundleId: null | string;
       engineVersion: string;
       lines: components['schemas']['LineSteps'][];
+      supplied?: null | components['schemas']['LineSteps'][];
     };
     FactBody: {
       name: string;
@@ -9596,6 +9597,7 @@ export interface components {
       dateBasis: string;
       /** Format: int32 */
       excluded: number | string;
+      geography?: null | string;
       /** Format: int32 */
       included: number | string;
       paymentSystem: string;

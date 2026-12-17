@@ -272,6 +272,17 @@ public sealed class EquipmentTests
         Assert.Equal([ReasonCodes.RentalEnded, ReasonCodes.RentalEnded, "0.00", ReasonCodes.PatientResponsibilityUnknown], estimate.Show());
     }
 
+    // 42 CFR 414.226(a)(1): oxygen equipment's rent is paid for at most 36 months of continuous use.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "dmepos.oxygen-rental")]
+    [InlineData(36, "80.00")]
+    [InlineData(37, ReasonCodes.RentalEnded)]
+    public void Oxygen_equipment_rent_ends_after_thirty_six_months(int month, string fee)
+    {
+        Assert.Equal(fee, Estimate(Item(Concentrator, "RR") with { RentalMonth = month }).Show()[0]);
+    }
+
     // Standard power wheelchairs and groups 1 to 3 in the October 2026 HCPCS file. Group 4 has no amounts in the fee schedule.
     [Theory]
     [Trait("Rule", "dmepos.capped-rental")]

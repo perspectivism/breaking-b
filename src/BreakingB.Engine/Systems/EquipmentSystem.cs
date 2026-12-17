@@ -13,6 +13,9 @@ public sealed class EquipmentSystem : PaymentSystem
     internal const string Maintenance = "dmepos.maintenance";
     internal const string Modifiers = "dmepos.modifiers";
     internal const string NerveStimulatorRental = "dmepos.tens-rental";
+
+    /// <summary>42 CFR 414.226(a)(1): oxygen equipment's rent is paid for at most 36 months of continuous use.</summary>
+    internal const string OxygenRental = "dmepos.oxygen-rental";
     internal const string Nutrition = "dmepos.nutrition";
     internal const string OxygenFlow = "dmepos.oxygen-flow";
     internal const string PortableOxygen = "dmepos.portable-oxygen";
@@ -22,6 +25,8 @@ public sealed class EquipmentSystem : PaymentSystem
 
     private const int NerveStimulatorMonths = 2;
     private const int RentalMonths = 13;
+    private const int OxygenMonths = 36;
+    private const string Oxygen = "OX";
     private const string NerveStimulator = "TE";
     private const string Rental = "RR";
 
@@ -131,6 +136,14 @@ public sealed class EquipmentSystem : PaymentSystem
             {
                 rate = draft.Trace.Add(CappedRental, "Rental from month 4", Operation.Multiply, [rate, new TraceValue("Share from month 4", IsPowerWheelchair(line.Line.Code) ? 0.4m : 0.75m, new StatedByRule(CappedRental), ValueFormat.Percent)], true, [MonthFact(line.Line)]);
             }
+        }
+
+        // The equipment's rent ends after month 36; its contents, billed without RR, are paid while needed (414.226(a)(2)).
+        if (IsOxygenRental(line) && line.Line.RentalMonth > OxygenMonths)
+        {
+            draft.Trace.Add(OxygenRental, "Rent for the oxygen equipment", Operation.Take, [new TraceValue("Rent after month 36", 0, new StatedByRule(OxygenRental))], facts: [MonthFact(line.Line)]);
+            draft.NotPaid(new Reason(ReasonCodes.RentalEnded, ("months", OxygenMonths.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+            return;
         }
 
         var flows = line.Line.Modifiers.Where(FlowModifiers.Contains).Distinct().ToList();
@@ -303,6 +316,9 @@ public sealed class EquipmentSystem : PaymentSystem
         : line.Data.Equipment.On(line.Day)?.Data.Rates.Items.TryGetValue(line.Line.Code, out var item) == true
             ? item.Any(i => i.Value.Category == "CR" && EquipmentRates.Split(i.Key).Contains(Rental))
             : null;
+
+    private static bool IsOxygenRental(LineContext line) =>
+        line.Line.Modifiers.Contains(Rental) && line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == Oxygen) == true;
 
     private static bool IsNerveStimulatorRental(LineContext line) =>
         line.Line.Modifiers.Contains(Rental) && line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == NerveStimulator) == true;

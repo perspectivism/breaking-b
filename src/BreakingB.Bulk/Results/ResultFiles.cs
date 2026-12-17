@@ -163,7 +163,8 @@ public static class ResultFiles
         foreach (var total in summary.Totals)
         {
             var basis = total.ReferenceDate is { } day ? $"as of {day:yyyy-MM-dd}" : "requested date";
-            text.Append(Row(["Allowed total", $"{total.PaymentSystem}, {basis}", "dollars", total.Allowed, Number(total.Included), Number(total.Excluded), total.Complete ? "yes" : "no"]));
+            var place = total.Geography is { } geography ? $", {geography} amounts" : string.Empty;
+            text.Append(Row(["Allowed total", $"{total.PaymentSystem}{place}, {basis}", "dollars", total.Allowed, Number(total.Included), Number(total.Excluded), total.Complete ? "yes" : "no"]));
         }
 
         foreach (var reason in summary.Reasons)
@@ -206,7 +207,8 @@ public sealed record SummaryCount(string Status, string Of, int Count);
 /// <param name="ReferenceDate">The day a provisional total is priced as of; null for the requested date.</param>
 /// <param name="Included">Lines whose allowed amounts the total adds.</param>
 /// <param name="Excluded">Lines the total leaves out: its own without an allowed amount, and every unpriced line whose payment system is not known.</param>
-public sealed record SummaryTotal(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, string Allowed, int Included, int Excluded, bool Complete);
+/// <param name="Geography">national or local where the payment system has lines of both, totaled apart; otherwise null.</param>
+public sealed record SummaryTotal(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, string Allowed, int Included, int Excluded, bool Complete, string? Geography = null);
 
 /// <summary>A job's summary (BULK-11): counts by status, totals, and counts by reason code and charge review.</summary>
 public sealed record JobSummary(
@@ -230,7 +232,7 @@ public sealed record JobSummary(
         // A total leaving out an unavailable line is not complete (ENG-09); a line whose payment system is not known
         // could belong to any of them, so it counts against each.
         [.. rows.Totals.Select(t => new SummaryTotal(
-            t.PaymentSystem, t.DateBasis, t.ReferenceDate, ResultWriter.Money(t.Allowed), t.Included, t.Excluded + rows.Unplaced, t.Excluded + rows.Unplaced == 0))],
+            t.PaymentSystem, t.DateBasis, t.ReferenceDate, ResultWriter.Money(t.Allowed), t.Included, t.Excluded + rows.Unplaced, t.Excluded + rows.Unplaced == 0, t.Geography))],
         rows.Reasons,
         rows.ChargeReviews);
 }

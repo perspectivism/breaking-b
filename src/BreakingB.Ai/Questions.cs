@@ -231,6 +231,11 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             }
 
             data.AddSteps(explained, body.Line, "S");
+            if (explained.Supplied is { } supplied)
+            {
+                // The scenario with the user's supplied rates is a calculation of its own (ENG-13), cited as such.
+                data.AddSteps(explained with { Lines = supplied }, body.Line, "S", "Using your supplied rate, ");
+            }
 
             // Why each line and amount was or was not priced, from the same request and data, so an answer about a gap
             // is grounded in the engine's own reasons, not only in its steps (AI-01, RES-04, ADR 0045).
@@ -423,7 +428,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
             var citations = given.Where(data.Citations.ContainsKey).ToList();
             (cited, unknownCitations) = (cited + given.Count, unknownCitations + given.Count - citations.Count);
             var kind = sentence.Kind == "fact" && citations.Count > 0 ? "fact" : sentence.Kind == "interpretation" ? "interpretation" : null;
-            var amountsKnown = data.AmountsKnown(text);
+            var amountsKnown = data.AmountsKnown(text, citations);
             unknownAmounts += amountsKnown ? 0 : 1;
             if (text.Length == 0 || kind is null || !amountsKnown)
             {
@@ -462,7 +467,8 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
     [GeneratedRegex(@"\s{2,}")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"\$\s?([0-9][0-9,]*(?:\.[0-9]+)?)")]
+    // An amount of money in any common form: $80, 80 dollars, USD 80 or 80 USD.
+    [GeneratedRegex(@"\$\s?(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)|(?<![0-9.,])(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:dollars?|usd)\b|\busd\s*(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)", RegexOptions.IgnoreCase)]
     internal static partial Regex Dollars();
 
     /// <summary>What the model is sent, and what each ID it may cite stands for.</summary>
@@ -473,6 +479,9 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         private readonly List<object> _passages = [];
         private readonly Dictionary<Guid, string> _fileIds = [];
         private readonly HashSet<decimal> _amounts = [];
+
+        // Each web finding's amount, by its citation ID.
+        private readonly Dictionary<string, decimal> _findingAmounts = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
 
         public Dictionary<string, CitationBody> Citations { get; } = new(StringComparer.Ordinal);
@@ -594,7 +603,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         private static IEnumerable<string> Ranges(IReadOnlyList<DateRangeBody> ranges) =>
             ranges.Select(r => $"{r.From:yyyy-MM-dd} to {r.To:yyyy-MM-dd}");
 
-        public void AddSteps(ExplanationResponse explained, string? only, string prefix)
+        public void AddSteps(ExplanationResponse explained, string? only, string prefix, string scenario = "")
         {
             var n = _counts.GetValueOrDefault(prefix);
             foreach (var line in explained.Lines.Where(l => only is null || l.Line == only))
@@ -609,7 +618,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                         {
                             Id = id,
                             Kind = "step",
-                            Title = $"Step {step.Step}: {step.Formula}",
+                            Title = $"{scenario}Step {step.Step}: {step.Formula}",
                             Line = line.Line,
                             PaymentSystem = estimate.PaymentSystem,
                             Step = step.Step,
@@ -622,6 +631,7 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                         _steps.Add(new
                         {
                             id,
+                            scenario = scenario.Length == 0 ? null : "with the user's supplied rate",
                             line = line.Line,
                             paymentSystem = estimate.PaymentSystem,
                             setting = estimate.Setting,
@@ -654,9 +664,9 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
                 Url = finding.Source.Url.AbsoluteUri,
                 Line = finding.Line,
             };
-            if (finding.Amount is { } amount)
+            if (finding.Amount is { } amount && Parse(amount) is { } value)
             {
-                Remember(amount);
+                _findingAmounts[id] = value;
             }
 
             _findings.Add(new
@@ -710,18 +720,24 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
         public string PassagesJson() => JsonSerializer.Serialize(_passages, Json);
 
-        /// <summary>Whether every dollar amount in the text is one the engine produced (ai.md: invented prices).</summary>
-        public bool AmountsKnown(string text) =>
-            Dollars().Matches(text).All(m => decimal.TryParse(m.Groups[1].Value.Replace(",", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount)
-                && _amounts.Contains(amount));
+        /// <summary>
+        /// Whether every amount of money in the text is one the engine produced, or the amount of a web finding the sentence
+        /// itself cites, so a finding's amount is never told as part of a calculation (ai.md: invented prices).
+        /// </summary>
+        public bool AmountsKnown(string text, IReadOnlyList<string> citations) =>
+            Dollars().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } amount
+                && (_amounts.Contains(amount) || citations.Any(c => _findingAmounts.TryGetValue(c, out var found) && found == amount)));
 
         private void Remember(string value)
         {
-            if (decimal.TryParse(value.Replace("$", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+            if (Parse(value) is { } amount)
             {
                 _amounts.Add(amount);
             }
         }
+
+        private static decimal? Parse(string value) =>
+            decimal.TryParse(value.Replace("$", "", StringComparison.Ordinal).Replace(",", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) ? amount : null;
 
         private string? File(SourceBody source)
         {

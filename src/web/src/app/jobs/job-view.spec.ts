@@ -4,6 +4,7 @@ import {
   choices,
   claimWorksheet,
   countOf,
+  mixedProviderTypes,
   resultRow,
   shownEstimate,
   stateKind,
@@ -122,6 +123,37 @@ describe('job view', () => {
       expect(mixed.providerType).toBe('');
       expect(mixed.uploadMarked).not.toContain('providerType');
     }
+  });
+
+  it('tells before opening a claim whose lines the job priced as different provider types [EDI-01]', () => {
+    const claim = (...types: (string | null)[]) => ({
+      claim: 4,
+      controlNumber: null,
+      lines: types.map((providerType, i) => ({
+        line: i + 1,
+        fields: { ...cane, providerType },
+        flag: null,
+        original: null,
+      })),
+    });
+    expect(mixedProviderTypes(claim('nursePractitioner', 'nursePractitioner'))).toBeNull();
+    expect(mixedProviderTypes(claim('nursePractitioner', null))).toBe(
+      "The job priced claim 4's lines as different provider types: line 1 as nurse practitioner, line 2 as physician (assumed). The worksheet prices every line as one provider type, physician unless you choose another. So its estimate can differ from the job's.",
+    );
+    const places = {
+      claim: 5,
+      controlNumber: null,
+      lines: ['facility', null].map((setting, i) => ({
+        line: i + 1,
+        fields: { ...cane, setting },
+        flag: null,
+        original: null,
+      })),
+    };
+    expect(mixedProviderTypes(places)).toBe(
+      "Claim 5's places of service set different rates: line 1 at facility rate, line 2 at both rates. The worksheet prices every line in one setting, and shows both rates until you choose one. So its estimate can differ from the job's.",
+    );
+    expect(claimWorksheet(places).setting).toBe('');
   });
 
   it('asks review for a rental month or patients only where a line needs or has one [BULK-01]', () => {

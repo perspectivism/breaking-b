@@ -47,7 +47,7 @@ Until an Admin finishes first-run setup, everything under `/api/v1` but `/api/v1
 - A hospital outpatient line (`setting` `outpatientHospital`) takes the hospital's CMS Certification Number (CCN) in `location.ccn`. `POST /api/v1/hospitals/search` with `{"q": "<name, CCN or National Provider Identifier (NPI)>", "date": "<date>"}` finds it among the hospitals in CMS's outpatient impact file for the year, and those it leaves out that the outpatient Provider Specific File lists and CMS's Hospital Enrollments name, at most 20 ([Hospital outpatient](payment-systems/opps.md#how-breaking-b-prices-it)).
 - Search results carry `descriptions`, every distinct description of the code with its type and source, the primary one first, and `matchedDescription` when the search matched another one.
 - `compareDates` (two dates) or `dateRange` (`{"from": "<date>", "to": "<date>"}`, at most ten years) adds `comparison` to a priced result: the lines priced on each date, or over each span of days where the estimate stays the same ([Other dates](pricing-explanations.md#other-dates)).
-- `bundleId` from a result, sent back with the same body, replays it with the same data; `POST /api/v1/explanations` does the same and returns the step-by-step math.
+- `bundleId` from a result, sent back with the same body, replays it with the same data; `POST /api/v1/explanations` does the same and returns the step-by-step math, with `supplied` holding the steps of the scenario using supplied rates when the body has any.
 
 ```bash
 curl -s https://<your-host>/api/v1/price -H 'Content-Type: application/json' -d '{
@@ -121,7 +121,7 @@ An 835 remittance advice attached to an 837P or 837I job is compared with the jo
 
 `POST /api/v1/questions` asks artificial intelligence (AI) about one estimate (people only; an application gets `403`). Send `question`, up to 500 characters, with `request`, the body sent to `/price`, and `bundleId`, the one the result returned; name a `line` when the request is too large to send whole. A request with any `uploadMarked` field is `400`: send `questionId` instead, one of the predefined general questions the reference lists, with no request.
 
-- Each sentence of `answer` is a `fact`, citing IDs listed in `citations`: a trace step, a loaded file (open it with `GET /api/v1/sources/{id}`) or a CMS document passage, linked to the address Breaking B downloaded. Anything else is an `interpretation`. Sentences whose dollar amounts the engine did not produce, and citations to anything not sent, are removed, and so are web addresses.
+- Each sentence of `answer` is a `fact`, citing IDs listed in `citations`: a trace step, a loaded file (open it with `GET /api/v1/sources/{id}`) or a CMS document passage, linked to the address Breaking B downloaded. Anything else is an `interpretation`. Sentences with an amount of money ($80, 80 dollars, USD 80) the engine did not produce, unless it is the amount of a web finding the sentence cites, and citations to anything not sent, are removed, and so are web addresses.
 - `noSource: true` comes with the notice "I couldn't find a CMS source for this."
 - When the answer needed other inputs, `priceAgain` holds the change and the engine's `result`, a full price result, or a `problem` saying why it could not be priced.
 - When AI cannot answer, `503` with type `/problems/ai-unavailable` and `reason`: `off`, `not_connected`, `signed_out`, `cpt`, `blocked` (Foundry's safety checks took the input for a prompt attack), `busy` or `failed`; only `busy` and `failed` carry `Retry-After`. Pricing never depends on AI.
@@ -233,7 +233,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Bulk job: **Edit claim**, Rental month, Patients on the trip, Hospital CCN, **Save edits**, **Price all** | `GET /api/v1/jobs/{id}/claims`, `flag.input`, `PATCH /api/v1/jobs/{id}`, `claims`, `rentalMonth`, `patients`, `claims[].lines[].fields.ccn`, `priceAll` | none |
 | Bulk job: Claims skipped, **More skipped claims**, **Skipped claims (CSV)** | `GET /api/v1/jobs/{id}/skipped`, `after`, `GET /api/v1/jobs/{id}/skipped.csv` | none |
 | Bulk job: Summary, Lines, **Delete job** | `GET /api/v1/jobs/{id}/summary`, `GET /api/v1/jobs/{id}/results`, `DELETE /api/v1/jobs/{id}` | none |
-| Bulk job: Estimate unavailable, Priced as of a reference date, Lines included | `status` `unavailable`, `provisional`; `totals[].included`, `excluded`, `referenceDate` | none |
+| Bulk job: Estimate unavailable, Priced as of a reference date, Lines included | `status` `unavailable`, `provisional`; `totals[].included`, `excluded`, `referenceDate`, `geography` | none |
 | Bulk job: Downloads, Include each line's steps | `results.csv`, `summary.csv`, `results.json`, `results.ndjson`, `trace` | none |
 | Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs`; `GET /api/v1/admin/jobs` | none: administration is not offered to agents |
 | Releases, Sources, Waiting for a decision, Settings, Webhooks, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/cpt` | none |

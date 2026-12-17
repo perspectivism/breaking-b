@@ -45,7 +45,11 @@ public sealed record PriceRequestBody
 /// <summary>A web finding's rate and qualifiers, from its record (ENG-13).</summary>
 /// <param name="FindingId">The finding the line names.</param>
 /// <param name="Mismatch">Which of its qualifiers does not match the line, as the server found; null when they match.</param>
-public sealed record WebFindingRate(string FindingId, decimal Amount, string PaymentSystem, string? Setting, string? State, bool Traceable, bool Verified, string? Mismatch);
+public sealed record WebFindingRate(string FindingId, decimal Amount, string PaymentSystem, string? Setting, string? State, bool Traceable, bool Verified, string? Mismatch)
+{
+    /// <summary>Whether the finding's amount is a kind of Medicare rate, read per unit; any other kind is refused (ENG-13 condition 3).</summary>
+    public bool PerUnit { get; init; } = true;
+}
 
 public sealed record SettingsBody
 {
@@ -496,6 +500,9 @@ public static partial class RequestReader
         };
     }
 
+    // What a web finding's amount represents when it is not a Medicare rate, such as a self-pay price: the engine refuses it.
+    private const string NotARate = "not_a_medicare_rate";
+
     private static SuppliedRate? Supplied(SuppliedRateBody? rate, string at, List<FieldError> errors, WebFindingRate? found)
     {
         if (rate is null)
@@ -522,7 +529,7 @@ public static partial class RequestReader
             {
                 Amount = found.Amount,
                 System = found.PaymentSystem,
-                Represents = SuppliedRate.PerUnit,
+                Represents = found.PerUnit ? SuppliedRate.PerUnit : NotARate,
                 Setting = found.Setting,
                 State = found.State,
                 Finding = id,

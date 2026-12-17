@@ -83,6 +83,15 @@ public sealed class LabTests
         Assert.Equal("30.00", Estimate(Ordered(Later) with { DateOfService = On("2026-09-01") }).Show()[0]);
     }
 
+    [Fact]
+    [Trait("Req", "EXP-07")]
+    [Trait("Rule", "clinical-lab.rate")]
+    public void The_day_a_row_takes_effect_is_a_day_the_estimate_changes()
+    {
+        Assert.Contains(On("2026-09-01"), World.ChangesFor([Later], [], On("2026-01-01"), On("2026-12-31")));
+        Assert.Equal(On("2026-09-01"), Assert.Single(PricingEngine.Standard.Inputs(Ordered(Later), World).AvailableDates).From);
+    }
+
     // Chapter 16, 30.3: the lesser of the actual charge and the fee schedule amount.
     [Theory]
     [Trait("Req", "ADJ-09")]

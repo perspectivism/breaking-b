@@ -134,6 +134,7 @@ public sealed record Extracted
 }
 
 /// <summary>A finding Breaking B checked against the page it fetched: verified only when every check passes on a CMS or contractor page.</summary>
+/// <remarks><see cref="Extracted.Unit"/> is kept only when the page states it as given (AI-07: model text has no authority).</remarks>
 public sealed record Checked(Extracted Found, decimal? Amount, DateOnly? From, DateOnly? To, string Quote, IReadOnlyList<string> Failed)
 {
     public bool Verified => Failed.Count == 0;
@@ -147,6 +148,21 @@ public sealed record Checked(Extracted Found, decimal? Amount, DateOnly? From, D
 public static partial class WebFindings
 {
     public const int LongestQuote = 200;
+
+    /// <summary>
+    /// The kinds of amount a Medicare rate can be (ENG-13 condition 3). A provider's self-pay price is a price reference
+    /// (PS-11), never a rate, so an extraction that says it is one does not stand as a rate.
+    /// </summary>
+    public static readonly IReadOnlySet<string> RateKinds = new HashSet<string>(StringComparer.Ordinal) { "contractorFee", "feeSchedule", "paymentLimit" };
+
+    /// <summary>
+    /// Level II modifiers that choose which of a code's amounts applies: new, rented or used equipment, and the technical
+    /// component. A quote naming one the request does not have is about another amount.
+    /// </summary>
+    private static readonly string[] AmountModifiers = ["NU", "RR", "TC", "UE"];
+
+    /// <summary>The payment systems whose rates differ by locality.</summary>
+    private static readonly string[] ByLocality = ["anesthesia", "physician-fee-schedule"];
     public const int MostPassages = 8;
     public const int PassageReach = 600;
     public const int MostCandidates = 5;
@@ -232,8 +248,11 @@ public static partial class WebFindings
 
     /// <summary>
     /// Checks one extraction against the page it cites. Null when it does not stand at all: its quote is not on the
-    /// page, it is about another code, or for a rate its amount is not in the quote. Otherwise every failed check is
-    /// listed; none failing on a CMS or contractor page makes it verified.
+    /// page, it is about another code, or for a rate its amount is not in the quote or is a self-pay price. Otherwise
+    /// every failed check is listed; none failing on a CMS or contractor page makes it verified. The model's reading of
+    /// the qualifiers is never enough on its own (AI-04): the quote must show the amount as money, the modifiers the
+    /// request has and no other amount-choosing one, and the setting; the page must show the dates as written dates,
+    /// the state and the locality.
     /// </summary>
     public static Checked? Check(Extracted found, Wanted wanted, string pageText, Publisher publisher)
     {
@@ -277,27 +296,59 @@ public static partial class WebFindings
             return new Checked(found with { Code = code, Description = description }, null, null, null, quote, failed);
         }
 
-        if (Amount(found, quote) is not { } amount)
+        if (found.AmountType == "selfPayPrice" || Amount(found, quote) is not { } amount)
         {
             return null;
         }
 
-        if (found.AmountType is null)
+        if (found.AmountType is null || !RateKinds.Contains(found.AmountType))
         {
             failed.Add("The page does not say what kind of amount it is.");
+        }
+
+        if (!AsMoney(quote).Contains(amount))
+        {
+            failed.Add("The quoted text does not state the amount as money.");
         }
 
         var (from, to) = Dates(found, wanted, page, failed);
         Place(found, wanted, page, failed);
 
-        if (wanted.Locality is { } locality && found.Locality is { Length: > 0 } foundLocality && foundLocality.Trim().TrimStart('0') != locality.TrimStart('0'))
+        if (wanted.Locality is { } locality)
         {
-            failed.Add("The amount is for another locality.");
+            // Only the physician fee schedule and anesthesia are priced by locality; other rates are by state or nationwide,
+            // so their pages need not give one, but one that conflicts still does.
+            var foundLocality = found.Locality?.Trim() ?? "";
+            if (foundLocality.Length == 0)
+            {
+                if (ByLocality.Contains(wanted.PaymentSystem ?? ""))
+                {
+                    failed.Add("The page gives no locality for the amount.");
+                }
+            }
+            else if (foundLocality.TrimStart('0') != locality.TrimStart('0'))
+            {
+                failed.Add("The amount is for another locality.");
+            }
+            else if (!LocalityInRow(quote, foundLocality, code) && !Regex.IsMatch(page, $@"(?<![0-9A-Za-z])locality\s*(#|no\.?|:)?\s*0*{Regex.Escape(Digits(foundLocality))}(?![0-9A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            {
+                // In the quote's row before the code, or named as a locality on the page: a bare number elsewhere, such as a
+                // day or a count, is not one.
+                failed.Add("The locality is not on the page.");
+            }
         }
 
         if ((found.Setting ?? Wanted.Settings.NotApplicable) != wanted.Setting)
         {
             failed.Add("The amount is for another setting.");
+        }
+        else if (wanted.Setting != Wanted.Settings.NotApplicable && !StatesSetting(quote, wanted.Setting))
+        {
+            failed.Add("The quoted text does not state the setting.");
+        }
+        else if (wanted.Setting != Wanted.Settings.NotApplicable && !SettingOfAmount(quote, wanted.Setting, amount))
+        {
+            failed.Add("The quoted text does not tie the amount to the setting asked for.");
         }
 
         var modifiers = found.Modifiers.Select(m => m.Trim().ToUpperInvariant()).Where(m => m.Length > 0).Order(StringComparer.Ordinal);
@@ -305,9 +356,71 @@ public static partial class WebFindings
         {
             failed.Add("The amount is for other modifiers.");
         }
+        else if (wanted.Modifiers.Any(m => !HasWord(quote, m)) || AmountModifiers.Any(m => !wanted.Modifiers.Contains(m) && HasWord(quote, m)))
+        {
+            failed.Add("The quoted text does not show the modifiers.");
+        }
 
-        return new Checked(found with { Code = code }, amount, from, to, quote, failed);
+        var unit = Clean(found.Unit ?? "");
+        if (unit.Length > 0 && (unit.Length > 40 || !page.Contains(unit, StringComparison.OrdinalIgnoreCase)))
+        {
+            failed.Add("The unit is not on the page as given.");
+            unit = "";
+        }
+
+        return new Checked(found with { Code = code, Unit = unit.Length == 0 ? null : unit }, amount, from, to, quote, failed);
     }
+
+    /// <summary>
+    /// The amounts a quote writes as money: after a dollar sign, or with cents. A bare whole number, such as a year or a
+    /// count, is not one.
+    /// </summary>
+    internal static HashSet<decimal> AsMoney(string quote) => [.. Money(quote).Select(m => m.Value)];
+
+    // Each amount of money in a quote, to the cent as a finding keeps it, with where it starts.
+    private static IEnumerable<(decimal Value, int At)> Money(string quote) =>
+        Currency().Matches(quote).Select(m => (
+            decimal.Round(decimal.Parse((m.Groups["dollars"].Success ? m.Groups["dollars"] : m.Groups["cents"]).Value.Replace(",", "", StringComparison.Ordinal), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture), 2, MidpointRounding.AwayFromZero),
+            m.Index));
+
+    // Where a quote names both settings, each must label the one amount after it ("facility $50.00, non-facility $60.00");
+    // any other layout, such as a header row or labels after their amounts, cannot tie the amount to a setting.
+    private static bool SettingOfAmount(string quote, string setting, decimal amount)
+    {
+        var facility = Regex.Matches(quote, @"(?<!non[- ]?)(?<![0-9A-Za-z])facility(?![0-9A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(m => (m.Index, Setting: Wanted.Settings.Facility));
+        var nonFacility = Regex.Matches(quote, @"(?<![0-9A-Za-z])non[- ]?facility(?![0-9A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(m => (m.Index, Setting: Wanted.Settings.NonFacility));
+        var named = facility.Concat(nonFacility).OrderBy(n => n.Index).ToList();
+        if (named.Select(n => n.Setting).Distinct().Count() < 2)
+        {
+            return true;
+        }
+
+        var tokens = named.Select(n => (At: n.Index, Setting: (string?)n.Setting, Value: (decimal?)null))
+            .Concat(Money(quote).Select(m => (m.At, Setting: (string?)null, Value: (decimal?)m.Value)))
+            .OrderBy(t => t.At)
+            .ToList();
+        var alternates = tokens.Count % 2 == 0 && tokens.Select((t, i) => (t.Setting is not null) == (i % 2 == 0)).All(ok => ok);
+        return alternates && Enumerable.Range(0, tokens.Count / 2).Any(i => tokens[2 * i].Setting == setting && tokens[(2 * i) + 1].Value == amount);
+    }
+
+    // A locality as a table row gives it: a number standing alone before the code, not part of an amount such as $45.01,
+    // a date such as 2026-07-01 or July 1, 2026, or a longer number.
+    private static bool LocalityInRow(string quote, string locality, string code)
+    {
+        var at = quote.IndexOf(code, StringComparison.OrdinalIgnoreCase);
+        return at > 0 && Regex.IsMatch(
+            quote[..at],
+            $@"(?<![0-9A-Za-z.,$/-])(?<!\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+){Regex.Escape(locality)}(?![0-9A-Za-z]|[.,/-][0-9]|,\s*[0-9]{{4}})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    // A locality's number without leading zeros, keeping one zero for a locality of zeros.
+    private static string Digits(string locality) => locality.TrimStart('0') is { Length: > 0 } digits ? digits : "0";
+
+    // "Non-facility" names the other setting, so "facility" counts only without "non" before it.
+    private static bool StatesSetting(string quote, string setting) => setting == Wanted.Settings.Facility
+        ? Regex.IsMatch(quote, @"(?<!non[- ]?)(?<![0-9A-Za-z])facility(?![0-9A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+        : Regex.IsMatch(quote, @"(?<![0-9A-Za-z])non[- ]?facility(?![0-9A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Checks a provider's price against the page it cites (PS-11). Null when it does not stand: its quote is not on the
@@ -399,12 +512,29 @@ public static partial class WebFindings
         {
             failed.Add("The amount's dates do not cover the date of service.");
         }
-        else if (!new[] { from, to }.OfType<DateOnly>().All(d => HasWord(page, d.Year.ToString(CultureInfo.InvariantCulture))))
+        else if (!(from is { Month: 1, Day: 1 } && to is { Month: 12, Day: 31 } && from.Value.Year == to.Value.Year && HasWord(page, from.Value.Year.ToString(CultureInfo.InvariantCulture)))
+            && !(Written(page, from, true) && Written(page, to, false)))
         {
             failed.Add("The amount's dates are not on the page.");
         }
 
         return (from, to);
+    }
+
+    /// <summary>
+    /// Whether the page writes a day, in a common form; the first or last day of a month also counts when the page names
+    /// that month and year. A whole calendar year needs only the year (checked by the caller). Null counts as written.
+    /// </summary>
+    private static bool Written(string page, DateOnly? day, bool from)
+    {
+        if (day is not { } d)
+        {
+            return true;
+        }
+
+        string[] forms = ["yyyy-MM-dd", "M/d/yyyy", "MM/dd/yyyy", "MMMM d, yyyy", "MMM d, yyyy", "MMMM d yyyy"];
+        return forms.Any(f => HasWord(page, d.ToString(f, CultureInfo.InvariantCulture)))
+            || ((from ? d.Day == 1 : d.AddDays(1).Day == 1) && HasWord(page, d.ToString("MMMM yyyy", CultureInfo.InvariantCulture)));
     }
 
     private static void Place(Extracted found, Wanted wanted, string page, List<string> failed)
@@ -414,7 +544,7 @@ public static partial class WebFindings
             return;
         }
 
-        if (!string.Equals(found.State?.Trim(), state, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(StateCode(found.State), state, StringComparison.OrdinalIgnoreCase))
         {
             failed.Add("The amount is not for the state of service.");
         }
@@ -464,6 +594,11 @@ public static partial class WebFindings
     [GeneratedRegex(@"^[0-9]+(\.[0-9]+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex PlainNumber();
 
+    // Money: after a dollar sign; with cents; or, past the cent as drug limits are, after a word naming an amount, so a relative
+    // value unit or index is not money.
+    [GeneratedRegex(@"\$\s?(?<dollars>[0-9][0-9,]*(\.[0-9]+)?)|(?<![0-9.,])(?<cents>[0-9][0-9,]*\.[0-9]{2})(?![0-9])|(?<=\b(?:limit|fee|price|rate|amount|allowance)s?\b[^0-9$]{0,20})(?<![0-9.,])(?<cents>[0-9][0-9,]*\.[0-9]{3,})(?![0-9])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex Currency();
+
     // A field that could open a number with thousands separators, and one that could continue it.
     [GeneratedRegex(@"(?<![0-9A-Za-z.])[0-9]{1,3}$", RegexOptions.CultureInvariant)]
     private static partial Regex GroupStart();
@@ -473,6 +608,14 @@ public static partial class WebFindings
 
     [GeneratedRegex(@"\b(CPT|AMA|American\s+Medical\s+Association|Current\s+Procedural\s+Terminology)\b", RegexOptions.CultureInvariant)]
     private static partial Regex Mention();
+
+    /// <summary>
+    /// A state as its two-letter code, from the code or the name the page gives; null for anything else, which a finding
+    /// never stores (migration 0017).
+    /// </summary>
+    public static string? StateCode(string? given) => given?.Trim() is not { Length: > 0 } text ? null
+        : text.Length == 2 && text.All(char.IsAsciiLetter) ? text.ToUpperInvariant()
+        : Names.FirstOrDefault(n => string.Equals(n.Value, text, StringComparison.OrdinalIgnoreCase)).Key;
 
     /// <summary>Postal abbreviations and the names pages use for them.</summary>
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)

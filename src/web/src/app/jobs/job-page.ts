@@ -25,6 +25,7 @@ import {
   choices,
   claimWorksheet,
   countOf,
+  mixedProviderTypes,
   formatName,
   resultRow,
   stateKind,
@@ -369,6 +370,10 @@ export class JobPage implements OnInit {
     }
     const page = await firstValueFrom(this.api.claims(this.id(), claim - 1, false, 1));
     const found = page.claims.find((c) => Number(c.claim) === claim);
+    const mixed = found ? mixedProviderTypes(found) : null;
+    if (mixed && !this.document.defaultView?.confirm(`${mixed} Open it anyway?`)) {
+      return;
+    }
     if (found) {
       this.worksheet.openUpload(claimWorksheet(found));
       await this.router.navigate(['/']);

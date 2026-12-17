@@ -334,7 +334,12 @@ internal sealed class AscMultipleProcedureRule(int position) : Adjustment
     public override int Position => position;
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        AscSystem.RateOf(line) is { } rate && AscSystem.Discounted(rate) ? $"{line.Line.DateOfService:yyyy-MM-dd}|{line.Line.Session}|{line.Line.Cbsa}" : null;
+        AscSystem.RateOf(line) is { } rate && AscSystem.Discounted(rate) ? $"{line.Line.DateOfService:yyyy-MM-dd}|{line.Line.Session}|{Area(line)}" : null;
+
+    // The center's CBSA as the line is priced in: entered, or the one its ZIP code lies in, so how a location was entered
+    // never splits one center's procedures.
+    private static string? Area(LineContext line) =>
+        line.Line.Cbsa ?? (line.Data.AscWageIndex.On(line.Day) is { } release ? ZipAreas.Find(line, release).Placed?.Area : null) ?? line.Line.Zip;
 
     public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
         Link(line, encounter) is { } key && (line.Units > 1 || encounter.Any(o => o != line && Link(o, encounter) == key)) && line.Data.Policy.Find(AscSystem.DiscountShare, line.Day) is null

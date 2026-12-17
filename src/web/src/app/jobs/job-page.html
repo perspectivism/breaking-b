@@ -308,10 +308,18 @@
                 <tbody>
                   @for (
                     t of s.totals;
-                    track t.paymentSystem + t.dateBasis + (t.referenceDate ?? "")
+                    track t.paymentSystem +
+                      t.dateBasis +
+                      (t.referenceDate ?? "") +
+                      (t.geography ?? "")
                   ) {
                     <tr>
-                      <th scope="row">{{ systemName(t.paymentSystem) }}</th>
+                      <th scope="row">
+                        {{ systemName(t.paymentSystem) }}
+                        @if (t.geography) {
+                          <span class="hint">{{ t.geography }} amounts</span>
+                        }
+                      </th>
                       <td>{{ dateBasis(t.dateBasis, t.referenceDate) }}</td>
                       <td class="amount">{{ "$" + t.allowed }}</td>
                       <td>

@@ -602,9 +602,10 @@ public sealed class OppsTests
 
     // Step 3: a rural sole community hospital's rate times 1.071, rounded to the cent before the wage adjustment, as CMS's
     // OPPS Pricer 2026.2 computes it (calculateWageAdjustedPaymentAndSchAdj): 1000 x 1.071 = 1071.00, then 1071 x 0.6 x 0.8
-    // + 1071 x 0.4 = 942.48. With CMS's APC 5071 example rate and wage index (90 FR 53448, section II.H), 723.47 x 1.071
-    // = 774.84, then 774.84 x 0.6 x 1.3697 + 774.84 x 0.4 = 946.715..., so 946.72, where rounding only once after the
-    // wage adjustment would give 946.71. Not for drugs or brachytherapy sources (chapter 4, 10.6.1), nor skin substitutes.
+    // + 1071 x 0.4 = 942.48. With CMS's APC 5071 example rate and wage index (90 FR 53448, section II.H, full text on
+    // federalregister.gov retrieved 2026-12-17: $723.47 and 1.3697), 723.47 x 1.071 = 774.84, then 774.84 x 0.6 x 1.3697
+    // + 774.84 x 0.4 = 946.715..., so 946.72, where rounding only once after the wage adjustment would give 946.71.
+    // Not for drugs or brachytherapy sources (chapter 4, 10.6.1), nor skin substitutes.
     [Fact]
     [Trait("Req", "PS-06")]
     [Trait("Rule", "opps.rural-adjustment")]
@@ -809,6 +810,21 @@ public sealed class OppsTests
 
         // A direct admission counts only on the day of observation.
         Assert.Equal("2992.81", Encounter(hours, Done(Admission, "2")).Estimate("2").Show()[1]);
+    }
+
+    // Chapter 4, 290.5.2: a direct referral for observation is paid only with observation on its date and no service with
+    // status indicator T or V, or critical care, that day; otherwise it is status indicator N, packaged. Paid as itself:
+    // 608.43 x 0.6 x 1.2 + 243.372 = 681.44.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.packaging")]
+    public void A_direct_referral_for_observation_is_paid_only_with_observation_that_day()
+    {
+        var hours = Done(Observation, "1") with { Units = 2 };
+        Assert.Equal("681.44", Encounter(hours, Done(Admission, "2")).Estimate("2").Show()[1]);
+        Assert.Equal("0.00", Encounter(Done(Admission, "2")).Estimate("2").Show()[2]);
+        Assert.Equal("0.00", Encounter(hours with { DateOfService = Day.AddDays(1) }, Done(Admission, "2")).Estimate("2").Show()[2]);
+        Assert.Equal("0.00", Encounter(hours, Done(Admission, "2"), Done(Procedure, "3")).Estimate("2").Show()[2]);
     }
 
     // 90 FR 53448, section II.A.2.c(2): more than one imaging procedure of a family on one date is one payment at the

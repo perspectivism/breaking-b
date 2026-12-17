@@ -8,6 +8,7 @@ public sealed class AmbulanceSystem : PaymentSystem
     internal const string DataReporting = "ambulance.data-reporting";
     internal const string Death = "ambulance.death";
     internal const string Dialysis = "ambulance.dialysis";
+    internal const string InterceptMileage = "ambulance.intercept-mileage";
     internal const string LesserOf = "ambulance.lesser-of";
     internal const string Location = "ambulance.location";
     internal const string Mileage = "ambulance.mileage";
@@ -22,6 +23,7 @@ public sealed class AmbulanceSystem : PaymentSystem
     private const string BasicEmergency = "A0429";
 
     internal const string PronouncedDead = "QL";
+    internal const string ParamedicIntercept = "A0432";
     private const int FirstMiles = 17;
 
     private static readonly FrozenSet<string> AirMileageCodes = new[] { "A0435", "A0436" }.ToFrozenSet();
@@ -36,7 +38,7 @@ public sealed class AmbulanceSystem : PaymentSystem
     // The fee schedule, and the ZIP code's locality and rural status.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["ambulance", "hcpcs", "zip-locality"];
 
-    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new DeathRule(1), new SharedTripRule(2), new DialysisTripRule(3), new ChargeCap(LesserOf, 4)];
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new InterceptMileageRule(1), new DeathRule(2), new SharedTripRule(3), new DialysisTripRule(4), new ChargeCap(LesserOf, 5)];
 
     /// <summary>
     /// Whether a modifier says where an ambulance went from and to. The code set does not list these, and
@@ -254,6 +256,37 @@ public sealed class AmbulanceSystem : PaymentSystem
 
         TraceFact Fact(string name, string value, string field) => new(name, value, line.Data.Places.Source(places, places.Data.RowOf(zip), field, line.Day));
         return ((place, [Fact("Contractor", place.Contractor, "contractor"), Fact("Locality", place.Locality, "locality"), Fact("Area", place.Area.Replace('_', ' '), "area")]), null);
+    }
+}
+
+/// <summary>
+/// No ground mileage for paramedic intercept: the mileage rate applies to every ground service but that one
+/// (Claims Processing Manual, chapter 15, 20.1.4 A.4). Mileage of a trip whose only transport is A0432 pays nothing.
+/// </summary>
+internal sealed class InterceptMileageRule(int position) : Adjustment
+{
+    public override string Rule => AmbulanceSystem.InterceptMileage;
+
+    public override int Position => position;
+
+    public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (line.Line.Code != AmbulanceSystem.GroundMileage || AmbulanceSystem.Died(line))
+        {
+            return null;
+        }
+
+        var transports = encounter.Where(o => !AmbulanceSystem.IsMileage(o.Line.Code) && !AmbulanceSystem.Died(o) && AmbulanceSystem.MayShareTrip(line, o)).ToList();
+        return transports.Count > 0 && transports.All(o => o.Line.Code == AmbulanceSystem.ParamedicIntercept) ? line.Line.Id : null;
+    }
+
+    public override void Apply(IReadOnlyList<Draft> linked)
+    {
+        foreach (var draft in linked)
+        {
+            draft.Change(Rule, "Not paid: mileage of a paramedic intercept", Operation.Multiply, new TraceValue("Share paid", 0, new StatedByRule(Rule), ValueFormat.Percent));
+            draft.NotPaid(new Reason(ReasonCodes.MedicareDoesNotPay, ("status", "the mileage rate applies to every ground ambulance service but paramedic intercept")));
+        }
     }
 }
 

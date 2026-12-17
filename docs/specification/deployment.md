@@ -142,7 +142,7 @@ Besides cluster DNS and Entra sign-in:
 | `ingest` | PostgreSQL, storage, Foundry, registered webhooks, public HTTPS for CMS, contractor and GitHub downloads |
 | KEDA | PostgreSQL |
 | Grafana | Prometheus |
-| Prometheus | The Kubernetes API server (to discover nodes and pods), each node's kubelet (container metrics), kube-state-metrics |
+| Prometheus | The Kubernetes API server (to discover nodes, and pods in the release's namespace), each node's kubelet (container metrics), kube-state-metrics |
 | `db-connect.sh` tunnel | PostgreSQL |
 
 A network policy cannot name public sites, so the application's own allowlist and address checks (ING-02, SEC-06) do; the policy blocks private ranges except the rows above. CMS is the Centers for Medicare & Medicaid Services.

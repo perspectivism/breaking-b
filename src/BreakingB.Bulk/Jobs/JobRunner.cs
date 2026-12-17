@@ -305,7 +305,8 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             (stored.Status == "provisional" ? stored.Provisional : stored.Requested)?.DateBasis.Kind ?? "requestedDate",
             stored.Status == "provisional" ? stored.Provisional?.DateBasis.Date : null,
             estimate?.Amounts.TryGetValue("allowed", out var allowed) == true && decimal.TryParse(allowed.Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ? amount : null,
-            JsonSerializer.Serialize(stored, JobStore.Json));
+            JsonSerializer.Serialize(stored, JobStore.Json),
+            estimate?.Facts.GeographicBasis);
     }
 
     private static void Collect(PricingOutcome outcome, Dictionary<string, LineBodyResult>? requested, Dictionary<string, LineBodyResult>? provisional, Dictionary<string, ReasonBody>? unpriced)

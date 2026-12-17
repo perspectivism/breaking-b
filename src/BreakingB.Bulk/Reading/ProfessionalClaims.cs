@@ -585,7 +585,7 @@ public static partial class ProfessionalClaims
         /// <param name="claimTaxonomy">The claim's rendering provider's taxonomy (2310B), for a line that names none of its own.</param>
         public ReadLine Read(int number, string? claimTaxonomy)
         {
-            var fields = Fields! with { DateOfService = Day };
+            var fields = Fields! with { DateOfService = Day, Setting = Fields!.Setting ?? PlacesOfService.Setting(Fields.PlaceOfService, Day, Fields.Modifiers) };
             var flag = Minutes ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts anesthesia minutes, which this version does not price.")
                 : Hipps ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line gives a HIPPS rate code, which this version does not price.")
                 : Days ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts days, which this version does not price on an outpatient bill.")

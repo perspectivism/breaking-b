@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using BreakingB.Admin;
 using BreakingB.Catalog;
 using BreakingB.Engine;
@@ -123,7 +124,7 @@ public sealed record LookupPlan(IReadOnlyList<PlannedField> Fields, IReadOnlyLis
 /// itself, after the user approves exactly what is sent. Findings are references, never amounts in a result; a rate
 /// enters an estimate only through Use this rate (ENG-13). Cached findings are reused at no cost (AI-16).
 /// </summary>
-public sealed class WebLookup(
+public sealed partial class WebLookup(
     NpgsqlDataSource database, Gate gate, PageFetcher fetcher, PricingService pricing, LocationService locations, TimeProvider clock)
 {
     public const string Feature = "web_lookup";
@@ -406,7 +407,10 @@ public sealed class WebLookup(
             if (line.SuppliedRate is { Source: "web_lookup", FindingId: { } text } && Guid.TryParse(text, out var id) && byId.TryGetValue(id, out var r))
             {
                 findings[line.Id] = new WebFindingRate(text, r.Amount!.Value, r.PaymentSystem!, r.Setting is Wanted.Settings.NotApplicable ? null : r.Setting, r.State,
-                    true, r.Status == "verified", Mismatch(line, r, today));
+                    true, r.Status == "verified", Mismatch(line, r, today))
+                {
+                    PerUnit = r.AmountType is { } type && WebFindings.RateKinds.Contains(type),
+                };
             }
         }
 
@@ -767,7 +771,7 @@ public sealed class WebLookup(
                 EffectiveFrom is { } from ? DateOnly.FromDateTime(from) : null, EffectiveTo is { } to ? DateOnly.FromDateTime(to) : null,
                 State, Locality, Setting, Modifiers, Provider, Quote, UnverifiedBecause,
                 new FindingSourceBody(new Uri(Url), Publisher, new DateTimeOffset(DateTime.SpecifyKind(RetrievedAt, DateTimeKind.Utc))),
-                Kind == LookupFields.Rate && PaymentSystem is not null, Shared, new DateTimeOffset(DateTime.SpecifyKind(ExpiresAt, DateTimeKind.Utc)))
+                Kind == LookupFields.Rate && PaymentSystem is not null && AmountType is { } type && WebFindings.RateKinds.Contains(type), Shared, new DateTimeOffset(DateTime.SpecifyKind(ExpiresAt, DateTimeKind.Utc)))
             {
                 HoldsLevelOne = LevelOne,
             };
@@ -1001,7 +1005,9 @@ public sealed class WebLookup(
 
         var data = new AiPart("lookup", JsonSerializer.Serialize(new { field = wanted.Field, sent }, Json));
         var price = wanted.Field == LookupFields.PriceReference;
-        var levelOne = (wanted.Code is { } c && CodeShape.IsLevelOne(c)) || (wanted.Phrase is { } p && WebFindings.MayHoldLevelOne(p));
+        // A numeric modifier is Level I content too, and a rate lookup sends the line's modifiers (CPT-05).
+        var levelOne = (wanted.Code is { } c && CodeShape.IsLevelOne(c)) || (wanted.Phrase is { } p && WebFindings.MayHoldLevelOne(p))
+            || wanted.Modifiers.Any(CodeShape.IsLevelOneModifier);
         var search = await gate.SearchAsync(
             new WebSearchRequest(Feature, PromptVersion, price ? PriceSearchInstructions : SearchInstructions, [data], batch)
             {
@@ -1272,6 +1278,15 @@ public sealed class WebLookup(
     /// <summary>A checked finding to keep, with its status and whether every user may see it.</summary>
     private sealed record Saving(string Status, bool Shared, Checked Found);
 
+    // The locality the page gives, written as the request writes it when they are the same locality; null for a name or
+    // anything else a locality number is not, which a finding never stores (migration 0017).
+    private static string? SameLocality(string? found, string? wanted) =>
+        found?.Trim().ToUpperInvariant() is not { Length: > 0 } given || !LocalityShape().IsMatch(given) ? null
+        : wanted is not null && given.TrimStart('0') == wanted.TrimStart('0') ? wanted : given;
+
+    [GeneratedRegex("^[0-9A-Z]{1,10}$")]
+    private static partial Regex LocalityShape();
+
     private async Task<Guid> SaveAsync(NpgsqlConnection connection, Wanted wanted, string owner, Fetched page, Saving saving, string? model, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -1299,16 +1314,18 @@ public sealed class WebLookup(
                 wanted.DateOfService,
                 description = priced ? null : found.Found.Description,
                 found.Amount,
-                AmountType = linkOnly ? null : kind == LookupFields.Rate ? found.Found.AmountType ?? "feeSchedule" : kind == LookupFields.PriceReference ? found.Found.AmountType : null,
+                AmountType = linkOnly || !priced ? null : found.Found.AmountType,
                 Unit = priced ? found.Found.Unit : null,
                 found.From,
                 found.To,
                 PaymentSystem = kind == LookupFields.Rate ? wanted.PaymentSystem : null,
-                State = priced ? wanted.State : null,
+                // A rate keeps the qualifiers the page was read to give, never the request's, so a supplied rate is checked
+                // against what the source says (ENG-13 condition 3); the contractor is the one the lookup was for.
+                State = kind == LookupFields.Rate ? WebFindings.StateCode(found.Found.State) : priced ? wanted.State : null,
                 Contractor = kind == LookupFields.Rate ? wanted.Contractor : null,
-                Locality = kind == LookupFields.Rate ? wanted.Locality : null,
-                Setting = priced ? wanted.Setting : null,
-                Modifiers = kind == LookupFields.Rate ? wanted.Modifiers.ToArray() : [],
+                Locality = kind == LookupFields.Rate ? SameLocality(found.Found.Locality, wanted.Locality) : null,
+                Setting = kind == LookupFields.Rate ? found.Found.Setting ?? Wanted.Settings.NotApplicable : priced ? wanted.Setting : null,
+                Modifiers = kind == LookupFields.Rate ? found.Found.Modifiers.Select(m => m.Trim().ToUpperInvariant()).Where(m => m.Length > 0).Order(StringComparer.Ordinal).ToArray() : [],
                 Provider = kind == LookupFields.PriceReference && !linkOnly ? found.Found.Provider : null,
                 Quote = linkOnly ? null : found.Quote,
                 Failed = found.Failed.ToArray(),
@@ -1383,14 +1400,16 @@ public sealed class WebLookup(
 
     /// <summary>Whether a finding is Level I content or its words may hold some: its code, quote or description (CPT-07).</summary>
     public static bool LevelOne(Checked found) =>
-        CodeShape.IsLevelOne(found.Found.Code) || WebFindings.MayHoldLevelOne(found.Quote) || WebFindings.MayHoldLevelOne(found.Found.Description ?? "");
+        CodeShape.IsLevelOne(found.Found.Code) || found.Found.Modifiers.Any(m => CodeShape.IsLevelOneModifier(m.Trim()))
+        || WebFindings.MayHoldLevelOne(found.Quote) || WebFindings.MayHoldLevelOne(found.Found.Description ?? "");
 
     /// <summary>
     /// Whether a finding is Level I content or its words may hold some: its record's mark, which still counts after
     /// <see cref="Shown"/> drops a quote, or what it shows.
     /// </summary>
     public static bool LevelOne(FindingBody finding) =>
-        finding.HoldsLevelOne || CodeShape.IsLevelOne(finding.Code) || WebFindings.MayHoldLevelOne(finding.Quote ?? "")
+        finding.HoldsLevelOne || CodeShape.IsLevelOne(finding.Code) || finding.Modifiers.Any(CodeShape.IsLevelOneModifier)
+        || WebFindings.MayHoldLevelOne(finding.Quote ?? "")
         || WebFindings.MayHoldLevelOne(finding.Description ?? "");
 
     /// <summary>The outcome without Level I findings or their IDs, for a caller whose channel does not serve them (CPT-10).</summary>

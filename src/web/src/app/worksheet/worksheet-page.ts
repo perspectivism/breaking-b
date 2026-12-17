@@ -26,7 +26,7 @@ import {
   type LineDraft,
   type LineField,
   matches,
-  newLine,
+  nextLine,
   removeLine,
   setCode,
   setLine,
@@ -251,8 +251,7 @@ export class WorksheetPage {
   // Adding and changing lines.
 
   protected addBlank(): void {
-    const date = this.worksheet().lines.at(-1)?.dateOfService ?? today();
-    const line = newLine({ dateOfService: date });
+    const line = nextLine(this.worksheet());
     this.store.edit((ws) => ({ ...ws, lines: [...ws.lines, line] }));
     setTimeout(() => document.getElementById(this.id('code', line.key))?.focus());
   }

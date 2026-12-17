@@ -89,6 +89,13 @@ public sealed class DrugSystem : PaymentSystem
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate)
     {
+        // A supplied rate replaces only the rate (ENG-13): a part of a unit is still not priced.
+        if (NotPriced(line) is { } why)
+        {
+            draft.Unavailable(why);
+            return;
+        }
+
         draft.Found(draft.Trace.Add(Limit, "Fee schedule amount", Operation.Multiply, [rate, line.UnitsValue], true));
         if (Supply(line) is { Missing: { } missing })
         {
@@ -124,7 +131,7 @@ public sealed class DrugSystem : PaymentSystem
             share = share with { Unknown = release is null ? line.Data.Missing(line.Data.Drugs, line.Day) : new Reason(ReasonCodes.NoDataForDate, ("source", "Coinsurance"), ("date", Reason.Day(line.Day))) };
         }
 
-        return Supply(line) is { } supply ? share with { Deductible = false, Cap = new CoinsuranceCap(Insulin, new TraceValue("Most for a month of insulin", supply.Monthly.Value, new PolicySource(supply.Monthly)), supply.Months) } : share;
+        return Supply(line) is { } supply ? share with { Deductible = false, Cap = new CoinsuranceCap(Insulin, new TraceValue("Most for a month of insulin", supply.Monthly.Value, new PolicySource(supply.Monthly)), supply.Months, Monthly: true) } : share;
     }
 
     public override IEnumerable<InputNeed> Inputs(LineContext line)

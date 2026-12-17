@@ -724,6 +724,16 @@
               "estimates"
             ]
           }
+        },
+        "supplied": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/properties/lines/items"
+          },
+          "default": null
         }
       },
       "required": [

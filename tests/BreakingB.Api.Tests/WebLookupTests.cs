@@ -35,6 +35,10 @@ public sealed class WebLookupTests : IAsyncLifetime
     private const string FeeText = "Synthetic fee schedule for state XX. E0100 NU XX 2026-07-01 to 2026-12-31 $123.45 per unit. Other rows follow.";
 
     private static readonly string[] NewEquipment = ["NU"];
+    private static readonly string[] RentedEquipment = ["RR"];
+
+    // Synthetic: a digit and then a letter other than P, a shape no Level I modifier has (AGENTS.md).
+    private static readonly string[] DigitFirst = ["9Z"];
     private static readonly string[] DescriptionField = ["description"];
     private static readonly string[] RateField = ["rate"];
     private static readonly string[] CodeField = ["code"];
@@ -236,6 +240,191 @@ public sealed class WebLookupTests : IAsyncLifetime
         // Without the supplied rate, the result is unchanged: no amount.
         var plain = await _client.Post("/api/v1/price", new { lines = new[] { LateCane } });
         Assert.DoesNotContain("123.45", await plain.Content.ReadAsStringAsync(Http.Cancel));
+    }
+
+    // ENG-13 condition 3: a rate finding whose page does not say what kind of amount it is is not offered or accepted as
+    // a supplied rate, and a self-pay price is never kept as a rate (PS-11).
+    [Fact]
+    [Trait("Req", "ENG-13")]
+    [Trait("Req", "PS-11")]
+    public async Task A_finding_that_is_not_a_Medicare_rate_is_refused_as_a_supplied_rate()
+    {
+        var verified = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await Assert.ThrowsAsync<Npgsql.PostgresException>(() => connection.ExecuteAsync("UPDATE search.lookup_finding SET amount_type = 'selfPayPrice' WHERE id = @verified::uuid", new { verified }));
+            await connection.ExecuteAsync("DELETE FROM search.lookup_finding");
+        }
+
+        var untyped = JsonSerializer.SerializeToElement(Fee(), ApiFactory.Json).GetRawText().Replace("\"feeSchedule\"", "null", StringComparison.Ordinal);
+        Foundry.Searched([ContractorPage]).Answer(JsonSerializer.Deserialize<JsonElement>(untyped));
+        var finding = Finding(await (await _client.Post(Path, Lookup(true, [LateCane], Item("1", RateField)))).JsonAsync());
+        Assert.Equal("unverified", finding.GetProperty("status").GetString());
+        Assert.False(finding.GetProperty("mayUse").GetBoolean());
+        var id = finding.GetProperty("id").GetString();
+        var priced = await (await _client.Post("/api/v1/price", new { lines = new[] { Supplied(id), PricedCane } })).JsonAsync();
+
+        var refused = Assert.Single(priced.GetProperty("refusedRates").EnumerateArray());
+        Assert.Contains("type of amount", refused.GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    // The record keeps what the page was read to give: a rate the model read as rented equipment is unverified for a
+    // new one, and refused on the line it was looked up for.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "ENG-13")]
+    public async Task A_finding_keeps_the_modifiers_the_page_gives_not_the_ones_asked_for()
+    {
+        const string Rented = "E0100 RR XX 2026-07-01 to 2026-12-31 $12.34 per unit";
+        _api.Web.Page(ContractorPage, $"Synthetic fee schedule for state XX. {Rented}.");
+        Foundry.Searched([ContractorPage]).Answer(new
+        {
+            findings = new[]
+            {
+                new
+                {
+                    passage = "P1", code = Cane, description = (string?)null, amount = "12.34", amountType = "contractorFee", unit = "per unit", effectiveFrom = "2026-07-01",
+                    effectiveTo = "2026-12-31", state = State, locality = (string?)null, setting = "notApplicable", modifiers = RentedEquipment, quote = Rented,
+                },
+            },
+        });
+        var finding = Finding(await (await _client.Post(Path, Lookup(true, [LateCane], Item("1", RateField)))).JsonAsync());
+        Assert.Equal("unverified", finding.GetProperty("status").GetString());
+        Assert.Equal("RR", Assert.Single(finding.GetProperty("modifiers").EnumerateArray()).GetString());
+
+        var priced = await (await _client.Post("/api/v1/price", new { lines = new[] { Supplied(finding.GetProperty("id").GetString()), PricedCane } })).JsonAsync();
+        Assert.Contains("its modifiers does not match the line", Assert.Single(priced.GetProperty("refusedRates").EnumerateArray()).GetProperty("text").GetString(), StringComparison.Ordinal);
+    }
+
+    // A page names its state or locality in words: the finding keeps the state's code, and no locality, since only a
+    // locality's number is ever stored (migration 0017); the lookup still saves it.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task A_state_or_locality_the_page_names_in_words_is_stored_as_a_code_or_not_at_all()
+    {
+        const string Named = "E0100 RR Alaska, rest of state, 2026-07-01 to 2026-12-31 $12.34 per unit";
+        _api.Web.Page(ContractorPage, $"Synthetic fee schedule. {Named}.");
+        Foundry.Searched([ContractorPage]).Answer(new
+        {
+            findings = new[]
+            {
+                new
+                {
+                    passage = "P1", code = Cane, description = (string?)null, amount = "12.34", amountType = "contractorFee", unit = "per unit", effectiveFrom = "2026-07-01",
+                    effectiveTo = "2026-12-31", state = "Alaska", locality = "Rest of State", setting = "notApplicable", modifiers = RentedEquipment, quote = Named,
+                },
+            },
+        });
+        var finding = Finding(await (await _client.Post(Path, Lookup(true, [LateCane], Item("1", RateField)))).JsonAsync());
+        Assert.Equal("unverified", finding.GetProperty("status").GetString());
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        Assert.Equal(("AK", (string?)null), await connection.QuerySingleAsync<(string, string?)>(
+            "SELECT state, locality FROM search.lookup_finding WHERE id = @id::uuid", new { id = finding.GetProperty("id").GetString() }));
+    }
+
+    // A finding whose page gives a numeric modifier is Level I content, though the line asked for none (CPT-10): kept
+    // where CPT content is accepted, it is marked so.
+    [Fact]
+    [Trait("Req", "CPT-10")]
+    public async Task A_finding_with_a_Level_I_modifier_from_its_page_is_marked_Level_I()
+    {
+        // Synthetic: a digit and then a letter other than P, a shape no Level I modifier has (AGENTS.md).
+        const string Quoted = "E0100 9Z XX 2026-07-01 to 2026-12-31 $12.34";
+        _api.Web.Page(ContractorPage, $"Synthetic fee schedule for state XX. {Quoted}.");
+        Foundry.Searched([ContractorPage]).Answer(new
+        {
+            findings = new[]
+            {
+                new
+                {
+                    passage = "P1", code = Cane, description = (string?)null, amount = "12.34", amountType = "contractorFee", unit = (string?)null, effectiveFrom = "2026-07-01",
+                    effectiveTo = "2026-12-31", state = State, locality = (string?)null, setting = "notApplicable", modifiers = DigitFirst, quote = Quoted,
+                },
+            },
+        });
+        await AcceptCptAsync([Destinations.Foundry, Destinations.WebSearch]);
+        Assert.Equal("unverified", Finding(await (await _client.Post(Path, Lookup(true, [LateCane], Item("1", RateField)))).JsonAsync()).GetProperty("status").GetString());
+
+        // Marked, so channels and removals that leave out CPT content leave it out too.
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        Assert.True(await connection.ExecuteScalarAsync<bool>("SELECT level_one FROM search.lookup_finding WHERE kind = 'rate' AND amount = 12.34"));
+    }
+
+    // A numeric modifier is Level I content: without the web search line of the attestation, nothing is sent (CPT-05).
+    [Fact]
+    [Trait("Req", "CPT-05")]
+    public async Task A_rate_lookup_for_a_line_with_a_Level_I_modifier_needs_the_web_search_attestation()
+    {
+        // Synthetic: a digit and then a letter other than P, a shape no Level I modifier has (AGENTS.md).
+        const string numeric = "9Z";
+        var line = new { id = "3", code = Missing, modifiers = new[] { numeric }, dateOfService = "2026-05-01", location = new { zip = Zip } };
+        await AcceptCptAsync(["foundry"]);
+
+        // The preview shows the modifier would be sent; running it sends nothing without the web search line.
+        var preview = await (await _client.Post(Path, Lookup(false, [line], Item("3", RateField)))).JsonAsync();
+        Assert.Equal(numeric, Field(preview, "3", "rate").GetProperty("sent").GetProperty("modifiers").GetString());
+        var response = await (await _client.Post(Path, Lookup(true, [line], Item("3", RateField)))).JsonAsync();
+
+        Assert.Equal("failed", Field(response, "3", "rate").GetProperty("status").GetString());
+        Assert.Equal(0, Responses);
+    }
+
+    // The CPT license accepted and served in the web app, with the AI use of CPT lines for the destinations given.
+    private async Task AcceptCptAsync(string[] destinations)
+    {
+        using var admin = _api.As("test-admin", Roles.Admin);
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
+                VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'Synthetic license text.', now(), now())
+                """);
+        }
+
+        var page = await (await admin.Get("/api/v1/admin/cpt")).JsonAsync();
+        string[] statements = [.. page.GetProperty("statements").GetProperty("download").EnumerateArray().Select(s => s.GetString()!)];
+        Assert.Equal(HttpStatusCode.OK, (await admin.Post("/api/v1/admin/cpt/acceptance", new { mode = "download", textSha256 = new string('1', 64), confirmed = statements })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(new Uri("/api/v1/admin/cpt/channels", UriKind.Relative), new { web = true }, ApiFactory.Json, Http.Cancel)).StatusCode);
+        foreach (var destination in destinations)
+        {
+            var confirmed = page.GetProperty("aiStatements").GetProperty(destination).GetString();
+            Assert.Equal(HttpStatusCode.OK, (await admin.Post("/api/v1/admin/cpt/ai", new { destination, confirmed })).StatusCode);
+        }
+
+        await _api.Services.GetRequiredService<InstanceGates>().RefreshAsync(Http.Cancel);
+    }
+
+    // Every payment system the engine offers a supplied rate for can be named on a finding (AI-04, ENG-13).
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task A_finding_can_name_every_payment_system_the_engine_has()
+    {
+        var id = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
+        var systems = typeof(BreakingB.Engine.PaymentSystem).Assembly.GetTypes()
+            .Where(t => t is { IsAbstract: false } && t.IsSubclassOf(typeof(BreakingB.Engine.PaymentSystem)) && t.GetConstructor(Type.EmptyTypes) is not null)
+            .Select(t => ((BreakingB.Engine.PaymentSystem)Activator.CreateInstance(t)!).Id).ToList();
+        Assert.Contains("clinical-lab", systems);
+
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        foreach (var system in systems)
+        {
+            await connection.ExecuteAsync("UPDATE search.lookup_finding SET payment_system = @system WHERE id = @id::uuid", new { system, id });
+        }
+    }
+
+    // The explanation of a request with a supplied rate carries that scenario's steps too (ENG-13, EXP-01).
+    [Fact]
+    [Trait("Req", "ENG-13")]
+    [Trait("Req", "EXP-01")]
+    public async Task An_explanation_includes_the_calculation_with_the_supplied_rate()
+    {
+        var id = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
+
+        var explained = await (await _client.Post("/api/v1/explanations", new { lines = new[] { Supplied(id) } })).JsonAsync();
+
+        Assert.Contains("123.45", explained.GetProperty("supplied").GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("123.45", explained.GetProperty("lines").GetRawText(), StringComparison.Ordinal);
     }
 
     private static object Supplied(string? findingId, string? amount = null, string code = Cane, string[]? modifiers = null, string date = "2026-08-01") => new

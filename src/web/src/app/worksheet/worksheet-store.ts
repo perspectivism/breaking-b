@@ -17,7 +17,7 @@ import {
   type LineDraft,
   markers,
   matches,
-  newLine,
+  nextLine,
   normalize,
   problems,
   referenceDates,
@@ -239,11 +239,10 @@ export class WorksheetStore {
   /** Adds a code, such as one web lookup found (AI-04): priced only if Medicare data for the date has it. */
   addCode(code: string): void {
     const empty = this.worksheet().lines.find((l) => l.code.trim() === '');
-    const date = this.worksheet().lines.at(-1)?.dateOfService ?? today();
     this.edit((ws) =>
       empty
         ? setCode(ws, empty.key, code)
-        : { ...ws, lines: [...ws.lines, newLine({ code, dateOfService: date })] },
+        : { ...ws, lines: [...ws.lines, nextLine(ws, { code })] },
     );
   }
 

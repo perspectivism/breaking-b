@@ -9824,6 +9824,15 @@
             "items": {
               "$ref": "#/components/schemas/LineSteps"
             }
+          },
+          "supplied": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LineSteps"
+            }
           }
         }
       },
@@ -15016,6 +15025,12 @@
           },
           "complete": {
             "type": "boolean"
+          },
+          "geography": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

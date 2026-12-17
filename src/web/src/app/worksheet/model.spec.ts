@@ -8,6 +8,7 @@ import {
   markers,
   money,
   newLine,
+  nextLine,
   problems,
   removeLine,
   request,
@@ -51,6 +52,21 @@ describe('Worksheet edits (WS-04)', () => {
     expect(ws.lines.map((l) => l.code)).toEqual(['E0100', 'E0100', '']);
     expect(ws.lines[1].key).not.toBe(marked.key);
     expect(ws.lines[1].uploadMarked).toEqual(['code']);
+  });
+
+  it('gives a new line the last date of service, with its upload mark', () => {
+    const marked = {
+      ...cane,
+      dateOfService: '2026-03-02',
+      uploadMarked: ['code' as const, 'dateOfService' as const],
+    };
+    expect(nextLine(sheet(marked), { code: 'E0105' })).toMatchObject({
+      code: 'E0105',
+      dateOfService: '2026-03-02',
+      uploadMarked: ['dateOfService'],
+    });
+    expect(nextLine(sheet({ ...marked, uploadMarked: [] })).uploadMarked).toEqual([]);
+    expect(nextLine(emptyWorksheet).dateOfService).toBe(today());
   });
 
   it('defaults the date of service to today', () => {

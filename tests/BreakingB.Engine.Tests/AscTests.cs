@@ -171,6 +171,10 @@ public sealed class AscTests
         Assert.Equal("275.00", encounter.Estimate("1").Show()[1]);
         Assert.Equal("1100.00", encounter.Estimate("2").Show()[1]);
 
+        // The same center, with its CBSA entered on one line and found from its ZIP code on the other.
+        encounter = Price(Request(Done(Smaller) with { Cbsa = null, Zip = Zip('2') }, Done(Surgery, "2")), World, new AscSystem()).Requested;
+        Assert.Equal("275.00", encounter.Estimate("1").Show()[1]);
+
         // Another session, or a procedure CMS does not discount, is paid in full.
         encounter = Price(Request(Done(Smaller) with { Session = "morning" }, Done(Surgery, "2") with { Session = "afternoon" }), World, new AscSystem()).Requested;
         Assert.Equal("550.00", encounter.Estimate("1").Show()[1]);

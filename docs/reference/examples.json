@@ -3746,7 +3746,8 @@
               }
             ]
           }
-        ]
+        ],
+        "supplied": null
       }
     }
   },
@@ -4532,6 +4533,22 @@
             ]
           },
           {
+            "id": "ambulance.intercept-mileage",
+            "system": "ambulance",
+            "name": "No mileage for paramedic intercept",
+            "status": "implemented",
+            "evidence": "unverified",
+            "limits": "Mileage is taken to be for paramedic intercept only when every ground transport of its date and trip is A0432.",
+            "sources": [
+              {
+                "title": "Medicare Claims Processing Manual, chapter 15",
+                "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+                "section": "20.1.4 A.4",
+                "retrieved": "2026-12-08"
+              }
+            ]
+          },
+          {
             "id": "ambulance.lesser-of",
             "system": "ambulance",
             "name": "Lesser of the charge and the fee schedule amount",
@@ -4575,7 +4592,7 @@
             "name": "Mileage, and the first 17 rural miles",
             "status": "implemented",
             "evidence": "verified",
-            "limits": "Mileage beside paramedic intercept is priced like any other, though chapter 15 (20.1.4) says the mileage rate applies to every ground service but that one. Each mileage line is priced on its own, so two lines for one rural trip each get the rate for the first 17 miles.",
+            "limits": "Each mileage line is priced on its own, so two lines for one rural trip each get the rate for the first 17 miles.",
             "sources": [
               {
                 "title": "42 CFR 414.610, Basis of payment",
@@ -4853,7 +4870,8 @@
             "allowed": "80.00",
             "included": 1,
             "excluded": 0,
-            "complete": true
+            "complete": true,
+            "geography": null
           },
           {
             "paymentSystem": "part-b-drugs",
@@ -4862,7 +4880,8 @@
             "allowed": "30.00",
             "included": 1,
             "excluded": 0,
-            "complete": true
+            "complete": true,
+            "geography": null
           }
         ],
         "reasons": [],
@@ -5247,7 +5266,8 @@
               "allowed": "80.00",
               "included": 1,
               "excluded": 0,
-              "complete": true
+              "complete": true,
+              "geography": null
             },
             {
               "paymentSystem": "part-b-drugs",
@@ -5256,7 +5276,8 @@
               "allowed": "30.00",
               "included": 1,
               "excluded": 0,
-              "complete": true
+              "complete": true,
+              "geography": null
             }
           ],
           "reasons": [],
@@ -10907,7 +10928,8 @@
               }
             ]
           }
-        ]
+        ],
+        "supplied": null
       }
     }
   },

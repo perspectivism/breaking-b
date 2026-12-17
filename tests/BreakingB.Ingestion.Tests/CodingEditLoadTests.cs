@@ -84,6 +84,17 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
         await _bench.CheckAsync();
         Assert.Equal(["Practitioner PTP Edits v330r0 part 1", "Practitioner PTP Edits v330r0 part 2"], await ServingAsync());
 
+        // Loaded after a cutoff, the table still serves for it: the parts it needs are those CMS had published by then (ING-19).
+        await _bench.ExecuteAsync("UPDATE release.release SET publisher_date = '2026-12-01', created_at = '2026-12-10' WHERE name LIKE 'Practitioner PTP Edits v330r0%'");
+        Assert.Equal(
+            ["Practitioner PTP Edits v330r0 part 1", "Practitioner PTP Edits v330r0 part 2"],
+            await _bench.ListAsync<string>("SELECT name FROM release.active_releases('2026-12-05') ORDER BY name"));
+
+        // A part listed by the cutoff but not yet observed counts from its listing, so the other part does not serve alone.
+        await _bench.ExecuteAsync("UPDATE release.release SET publisher_date = NULL, first_observed_at = NULL, created_at = '2026-12-03' WHERE name = 'Practitioner PTP Edits v330r0 part 2'");
+        Assert.Empty(await _bench.ListAsync<string>("SELECT name FROM release.active_releases('2026-12-05') ORDER BY name"));
+        await _bench.ExecuteAsync("UPDATE release.release SET publisher_date = '2026-12-01', first_observed_at = now() WHERE name = 'Practitioner PTP Edits v330r0 part 2'");
+
         // Both parts price a day; each pair is found in its own.
         var day = new DateOnly(2027, 2, 1);
         var parts = (await SnapshotAsync(PricingData.ReadAsync)).PractitionerPairs.AllOn(day);

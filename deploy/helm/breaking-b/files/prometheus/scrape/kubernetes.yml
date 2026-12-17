@@ -1,6 +1,7 @@
 # Cluster metrics for the Kubernetes dashboard and the crash loop alert (OBS-03, OBS-05). Mounted by
-# the Helm chart only. Prometheus's service account needs get on nodes/metrics, and list and watch on
-# nodes and pods; never nodes/proxy, which reaches every kubelet API. The NetworkPolicy allows each
+# the Helm chart only, which puts its namespace for RELEASE_NAMESPACE. Prometheus's service account
+# needs get on nodes/metrics and list and watch on nodes, cluster-wide, and list and watch on pods in
+# that namespace only; never nodes/proxy, which reaches every kubelet API. The NetworkPolicy allows each
 # node's kubelet port and kube-state-metrics.
 scrape_configs:
   # Container processor and memory, from each node's kubelet. The kubelet authorizes /metrics/* as
@@ -26,6 +27,8 @@ scrape_configs:
   - job_name: kube-state-metrics
     kubernetes_sd_configs:
       - role: pod
+        namespaces:
+          names: [RELEASE_NAMESPACE]
     relabel_configs:
       - source_labels:
           [

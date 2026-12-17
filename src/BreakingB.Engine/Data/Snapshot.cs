@@ -144,13 +144,20 @@ public sealed record Snapshot
     /// <summary>
     /// The days from <paramref name="from"/> to <paramref name="to"/> on which an estimate of these codes and
     /// modifiers could change (EXP-07): the first day, and each day a release starts or stops pricing, a policy
-    /// amount changes, or one of them starts or ends.
+    /// amount changes, one of them starts or ends, or a row for one of the codes takes effect.
     /// </summary>
     public IReadOnlyList<DateOnly> ChangesFor(IEnumerable<string> codes, IEnumerable<string> modifiers, DateOnly from, DateOnly to)
     {
         var entries = Codes.Releases.SelectMany(r => codes.Select(c => r.Data.Codes.GetValueOrDefault(c)).Concat(modifiers.Select(m => r.Data.Modifiers.GetValueOrDefault(m))));
         var own = entries.OfType<CodeEntry>().SelectMany(e => e.LastDay is { } last ? new[] { e.Added, last.AddDays(1) } : [e.Added]);
-        return [.. Changes.Concat(own).Where(d => d > from && d <= to).Append(from).Distinct().Order()];
+        return [.. Changes.Concat(own).Concat(RowStarts(codes)).Where(d => d > from && d <= to).Append(from).Distinct().Order()];
+    }
+
+    /// <summary>The first days of service of the rows these codes have, where a row starts within its release (a laboratory test's effective date).</summary>
+    internal IEnumerable<DateOnly> RowStarts(IEnumerable<string> codes)
+    {
+        var wanted = codes.ToHashSet(StringComparer.Ordinal);
+        return Lab.Releases.SelectMany(r => r.Data.Rates.Where(kv => wanted.Contains(kv.Key.Code)).Select(kv => kv.Value.Effective));
     }
 
     /// <summary>The place a five-digit ZIP code decides on a day, or why there is none (GEO-04). Nothing nearby is used instead.</summary>

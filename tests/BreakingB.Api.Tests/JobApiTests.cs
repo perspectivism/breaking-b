@@ -441,6 +441,47 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.False(total.GetProperty("complete").GetBoolean());
     }
 
+    // ENG-09, WS-01: a visit without a ZIP code is priced at the national amount, every GPCI 1, $60.00; with one, at its
+    // locality's, here also $60.00 (synthetic). The two are never added into one total, as a single request's are not.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "BULK-11")]
+    public async Task A_jobs_totals_keep_national_and_local_amounts_apart()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForZipAreas);
+        try
+        {
+            var client = api.As("owner-places");
+            // A ZIP code no locality lists leaves its line without an amount or a payment system; it counts against each total.
+            var unknown = 41.ToString("D5", System.Globalization.CultureInfo.InvariantCulture);
+            var visits = $"claim,code,units,date,zip\nTESTCLAIM2,{TestWorld.Visit},1,2026-08-01,\nTESTCLAIM3,{TestWorld.Visit},1,2026-08-01,\nTESTCLAIM4,{TestWorld.Visit},1,2026-08-01,{unknown}\n";
+            async Task<List<(string?, string?, int, int)>> TotalsAsync(string csv)
+            {
+                var job = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
+                await api.RunJobsAsync();
+                return [.. (await (await client.Get(job + "/summary")).JsonAsync()).GetProperty("totals").EnumerateArray()
+                    .Where(t => t.GetProperty("paymentSystem").GetString() == "physician-fee-schedule")
+                    .Select(t => (t.GetProperty("geography").GetString(), t.GetProperty("allowed").GetString(), t.GetProperty("included").GetInt32(), t.GetProperty("excluded").GetInt32()))];
+            }
+
+            Assert.Equal([("local", "60.00", 1, 1), ("national", "120.00", 2, 1)], await TotalsAsync(visits + $"TESTCLAIM1,{TestWorld.Visit},1,2026-08-01,{TestWorld.Zip}\n"));
+
+            // Only national amounts priced: one total, not complete.
+            Assert.Equal([(null, "120.00", 2, 1)], await TotalsAsync(visits));
+
+            var csv = $"claim,code,units,date,zip\nTESTCLAIM1,{TestWorld.Visit},1,2026-08-01,{TestWorld.Zip}\nTESTCLAIM2,{TestWorld.Visit},1,2026-08-01,\n";
+            var location = (await UploadAsync(client, csv, "?priceAll=true")).Headers.Location!.ToString();
+            await api.RunJobsAsync();
+            var csvSummary = await (await client.Get(location + "/summary.csv")).Content.ReadAsStringAsync(Cancel);
+            Assert.Contains("physician-fee-schedule, national amounts, requested date", csvSummary, StringComparison.Ordinal);
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
+    }
+
     [Fact]
     [Trait("Req", "EDI-07")]
     [Trait("Req", "MOD-03")]

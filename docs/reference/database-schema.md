@@ -116,9 +116,11 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `reference_date` | date |  |  |
 | `allowed` | numeric(12,2) |  |  |
 | `result` | jsonb | yes |  |
+| `geography` | text |  |  |
 
 - `PRIMARY KEY (job_id, claim, line)`
 - `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
+- `CHECK ((geography = ANY (ARRAY['local'::text, 'national'::text, 'uniform'::text])))`
 - `CHECK ((status = ANY (ARRAY['priced'::text, 'provisional'::text, 'unavailable'::text])))`
 - `INDEX btree (job_id, ((NOT claim_flagged)), claim, line)`
 
@@ -2034,7 +2036,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (page_id) REFERENCES search.fetched_page(id)`
 - `CHECK (((NOT shared) OR (status = 'verified'::text)))`
 - `CHECK (((kind <> 'priceReference'::text) OR (status = 'linkOnly'::text) OR ((amount IS NOT NULL) AND (amount_type = 'selfPayPrice'::text) AND (provider IS NOT NULL))))`
-- `CHECK (((kind <> 'rate'::text) OR ((amount IS NOT NULL) AND (amount_type IS NOT NULL))))`
+- `CHECK (((kind <> 'rate'::text) OR ((amount IS NOT NULL) AND (amount_type IS DISTINCT FROM 'selfPayPrice'::text))))`
 - `CHECK (((length(description) >= 1) AND (length(description) <= 1000)))`
 - `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
 - `CHECK (((length(prompt_version) >= 1) AND (length(prompt_version) <= 40)))`
@@ -2053,7 +2055,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length(model_version) <= 200))`
 - `CHECK ((length(unit) <= 100))`
 - `CHECK ((locality ~ '^[0-9A-Z]{1,10}$'::text))`
-- `CHECK ((payment_system ~ '^[a-z_]{1,40}$'::text))`
+- `CHECK ((payment_system ~ '^[a-z][a-z_-]{0,39}$'::text))`
 - `CHECK ((retired_reason = ANY (ARRAY['release_loaded'::text, 'page_changed'::text, 'cpt_removed'::text, 'cpt_withdrawn'::text])))`
 - `CHECK ((setting = ANY (ARRAY['facility'::text, 'nonFacility'::text, 'notApplicable'::text])))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`

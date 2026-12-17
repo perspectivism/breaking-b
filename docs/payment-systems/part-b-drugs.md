@@ -25,6 +25,7 @@ S1 and S2 retrieved 2026-12-08, the rest 2026-12-09.
 | S3 | [42 Code of Federal Regulations (CFR) 414.904](https://www.ecfr.gov/current/title-42/section-414.904) and [410.160](https://www.ecfr.gov/current/title-42/section-410.160) |
 | S4 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) |
 | S5 | [COVID-19 monoclonal antibodies](https://www.cms.gov/monoclonal) |
+| S6 | [MLN4443820, Billing Medicare Part B for Insulin with New Limits on Patient Monthly Coinsurance](https://www.cms.gov/files/document/mln4443820-billing-medicare-part-b-insulin-new-limits-patient-monthly-coinsurance.pdf) |
 
 ## Release files
 
@@ -52,9 +53,11 @@ The payment limit is generally 106 percent of ASP (S2, 20.1.2), already included
 
 From July 2023, insulin furnished through durable medical equipment has no deductible, and the coinsurance for a month's supply is at most $35; Medicare pays the rest. Modifier JK (a month or less) or JL (three months) is required (S4, 140.1.1). Breaking B applies this to J1811, J1813 and J1817, as $35 or three times that, and gives no allowed amount without the modifier. The $35 and its start date are in `data/rules/policy.json`.
 
+The limit is for the month, not the claim: with more than one claim in a month, the first processed draws on it first, and later claims pay no more coinsurance than is left (S6, page 3). Breaking B shares it among the lines of one calendar month of service, in date order and then as entered. A three-month line (JL) is limited to $105 less what earlier lines of its month drew.
+
 ## Units and discarded drugs
 
-One unit is the dosage in the code's descriptor. Units are whole multiples of it, rounded up (S2, 10 and 70), so Breaking B refuses a fraction of a unit.
+One unit is the dosage in the code's descriptor. Units are whole multiples of it, rounded up (S2, 10 and 70), so Breaking B refuses a fraction of a unit, with a supplied rate too.
 
 The amount discarded from a single-dose container is paid on a separate line with modifier JW. Modifier JZ attests that nothing was discarded. JW is not permitted when one billing unit already covers the dose and the discarded amount (S2, 40).
 

@@ -80,6 +80,35 @@ public sealed class LabLoadTests : IAsyncLifetime
         Assert.Equal([13.00m, 13.00m], await _bench.PricesAsync("rate_clfs", "rate", "G0480", "2026-12-01"));
     }
 
+    // An instance that lists the revised version first, and the original only on a later check, still prices from the
+    // revised version: its rank, not the order it was listed in, decides (ADR 0048).
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task A_revised_version_listed_before_its_original_still_replaces_it()
+    {
+        const string Revised = "26CLABQ4V2";
+        const string RevisedLicense = "https://www.cms.gov/apps/ama/license.asp?file=/files/zip/26clabq4v2.zip";
+        (string, string) original = (Name, "/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files/26clabq4");
+        (string, string) revised = (Revised, "/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files/26clabq4v2");
+        _bench.Cms.Links(FakeCms.LabPage, revised);
+        _bench.Cms.Links($"{FakeCms.LabPage}/26clabq4v2", (Revised, RevisedLicense));
+        _bench.Cms.Page(RevisedLicense, "<h1>The terms.</h1><form action=\"/files/zip/26clabq4v2.zip\"><button>Accept</button></form>");
+        _bench.Cms.File("/files/zip/26clabq4v2.zip", Files.Zip(
+            (LabSourceTests.Member, LabSourceTests.Csv(LabSourceTests.Row("G0480", rate: "00013.00"), LabSourceTests.Row("G0480", "QW", rate: "00013.00"), LabSourceTests.Row("G0476", effective: "20261101", indicator: "L", rate: "00000.00"))),
+            ("padding", new byte[100_000])));
+        await _bench.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin')",
+            new { sha = PageText.Sha256("The terms.") });
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Revised));
+
+        _bench.Cms.Links(FakeCms.LabPage, original, revised);
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(Name));
+        Assert.Equal([13.00m, 13.00m], await _bench.PricesAsync("rate_clfs", "rate", "G0480", "2026-12-01"));
+    }
+
     // As CMS revised the third quarter of 2025: the row kept its page address, its link text became 25CLABQ3V2, and the
     // original's row was gone.
     [Fact]

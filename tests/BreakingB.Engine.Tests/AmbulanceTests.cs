@@ -14,6 +14,7 @@ public sealed class AmbulanceTests
     private const string Advanced = "A0427";
     private const string Basic = "A0428";
     private const string BasicEmergency = "A0429";
+    private const string Intercept = "A0432";
     private const string Helicopter = "A0431";
     private const string AirMiles = "A0436";
 
@@ -29,6 +30,7 @@ public sealed class AmbulanceTests
         Rate(Advanced, 700, 710, 870, null),
         Rate(Basic, 400, 410, 500, null),
         Rate(BasicEmergency, 600, 610, 750, null),
+        Rate(Intercept, 450, 460, null, null),
         Rate(Helicopter, 5000, 7500, null, 7500),
         Rate(AirMiles, 30.05m, 45.05m, null, 45.05m),
     ]);
@@ -318,6 +320,23 @@ public sealed class AmbulanceTests
         var result = PricingEngine.Standard.Price(Request(Trip(Basic, "RJ") with { Id = "2" }, Trip(BasicEmergency, "RJ") with { Id = "3" }, Trip(Miles, "RJ") with { Units = 10 }), World);
         Assert.Equal(["90.00", ReasonCodes.MissingInput], result.Requested.Estimate("1").Show()[..2]);
         Assert.Equal("308.00", result.Requested.Estimate("2").Show()[1]);
+    }
+
+    [Theory]
+    [Trait("Rule", "ambulance.intercept-mileage")]
+    [InlineData(null, null, 0, ReasonCodes.MedicareDoesNotPay)]
+    [InlineData(null, "RH", 0, ReasonCodes.MedicareDoesNotPay)]
+    [InlineData(BasicEmergency, null, 0, "90.00")]
+    [InlineData(null, null, 1, "90.00")]
+    public void Paramedic_intercept_has_no_mileage(string? other, string? trip, int days, string allowed)
+    {
+        // Chapter 15, 20.1.4 A.4: "The mileage rate per statute mile applies for all types of ground ambulance services, except Paramedic Intercept".
+        LineRequest[] transports = other is null ? [Trip(Intercept, trip is null ? [] : [trip]) with { Id = "2", DateOfService = Day.AddDays(days) }]
+            : [Trip(Intercept) with { Id = "2" }, Trip(other) with { Id = "3" }];
+        var result = PricingEngine.Standard.Price(Request([.. transports, Trip(Miles, trip is null ? [] : [trip]) with { Units = 10 }]), World);
+        Invariants.Hold(result);
+        Assert.Equal(allowed, result.Requested.Estimate("1").Show()[1]);
+        Assert.Equal("450.00", result.Requested.Estimate("2").Show()[1]);
     }
 
     [Fact]

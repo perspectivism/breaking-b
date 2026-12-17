@@ -152,6 +152,6 @@ internal sealed class ReferenceDates(IReadOnlyList<PaymentSystem> systems, Snaps
             .SelectMany(l => l.Modifiers.Select(m => r.Data.Modifiers.GetValueOrDefault(m)).Append(r.Data.Codes.GetValueOrDefault(l.Code)))
             .OfType<CodeEntry>()
             .SelectMany(e => e.LastDay is { } last ? new[] { e.Added, last.AddDays(1) } : [e.Added]));
-        return data.Changes.Concat(rules).Concat(codes).Where(d => d > DateOnly.MinValue && d < DateOnly.MaxValue).Distinct().Order();
+        return data.Changes.Concat(rules).Concat(codes).Concat(data.RowStarts(lines.Select(l => l.Code))).Where(d => d > DateOnly.MinValue && d < DateOnly.MaxValue).Distinct().Order();
     }
 }

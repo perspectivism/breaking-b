@@ -12,6 +12,9 @@ internal static class CostSharing
 
     private sealed record Key(int Year, int DataYear, string? Setting, bool? Qualifying);
 
+    // A monthly coinsurance limit's rule, month and alternative.
+    private sealed record MonthKey(string Rule, int Year, int Month, string? Setting, bool? Qualifying);
+
     public static void Apply(IReadOnlyList<EvaluatedLine> lines, PricingRequest request)
     {
         // One balance for each year and alternative: each setting with each qualifying APM participant status (ADJ-10).
@@ -21,6 +24,7 @@ internal static class CostSharing
         var statuses = Alternatives.Statuses(byLine, d => d.Qualifying);
         var balances = new Dictionary<Key, Balance>();
         var drawn = new Dictionary<int, HashSet<string>>();
+        var months = new Dictionary<MonthKey, TraceValue>();
 
         // The assumed order: by date of service, then as entered.
         foreach (var line in lines.OrderBy(l => l.Request.DateOfService))
@@ -34,7 +38,7 @@ internal static class CostSharing
                             from q in statuses
                             where Alternatives.Fits(draft, line.Drafts, d => d.Qualifying, q)
                             select new Key(line.Request.DateOfService.Year, draft.Line.Day.Year, s, q)).ToList();
-                foreach (var (key, balance) in Split(draft, request, keys, balances))
+                foreach (var (key, balance) in Split(draft, request, keys, balances, months))
                 {
                     (left.TryGetValue(key, out var found) ? found : left[key] = []).Add(balance);
                     (drawn.TryGetValue(key.Year, out var ids) ? ids : drawn[key.Year] = []).Add(line.Request.Id);
@@ -57,7 +61,7 @@ internal static class CostSharing
             : request.Deductibles.GetValueOrDefault(line.Line.DateOfService.Year, new Deductible(DeductibleStatus.Unknown));
 
     // Returns what it leaves of each balance it draws on.
-    private static List<(Key Key, Balance Left)> Split(Draft draft, PricingRequest request, List<Key> keys, Dictionary<Key, Balance> balances)
+    private static List<(Key Key, Balance Left)> Split(Draft draft, PricingRequest request, List<Key> keys, Dictionary<Key, Balance> balances, Dictionary<MonthKey, TraceValue> months)
     {
         if (draft.Denied is not null)
         {
@@ -96,7 +100,7 @@ internal static class CostSharing
         {
             if (share.Unknown is null)
             {
-                Calculate(draft, allowed, share, null, null);
+                Calculate(draft, allowed, share, null, null, months);
             }
 
             return [];
@@ -125,11 +129,11 @@ internal static class CostSharing
         DeductibleCase? when = null;
         if (entered.Status == DeductibleStatus.Unknown)
         {
-            Calculate(draft, allowed, share, null, DeductibleCase.Met);
+            Calculate(draft, allowed, share, null, DeductibleCase.Met, months);
             when = DeductibleCase.NotMet;
         }
 
-        var left = Calculate(draft, allowed, share, least, when)!;
+        var left = Calculate(draft, allowed, share, least, when, months)!;
         var shown = left with { Source = new StepSource(((StepSource)left.Source).Step, draft.Line.Line.Id) };
         return [.. keys.Zip(available, (k, b) => (k, new Balance(Same(b.Least), Same(b.Most))))];
 
@@ -152,7 +156,7 @@ internal static class CostSharing
     }
 
     // Returns what is left of the deductible, when there is one.
-    private static TraceValue? Calculate(Draft draft, TraceValue allowed, CostShare share, TraceValue? remaining, DeductibleCase? when)
+    private static TraceValue? Calculate(Draft draft, TraceValue allowed, CostShare share, TraceValue? remaining, DeductibleCase? when, Dictionary<MonthKey, TraceValue> months)
     {
         var trace = draft.Trace;
         var (after, applied, left) = (allowed, (TraceValue?)null, (TraceValue?)null);
@@ -185,7 +189,22 @@ internal static class CostSharing
             }
 
             var most = factors.Count == 1 ? cap.Each : trace.Add(cap.Rule, "Most for the line", Operation.Multiply, factors, true, when: when);
+
+            // A monthly limit counts what earlier lines of the month drew on it (ADJ-06).
+            var month = new MonthKey(cap.Rule, draft.Line.Line.DateOfService.Year, draft.Line.Line.DateOfService.Month, draft.Setting, draft.Qualifying);
+            var earlier = cap.Monthly ? months.GetValueOrDefault(month) : null;
+            if (earlier is not null)
+            {
+                most = trace.Add(cap.Rule, "Most left for the line", Operation.Subtract, [most, earlier], when: when);
+                most = most.Value >= 0 ? most : trace.Add(cap.Rule, "Most left for the line", Operation.GreaterOf, [most, new TraceValue("None", 0, new StatedByRule(cap.Rule))], when: when);
+            }
+
             coinsurance = trace.Add(cap.Rule, "Coinsurance after its limit", Operation.LesserOf, [coinsurance, most], when: when);
+            if (cap.Monthly && when != DeductibleCase.Met)
+            {
+                var total = earlier is null ? coinsurance : trace.Add(cap.Rule, "Coinsurance under the limit this month", Operation.Add, [earlier, coinsurance], when: when);
+                months[month] = total with { Source = new StepSource(((StepSource)total.Source).Step, draft.Line.Line.Id) };
+            }
         }
 
         // Not assigned, what the patient owes comes later, from the limiting charge.

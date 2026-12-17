@@ -419,7 +419,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         Fetched? fetched;
         try
         {
-            fetched = await _pipeline.FetchIfReplacedAsync(store, active.Definition, release, artifact, cancellationToken);
+            fetched = await _pipeline.FetchIfReplacedAsync(store, active.Definition, release, artifact, cancellationToken, startsOn);
         }
         catch (Exception e) when (e is DownloadException or HoldException)
         {

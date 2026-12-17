@@ -3,7 +3,7 @@
 Pods, restarts, deployments and jobs for the Kubernetes dashboard and the
 crash loop alert (OBS-03, OBS-05). The scrape file selects the pod label
 app.kubernetes.io/name=kube-state-metrics and the port http-metrics.
-Read-only access to what it reports.
+Read-only access to what it reports, in the release's namespace only.
 */}}
 {{- $labels := dict "app.kubernetes.io/name" "kube-state-metrics" "app.kubernetes.io/instance" .Release.Name }}
 apiVersion: v1
@@ -14,14 +14,14 @@ metadata:
     {{- toYaml $labels | nindent 4 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: Role
 metadata:
-  name: {{ printf "%s-%s-kube-state-metrics" .Release.Namespace (include "bb.name" .) }}
+  name: {{ include "bb.name" . }}-kube-state-metrics
   labels:
     {{- toYaml $labels | nindent 4 }}
 rules:
   - apiGroups: [""]
-    resources: [nodes, pods]
+    resources: [pods]
     verbs: [list, watch]
   - apiGroups: [apps]
     resources: [deployments, replicasets]
@@ -31,15 +31,15 @@ rules:
     verbs: [list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
+kind: RoleBinding
 metadata:
-  name: {{ printf "%s-%s-kube-state-metrics" .Release.Namespace (include "bb.name" .) }}
+  name: {{ include "bb.name" . }}-kube-state-metrics
   labels:
     {{- toYaml $labels | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: {{ printf "%s-%s-kube-state-metrics" .Release.Namespace (include "bb.name" .) }}
+  kind: Role
+  name: {{ include "bb.name" . }}-kube-state-metrics
 subjects:
   - kind: ServiceAccount
     name: {{ include "bb.name" . }}-kube-state-metrics
@@ -70,7 +70,8 @@ spec:
         - name: kube-state-metrics
           image: {{ .Values.kubeStateMetrics.image | quote }}
           args:
-            - --resources=cronjobs,deployments,jobs,nodes,pods,replicasets
+            - --resources=cronjobs,deployments,jobs,pods,replicasets
+            - --namespaces={{ .Release.Namespace }}
           ports:
             - name: http-metrics
               containerPort: 8080

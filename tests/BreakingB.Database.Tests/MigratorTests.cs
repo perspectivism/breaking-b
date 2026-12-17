@@ -74,6 +74,35 @@ public sealed class MigratorTests
         await first;
     }
 
+    // Migration 0048: a rate kept before it, with a self-pay price as its kind of amount, loses that kind instead of failing
+    // the new check, and every rate kept before it expires, so the next lookup checks the page again (AI-04, ENG-13).
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task Rates_kept_before_the_page_check_expire_and_a_self_pay_price_stops_being_a_rate()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var scripts = Migrator.EmbeddedScripts.ToList();
+        var before = scripts.FindIndex(s => s.Name.Contains("0048_", StringComparison.Ordinal));
+        await Migrator.MigrateAsync(database.ConnectionString, scripts[..before], Wait, Cancel);
+        await using (var connection = await database.Source.OpenConnectionAsync(Cancel))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO search.fetched_page (id, url, publisher_kind, publisher, content_type, sha256, byte_length, level_one, retrieved_at)
+                VALUES ('00000000-0000-7000-8000-000000000001', 'https://example.com/fees', 'other', 'example.com', 'text/html', repeat('a', 64), 1, 'absent', now());
+                INSERT INTO search.lookup_finding (kind, owner, status, code, date_of_service, amount, amount_type, quote, page_id, prompt_version, created_at, expires_at)
+                VALUES ('rate', 'someone', 'unverified', 'E0100', '2026-08-01', 25, 'selfPayPrice', 'E0100 $25.00', '00000000-0000-7000-8000-000000000001', 'v1', now() - interval '1 day', now() + interval '1 day'),
+                       ('rate', 'someone', 'unverified', 'E0105', '2026-08-01', 30, 'feeSchedule', 'E0105 $30.00', '00000000-0000-7000-8000-000000000001', 'v1', now() - interval '1 day', now() + interval '1 day');
+                """);
+        }
+
+        await Migrator.MigrateAsync(database.ConnectionString, scripts, Wait, Cancel);
+        await using var after = await database.Source.OpenConnectionAsync(Cancel);
+        Assert.Equal(
+            [("E0100", null, true), ("E0105", "feeSchedule", true)],
+            (await after.QueryAsync<(string, string?, bool)>("SELECT code, amount_type, expires_at <= now() FROM search.lookup_finding ORDER BY code")).ToList());
+    }
+
     private static async Task<int> CountAppliedAsync(TestDatabase database)
     {
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);

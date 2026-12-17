@@ -61,6 +61,13 @@ public sealed class DrugTests
 
         var unlisted = Dose(Unlisted) with { Units = 1.5m, SuppliedRate = new SuppliedRate { Amount = 5, System = "part-b-drugs" } };
         Assert.Equal(ReasonCodes.RateRulesMissing, PricingEngine.Standard.Price(Request(unlisted), World).RefusedRates["1"].Code);
+
+        // Without the drug file for the date a rate can be supplied, and it replaces only the rate (ENG-13): half a unit
+        // is still not priced.
+        var data = World with { Drugs = Dataset("part-b-drugs", Release(Drugs, Span("2026-08-11", "2027-01-01"))) };
+        var supplied = Dose(Drug) with { Units = 1.5m, SuppliedRate = new SuppliedRate { Amount = 20, System = "part-b-drugs" } };
+        var result = PricingEngine.Standard.Price(Request(supplied, Dose(Drug) with { Id = "2", DateOfService = Day.AddDays(1) }), data);
+        Assert.Equal(ReasonCodes.InputInvalid, result.Supplied.Estimate("1").Show()[0]);
     }
 
     [Fact]
@@ -215,6 +222,23 @@ public sealed class DrugTests
         var months = Estimate(Dose(Pump, "JL") with { Units = 200 }, deductible: DeductibleStatus.NotMet);
         var most = Assert.Single(months.Trace, s => s.Result.Name == "Most for the line");
         Assert.Equal(("$35.00 × 3", Engine.Policy.InsulinCoinsurance), (most.Substituted, Assert.IsType<PolicySource>(most.Inputs[0].Source).Parameter.Name));
+    }
+
+    // MLN4443820, February 2026, page 3: "For more than 1 claim in the same month, we apply the coinsurance cap to the first
+    // claim we process", and the coinsurance does not exceed $35 a month or $105 for a 3-month supply.
+    [Theory]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "part-b-drugs.insulin")]
+    [InlineData("JK", 0, "35.00", "0.00")]
+    [InlineData("JK", 31, "35.00", "35.00")]
+    [InlineData("JL", 0, "35.00", "70.00")]
+    public void Lines_of_one_month_share_the_insulin_limit(string later, int days, string first, string second)
+    {
+        var result = PricingEngine.Standard.Price(
+            Request(Dose(Pump, "JK") with { Units = 100, DateOfService = On("2026-08-03") }, Dose(Pump, later) with { Id = "2", Units = 200, DateOfService = On("2026-08-03").AddDays(days) }),
+            World);
+        Invariants.Hold(result);
+        Assert.Equal([first, second], [result.Requested.Estimate("1").Show()[3], result.Requested.Estimate("2").Show()[3]]);
     }
 
     [Fact]

@@ -78,6 +78,8 @@ public sealed class QuestionTests : IAsyncLifetime
                 Sentence($"The fee schedule gives ${amount}.", "fact", "S1"),
                 Sentence("The amount applies to new equipment, see https://www.example.com/rates.", "fact", "P1"),
                 Sentence("It comes from a source never sent.", "fact", "S999"),
+                Sentence("Medicare pays 999 dollars for it.", "fact", "S1"),
+                Sentence("Or USD 999.50 with the other line.", "fact", "S1"),
                 Sentence("The amount would be $123.45 elsewhere.", "interpretation"),
                 Sentence("Contractors may see it differently.", "interpretation"),
             },

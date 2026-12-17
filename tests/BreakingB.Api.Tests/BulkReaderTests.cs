@@ -135,6 +135,30 @@ public sealed class BulkReaderTests
         Assert.Equal("22", Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines).Fields.PlaceOfService);
     }
 
+    // Claims Processing Manual, chapter 12, 20.4.2 (revision 12823, effective 2024-10-08): the place of service decides
+    // the facility or non-facility rate, except that outpatient therapy takes the non-facility rate anywhere.
+    [Theory]
+    [Trait("Req", "ADJ-01")]
+    [Trait("Req", "EDI-12")]
+    [InlineData("11", "", "20260801", "nonFacility")]
+    [InlineData("22", "", "20260801", "facility")]
+    [InlineData("02", "", "20260801", "facility")]
+    [InlineData("10", "", "20260801", "nonFacility")]
+    [InlineData("22", "GP", "20260801", "nonFacility")]
+    [InlineData("21", "GP", "20260801", null)]
+    [InlineData("51", "GO", "20260801", null)]
+    [InlineData("61", "GN", "20260801", null)]
+    [InlineData("31", "GP", "20260801", "nonFacility")]
+    [InlineData("22", "GN", "20260801", "nonFacility")]
+    [InlineData("21", "", "20260801", "facility")]
+    [InlineData("18", "", "20260801", null)]
+    [InlineData("22", "", "20241007", null)]
+    public async Task The_place_of_service_sets_the_physician_fee_schedule_rate(string place, string modifiers, string date, string? setting)
+    {
+        var body = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Visit, modifiers: modifiers, date: date, place: place)];
+        Assert.Equal(setting, Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines).Fields.Setting);
+    }
+
     [Fact]
     [Trait("Req", "EDI-12")]
     public void Each_payment_system_is_located_where_Medicare_prices_it_and_a_home_service_without_its_address_only_in_the_patients_state()

@@ -2202,7 +2202,8 @@ Response `200`:
         }
       ]
     }
-  ]
+  ],
+  "supplied": null
 }
 ```
 
@@ -2959,7 +2960,7 @@ Response `200`:
         }
       ]
     },
-    "… 6 more"
+    "… 7 more"
   ]
 }
 ```
@@ -5235,7 +5236,8 @@ Response `200`:
       "allowed": "80.00",
       "included": 1,
       "excluded": 0,
-      "complete": true
+      "complete": true,
+      "geography": null
     },
     {
       "paymentSystem": "part-b-drugs",
@@ -5244,7 +5246,8 @@ Response `200`:
       "allowed": "30.00",
       "included": 1,
       "excluded": 0,
-      "complete": true
+      "complete": true,
+      "geography": null
     }
   ],
   "reasons": [],
@@ -5592,7 +5595,8 @@ Response `200`:
         "allowed": "80.00",
         "included": 1,
         "excluded": 0,
-        "complete": true
+        "complete": true,
+        "geography": null
       },
       {
         "paymentSystem": "part-b-drugs",
@@ -5601,7 +5605,8 @@ Response `200`:
         "allowed": "30.00",
         "included": 1,
         "excluded": 0,
-        "complete": true
+        "complete": true,
+        "geography": null
       }
     ],
     "reasons": [],
@@ -6812,6 +6817,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `bundleId` | string | yes |  |
 | `engineVersion` | string | yes |  |
 | `lines` | [LineSteps](#linesteps)[] | yes |  |
+| `supplied` | [LineSteps](#linesteps)[] |  |  |
 
 ### FactBody
 
@@ -8140,6 +8146,7 @@ string (binary)
 | `included` | integer | yes |  |
 | `excluded` | integer | yes |  |
 | `complete` | boolean | yes |  |
+| `geography` | string |  |  |
 
 ### SuppliedRateBody
 

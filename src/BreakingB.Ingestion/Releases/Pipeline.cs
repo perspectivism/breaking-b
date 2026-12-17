@@ -72,9 +72,13 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         return await store.GetAsync(release.Id);
     }
 
-    /// <summary>The file if it is not the one last retrieved (ING-22), else null.</summary>
+    /// <summary>
+    /// The file if it is not the one last retrieved (ING-22), else null; or the same file again when the day a published
+    /// replacing release takes effect, <paramref name="startsOn"/> as its page states it now, is not the day it was loaded
+    /// with (ADR 0048), so the day is part of what CMS published.
+    /// </summary>
     public async Task<Fetched?> FetchIfReplacedAsync(
-        ReleaseStore store, SourceDefinition definition, Release release, Artifact artifact, CancellationToken cancellationToken)
+        ReleaseStore store, SourceDefinition definition, Release release, Artifact artifact, CancellationToken cancellationToken, DateOnly? startsOn = null)
     {
         var licensed = await EnsurePermittedAsync(store, definition, release, fetching: true, cancellationToken);
 
@@ -87,6 +91,8 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         var again = licensed && artifact.FilteredSha256 is not null && !archive.Has(artifact.Sha256) ? "a license now covers its Level I rows"
             : published && hasCodes && (artifact.DentalRows ?? 1) > 0 && await store.KeepsDentalAsync() != artifact.DentalPublished ? "the ADA license changed what it keeps"
             : published && !archive.Has(artifact.ArchivedSha256) ? "its archived copy was removed"
+            : published && release.Replaces > 0 && startsOn is { } day && day != release.StartsOn
+                ? string.Create(CultureInfo.InvariantCulture, $"its page now says it takes effect on {day:yyyy-MM-dd}")
             : null;
         var refill = again is not null;
         var content = Temporary();

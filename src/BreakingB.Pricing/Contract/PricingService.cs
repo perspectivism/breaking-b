@@ -199,10 +199,13 @@ public sealed class PricingService(Snapshots snapshots)
         return result is null ? (null, errors) : (new ExplanationResponse(
             result.Bundle?.ToString(System.Globalization.CultureInfo.InvariantCulture),
             result.EngineVersion,
-            [.. Lines(result).Select(l => new LineSteps(
-                l.Line.Id,
-                [.. l.Estimates.Select(e => new EstimateSteps(e.System, e.Setting, [.. e.Trace.Select(ResultWriter.Step)], ResultWriter.QpStatus(e.Qualifying)))]))]), []);
+            [.. Lines(result).Select(Steps)],
+            result.Supplied is { } supplied ? [.. supplied.Lines.Select(Steps)] : null), []);
     }
+
+    private static LineSteps Steps(LineResult line) => new(
+        line.Line.Id,
+        [.. line.Estimates.Select(e => new EstimateSteps(e.System, e.Setting, [.. e.Trace.Select(ResultWriter.Step)], ResultWriter.QpStatus(e.Qualifying)))]);
 
     private static UnpricedBody Unpriced(
         Reason reason, string? line, DateOnly? date, IReadOnlyList<DateRangeBody> dates, IReadOnlyList<NextStepBody> steps, CatalogStateBody? data, OfferBody? offer) => new()

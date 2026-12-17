@@ -237,6 +237,47 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         Assert.Equal([0.35m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-03-01"));
     }
 
+    // A second replacement listed before the first, on an earlier check: the ranks decide, not the order of listing.
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task A_second_replacement_listed_before_the_first_still_serves_from_its_day()
+    {
+        Release(PhysicianSourceTests.Rate2027("G0130"));
+        Replacing(false, ("RVU27AR1", "March 1, 2027", ["0.35"]));
+        await _bench.CheckAsync();
+        Replacing(false, (Rvu27AR, "February 1, 2027", ["0.30"]), ("RVU27AR1", "March 1, 2027", ["0.35"]));
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27AR));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-28"));
+        Assert.Equal([0.35m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-03-01"));
+    }
+
+    // The day is part of what CMS publishes: a page that now states another day, with the same file, makes a revision.
+    // An earlier day takes back the days between; a later one is held for a person, as a corrected file's would be.
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task A_replacing_release_whose_page_now_states_another_day_is_revised()
+    {
+        Release(PhysicianSourceTests.Rate2027("G0130"));
+        Replacing(false, (Rvu27AR, "February 15, 2027", ["0.30"]));
+        await _bench.CheckAsync();
+        Replacing(false, (Rvu27AR, "February 1, 2027", ["0.30"]));
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27AR, revision: 2));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-10"));
+
+        Replacing(false, (Rvu27AR, "February 20, 2027", ["0.30"]));
+        await _bench.CheckAsync();
+        Assert.Equal("held validation", await _bench.StatusAsync(Rvu27AR, revision: 3));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-10"));
+
+        // Checked again with nothing new, nothing changes.
+        await _bench.CheckAsync();
+        Assert.Equal(3, await _bench.QueryAsync<int>("SELECT max(revision) FROM release.release WHERE name = @Rvu27AR", new { Rvu27AR }));
+    }
+
     [Theory]
     [InlineData("April 2, 2027", "2027-04-02")]
     [InlineData(null, "no day")]

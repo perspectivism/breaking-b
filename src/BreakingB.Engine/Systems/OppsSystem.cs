@@ -755,6 +755,7 @@ internal sealed class OppsClaim
 
     private const string Observation = "G0378";
     private const string DirectAdmission = "G0379";
+    private const string CriticalCareApc = "5041";
     private static readonly FrozenSet<string> Visits = FrozenSet.Create("G0380", "G0381", "G0382", "G0383", "G0384", "G0463");
 
     // The imaging families' composite APCs: without contrast, and with it.
@@ -959,6 +960,17 @@ internal sealed class OppsClaim
                 var reason = new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether a Level I visit on the claim qualifies it for comprehensive APC 8011, observation services"));
                 priced.Where(l => !Excluded(l, rows, apcs)).ToList().ForEach(l => _results[l.Id] = new Withheld(reason));
                 return;
+            }
+        }
+
+        // Direct referral for observation (chapter 4, 290.5.2): paid only with observation (G0378) on its date and no service
+        // with status indicator T or V, or critical care (APC 5041), that day; otherwise status indicator N, packaged.
+        foreach (var referral in priced.Where(l => l.Code == DirectAdmission && !_results.ContainsKey(l.Id)))
+        {
+            var day = lines.Where(l => l.DateOfService == referral.DateOfService).ToList();
+            if (!day.Any(l => l.Code == Observation) || day.Any(l => rows[l.Id] is { Indicator: "T" or "V" } or { Apc: CriticalCareApc }))
+            {
+                _results[referral.Id] = Packed("status indicator N: a direct referral for observation without observation on its date, or with a service with status indicator T or V or critical care that day");
             }
         }
 

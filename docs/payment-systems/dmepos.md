@@ -112,7 +112,7 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 ## Inputs, limits and validation
 
 - **Inputs:** code, date of service, the beneficiary's state and ZIP code, modifiers, units, charge; new, used or rental; rental month.
-- **Needs claim history (PS-05):** months already rented, earlier payments toward a purchase cap, and the 36 oxygen months.
+- **Needs claim history (PS-05):** months already rented, earlier payments toward a purchase cap, and whether oxygen use was continuous. An oxygen equipment rental (RR) for a rental month after the 36th is paid nothing (S7, 414.226(a)(1)); contents are not limited.
 - **History:** S1 lists earlier releases; how far back is not checked.
 - **Rounding:** to the cent after each calculated step; no CMS source states it. Charges are in dollars and cents.
 - **Units:** the amount for one, times the units.

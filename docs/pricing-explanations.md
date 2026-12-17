@@ -144,14 +144,14 @@ It is not offered for prices the contractor sets, for a code or modifier known t
 
 ## As published on a date
 
-A publication cutoff prices with what CMS had published by that day, whenever Breaking B loaded it, so a later correction is left out. The date of service still decides which release applies. A release without a publication date counts from the day Breaking B first saw it; if that is after the cutoff, the result says it was left out. A cutoff before the first release is refused. It shows what CMS had published, not what a contractor used on a claim.
+A publication cutoff prices with what CMS had published by that day, whenever Breaking B loaded it, so a later correction is left out; a table published in parts, such as a coding edit table, counts once every part CMS had published by then is loaded. The date of service still decides which release applies. A release without a publication date counts from the day Breaking B first saw it; if that is after the cutoff, the result says it was left out. A cutoff before the first release is refused. It shows what CMS had published, not what a contractor used on a claim.
 
 ## Other dates
 
 A comparison prices the same lines on other dates, with the data the result used, as if each were the date of service. Supplied rates and reference dates are left out.
 
 - **Two dates:** both allowed amounts, the difference, the percentage change of the first, and what changed in the math, such as a new release's published amount.
-- **A date range** (at most ten years): an estimate from each day on which something it reads can change, such as a release starting or ending, a policy parameter, or a code added or ended. Days whose estimates are the same join into one span; a span with no estimate is a gap, with the reason. A range with more than 60 such days is refused.
+- **A date range** (at most ten years): an estimate from each day on which something it reads can change, such as a release starting or ending, a policy parameter, a code added or ended, or a laboratory test's row taking effect within its quarter. Days whose estimates are the same join into one span; a span with no estimate is a gap, with the reason. A range with more than 60 such days is refused.
 
 In the web app, **Compare dates** under the result compares the inputs last priced. Two dates give a table and what changed; a range adds a step chart of the allowed amount for each payment system, with gaps shaded, above a table of the same spans.
 

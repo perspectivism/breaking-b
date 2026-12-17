@@ -414,7 +414,8 @@ public sealed record LineChecks(string Line, ReasonBody? Unavailable, IReadOnlyL
 public sealed record EstimateChecks(string PaymentSystem, string? Setting, IReadOnlyList<CheckBody> Checks, string? QpStatus = null);
 
 /// <summary>The trace of each estimate.</summary>
-public sealed record ExplanationResponse(string? BundleId, string EngineVersion, IReadOnlyList<LineSteps> Lines);
+/// <param name="Supplied">The trace of each estimate in the scenario with the caller's supplied rates (ENG-13, EXP-01); null without one.</param>
+public sealed record ExplanationResponse(string? BundleId, string EngineVersion, IReadOnlyList<LineSteps> Lines, IReadOnlyList<LineSteps>? Supplied = null);
 
 public sealed record LineSteps(string Line, IReadOnlyList<EstimateSteps> Estimates);
 

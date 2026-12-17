@@ -180,6 +180,11 @@
       "url": "https://www.cms.gov/files/document/2019-mips-payment-adjustment-fact-sheet2018-11-29pdf",
       "retrieved": "2026-12-11"
     },
+    "mln-insulin": {
+      "title": "MLN4443820, Billing Medicare Part B for Insulin with New Limits on Patient Monthly Coinsurance",
+      "url": "https://www.cms.gov/files/document/mln4443820-billing-medicare-part-b-insulin-new-limits-patient-monthly-coinsurance.pdf",
+      "retrieved": "2026-12-17"
+    },
     "mue": {
       "title": "Medically Unlikely Edits",
       "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues",
@@ -382,7 +387,7 @@
       "system": "ambulance",
       "name": "Mileage, and the first 17 rural miles",
       "status": "implemented",
-      "limits": "Mileage beside paramedic intercept is priced like any other, though chapter 15 (20.1.4) says the mileage rate applies to every ground service but that one. Each mileage line is priced on its own, so two lines for one rural trip each get the rate for the first 17 miles.",
+      "limits": "Each mileage line is priced on its own, so two lines for one rural trip each get the rate for the first 17 miles.",
       "evidence": "verified",
       "sources": [
         {
@@ -392,6 +397,20 @@
         {
           "document": "chapter-15",
           "section": "20.1.5, 30.1.2"
+        }
+      ]
+    },
+    {
+      "id": "ambulance.intercept-mileage",
+      "system": "ambulance",
+      "name": "No mileage for paramedic intercept",
+      "status": "implemented",
+      "limits": "Mileage is taken to be for paramedic intercept only when every ground transport of its date and trip is A0432.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-15",
+          "section": "20.1.4 A.4"
         }
       ]
     },
@@ -601,6 +620,20 @@
       ]
     },
     {
+      "id": "dmepos.oxygen-rental",
+      "system": "dmepos",
+      "name": "Oxygen equipment rent ends after 36 months",
+      "status": "partial",
+      "limits": "Needs claims history for a rental month not entered. Whether use was continuous (42 CFR 414.230) is not checked.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "cfr-414-226",
+          "section": "(a)(1)"
+        }
+      ]
+    },
+    {
       "id": "dmepos.portable-oxygen",
       "system": "dmepos",
       "name": "Oxygen above 4 liters per minute with portable equipment",
@@ -770,12 +803,16 @@
       "system": "part-b-drugs",
       "name": "Insulin for an insulin pump",
       "status": "implemented",
-      "limits": "The limit on what the patient pays covers one line: other lines for the same month are not counted.",
+      "limits": "Lines of one calendar month of service share the limit, in date order and then as entered, which stands in for the order the contractor processes claims. A line for three months may draw what is left of three times the monthly amount after the earlier lines of its month.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-20",
           "section": "140.1.1"
+        },
+        {
+          "document": "mln-insulin",
+          "section": "page 3"
         }
       ]
     },
@@ -1631,7 +1668,7 @@
       "sources": [
         {
           "document": "chapter-4",
-          "section": "10.2.1, 10.2.3, 10.4, 10.4.1, 180.7"
+          "section": "10.2.1, 10.2.3, 10.4, 10.4.1, 180.7, 290.5.2"
         },
         {
           "document": "asc-rule-2026",
@@ -1648,7 +1685,7 @@
       "system": "opps",
       "name": "Multiple procedure discount: 100 percent of the highest, 50 percent of the others",
       "status": "partial",
-      "limits": "Status indicator T on one date for one hospital, ranked by the national rate. Discontinued procedures, marked by Level I modifiers, are not priced. A discounted procedure needs whole units.",
+      "limits": "Status indicator T on one date for one hospital, ranked by the national rate: chapter 4 discounts within an operative session, which a claim does not show, so one date stands for one session. Discontinued procedures, marked by Level I modifiers, are not priced. A discounted procedure needs whole units.",
       "evidence": "unverified",
       "sources": [
         {

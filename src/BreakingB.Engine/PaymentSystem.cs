@@ -148,7 +148,8 @@ public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, Coinsur
 /// <param name="Count">How many the line is for.</param>
 /// <param name="Counted">What it limits, as the trace names how many there are.</param>
 /// <param name="Field">The input the count comes from.</param>
-public sealed record CoinsuranceCap(string Rule, TraceValue Each, int Count, string Counted = "Months", string Field = "modifiers");
+/// <param name="Monthly">Whether the lines of a calendar month share the limit, the first processed drawing on it first.</param>
+public sealed record CoinsuranceCap(string Rule, TraceValue Each, int Count, string Counted = "Months", string Field = "modifiers", bool Monthly = false);
 
 /// <param name="From">The first date of service it applies to.</param>
 /// <param name="Implemented">Whether this version can calculate the new method.</param>

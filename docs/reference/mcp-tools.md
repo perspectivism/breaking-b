@@ -40,6 +40,7 @@ Reads only. Repeating a call has no further effect.
 | `bundleId` | string |  |
 | `engineVersion` | string |  |
 | `lines` | object[] |  |
+| `supplied` | object[] |  |
 
 Example arguments:
 
@@ -255,7 +256,8 @@ Structured result:
         }
       ]
     }
-  ]
+  ],
+  "supplied": null
 }
 ```
 

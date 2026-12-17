@@ -180,6 +180,60 @@ export function choices(claim: Schemas['JobClaimBody']): Choice[] {
   );
 }
 
+const providerNames: Record<string, string> = {
+  physician: 'physician',
+  physicianAssistant: 'physician assistant',
+  nursePractitioner: 'nurse practitioner',
+  clinicalNurseSpecialist: 'clinical nurse specialist',
+  certifiedNurseMidwife: 'certified nurse-midwife',
+  clinicalSocialWorker: 'clinical social worker',
+  clinicalPsychologist: 'clinical psychologist',
+  marriageAndFamilyTherapist: 'marriage and family therapist',
+  mentalHealthCounselor: 'mental health counselor',
+};
+
+type ClaimLine = Schemas['JobClaimBody']['lines'][number];
+
+/** The value every line of a claim has, or an empty string when they differ or none has one. */
+function shared(
+  claim: Schemas['JobClaimBody'],
+  value: (l: ClaimLine) => string | null | undefined,
+): string {
+  const values = new Set(claim.lines.map((l) => value(l) ?? ''));
+  return values.size === 1 ? [...values][0] : '';
+}
+
+/**
+ * What to tell before a claim opens in the worksheet when the job priced its lines as more than one provider type
+ * (EDI-01) or at more than one physician fee schedule rate (ADJ-01): the worksheet has one of each, so its estimate
+ * can differ from the job's. Null when the lines agree.
+ */
+export function mixedProviderTypes(claim: Schemas['JobClaimBody']): string | null {
+  const types = new Set(claim.lines.map((l) => l.fields.providerType ?? ''));
+  const settings = new Set(claim.lines.map((l) => l.fields.setting ?? ''));
+  if (types.size < 2 && settings.size < 2) {
+    return null;
+  }
+  const typeOf = (l: ClaimLine) =>
+    providerNames[l.fields.providerType ?? ''] ?? 'physician (assumed)';
+  const rateOf = (l: ClaimLine) =>
+    l.fields.setting ? settingName(l.fields.setting).toLowerCase() : 'both rates';
+  const told: string[] = [];
+  if (types.size > 1) {
+    const lines = claim.lines.map((l) => `line ${String(l.line)} as ${typeOf(l)}`).join(', ');
+    told.push(
+      `The job priced claim ${String(claim.claim)}'s lines as different provider types: ${lines}. The worksheet prices every line as one provider type, physician unless you choose another.`,
+    );
+  }
+  if (settings.size > 1) {
+    const lines = claim.lines.map((l) => `line ${String(l.line)} at ${rateOf(l)}`).join(', ');
+    told.push(
+      `${told.length === 0 ? `Claim ${String(claim.claim)}'s` : 'Its'} places of service set different rates: ${lines}. The worksheet prices every line in one setting, and shows both rates until you choose one.`,
+    );
+  }
+  return `${told.join(' ')} So its estimate can differ from the job's.`;
+}
+
 /**
  * A claim as a worksheet (BULK-01, WS-05): a separate estimate, kept in page memory, with every value that came from
  * the upload marked, so it is never saved in the browser and Ask offers only general questions.
@@ -211,12 +265,11 @@ export function claimWorksheet(claim: Schemas['JobClaimBody']): Worksheet {
   });
   const state = claim.lines.find((l) => !l.fields.zip && l.fields.state)?.fields.state ?? '';
   // An 837I claim is the hospital's (EDI-02): its setting, and the CCN matched from its billing provider's NPI.
-  const setting = claim.lines.find((l) => l.fields.setting)?.fields.setting ?? '';
+  const setting = shared(claim, (l) => l.fields.setting);
   const ccn = claim.lines.find((l) => l.fields.ccn)?.fields.ccn ?? '';
   // An 837P rendering provider's taxonomy (EDI-01): the worksheet has one provider type, so it is set only when every
   // line has the same one; otherwise the worksheet keeps its default, as a request without one does.
-  const types = new Set(claim.lines.map((l) => l.fields.providerType ?? ''));
-  const providerType = types.size === 1 ? [...types][0] : '';
+  const providerType = shared(claim, (l) => l.fields.providerType);
   return {
     ...emptyWorksheet,
     lines,

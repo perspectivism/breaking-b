@@ -227,6 +227,19 @@ export function setCode(ws: Worksheet, key: string, code: string): Worksheet {
   return setLine(ws, key, cleared);
 }
 
+/**
+ * A new line after the last, on its date of service (today on an empty worksheet). A date copied from a value the
+ * upload gave keeps its upload mark, so it is still reviewed as one (WS-07).
+ */
+export function nextLine(ws: Worksheet, fields: Partial<LineDraft> = {}): LineDraft {
+  const last = ws.lines.at(-1);
+  return newLine({
+    dateOfService: last?.dateOfService ?? today(),
+    uploadMarked: last?.uploadMarked.includes('dateOfService') ? ['dateOfService'] : [],
+    ...fields,
+  });
+}
+
 export function addLine(ws: Worksheet, line: LineDraft): Worksheet {
   return { ...ws, lines: [...ws.lines, line] };
 }

@@ -125,6 +125,200 @@ public sealed class WebFindingsTests
         Assert.Null(WebFindings.CheckPrice(Price() with { Quote = quote, Amount = amount }, Asked, Page));
     }
 
+    // A synthetic contractor fee schedule page: new equipment from July, rented equipment from January.
+    private const string FeePage = "Synthetic fee schedule for state XX, locality 01. E0100 NU XX 2026-07-01 to 2026-12-31 $123.45 per unit. "
+        + "E0100 RR XX January 1, 2026 $12.34 per month. E0101 facility $50.00, non-facility $60.00, 2026.";
+
+    private static readonly Publisher Contractor = new("contractor", "Synthetic contractor");
+
+    private static readonly Wanted NewCane = new(LookupFields.Rate, "E0100", null, new DateOnly(2026, 8, 1)) { State = "XX", Modifiers = ["NU"] };
+
+    private static Extracted Rate(string quote = "E0100 NU XX 2026-07-01 to 2026-12-31 $123.45 per unit", string amount = "123.45") => new()
+    {
+        Passage = "P1",
+        Code = "E0100",
+        Amount = amount,
+        AmountType = "contractorFee",
+        Unit = "per unit",
+        EffectiveFrom = "2026-07-01",
+        EffectiveTo = "2026-12-31",
+        State = "XX",
+        Setting = Wanted.Settings.NotApplicable,
+        Modifiers = ["NU"],
+        Quote = quote,
+    };
+
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public void A_rate_whose_quote_shows_every_qualifier_is_verified()
+    {
+        var found = WebFindings.Check(Rate(), NewCane, FeePage, Contractor);
+
+        Assert.True(found!.Verified, string.Join(" ", found.Failed));
+        Assert.Equal((123.45m, "per unit"), (found.Amount, found.Found.Unit));
+    }
+
+    // The model quotes the rented row faithfully but says it is for new equipment from July: the quote and the page,
+    // not the model, decide.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public void A_rate_the_model_says_is_for_the_request_but_the_quote_is_not_is_unverified()
+    {
+        const string Rented = "E0100 RR XX January 1, 2026 $12.34 per month";
+        var found = WebFindings.Check(Rate(Rented, "12.34") with { Unit = "per month" }, NewCane, $"Synthetic fee schedule for state XX. {Rented}.", Contractor);
+
+        Assert.False(found!.Verified);
+        Assert.Contains("The quoted text does not show the modifiers.", found.Failed);
+        Assert.Contains("The amount's dates are not on the page.", found.Failed);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public void A_year_in_the_quote_is_not_an_amount_of_money()
+    {
+        var found = WebFindings.Check(Rate(amount: "2026"), NewCane, FeePage, Contractor);
+
+        Assert.Contains("The quoted text does not state the amount as money.", found!.Failed);
+        Assert.Equal([12.34m, 123.45m], WebFindings.AsMoney("$123.45 and 12.34 in 2026 for 3 units").Order());
+    }
+
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "ENG-13")]
+    [InlineData("selfPayPrice")]
+    public void A_self_pay_price_never_stands_as_a_rate(string amountType)
+    {
+        Assert.Null(WebFindings.Check(Rate() with { AmountType = amountType }, NewCane, FeePage, Contractor));
+        Assert.Contains("The page does not say what kind of amount it is.", WebFindings.Check(Rate() with { AmountType = null }, NewCane, FeePage, Contractor)!.Failed);
+    }
+
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [InlineData("facility", "E0101 facility $50.00", "50.00", null)]
+    [InlineData("nonFacility", "non-facility $60.00", "60.00", null)]
+    [InlineData("facility", "non-facility $60.00", "60.00", "The quoted text does not state the setting.")]
+    [InlineData("nonFacility", "E0101 facility $50.00, non-facility $60.00", "60.00", null)]
+    [InlineData("facility", "E0101 facility $50.00, non-facility $60.00", "50.00", null)]
+    [InlineData("facility", "E0101 facility $50.00, non-facility $60.00", "60.00", "The quoted text does not tie the amount to the setting asked for.")]
+    [InlineData("nonFacility", "E0101 facility $50.00, non-facility $60.00", "50.00", "The quoted text does not tie the amount to the setting asked for.")]
+    [InlineData("facility", "E0101 Non-Facility Price Facility Price $60.00 $50.00", "60.00", "The quoted text does not tie the amount to the setting asked for.")]
+    [InlineData("facility", "E0101 Non-Facility Price Facility Price $60.00 $50.00", "50.00", "The quoted text does not tie the amount to the setting asked for.")]
+    [InlineData("facility", "E0101 $50.00 facility, $60.00 non-facility", "60.00", "The quoted text does not tie the amount to the setting asked for.")]
+    [InlineData("facility", "E0101 facility $50.00 $55.00 non-facility $60.00", "50.00", "The quoted text does not tie the amount to the setting asked for.")]
+    public void The_quote_must_state_the_setting(string setting, string quote, string amount, string? failure)
+    {
+        var wanted = NewCane with { Code = "E0101", Modifiers = [], Setting = setting, DateOfService = new DateOnly(2026, 5, 1) };
+        var found = WebFindings.Check(
+            Rate(quote, amount) with { Code = "E0101", Modifiers = [], Setting = setting, EffectiveFrom = "2026-01-01", EffectiveTo = "2026-12-31" }, wanted, FeePage + " " + quote, Contractor);
+
+        // E0101's quote without the code fails on that too; only the setting is asserted here.
+        string[] settings = ["The quoted text does not state the setting.", "The quoted text does not tie the amount to the setting asked for."];
+        Assert.Equal(failure is null ? [] : [failure], found!.Failed.Intersect(settings));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public void A_locality_the_page_does_not_give_or_name_is_not_verified()
+    {
+        var local = NewCane with { Locality = "01", PaymentSystem = "physician-fee-schedule" };
+        Assert.True(WebFindings.Check(Rate(), NewCane with { Locality = "01", PaymentSystem = "dmepos" }, FeePage, Contractor)!.Verified);
+        Assert.Contains("The amount is for another locality.", WebFindings.Check(Rate() with { Locality = "02" }, NewCane with { Locality = "01", PaymentSystem = "dmepos" }, FeePage, Contractor)!.Failed);
+
+        Assert.Contains("The page gives no locality for the amount.", WebFindings.Check(Rate(), local, FeePage, Contractor)!.Failed);
+        Assert.True(WebFindings.Check(Rate() with { Locality = "1" }, local, FeePage, Contractor)!.Verified);
+        Assert.Contains("The locality is not on the page.", WebFindings.Check(Rate() with { Locality = "1" }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal), Contractor)!.Failed);
+        Assert.True(WebFindings.Check(Rate("01 E0100 NU XX 2026-07-01 to 2026-12-31 $123.45") with { Locality = "01" }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " 01 E0100 NU XX 2026-07-01 to 2026-12-31 $123.45", Contractor)!.Verified);
+
+        // The cents of an amount are not a locality.
+        const string Cents = "E0100 NU XX 2026-07-01 to 2026-12-31 $45.01";
+        Assert.Contains("The locality is not on the page.", WebFindings.Check(Rate(Cents, "45.01") with { Locality = "01" }, local, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " " + Cents, Contractor)!.Failed);
+
+        // Nor is a day, before the code or after it, or a count.
+        foreach (var quote in new[] { "XX July 1, 2026 E0100 NU $123.45", "XX 2026 E0100 NU 1 unit $123.45" })
+        {
+            Assert.Contains("The locality is not on the page.", WebFindings.Check(Rate(quote) with { Locality = "1" }, local with { Locality = "1" }, FeePage.Replace("locality 01", "", StringComparison.Ordinal) + " " + quote, Contractor)!.Failed);
+        }
+
+        // A locality of zeros is named only by a zero, not by any word after "locality".
+        Assert.Contains("The locality is not on the page.", WebFindings.Check(Rate() with { Locality = "00" }, local with { Locality = "00" }, FeePage.Replace("locality 01", "locality name Rest of State", StringComparison.Ordinal), Contractor)!.Failed);
+        Assert.True(WebFindings.Check(Rate() with { Locality = "00" }, local with { Locality = "00" }, FeePage.Replace("locality 01", "locality 00", StringComparison.Ordinal), Contractor)!.Verified);
+    }
+
+    // A page names the state in words: the model may give the name, which is the state asked for.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public void A_state_named_in_words_is_the_state_of_service()
+    {
+        var found = WebFindings.Check(Rate() with { State = "Alaska" }, NewCane with { State = "AK" }, FeePage.Replace("state XX", "Alaska", StringComparison.Ordinal), Contractor)!;
+        Assert.DoesNotContain("The amount is not for the state of service.", found.Failed);
+        Assert.Contains("The amount is not for the state of service.", WebFindings.Check(Rate() with { State = "Alabama" }, NewCane with { State = "AK" }, FeePage.Replace("state XX", "Alaska", StringComparison.Ordinal), Contractor)!.Failed);
+    }
+
+    // Two decimals or a dollar sign make money; more decimals need a word naming an amount, so an index is not money.
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [InlineData("E0100 NU XX 2026-07-01 to 2026-12-31 payment limit 1.234", "1.234", true)]
+    [InlineData("E0100 NU XX 2026-07-01 to 2026-12-31 index 1.234", "1.234", false)]
+    [InlineData("E0100 NU XX 2026-07-01 to 2026-12-31 $1.234", "1.234", true)]
+    public void More_decimals_than_cents_are_money_only_as_an_amount(string quote, string amount, bool money)
+    {
+        var found = WebFindings.Check(Rate(quote, amount), NewCane, FeePage + " " + quote, Contractor)!;
+        Assert.Equal(!money, found.Failed.Contains("The quoted text does not state the amount as money."));
+    }
+
+    // A payment limit with more decimals than cents, as drug limits have, is kept to the cent.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public void An_amount_with_more_decimals_than_cents_is_still_money()
+    {
+        const string Limit = "E0100 NU XX 2026-07-01 to 2026-12-31 payment limit 1.234";
+        var found = WebFindings.Check(Rate(Limit, "1.234"), NewCane, FeePage + " " + Limit, Contractor)!;
+        Assert.DoesNotContain("The quoted text does not state the amount as money.", found.Failed);
+        Assert.Equal(1.23m, found.Amount);
+    }
+
+    [Theory]
+    [Trait("Req", "AI-04")]
+    [InlineData("2026-07-01", "2026-12-31", "Fees from 2026-07-01 to 2026-12-31.", true)]
+    [InlineData("2026-07-01", "2026-12-31", "Fees from July 2026 through December 2026.", true)]
+    [InlineData("2026-07-01", "2026-12-31", "Fees from 7/1/2026.", false)]
+    [InlineData("2026-01-01", "2026-12-31", "The 2026 fee schedule.", true)]
+    [InlineData("2026-07-01", "2026-12-31", "The 2026 fee schedule.", false)]
+    public void Dates_count_only_as_the_page_writes_them(string from, string to, string text, bool written)
+    {
+        var page = $"{text} E0100 NU XX $123.45 per unit";
+        var found = WebFindings.Check(Rate("E0100 NU XX $123.45 per unit") with { EffectiveFrom = from, EffectiveTo = to }, NewCane, page, Contractor);
+
+        Assert.Equal(written, !found!.Failed.Contains("The amount's dates are not on the page."));
+    }
+
+    // A finding's amount is told only beside the finding: cited with a calculation step alone, it reads as the engine's.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public void A_web_findings_amount_stands_in_an_answer_only_where_the_sentence_cites_the_finding()
+    {
+        var data = new Questions.Data();
+        data.AddFinding(
+            new FindingBody(Guid.NewGuid(), LookupFields.Rate, "1", "unverified", "Unverified web rate.", "E0100", null, "123.45", "contractorFee", null, null, null, "XX", null,
+                Wanted.Settings.NotApplicable, ["NU"], null, "E0100 NU $123.45", ["The amount's dates are not on the page."],
+                new FindingSourceBody(new Uri("https://www.example.org/synthetic"), "Synthetic", DateTimeOffset.UnixEpoch), true, false, DateTimeOffset.UnixEpoch),
+            []);
+
+        Assert.True(data.AmountsKnown("The page lists $123.45.", ["G1"]));
+        Assert.False(data.AmountsKnown("Medicare pays $123.45.", ["S1"]));
+        Assert.False(data.AmountsKnown("Medicare pays 123.45 dollars.", ["S1"]));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-07")]
+    public void A_unit_the_page_does_not_state_is_dropped()
+    {
+        var found = WebFindings.Check(Rate() with { Unit = "per unit, see https://example.invalid/rates" }, NewCane, FeePage, Contractor);
+
+        Assert.Null(found!.Found.Unit);
+        Assert.Contains("The unit is not on the page as given.", found.Failed);
+    }
+
     [Theory]
     [Trait("Req", "AI-04")]
     [Trait("Req", "PS-11")]

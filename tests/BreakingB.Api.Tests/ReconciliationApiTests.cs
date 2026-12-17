@@ -280,6 +280,9 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         }
     }
 
+    // A place of service, 18 (place of employment), that chapter 12 (20.4.2) lists for neither the facility nor the non-facility rate.
+    private const string WorkSite = "18";
+
     [Fact]
     [Trait("Req", "RCN-02")]
     [Trait("Req", "ADJ-10")]
@@ -292,11 +295,11 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
             var client = api.As("owner-reconcile-qp");
             var location = await PricedJobAsync(client,
             [
-                Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100"),
-                Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100"),
+                Synthetic837.Claim("TESTCLAIM1", WorkSite), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100"),
+                Synthetic837.Claim("TESTCLAIM2", WorkSite), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1", charge: "100"),
             ]);
 
-            // The file gives neither QP status nor facility setting, so each line has four estimates: outside a facility $60.00,
+            // The file gives no QP status, and a place of service that chapter 12 (20.4.2) lists for neither rate, so each line has four estimates: outside a facility $60.00,
             // or $62.00 with QP status; in one, 1.5 units, $45.00 or $46.50.
             // Allowed 60: (60 - 12) x 0.98 = 47.04 matches the estimate outside a facility without QP status, is 1.96 below
             // (62 - 12) x 0.98 = 49.00 with it, and above (45 - 12) x 0.98 = 32.34 and (46.50 - 12) x 0.98 = 33.81.

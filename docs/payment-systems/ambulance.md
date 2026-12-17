@@ -66,6 +66,10 @@ Non-emergency basic life support transports (A0428) of patients with end-stage r
 
 A0428 or A0425 without an origin and destination modifier is taken not to be for dialysis, and the check says so. Beside a dialysis trip on the same day, such a line gets no allowed amount until it has one.
 
+## Paramedic intercept mileage
+
+The mileage rate applies to every ground ambulance service except paramedic intercept (S2, 20.1.4 A.4). Ground mileage (A0425) pays nothing when every ground transport of its date and trip, by the origin and destination modifiers or for lack of them, is paramedic intercept (A0432). Beside any other ground transport of that trip, the mileage is taken to be for that transport and priced as usual.
+
 ## A patient who dies
 
 When the patient is pronounced dead after the ambulance is called and before being loaded (modifier QL), Medicare pays the basic life support base rate for a ground ambulance, or the air base rate, with no mileage and no rural increase (S5, 10.2.6 and 10.4.9). Breaking B uses the urban amount, and prices only A0428, A0429, A0430 and A0431 with QL. No reduction for several patients or for dialysis applies, since no one was transported.
@@ -100,7 +104,7 @@ So the 2027 file already includes the increases. Breaking B uses the published a
 
 - **Inputs:** code, date of service, pickup ZIP code, loaded miles, patients on board, origin and destination modifiers, charge.
 - **Needs claim information (PS-05):** whether a dialysis patient has end-stage renal disease. Breaking B takes the modifier to mean so.
-- **Priced as any other:** paramedic intercept (A0432), though it qualifies only in rural areas by its own definition (S5, 30.1.1) and S2 (20.1.4) excludes it from the mileage rate; and critical access hospitals that CMS pays outside the fee schedule (S4, (a)).
+- **Priced as any other:** paramedic intercept (A0432), though it qualifies only in rural areas by its own definition (S5, 30.1.1); and critical access hospitals that CMS pays outside the fee schedule (S4, (a)).
 - **Not implemented:** the 10 percent reduction for organizations CMS told that they did not report cost data (S4, (c)(9)).
 - **History:** yearly files from 2018 (S1).
 - **Validation:** CMS's published amounts and the formula check above.
