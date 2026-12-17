@@ -313,6 +313,10 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     public Task<bool> KeepsDentalAsync() =>
         connection.QuerySingleAsync<bool>("SELECT enabled FROM release.dental_content");
 
+    /// <summary>Whether an Admin confirmed the NUCC notice this version shows, for the datasets that need it (ADR 0047).</summary>
+    public async Task<bool> HoldsRequiredLicenseAsync(Sources.SourceDefinition definition) =>
+        definition.RequiresLicense is null || await connection.QuerySingleAsync<bool>("SELECT enabled FROM release.taxonomy_content");
+
     /// <summary>Marks a file archived only as published, under a license, because it could not be filtered: it is never served, and a removal deletes it.</summary>
     public Task RecordUnfilteredLicensedAsync(Guid artifact) =>
         connection.ExecuteAsync("UPDATE release.artifact SET unfiltered_licensed = true WHERE id = @artifact", new { artifact });

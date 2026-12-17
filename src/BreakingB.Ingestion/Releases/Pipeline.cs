@@ -269,7 +269,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                 store, run.Release, artifact, loaded, dates, run.Actor,
                 new LicensedContent(
                     original && mayHoldLevelOne, keepDental, original && definition.Terms.License ? definition.Dataset : null,
-                    counted ? loaded.Select(l => l.File.DentalRows).DefaultIfEmpty().Max() : null));
+                    counted ? loaded.Select(l => l.File.DentalRows).DefaultIfEmpty().Max() : null, definition.RequiresLicense is not null));
         }
         finally
         {
@@ -288,6 +288,11 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         if (!definition.Terms.Permits)
         {
             throw new HoldException(ReleaseStatus.Discovered, HeldReason.Terms, "The source's terms have not been verified.");
+        }
+
+        if (!await store.HoldsRequiredLicenseAsync(definition))
+        {
+            throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted its license on the Licenses page.");
         }
 
         if (fetching && release.FileUrl is null)

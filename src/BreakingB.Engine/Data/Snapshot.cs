@@ -104,6 +104,9 @@ public sealed record Snapshot
     /// <summary>Whether this instance keeps dental codes, under the ADA license an Admin confirmed (CPT-11).</summary>
     public bool DentalContent { get; init; }
 
+    /// <summary>Whether this instance uses the provider taxonomy codes, under the NUCC notice an Admin confirmed (EDI-01).</summary>
+    public bool TaxonomyContent { get; init; }
+
     /// <summary>
     /// The modifiers an Admin confirmed for each payment rule, by role (ADR 0021): CPT content, so empty while it is
     /// not enabled. A role that is missing has not been confirmed.

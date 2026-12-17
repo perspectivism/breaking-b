@@ -206,6 +206,21 @@ public sealed class OppsTests
         Assert.Equal(CheckStatus.Checked, Assert.Single(estimate.Checks, c => c.Rule == "opps.quality-reporting").Status);
     }
 
+    // Chapter 4, 10.7 and 20.6: an outlier payment needs the hospital's charges and cost-to-charge ratio, and the outpatient
+    // hospital NCCI tables are not loaded; each estimate says so.
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "opps.outliers")]
+    [Trait("Rule", "opps.coding-edits")]
+    public void Outlier_payments_and_coding_edits_are_said_not_to_be_worked_out()
+    {
+        var checks = Estimate(Done(Procedure, ccn: Plain)).Checks;
+        var outliers = Assert.Single(checks, c => c.Rule == "opps.outliers");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NeedsClaimInformation), (outliers.Status, Assert.Single(outliers.Reasons).Code));
+        var edits = Assert.Single(checks, c => c.Rule == "opps.coding-edits");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (edits.Status, Assert.Single(edits.Reasons).Code));
+    }
+
     // Without a Provider Specific File record, the hospital is taken to have met the requirements, and the check says so.
     // A New Technology APC is never reduced (chapter 4, 10.6.2.2).
     [Fact]

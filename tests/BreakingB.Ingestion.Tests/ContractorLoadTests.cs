@@ -1,3 +1,5 @@
+using BreakingB.Admin;
+using BreakingB.Ingestion.Download;
 using Xunit;
 
 namespace BreakingB.Ingestion.Tests;
@@ -99,5 +101,63 @@ public sealed class ContractorLoadTests : IAsyncLifetime
         Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
         Assert.Equal("Deleted 1 Level I rows and 1 archived originals.", await _bench.QueryAsync<string>(
             "SELECT o.detail FROM release.cpt_removal_outcome o JOIN ops.cpt_removal r ON r.id = o.removal_id WHERE r.scope = 'contractor'"));
+    }
+
+    // A year's localities are parts of one release: each locality's revision is compared with its own earlier revision,
+    // not with the whole, and the localities listed after it do not replace it.
+    [Fact]
+    [Trait("Req", "CPT-12")]
+    [Trait("Req", "ING-05")]
+    public async Task Accepting_the_terms_loads_the_level_one_rows_of_every_locality()
+    {
+        _bench.Cms.Page(ContractorSourceTests.Page,
+            """<main><p>Loc 04 <a href="/data/fees/2026/mpfsdb-fl04-c-2026.zip">Download</a></p><p>Loc 03 <a href="/data/fees/2026/mpfsdb-fl03-c-2026.zip">Download</a></p></main>""");
+        _bench.Cms.File("https://medicare.fcso.com/data/fees/2026/mpfsdb-fl03-c-2026.zip", Files.Zip(
+            ("mpfsdb-fl03-c-2026.txt", ContractorSourceTests.Text(
+                ContractorSourceTests.Row("", "G0480", "", "12.00"),
+                ContractorSourceTests.Row("C", "R0070", "TC", "2300"),
+                ContractorSourceTests.Row("", Files.LevelOneShape, "", "1.10"))),
+            ("padding", new byte[100_000])));
+        await _bench.CheckAsync();
+        Assert.Equal(5, await _bench.QueryAsync<long>(InUse));
+        var terms = await _bench.QueryAsync<string>("SELECT sha256 FROM release.license_text WHERE license = 'contractor-fees-first-coast'");
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('contractor-fees-first-coast', 'use', @terms, 'x', 'admin');
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (repeat('1', 64), 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
+            INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses');
+            """,
+            new { terms });
+
+        await _bench.Ingestor.CheckLicensedAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(
+            ["First Coast contractor-priced fees 2026, Florida locality 03 2 published", $"{Name} 2 published"],
+            await _bench.ListAsync<string>("SELECT concat_ws(' ', name, revision, status) FROM release.release WHERE revision = 2 ORDER BY name"));
+        Assert.Equal(7, await _bench.QueryAsync<long>(InUse));
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-12")]
+    public async Task A_file_read_again_from_the_archive_keeps_its_level_one_rows_while_the_terms_page_is_down()
+    {
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('contractor-fees-first-coast', 'use', @terms, 'x', 'admin');
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (repeat('1', 64), 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
+            """,
+            new { terms = PageText.Sha256(PageText.Main(ContractorSourceTests.TermsText, "article")!) });
+        await _bench.CheckAsync();
+        Assert.Equal("held approval", await _bench.StatusAsync(Name));
+
+        // Approved while the terms page is down: the release loads from the archive under the terms last read there.
+        _bench.Cms.Fail(ContractorSourceTests.Terms, System.Net.HttpStatusCode.ServiceUnavailable);
+        var sent = _bench.Cms.FilesSent;
+        await _bench.ApproveAsync(Name);
+        Assert.Equal("published", await _bench.StatusAsync(Name));
+        Assert.Equal(sent, _bench.Cms.FilesSent);
+        Assert.Equal(4, await _bench.QueryAsync<long>(InUse));
     }
 }

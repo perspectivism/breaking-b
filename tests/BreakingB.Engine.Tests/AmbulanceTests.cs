@@ -268,6 +268,16 @@ public sealed class AmbulanceTests
         Assert.Equal(status is null ? null : ReasonCodes.MissingInput, estimate.Checks.SingleOrDefault(c => c.Rule == "ambulance.dialysis")?.Reasons[0].Code);
     }
 
+    // 42 CFR 414.610: whether CMS notified the organization of a reduction is not known here, so the check says so.
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "ambulance.data-reporting")]
+    public void The_reduction_for_not_reporting_cost_data_is_said_not_to_be_worked_out()
+    {
+        var check = Assert.Single(Estimate(Trip(Basic)).Checks, c => c.Rule == "ambulance.data-reporting");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (check.Status, Assert.Single(check.Reasons).Code));
+    }
+
     [Fact]
     [Trait("Req", "EXP-08")]
     [Trait("Rule", "ambulance.dialysis")]

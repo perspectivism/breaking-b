@@ -106,6 +106,7 @@ Each dataset has a YAML file in `data/sources/`, built into the image: where rel
 | `licensePages` | The license page addresses CMS is known to use; any other form is held |
 | `download` | The smallest and largest plausible file, and `format: text` for a source published as one plain text file rather than a ZIP archive, such as the Census Bureau's: it is read as an archive of that one file, named as in its address, or from the ZIP file an Admin supplies |
 | `dependsOn` | Other datasets needed to price with this one |
+| `requiresLicense` | `nucc` for `provider-taxonomy` only, which is not listed, downloaded or loaded until an Admin confirms Breaking B's notice about National Uniform Claim Committee (NUCC) taxonomy codes on the [license checklist](data-licensing.md#licenses-page). A definition of that dataset without it, or of another dataset with it, is rejected, so an edit cannot drop it |
 | `terms` | What [the terms](data-licensing.md#terms-of-each-source) allow, and the words on the page they rest on, read from its `main` element or the part `terms.part` names; `licenseRequired` when even a direct link needs [an accepted license](data-licensing.md#license-pages) |
 | `files` | For each table: the archive member, its format (separated by commas, tabs or ` | `, Excel, Parquet or fixed-width), where its service dates come from, and its fields. Without it, releases are listed but not loaded |
 
@@ -219,7 +220,7 @@ An approval covers the file reviewed and the failed checks shown. If the release
 | Amounts | More than 5 percent of them move over 25 percent, appear or disappear |
 | References | An ambulance locality is not in the ZIP code file |
 
-Rows and amounts are compared with the release in use before it. The limits are settings; [drugs have wider ones](specification/non-functional-requirements.md#design-values), from how much their prices have moved. These checks find anomalies. They cannot prove that a column still means what it did.
+Rows and amounts are compared with the release in use before it; a revision, with its own earlier revision in use. A revision that reads again only files an earlier revision had is not held as correcting dates a later release has taken. A release before it with no rows in a table has nothing to compare there. The limits are settings; [drugs have wider ones](specification/non-functional-requirements.md#design-values), from how much their prices have moved. These checks find anomalies. They cannot prove that a column still means what it did.
 
 A release publishes by itself when its layout matches, every check passes, and automatic publication is on.
 

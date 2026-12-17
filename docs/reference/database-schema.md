@@ -356,7 +356,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 - `PRIMARY KEY (id)`
 - `CHECK (((scope = 'contractor'::text) = (dataset IS NOT NULL)))`
-- `CHECK ((scope = ANY (ARRAY['cpt'::text, 'dental'::text, 'contractor'::text, 'licenses'::text])))`
+- `CHECK ((scope = ANY (ARRAY['cpt'::text, 'dental'::text, 'contractor'::text, 'licenses'::text, 'taxonomy'::text])))`
 
 ### ops.cpt_upload
 

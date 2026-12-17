@@ -23,9 +23,9 @@ type Channels = Schemas['CptChannels'];
     <h1>Licenses</h1>
     <p>
       Some codes in Medicare's files belong to others: CPT codes to the American Medical
-      Association, dental codes to the American Dental Association. Breaking B loads, prices and
-      shows them only under a license you accept here. Tick every statement of each license you
-      hold, then accept them together.
+      Association, dental codes to the American Dental Association, provider taxonomy codes to the
+      National Uniform Claim Committee. Breaking B loads and uses them only under a license you
+      accept here. Tick every statement of each license you hold, then accept them together.
     </p>
     <p role="status" class="hint">{{ notice() }}</p>
     @if (failed()) {

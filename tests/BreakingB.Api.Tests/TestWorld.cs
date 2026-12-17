@@ -309,6 +309,8 @@ public static class TestWorld
     private static Snapshot World(string drugsUntil, string equipmentUntil = "2026-07-01") => new()
     {
         Bundle = 1,
+        // An Admin confirmed the NUCC notice, so bulk jobs read the crosswalk below (ADR 0047).
+        TaxonomyContent = true,
         Codes = Dataset("hcpcs", new CodeSet(
             [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit)],
             Modifiers.Select(m => Code(m))), Always),

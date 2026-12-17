@@ -564,7 +564,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
 
         var page = await Ok(await admin.Get(Admin + "/licenses"));
         var items = page.GetProperty("licenses").EnumerateArray().ToDictionary(l => l.GetProperty("id").GetString()!);
-        Assert.Equal(["ama", "ada", Contractor], items.Keys.Take(3));
+        Assert.Equal(["ama", "ada", "nucc", Contractor], items.Keys.Take(4));
         Assert.All(items.Values, l => Assert.Equal(JsonValueKind.Null, l.GetProperty("held").ValueKind));
         Assert.Equal("ama", items[Contractor].GetProperty("requires").GetString());
         Choice Of(string id) => new(id, items[id].GetProperty("textSha256").GetString()!, [.. items[id].GetProperty("statements").EnumerateArray().Select(s => s.GetString()!)]);
@@ -577,19 +577,23 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post(Admin + "/licenses/acceptances", new { })).StatusCode);
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM ops.license_acceptance"));
 
-        var accepted = await Ok(await Choose(admin, Of("ama"), Of("ada"), Of(Contractor)));
-        Assert.All(accepted.GetProperty("licenses").EnumerateArray().Take(3), l => Assert.True(l.GetProperty("holds").GetBoolean(), l.GetProperty("id").GetString()));
+        var accepted = await Ok(await Choose(admin, Of("ama"), Of("ada"), Of("nucc"), Of(Contractor)));
+        Assert.All(accepted.GetProperty("licenses").EnumerateArray().Take(4), l => Assert.True(l.GetProperty("holds").GetBoolean(), l.GetProperty("id").GetString()));
         Assert.Equal(
-            ["ada use", "ama download", $"{Contractor} use"],
+            ["ada use", "ama download", $"{Contractor} use", "nucc use"],
             await QueryAsync<string>("SELECT license || ' ' || purpose FROM ops.license_acceptance WHERE withdrawn_at IS NULL ORDER BY license"));
         Assert.Equal(1, await CountAsync("SELECT count(*) FROM release.dental_content WHERE enabled"));
-        Assert.True(await CountAsync("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'licenses'") >= 1);
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM release.taxonomy_content WHERE enabled"));
+        // One request to load what they let in, whichever licenses were chosen together.
+        Assert.Equal(1, await CountAsync(
+            "SELECT count(*) FROM ops.cpt_removal WHERE scope = 'licenses' AND requested_by = (SELECT accepted_by FROM ops.license_acceptance WHERE license = 'ada' AND withdrawn_at IS NULL)"));
 
         // Pricing takes the license as it stands at its next refresh, without waiting for a new bundle.
         var snapshots = api.Services.GetRequiredService<Snapshots>();
         await CountAsync("INSERT INTO release.bundle (cause) VALUES ('synthetic license test') RETURNING id");
         await snapshots.RefreshAsync(Http.Cancel);
         Assert.True(snapshots.Current!.DentalContent);
+        Assert.True(snapshots.Current!.TaxonomyContent);
         Assert.Equal("download", (await Ok(await admin.Get(Admin + "/cpt"))).GetProperty("mode").GetString());
 
         // Withdrawing the ADA notice turns dental content off at once and asks ingestion to remove it; a contractor's
@@ -601,6 +605,12 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await snapshots.RefreshAsync(Http.Cancel);
         Assert.Equal(bundle, snapshots.Current!.Bundle);
         Assert.False(snapshots.Current!.DentalContent);
+
+        // Withdrawing the NUCC notice stops bulk jobs reading the taxonomy crosswalk at once and asks ingestion to remove it.
+        await Ok(await admin.DeleteAsync(new Uri(Admin + "/licenses/nucc/acceptance", UriKind.Relative), Http.Cancel));
+        await snapshots.RefreshAsync(Http.Cancel);
+        Assert.False(snapshots.Current!.TaxonomyContent);
+        Assert.Equal(1, await CountAsync("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'taxonomy'"));
         await CountAsync("DELETE FROM release.bundle WHERE cause = 'synthetic license test' RETURNING id");
         await snapshots.RefreshAsync(Http.Cancel);
 
@@ -633,6 +643,25 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             """,
             new { DentalNotice.Sha256 });
         Assert.True(await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.dental_content"));
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-01")]
+    public async Task Only_the_notice_this_version_shows_turns_taxonomy_content_on()
+    {
+        // A migration writes the notice's checksum into the view; a changed notice fails here until another one does.
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('nucc', 'use', @other, 'x', 'admin-one')",
+            new { other = new string('5', 64) });
+        Assert.False(await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.taxonomy_content"));
+        await connection.ExecuteAsync(
+            """
+            UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = 'admin-one' WHERE license = 'nucc';
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('nucc', 'use', @Sha256, 'x', 'admin-one');
+            """,
+            new { TaxonomyNotice.Sha256 });
+        Assert.True(await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.taxonomy_content"));
     }
 
     private sealed record Choice(string License, string TextSha256, string[] Confirmed);

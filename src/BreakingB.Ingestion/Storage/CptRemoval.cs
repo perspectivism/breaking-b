@@ -1,4 +1,5 @@
 using BreakingB.Ingestion.Releases;
+using BreakingB.Ingestion.Sources;
 using Dapper;
 using Npgsql;
 
@@ -154,6 +155,53 @@ internal static class CptRemoval
         }
 
         return pending.Count > 0;
+    }
+
+    /// <summary>
+    /// Removes the taxonomy crosswalk once an Admin withdraws the NUCC notice (EDI-01, ADR 0047): its rows and every archived
+    /// file of the crosswalk, then publishes a new pricing bundle. Confirming the notice again downloads
+    /// the files again, as for any published release whose archived file is missing.
+    /// </summary>
+    public static async Task<bool> RunTaxonomyAsync(NpgsqlConnection connection, FileArchive archive, CancellationToken cancellationToken)
+    {
+        var pending = (await connection.QueryAsync<Guid>(
+            "SELECT id FROM ops.cpt_removal r WHERE scope = 'taxonomy' AND NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id) ORDER BY requested_at")).ToList();
+        if (pending.Count == 0)
+        {
+            return false;
+        }
+
+        // A load in progress may archive a file after this removal looked for it; the next run, after the load, deletes it.
+        await using var gate = await DatasetLock.TakeAsync(connection, SourceDefinition.TaxonomyDataset, TimeSpan.Zero, cancellationToken);
+        if (gate is null)
+        {
+            return false;
+        }
+
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await Publisher.LockBundlesAsync(connection, transaction);
+        if (await connection.ExecuteScalarAsync<bool>("SELECT enabled FROM release.taxonomy_content", transaction: transaction))
+        {
+            await CloseAsync(connection, pending, "The NUCC notice was confirmed again; nothing was removed.", transaction);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
+
+        var rows = await connection.ExecuteAsync("DELETE FROM ref.provider_taxonomy", transaction: transaction);
+        var files = (await connection.QueryAsync<string>(
+            """
+            SELECT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.dataset_id = 'provider-taxonomy'
+            UNION SELECT a.filtered_sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id
+            WHERE r.dataset_id = 'provider-taxonomy' AND a.filtered_sha256 IS NOT NULL
+            """,
+            transaction: transaction)).ToList();
+
+        // Files go before the commit: if it fails, the next run finds the removal pending and deletes nothing twice.
+        var deleted = files.Count(archive.Delete);
+        await Publisher.AddBundleAsync(connection, transaction, "removed the provider taxonomy crosswalk");
+        await CloseAsync(connection, pending, $"Deleted {rows} taxonomy rows and {deleted} archived files.", transaction);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     /// <summary>The requests to check again the datasets newly accepted licenses change (CPT-04), oldest first.</summary>

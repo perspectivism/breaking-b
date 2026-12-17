@@ -227,7 +227,7 @@ The [host test](deployment/helm.md#host-test), `scripts/dev/host-test.sh`, follo
 
 ## Guards
 
-The git hooks in `.githooks/` are thin wrappers around the checks in `scripts/guards/`, which CI runs too ([ADR 0001](adr/0001-shared-guard-scripts.md)): forbidden files and raw CMS data files (`check-files.sh`), Current Procedural Terminology (CPT) content (`check-cpt.sh`; the shapes it checks are listed once, in the header of [`check-cpt.sh`](../scripts/guards/check-cpt.sh)), personal information and commit identity (`check-personal.sh`), commit messages (`check-commit-msg.sh`), host-run configuration (`check-host-config.sh`) and secrets (gitleaks, in the pre-commit hook). Each script's header describes what it blocks.
+The git hooks in `.githooks/` are thin wrappers around the checks in `scripts/guards/`, which CI runs too ([ADR 0001](adr/0001-shared-guard-scripts.md)): forbidden files and raw CMS data files (`check-files.sh`), Current Procedural Terminology (CPT) and dental code content (`check-cpt.sh`; the shapes it checks are listed once, in the header of [`check-cpt.sh`](../scripts/guards/check-cpt.sh)), personal information and commit identity (`check-personal.sh`), commit messages (`check-commit-msg.sh`), host-run configuration (`check-host-config.sh`) and secrets (gitleaks, in the pre-commit hook). Each script's header describes what it blocks.
 
 The guard tests check the guards themselves. Run them only after changing the hooks, the guard or CI scripts, `guard-bash.js` or the tools they use (such as gitleaks, `yq` or Helm); ordinary commits don't need them, because the hooks run on every commit. From the repository root:
 

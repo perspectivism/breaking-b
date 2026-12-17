@@ -52,7 +52,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0044: Hospitals the OPPS impact file leaves out, priced from their Provider Specific File records](0044-hospitals-outside-the-impact-file.md) | Accepted | PS-06, PS-OPPS, WS-01, ING-01, ING-02, ING-05; F1 |
 | [0045: One step loads all missing data, and Ask explains what was not priced](0045-one-click-data-and-grounded-gaps.md) | Accepted | ING-23, ENG-11, AI-01, RES-03, RES-04, PS-06; F1 |
 | [0046: The CPT rows of directly linked CMS files load under the license CMS shows for them](0046-level-one-rows-of-directly-linked-files.md) | Accepted | CPT-02, CPT-04, CPT-06, CPT-09, ING-20; F1 |
-| [0047: One license checklist for CPT, dental and contractor content](0047-license-checklist.md) | Accepted | ADM-10, CPT-04, CPT-06, CPT-10, CPT-11, CPT-12, PS-09; F1 |
+| [0047: One license checklist for CPT, dental and contractor content](0047-license-checklist.md) | Accepted | ADM-10, CPT-04, CPT-06, CPT-10, CPT-11, CPT-12, EDI-01, PS-09; F1 |
 
 ## Related
 

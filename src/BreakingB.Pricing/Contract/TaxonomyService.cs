@@ -40,12 +40,13 @@ public static class TaxonomyService
     /// <summary>
     /// The provider type every crosswalk row for the taxonomy on the date goes with, or null: for a taxonomy the crosswalk
     /// does not list, lists with no specialty code, or lists for more than one type or for a specialty this release does
-    /// not price by, such as a psychologist billing independently (62). Null never guesses between them; the line then
-    /// takes the request's provider type, a physician unless given.
+    /// not price by, such as a psychologist billing independently (62), and while the NUCC notice is not confirmed. Null
+    /// never guesses between them; the line then takes the request's provider type, a physician unless given.
     /// </summary>
     public static ProviderType? TypeOf(Snapshot data, string taxonomy, DateOnly date)
     {
-        if (data.ProviderTaxonomies.On(date)?.Data is not { } crosswalk || !crosswalk.TryGetValue(taxonomy.Trim().ToUpperInvariant(), out var rows))
+        // Only while an Admin confirms the NUCC notice (ADR 0047).
+        if (!data.TaxonomyContent || data.ProviderTaxonomies.On(date)?.Data is not { } crosswalk || !crosswalk.TryGetValue(taxonomy.Trim().ToUpperInvariant(), out var rows))
         {
             return null;
         }

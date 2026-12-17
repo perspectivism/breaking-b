@@ -13,6 +13,42 @@ public static class LicenseIds
 
     /// <summary>The ADA's copyright on dental codes, which start with D (CPT-11).</summary>
     public const string Ada = "ada";
+
+    /// <summary>NUCC's Health Care Provider Taxonomy code set, in CMS's taxonomy crosswalk (EDI-01, ADR 0047).</summary>
+    public const string Nucc = "nucc";
+}
+
+/// <summary>
+/// What Breaking B shows for the provider taxonomy codes in CMS's crosswalk (EDI-01, ADR 0047). NUCC's site says
+/// commercial use needs a license, requested from NUCC, and publishes no terms to accept online, so the Admin confirms that
+/// this instance's use is permitted. A changed notice must be confirmed again.
+/// </summary>
+public static class TaxonomyNotice
+{
+    public const string SourceUrl = "https://nucc.org/index.php/code-sets-mainmenu-41/provider-taxonomy-mainmenu-40/csv-mainmenu-57";
+
+    public const string Body =
+        "CMS's Medicare Provider and Supplier Taxonomy Crosswalk lists the Health Care Provider Taxonomy codes of the " +
+        "National Uniform Claim Committee (NUCC), which the American Medical Association (AMA) copyrights. NUCC's site " +
+        "states that commercial use, including sales or licensing, needs a license, requested from NUCC (" + SourceUrl + "). " +
+        "Breaking B downloads and loads the crosswalk only while an Admin confirms below that this instance's use of the " +
+        "code set is permitted. Bulk jobs then read an 837P rendering provider's taxonomy code as a provider type, such as a " +
+        "nurse practitioner; without the crosswalk, a line takes the provider type the request gives, a physician unless " +
+        "given. Withdrawing the confirmation removes the crosswalk that was loaded and its archived files. These terms are " +
+        "between you and NUCC.";
+
+    public const string Read = DentalNotice.Read;
+
+    public const string Held =
+        "I confirm that NUCC's terms permit this use of the Health Care Provider Taxonomy code set in this Breaking B instance, or that I or my organization hold a license from NUCC that does.";
+
+    /// <summary>
+    /// The notice's checksum. Migration 0046 writes it into <c>release.taxonomy_content</c>: changing <see cref="Body"/>
+    /// needs a migration that redefines that view with the new checksum and asks for a taxonomy removal. A test fails until one does.
+    /// </summary>
+    public static readonly string Sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Body)));
+
+    public static IReadOnlyList<string> Statements { get; } = [Read, Held];
 }
 
 /// <summary>
@@ -97,7 +133,7 @@ public sealed record LicenseChoice(string License, string TextSha256, IReadOnlyL
 /// <summary>Reads and changes the licenses on the checklist (ADR 0047).</summary>
 public static class Licenses
 {
-    /// <summary>Every license this instance can accept: the AMA license, the ADA notice, then each contractor's terms.</summary>
+    /// <summary>Every license this instance can accept: the AMA license, the ADA and NUCC notices, then each contractor's terms.</summary>
     public static async Task<IReadOnlyList<LicenseItem>> ReadAsync(NpgsqlConnection connection, IReadOnlyList<ContractorTerms> contractors, DateOnly today, NpgsqlTransaction? transaction = null)
     {
         var cpt = await CptState.ReadAsync(connection, today, transaction);
@@ -110,7 +146,7 @@ public static class Licenses
         var texts = (await connection.QueryAsync<TextRow>(
             """
             SELECT DISTINCT ON (license) license, sha256, source_url AS SourceUrl, body FROM release.license_text
-            WHERE license NOT IN ('ama', 'ada') ORDER BY license, last_read_at DESC, first_read_at DESC
+            WHERE license NOT IN ('ama', 'ada', 'nucc') ORDER BY license, last_read_at DESC, first_read_at DESC
             """,
             transaction: transaction)).ToDictionary(t => t.License);
 
@@ -144,7 +180,22 @@ public static class Licenses
             null,
             null);
 
-        var items = new List<LicenseItem> { ama, dental };
+        held.TryGetValue(LicenseIds.Nucc, out var nucc);
+        var taxonomy = new LicenseItem(
+            LicenseIds.Nucc,
+            "Provider taxonomy codes",
+            "National Uniform Claim Committee (NUCC); copyright of the American Medical Association",
+            "CMS's taxonomy crosswalk, which bulk jobs read for an 837P rendering provider's type",
+            TaxonomyNotice.SourceUrl,
+            TaxonomyNotice.Body,
+            TaxonomyNotice.Sha256,
+            TaxonomyNotice.Statements,
+            nucc is null ? null : new LicenseHeld(nucc.TextSha256, nucc.AcceptedBy, Utc(nucc.AcceptedAt)),
+            nucc is null ? null : Ended(nucc, today) ?? (nucc.TextSha256 != TaxonomyNotice.Sha256 ? "Breaking B's notice has changed. Read and confirm it again." : null),
+            null,
+            null);
+
+        var items = new List<LicenseItem> { ama, dental, taxonomy };
         foreach (var contractor in contractors.OrderBy(c => c.Title, StringComparer.Ordinal))
         {
             texts.TryGetValue(contractor.Dataset, out var text);
@@ -250,7 +301,12 @@ public static class Licenses
             await Audit.AddAsync(connection, actor, "accept license", choice.License, null, new { license = choice.TextSha256, statements = item.Statements, acceptance = id }, transaction);
         }
 
-        await RequestCheckAsync(connection, actor, transaction);
+        // Accepting the AMA license already asked for one.
+        if (choices.All(c => c.License != LicenseIds.Ama))
+        {
+            await RequestCheckAsync(connection, actor, transaction);
+        }
+
         await transaction.CommitAsync();
     }
 
@@ -271,7 +327,8 @@ public static class Licenses
 
     /// <summary>
     /// Withdraws one license. The AMA license stops CPT content at once (CPT-10); the ADA notice asks ingestion to remove
-    /// dental content (CPT-11); a contractor's terms ask it to remove the Level I rows of the contractor's files (CPT-12).
+    /// dental content (CPT-11); the NUCC notice asks it to remove the taxonomy crosswalk (EDI-01); a contractor's terms ask
+    /// it to remove the Level I rows of the contractor's files (CPT-12).
     /// </summary>
     public static async Task WithdrawAsync(NpgsqlConnection connection, string actor, string license, DateOnly today)
     {
@@ -296,6 +353,10 @@ public static class Licenses
             // Web lookup findings for dental codes quote or restate the ADA's content, so they go at once; ingestion removes the rest.
             await connection.ExecuteAsync("DELETE FROM search.lookup_finding WHERE code ~ '^D[0-9]{4}$'", transaction: transaction);
             await connection.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by, scope) VALUES (@actor, 'dental')", new { actor }, transaction);
+        }
+        else if (license == LicenseIds.Nucc)
+        {
+            await connection.ExecuteAsync("INSERT INTO ops.cpt_removal (requested_by, scope) VALUES (@actor, 'taxonomy')", new { actor }, transaction);
         }
         else
         {

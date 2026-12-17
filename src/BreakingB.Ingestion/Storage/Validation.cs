@@ -19,11 +19,14 @@ internal static class Validation
     {
         var results = new List<CheckResult> { await DatesAsync(connection, dataset, release, dates) };
 
-        var baseline = await BaselineAsync(connection, dataset, release, dates);
+        // A revision is compared with the revision of the same release in use, whole or part; any other release with the
+        // whole it belongs to, if any.
+        var earlier = await EarlierRevisionAsync(connection, release);
+        var baseline = earlier is { } previous ? [previous] : await BaselineAsync(connection, dataset, release, dates);
         foreach (var table in tables)
         {
             results.AddRange(table.Target.IsShortList ? [] : baseline.Length > 0
-                ? await ChangesAsync(connection, table, baseline, await IsPartAsync(connection, release), bounds)
+                ? await ChangesAsync(connection, table, baseline, earlier is null && await IsPartAsync(connection, release), bounds)
                 : [new CheckResult($"{table.Target.Table}: change", true, "The first release; nothing to compare with.")]);
             if (table.Target.Reference is { } reference)
             {
@@ -53,6 +56,16 @@ internal static class Validation
             """,
             new { nearest })];
     }
+
+    /// <summary>The earlier revision of the release that is in use, if any.</summary>
+    private static Task<Guid?> EarlierRevisionAsync(NpgsqlConnection connection, Guid release) =>
+        connection.QueryFirstOrDefaultAsync<Guid?>(
+            """
+            SELECT a.id FROM release.active_releases() a JOIN release.release before USING (id)
+            JOIN release.release r ON (r.dataset_id, r.name) = (before.dataset_id, before.name) AND before.revision < r.revision
+            WHERE r.id = @release ORDER BY before.revision DESC LIMIT 1
+            """,
+            new { release });
 
     private static Task<bool> IsPartAsync(NpgsqlConnection connection, Guid release) =>
         connection.ExecuteScalarAsync<bool>("SELECT part_of IS NOT NULL FROM release.release WHERE id = @release", new { release });
@@ -101,12 +114,18 @@ internal static class Validation
             return new CheckResult("dates", false, $"The dates partly overlap those of {crossing}.");
         }
 
-        // Whether the correction is meant for those dates too is for a person to say.
+        // Whether the correction is meant for those dates too is for a person to say. Another part of the same whole is not a
+        // later release, and a revision that reads again only files an earlier revision had, such as one loaded once a license
+        // is accepted (ADR 0047), corrects nothing.
         var later = await connection.ExecuteScalarAsync<string?>(
             """
             SELECT min(a.name) FROM release.release r JOIN release.release original ON (original.dataset_id, original.name, original.revision) = (r.dataset_id, r.name, 1)
             JOIN release.active_releases() a ON a.dataset_id = r.dataset_id AND a.listed > original.id AND a.service_dates && daterange(@From, @Until)
-            WHERE r.id = @release AND r.revision > 1
+            JOIN release.release later ON later.id = a.id
+            WHERE r.id = @release AND r.revision > 1 AND (original.part_of IS NULL OR later.part_of IS DISTINCT FROM original.part_of)
+              AND EXISTS (SELECT FROM release.artifact f WHERE f.release_id = r.id AND NOT EXISTS (
+                SELECT FROM release.artifact e JOIN release.release er ON er.id = e.release_id
+                WHERE (er.dataset_id, er.name) = (r.dataset_id, r.name) AND er.revision < r.revision AND e.sha256 = f.sha256))
             """,
             new { release, dates.From, dates.Until });
         if (later is not null)
@@ -164,10 +183,13 @@ internal static class Validation
             """,
             new { baseline },
             commandTimeout: 0);
-        var rows = new CheckResult(
-            $"{target.Table}: rows",
-            Math.Max(added, removed) * 100 <= before * bounds.RowChangePercent,
-            $"{added} rows added and {removed} removed, of {before}.");
+        // A baseline with no rows here, such as one whose rows a license removal deleted (ADR 0047), has nothing to compare.
+        var rows = before == 0
+            ? new CheckResult($"{target.Table}: rows", true, "The release it follows has no rows here to compare with.")
+            : new CheckResult(
+                $"{target.Table}: rows",
+                Math.Max(added, removed) * 100 <= before * bounds.RowChangePercent,
+                $"{added} rows added and {removed} removed, of {before}.");
         if (!target.Amounts.Any())
         {
             return [rows];

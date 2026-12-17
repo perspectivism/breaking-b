@@ -1,5 +1,5 @@
 dataset: anesthesia
-version: 1
+version: 2
 title: Anesthesia conversion factors
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center
@@ -19,8 +19,9 @@ terms:
   levelOne: absent
 files:
   # The comma-separated copy of the first sheet. The second sheet holds the shares the factors were calculated with.
+  # Since the CY 2027 file updated on December 16, 2026, the sheet's number follows "_508", as in "_508 sheet 1.csv".
   - table: anesthesia_conversion
-    member: 'Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508\.csv'
+    member: 'Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508( sheet 1)?\.csv'
     format: csv
     dates: { linkYear: true }
     fields:

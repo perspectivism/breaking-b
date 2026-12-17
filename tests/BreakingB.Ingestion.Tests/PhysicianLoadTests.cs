@@ -1,3 +1,4 @@
+using BreakingB.Admin;
 using BreakingB.Ingestion.Download;
 using Xunit;
 
@@ -85,6 +86,33 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         // Checked under this state, the dataset waits for its interval again.
         await _bench.Ingestor.CheckAsync(TestContext.Current.CancellationToken);
         Assert.Equal(sent + 1, _bench.Cms.FilesSent);
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-02")]
+    [Trait("Req", "CPT-04")]
+    public async Task A_file_read_again_from_the_archive_keeps_its_level_one_rows_while_its_license_page_is_down()
+    {
+        const string License = "https://www.cms.gov/license/ama?file=/files/zip/rvu27a-updated-11-24-2026.zip";
+        await _bench.SetAsync(new IngestionSettings { AutoPublish = false });
+        Release(PhysicianSourceTests.Rate2027("G0130"), PhysicianSourceTests.Rate2027(Files.LevelOneShape));
+        _bench.Cms.Page(License, "<h1>The terms.</h1>");
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
+            """,
+            new { sha = PageText.Sha256("The terms.") });
+        await _bench.CheckAsync();
+        Assert.Equal("held approval", await _bench.StatusAsync(Rvu27A));
+
+        // Approved while the license page is down: the release loads from the archive under the text last read there.
+        _bench.Cms.Fail(License, System.Net.HttpStatusCode.ServiceUnavailable);
+        var sent = _bench.Cms.FilesSent;
+        await _bench.ApproveAsync(Rvu27A);
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27A));
+        Assert.Equal(sent, _bench.Cms.FilesSent);
+        Assert.Equal(["G0130", Files.LevelOneShape], await _bench.ListAsync<string>("SELECT code FROM ref.rate_pfs ORDER BY source_row"));
     }
 
     [Fact]

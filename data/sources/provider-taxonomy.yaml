@@ -1,5 +1,5 @@
 dataset: provider-taxonomy
-version: 1
+version: 2
 title: Medicare provider taxonomy crosswalk
 # CMS's Medicare Provider and Supplier Taxonomy Crosswalk: for each Medicare specialty code, the provider taxonomy codes
 # that go with it. A bulk job reads an 837P rendering provider's taxonomy as the provider type (EDI-01). The dataset's
@@ -14,6 +14,8 @@ links:
   name: "Medicare provider taxonomy crosswalk {year}-{month}"
 download: { minimumBytes: 10000, maximumBytes: 5000000, format: text }
 dependsOn: []
+# Downloaded, loaded and read only while an Admin confirms Breaking B's NUCC notice on the license checklist (ADR 0047).
+requiresLicense: nucc
 terms:
   source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
   quote: It is a public domain web site.

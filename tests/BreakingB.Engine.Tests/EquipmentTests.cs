@@ -224,7 +224,8 @@ public sealed class EquipmentTests
     public void Contractor_priced_item_is_not_estimated() =>
         Assert.Equal(ReasonCodes.ContractorPriced, PricingEngine.Standard.Price(Request(Item("E1399", "NU")), World).Requested.Line().Unavailable!.Code);
 
-    // 42 CFR 414.229: the fee for months 1 to 3, then 75 percent of it, or 40 percent for power wheelchairs; 13 months in all.
+    // 42 CFR 414.229(b)(2) and (b)(3): the fee for months 1 to 3, then 75 percent of it (7.5 of 10 percent of the purchase
+    // price), or 40 percent for power wheelchairs (6 of 15 percent); (f)(1): 13 months in all.
     [Theory]
     [Trait("Rule", "dmepos.capped-rental")]
     [InlineData(Bed, 1, "", "100.00")]

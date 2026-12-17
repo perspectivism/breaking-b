@@ -78,6 +78,7 @@ zip5="$((9000 * 10 + 210))"
 zip4="$((6000 + 789))"
 millicores="$((2000 + 500))m"
 cat3="${n4}T"
+d5="D${n4}"                            # dental code shape: D + four digits
 
 u="zor""bu"                            # simulated local username
 host="quux""host"                      # simulated local hostname
@@ -295,6 +296,22 @@ suite() {
   check "cpt in a file with a non-ASCII name" block guard check-cpt.sh --staged
   fresh; put z.json "{\"code\": \"$c5\", \"zip\": \"$zip5\"}"; stage z.json
   check "cpt procedure value next to a ZIP-labeled value" block guard check-cpt.sh --staged
+
+  # ----- blocked dental content: anywhere --------------------------------
+  fresh; put a.json "{\"code\": \"$d5\"}"; stage a.json
+  NEVER_SAY="$d5"; check "cdt JSON code field" block guard check-cpt.sh --staged
+  fresh; put t.csv "$(printf 'hcpcs,units\nE0130,1\n%s,2' "$d5")"; stage t.csv
+  check "cdt CSV code column" block guard check-cpt.sh --staged
+  fresh; put e.edi "SV1*HC:${d5}*10*UN*1~"; stage e.edi
+  check "cdt EDI HC composite" block guard check-cpt.sh --staged
+  fresh; put p.md "A cleaning is billed as $d5."; stage p.md
+  check "cdt unlabeled prose" block guard check-cpt.sh --staged
+  fresh; put A.cs "    var codes = new[] { \"E0130\", \"$d5\" };"; stage A.cs
+  check "cdt code list in C#" block guard check-cpt.sh --staged
+  fresh; put ok.json "{\"code\": \"$d5\"} // cpt-guard: allow-value=$d5"; stage ok.json
+  check "cdt allowed: allow-value exempts that value" pass guard check-cpt.sh --staged
+  fresh; put ok.md "Disk D$((100 + 23)), build D${n4}7, ID${n4}, D${n4}x and D${n4}_a are not dental codes."; stage ok.md
+  check "cdt allowed: other D-prefixed tokens" pass guard check-cpt.sh --staged
 
   # ----- allowed CPT-adjacent content ----------------------------------
   fresh; put fixtures/ok.json "$(printf '{\n  "code": "E0130",\n  "codes": ["E0130", "A4253"],\n  "modifiers": ["RR", "NU", "KX", "E1"],\n  "modifier": "RT"\n}')"; stage fixtures/ok.json

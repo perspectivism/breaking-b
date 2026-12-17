@@ -77,9 +77,9 @@ Anesthesia conversion factors.
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
 | Needs | zip-locality |
-| Definition | version 1 |
+| Definition | version 2 |
 
-`Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508\.csv`, separated by commas, tabs or `|`, fills `ref.anesthesia_conversion`. Service dates: the calendar year its link names.
+`Anesthesia CY \d{4} locality adjusted CF[^_/]*(_[0-9A-Z]+)?(_Sheet1)?_508( sheet 1)?\.csv`, separated by commas, tabs or `|`, fills `ref.anesthesia_conversion`. Service dates: the calendar year its link names.
 
 | Published field | Loaded as | Type | Special values |
 | --- | --- | --- | --- |
@@ -932,7 +932,7 @@ Medicare provider taxonomy crosswalk.
 | File | one plain text file, not a ZIP archive |
 | Terms | [Read 2026-12-13](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | no |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `.+\.csv`, separated by commas, tabs or `|`, fills `ref.provider_taxonomy`. Service dates: from the month its link names, until a later release.
 

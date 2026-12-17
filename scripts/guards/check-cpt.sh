@@ -29,6 +29,10 @@
 #   - CPT modifiers start with a digit: two digits, or a digit followed by
 #     P (Category II modifiers). HCPCS Level II modifiers start with a
 #     letter.
+#   - Dental codes (Current Dental Terminology, CDT, licensed by the
+#     American Dental Association) are a capital D and four digits. HCPCS
+#     Level II holds them as its D codes, but they are never committed
+#     either, so the Level II exemption does not cover them.
 #
 # Blocking checks look only at the value where a code or modifier is
 # expected; nothing else on the line counts:
@@ -46,6 +50,8 @@
 #     by "code", with any punctuation such as a registered sign or an
 #     opening parenthesis in between) and then a value; "modifier" and
 #     then a value, with or without a leading hyphen
+# Dental codes block anywhere: a capital D and four digits with no
+# letter, digit or underscore on either side, in any context.
 # Review report (never blocks): four digits followed by a capital F, T or
 # U anywhere else, printed with path, line and category only. The
 # milestone review resolves every report entry in the changed lines.
@@ -330,6 +336,17 @@ scan() {
           tbl_on = 0; tbl_prev = ""
           split("", tc); split("", tm)
         }
+      }
+
+      # Dental codes, anywhere on the line
+      s = line; off = 0
+      while (match(s, /D[0-9][0-9][0-9][0-9]/)) {
+        p = off + RSTART
+        b = (p > 1) ? substr(line, p - 1, 1) : ""
+        a = substr(line, p + 5, 1)
+        tok = substr(line, p, 5)
+        off = p; s = substr(line, off + 1)
+        if (b !~ /[0-9A-Za-z_]/ && a !~ /[0-9A-Za-z_]/) report("Dental (CDT) code", tok)
       }
 
       # Review report (never blocks): four digits and a capital F, T or U

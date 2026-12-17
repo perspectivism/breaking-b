@@ -37,6 +37,12 @@ public sealed class SourceDefinition
     /// <summary>Other datasets needed to price with this one.</summary>
     public List<string> DependsOn { get; init; } = [];
 
+    /// <summary>
+    /// A license on the checklist the whole dataset needs (ADR 0047): <c>nucc</c> for the provider taxonomy codes. Until an
+    /// Admin accepts it, nothing of the dataset is downloaded or loaded; withdrawing it removes what was.
+    /// </summary>
+    public string? RequiresLicense { get; init; }
+
     public required DownloadRule Download { get; init; }
 
     public required TermsRule Terms { get; init; }
@@ -123,6 +129,9 @@ public sealed class SourceDefinition
     internal static Regex Pattern(string pattern) =>
         new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
+    /// <summary>The dataset the NUCC notice covers (EDI-01).</summary>
+    internal const string TaxonomyDataset = "provider-taxonomy";
+
     private void Check()
     {
         // An empty quote would be found on any page, whatever its terms.
@@ -141,6 +150,12 @@ public sealed class SourceDefinition
             || new[] { Links.Exclude, Links.Published, Links.Effective, Links.Address, Links.Name, Links.PartOf, Links.FileText, ReleasePage }.Any(p => p is not null && string.IsNullOrWhiteSpace(p)))
         {
             throw new InvalidDataException("The source definition has a blank entry.");
+        }
+
+        // The withdrawal removes the crosswalk by dataset (EDI-01), so the license goes with the dataset, not with the edit.
+        if ((Dataset == TaxonomyDataset) != (RequiresLicense == BreakingB.Admin.LicenseIds.Nucc) || RequiresLicense is not (null or BreakingB.Admin.LicenseIds.Nucc))
+        {
+            throw new InvalidDataException($"{TaxonomyDataset} needs requiresLicense: nucc, and no other dataset can have requiresLicense.");
         }
 
         if (LandingPages.Count == 0 || !LandingPages.All(p => Uri.IsWellFormedUriString(p, UriKind.Absolute)))

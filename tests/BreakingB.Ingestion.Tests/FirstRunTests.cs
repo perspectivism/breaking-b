@@ -24,7 +24,8 @@ public sealed class FirstRunTests
         // files, the coding edits and the hospital outpatient addenda wait for an Admin to accept the license text (ING-20,
         // ING-21); the edits are listed here twice each, by two pages or as two parts. The ASC wage index, the outpatient
         // rule addenda, the hospital impact file and the inpatient wage index tables have a year on each of two rule pages.
-        var expected = datasets.Where(d => d != "anesthesia-base-units").SelectMany(d =>
+        // The taxonomy crosswalk is not even listed until an Admin confirms the NUCC notice (ADR 0047).
+        var expected = datasets.Where(d => d is not ("anesthesia-base-units" or "provider-taxonomy")).SelectMany(d =>
             d is "clinical-lab" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
             : d.StartsWith("ncci-", StringComparison.Ordinal) || d == "opps-rule" ? [$"{d} held license", $"{d} held license"]
             : d is "asc-wage-index" or "ipps-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]

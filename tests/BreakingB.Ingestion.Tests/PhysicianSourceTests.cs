@@ -156,7 +156,12 @@ public sealed class PhysicianSourceTests
         var factors2027 = Files.Zip(
             ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet1_508.csv", Encoding.UTF8.GetBytes(Anesthesia(2027, ""))),
             ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet2_508.csv", Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")));
-        foreach (var zip in new[] { factors2026, factors2027 })
+        // As CMS named them in the CY 2027 file updated December 16, 2026.
+        var updated2027 = Files.Zip(
+            ("Anesthesia CY 2027 locality adjusted CF with work floor and update 12.16.26_508 sheet 1.csv", Encoding.UTF8.GetBytes(Anesthesia(2027, ""))),
+            ("Anesthesia CY 2027 locality adjusted CF with work floor and update 12.16.26_508 sheet 2.csv", Encoding.UTF8.GetBytes("Anesthesia Shares,,\n,,\nWork,PE,MP\n0.500,0.300,0.200\n")),
+            ("Anesthesia CY 2027 locality adjusted CF with work floor and update factors 16DEC26 .xlsx", [0]));
+        foreach (var zip in new[] { factors2026, factors2027, updated2027 })
         {
             Assert.Equal(["CONTR|01|20.10|20.30", "CONTR|02|19.90|20.05"], Read(zip, 0, definition).Select(Flat));
         }

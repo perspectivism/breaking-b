@@ -100,6 +100,17 @@ public sealed class LabTests
     public void Modifiers_other_than_qw_are_not_read(string modifier, CheckStatus expected) =>
         Assert.Equal(expected, Assert.Single(Estimate(Ordered(Waivable, modifier)).Checks, c => c.Rule == "clinical-lab.modifiers").Status);
 
+    // Chapter 16, 90.1.1 to 90.3: the panel edit is not applied; tests on several lines are each priced alone.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "clinical-lab.panels")]
+    public void Tests_on_several_lines_are_each_priced_alone()
+    {
+        var both = Price(Request(Ordered(Test), Ordered(Waivable) with { Id = "2" }), World, new LabSystem()).Requested;
+        Assert.Equal(Estimate(Ordered(Test)).Show(), both.Estimate("1").Show());
+        Assert.Equal(Estimate(Ordered(Waivable)).Show(), both.Estimate("2").Show());
+    }
+
     // Chapter 16, 30.3: a hospital's test is packaged unless it is the only outpatient service that day.
     [Fact]
     [Trait("Req", "PS-05")]

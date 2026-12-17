@@ -207,7 +207,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             new FilePayload { Name = "remittance.835", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(remittance) },
             new FilePayload { Name = "claims.837", MimeType = "text/plain", Buffer = Encoding.UTF8.GetBytes(claims) },
         ]);
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1 })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1, Exact = true })).ToBeVisibleAsync();
         await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
         var reconciliation = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
         await Expect(reconciliation).ToContainTextAsync("Waiting to compare");
@@ -254,13 +254,15 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
 
     private static async Task AddAsync(IPage page, string csv, string name = "claims.csv")
     {
-        await page.Locator("input[type=file]").SetInputFilesAsync(new FilePayload
+        // The worksheet has a file input too: wait for the Bulk jobs page, so the file never goes to the page being left.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk jobs", Level = 1, Exact = true })).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Region, new() { Name = "Add a file" }).Locator("input[type=file]").SetInputFilesAsync(new FilePayload
         {
             Name = name,
             MimeType = name.EndsWith(".csv", StringComparison.Ordinal) ? "text/csv" : "text/plain",
             Buffer = Encoding.UTF8.GetBytes(csv),
         });
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1 })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk job", Level = 1, Exact = true })).ToBeVisibleAsync();
     }
 
     /// <summary>The screen neither scrolls sideways nor fails the automated checks at any width (RESP-04, A11Y-01).</summary>

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-16
-- **Affected scope:** ADM-10, CPT-04, CPT-06, CPT-10, CPT-11, CPT-12, PS-09; F1
+- **Affected scope:** ADM-10, CPT-04, CPT-06, CPT-10, CPT-11, CPT-12, EDI-01, PS-09; F1
 
 ## Contents
 
@@ -41,6 +41,8 @@ Chosen: option 1, because one page and one button cover every license, and no li
 - **Removal reads every code column.** Removing CPT, dental or a contractor's content deletes a row whose value in any code or modifier column the load targets declare is covered, as loading drops it; a text column whose name only resembles one, such as a modifier indicator, is never read.
 - **Loading again.** A published release is downloaded again when the ADA license changes what its rows keep, or when its archived copy was removed with dental rows. A held release is left for its Admin. A file archived unfiltered under a license, because it could not be filtered, is marked so that it is never served and a removal deletes it.
 - **No load outruns a withdrawal.** Publishing checks again, under the lock a removal takes, that the licenses the rows were read under still hold; if one was withdrawn meanwhile, the release is held as unlicensed and the next check reads it again.
+- **Provider taxonomy codes (added 2026-12-17).** CMS's taxonomy crosswalk lists the National Uniform Claim Committee's (NUCC) Health Care Provider Taxonomy codes, which the AMA copyrights. NUCC's comma-separated values (CSV) page says commercial use needs a license requested from NUCC (read 2026-12-17), and shows no terms to accept. So, as for dental codes, Breaking B shows its own notice, pinned by checksum in the view `release.taxonomy_content`. The `provider-taxonomy` definition must say `requiresLicense: nucc`, so an Admin's edit or a mapping pack cannot drop it; the dataset is not listed, downloaded or loaded until an Admin confirms the notice, and bulk jobs read a rendering provider's taxonomy only while it holds. Withdrawing it asks ingestion to delete the crosswalk's rows and archived files, after any load in progress ends; confirming it again downloads them again. The maintainer chose this on 2026-12-17 ([open item 86](../open-items.md)).
+- **Revisions are compared with their own earlier revision.** A revision that a license lets in is validated against the revision of the same release in use, not against the whole a part belongs to, and the other parts of its whole do not count as replacing it. A baseline with no rows in a table, such as one whose rows a removal deleted, has nothing to compare. A revision that reads again only files an earlier revision had corrects nothing, so it is not held for dates a later release has since taken.
 - **At once.** Each acceptance asks ingestion, through the request queue the autoscaler watches, to check the datasets checked under other licenses. The ingest job that carries out requests every minute does it then, rather than at the next hourly check.
 
 ### Consequences
@@ -48,7 +50,8 @@ Chosen: option 1, because one page and one button cover every license, and no li
 - Good: one page, one button, and the year's data loads with what the licenses add.
 - Good: CPT and dental content follow the same rules: none without an Admin's confirmation, all of it removed on withdrawal.
 - Good: a status R service without relative values is no longer shown at 0.00 as CMS's amount.
-- Bad: the ADA notice is Breaking B's own text, not the ADA's. Whether the Admin's license covers this use is between them and the ADA.
+- Bad: the ADA and NUCC notices are Breaking B's own text. Whether the Admin's license or use is covered is between them and the ADA or NUCC.
+- Bad: without the NUCC confirmation, an 837P line is priced as the request's provider type, a physician unless given, whatever its rendering provider's taxonomy.
 - Bad: no CMS source gives a dental code a physician fee schedule amount; one is shown only from a contractor's fees or a rate the user supplies.
 
 ## Related

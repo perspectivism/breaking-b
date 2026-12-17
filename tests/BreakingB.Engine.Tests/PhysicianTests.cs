@@ -200,7 +200,7 @@ public sealed class PhysicianTests
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
             new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
-            new[] { "AQ", "AS", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
+            new[] { "AQ", "AS", "B1", "B2", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
             [
@@ -703,6 +703,23 @@ public sealed class PhysicianTests
         Assert.Equal("270.00", Confirming(Surgical(MajorSurgery, "1", modifier)).Amounts[AmountKind.Allowed].Show());
         Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Single(Surgical(MajorSurgery, "1", modifier)).Amounts[AmountKind.Allowed].Show());
         Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Confirming(Surgical(MajorSurgery, "1", modifier, LevelOneShaped)).Amounts[AmountKind.Allowed].Show());
+    }
+
+    // CY 2027 final rule: the visit complexity increase is not applied; the line is priced without it and the check says so.
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.visit-complexity")]
+    [InlineData("B1")]
+    [InlineData("B2")]
+    public void A_visit_complexity_modifier_is_priced_without_the_increase_and_reported_as_not_evaluated(string modifier)
+    {
+        var line = Service(Visit, modifiers: [modifier]) with { Qualifying = false, Setting = "nonFacility" };
+        var plain = Single(line with { Modifiers = [] });
+        var marked = Single(line);
+        Assert.Equal(plain.Amounts[AmountKind.FeeSchedule].Show(), marked.Amounts[AmountKind.FeeSchedule].Show());
+        var check = Assert.Single(marked.Checks, c => c.Rule == "physician-fee-schedule.modifiers");
+        Assert.Equal(CheckStatus.PartiallyChecked, check.Status);
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Assert.Single(check.Reasons).Code);
     }
 
     [Fact]

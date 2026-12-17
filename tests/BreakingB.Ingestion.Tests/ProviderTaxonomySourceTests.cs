@@ -106,6 +106,17 @@ public sealed class ProviderTaxonomySourceTests
         Assert.Contains("dcat", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(zipped)).Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "EDI-01")]
+    public void Only_the_crosswalk_needs_the_NUCC_notice_and_an_edit_cannot_drop_it()
+    {
+        var yaml = Repository.Source("provider-taxonomy");
+        Assert.Equal(BreakingB.Admin.LicenseIds.Nucc, Definition().RequiresLicense);
+        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace("requiresLicense: nucc\n", "", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace("requiresLicense: nucc", "requiresLicense: ada", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains("requiresLicense", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(Repository.Source("ambulance") + "requiresLicense: nucc\n")).Message, StringComparison.Ordinal);
+    }
+
     private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("provider-taxonomy"));
 
     internal static byte[] CatalogOf(params string[] entries) =>

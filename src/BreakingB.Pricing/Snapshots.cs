@@ -50,11 +50,11 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
 
             // An accepted or withdrawn license applies at this refresh, not at the next bundle (CPT-10, CPT-11).
             if (newest is not null && state.Snapshot is { } priced
-                && await connection.QuerySingleAsync<(bool Cpt, bool Dental)>(
-                    "SELECT (SELECT enabled FROM release.cpt_content), (SELECT enabled FROM release.dental_content)") is var now
-                && (priced.CptContent, priced.DentalContent) != now)
+                && await connection.QuerySingleAsync<(bool Cpt, bool Dental, bool Taxonomy)>(
+                    "SELECT (SELECT enabled FROM release.cpt_content), (SELECT enabled FROM release.dental_content), (SELECT enabled FROM release.taxonomy_content)") is var now
+                && (priced.CptContent, priced.DentalContent, priced.TaxonomyContent) != now)
             {
-                state = state with { Snapshot = priced with { CptContent = now.Cpt, DentalContent = now.Dental } };
+                state = state with { Snapshot = priced with { CptContent = now.Cpt, DentalContent = now.Dental, TaxonomyContent = now.Taxonomy } };
             }
 
             Volatile.Write(ref _state, state);
@@ -132,9 +132,9 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
 
     // Licenses apply as they stand now, whatever bundle or day is priced (CPT-10, CPT-11).
     private static Snapshot LicensedAsNow(Snapshot data, Snapshot current) =>
-        (data.CptContent, data.DentalContent) == (current.CptContent, current.DentalContent)
+        (data.CptContent, data.DentalContent, data.TaxonomyContent) == (current.CptContent, current.DentalContent, current.TaxonomyContent)
             ? data
-            : data with { CptContent = current.CptContent, DentalContent = current.DentalContent };
+            : data with { CptContent = current.CptContent, DentalContent = current.DentalContent, TaxonomyContent = current.TaxonomyContent };
 
     private Task<Snapshot>? Cached(string key)
     {

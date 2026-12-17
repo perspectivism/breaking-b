@@ -19,6 +19,9 @@ using static BreakingB.Api.Tests.TestWorld;
 
 namespace BreakingB.Api.Tests;
 
+[CollectionDefinition(nameof(TelemetryTests), DisableParallelization = true)]
+public sealed class TelemetryRunsAlone;
+
 /// <summary>
 /// What telemetry holds (OBS-01, OBS-07, CPT-07, ADR 0030): marked synthetic values go in through the entry points that
 /// take input in api (pricing and search in the web app and REST API, EP-01 to EP-03 and EP-07; an EDI upload, EP-04; a
@@ -26,6 +29,11 @@ namespace BreakingB.Api.Tests;
 /// fetches, EP-11; a catalog load request, EP-17) and the bulk job that prices the uploads, and no log line, exported span
 /// or metric may hold one. The telemetry the dashboards need is there all the same.
 /// </summary>
+/// <remarks>
+/// Runs alone: hosts of other test classes in this process create meters with the same names, and this host's metric
+/// provider listens to them too. One stopping while this class measures can end the stream this host records into.
+/// </remarks>
+[Collection(nameof(TelemetryTests))]
 public sealed class TelemetryTests(TelemetryTests.Factory api) : IClassFixture<TelemetryTests.Factory>
 {
     private const string LookupPage = "https://www.cgsmedicare.com/jc/synthetic-fees.html";

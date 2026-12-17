@@ -231,6 +231,18 @@ public sealed class AnesthesiaTests
     public void Modifiers_without_a_rule_here_are_reported(string modifier, CheckStatus expected) =>
         Assert.Equal(expected, Single(Case(60, "AA", modifier)).Checks.Single(c => c.Rule == "anesthesia.modifiers").Status);
 
+    // Chapter 12, 50.E: multiple procedures are billed as one line; Breaking B prices each line as entered. The lines
+    // share the deductible, so only the fee schedule and allowed amounts are compared.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "anesthesia.multiple-procedures")]
+    public void Each_of_several_anesthesia_lines_is_priced_as_entered()
+    {
+        var both = Price(Request(Case(60, "AA"), Case(30, "AA") with { Id = "2" })).Requested;
+        Assert.Equal(Single(Case(60, "AA")).Show()[..2], both.Estimate("1").Show()[..2]);
+        Assert.Equal(Single(Case(30, "AA")).Show()[..2], both.Estimate("2").Show()[..2]);
+    }
+
     [Fact]
     [Trait("Req", "ENG-13")]
     public void A_supplied_rate_does_not_fit_minutes()

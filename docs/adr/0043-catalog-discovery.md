@@ -33,7 +33,7 @@ Option 1, chosen by the maintainer on 2026-12-13.
 - **Reading.** The specialty code, provider or supplier type and taxonomy code are loaded; the description is ignored. A footnote mark such as `[3]` is dropped, and codes 1 to 9, written without their leading zero before 2024, get it back.
 - **Mapping.** A taxonomy gives a provider type only when every row the crosswalk has for it on the date of service maps to the same supported type: physician for the specialty codes of section 10.8.2 (except 70, a clinic or group, and E1 and E2, listed there but described in 10.8.3), and certified nurse-midwife, nurse practitioner, clinical psychologist, clinical social worker, clinical nurse specialist, physician assistant, marriage and family therapist or mental health counselor for those of section 10.8.3. Otherwise, including a psychologist billing independently (62), whose payment Breaking B does not model, the line keeps the physician default.
 - **Claims.** `PRV*PE*PXC` after the rendering provider's `NM1*82` is read for the claim (2310B) or a line (2420A), whose own takes precedence (S11, S13). The taxonomy is used at intake and never kept; the line keeps the provider type, which review edits preserve and the JSON results show. A claim opened as a worksheet takes the provider type only when every line has the same one.
-- **Licensing.** No taxonomy code is committed: tests use made-up codes such as `SYN-NP-1`. The crosswalk file is not offered for download (`mayServeFile: false`), and whether a deployment's use fits NUCC's terms is the operator's responsibility ([data licensing](../data-licensing.md#terms-of-each-source)).
+- **Licensing.** No taxonomy code is committed: tests use made-up codes such as `SYN-NP-1`. The crosswalk file is not offered for download (`mayServeFile: false`), and whether a deployment's use fits NUCC's terms is the operator's responsibility ([data licensing](../data-licensing.md#terms-of-each-source)). Since [decision 0047](0047-license-checklist.md), the crosswalk loads only once an Admin confirms Breaking B's NUCC notice.
 
 ### Consequences
 
@@ -41,7 +41,7 @@ Option 1, chosen by the maintainer on 2026-12-13.
 - Good: the DCAT catalog reader serves any other `data.cms.gov` dataset with CSV releases.
 - Bad: a taxonomy listed for several types, or for one Breaking B does not price by, is priced as a physician's, with nothing on the line to say why.
 - Bad: each catalog check downloads and parses an 18 MB file from outside the deployment ([threat model](../security/threat-model.md)).
-- Bad: the operator carries the NUCC terms question ([open item 86](../open-items.md#decisions)).
+- Bad: the operator carries the NUCC terms question ([open item 86](../open-items.md#decisions)), confirming it on the license checklist ([decision 0047](0047-license-checklist.md)).
 
 ## Related
 

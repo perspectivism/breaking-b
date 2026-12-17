@@ -85,14 +85,16 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
     /// <summary>
     /// Carries out a removal of all CPT content an Admin asked for (CPT-06), of dental content when the ADA license was
-    /// withdrawn (CPT-11), and of a contractor's Level I rows when its terms were (CPT-12), before anything else.
+    /// withdrawn (CPT-11), of the taxonomy crosswalk when the NUCC notice was (EDI-01), and of a contractor's Level I rows
+    /// when its terms were (CPT-12), before anything else.
     /// </summary>
     public async Task<bool> RemoveCptContentAsync(CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         var cpt = await CptRemoval.RunAsync(connection, archive, cancellationToken);
         var dental = await CptRemoval.RunDentalAsync(connection, archive, cancellationToken);
-        return await CptRemoval.RunContractorAsync(connection, archive, cancellationToken) || cpt || dental;
+        var taxonomy = await CptRemoval.RunTaxonomyAsync(connection, archive, cancellationToken);
+        return await CptRemoval.RunContractorAsync(connection, archive, cancellationToken) || cpt || dental || taxonomy;
     }
 
     /// <summary>
@@ -303,6 +305,13 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         var state = await store.CptStateAsync();
         if (gate is null || own.Paused || !await store.DueAsync(definition.Dataset, licensedOnly ? null : now - settings.CheckEvery, state))
         {
+            return;
+        }
+
+        // A dataset that needs a license on the checklist is not even listed until an Admin accepts it (ADR 0047).
+        if (!await store.HoldsRequiredLicenseAsync(definition))
+        {
+            await store.MarkCheckedAsync(definition.Dataset, now, state);
             return;
         }
 

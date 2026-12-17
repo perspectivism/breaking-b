@@ -28,6 +28,7 @@ internal static class Publisher
         if (!await connection.ExecuteScalarAsync<bool>(
             """
             SELECT (NOT @Dental OR (SELECT enabled FROM release.dental_content))
+              AND (NOT @Taxonomy OR (SELECT enabled FROM release.taxonomy_content))
               AND (NOT @LevelOne OR (EXISTS (SELECT FROM ops.setting WHERE key = 'cpt' AND value->>'mode' IN ('download', 'upload'))
                 AND EXISTS (SELECT FROM ops.license_acceptance WHERE license = 'ama' AND withdrawn_at IS NULL
                   AND (ends_on IS NULL OR ends_on >= (now() AT TIME ZONE 'UTC')::date))))
@@ -99,4 +100,5 @@ internal static class Publisher
 /// <param name="Dental">Its dental rows were kept under the ADA license (CPT-11).</param>
 /// <param name="TermsLicense">The contractor dataset whose terms licensed its Level I rows (CPT-12), if any.</param>
 /// <param name="DentalRows">How many dental rows the file has, when all of them were read; otherwise null.</param>
-public sealed record LicensedContent(bool LevelOne, bool Dental, string? TermsLicense, int? DentalRows);
+/// <param name="Taxonomy">The dataset needs the NUCC notice confirmed (ADR 0047).</param>
+public sealed record LicensedContent(bool LevelOne, bool Dental, string? TermsLicense, int? DentalRows, bool Taxonomy = false);

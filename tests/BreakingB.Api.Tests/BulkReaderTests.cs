@@ -298,6 +298,9 @@ public sealed class BulkReaderTests
         Assert.Null(TaxonomyService.TypeOf(TestWorld.ForZipAreas, TestWorld.PsychologistTaxonomy, day));
         Assert.Null(TaxonomyService.TypeOf(TestWorld.ForZipAreas, "SYN-NONE-1", day));
         Assert.Null(TaxonomyService.TypeOf(TestWorld.ForZipAreas, TestWorld.NurseTaxonomy, new DateOnly(2024, 12, 31)));
+
+        // Without the NUCC notice confirmed, the crosswalk is not read (ADR 0047).
+        Assert.Null(TaxonomyService.TypeOf(TestWorld.ForZipAreas with { TaxonomyContent = false }, TestWorld.NurseTaxonomy, day));
     }
 
     [Fact]
