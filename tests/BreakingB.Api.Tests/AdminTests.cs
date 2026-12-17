@@ -618,10 +618,20 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         var terms = (await Ok(await admin.Get(Admin + "/licenses"))).GetProperty("licenses").EnumerateArray().Single(l => l.GetProperty("id").GetString() == Contractor);
         Assert.True(terms.GetProperty("holds").GetBoolean());
 
-        // Withdrawing them stops pricing with its fees at once, and asks ingestion to remove its files.
+        // An older bundle, replayed and kept in the cache while the terms hold.
+        var older = await CountAsync("INSERT INTO release.bundle (cause) VALUES ('synthetic replay test') RETURNING id");
+        await CountAsync("INSERT INTO release.bundle (cause) VALUES ('synthetic replay test') RETURNING id");
+        await snapshots.RefreshAsync(Http.Cancel);
+        Assert.NotEqual(older, snapshots.Current!.Bundle);
+        Assert.Contains(Contractor, (await snapshots.ForAsync(older, null)).AcceptedTerms);
+
+        // Withdrawing them stops pricing with its fees at once, a replayed bundle's too, and asks ingestion to remove its files.
         await Ok(await admin.DeleteAsync(new Uri($"{Admin}/licenses/{Contractor}/acceptance", UriKind.Relative), Http.Cancel));
         await snapshots.RefreshAsync(Http.Cancel);
         Assert.DoesNotContain(Contractor, snapshots.Current!.AcceptedTerms);
+        Assert.DoesNotContain(Contractor, (await snapshots.ForAsync(older, null)).AcceptedTerms);
+        await CountAsync("DELETE FROM release.bundle WHERE cause = 'synthetic replay test' RETURNING id");
+        await snapshots.RefreshAsync(Http.Cancel);
         Assert.Equal([Contractor], await QueryAsync<string>("SELECT dataset FROM ops.cpt_removal WHERE scope = 'contractor'"));
         await Refused(await admin.DeleteAsync(new Uri($"{Admin}/licenses/{Contractor}/acceptance", UriKind.Relative), Http.Cancel), "not accepted");
         Assert.Equal(

@@ -136,11 +136,12 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
         return published.Label(LicensedAsNow(data, current));
     }
 
-    // Licenses apply as they stand now, whatever bundle or day is priced (CPT-10, CPT-11).
+    // Licenses and a contractor's terms apply as they stand now, whatever bundle or day is priced (CPT-10, CPT-11, CPT-12).
     private static Snapshot LicensedAsNow(Snapshot data, Snapshot current) =>
         (data.CptContent, data.DentalContent, data.TaxonomyContent) == (current.CptContent, current.DentalContent, current.TaxonomyContent)
+        && data.AcceptedTerms.SetEquals(current.AcceptedTerms)
             ? data
-            : data with { CptContent = current.CptContent, DentalContent = current.DentalContent, TaxonomyContent = current.TaxonomyContent };
+            : data with { CptContent = current.CptContent, DentalContent = current.DentalContent, TaxonomyContent = current.TaxonomyContent, AcceptedTerms = current.AcceptedTerms };
 
     private Task<Snapshot>? Cached(string key)
     {
