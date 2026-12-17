@@ -13,7 +13,8 @@ public sealed record PricingRequest
 
     /// <summary>
     /// In an uploaded file, the lines of earlier claims for the same patient and billing provider (EDI-14). Only rules
-    /// whose recorded scope spans claims use them: the date of service MUE.
+    /// whose recorded scope spans claims use them: the date of service MUE, and the insulin coinsurance limit, which says
+    /// when an earlier claim may have drawn on it.
     /// </summary>
     public IReadOnlyList<LinkedLine> Linked { get; init; } = [];
 

@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace BreakingB.Engine;
 
@@ -105,6 +106,20 @@ public sealed class DrugSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
+        // The monthly insulin limit is the patient's, across every claim of the month (ADJ-06): the lines entered share it,
+        // but what earlier claims drew is not seen, and an uploaded file's earlier claims carry no amounts (EDI-14).
+        if (Supply(line) is not null)
+        {
+            var day = line.Line.DateOfService;
+            var claims = line.Linked
+                .Where(l => InsulinCodes.Contains(l.Code) && l.DateOfService.Year == day.Year && l.DateOfService.Month == day.Month)
+                .Select(l => l.Claim).Distinct().Order().ToList();
+            Reason[] reasons = claims.Count == 0
+                ? [new Reason(ReasonCodes.RequiresClaimHistory)]
+                : [new Reason(ReasonCodes.InsulinLimitShared, ("claims", claims.Count == 1 ? $"Claim {claims[0]}" : $"Claims {string.Join(", ", claims)}"), ("month", day.ToString("yyyy-MM", CultureInfo.InvariantCulture))), new Reason(ReasonCodes.RequiresClaimHistory)];
+            draft.Check(new CheckResult(Insulin, CheckStatus.PartiallyChecked, reasons, [AmountKind.MedicarePayment, AmountKind.PatientResponsibility]));
+        }
+
         var unknown = line.Line.Modifiers.Where(m => !KnownModifiers.Contains(m)).Distinct().ToList();
         if (unknown.Count == 0)
         {

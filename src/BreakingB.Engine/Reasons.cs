@@ -109,6 +109,7 @@ public static class ReasonCodes
     public const string IndividualConsideration = "individual_consideration";
     public const string InformationalAmounts = "informational_amounts";
     public const string InputInvalid = "input_invalid";
+    public const string InsulinLimitShared = "insulin_limit_shared";
     public const string LevelOneNotServed = "level_i_not_served";
     public const string LevelOneRowsFiltered = "level_i_rows_filtered";
     public const string LimitingCharge = "limiting_charge";

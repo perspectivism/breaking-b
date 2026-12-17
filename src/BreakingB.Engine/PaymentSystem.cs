@@ -11,6 +11,9 @@ public sealed record LineContext(LineRequest Line, DateBasis Basis, Snapshot Dat
     /// <summary>Every line of the request, as entered, the line among them: a claim's other services (EDI-07).</summary>
     public IReadOnlyList<LineRequest> Claim { get; init; } = [];
 
+    /// <summary>In an uploaded file, the lines of earlier claims for the same patient and billing provider (EDI-14).</summary>
+    public IReadOnlyList<LinkedLine> Linked { get; init; } = [];
+
     /// <summary>The code, as the code set for <see cref="Day"/> has it.</summary>
     public CodeEntry? Code => Data.Codes.On(Day)?.Data.Codes.GetValueOrDefault(Line.Code);
 

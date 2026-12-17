@@ -18,6 +18,7 @@ public sealed class DrugTests
     private const string NotPayable = "J9202";
     private const string Unlisted = "J0135";
     private const string Pump = "J1817";
+    private const string InsulinRule = "part-b-drugs.insulin";
 
     private static readonly DateRange Years = Span("2023-01-01", "2028-01-01");
 
@@ -239,6 +240,46 @@ public sealed class DrugTests
             World);
         Invariants.Hold(result);
         Assert.Equal([first, second], [result.Requested.Estimate("1").Show()[3], result.Requested.Estimate("2").Show()[3]]);
+    }
+
+    // The limit is the patient's for the month across every claim (MLN4443820, page 3). Claims Breaking B cannot see may
+    // have drawn on it, and an uploaded file's earlier claims carry only code, date and units (EDI-14): the amounts stand,
+    // with what they leave out said.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Req", "PS-05")]
+    [Trait("Req", "EDI-14")]
+    [Trait("Rule", "part-b-drugs.insulin")]
+    public void What_other_claims_drew_on_the_insulin_limit_is_said_never_guessed()
+    {
+        var alone = Assert.Single(Estimate(Dose(Pump, "JK") with { Units = 100 }).Checks, c => c.Rule == InsulinRule);
+        Assert.Equal(CheckStatus.PartiallyChecked, alone.Status);
+        Assert.Equal([ReasonCodes.RequiresClaimHistory], alone.Reasons.Codes());
+        Assert.Equal([AmountKind.MedicarePayment, AmountKind.PatientResponsibility], alone.Affects);
+        Assert.DoesNotContain(Estimate(Dose(Drug)).Checks, c => c.Rule == InsulinRule);
+
+        // Only insulin for a pump in the same calendar month, on earlier claims in the file, is named.
+        var request = Request(Dose(Pump, "JK") with { Units = 100, DateOfService = On("2026-08-10") }) with
+        {
+            Linked =
+            [
+                new LinkedLine(3, 1, Pump, On("2026-08-01"), 50),
+                new LinkedLine(3, 2, Pump, On("2026-08-31"), 50),
+                new LinkedLine(4, 1, Pump, On("2026-07-31"), 50),
+                new LinkedLine(5, 1, Drug, On("2026-08-02"), 1),
+            ],
+        };
+        var estimate = PricingEngine.Standard.Price(request, World).Requested.Estimate("1");
+        var shared = Assert.Single(estimate.Checks, c => c.Rule == InsulinRule);
+        Assert.Equal([ReasonCodes.InsulinLimitShared, ReasonCodes.RequiresClaimHistory], shared.Reasons.Codes());
+        Assert.Equal(
+            "Claim 3 in this file also had insulin for a pump in 2026-08. The part of the monthly coinsurance limit used there is not taken off this line, so the patient may owe less and Medicare pay more.",
+            shared.Reasons[0].Text);
+        Assert.Equal("35.00", estimate.Show()[3]);
+        Assert.Contains(estimate.Attention, a => a.Reason.Code == ReasonCodes.InsulinLimitShared && a.Checks.Contains(InsulinRule));
+
+        var several = request with { Linked = [.. request.Linked, new LinkedLine(6, 1, Pump, On("2026-08-20"), 50)] };
+        Assert.StartsWith("Claims 3, 6 in this file", PricingEngine.Standard.Price(several, World).Requested.Estimate("1").Checks.Single(c => c.Rule == InsulinRule).Reasons[0].Text, StringComparison.Ordinal);
     }
 
     [Fact]

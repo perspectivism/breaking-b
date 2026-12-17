@@ -376,6 +376,13 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "insulin_limit_shared",
+      "text": "{claims} in this file also had insulin for a pump in {month}. The part of the monthly coinsurance limit used there is not taken off this line, so the patient may owe less and Medicare pay more.",
+      "summary": "Other claims in this file also had insulin for a pump that month, and the part of the monthly coinsurance limit they used is not taken off.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
       "code": "level_i_not_served",
       "text": "CPT codes are left out here because CPT content is not enabled for this channel.",
       "appliesTo": ["fact"],

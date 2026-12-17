@@ -59,10 +59,11 @@ internal sealed class Evaluation
     private readonly Snapshot _data;
     private readonly EvaluationOptions _options;
     private readonly IReadOnlyList<LineRequest> _claim;
+    private readonly IReadOnlyList<LinkedLine> _linked;
 
-    private Evaluation(IReadOnlyList<PaymentSystem> systems, IReadOnlyList<LineRequest> lines, Snapshot data, EvaluationOptions options)
+    private Evaluation(IReadOnlyList<PaymentSystem> systems, IReadOnlyList<LineRequest> lines, IReadOnlyList<LinkedLine> linked, Snapshot data, EvaluationOptions options)
     {
-        (_systems, _data, _options, _claim) = (systems, data, options, lines);
+        (_systems, _data, _options, _claim, _linked) = (systems, data, options, lines, linked);
         Lines = [.. lines.Select(Start)];
     }
 
@@ -70,7 +71,7 @@ internal sealed class Evaluation
 
     public static Evaluation Of(IReadOnlyList<PaymentSystem> systems, PricingRequest request, Snapshot data, EvaluationOptions? options = null)
     {
-        var evaluation = new Evaluation(systems, request.Lines, data, options ?? EvaluationOptions.Default);
+        var evaluation = new Evaluation(systems, request.Lines, request.Linked, data, options ?? EvaluationOptions.Default);
 
         // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
         CodingEdits.Apply(evaluation.Lines, data, request);
@@ -305,7 +306,7 @@ internal sealed class Evaluation
 
         if (line.Gap is null)
         {
-            Estimate(line, new LineContext(request, basis, _data) { Claim = _claim });
+            Estimate(line, new LineContext(request, basis, _data) { Claim = _claim, Linked = _linked });
         }
 
         return line;

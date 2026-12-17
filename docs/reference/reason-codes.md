@@ -66,6 +66,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `individual_consideration` | The Medicare contractor lists no fee for this service here: it prices each claim from the medical record. |  | amount, charge, offer, result | Supply a rate |
 | `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. |  | label |  |
 | `input_invalid` | {input} is not valid: {problem}. | An input is not valid. | amount, request | Enter |
+| `insulin_limit_shared` | {claims} in this file also had insulin for a pump in {month}. The part of the monthly coinsurance limit used there is not taken off this line, so the patient may owe less and Medicare pay more. | Other claims in this file also had insulin for a pump that month, and the part of the monthly coinsurance limit they used is not taken off. | check |  |
 | `level_i_not_served` | CPT codes are left out here because CPT content is not enabled for this channel. |  | fact |  |
 | `level_i_rows_filtered` | Breaking B left out the parts of the file that need a CPT license. |  | amount, charge, check, fact |  |
 | `limiting_charge` | Not assigned: the patient can owe up to the limiting charge of {amount}, less what Medicare pays. | Not assigned: the patient can owe up to the limiting charge. | label |  |
