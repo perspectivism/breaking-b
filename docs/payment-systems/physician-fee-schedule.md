@@ -144,7 +144,7 @@ Which services reduce each other, and which one is paid in full:
 | 6, 7 | Physician or group, and day, each indicator apart (S10) | The highest technical component |
 
 - The facility or non-facility rate is chosen first (S2, 40.6.A).
-- For 4, 6 and 7, a service billed with both components is priced as two, and its components, reduced as needed, added together again (S9, S10).
+- For 4, 6 and 7, a service billed with both components (PC/TC indicator 1) is priced as two, using its TC row, and its components, reduced as needed, added together again (S9, S10). A technical-only code (indicator 3) or a TC modifier is all technical component; a professional-only code (indicator 2) or the professional component row of CMS's file is all professional. S10 (requirement 7848.13) counts a global-only code (indicator 4) as its professional-only and technical-only codes, but CMS's file does not link them, so a family with more than one unit that includes such a code, or a global row with no TC row, gets no allowed amount: _not implemented in this release_.
 - The imaging cap comes after the reduction: the lower of the cap and the reduced amount (S10), for each unit, since each unit is reduced on its own.
 - S9 and S10 have worked examples that can serve as tests, with synthetic codes. S9 gives the professional reduction of its time; S3 has the current one.
 - Surgeries rank by their fee schedule amounts, before the shares of split care and of co-surgeons, which are taken of the reduced amount (S2, 40.6.C.10, 40.4 and 40.8.C).

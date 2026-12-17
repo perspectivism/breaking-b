@@ -626,7 +626,26 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             _ => (PhysicianLines.Percent(line0, "pfs-ophthalmology-tc", "Ophthalmology technical component share")!, null),
         };
 
-        var parts = linked.ToDictionary(d => d, Components);
+        // One unit in all has nothing to reduce, whatever its components.
+        if (linked.Sum(d => decimal.Ceiling(d.Line.Units)) <= 1)
+        {
+            return;
+        }
+
+        var found = linked.ToDictionary(d => d, Components);
+        if (found.Values.Any(p => p is null))
+        {
+            // Every line's rank depends on every other's technical component: none is reduced on a guess.
+            var reason = new Reason(ReasonCodes.NotImplementedInRelease, ("what", "splitting a service billed whole into its technical and professional components for the diagnostic reduction when CMS's file gives no technical component row for it, such as a global-only service (PC/TC indicator 4)"));
+            foreach (var draft in linked)
+            {
+                draft.Incomplete(reason);
+            }
+
+            return;
+        }
+
+        var parts = found.ToDictionary(p => p.Key, p => p.Value!.Value);
         var units = linked.SelectMany(d => Enumerable.Repeat(d, (int)decimal.Ceiling(d.Line.Units))).ToList();
         var firstTechnical = Rank(units.Where(u => parts[u].Technical.Value > 0), u => parts[u].Technical.Value, u => u).FirstOrDefault();
         var firstProfessional = Rank(units.Where(u => parts[u].Professional.Value > 0), u => parts[u].Professional.Value, u => u).FirstOrDefault();
@@ -664,37 +683,50 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         }
     }
 
-    // The technical and professional components of one unit. A service billed whole is priced as its two components (S9).
-    private static (TraceValue Technical, TraceValue Professional) Components(Draft draft)
+    // The technical and professional components of one unit, by modifier, else by PC/TC indicator. A service billed whole
+    // (indicator 1) is priced as its two components (S9). CR 7848 (Transmittal 1149) reduces the technical component of
+    // technical-only codes (indicator 3) and takes a global-only code (indicator 4) as its professional-only and
+    // technical-only codes, which CMS's file does not link to it: null, as is any other indicator or a missing TC row.
+    private static (TraceValue Technical, TraceValue Professional)? Components(Draft draft)
     {
         var line = draft.Line;
         var zero = new TraceValue("None", 0, new StatedByRule(PhysicianSystem.MultipleProcedures));
-        var (release, _, modifier, _) = PhysicianSystem.Find(line);
+        var (release, rate, modifier, _) = PhysicianSystem.Find(line);
+        var technicalOnly = modifier == PhysicianSystem.TechnicalComponent || (modifier.Length == 0 && rate!.Pctc == "3");
+        var professionalOnly = modifier.Length > 0 ? !technicalOnly : rate!.Pctc == "2";
+        if (!technicalOnly && !professionalOnly && rate!.Pctc != "1")
+        {
+            return null;
+        }
+
+        var tc = technicalOnly || professionalOnly ? null : release!.Data.Find(line.Line.Code, PhysicianSystem.TechnicalComponent);
+        var factor = tc is null ? null : PhysicianSystem.ConversionFactor(line, draft, release!, tc);
+        if (!technicalOnly && !professionalOnly && factor is null)
+        {
+            return null;
+        }
+
         var unit = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Amount for one unit", Operation.Divide, [draft.Running!, line.UnitsValue]);
-        if (modifier == PhysicianSystem.TechnicalComponent)
+        if (technicalOnly)
         {
             return (unit, zero);
         }
 
-        if (modifier.Length > 0)
+        if (professionalOnly)
         {
             return (zero, unit);
         }
 
-        if (release!.Data.Find(line.Line.Code, PhysicianSystem.TechnicalComponent) is not { } tc || PhysicianSystem.ConversionFactor(line, draft, release, tc) is not { } factor)
-        {
-            return (unit, zero);
-        }
-
+        var (served, row, rateFactor) = (release!, tc!, factor!);
         var technical = PhysicianSystem.Amount(
             line,
             draft,
-            PhysicianSystem.Rvu(line, release, tc, "Technical component work RVU", tc.Work, "work"),
+            PhysicianSystem.Rvu(line, served, row, "Technical component work RVU", row.Work, "work"),
             draft.Setting == PhysicianSystem.Facility
-                ? PhysicianSystem.Rvu(line, release, tc, "Technical component facility practice expense RVU", tc.PeFacility, "pe_facility")
-                : PhysicianSystem.Rvu(line, release, tc, "Technical component non-facility practice expense RVU", tc.PeNonfacility, "pe_nonfacility"),
-            PhysicianSystem.Rvu(line, release, tc, "Technical component malpractice RVU", tc.Malpractice, "malpractice"),
-            factor,
+                ? PhysicianSystem.Rvu(line, served, row, "Technical component facility practice expense RVU", row.PeFacility, "pe_facility")
+                : PhysicianSystem.Rvu(line, served, row, "Technical component non-facility practice expense RVU", row.PeNonfacility, "pe_nonfacility"),
+            PhysicianSystem.Rvu(line, served, row, "Technical component malpractice RVU", row.Malpractice, "malpractice"),
+            rateFactor,
             "Technical component for one unit",
             []);
         technical = draft.Trace.Add(PhysicianSystem.MultipleProcedures, "Technical component for one unit", Operation.LesserOf, [technical, unit]);

@@ -255,6 +255,11 @@
       "url": "https://www.cms.gov/outreach-and-education/outreach/ffsprovpartprog/downloads/2013-03-08-standalone.pdf",
       "retrieved": "2026-12-09"
     },
+    "transmittal-1149": {
+      "title": "CMS Transmittal 1149, change request 7848: multiple procedure payment reduction on the technical component of diagnostic cardiovascular and ophthalmology procedures",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1149otn.pdf",
+      "retrieved": "2026-12-17"
+    },
     "transmittal-14517": {
       "title": "CMS Transmittal R14071OTN, change request 14517",
       "url": "https://www.cms.gov/files/document/r14071otn.pdf",
@@ -932,7 +937,7 @@
       "system": "physician-fee-schedule",
       "name": "Multiple procedure reductions",
       "status": "implemented",
-      "limits": "Sees only the lines entered, as one practitioner's services. Surgeries on one day rank together in any session; a return to the operating room for complications is left out of the ranking, as the complications rule alone prices it.",
+      "limits": "Sees only the lines entered, as one practitioner's services. Surgeries on one day rank together in any session; a return to the operating room for complications is left out of the ranking, as the complications rule alone prices it. A diagnostic test with more than one unit in its family that CMS's file does not split into components, a global-only service (PC/TC indicator 4) or a global row with no TC row, leaves the family's allowed amounts unestimated, as its technical component is not published.",
       "evidence": "unverified",
       "sources": [
         {
@@ -942,6 +947,10 @@
         {
           "document": "rvu-layout",
           "section": "multiple procedure indicator"
+        },
+        {
+          "document": "transmittal-1149",
+          "section": "requirements 7848.13 and 7848.13.1"
         }
       ]
     },

@@ -62,6 +62,13 @@ public sealed class PhysicianTests
     private const string Cardiovascular = "G0403";
     private const string Ophthalmology = "G0117";
 
+    // Synthetic cardiovascular rows by PC/TC indicator: technical only (3), professional only (2), global only (4), and
+    // a global row (1) with no TC row to split it by.
+    private const string CardiovascularTechnical = "G0404";
+    private const string CardiovascularProfessional = "G0405";
+    private const string CardiovascularGlobalOnly = "G0406";
+    private const string CardiovascularUnsplit = "G0407";
+
     // Synthetic: the shape of a Level I modifier, which no Level II code set has.
     private const string LevelOneShaped = "9Z";
 
@@ -161,6 +168,10 @@ public sealed class PhysicianTests
             (LabInterpretation, LevelOneShaped, Rate("A", 0.36m, 0.15m, 0.15m, 0.01m, pctc: "6")),
             (Cardiovascular, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "6")),
             (Cardiovascular, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "6")),
+            (CardiovascularTechnical, "", Rate("A", 0, 1, 1, 0, pctc: "3", multiple: "6")),
+            (CardiovascularProfessional, "", Rate("A", 0.2m, 0.2m, 0.2m, 0, pctc: "2", multiple: "6")),
+            (CardiovascularGlobalOnly, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "4", multiple: "6")),
+            (CardiovascularUnsplit, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "6")),
             (Ophthalmology, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "7")),
             (Ophthalmology, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "7")),
             (MajorSurgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", bilateral: "1", assistant: "2", coSurgeons: "2", team: "2", globalDays: "090", shares: new(0.10m, 0.70m, 0.20m))),
@@ -199,7 +210,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, CardiovascularTechnical, CardiovascularProfessional, CardiovascularGlobalOnly, CardiovascularUnsplit, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "B1", "B2", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -1065,6 +1076,37 @@ public sealed class PhysicianTests
     [InlineData(Ophthalmology, "54.00")]
     public void Diagnostic_tests_reduce_the_lesser_technical_component(string code, string expected) =>
         Assert.Equal(expected, Single(Imaged(code, "1", "TC") with { Units = 2 }).Amounts[AmountKind.Allowed].Show());
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    // CR 7848 (Transmittal 1149, 2012-11-06): the reduction applies to the technical component, so a technical-only code
+    // (PC/TC indicator 3) is reduced as a TC row is, and a professional-only code (indicator 2) is not reduced at all.
+    // Synthetic rows at a factor of 30: technical only 1 x 30 = 30.00, its second unit 75 percent (22.50); professional
+    // only (0.2 + 0.2) x 30 = 12.00 a unit, two units 24.00.
+    [InlineData(CardiovascularTechnical, "52.50")]
+    [InlineData(CardiovascularProfessional, "24.00")]
+    public void A_diagnostic_test_is_reduced_by_what_its_PC_TC_indicator_says_it_is(string code, string expected) =>
+        Assert.Equal(expected, Single(Imaged(code, "1") with { Units = 2 }).Amounts[AmountKind.Allowed].Show());
+
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    // A global-only code (indicator 4) counts as its professional-only and technical-only codes (CR 7848), which CMS's file
+    // does not link to it; a global row with no TC row cannot be split either. Neither is reduced on a guess, and the other
+    // lines of the family, whose rank depends on it, are not either; the fee schedule amounts stand.
+    [InlineData(CardiovascularGlobalOnly)]
+    [InlineData(CardiovascularUnsplit)]
+    public void A_diagnostic_test_that_cannot_be_split_into_its_components_is_not_reduced_on_a_guess(string code)
+    {
+        var single = Single(Imaged(code, "1") with { Units = 2 });
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, single.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(AmountStatus.Available, single.Amounts[AmountKind.FeeSchedule].Status);
+
+        var encounter = Price(Request(Imaged(code, "1"), Imaged(Cardiovascular, "2", "TC"))).Requested;
+        Assert.All(encounter!.Lines, l => Assert.Equal(ReasonCodes.NotImplementedInRelease, l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
 
     [Fact]
     [Trait("Req", "ENG-06")]
