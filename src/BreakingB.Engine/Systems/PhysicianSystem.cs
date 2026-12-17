@@ -312,6 +312,12 @@ public sealed class PhysicianSystem : PaymentSystem
             return (null, null, place, facts, dataset.Releases.Any(r => r.Data.Covers(place!)) ? line.Data.Missing(dataset, line.Day) : new Reason(ReasonCodes.ContractorPriced));
         }
 
+        // The contractor's files are used only while an Admin accepts its terms (CPT-12, ADR 0050).
+        if (!line.Data.AcceptedTerms.Contains(dataset.Id))
+        {
+            return (null, null, place, facts, new Reason(ReasonCodes.SourceAuthorizationMissing));
+        }
+
         var (code, modifier) = (line.Line.Code, Find(line).Modifier);
         if (release.Data.Find(place!, code, modifier, setting == Facility) is { } fee)
         {

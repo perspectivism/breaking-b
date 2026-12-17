@@ -566,13 +566,12 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         var items = page.GetProperty("licenses").EnumerateArray().ToDictionary(l => l.GetProperty("id").GetString()!);
         Assert.Equal(["ama", "ada", "nucc", Contractor], items.Keys.Take(4));
         Assert.All(items.Values, l => Assert.Equal(JsonValueKind.Null, l.GetProperty("held").ValueKind));
-        Assert.Equal("ama", items[Contractor].GetProperty("requires").GetString());
+        Assert.Equal(JsonValueKind.Null, items[Contractor].GetProperty("requires").ValueKind);
         Choice Of(string id) => new(id, items[id].GetProperty("textSha256").GetString()!, [.. items[id].GetProperty("statements").EnumerateArray().Select(s => s.GetString()!)]);
 
-        // Each statement, as shown; the text as shown; the AMA license with a contractor's terms. Nothing is accepted.
+        // Each statement, as shown; the text as shown. Nothing is accepted.
         await Refused(await Choose(admin, Of("ada") with { Confirmed = Of("ada").Confirmed[..1] }), "confirm each statement");
         await Refused(await Choose(admin, Of("ada") with { TextSha256 = new string('4', 64) }), "the text has changed");
-        await Refused(await Choose(admin, Of(Contractor)), "accept the CPT codes and descriptions license too");
         await Refused(await admin.Post(Admin + "/licenses/acceptances", new { choices = Array.Empty<Choice>() }), "Choose at least one");
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.Post(Admin + "/licenses/acceptances", new { })).StatusCode);
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM ops.license_acceptance"));
@@ -594,10 +593,10 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await snapshots.RefreshAsync(Http.Cancel);
         Assert.True(snapshots.Current!.DentalContent);
         Assert.True(snapshots.Current!.TaxonomyContent);
+        Assert.Contains(Contractor, snapshots.Current!.AcceptedTerms);
         Assert.Equal("download", (await Ok(await admin.Get(Admin + "/cpt"))).GetProperty("mode").GetString());
 
-        // Withdrawing the ADA notice turns dental content off at once and asks ingestion to remove it; a contractor's
-        // terms, its files' Level I rows.
+        // Withdrawing the ADA notice turns dental content off at once and asks ingestion to remove it.
         var withdrawn = await Ok(await admin.DeleteAsync(new Uri(Admin + "/licenses/ada/acceptance", UriKind.Relative), Http.Cancel));
         Assert.NotEqual(JsonValueKind.Null, withdrawn.GetProperty("dentalRemovalPending").ValueKind);
         Assert.Equal(0, await CountAsync("SELECT count(*) FROM release.dental_content WHERE enabled"));
@@ -614,11 +613,15 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
         await CountAsync("DELETE FROM release.bundle WHERE cause = 'synthetic license test' RETURNING id");
         await snapshots.RefreshAsync(Http.Cancel);
 
-        // A contractor's terms are not in use without the AMA license.
+        // A contractor's terms stay in use without the AMA license: they alone let its files in (ADR 0050).
         await Ok(await admin.DeleteAsync(new Uri(Admin + "/licenses/ama/acceptance", UriKind.Relative), Http.Cancel));
         var terms = (await Ok(await admin.Get(Admin + "/licenses"))).GetProperty("licenses").EnumerateArray().Single(l => l.GetProperty("id").GetString() == Contractor);
-        Assert.StartsWith("Not in use", terms.GetProperty("withdrawn").GetString(), StringComparison.Ordinal);
+        Assert.True(terms.GetProperty("holds").GetBoolean());
+
+        // Withdrawing them stops pricing with its fees at once, and asks ingestion to remove its files.
         await Ok(await admin.DeleteAsync(new Uri($"{Admin}/licenses/{Contractor}/acceptance", UriKind.Relative), Http.Cancel));
+        await snapshots.RefreshAsync(Http.Cancel);
+        Assert.DoesNotContain(Contractor, snapshots.Current!.AcceptedTerms);
         Assert.Equal([Contractor], await QueryAsync<string>("SELECT dataset FROM ops.cpt_removal WHERE scope = 'contractor'"));
         await Refused(await admin.DeleteAsync(new Uri($"{Admin}/licenses/{Contractor}/acceptance", UriKind.Relative), Http.Cancel), "not accepted");
         Assert.Equal(

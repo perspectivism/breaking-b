@@ -52,7 +52,8 @@ Each locality's archive is one part of the year's release, for dates of service 
 ## Limits
 
 - First Coast's 2026 Florida files only; other contractors' status C codes stay unpriced, as do services in other years.
-- Level I rows only while an Admin accepts First Coast's terms as their license on the [Licenses page](../data-licensing.md#licenses-page), with the AMA license ([decision 0047](../adr/0047-license-checklist.md)); otherwise Level II rows only.
+- Nothing until an Admin accepts First Coast's terms on the [Licenses page](../data-licensing.md#licenses-page) ([decision 0050](../adr/0050-contractor-terms-before-use.md)); until then, and after a withdrawal, a Florida status C code is left to the contractor, or gets `source_authorization_missing` while the withdrawn files await removal.
+- Level I rows only while the AMA license is accepted too ([decision 0047](../adr/0047-license-checklist.md)); otherwise Level II rows only.
 - A Florida ZIP code on a date before 2026 gets "no data for the date", although only the 2026 files are read (open item 65).
 - The published non-participating amount and limiting charge are loaded but not used; they are derived, and the licensed tier checks that they match.
 - The rules across lines follow the relative value file's indicators; First Coast's statement on them has not been found (open item 64).

@@ -57,6 +57,12 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 state = state with { Snapshot = priced with { CptContent = now.Cpt, DentalContent = now.Dental, TaxonomyContent = now.Taxonomy } };
             }
 
+            if (newest is not null && state.Snapshot is { } current && await PricingData.ReadAcceptedTermsAsync(connection) is var accepted
+                && !accepted.SetEquals(current.AcceptedTerms))
+            {
+                state = state with { Snapshot = current with { AcceptedTerms = accepted } };
+            }
+
             Volatile.Write(ref _state, state);
             return false;
         }

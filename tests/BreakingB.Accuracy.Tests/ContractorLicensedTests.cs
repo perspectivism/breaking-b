@@ -112,7 +112,13 @@ public sealed class ContractorLicensedTests
         // The page's layout: a line for each locality, its archive and its PDF both linked as "Download".
         bench.Cms.Page("https://medicare.fcso.com/fees", string.Concat(Localities.Select(l =>
             $"<p>Loc {l} <a href=\"/data/fees/2026/mpfsdb-fl{l}-c-2026.zip\">Download</a> | <a href=\"/data/fees/2026/mpfsdb-fl{l}-c-2026.pdf\">Download</a></p>")));
-        bench.Cms.Page(Terms, "<article><p>You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only.</p></article>");
+        const string TermsPage = "<article><p>You may download and make copies of the content and other downloadable items displayed on this site for personal, noncommercial use only.</p></article>";
+        bench.Cms.Page(Terms, TermsPage);
+
+        // Nothing of First Coast's is used until an Admin accepts its terms (ADR 0050).
+        await bench.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('contractor-fees-first-coast', 'use', @sha256, 'x', 'admin')",
+            new { sha256 = BreakingB.Ingestion.Download.PageText.Sha256(BreakingB.Ingestion.Download.PageText.Main(TermsPage, "article")!) });
         foreach (var locality in Localities)
         {
             bench.Cms.File($"https://medicare.fcso.com/data/fees/2026/{FileName(locality)}", await File.ReadAllBytesAsync(Path.Combine(Folder, FileName(locality)), Cancel));

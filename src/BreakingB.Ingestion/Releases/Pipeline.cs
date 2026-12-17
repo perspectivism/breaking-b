@@ -331,9 +331,19 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
 
         if (!release.NeedsLicense)
         {
-            return definition.Terms.License
-                ? await TermsCoverAsync(store, definition, terms, cancellationToken)
-                : await CoveredAsync(store, definition, release, cancellationToken);
+            if (!definition.Terms.License)
+            {
+                return await CoveredAsync(store, definition, release, cancellationToken);
+            }
+
+            // A contractor's terms are accepted before its files are used at all (ADR 0050), and cover their Level I rows
+            // only beside a held AMA license (CPT-12).
+            if (!await TermsAcceptedAsync(store, definition, terms, cancellationToken))
+            {
+                throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted the contractor's terms on the Licenses page.");
+            }
+
+            return await store.KeepsLevelOneAsync() && await store.HoldsAmaLicenseAsync();
         }
 
         // A direct link does not establish permission: where the terms say a license is needed, the license page CMS
@@ -384,18 +394,11 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
     }
 
     /// <summary>
-    /// Whether a contractor's terms, as its license (CPT-12), cover the Level I rows of its files: while Level I content is
-    /// kept and an Admin has accepted the text the page shows now. Otherwise, or when the page cannot be read, the rows
-    /// are dropped as without a license.
+    /// Whether an Admin has accepted a contractor's terms (CPT-12, ADR 0050) as the page shows them now, or, when the page
+    /// cannot be read, as it showed them last.
     /// </summary>
-    private async Task<bool> TermsCoverAsync(ReleaseStore store, SourceDefinition definition, string? terms, CancellationToken cancellationToken)
+    private async Task<bool> TermsAcceptedAsync(ReleaseStore store, SourceDefinition definition, string? terms, CancellationToken cancellationToken)
     {
-        // The contractor's terms cover its Level I rows only beside a held AMA license (CPT-12).
-        if (!await store.KeepsLevelOneAsync() || !await store.HoldsAmaLicenseAsync())
-        {
-            return false;
-        }
-
         if (terms is null)
         {
             try

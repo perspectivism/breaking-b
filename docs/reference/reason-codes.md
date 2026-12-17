@@ -159,7 +159,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply. CMS's file layout says the contractor prices the service if it is covered; where CMS publishes relative values for it, this estimate uses them. |  | label |  |
 | `return_full_value` | This procedure has no preoperative, intraoperative or postoperative share, so a return to the operating room is paid in full. |  | label |  |
 | `setting_rarely_performed` | CMS marks this service as rarely or never performed in this setting. |  | label |  |
-| `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | check, fact |  |
+| `source_authorization_missing` | The terms of the file it needs have not been accepted. |  | amount, check, fact | Supply a rate |
 | `source_held` | The latest update of this source is held, since {since}: {source}. | The latest update of a source is held. | amount, result | Load data, Reference date, Other date, Supply a rate |
 | `state_amount` | Priced for {location} as a whole: no ZIP code was given, and every ZIP code there has the same amount, so the exact location was not confirmed. | Priced for the state as a whole: no ZIP code was given, so the exact location was not confirmed. | label |  |
 | `supplied_rate` | Estimate using your supplied rate. |  | label |  |

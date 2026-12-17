@@ -94,7 +94,10 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         var cpt = await CptRemoval.RunAsync(connection, archive, cancellationToken);
         var dental = await CptRemoval.RunDentalAsync(connection, archive, cancellationToken);
         var taxonomy = await CptRemoval.RunTaxonomyAsync(connection, archive, cancellationToken);
-        return await CptRemoval.RunContractorAsync(connection, archive, cancellationToken) || cpt || dental || taxonomy;
+        // A contractor's files are used only under its terms (ADR 0050), so withdrawing them removes all of each file.
+        var whole = (await DefinitionStore.ActiveAsync(connection)).Where(d => d.Definition.Terms.License)
+            .ToDictionary(d => d.Definition.Dataset, d => (IReadOnlyList<string>)[.. d.Definition.Files.Select(f => f.Table).Distinct()]);
+        return await CptRemoval.RunContractorAsync(connection, archive, whole, cancellationToken) || cpt || dental || taxonomy;
     }
 
     /// <summary>

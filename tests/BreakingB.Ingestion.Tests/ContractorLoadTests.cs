@@ -12,6 +12,9 @@ public sealed class ContractorLoadTests : IAsyncLifetime
     // The rows of the release in use: a file loaded again is a new revision, and the earlier one keeps its rows.
     private const string InUse = "SELECT count(*) FROM ref.rate_contractor WHERE release_id IN (SELECT id FROM release.active_releases())";
 
+    // The terms as Breaking B reads them, which an Admin accepts before the files are used at all (ADR 0050).
+    private static readonly string TermsSha256 = PageText.Sha256(PageText.Main(ContractorSourceTests.TermsText, "article")!);
+
     private Bench _bench = null!;
 
     public async ValueTask InitializeAsync()
@@ -30,12 +33,38 @@ public sealed class ContractorLoadTests : IAsyncLifetime
 
     public ValueTask DisposeAsync() => _bench.DisposeAsync();
 
+    private Task AcceptTermsAsync() =>
+        _bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('contractor-fees-first-coast', 'use', @TermsSha256, 'x', 'admin');
+            INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses');
+            """,
+            new { TermsSha256 });
+
+    [Fact]
+    [Trait("Req", "CPT-12")]
+    [Trait("Req", "ING-20")]
+    public async Task Nothing_is_downloaded_or_loaded_until_an_Admin_accepts_the_terms_which_alone_let_in_the_level_two_rows()
+    {
+        await _bench.CheckAsync();
+        Assert.Equal("held license", await _bench.StatusAsync(Name));
+        Assert.Equal(0, _bench.Cms.FilesSent);
+        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_contractor"));
+        Assert.Equal(TermsSha256, await _bench.QueryAsync<string>("SELECT sha256 FROM release.license_text WHERE license = 'contractor-fees-first-coast'"));
+
+        await AcceptTermsAsync();
+        await _bench.Ingestor.CheckLicensedAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("published", await _bench.StatusAsync(Name));
+        Assert.Equal(3, await _bench.QueryAsync<long>(InUse));
+    }
+
     [Fact]
     [Trait("Req", "PS-09")]
     [Trait("Req", "EXP-03")]
     [Trait("Req", "CPT-09")]
     public async Task A_locality_loads_for_its_year_without_level_one_rows_and_names_each_column()
     {
+        await AcceptTermsAsync();
         await _bench.CheckAsync();
 
         Assert.Equal("published", await _bench.StatusAsync(Name));
@@ -56,23 +85,19 @@ public sealed class ContractorLoadTests : IAsyncLifetime
     [Fact]
     [Trait("Req", "CPT-12")]
     [Trait("Req", "CPT-04")]
-    public async Task Accepting_the_terms_with_the_AMA_license_loads_the_level_one_rows_at_once_and_withdrawing_them_removes_them()
+    public async Task Accepting_the_terms_with_the_AMA_license_loads_the_level_one_rows_at_once_and_withdrawing_the_terms_removes_every_row()
     {
         var cancel = TestContext.Current.CancellationToken;
+        await AcceptTermsAsync();
         await _bench.CheckAsync();
         Assert.Equal(3, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_contractor"));
 
-        // The terms page is the license, recorded as the contractor's when the files were checked.
-        var terms = await _bench.QueryAsync<string>("SELECT sha256 FROM release.license_text WHERE license = 'contractor-fees-first-coast'");
-
-        // The terms alone do not let the rows in, even with CPT content set to download: they need a held AMA license too.
+        // The terms alone do not let the Level I rows in, even with CPT content set to download: they need a held AMA license too.
         await _bench.ExecuteAsync(
             """
-            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('contractor-fees-first-coast', 'use', @terms, 'x', 'admin');
             INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
             INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses');
-            """,
-            new { terms });
+            """);
         await _bench.Ingestor.CheckLicensedAsync(cancel);
         Assert.Equal(3, await _bench.QueryAsync<long>(InUse));
 
@@ -91,19 +116,25 @@ public sealed class ContractorLoadTests : IAsyncLifetime
         const string Published = "SELECT a.level_one_published FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @Name ORDER BY a.retrieved_at DESC LIMIT 1";
         Assert.True(await _bench.QueryAsync<bool>(Published, new { Name }));
 
-        // Withdrawn: the rows and the original go; the Level II rows stay, and pricing takes the Level I rows as filtered.
+        var filtered = await _bench.QueryAsync<string>("SELECT filtered_sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @Name ORDER BY a.retrieved_at DESC LIMIT 1", new { Name });
+
+        // Withdrawn: every row of the dataset goes, with its archived files (ADR 0050).
         await _bench.ExecuteAsync(
             """
             UPDATE ops.license_acceptance SET withdrawn_at = now() WHERE license = 'contractor-fees-first-coast';
             INSERT INTO ops.cpt_removal (requested_by, scope, dataset) VALUES ('admin', 'contractor', 'contractor-fees-first-coast');
             """);
         Assert.True(await _bench.Ingestor.RemoveCptContentAsync(cancel));
-        Assert.Equal(3, await _bench.QueryAsync<long>(InUse));
-        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_contractor WHERE code ~ '^[0-9]'"));
-        Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
+        Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_contractor"));
+        Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal) || f.EndsWith(filtered, StringComparison.Ordinal));
         Assert.False(await _bench.QueryAsync<bool>(Published, new { Name }));
-        Assert.Equal("Deleted 1 Level I rows and 1 archived originals.", await _bench.QueryAsync<string>(
-            "SELECT o.detail FROM release.cpt_removal_outcome o JOIN ops.cpt_removal r ON r.id = o.removal_id WHERE r.scope = 'contractor'"));
+        Assert.StartsWith("Deleted ", await _bench.QueryAsync<string>(
+            "SELECT o.detail FROM release.cpt_removal_outcome o JOIN ops.cpt_removal r ON r.id = o.removal_id WHERE r.scope = 'contractor'"), StringComparison.Ordinal);
+
+        // Accepted again: the files are downloaded again and loaded, with their Level I rows under the AMA license.
+        await AcceptTermsAsync();
+        await _bench.Ingestor.CheckLicensedAsync(cancel);
+        Assert.Equal(4, await _bench.QueryAsync<long>(InUse));
     }
 
     // A year's localities are parts of one release: each locality's revision is compared with its own earlier revision,
@@ -121,17 +152,15 @@ public sealed class ContractorLoadTests : IAsyncLifetime
                 ContractorSourceTests.Row("C", "R0070", "TC", "2300"),
                 ContractorSourceTests.Row("", Files.LevelOneShape, "", "1.10"))),
             ("padding", new byte[100_000])));
+        await AcceptTermsAsync();
         await _bench.CheckAsync();
         Assert.Equal(5, await _bench.QueryAsync<long>(InUse));
-        var terms = await _bench.QueryAsync<string>("SELECT sha256 FROM release.license_text WHERE license = 'contractor-fees-first-coast'");
         await _bench.ExecuteAsync(
             """
-            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('contractor-fees-first-coast', 'use', @terms, 'x', 'admin');
             INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (repeat('1', 64), 'x', 'admin');
             INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
             INSERT INTO ops.cpt_removal (requested_by, scope) VALUES ('admin', 'licenses');
-            """,
-            new { terms });
+            """);
 
         await _bench.Ingestor.CheckLicensedAsync(TestContext.Current.CancellationToken);
         Assert.Equal(
@@ -151,7 +180,7 @@ public sealed class ContractorLoadTests : IAsyncLifetime
             INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (repeat('1', 64), 'x', 'admin');
             INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin');
             """,
-            new { terms = PageText.Sha256(PageText.Main(ContractorSourceTests.TermsText, "article")!) });
+            new { terms = TermsSha256 });
         await _bench.CheckAsync();
         Assert.Equal("held approval", await _bench.StatusAsync(Name));
 

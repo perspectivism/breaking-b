@@ -55,6 +55,7 @@ public static class PricingData
             AddOnEdits = await releases.EachAsync("ncci-add-on", ReadAddOnEditsAsync),
             CodeEditor = await releases.EachAsync("ioce", ReadCodeEditorAsync),
             Ambulance = await releases.EachAsync("ambulance", ReadAmbulanceAsync),
+            AcceptedTerms = await ReadAcceptedTermsAsync(connection),
             AwaitingLicense = await ReadAwaitingLicenseAsync(connection),
             Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
             Asc = await releases.EachAsync("asc", ReadAscAsync),
@@ -92,6 +93,10 @@ public static class PricingData
     }
 
     // The datasets with a release, at least as new as any published, held until its license or terms are accepted (ING-20).
+    /// <summary>The datasets whose own terms an Admin has accepted (CPT-12, ADR 0050).</summary>
+    public static async Task<IReadOnlySet<string>> ReadAcceptedTermsAsync(NpgsqlConnection connection) =>
+        (await connection.QueryAsync<string>("SELECT dataset_id FROM release.accepted_terms")).ToFrozenSet();
+
     private static async Task<IReadOnlySet<string>> ReadAwaitingLicenseAsync(NpgsqlConnection connection) =>
         (await connection.QueryAsync<string>(
             $"SELECT DISTINCT r.dataset_id FROM release.release r WHERE r.status = 'held' AND r.held_reason IN ('license', 'terms') AND {Newest}")).ToFrozenSet();

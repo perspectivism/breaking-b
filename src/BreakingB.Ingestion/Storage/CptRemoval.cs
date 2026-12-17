@@ -123,7 +123,9 @@ internal static class CptRemoval
     /// reference table of the dataset's releases, and the archived originals beside their filtered copies, then publishes a
     /// new pricing bundle. Accepting the license again loads the files again, as for any file kept without its Level I rows.
     /// </summary>
-    public static async Task<bool> RunContractorAsync(NpgsqlConnection connection, FileArchive archive, CancellationToken cancellationToken)
+    /// <param name="whole">The datasets used only under their own terms, with their tables: all of their rows and files go.</param>
+    public static async Task<bool> RunContractorAsync(
+        NpgsqlConnection connection, FileArchive archive, IReadOnlyDictionary<string, IReadOnlyList<string>> whole, CancellationToken cancellationToken)
     {
         var pending = (await connection.QueryAsync<(Guid Id, string Dataset)>(
             "SELECT id, dataset FROM ops.cpt_removal r WHERE scope = 'contractor' AND NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id) ORDER BY requested_at")).ToList();
@@ -131,6 +133,14 @@ internal static class CptRemoval
         {
             var ids = group.Select(p => p.Id).ToList();
             var dataset = group.Key;
+
+            // A load in progress may archive a file after this removal looked for it; the next run, after the load, deletes it.
+            await using var gate = whole.ContainsKey(dataset) ? await DatasetLock.TakeAsync(connection, dataset, TimeSpan.Zero, cancellationToken) : null;
+            if (whole.ContainsKey(dataset) && gate is null)
+            {
+                continue;
+            }
+
             await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
             await Publisher.LockBundlesAsync(connection, transaction);
             if (await connection.ExecuteScalarAsync<bool>(
@@ -142,6 +152,36 @@ internal static class CptRemoval
                 transaction))
             {
                 await CloseAsync(connection, ids, "The dataset's license was accepted again; nothing was removed.", transaction);
+                await transaction.CommitAsync(cancellationToken);
+                continue;
+            }
+
+            if (whole.TryGetValue(dataset, out var tables))
+            {
+                var all = 0;
+                foreach (var table in tables)
+                {
+                    all += await connection.ExecuteAsync(
+                        $"DELETE FROM ref.{Quote(table)} WHERE release_id IN (SELECT id FROM release.release WHERE dataset_id = @dataset)", new { dataset }, transaction);
+                }
+
+                await connection.ExecuteAsync(
+                    "UPDATE release.artifact SET level_one_published = false WHERE level_one_published AND release_id IN (SELECT id FROM release.release WHERE dataset_id = @dataset)",
+                    new { dataset },
+                    transaction);
+                var files = (await connection.QueryAsync<string>(
+                    """
+                    SELECT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.dataset_id = @dataset
+                    UNION SELECT a.filtered_sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id
+                    WHERE r.dataset_id = @dataset AND a.filtered_sha256 IS NOT NULL
+                    """,
+                    new { dataset },
+                    transaction)).ToList();
+
+                // Files go before the commit: if it fails, the next run finds the removal pending and deletes nothing twice.
+                var removed = files.Count(archive.Delete);
+                await Publisher.AddBundleAsync(connection, transaction, "removed a dataset whose terms were withdrawn");
+                await CloseAsync(connection, ids, $"Deleted {all} rows and {removed} archived files.", transaction);
                 await transaction.CommitAsync(cancellationToken);
                 continue;
             }

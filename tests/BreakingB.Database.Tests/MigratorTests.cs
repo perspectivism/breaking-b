@@ -142,6 +142,43 @@ public sealed class MigratorTests
         Assert.Equal([true, false], (await after.QueryAsync<bool>("SELECT level_one_published FROM release.artifact ORDER BY id")).ToList());
     }
 
+    // Migration 0053: First Coast's files are used only under its accepted terms, so an installation that loaded them
+    // without an acceptance removes them (CPT-12, ADR 0050).
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    [Trait("Req", "CPT-12")]
+    public async Task First_Coast_files_loaded_before_its_terms_had_to_be_accepted_are_removed_unless_they_were(bool accepted, int removals)
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var scripts = Migrator.EmbeddedScripts.ToList();
+        var before = scripts.FindIndex(s => s.Name.Contains("0053_", StringComparison.Ordinal));
+        await Migrator.MigrateAsync(database.ConnectionString, scripts[..before], Wait, Cancel);
+        await using (var connection = await database.Source.OpenConnectionAsync(Cancel))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('contractor-fees-first-coast', 'First Coast', true, true);
+                INSERT INTO release.release (dataset_id, name, year, landing_url, link)
+                VALUES ('contractor-fees-first-coast', 'Synthetic', 2026, 'https://medicare.fcso.com/fees', 'https://medicare.fcso.com/a.zip');
+                INSERT INTO release.license_text (sha256, source_url, body, license)
+                VALUES (repeat('3', 64), 'https://medicare.fcso.com/terms', 'Synthetic terms.', 'contractor-fees-first-coast');
+                """);
+            if (accepted)
+            {
+                await connection.ExecuteAsync(
+                    """
+                    INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by)
+                    VALUES ('contractor-fees-first-coast', 'use', repeat('3', 64), 'https://medicare.fcso.com/terms', 'admin')
+                    """);
+            }
+        }
+
+        await Migrator.MigrateAsync(database.ConnectionString, scripts, Wait, Cancel);
+        await using var after = await database.Source.OpenConnectionAsync(Cancel);
+        Assert.Equal(removals, await after.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'contractor' AND dataset = 'contractor-fees-first-coast'"));
+    }
+
     private static async Task<int> CountAppliedAsync(TestDatabase database)
     {
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);

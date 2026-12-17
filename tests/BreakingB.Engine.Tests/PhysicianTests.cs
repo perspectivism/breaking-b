@@ -210,6 +210,8 @@ public sealed class PhysicianTests
                 (MentalHealthOnly, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 4)),
             ],
             [(Split, "0001", new Place("XX", "00001", "02", "urban"))]))),
+        AcceptedTerms = new HashSet<string> { "contractor-fees-first-coast" },
+
         // Locality 01 of contractor 00001 in 2026 only; locality 02 has none. Each non-participating amount is 95 percent of
         // the participating one, rounded, and each limiting charge 115 percent of that, as First Coast's are.
         ContractorFees = Dataset("contractor-fees-first-coast", Release(
@@ -427,6 +429,18 @@ public sealed class PhysicianTests
         Assert.Equal(ReasonCodes.IndividualConsideration, Single(line).Amounts[AmountKind.FeeSchedule].Show());
         var filtered = World with { WithoutLevelOne = new HashSet<Guid> { World.ContractorFees.Releases[0].Release } };
         Assert.Equal(ReasonCodes.LevelOneRowsFiltered, Assert.IsType<Encounter>(Price(Request(line), filtered).Requested).Estimate().Amounts[AmountKind.FeeSchedule].Show());
+    }
+
+    [Fact]
+    [Trait("Req", "PS-09")]
+    [Trait("Req", "CPT-12")]
+    [Trait("Rule", "physician-fee-schedule.contractor-fee")]
+    public void Contractor_fees_price_only_while_the_contractors_terms_are_accepted()
+    {
+        var line = Service(ByContractor) with { Zip = Listed };
+        string[] Fees(Snapshot data) => [.. Assert.IsType<Encounter>(Price(Request(line), data).Requested).Line().Estimates.Select(e => e.Amounts[AmountKind.FeeSchedule].Show())];
+        Assert.Equal(["100.00", "80.00"], Fees(World));
+        Assert.Equal([ReasonCodes.SourceAuthorizationMissing], Fees(World with { AcceptedTerms = new HashSet<string>() }).Distinct());
     }
 
     [Fact]

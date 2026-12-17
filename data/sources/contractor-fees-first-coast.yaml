@@ -13,8 +13,8 @@ links:
 download: { minimumBytes: 50000, maximumBytes: 10000000 }
 dependsOn: [zip-locality]
 terms:
-  # Medicare, noncommercial use. The files hold CPT content, kept once an Admin accepts these terms as their license
-  # beside the AMA license (CPT-12), and dropped otherwise (CPT-09). The
+  # Medicare, noncommercial use. Nothing is downloaded or used until an Admin accepts these terms (ADR 0050). The files
+  # hold CPT content, kept only while the AMA license is accepted too (CPT-12), and dropped otherwise (CPT-09). The
   # revision of July 28, 2026 kept the same terms, on a redesigned site whose page has no main element, so the article is
   # read.
   source: https://medicare.fcso.com/help-and-references/terms-use

@@ -990,8 +990,8 @@
     {
       "code": "source_authorization_missing",
       "text": "The terms of the file it needs have not been accepted.",
-      "appliesTo": ["check", "fact"],
-      "nextSteps": []
+      "appliesTo": ["amount", "check", "fact"],
+      "nextSteps": ["suppliedRate"]
     },
     {
       "code": "source_held",

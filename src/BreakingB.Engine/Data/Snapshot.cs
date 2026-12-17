@@ -98,6 +98,9 @@ public sealed record Snapshot
     /// <summary>The releases loaded without their Level I rows (CPT-09): what they leave out says nothing about Level I codes.</summary>
     public IReadOnlySet<Guid> WithoutLevelOne { get; init; } = FrozenSet<Guid>.Empty;
 
+    /// <summary>The datasets whose own terms an Admin has accepted, as last read: a contractor's fees need them (CPT-12, ADR 0050).</summary>
+    public IReadOnlySet<string> AcceptedTerms { get; init; } = FrozenSet<string>.Empty;
+
     /// <summary>The datasets with a release that waits for its license or terms to be accepted (ING-20).</summary>
     public IReadOnlySet<string> AwaitingLicense { get; init; } = FrozenSet<string>.Empty;
 

@@ -87,14 +87,17 @@ public static class DentalNotice
     public static IReadOnlyList<string> Statements { get; } = [Read, Held];
 }
 
-/// <summary>The confirmations for a Medicare contractor's terms, accepted as the license for the Level I rows of its files (CPT-12).</summary>
+/// <summary>
+/// The confirmations for a Medicare contractor's terms, accepted before its files are used at all, and as the license for
+/// their Level I rows beside the AMA license (CPT-12, ADR 0050).
+/// </summary>
 public static class ContractorStatements
 {
     public const string Accept =
         "I have read and accept these terms, and I am authorized to accept them for myself or on behalf of my organization.";
 
     public const string Permitted =
-        "I confirm that my use of this contractor's files in this Breaking B instance, including the CPT content in them, is permitted under these terms and under the AMA license accepted here.";
+        "I confirm that my use of this contractor's files in this Breaking B instance is permitted under these terms, and that my use of the CPT content in them is also permitted under the AMA license whenever it is accepted here.";
 
     public static IReadOnlyList<string> All { get; } = [Accept, Permitted];
 }
@@ -238,16 +241,15 @@ public static class Licenses
                 contractor.Dataset,
                 $"{contractor.Title}: terms of use",
                 "The Medicare contractor that publishes the files",
-                "The Level I (CPT) rows of this contractor's fee files; also needs the AMA license",
+                "This contractor's fee files, which are used only under these terms; their Level I (CPT) rows also need the AMA license",
                 text?.SourceUrl ?? contractor.Source,
                 text?.Body,
                 text?.Sha256,
                 ContractorStatements.All,
                 accepted is null ? null : new LicenseHeld(accepted.TextSha256, accepted.AcceptedBy, Utc(accepted.AcceptedAt)),
                 accepted is null ? null : Ended(accepted, today)
-                    ?? (text is not null && text.Sha256 != accepted.TextSha256 ? "The contractor changed its terms. Read and accept the new terms." : null)
-                    ?? (ama.Holds ? null : "Not in use: the AMA license is not accepted, and these rows need both."),
-                LicenseIds.Ama,
+                    ?? (text is not null && text.Sha256 != accepted.TextSha256 ? "The contractor changed its terms. Read and accept the new terms." : null),
+                null,
                 text is null ? "Breaking B reads these terms when it first checks for the contractor's files." : null));
         }
 
@@ -256,8 +258,8 @@ public static class Licenses
 
     /// <summary>
     /// Accepts the licenses chosen, at once, each with exactly the confirmations it needs (CPT-04, CPT-11, CPT-12). A
-    /// contractor's terms need the AMA license, held or chosen with them. Accepting the AMA license keeps Upload your own
-    /// when that is the mode, and otherwise sets Download from CMS files.
+    /// license that needs another needs it held or chosen with it. Accepting the AMA license keeps Upload your own when
+    /// that is the mode, and otherwise sets Download from CMS files.
     /// </summary>
     public static async Task AcceptAsync(
         NpgsqlConnection connection, string actor, IReadOnlyList<LicenseChoice> choices, IReadOnlyList<DatasetLicense> contractors, DateOnly today)
@@ -362,8 +364,8 @@ public static class Licenses
     /// <summary>
     /// Withdraws one license. The AMA license stops CPT content at once (CPT-10); the ADA notice asks ingestion to remove
     /// dental content (CPT-11); the NUCC notice asks it to remove the taxonomy crosswalk (EDI-01); a dataset's own license,
-    /// a contractor's terms (CPT-12) or the license CMS shows for its files (ING-21), asks it to remove the Level I rows of
-    /// the dataset's files.
+    /// a contractor's terms (CPT-12) or the license CMS shows for its files (ING-21), asks it to remove the dataset's files:
+    /// all of a contractor's (ADR 0050), and the Level I rows of the others.
     /// </summary>
     public static async Task WithdrawAsync(NpgsqlConnection connection, string actor, string license, DateOnly today)
     {
