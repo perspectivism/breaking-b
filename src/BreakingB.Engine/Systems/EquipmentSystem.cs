@@ -177,7 +177,9 @@ public sealed class EquipmentSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        if (line.Line.Modifiers.Contains(Rental))
+        // Earlier rent limits a rental, and the purchase of an inexpensive or routinely purchased item rented before: used,
+        // the purchase fee less the rent paid; new, at least the new purchase fee in all (S5, 30.1.1 and its Used Rental Equipment subsection).
+        if (line.Line.Modifiers.Contains(Rental) || (line.Line.Modifiers.Any(m => m is "NU" or "UE") && IsInexpensive(line)))
         {
             draft.Check(RentalHistory, CheckStatus.Skipped, new Reason(ReasonCodes.RequiresClaimHistory), Draft.AfterFee);
         }
@@ -317,6 +319,9 @@ public sealed class EquipmentSystem : PaymentSystem
         : line.Data.Equipment.On(line.Day)?.Data.Rates.Items.TryGetValue(line.Line.Code, out var item) == true
             ? item.Any(i => i.Value.Category == "CR" && EquipmentRates.Split(i.Key).Contains(Rental))
             : null;
+
+    private static bool IsInexpensive(LineContext line) =>
+        line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == "IN") == true;
 
     private static bool IsOxygenRental(LineContext line) =>
         line.Line.Modifiers.Contains(Rental) && line.Data.Equipment.On(line.Day)?.Data.Rates.Items.GetValueOrDefault(line.Line.Code)?.Values.Any(p => p.Category == Oxygen) == true;

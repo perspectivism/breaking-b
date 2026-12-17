@@ -204,8 +204,13 @@ public sealed class EquipmentTests
         Assert.Equal([ReasonCodes.NotPublishedByCms, ReasonCodes.MueNotPublished], mue.Reasons.Codes());
         Assert.Empty(bought.Amounts[AmountKind.Allowed].BeforeEdits);
         Assert.DoesNotContain(bought.Attention, a => a.Reason == mue.Reasons[0]);
-        Assert.DoesNotContain(bought.Checks, c => c.Rule == "dmepos.rental-history");
         Assert.Equal(ReasonCodes.RequiresClaimHistory, Check(Estimate(Item(Cane, "RR")), "dmepos.rental-history").Reasons[0].Code);
+
+        // Chapter 20, 30.1.1 and its Used Rental Equipment subsection: buying an inexpensive or routinely purchased item, new or used, after renting it
+        // is paid with the rent already paid in mind; a supply bought new has no rent behind it.
+        Assert.Equal(ReasonCodes.RequiresClaimHistory, Check(bought, "dmepos.rental-history").Reasons[0].Code);
+        Assert.Equal(ReasonCodes.RequiresClaimHistory, Check(Estimate(Item(Cane, "UE")), "dmepos.rental-history").Reasons[0].Code);
+        Assert.DoesNotContain(Estimate(Item(Strips, "NU")).Checks, c => c.Rule == "dmepos.rental-history");
         Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU") with { Charge = 5 }), "dmepos.lesser-of").Status);
     }
 

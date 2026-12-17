@@ -53,8 +53,10 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(facts).ToContainTextAsync("Local amount");
         await Expect(facts).ToContainTextAsync("Assumes 1 unit.");
 
-        // Nothing could change an amount, so there is no attention list.
-        await Expect(page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" })).ToHaveCountAsync(0);
+        // Only rent already paid for the cane could change its amounts (chapter 20, 30.1.1): one attention note says so.
+        var attention = page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" });
+        await Expect(attention).ToContainTextAsync("Attention (1)");
+        await Expect(attention).ToContainTextAsync("It needs earlier claims that Breaking B cannot see.");
 
         // One bar per deductible scenario, its segments adding up to the allowed amount, and the same amounts as text.
         var met = page.GetByRole(AriaRole.Figure).Filter(new() { HasText = "Deductible met" });
