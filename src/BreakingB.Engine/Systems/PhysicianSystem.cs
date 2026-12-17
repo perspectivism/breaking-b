@@ -500,7 +500,7 @@ public sealed class PhysicianSystem : PaymentSystem
         }
 
         var (five, plusFour) = (zip[..5], zip.Length == 9 ? zip[5..] : null);
-        var (outcome, place) = places.Data.Find(five, plusFour);
+        var (outcome, place, row) = places.Data.Find(five, plusFour);
         Reason? missing = outcome switch
         {
             PlaceOutcome.NeedsPlusFour => new Reason(ReasonCodes.ZipNeedsPlusFour, ("zip", five), ("field", "zip")),
@@ -513,7 +513,8 @@ public sealed class PhysicianSystem : PaymentSystem
             return (null, [], missing);
         }
 
-        TraceFact Fact(string name, string value, string field) => new(name, value, line.Data.Places.Source(places, places.Data.RowOf(five), field, line.Day));
+        // The row that placed the line: for a ZIP code that spans localities, its nine digits' (chapter 1, 10.1.1).
+        TraceFact Fact(string name, string value, string field) => new(name, value, line.Data.Places.Source(places, row!.Value, field, line.Day));
         return (place, [Fact("Contractor", place!.Contractor, "contractor"), Fact("Locality", place.Locality, "locality")], null);
     }
 

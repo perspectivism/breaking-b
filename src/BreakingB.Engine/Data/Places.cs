@@ -27,19 +27,24 @@ public sealed class Places
     private readonly FrozenDictionary<string, SplitZip> _extended;
 
     /// <param name="zips">Every ZIP code, and whether it spans localities.</param>
-    /// <param name="extended">For those that do, every known four digits, in any order.</param>
-    public Places(IEnumerable<(string Zip, Place Place, bool Split, FileRow Row)> zips, IEnumerable<(string Zip, string PlusFour, Place Place)> extended)
+    /// <param name="extended">For those that do, every known four digits, in any order, with the row that lists them.</param>
+    public Places(IEnumerable<(string Zip, Place Place, bool Split, FileRow Row)> zips, IEnumerable<(string Zip, string PlusFour, Place Place, FileRow Row)> extended)
     {
         _zips = zips.ToFrozenDictionary(z => z.Zip, z => (z.Place, z.Split, z.Row));
         var found = new Dictionary<string, SplitZip>();
-        foreach (var (zip, plusFour, place) in extended)
+        foreach (var (zip, plusFour, place, row) in extended)
         {
             if (!found.TryGetValue(zip, out var entry))
             {
                 found[zip] = entry = new SplitZip();
             }
 
-            entry.Add(int.Parse(plusFour, NumberStyles.None, CultureInfo.InvariantCulture), place);
+            entry.Add(ushort.Parse(plusFour, NumberStyles.None, CultureInfo.InvariantCulture), place, row);
+        }
+
+        foreach (var entry in found.Values)
+        {
+            entry.Seal();
         }
 
         _extended = found.ToFrozenDictionary();
@@ -54,49 +59,69 @@ public sealed class Places
     /// <summary>Where the files list a ZIP code that <see cref="FindByFiveDigits"/> finds.</summary>
     public FileRow RowOf(string zip) => _zips[zip].Row;
 
-    /// <summary>The exact locality, for the physician fee schedule and anesthesia. A ZIP code in one locality ignores the other four digits.</summary>
-    public (PlaceOutcome Outcome, Place? Place) Find(string zip, string? plusFour = null)
+    /// <summary>
+    /// The exact locality, for the physician fee schedule and anesthesia, with the row that gives it: the ZIP code's own,
+    /// or for one that spans localities, the row of its nine digits. A ZIP code in one locality ignores the other four digits.
+    /// </summary>
+    public (PlaceOutcome Outcome, Place? Place, FileRow? Row) Find(string zip, string? plusFour = null)
     {
         if (!_zips.TryGetValue(zip, out var found))
         {
-            return (PlaceOutcome.Unknown, null);
+            return (PlaceOutcome.Unknown, null, null);
         }
 
         if (!found.Split)
         {
-            return (PlaceOutcome.Found, found.Place);
+            return (PlaceOutcome.Found, found.Place, found.Row);
         }
 
         if (plusFour is null)
         {
-            return (PlaceOutcome.NeedsPlusFour, null);
+            return (PlaceOutcome.NeedsPlusFour, null, null);
         }
 
-        return plusFour.Length == 4 && int.TryParse(plusFour, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-            && _extended.GetValueOrDefault(zip)?.Find(number) is { } place
-            ? (PlaceOutcome.Found, place)
-            : (PlaceOutcome.UnknownPlusFour, null);
+        return plusFour.Length == 4 && ushort.TryParse(plusFour, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            && _extended.GetValueOrDefault(zip)?.Find(number) is var (place, row)
+            ? (PlaceOutcome.Found, place, row)
+            : (PlaceOutcome.UnknownPlusFour, null, null);
     }
 
-    // CMS lists over a million ZIP+4 codes, but few places for each ZIP code: a byte each will do.
+    // CMS lists over a million ZIP+4 codes, but few places and files for each ZIP code: sorted four digits, with a byte for
+    // the place, a byte for the file and the row's number, about 8 bytes each.
     private sealed class SplitZip
     {
-        private readonly byte[] _index = new byte[10_000];
         private readonly List<Place> _places = [];
+        private readonly List<SourceFile> _files = [];
+        private List<(ushort PlusFour, byte Place, byte File, int Number)>? _adding = [];
+        private ushort[] _plusFours = [];
+        private byte[] _placeOf = [];
+        private byte[] _fileOf = [];
+        private int[] _numbers = [];
 
-        public void Add(int plusFour, Place place)
+        public void Add(ushort plusFour, Place place, FileRow row) =>
+            _adding!.Add((plusFour, IndexOf(_places, place), IndexOf(_files, row.File), row.Number));
+
+        public void Seal()
         {
-            var i = _places.IndexOf(place);
-            if (i < 0)
-            {
-                _places.Add(place);
-                i = _places.Count - 1;
-            }
-
-            _index[plusFour] = checked((byte)(i + 1));
+            var sorted = _adding!.OrderBy(a => a.PlusFour).ToArray();
+            (_plusFours, _placeOf, _fileOf, _numbers) = ([.. sorted.Select(a => a.PlusFour)], [.. sorted.Select(a => a.Place)], [.. sorted.Select(a => a.File)], [.. sorted.Select(a => a.Number)]);
+            _adding = null;
         }
 
-        public Place? Find(int plusFour) => _index[plusFour] is > 0 and var i ? _places[i - 1] : null;
+        public (Place Place, FileRow Row)? Find(ushort plusFour) =>
+            Array.BinarySearch(_plusFours, plusFour) is >= 0 and var at ? (_places[_placeOf[at]], new FileRow(_files[_fileOf[at]], _numbers[at])) : null;
+
+        private static byte IndexOf<T>(List<T> known, T item)
+        {
+            var i = known.IndexOf(item);
+            if (i < 0)
+            {
+                known.Add(item);
+                i = known.Count - 1;
+            }
+
+            return checked((byte)i);
+        }
     }
 }
 

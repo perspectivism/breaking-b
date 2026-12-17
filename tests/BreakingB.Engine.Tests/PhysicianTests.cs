@@ -220,7 +220,7 @@ public sealed class PhysicianTests
                 (Split, new Place("XX", "00001", "01", "urban"), true, Row("zip_locality", 3)),
                 (MentalHealthOnly, new Place("XX", "00001", "01", "urban"), false, Row("zip_locality", 4)),
             ],
-            [(Split, "0001", new Place("XX", "00001", "02", "urban"))]))),
+            [(Split, "0001", new Place("XX", "00001", "02", "urban"), Row("zip_plus_four", 1))]))),
         AcceptedTerms = new HashSet<string> { "contractor-fees-first-coast" },
 
         // Locality 01 of contractor 00001 in 2026 only; locality 02 has none. Each non-participating amount is 95 percent of
@@ -332,6 +332,13 @@ public sealed class PhysicianTests
         // Locality 02: (2 x 1.0 + 1.5 x 1.2 + 0.1 x 0.8) x 30 = 3.88 x 30 = 116.40.
         var estimate = Single(Service(Visit) with { Zip = Zip(zip) + plusFour, Setting = "nonFacility", Qualifying = false });
         Assert.Equal(expected, estimate.Amounts[AmountKind.FeeSchedule].Show());
+
+        // The trace cites the row that placed the line: for a ZIP code that spans localities, its nine digits' (chapter 1, 10.1.1).
+        if (estimate.Amounts[AmountKind.FeeSchedule].Status == AmountStatus.Available)
+        {
+            var locality = estimate.Trace.SelectMany(s => s.Facts).First(f => f.Name == "Locality");
+            Assert.Equal(plusFour is null ? Row("zip_locality", 1) : Row("zip_plus_four", 1), Assert.IsType<RowSource>(locality.Source).Row);
+        }
     }
 
     [Fact]

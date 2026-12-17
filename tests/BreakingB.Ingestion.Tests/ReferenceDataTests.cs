@@ -92,10 +92,15 @@ public sealed class ReferenceDataTests : IAsyncLifetime
 
         Assert.Null(data.Places.On(Autumn));
         var places = data.Places.On(Winter)!.Data;
-        Assert.Equal((PlaceOutcome.Found, new Place("XX", "CONTR", "01", "rural")), places.Find("ZIPSP", "0001"));
-        Assert.Equal((PlaceOutcome.NeedsPlusFour, null), places.Find("ZIPSP"));
-        Assert.All(["0002", "1", "00001", "-001", "x"], p => Assert.Equal((PlaceOutcome.UnknownPlusFour, null), places.Find("ZIPSP", p)));
-        Assert.Equal((PlaceOutcome.Unknown, null), places.Find("OTHER", "0001"));
+        var (outcome, place, row) = places.Find("ZIPSP", "0001");
+        Assert.Equal((PlaceOutcome.Found, new Place("XX", "CONTR", "01", "rural")), (outcome, place));
+
+        // A ZIP code that spans localities is placed by the row of its nine digits, which the trace cites (chapter 1, 10.1.1).
+        Assert.Equal(("zip_plus_four", Files.ZipMember.Replace('5', '9'), 2), (row!.Value.File.Table, row.Value.File.Member, row.Value.Number));
+        Assert.Equal(("zip_locality", 1), (places.Find("ZIPCD", "0001").Row!.Value.File.Table, places.Find("ZIPCD", "0001").Row!.Value.Number));
+        Assert.Equal((PlaceOutcome.NeedsPlusFour, null, null), places.Find("ZIPSP"));
+        Assert.All(["0002", "1", "00001", "-001", "x"], p => Assert.Equal((PlaceOutcome.UnknownPlusFour, null, null), places.Find("ZIPSP", p)));
+        Assert.Equal((PlaceOutcome.Unknown, null, null), places.Find("OTHER", "0001"));
 
         var equipment = data.Equipment.On(Autumn)!.Data;
         Assert.Equal(2, equipment.Rural("ZIPCD")?.Number);
@@ -132,10 +137,13 @@ public sealed class ReferenceDataTests : IAsyncLifetime
     {
         var place = new Place("XX", "CONTR", "01", "urban");
         var other = place with { Locality = "02" };
-        var places = new Places([("ZIPCD", place, false, default), ("ZIPSP", place, true, default)], [("ZIPCD", "1234", other), ("ZIPSP", "1234", other)]);
-        Assert.Equal((PlaceOutcome.Found, place), places.Find("ZIPCD"));
-        Assert.Equal((PlaceOutcome.Found, place), places.Find("ZIPCD", "1234"));
-        Assert.Equal((PlaceOutcome.Found, other), places.Find("ZIPSP", "1234"));
+        var file = new SourceFile(Guid.Empty, "zip_plus_four", "ZIP9");
+        var places = new Places([("ZIPCD", place, false, default), ("ZIPSP", place, true, default)], [("ZIPCD", "1234", other, new FileRow(file, 1)), ("ZIPSP", "1234", other, new FileRow(file, 2))]);
+        Assert.Equal((PlaceOutcome.Found, place), Placed(places.Find("ZIPCD")));
+        Assert.Equal((PlaceOutcome.Found, place), Placed(places.Find("ZIPCD", "1234")));
+        Assert.Equal((PlaceOutcome.Found, other, new FileRow(file, 2)), places.Find("ZIPSP", "1234"));
+
+        static (PlaceOutcome, Place?) Placed((PlaceOutcome Outcome, Place? Place, FileRow? Row) found) => (found.Outcome, found.Place);
 
         // Most payment systems never use them.
         Assert.Equal(place, places.FindByFiveDigits("ZIPSP"));

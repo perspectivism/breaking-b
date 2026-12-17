@@ -100,14 +100,15 @@ public sealed class ReferenceData
             FROM ref.zip_locality WHERE release_id = @release
             """,
             new { release });
-        var extended = connection.Query<(string Zip, string PlusFour, string State, string Contractor, string Locality, string Area)>(
-            "SELECT zip, plus_four, state, contractor, locality, area FROM ref.zip_plus_four WHERE release_id = @release",
+        var extendedFiles = new SourceFiles("zip_plus_four");
+        var extended = connection.Query<(string Zip, string PlusFour, string State, string Contractor, string Locality, string Area, Guid Artifact, string Member, int Row)>(
+            "SELECT zip, plus_four, state, contractor, locality, area, artifact_id, source_member, source_row FROM ref.zip_plus_four WHERE release_id = @release",
             new { release },
             buffered: false,
             commandTimeout: 0);
         return new Places(
             zips.Select(z => (z.Zip, Same(new Place(State(z.State), z.Contractor, z.Locality, z.Area)), z.Split, files.Row(z.Artifact, z.Member, z.Row))),
-            extended.Select(s => (s.Zip, s.PlusFour, Same(new Place(State(s.State), s.Contractor, s.Locality, s.Area)))));
+            extended.Select(s => (s.Zip, s.PlusFour, Same(new Place(State(s.State), s.Contractor, s.Locality, s.Area)), extendedFiles.Row(s.Artifact, s.Member, s.Row))));
     }
 
     // The ZIP code files divide two states between contractors. CMS's other files do not: the equipment
