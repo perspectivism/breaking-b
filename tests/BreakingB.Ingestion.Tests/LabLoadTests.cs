@@ -54,4 +54,55 @@ public sealed class LabLoadTests : IAsyncLifetime
             ["G0480||2026-10-01|N|12.34|[2026-10-01,2027-01-01)", "G0480|QW|2026-10-01|N|12.34|[2026-10-01,2027-01-01)", "G0476||2026-11-01|L|0.00|[2026-10-01,2027-01-01)"],
             await _bench.ListAsync<string>("SELECT concat_ws('|', code, modifier, effective, indicator, rate, service_dates) FROM ref.rate_clfs ORDER BY source_row"));
     }
+
+    // CMS revises a quarter as a new version, such as 25CLABQ3V2. Listed below the original here, it still replaces it.
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task A_revised_version_of_a_quarter_replaces_it_wherever_the_page_lists_it()
+    {
+        const string Revised = "26CLABQ4V2";
+        const string RevisedLicense = "https://www.cms.gov/apps/ama/license.asp?file=/files/zip/26clabq4v2.zip";
+        _bench.Cms.Links(
+            FakeCms.LabPage,
+            (Name, "/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files/26clabq4"),
+            (Revised, "/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files/26clabq4v2"));
+        _bench.Cms.Links($"{FakeCms.LabPage}/26clabq4v2", (Revised, RevisedLicense));
+        _bench.Cms.Page(RevisedLicense, "<h1>The terms.</h1><form action=\"/files/zip/26clabq4v2.zip\"><button>Accept</button></form>");
+        _bench.Cms.File("/files/zip/26clabq4v2.zip", Files.Zip(
+            (LabSourceTests.Member, LabSourceTests.Csv(LabSourceTests.Row("G0480", rate: "00013.00"), LabSourceTests.Row("G0480", "QW", rate: "00013.00"), LabSourceTests.Row("G0476", effective: "20261101", indicator: "L", rate: "00000.00"))),
+            ("padding", new byte[100_000])));
+        await _bench.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin')",
+            new { sha = PageText.Sha256("The terms.") });
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(Revised));
+        Assert.Equal([13.00m, 13.00m], await _bench.PricesAsync("rate_clfs", "rate", "G0480", "2026-12-01"));
+    }
+
+    // As CMS revised the third quarter of 2025: the row kept its page address, its link text became 25CLABQ3V2, and the
+    // original's row was gone.
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task A_quarter_renamed_to_its_revised_version_on_the_same_page_replaces_it()
+    {
+        const string Revised = "26CLABQ4V2";
+        const string RevisedLicense = "https://www.cms.gov/apps/ama/license.asp?file=/files/zip/26clabq4v2.zip";
+        await _bench.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@sha, 'x', 'admin')",
+            new { sha = PageText.Sha256("The terms.") });
+        await _bench.CheckAsync();
+        Assert.Equal("published", await _bench.StatusAsync(Name));
+
+        _bench.Cms.Links(FakeCms.LabPage, (Revised, "/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files/26clabq4"));
+        _bench.Cms.Links($"{FakeCms.LabPage}/26clabq4", (Revised, RevisedLicense));
+        _bench.Cms.Page(RevisedLicense, "<h1>The terms.</h1><form action=\"/files/zip/26clabq4v2.zip\"><button>Accept</button></form>");
+        _bench.Cms.File("/files/zip/26clabq4v2.zip", Files.Zip(
+            (LabSourceTests.Member, LabSourceTests.Csv(LabSourceTests.Row("G0480", rate: "00013.00"), LabSourceTests.Row("G0480", "QW", rate: "00013.00"), LabSourceTests.Row("G0476", effective: "20261101", indicator: "L", rate: "00000.00"))),
+            ("padding", new byte[100_000])));
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(Revised));
+        Assert.Equal([13.00m, 13.00m], await _bench.PricesAsync("rate_clfs", "rate", "G0480", "2026-12-01"));
+    }
 }

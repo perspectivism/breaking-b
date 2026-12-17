@@ -15,7 +15,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     private const string Columns =
         """
         id AS Id, dataset_id AS DatasetId, name AS Name, revision AS Revision, status AS Status, held_reason AS HeldReason,
-        held_detail AS HeldDetail, year AS Year, month AS Month, stated_year AS StatedYear, publisher_date AS PublisherDate,
+        held_detail AS HeldDetail, year AS Year, month AS Month, stated_year AS StatedYear, starts_on AS StartsOn, replaces AS Replaces, publisher_date AS PublisherDate,
         landing_url AS LandingUrl, link AS Link, file_url AS FileUrl, needs_license AS NeedsLicense,
         definition_version AS DefinitionVersion, duplicate_of AS DuplicateOf
         """;
@@ -54,11 +54,14 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             file = listed.File?.AbsoluteUri,
             listed.NeedsLicense,
             listed.PartOf,
+            listed.StartsOn,
+            listed.Replaces,
             now = now.UtcDateTime,
         };
         var known = await connection.ExecuteAsync(
             """
             UPDATE release.release r SET landing_url = @landing, link = @link, file_url = @file, needs_license = @NeedsLicense, part_of = @PartOf, last_listed_at = @now,
+              starts_on = CASE WHEN published_at IS NULL THEN @StartsOn ELSE starts_on END,
               publisher_date = CASE
                 WHEN published_at IS NULL AND (revision = 1 OR @Published IS DISTINCT FROM (
                   SELECT before.publisher_date FROM release.release before
@@ -73,8 +76,8 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             await connection.ExecuteAsync(
                 """
                 WITH added AS (
-                  INSERT INTO release.release (dataset_id, name, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, part_of, last_listed_at)
-                  VALUES (@dataset, @Name, @Year, @Month, @StatedYear, @Published, @landing, @link, @file, @NeedsLicense, @PartOf, @now) RETURNING id)
+                  INSERT INTO release.release (dataset_id, name, year, month, stated_year, starts_on, replaces, publisher_date, landing_url, link, file_url, needs_license, part_of, last_listed_at)
+                  VALUES (@dataset, @Name, @Year, @Month, @StatedYear, @StartsOn, @Replaces, @Published, @landing, @link, @file, @NeedsLicense, @PartOf, @now) RETURNING id)
                 INSERT INTO release.release_event (release_id, to_status, cause, actor) SELECT id, 'discovered', 'listed by the publisher', 'system' FROM added
                 """,
                 values);
@@ -149,12 +152,13 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
 
     /// <summary>A new revision of a release whose publisher replaced the file (ING-22).</summary>
     /// <param name="published">The date on the page now. One that did not change with the file is the old file's.</param>
-    public Task<Guid> AddRevisionAsync(Release release, DateOnly? published, string cause = "the publisher replaced the file") =>
+    /// <param name="startsOn">The day the page says it takes effect now, for a replacing release.</param>
+    public Task<Guid> AddRevisionAsync(Release release, DateOnly? published, DateOnly? startsOn, string cause = "the publisher replaced the file") =>
         connection.QuerySingleAsync<Guid>(
             """
             WITH added AS (
-              INSERT INTO release.release (dataset_id, name, revision, year, month, stated_year, publisher_date, landing_url, link, file_url, needs_license, part_of, last_listed_at)
-              SELECT dataset_id, name, revision + 1, year, month, stated_year,
+              INSERT INTO release.release (dataset_id, name, revision, year, month, stated_year, starts_on, replaces, publisher_date, landing_url, link, file_url, needs_license, part_of, last_listed_at)
+              SELECT dataset_id, name, revision + 1, year, month, stated_year, @startsOn, replaces,
                 nullif(@published, (SELECT before.publisher_date FROM release.release before
                   WHERE before.dataset_id = r.dataset_id AND before.name = r.name AND before.revision <= r.revision AND before.publisher_date IS NOT NULL
                   ORDER BY before.revision DESC LIMIT 1)),
@@ -165,7 +169,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
               SELECT id, 'discovered', @cause, 'system' FROM added)
             SELECT id FROM added
             """,
-            new { release.Id, published, cause });
+            new { release.Id, published, startsOn, cause });
 
     /// <summary>Records a step. A notice that the release is held stays open until the release is settled, since it may be held again.</summary>
     public Task MoveAsync(Guid release, string status, string cause, string actor, NpgsqlTransaction? transaction = null) =>

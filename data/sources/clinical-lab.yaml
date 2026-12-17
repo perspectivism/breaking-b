@@ -1,13 +1,13 @@
 dataset: clinical-lab
-version: 1
+version: 2
 title: Clinical laboratory fee schedule
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files
 releasePage: 'clinical-laboratory-fee-schedule-clfs/files/\d{2}clabq[1-4](v\d+)?$'
 links:
-  # Quarterly releases from 2026, such as 26CLABQ4, the first year whose layout was checked; a revised one adds a
-  # version, such as V2.
-  text: '(?<year>2[6-9]|[3-9]\d)CLABQ(?<quarter>[1-4])(V\d+)?'
+  # Quarterly releases from 2026, such as 26CLABQ4, the first year whose layout was checked. A revised one adds a
+  # version, such as 25CLABQ3V2, and replaces the quarter's even where the page still lists the original.
+  text: '(?<year>2[6-9]|[3-9]\d)CLABQ(?<quarter>[1-4])(?<replaces>V\d+)?'
 licensePages:
   - /license/ama?file=<path>
   - /apps/ama/license.asp?file=<path>

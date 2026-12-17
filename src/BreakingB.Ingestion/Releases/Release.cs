@@ -23,6 +23,12 @@ public sealed class Release
 
     public int? StatedYear { get; init; }
 
+    /// <summary>For a replacing release, the day its page says it takes effect, within the period its link names (ING-22).</summary>
+    public DateOnly? StartsOn { get; init; }
+
+    /// <summary>How it ranks among releases that replace the one for the same period; 0 for none.</summary>
+    public int Replaces { get; init; }
+
     public DateOnly? PublisherDate { get; init; }
 
     public required string LandingUrl { get; init; }

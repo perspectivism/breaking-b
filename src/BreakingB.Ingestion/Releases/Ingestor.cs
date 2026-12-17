@@ -345,7 +345,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             var known = (await store.ListedAsync(definition.Dataset, now)).ToDictionary(r => r.Name);
             foreach (var release in listed)
             {
-                await UpdateAsync(store, active, own, known[release.Name], release.Published, cancellationToken);
+                await UpdateAsync(store, active, own, known[release.Name], release.Published, release.StartsOn, cancellationToken);
             }
         }
 
@@ -381,11 +381,11 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
     }
 
     private async Task UpdateAsync(
-        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, DateOnly? published, CancellationToken cancellationToken)
+        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, DateOnly? published, DateOnly? startsOn, CancellationToken cancellationToken)
     {
         var artifact = await store.ArtifactAsync(release.Id);
         var unpermitted = release.HeldReason is HeldReason.License or HeldReason.Terms;
-        if (artifact is not null && !unpermitted && await ReplaceAsync(store, active, settings, release, artifact, published, cancellationToken))
+        if (artifact is not null && !unpermitted && await ReplaceAsync(store, active, settings, release, artifact, published, startsOn, cancellationToken))
         {
             return;
         }
@@ -414,7 +414,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
 
     /// <summary>Loads the file that replaced the one retrieved, if any. A duplicate's link may have been corrected, too.</summary>
     private async Task<bool> ReplaceAsync(
-        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, Artifact artifact, DateOnly? published, CancellationToken cancellationToken)
+        ReleaseStore store, ActiveDefinition active, DatasetSettings settings, Release release, Artifact artifact, DateOnly? published, DateOnly? startsOn, CancellationToken cancellationToken)
     {
         Fetched? fetched;
         try
@@ -440,7 +440,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             await store.RejectAsync(release.Id, cause, System);
         }
 
-        var revision = await store.GetAsync(await store.AddRevisionAsync(release, published, cause));
+        var revision = await store.GetAsync(await store.AddRevisionAsync(release, published, startsOn, cause));
         await _pipeline.LoadAsync(store, active, settings, revision, System, cancellationToken, fetched: fetched);
         return true;
     }

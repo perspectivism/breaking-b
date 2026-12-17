@@ -199,12 +199,12 @@ Clinical laboratory fee schedule.
 | | |
 | --- | --- |
 | Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files>, through a page for each release (`clinical-laboratory-fee-schedule-clfs/files/\d{2}clabq[1-4](v\d+)?$`) |
-| Link text | `(?<year>2[6-9]\|[3-9]\d)CLABQ(?<quarter>[1-4])(V\d+)?` |
+| Link text | `(?<year>2[6-9]\|[3-9]\d)CLABQ(?<quarter>[1-4])(?<replaces>V\d+)?` |
 | License pages | `/license/ama?file=<path>`, `/apps/ama/license.asp?file=<path>` |
 | Terms | [Read 2026-12-12](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `(PUF_)?CLFS[ _](CY)?\d{4}[ _]Q[1-4]V\d+\.csv`, separated by commas, tabs or `|`, fills `ref.rate_clfs`. Service dates: the quarter that the month its link names starts.
 
@@ -803,13 +803,13 @@ Physician fee schedule relative values.
 
 | | |
 | --- | --- |
-| Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files>, through a page for each release (`pfs-relative-value-files/rvu\d{2}[a-d]$`) |
-| Link text | `RVU(?<year>2[6-9]\|[3-9]\d)(?<quarter>[A-D])( - Updated \d{1,2}/\d{1,2}/\d{4})?( \(ZIP\))?` |
+| Listed on | <https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files>, through a page for each release (`pfs-relative-value-files/rvu\d{2}[a-d](r\d*)?$`) |
+| Link text | `RVU(?<year>2[6-9]\|[3-9]\d)(?<quarter>[A-D])(?<replaces>R\d*)?( - (Updated\|Posted) \d{1,2}/\d{1,2}/\d{4})?( \(ZIP\))?` |
 | License pages | `/license/ama?file=<path>` |
 | Terms | [Read 2026-12-11](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs, zip-locality |
-| Definition | version 5 |
+| Definition | version 6 |
 
 `PPRRVU\d{4}_[A-Za-z]{3}_nonQPP\.txt`, fixed-width, fills `ref.rate_pfs`. Service dates: the quarter that the month its link names starts. Lines with `HDR` at character 1 are skipped.
 

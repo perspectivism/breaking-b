@@ -48,7 +48,7 @@ Retrieved 2026-12-08.
 
 ## Release files
 
-S1 lists releases by year and letter: `RVU26A` to `RVU26D` for 2026, and `RVU27A`. The letter is the quarter the release takes effect: A January, B April, C July, D October. File names carry an update date, so a corrected file can have a new name. Releases from 2026 are loaded, the first year with a conversion factor for Qualifying Alternative Payment Model (APM) Participants (QPs).
+S1 lists releases by year and letter: `RVU26A` to `RVU26D` for 2026, and `RVU27A`. The letter is the quarter the release takes effect: A January, B April, C July, D October. An R after it, as in `RVU24AR`, replaces the quarter's release from the day its page states ("rates effective March 9, 2024"), and the release it replaces keeps the days before; a number after the R, as in `RVU18AR1`, is a later replacement ([decision 0048](../adr/0048-releases-that-replace-a-quarter.md)). File names carry an update date, so a corrected file can have a new name. Releases from 2026 are loaded, the first year with a conversion factor for Qualifying Alternative Payment Model (APM) Participants (QPs).
 
 Each release is a ZIP archive with the relative value file in three formats, the Geographic Practice Cost Index (GPCI) file, the localities, the anesthesia factors, the amounts for the cap at the Outpatient Prospective Payment System (OPPS) rate and the record layout (`RVU26D.pdf`, `RVU27A.pdf`). Breaking B reads, as described in its [source definition](../../data/sources/physician-fee-schedule.yaml):
 
@@ -62,7 +62,7 @@ Each release is a ZIP archive with the relative value file in three formats, the
 - Each indicator must be one of the values the layout defines, so a shifted column is refused rather than read wrongly.
 - CMS lists some services before assigning their codes, under stand-ins such as a G followed by three X's; those rows are skipped.
 - Without an accepted license, rows with Level I codes or modifiers are dropped (CPT-09). Professional-component rows carry a Level I modifier, so without a license only global and technical-component rows remain. With one, they load once an Admin accepts the license text CMS shows for the file ([decision 0046](../adr/0046-level-one-rows-of-directly-linked-files.md)).
-- The GPCI file's work column names the floor: the 2026 file notes that the 1.0 floor was extended through January 1, 2027 (Section 6208 of the Continuing Appropriations Act, 2026); the 2027 file has none. RVU26A, published while the floor ran only through January 31, 2026, lists the work GPCI both without and with it; Breaking B reads the floored one, which that extension makes right for every 2026 date.
+- The GPCI file's work column names the floor: the 2026 file notes that the 1.0 floor was extended through January 1, 2027 (Section 6208 of the Continuing Appropriations Act, 2026); the 2027 file has none. [H.R. 1520](https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm), enrolled in December 2026 after `RVU27A` was published, extends the floor through March 31, 2027 (Sec. 301). RVU26A, published while the floor ran only through January 31, 2026, lists the work GPCI both without and with it; Breaking B reads the floored one, which that extension makes right for every 2026 date.
 
 ## Formula
 
@@ -80,6 +80,8 @@ The worked example in S2 (20.1.B) contradicts its own formula, so it is never a 
 | 2027 | 32.9548 | 32.6286 |
 
 From S5, which calls the 2027 values estimates; the `RVU26D` and `RVU27A` files state the same values on every row. The engine uses the factor in the loaded release.
+
+H.R. 1520 raises payment for services from January 1 to March 31, 2027 by 1.864 percent for QPs and 2.365 percent for others (Sec. 304), and keeps the work GPCI floor for them (Sec. 301). `RVU27A`, dated 2026-12-08, predates it. Breaking B prices only from CMS's files, so until CMS publishes files that apply the law, estimates for those dates are lower than it provides; a replacing release such as `RVU27AR` loads as soon as CMS lists one ([open items](../open-items.md)).
 
 ## Facility and non-facility rates
 

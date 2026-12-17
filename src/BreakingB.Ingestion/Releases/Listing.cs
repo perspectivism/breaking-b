@@ -27,7 +27,7 @@ internal static class Listing
         }
 
         // Pages list the newest first.
-        return [.. listed.Index().OrderBy(x => x.Item.Year).ThenBy(x => x.Item.Month).ThenByDescending(x => x.Index).Select(x => x.Item)];
+        return [.. listed.Index().OrderBy(x => x.Item.Year).ThenBy(x => x.Item.Month).ThenBy(x => x.Item.Replaces).ThenByDescending(x => x.Index).Select(x => x.Item)];
     }
 
     private static async Task<ListedRelease> WithFileAsync(

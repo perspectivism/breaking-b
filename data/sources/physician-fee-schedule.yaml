@@ -1,14 +1,17 @@
 dataset: physician-fee-schedule
-version: 5
+version: 6
 title: Physician fee schedule relative values
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files
-releasePage: 'pfs-relative-value-files/rvu\d{2}[a-d]$'
+releasePage: 'pfs-relative-value-files/rvu\d{2}[a-d](r\d*)?$'
 links:
   # Releases from 2026, the first year with a conversion factor for qualifying APM participants (ADJ-10).
-  # A correction notice, such as RVU26AR, is not read.
-  text: 'RVU(?<year>2[6-9]|[3-9]\d)(?<quarter>[A-D])( - Updated \d{1,2}/\d{1,2}/\d{4})?( \(ZIP\))?'
-  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+  # An R after the quarter is a release that replaces that quarter's from the day its page states, as RVU24AR's page
+  # says "rates effective March 9, 2024" (RVU24A's: "effective January 1, 2024, through March 8, 2024"); a number after
+  # it, as in RVU18AR1, is a later replacement.
+  text: 'RVU(?<year>2[6-9]|[3-9]\d)(?<quarter>[A-D])(?<replaces>R\d*)?( - (Updated|Posted) \d{1,2}/\d{1,2}/\d{4})?( \(ZIP\))?'
+  published: '(Updated|Posted) (?<date>\d{1,2}/\d{1,2}/\d{4})'
+  startsOn: 'effective (on or after )?(?<date>[A-Z][a-z]+ \d{1,2}, \d{4})'
 download: { minimumBytes: 100000, maximumBytes: 50000000 }
 dependsOn: [hcpcs, zip-locality]
 terms:

@@ -176,6 +176,11 @@ public sealed class SourceDefinition
             throw new InvalidDataException("links.fileText is for a release page, so it needs releasePage.");
         }
 
+        if (Links.StartsOn is { } startsOn && (ReleasePage is null || !Pattern(startsOn).GetGroupNames().Contains("date")))
+        {
+            throw new InvalidDataException("links.startsOn is read on a release page, so it needs releasePage and a (?<date>) group.");
+        }
+
         foreach (var pattern in new[] { Links.Exclude, Links.Published, Links.Address, Links.FileText, ReleasePage }.OfType<string>())
         {
             _ = Pattern(pattern);
@@ -252,7 +257,10 @@ public sealed class LinkRule
 {
     /// <summary>
     /// The whole link text. The <c>year</c> group is required; <c>month</c> and <c>quarter</c> (A to D or
-    /// 1 to 4) are optional, and a <c>stated</c> group is the year the data is for, where the link says so.
+    /// 1 to 4) are optional, and a <c>stated</c> group is the year the data is for, where the link says so. A link that
+    /// matches a <c>replaces</c> group, such as CMS's RVU24AR, is a release that replaces the one for the same period: it is
+    /// listed after it, so it is used where both apply, whatever their order on the page. A number in the group ranks
+    /// replacements of the same period: RVU18AR1 after RVU18AR.
     /// </summary>
     public required string Text { get; init; }
 
@@ -291,6 +299,13 @@ public sealed class LinkRule
     /// Updated 10/15/2026" on a page for one quarter.
     /// </summary>
     public string? FileText { get; init; }
+
+    /// <summary>
+    /// On a replacing release's own page, the day it takes effect, as a <c>date</c> group ("Month d, yyyy" or
+    /// month/day/year). The release covers its period from that day, such as "rates effective March 9, 2024" within the
+    /// first quarter; a replacing release whose page states no such day is held, since the days it replaces are unknown.
+    /// </summary>
+    public string? StartsOn { get; init; }
 
     internal static readonly Regex Placeholder = new(@"\{(?<group>[a-z]+)\}", RegexOptions.CultureInvariant);
 }

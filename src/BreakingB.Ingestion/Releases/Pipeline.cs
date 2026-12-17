@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using BreakingB.Admin;
@@ -544,6 +545,20 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         if (files.Select(f => f.File.ServiceDates(link)).OfType<DateSpan>().Distinct().ToList() is not [var dates])
         {
             throw new ContentException("The files do not agree on their dates.");
+        }
+
+        // A replacing release whose page says it takes effect within its period, as CMS's RVU24AR did on March 9, 2024, covers
+        // it from that day; the release it replaces keeps the days before. Without that day, the days it replaces are unknown.
+        if (run.Release.Replaces > 0 && run.Active.Definition.Links.StartsOn is not null && run.Release.StartsOn is null)
+        {
+            throw new ContentException("It replaces a release for the same period, but its page states no day it takes effect that Breaking B can read.");
+        }
+
+        if (run.Release.StartsOn is { } starts && starts != dates.From)
+        {
+            dates = starts > dates.From && starts < dates.Until
+                ? dates with { From = starts }
+                : throw new ContentException(string.Create(CultureInfo.InvariantCulture, $"Its page says it takes effect on {starts:yyyy-MM-dd}, outside {dates.From:yyyy-MM-dd} up to {dates.Until:yyyy-MM-dd}."));
         }
 
         // A file that comes and goes with the dates must be there for the dates it is for.

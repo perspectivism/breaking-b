@@ -41,7 +41,7 @@ Each row has a code, a modifier (blank, or QW for a test waived under the Clinic
 
 ## Rates from 2027
 
-New private payer data sets the 2027 rates. From 2027 through 2029, the rate for a test may not fall by more than 15 percent a year; 2026 has no reduction (S3). CMS said it would post final 2027 rates in November 2026 (S4). The engine uses the published rates and never applies the limit itself.
+New private payer data sets the 2027 rates. 2026 has no reduction, and from 2027 through 2029 the rate for a test may not fall by more than 15 percent a year (S3). [H.R. 1520](https://www.govinfo.gov/content/pkg/BILLS-119hr1520enr/html/BILLS-119hr1520enr.htm) (Sec. 303), enrolled in December 2026, extends the period with no reduction through March 31, 2027 and starts the reductions on April 1, 2027. CMS said it would post final 2027 rates in November 2026 (S4); on 2026-12-17 the files page listed none. The engine uses the published rates and never applies the limit itself. A revised quarter, such as `25CLABQ3V2`, replaces the quarter's release ([decision 0048](../adr/0048-releases-that-replace-a-quarter.md)).
 
 ## Cost sharing
 

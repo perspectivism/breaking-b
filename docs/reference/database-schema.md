@@ -1783,6 +1783,8 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `definition_version` | integer |  |  |
 | `duplicate_of` | uuid |  |  |
 | `part_of` | text |  |  |
+| `starts_on` | date |  |  |
+| `replaces` | integer | yes | `0` |
 
 - `PRIMARY KEY (id)`
 - `UNIQUE (dataset_id, name, revision)`
@@ -1797,6 +1799,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((held_reason = ANY (ARRAY['approval'::text, 'error'::text, 'file'::text, 'layout'::text, 'license'::text, 'link'::text, 'terms'::text, 'validation'::text])))`
 - `CHECK ((held_stage = ANY (ARRAY['discovered'::text, 'downloaded'::text, 'parsed'::text, 'validated'::text, 'staged'::text])))`
 - `CHECK ((part_of <> ''::text))`
+- `CHECK ((replaces >= 0))`
 - `CHECK ((revision > 0))`
 - `CHECK ((status = ANY (ARRAY['discovered'::text, 'downloaded'::text, 'parsed'::text, 'validated'::text, 'staged'::text, 'published'::text, 'held'::text, 'rejected'::text, 'rolled_back'::text])))`
 - `INDEX btree (dataset_id, year)`

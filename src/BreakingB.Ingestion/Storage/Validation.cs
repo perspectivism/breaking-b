@@ -114,6 +114,20 @@ internal static class Validation
             return new CheckResult("dates", false, $"The dates partly overlap those of {crossing}.");
         }
 
+        // A revision that starts later than the revision in use leaves it the days between, since a revision takes back no
+        // dates; whether that is meant is for a person to say.
+        var earlierFrom = await connection.QueryFirstOrDefaultAsync<DateOnly?>(
+            """
+            SELECT lower(a.service_dates) FROM release.active_releases() a JOIN release.release before USING (id)
+            JOIN release.release r ON (r.dataset_id, r.name) = (before.dataset_id, before.name) AND before.revision < r.revision
+            WHERE r.id = @release ORDER BY before.revision DESC LIMIT 1
+            """,
+            new { release });
+        if (earlierFrom is { } start && start < dates.From)
+        {
+            return new CheckResult("dates", false, string.Create(CultureInfo.InvariantCulture, $"It starts on {dates.From:yyyy-MM-dd}, but the revision it corrects serves from {start:yyyy-MM-dd} and keeps the days between."));
+        }
+
         // Whether the correction is meant for those dates too is for a person to say. Another part of the same whole is not a
         // later release, and a revision that reads again only files an earlier revision had, such as one loaded once a license
         // is accepted (ADR 0047), corrects nothing.

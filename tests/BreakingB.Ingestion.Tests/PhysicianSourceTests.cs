@@ -284,6 +284,37 @@ public sealed class PhysicianSourceTests
         Assert.Equal(1, unlicensed.LevelOneRowsDropped);
     }
 
+    // As CMS's pages show: the index names RVU24AR, and its own page says "rates effective March 9, 2024".
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public void A_replacing_release_is_marked_and_its_page_gives_the_day_it_takes_effect()
+    {
+        var definition = Definition();
+        var index = new Uri("https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files");
+        var listed = Discovery.Read(definition, index, """
+            <main><ul><li><a href="pfs-relative-value-files/rvu27a">RVU27A</a></li><li><a href="pfs-relative-value-files/rvu27ar">RVU27AR</a></li><li><a href="pfs-relative-value-files/rvu27ar1">RVU27AR1</a></li></ul></main>
+            """);
+        Assert.Equal([("RVU27A", 1, 0), ("RVU27AR", 1, 1), ("RVU27AR1", 1, 2)], listed.Select(l => (l.Name, l.Month ?? 0, l.Replaces)));
+
+        var replacing = Discovery.ReadReleasePage(definition, listed[1], """
+            <main><p>Medicare Physician Fee Schedule rates effective February 15, 2027.</p>
+            <a href="/files/zip/rvu27ar-posted-02-16-2027.zip">RVU27AR - Posted 02/16/2027</a></main>
+            """);
+        Assert.Equal((new DateOnly(2027, 2, 15), new DateOnly(2027, 2, 16)), (replacing.StartsOn, replacing.Published));
+        Assert.Equal("https://www.cms.gov/files/zip/rvu27ar-posted-02-16-2027.zip", replacing.File?.AbsoluteUri);
+
+        // A page that links a replacing release's file too still gives RVU27A its own, and reads no day for it.
+        var original = Discovery.ReadReleasePage(definition, listed[0], """
+            <main><p>Rates effective January 1, 2027, through February 14, 2027.</p>
+            <a href="/files/zip/rvu27a-updated-02-16-2027.zip">RVU27A - Updated 02/16/2027</a>
+            <a href="/files/zip/rvu27ar-posted-02-16-2027.zip">RVU27AR - Posted 02/16/2027</a></main>
+            """);
+        Assert.Equal(("https://www.cms.gov/files/zip/rvu27a-updated-02-16-2027.zip", (DateOnly?)null), (original.File?.AbsoluteUri, original.StartsOn));
+
+        var yaml = Repository.Source("physician-fee-schedule");
+        Assert.Contains("startsOn", Assert.Throws<InvalidDataException>(() => SourceDefinition.Parse(yaml.Replace("(?<date>[A-Z][a-z]+ \\d{1,2}, \\d{4})", "[A-Z][a-z]+", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+    }
+
     private static SourceDefinition Definition() => SourceDefinition.Parse(Repository.Source("physician-fee-schedule"));
 
     private static List<SourceRecord> Read(byte[] zip, int file, SourceDefinition? definition = null)

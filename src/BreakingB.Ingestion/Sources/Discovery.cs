@@ -20,6 +20,15 @@ public sealed record ListedRelease(
 {
     /// <summary>For one part of a release published as several files, the whole it is part of.</summary>
     public string? PartOf { get; init; }
+
+    /// <summary>
+    /// How it ranks among releases that replace the one for the same period, so the higher is listed later: 0 for none, 1
+    /// for a <c>replaces</c> group without a number, and one more than its number otherwise (<see cref="LinkRule.Text"/>).
+    /// </summary>
+    public int Replaces { get; init; }
+
+    /// <summary>For a replacing release, the day its page says it takes effect (<see cref="LinkRule.StartsOn"/>).</summary>
+    public DateOnly? StartsOn { get; init; }
 }
 
 /// <summary>Finds releases on landing pages, so moved and renamed files are still found (ING-11).</summary>
@@ -94,6 +103,9 @@ public static class Discovery
                 !isReleasePage && NeedsLicense(definition, link))
             {
                 PartOf = Fill(definition.Links.PartOf),
+                Replaces = match.Groups["replaces"] is { Success: true } replaces
+                    ? 1 + (int.TryParse(string.Concat(replaces.Value.Where(char.IsAsciiDigit)), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0)
+                    : 0,
             });
         }
 
@@ -185,8 +197,12 @@ public static class Discovery
     {
         var published = definition.Links.Published is { } p ? SourceDefinition.Pattern(p) : null;
         var fileText = definition.Links.FileText is { } f ? SourceDefinition.Pattern($"^(?:{f})$") : null;
-        var links = new HtmlParser().ParseDocument(html).QuerySelectorAll("main a[href]")
-            .Where(a => fileText?.IsMatch(PageText.Clean(a.TextContent)) ?? PageText.Clean(a.TextContent).StartsWith(release.Name, StringComparison.OrdinalIgnoreCase))
+        var document = new HtmlParser().ParseDocument(html);
+        var startsOn = definition.Links.StartsOn is { } s && release.Replaces > 0
+            ? Date(SourceDefinition.Pattern(s).Match(PageText.Clean(document.QuerySelector("main")?.TextContent ?? "")).Groups["date"].Value)
+            : null;
+        var links = document.QuerySelectorAll("main a[href]")
+            .Where(a => fileText?.IsMatch(PageText.Clean(a.TextContent)) ?? Names(PageText.Clean(a.TextContent), release.Name))
             .Select(a => (Text: PageText.Clean(a.TextContent), Link: Uri.TryCreate(release.Link, a.GetAttribute("href"), out var link) ? Secure(release.Link, link) : release.Link))
             .Where(a => !SourceDefinition.Pattern(definition.ReleasePage!).IsMatch(a.Link.AbsolutePath))
             .DistinctBy(a => a.Link).ToList();
@@ -197,9 +213,15 @@ public static class Discovery
                 File = FileOf(definition, link),
                 NeedsLicense = NeedsLicense(definition, link),
                 Published = Date(published?.Match(text).Groups["date"].Value) ?? release.Published,
+                StartsOn = startsOn,
             }
-            : release;
+            : release with { StartsOn = startsOn };
     }
+
+    // The text starts with the name and goes on, if at all, with something other than a letter or digit: RVU27AR's link
+    // does not name RVU27A.
+    private static bool Names(string text, string name) =>
+        text.StartsWith(name, StringComparison.OrdinalIgnoreCase) && (text.Length == name.Length || !char.IsLetterOrDigit(text[name.Length]));
 
     // Some pages still write plain HTTP addresses for their own host, such as a license page; those are read over HTTPS
     // like the page itself. Any other plain HTTP address stays as written, so the fetcher refuses it (ING-02).

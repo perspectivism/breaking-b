@@ -10,6 +10,7 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
     internal const string Page = "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files";
     internal const string AnesthesiaPage = "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center";
     private const string Rvu27A = "RVU27A";
+    private const string Rvu27AR = "RVU27AR";
 
     private Bench _bench = null!;
 
@@ -186,9 +187,112 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         Assert.Equal(1, await bench.QueryAsync<long>("SELECT count(*) FROM ref.anesthesia_base_units"));
     }
 
+    // CMS lists a replacing release after the one it replaces (RVU24A, RVU24B, RVU24AR, ... on the relative value files page),
+    // though older years list it first (RVU12AR above RVU12A); its page states the day it takes effect: "Medicare Physician
+    // Fee Schedule rates effective March 9, 2024."
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Req", "ING-22")]
+    public async Task A_release_that_replaces_the_quarters_takes_over_from_the_day_its_page_states(bool listedFirst)
+    {
+        Release(PhysicianSourceTests.Rate2027("G0130"));
+        Replacing(listedFirst, (Rvu27AR, "February 15, 2027", ["0.30"]));
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27A));
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27AR));
+        Assert.Equal("[2027-02-15,2027-04-01)", await _bench.QueryAsync<string>("SELECT service_dates::text FROM release.release WHERE name = @Rvu27AR", new { Rvu27AR }));
+        Assert.Equal([0.25m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-14"));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-15"));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-03-31"));
+    }
+
+    // As a law that changes the quarter's payment from its first day would: the replacing release is listed by a later check.
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task A_release_that_replaces_the_quarters_from_its_first_day_replaces_all_of_it()
+    {
+        Release(PhysicianSourceTests.Rate2027("G0130"));
+        await _bench.CheckAsync();
+        Replacing(false, (Rvu27AR, "January 1, 2027", ["0.30"]));
+        await _bench.CheckAsync();
+
+        Assert.Equal("published", await _bench.StatusAsync(Rvu27AR));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-01-01"));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-03-31"));
+    }
+
+    // As CMS listed RVU18AR and then RVU18AR1: the second replacement serves from its own day.
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task A_second_replacement_serves_from_its_day_whatever_the_page_order()
+    {
+        Release(PhysicianSourceTests.Rate2027("G0130"));
+        Replacing(true, (Rvu27AR, "February 1, 2027", ["0.30"]), ("RVU27AR1", "March 1, 2027", ["0.35"]));
+        await _bench.CheckAsync();
+
+        Assert.Equal([0.25m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-01-31"));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-28"));
+        Assert.Equal([0.35m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-03-01"));
+    }
+
+    [Theory]
+    [InlineData("April 2, 2027", "2027-04-02")]
+    [InlineData(null, "no day")]
+    [Trait("Req", "ING-22")]
+    public async Task A_replacing_release_without_a_day_in_its_quarter_is_held(string? day, string detail)
+    {
+        Release(PhysicianSourceTests.Rate2027("G0130"));
+        Replacing(false, (Rvu27AR, day, ["0.30"]));
+        await _bench.CheckAsync();
+
+        Assert.StartsWith("held", await _bench.StatusAsync(Rvu27AR), StringComparison.Ordinal);
+        Assert.Contains(detail, await _bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE name = @Rvu27AR", new { Rvu27AR }), StringComparison.Ordinal);
+        Assert.Equal([0.25m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-03-31"));
+    }
+
+    // A corrected file with a later day: the revision takes the day its page states now, and since a revision takes back no
+    // dates, a person says whether the first revision should keep the days between.
+    [Fact]
+    [Trait("Req", "ING-22")]
+    public async Task A_revision_of_a_replacing_release_takes_the_day_its_page_states_now()
+    {
+        Release(PhysicianSourceTests.Rate2027("G0130"));
+        Replacing(false, (Rvu27AR, "February 15, 2027", ["0.30"]));
+        await _bench.CheckAsync();
+        Replacing(false, (Rvu27AR, "February 20, 2027", ["0.31"]));
+        await _bench.CheckAsync();
+
+        Assert.Equal("held validation", await _bench.StatusAsync(Rvu27AR, revision: 2));
+        Assert.Contains("serves from 2027-02-15", await _bench.QueryAsync<string>(
+            "SELECT detail FROM release.validation_result v JOIN release.release r ON r.id = v.release_id WHERE r.name = @Rvu27AR AND r.revision = 2 AND NOT v.passed", new { Rvu27AR }), StringComparison.Ordinal);
+        var sha256 = await _bench.QueryAsync<string>("SELECT a.sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @Rvu27AR AND r.revision = 2", new { Rvu27AR });
+        Assert.Equal("Done.", await _bench.CommandAsync("approve", Rvu27AR, sha256, revision: 2));
+        Assert.Equal("[2027-02-20,2027-04-01)", await _bench.QueryAsync<string>("SELECT service_dates::text FROM release.release WHERE name = @Rvu27AR AND revision = 2", new { Rvu27AR }));
+        Assert.Equal([0.30m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-17"));
+        Assert.Equal([0.31m], await _bench.PricesAsync("rate_pfs", "work", "G0130", "2027-02-20"));
+    }
+
     internal static byte[] AnesthesiaRelease() => Files.Zip(
         ("Anesthesia CY 2027 locality adjusted CF_28OCT26_Sheet1_508.csv", System.Text.Encoding.UTF8.GetBytes(PhysicianSourceTests.Anesthesia(2027, ""))),
         ("padding", new byte[10_000]));
+
+    // RVU27A and the releases that replace it, below it as CMS's 2024 page lists them or above it as older years do, each
+    // with the sentence its page states the day in, if any.
+    private void Replacing(bool listedFirst, params (string Name, string? Day, string[] Work)[] replacing)
+    {
+        var links = replacing.Select(r => (r.Name, $"/medicare/payment/fee-schedules/physician/pfs-relative-value-files/{r.Name.ToLowerInvariant()}")).ToList();
+        (string, string) original = (Rvu27A, "/medicare/payment/fee-schedules/physician/pfs-relative-value-files/rvu27a");
+        _bench.Cms.Links(Page, [.. listedFirst ? [.. links, original] : new[] { original }.Concat(links)]);
+        foreach (var (name, day, work) in replacing)
+        {
+            var file = $"/files/zip/{name.ToLowerInvariant()}-posted-02-16-2027.zip";
+            var sentence = day is null ? "<p>Medicare Physician Fee Schedule rates.</p>" : $"<p>Medicare Physician Fee Schedule rates effective {day}.</p>";
+            _bench.Cms.Page($"{Page}/{name.ToLowerInvariant()}", $"{sentence}<ul><li><a href=\"{file}\">{name} - Posted 02/16/2027</a></li></ul>");
+            _bench.Cms.File(file, PhysicianSourceTests.Rvu(PhysicianSourceTests.Member2027, [.. work.Select(w => PhysicianSourceTests.Rate2027("G0130", work: w))]));
+        }
+    }
 
     private void Release(params string[] lines) =>
         _bench.Cms.File("/files/zip/rvu27a-updated-11-24-2026.zip", PhysicianSourceTests.Rvu(PhysicianSourceTests.Member2027, lines));
