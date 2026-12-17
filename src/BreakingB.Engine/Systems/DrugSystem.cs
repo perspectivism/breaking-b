@@ -41,6 +41,12 @@ public sealed class DrugSystem : PaymentSystem
 
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1, "Lesser of the charge and the payment limit")];
 
+    // Insulin for a pump is supplied as durable medical equipment and billed to a DME MAC (MLN4443820), which tests claims
+    // against the DME supplier MUEs (NCCI Policy Manual, introduction); other drugs, against the practitioner edits.
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["ncci-mue-dme-supplier"];
+
+    public override EditSetting? EditSettingOf(LineContext line) => InsulinCodes.Contains(line.Line.Code) ? Engine.EditSetting.Supplier : EditSetting;
+
     public override bool Applies(LineContext line)
     {
         // In an ASC, a drug on its lists is paid to the ASC with the procedure (chapter 14, 40), not as a Part B drug.

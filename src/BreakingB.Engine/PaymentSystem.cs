@@ -38,6 +38,9 @@ public abstract class PaymentSystem
     /// <summary>The NCCI edit tables its claims are tested against (ENG-10); null for none.</summary>
     public virtual EditSetting? EditSetting => Engine.EditSetting.Practitioner;
 
+    /// <summary>The NCCI edit tables a line's claim is tested against: its system's, unless the line goes to another contractor.</summary>
+    public virtual EditSetting? EditSettingOf(LineContext line) => EditSetting;
+
     /// <summary>
     /// The datasets beyond its base amount inputs and edit tables that some of its lines read (ENG-11 tiers 2 and 3),
     /// such as a hospital's wage index or a shortage area's bonus.

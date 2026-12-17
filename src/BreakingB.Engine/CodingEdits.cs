@@ -53,13 +53,13 @@ internal static class CodingEdits
         // A line without an estimate is on the claim too; its setting is unknown, so every setting's edits see it.
         var billed = lines
             .Where(l => l.Gap is null || !Invalid.Contains(l.Gap.Code))
-            .Select(l => (Context: l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data), Settings: l.Drafts.Select(d => d.System.EditSetting).OfType<EditSetting>().ToHashSet()))
+            .Select(l => (Context: l.Drafts.FirstOrDefault()?.Line ?? new LineContext(l.Request, l.Basis, data), Settings: l.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().ToHashSet()))
             .ToList();
         foreach (var line in lines.Where(l => l.Gap is null))
         {
-            foreach (var setting in line.Drafts.Select(d => d.System.EditSetting).OfType<EditSetting>().Distinct())
+            foreach (var setting in line.Drafts.Select(d => d.System.EditSettingOf(d.Line)).OfType<EditSetting>().Distinct())
             {
-                var drafts = line.Drafts.Where(d => d.System.EditSetting == setting).ToList();
+                var drafts = line.Drafts.Where(d => d.System.EditSettingOf(d.Line) == setting).ToList();
                 var context = drafts[0].Line;
                 // NCCI edits apply to one provider's services: an assistant's lines, or another practitioner type's, are
                 // another provider's, as they are for the reductions across lines.

@@ -352,6 +352,34 @@ public sealed class DrugTests
         }
     }
 
+    // MLN4443820: insulin for a pump is supplied as durable medical equipment and billed to a DME MAC, and the NCCI Policy
+    // Manual's introduction applies MUEs to claims sent to DME MACs: the DME supplier table, not the practitioner edits.
+    // Other drugs go to the A/B MAC, against the practitioner tables. The edits are made up, so the two tables differ:
+    // 100 units of pump insulin at the synthetic $4.00 are $400.00, within the supplier's 300 and above the practitioner's 1.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void Insulin_for_a_pump_is_tested_against_the_supplier_edits_and_other_drugs_against_the_practitioners()
+    {
+        var data = World.WithEdits(
+            pairs: Pairs(edits: (Drug, Pump, '0')),
+            practitioner: Limits(limits: [(Drug, 1, 1), (Pump, 1, 1)]),
+            supplier: Limits(limits: [(Drug, 300, 1), (Pump, 300, 1)]));
+        var result = PricingEngine.Standard.Price(Request(Dose(Drug) with { Units = 2 }, Dose(Pump, "JK") with { Id = "2", Units = 100 }), data);
+        Invariants.Hold(result);
+
+        var pump = result.Requested.Estimate("2");
+        Assert.Equal("400.00", pump.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(ReasonCodes.NoEditMatched, Assert.Single(Assert.Single(pump.Checks, c => c.Rule == "common.mue").Findings).Reason.Code);
+        Assert.DoesNotContain(pump.Checks, c => c.Rule is "common.ptp-edits" or "common.add-on-edits");
+
+        var drug = result.Requested.Estimate("1");
+        Assert.Equal("0.00", drug.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(ReasonCodes.MueLineDenied, Assert.Single(Assert.Single(drug.Checks, c => c.Rule == "common.mue").Findings).Reason.Code);
+        Assert.Contains("ncci-mue-dme-supplier", PricingEngine.Standard.Datasets["part-b-drugs"]);
+    }
+
     [Fact]
     [Trait("Req", "ENG-06")]
     public void Inputs_say_what_one_unit_is()

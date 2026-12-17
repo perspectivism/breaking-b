@@ -128,7 +128,7 @@ public sealed class PricingEngine
         return new RequiredInputs([.. own, .. common.Where(c => own.All(o => o.Input != c.Input))], [.. systems.Select(s => s.Id)], evaluated.Gap, available)
         {
             Coverage = CodeCoverage.Of(data, line.Code, line.DateOfService),
-            Edits = CodingEdits.Facts(line.Code, line.DateOfService, systems.Select(s => s.EditSetting).OfType<EditSetting>(), data),
+            Edits = CodingEdits.Facts(line.Code, line.DateOfService, systems.Select(s => s.EditSettingOf(context)).OfType<EditSetting>(), data),
         };
     }
 
