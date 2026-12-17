@@ -192,7 +192,7 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
         {
             // As the first request would have left it while still arriving.
             await connection.ExecuteAsync(
-                "INSERT INTO ops.idempotency_key (identity, key, fingerprint, lease_until, expires_at) VALUES ('waiter', @key, @fingerprint, now() + interval '5 minutes', now() + interval '1 day')",
+                "INSERT INTO ops.idempotency_key (identity, key, fingerprint, attempt, lease_until, expires_at) VALUES ('waiter', @key, @fingerprint, uuidv7(), now() + interval '5 minutes', now() + interval '1 day')",
                 new { key, fingerprint = Hosting.IdempotencyKeys.Fingerprint("POST", "/api/v1/catalog/loads", JsonSerializer.SerializeToUtf8Bytes(new[] { waited })) });
         }
 

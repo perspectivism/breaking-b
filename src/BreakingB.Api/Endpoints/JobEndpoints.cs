@@ -141,6 +141,7 @@ public static class JobEndpoints
             return Problems.Invalid([new FieldError("Idempotency-Key", "Use a key of 1 to 255 characters.")]);
         }
 
+        var attempt = Guid.Empty;
         if (key is not null)
         {
             // The key's fingerprint covers the options only: the bytes are compared with the job's own keyed digest,
@@ -156,6 +157,8 @@ public static class JobEndpoints
                 case KeyState.Done:
                     return await ReplayAsync(Guid.Parse(claim.Location!.Split('/')[^1]));
             }
+
+            attempt = claim.Attempt;
         }
 
         IntakeResult made;
@@ -164,16 +167,26 @@ public static class JobEndpoints
             var levelOne = await gates.ServesLevelOneAsync(caller, context.RequestAborted);
             made = await intake.ReadAsync(
                 context.Request.Body, caller.Id, options, levelOne, await RetentionAsync(database),
-                key is null ? null : () => keys.ExtendAsync(caller.Id, key), UploadLimits.Standard, context.RequestAborted);
+                key is null ? null : () => keys.ExtendAsync(caller.Id, key, attempt),
+                key is null ? null : (connection, transaction, job) => IdempotencyKeys.CompleteAsync(connection, transaction, caller.Id, key, attempt, $"{Path}/{job}"),
+                UploadLimits.Standard, context.RequestAborted);
         }
         catch
         {
             if (key is not null)
             {
-                await keys.ReleaseAsync(caller.Id, key);
+                await keys.ReleaseAsync(caller.Id, key, attempt);
             }
 
             throw;
+        }
+
+        if (made.State == "superseded")
+        {
+            // This upload's reservation lapsed and a retry with the key took it: that retry's job is the one kept.
+            return Problems.WithRetry(
+                context, TimeSpan.FromSeconds(1), StatusCodes.Status409Conflict, "/problems/request-in-progress", "Request in progress",
+                "Another upload with this key took over while this one was read. Send it again to get that upload's job.");
         }
 
         var location = $"{Path}/{made.Job}";
@@ -185,7 +198,7 @@ public static class JobEndpoints
             // A file that cannot be read made nothing to return: the key is free for the fixed file.
             if (key is not null)
             {
-                await keys.ReleaseAsync(caller.Id, key);
+                await keys.ReleaseAsync(caller.Id, key, attempt);
             }
 
             return TypedResults.Problem(
@@ -194,11 +207,6 @@ public static class JobEndpoints
                 statusCode: StatusCodes.Status422UnprocessableEntity,
                 type: "/problems/upload-rejected",
                 extensions: new Dictionary<string, object?> { ["job"] = made.Job });
-        }
-
-        if (key is not null)
-        {
-            await keys.CompleteAsync(caller.Id, key, location, CancellationToken.None);
         }
 
         if (made.State == "queued")

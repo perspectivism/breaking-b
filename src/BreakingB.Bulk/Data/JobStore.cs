@@ -204,7 +204,7 @@ public static class JobStore
 
     /// <summary>The file was read: the job waits for review, or is queued at once with the data then in use pinned.</summary>
     public static async Task FinishReadingAsync(
-        NpgsqlConnection connection, Guid job, byte[] digest, int claims, int lines, int skipped, int flagged, bool queue, long? bundle, DateTimeOffset now) =>
+        NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid job, byte[] digest, int claims, int lines, int skipped, int flagged, bool queue, long? bundle, DateTimeOffset now) =>
         await connection.ExecuteAsync(
             """
             UPDATE job.job SET upload_digest = @digest, claims_read = @claims, lines_read = @lines, claims_skipped = @skipped,
@@ -212,7 +212,8 @@ public static class JobStore
               bundle_id = CASE WHEN @queue THEN @bundle END, queued_at = CASE WHEN @queue THEN @now END
             WHERE id = @job AND state = 'validating'
             """,
-            new { job, digest, claims, lines, skipped, flagged, queue, bundle, now });
+            new { job, digest, claims, lines, skipped, flagged, queue, bundle, now },
+            transaction);
 
     /// <summary>
     /// The file was refused: nothing read from it stays (BULK-01), including the batches saved before the refusal: lines,

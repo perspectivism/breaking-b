@@ -13,7 +13,7 @@ namespace BreakingB.Bulk.Jobs;
 /// <summary>What the caller chose when uploading (BULK-01, ENG-12).</summary>
 public sealed record UploadOptions(bool PriceAll, bool Provisional);
 
-/// <summary>How an upload ended: its job, or that the upload stopped before the job was made.</summary>
+/// <summary>How an upload ended: its job's state (review, queued or rejected), or superseded when its job was dropped.</summary>
 public sealed record IntakeResult(Guid Job, string State);
 
 /// <summary>How attaching an 835 ended (RCN-01): attached, repeated (the same file was already attached), rejected, notOpen or full.</summary>
@@ -52,9 +52,13 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
     /// an upload that stops part way leaves no job (BULK-01).
     /// </summary>
     /// <param name="heartbeat">Called now and then while bytes arrive, to keep an idempotency reservation alive.</param>
+    /// <param name="record">
+    /// Called with the job in the transaction that makes it reviewable or queued, to record the result with it (API-03),
+    /// so both are kept or neither. When it returns false, the job is dropped and the result is superseded.
+    /// </param>
     public async Task<IntakeResult> ReadAsync(
         Stream body, string owner, UploadOptions options, bool levelOneServed, TimeSpan retention,
-        Func<Task>? heartbeat, UploadLimits limits, CancellationToken cancellationToken)
+        Func<Task>? heartbeat, Func<NpgsqlConnection, NpgsqlTransaction, Guid, Task<bool>>? record, UploadLimits limits, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var key = NewUploadKey();
@@ -76,8 +80,17 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
             // Bytes after the last record count toward the digest, so a retry must match all of them.
             await hashed.DrainAsync(cancellationToken);
             await using var connection = await database.OpenConnectionAsync(CancellationToken.None);
+            await using var transaction = await connection.BeginTransactionAsync(CancellationToken.None);
+            if (record is not null && !await record(connection, transaction, job))
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                await JobStore.AbandonAsync(connection, job);
+                return new IntakeResult(job, "superseded");
+            }
+
             await JobStore.FinishReadingAsync(
-                connection, job, hmac.GetHashAndReset(), claims, lines, skipped, flagged, queue, snapshots.Current?.Bundle, clock.GetUtcNow());
+                connection, transaction, job, hmac.GetHashAndReset(), claims, lines, skipped, flagged, queue, snapshots.Current?.Bundle, clock.GetUtcNow());
+            await transaction.CommitAsync(CancellationToken.None);
             return new IntakeResult(job, queue ? "queued" : "review");
         }
         catch (UploadRejectedException e)

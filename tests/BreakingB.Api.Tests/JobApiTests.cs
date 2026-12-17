@@ -313,6 +313,103 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal(1, await api.CountJobsAsync("owner-together"));
     }
 
+    [Fact]
+    [Trait("Req", "API-03")]
+    public async Task An_upload_whose_reservation_a_retry_took_over_leaves_the_retrys_job_the_only_one()
+    {
+        var client = api.Streaming("owner-takeover");
+        var bytes = Encoding.UTF8.GetBytes(DrugCsv);
+        var paused = new PausedContent(bytes, bytes.Length / 2);
+        using var first = KeyedUpload(paused);
+        var sending = client.SendAsync(first, Cancel);
+        await HeldAsync("owner-takeover", sending);
+
+        // The first upload stalls past its reservation, as when its instance stops between reading and recording; a
+        // retry with the key takes it and makes its job.
+        await api.LapseKeyAsync("owner-takeover", "together-1");
+        using var retry = await client.SendAsync(KeyedUpload(new ByteArrayContent(bytes)), Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, retry.StatusCode);
+
+        // The first upload then finishes reading: its job is dropped, never made reviewable beside the retry's.
+        paused.Resume.SetResult();
+        using var stalled = await sending;
+        Assert.Equal(HttpStatusCode.Conflict, stalled.StatusCode);
+        Assert.Equal(1, await api.CountJobsAsync("owner-takeover"));
+        using var again = await client.SendAsync(KeyedUpload(new ByteArrayContent(bytes)), Cancel);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(retry.Headers.Location, again.Headers.Location);
+    }
+
+    [Theory]
+    [Trait("Req", "API-03")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stalled_upload_never_fills_or_frees_the_reservation_a_retry_took(bool cut)
+    {
+        var owner = cut ? "owner-takeover-cut" : "owner-takeover-done";
+        var client = api.Streaming(owner);
+        var bytes = Encoding.UTF8.GetBytes(DrugCsv);
+        var stalled = new PausedContent(bytes, bytes.Length / 2);
+        using var first = KeyedUpload(stalled);
+        using var dropped = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var firstSending = client.SendAsync(first, dropped.Token);
+        await HeldAsync(owner, firstSending);
+        await api.LapseKeyAsync(owner, "together-1");
+
+        // The retry takes the key and is still being read when the first upload finishes, or is cut off.
+        var retried = new PausedContent(bytes, bytes.Length / 2);
+        using var retry = KeyedUpload(retried);
+        var retrySending = client.SendAsync(retry, Cancel);
+        for (var waited = 0; await api.CountJobsAsync(owner) < 2; waited++)
+        {
+            Assert.True(waited < 600, "The retry never started its job.");
+            await Task.Delay(50, Cancel);
+        }
+
+        if (cut)
+        {
+            await dropped.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstSending);
+            for (var waited = 0; await api.CountJobsAsync(owner) > 1; waited++)
+            {
+                Assert.True(waited < 600, "The cut-off upload kept its job.");
+                await Task.Delay(50, Cancel);
+            }
+
+            // Its key release, which follows the job's removal, has had time to run.
+            await Task.Delay(500, Cancel);
+        }
+        else
+        {
+            stalled.Resume.SetResult();
+            using var finished = await firstSending;
+            Assert.Equal(HttpStatusCode.Conflict, finished.StatusCode);
+        }
+
+        // The retry still holds the key: the same upload is told to wait, never given the first upload's job or a new one.
+        using (var during = await client.SendAsync(KeyedUpload(new ByteArrayContent(bytes)), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, during.StatusCode);
+        }
+
+        retried.Resume.SetResult();
+        using var made = await retrySending;
+        Assert.Equal(HttpStatusCode.Accepted, made.StatusCode);
+        using var after = await client.SendAsync(KeyedUpload(new ByteArrayContent(bytes)), Cancel);
+        Assert.Equal(made.Headers.Location, after.Headers.Location);
+        Assert.Equal(1, await api.CountJobsAsync(owner));
+    }
+
+    private async Task HeldAsync(string owner, Task<HttpResponseMessage> sending)
+    {
+        for (var waited = 0; !await api.KeyHeldAsync(owner, "together-1"); waited++)
+        {
+            Assert.False(sending.IsCompleted, "The upload ended before it claimed its key.");
+            Assert.True(waited < 600, "The upload never claimed its key.");
+            await Task.Delay(50, Cancel);
+        }
+    }
+
     private static HttpRequestMessage KeyedUpload(HttpContent content)
     {
         content.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
@@ -1549,6 +1646,16 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
             command.Parameters.AddWithValue("identity", identity);
             command.Parameters.AddWithValue("key", key);
             return (bool)(await command.ExecuteScalarAsync(Cancel))!;
+        }
+
+        /// <summary>Ends the reservation an upload holds on the key, as if its lease ran out.</summary>
+        public async Task LapseKeyAsync(string identity, string key)
+        {
+            await using var command = Database.Source.CreateCommand(
+                "UPDATE ops.idempotency_key SET lease_until = now() - interval '1 second' WHERE identity = @identity AND key = @key AND location IS NULL");
+            command.Parameters.AddWithValue("identity", identity);
+            command.Parameters.AddWithValue("key", key);
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(Cancel));
         }
 
         /// <summary>A client that sends a body as it is written: without redirects, the test client does not buffer it first.</summary>

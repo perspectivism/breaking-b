@@ -379,6 +379,7 @@ public static class ApiEndpoints
             return (ProblemHttpResult)Problems.Invalid([new FieldError("Idempotency-Key", "Use a key of 1 to 255 characters.")]);
         }
 
+        var attempt = Guid.Empty;
         if (key is not null)
         {
             var fingerprint = IdempotencyKeys.Fingerprint("POST", "/api/v1/catalog/loads", body.Year is { } year ? JsonSerializer.SerializeToUtf8Bytes(new { year }) : JsonSerializer.SerializeToUtf8Bytes(body.ReleaseIds.Order().ToList()));
@@ -394,6 +395,8 @@ public static class ApiEndpoints
                     context.Response.Headers.Location = claim.Location;
                     return TypedResults.Ok(await catalog.LoadStatusAsync(id, caller.Id, caller.IsAdmin));
             }
+
+            attempt = claim.Attempt;
         }
 
         // A year is read from the catalog only after the key is claimed: a retry of a year already loaded or
@@ -406,7 +409,7 @@ public static class ApiEndpoints
             {
                 if (key is not null)
                 {
-                    await keys.ReleaseAsync(caller.Id, key);
+                    await keys.ReleaseAsync(caller.Id, key, attempt);
                 }
 
                 return (ProblemHttpResult)Problems.Invalid([new FieldError(invalid.Field, invalid.Message)]);
@@ -418,7 +421,7 @@ public static class ApiEndpoints
         {
             if (key is not null)
             {
-                await keys.ReleaseAsync(caller.Id, key);
+                await keys.ReleaseAsync(caller.Id, key, attempt);
             }
 
             throw;
@@ -427,7 +430,8 @@ public static class ApiEndpoints
         var location = $"/api/v1/catalog/loads/{status.Id}";
         if (key is not null)
         {
-            await keys.CompleteAsync(caller.Id, key, location, CancellationToken.None);
+            // A retry after a lost record joins the loads this request asked for, so no work is done twice (ING-23).
+            await keys.CompleteAsync(caller.Id, key, attempt, location, CancellationToken.None);
         }
 
         context.Response.Headers.RetryAfter = "5";

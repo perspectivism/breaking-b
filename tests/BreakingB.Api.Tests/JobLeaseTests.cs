@@ -137,7 +137,7 @@ public sealed class JobLeaseTests(JobApiTests.Factory api) : IClassFixture<JobAp
         var file = csv ?? $"claim,code,units,date,charge\nTESTCLAIM1,{TestWorld.Drug},3,2026-08-01,45\n";
         var made = await intake.ReadAsync(
             new MemoryStream(Encoding.UTF8.GetBytes(file)), JobApiTests.Factory.Owner, new UploadOptions(PriceAll: true, Provisional: false), levelOneServed: false,
-            TimeSpan.FromHours(24), heartbeat: null, UploadLimits.Standard, Cancel);
+            TimeSpan.FromHours(24), heartbeat: null, record: null, UploadLimits.Standard, Cancel);
         Assert.Equal("queued", made.State);
         return made.Job;
     }

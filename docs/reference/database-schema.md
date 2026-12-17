@@ -417,6 +417,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `lease_until` | timestamp with time zone |  |  |
 | `location` | text |  |  |
 | `expires_at` | timestamp with time zone | yes |  |
+| `attempt` | uuid | yes |  |
 
 - `PRIMARY KEY (identity, key)`
 - `CHECK (((lease_until IS NULL) <> (location IS NULL)))`
