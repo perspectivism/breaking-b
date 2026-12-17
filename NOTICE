@@ -7,3 +7,16 @@ text is in LICENSE. Breaking B is provided as is, without warranty of
 any kind; see sections 15 and 16 of the license.
 
 Third-party components keep their own copyright notices and licenses.
+
+Code sets and standards named in Breaking B belong to their owners, and
+Breaking B distributes none of their content: Current Procedural
+Terminology (CPT) is copyright and a registered trademark of the
+American Medical Association; the Code on Dental Procedures and
+Nomenclature (CDT) is copyright of the American Dental Association; the
+Official UB-04 Data Specifications are copyright of the American
+Hospital Association, for the National Uniform Billing Committee; the
+Health Care Provider Taxonomy code set is maintained by the National
+Uniform Claim Committee and copyright of the American Medical
+Association; and X12 standards are copyright of X12. A deployment loads
+such content from its publishers only under the licenses an
+administrator accepts.

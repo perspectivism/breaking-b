@@ -13,6 +13,7 @@ What Breaking B may download, keep and show. This is a description of the softwa
 - [Dental content](#dental-content)
 - [Where CPT content never goes](#where-cpt-content-never-goes)
 - [X12 transactions](#x12-transactions)
+- [UB-04 values](#ub-04-values)
 - [For contributors](#for-contributors)
 - [Related](#related)
 
@@ -127,6 +128,16 @@ Every dental row of the relative value files has status R, I or N and no relativ
 Electronic data interchange (EDI) claims and remittances use X12 formats. X12 states that "All X12 work products are copyrighted", including its implementation guides, and that using them, or using the X12 standard in a software product, needs an X12 license; it also prohibits use of its products with artificial intelligence ([X12 intellectual property use policy](https://x12.org/products/ip-use), read 2026-12-09).
 
 Breaking B accepts no X12 license and uses no source or tool that needs one: no implementation guides, data dictionaries, schemas, code lists or sample files, and no parser, library or mapping that bundles X12 definitions. Its EDI reader cites public CMS and Medicare contractor companion guides, other public CMS documents and public X12 syntax, in its own words ([ADR 0010](adr/0010-edi-parser.md)).
+
+## UB-04 values
+
+The National Uniform Billing Committee's (NUBC) Official UB-04 Data Specifications Manual, which the American Hospital Association (AHA) copyrights, defines the codes of the CMS-1450 institutional claim. Breaking B does not use the manual. To read 837I outpatient claims and 835 remittances it uses three values, as CMS and Medicare contractors publish them for every provider that bills Medicare:
+
+- Type of bill `13`, a hospital outpatient bill: the only institutional bill it prices (`CLM05-1`; Claims Processing Manual, chapter 25, form locator 4, and the CMS-1450 crosswalks of First Coast and CGS).
+- The revenue code's form, four digits: checked, never kept (`SV201`; chapter 25, form locator 42, and CGS's crosswalk).
+- Qualifier `NU`, a revenue code on a remittance line, which is never matched to a priced line (`SVC01-1`; CMS's 835 companion guide).
+
+The sources are listed in [bulk pricing and EDI](bulk-and-edi.md#sources-and-field-rules). Breaking B commits no list of UB-04 codes. The code editor files, which hold UB-04 content, load only under the license CMS shows for them ([license pages](#license-pages)).
 
 ## For contributors
 
