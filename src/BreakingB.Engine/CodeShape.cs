@@ -22,6 +22,15 @@ public static partial class CodeShape
     /// <summary>Whether a word in the text could be a Level I code. Quantities such as 10000 count too.</summary>
     public static bool MayQuoteLevelOne(string text) => LevelOneWord().IsMatch(text);
 
+    /// <summary>Whether a word in the text could be a dental code (CPT-11).</summary>
+    public static bool MayQuoteDental(string text) => DentalWord().IsMatch(text);
+
+    /// <summary>The same test in PostgreSQL, for a text column named <c>c.text</c>.</summary>
+    public const string DentalWordSql = "c.text ~ '(^|[^0-9A-Za-z])D[0-9]{4}([^0-9A-Za-z]|$)'";
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![0-9A-Za-z])D[0-9]{4}(?![0-9A-Za-z])")]
+    private static partial System.Text.RegularExpressions.Regex DentalWord();
+
     [System.Text.RegularExpressions.GeneratedRegex(@"(?<![0-9A-Za-z])[0-9]{4}[0-9A-Za-z](?![0-9A-Za-z])")]
     private static partial System.Text.RegularExpressions.Regex LevelOneWord();
 }

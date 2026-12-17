@@ -91,6 +91,11 @@ internal static class CptRemoval
         // AI explanations rewrite the ADA's descriptions, so they go with them.
         rows += await connection.ExecuteAsync("DELETE FROM search.code_explanation WHERE code ~ '^D[0-9]{4}$'", transaction: transaction);
 
+        // Embeddings of CMS passages with a dental code were sent to AI under the license; the passages stay, unembedded.
+        await connection.ExecuteAsync(
+            $"DELETE FROM search.chunk_embedding e USING search.document_chunk c WHERE c.version_id = e.version_id AND c.ordinal = e.ordinal AND {BreakingB.Engine.CodeShape.DentalWordSql}",
+            transaction: transaction);
+
         var copies = (await connection.QueryAsync<string>(
             "SELECT DISTINCT filtered_sha256 FROM release.artifact WHERE filtered_dental AND filtered_sha256 IS NOT NULL", transaction: transaction)).ToList();
         await connection.ExecuteAsync(

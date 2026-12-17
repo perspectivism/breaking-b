@@ -141,10 +141,10 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
     private async Task<(Counts Done, Unavailable? Problem, IndexRow? Moved)> StepAsync(NpgsqlConnection connection, IndexRow target, CancellationToken cancellationToken)
     {
         var passages = (await connection.QueryAsync<PassageRow>(
-            """
+            $"""
             SELECT c.version_id AS VersionId, c.ordinal, c.text
             FROM search.document_chunk c JOIN release.document_version v ON v.id = c.version_id
-            WHERE v.replaced_at IS NULL AND c.level_one = 'absent' AND c.text IS NOT NULL
+            WHERE v.replaced_at IS NULL AND c.level_one = 'absent' AND c.text IS NOT NULL{DocumentSearch.Dental}
               AND NOT EXISTS (SELECT 1 FROM search.chunk_embedding e WHERE e.index_id = @Id AND e.version_id = c.version_id AND e.ordinal = c.ordinal)
             ORDER BY c.version_id, c.ordinal LIMIT @Batch
             """,

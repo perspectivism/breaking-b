@@ -481,6 +481,24 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal((1, true, true), (kept.Item1, kept.Item2, kept.Item3));
         Assert.Contains(_bench.Archived, f => f.EndsWith(kept.Item4!, StringComparison.Ordinal));
 
+        // A CMS passage with a dental code was embedded under the license, beside one without.
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO release.document (id, title) VALUES ('synthetic-manual', 'Synthetic manual');
+            INSERT INTO release.document_version (id, document_id, url, sha256, byte_length, retrieved_at, terms_id, list_version, level_one)
+            VALUES ('00000000-0000-7000-8000-000000000091', 'synthetic-manual', 'https://www.cms.gov/synthetic.pdf', repeat('c', 64), 10, now(),
+              (SELECT id FROM release.terms LIMIT 1), 1, 'absent');
+            INSERT INTO search.document_chunk (version_id, ordinal, first_page, last_page, level_one, text) VALUES
+              ('00000000-0000-7000-8000-000000000091', 1, 1, 1, 'absent', 'Synthetic passage about ' || @Dental),
+              ('00000000-0000-7000-8000-000000000091', 2, 2, 2, 'absent', 'Synthetic passage about canes');
+            INSERT INTO search.embedding_index (id, deployment, model, dimensions, state, created_at)
+            VALUES ('00000000-0000-7000-8000-000000000092', 'synthetic', 'synthetic', 1536, 'active', now());
+            INSERT INTO search.chunk_embedding (index_id, version_id, ordinal, embedding)
+            SELECT '00000000-0000-7000-8000-000000000092', '00000000-0000-7000-8000-000000000091', o, array_fill(0.1::real, ARRAY[1536])::vector
+            FROM generate_series(1, 2) o;
+            """,
+            new { Dental });
+
         // Withdrawn: the rows go from every release, and so does the copy that kept them; the rest stays.
         await _bench.ExecuteAsync(
             """
@@ -492,6 +510,7 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_drug WHERE code = @Dental", new { Dental }));
         Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(kept.Item4!, StringComparison.Ordinal));
         Assert.Equal((false, false), await _bench.QueryAsync<(bool, bool)>("SELECT bool_or(filtered_dental), bool_or(dental_published) FROM release.artifact"));
+        Assert.Equal([2], await _bench.ListAsync<int>("SELECT ordinal FROM search.chunk_embedding"));
         Assert.StartsWith("Deleted 1 dental rows", await _bench.QueryAsync<string>(
             "SELECT o.detail FROM release.cpt_removal_outcome o JOIN ops.cpt_removal r ON r.id = o.removal_id WHERE r.scope = 'dental'"), StringComparison.Ordinal);
 

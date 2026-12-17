@@ -58,6 +58,32 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-03")]
+    [Trait("Req", "CPT-11")]
+    public async Task A_passage_with_a_dental_code_is_embedded_and_grounds_answers_only_under_the_ADA_license()
+    {
+        // Built at run time, so no file holds a dental code.
+        var dental = "D" + new string('0', 3) + "1";
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            "INSERT INTO search.document_chunk (version_id, ordinal, first_page, last_page, level_one, text) VALUES ('00000000-0000-7000-8000-000000000091', 4, 4, 4, 'absent', @text)",
+            new { text = $"Synthetic passage about periodic cleanings, {dental}" });
+        var search = new DocumentSearch(_database.Source, Gate(_foundry.Connect()));
+
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, await ScalarAsync<int>("SELECT count(*) FROM search.chunk_embedding WHERE ordinal = 4"));
+        Assert.DoesNotContain(await search.FindAsync("periodic cleanings", "question", false, TestContext.Current.CancellationToken), p => p.Ordinal == 4);
+        Assert.DoesNotContain(_foundry.Requests, r => r.Body.Contains(dental, StringComparison.Ordinal));
+
+        await connection.ExecuteAsync(
+            "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin')",
+            new { BreakingB.Admin.DentalNotice.Sha256 });
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await ScalarAsync<int>("SELECT count(*) FROM search.chunk_embedding WHERE ordinal = 4"));
+        Assert.Contains(await search.FindAsync("periodic cleanings", "question", false, TestContext.Current.CancellationToken), p => p.Ordinal == 4);
+    }
+
+    [Fact]
     [Trait("Req", "AI-02")]
     [Trait("Req", "DOC-02")]
     public async Task Passages_without_Level_I_content_and_each_description_are_embedded_once()

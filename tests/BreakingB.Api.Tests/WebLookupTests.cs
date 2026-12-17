@@ -989,6 +989,43 @@ public sealed class WebLookupTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "AI-04")]
+    [Trait("Req", "CPT-11")]
+    public async Task A_passage_with_a_dental_code_reaches_Foundry_only_under_the_ADA_license()
+    {
+        // Built at run time, so no file holds a dental code.
+        var dental = "D" + new string('0', 3) + "1";
+        _api.Web.Page(ContractorPage, $"{FeeText} Also billed with {dental}.");
+
+        // Its only passage is left out, so nothing is asked of the model past the search.
+        Foundry.Searched([ContractorPage]);
+        await _client.Post(Path, Lookup(true, [LateCane], Item("1", RateField)));
+        Assert.All(Foundry.Requests, r => Assert.DoesNotContain(dental, r.Body, StringComparison.Ordinal));
+
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ada', 'use', @Sha256, 'x', 'admin')",
+                new { DentalNotice.Sha256 });
+        }
+
+        var findingId = Finding(await RateFoundAsync(_client)).GetProperty("id").GetString();
+        Assert.Contains(Foundry.Requests, r => r.Body.Contains(dental, StringComparison.Ordinal));
+
+        // Withdrawn: a question about the finding gets the finding, without the passage it came from.
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync("UPDATE ops.license_acceptance SET withdrawn_at = now() WHERE license = 'ada'");
+        }
+
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/questions", new { question = "Where does this rate come from?", findingId, request = new { lines = new[] { PricedCane } } })).StatusCode);
+        var (_, asked) = Foundry.LastSent();
+        Assert.Contains("123.45", asked, StringComparison.Ordinal);
+        Assert.DoesNotContain(dental, asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-04")]
     [Trait("Req", "BULK-08")]
     public async Task No_ZIP_code_ever_reaches_Foundry()
     {

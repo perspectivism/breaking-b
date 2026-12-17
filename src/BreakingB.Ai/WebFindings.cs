@@ -207,9 +207,10 @@ public static partial class WebFindings
 
     /// <summary>
     /// The parts of a page worth sending: around each place the code appears, or, for a phrase, the parts sharing the
-    /// most of its words. A part that may hold Level I content is left out unless the instance may send it.
+    /// most of its words. A part that may hold Level I content is left out unless the instance may send it, and one with a
+    /// dental code unless the ADA license is confirmed (CPT-11).
     /// </summary>
-    public static IReadOnlyList<string> Passages(string text, Wanted wanted, bool levelOneAllowed)
+    public static IReadOnlyList<string> Passages(string text, Wanted wanted, bool levelOneAllowed, bool dentalAllowed)
     {
         var passages = new List<string>();
         if (wanted.Code is { } code)
@@ -243,7 +244,7 @@ public static partial class WebFindings
                 .Select(p => p.Part));
         }
 
-        return [.. passages.Where(p => levelOneAllowed || !MayHoldLevelOne(p)).Take(MostPassages)];
+        return [.. passages.Where(p => (levelOneAllowed || !MayHoldLevelOne(p)) && (dentalAllowed || !CodeShape.MayQuoteDental(p))).Take(MostPassages)];
     }
 
     /// <summary>

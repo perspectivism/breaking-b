@@ -482,7 +482,7 @@ public sealed partial class WebLookup(
         }
 
         var date = finding.EffectiveFrom ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        return (finding, WebFindings.Passages(page.Page.Text, new Wanted(finding.Kind, finding.Code, null, date), allowed));
+        return (finding, WebFindings.Passages(page.Page.Text, new Wanted(finding.Kind, finding.Code, null, date), allowed, await DentalKeptAsync(cancellationToken)));
     }
 
     /// <summary>How long a lookup an agent asked for waits for its person (MCP-01).</summary>
@@ -1157,10 +1157,11 @@ public sealed partial class WebLookup(
             allowed = (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(Destinations.Foundry);
         }
 
+        var dental = await DentalKeptAsync(cancellationToken);
         var passages = new List<(string Label, Fetched Page, string Text)>();
         foreach (var page in pages)
         {
-            foreach (var text in WebFindings.Passages(page.Page.Text, wanted, allowed).Take(WebFindings.MostPassages - passages.Count))
+            foreach (var text in WebFindings.Passages(page.Page.Text, wanted, allowed, dental).Take(WebFindings.MostPassages - passages.Count))
             {
                 passages.Add(($"P{passages.Count + 1}", page, text));
             }
