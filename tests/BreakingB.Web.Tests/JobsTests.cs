@@ -1,6 +1,7 @@
 using System.Text;
 using BreakingB.Api.Tests;
 using BreakingB.Bulk.Jobs;
+using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -179,6 +180,36 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await page.ReloadAsync();
         var row = page.GetByRole(AriaRole.Region, new() { Name = "Lines, flagged claims first" }).GetByRole(AriaRole.Row).Filter(new() { HasText = TestWorld.Visit });
         await Expect(row).ToContainTextAsync("100.00");
+    }
+
+    // ENG-09, BULK-11: priced without its CCN, the hospital's estimate is withheld, so its total has no amount, never $0.00.
+    [Fact]
+    [Trait("Req", "BULK-11")]
+    [Trait("Req", "ENG-09")]
+    public async Task A_total_no_line_has_an_amount_for_shows_none()
+    {
+        // In this world the practitioner's estimate is shown beside the hospital's, so the line keeps its payment system.
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForZipAreas);
+        try
+        {
+            var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+            await page.GotoAsync("/jobs");
+            var body = Synthetic837.OneVisitClaim().Select(s => s.Replace(Synthetic837.FakeNpi, TestWorld.FailingNpi("987654321"), StringComparison.Ordinal));
+            await AddAsync(page, Synthetic837.File(body, version: Synthetic837.Institutional), "claims.837");
+            await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+            await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+            await web.RunJobsAsync();
+            await page.ReloadAsync();
+            var total = page.GetByRole(AriaRole.Region, new() { Name = "Allowed totals" }).GetByRole(AriaRole.Row).Filter(new() { HasText = "0 of 1 line" });
+            await Expect(total.GetByRole(AriaRole.Cell).Nth(1)).ToHaveTextAsync("No amount");
+            await Expect(total).Not.ToContainTextAsync("$");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
     }
 
     // RCN-01, RCN-05, DSN-08: an 837 file dropped with the 835 that answers it becomes a job with the 835 attached; once

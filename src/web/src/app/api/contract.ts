@@ -9594,7 +9594,7 @@ export interface components {
       status: string;
     };
     SummaryTotal: {
-      allowed: string;
+      allowed: null | string;
       complete: boolean;
       dateBasis: string;
       /** Format: int32 */

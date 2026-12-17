@@ -321,7 +321,13 @@
                         }
                       </th>
                       <td>{{ dateBasis(t.dateBasis, t.referenceDate) }}</td>
-                      <td class="amount">{{ "$" + t.allowed }}</td>
+                      <td class="amount">
+                        @if (t.allowed === null) {
+                          <span class="hint">No amount</span>
+                        } @else {
+                          {{ "$" + t.allowed }}
+                        }
+                      </td>
                       <td>
                         {{ Number(t.included) }} of
                         {{ countOf(Number(t.included) + Number(t.excluded), "lines") }}

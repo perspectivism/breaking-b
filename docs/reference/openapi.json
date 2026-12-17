@@ -15012,7 +15012,10 @@
             "format": "date"
           },
           "allowed": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "included": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",

@@ -205,10 +205,11 @@ public sealed record SummaryCount(string Status, string Of, int Count);
 /// estimates are totaled apart for each reference date, as the engine's subtotals are.
 /// </summary>
 /// <param name="ReferenceDate">The day a provisional total is priced as of; null for the requested date.</param>
+/// <param name="Allowed">The sum of the included lines' allowed amounts; null when no line has one, never a zero.</param>
 /// <param name="Included">Lines whose allowed amounts the total adds.</param>
 /// <param name="Excluded">Lines the total leaves out: its own without an allowed amount, and every unpriced line whose payment system is not known.</param>
 /// <param name="Geography">national or local where the payment system has lines of both, totaled apart; otherwise null.</param>
-public sealed record SummaryTotal(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, string Allowed, int Included, int Excluded, bool Complete, string? Geography = null);
+public sealed record SummaryTotal(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, string? Allowed, int Included, int Excluded, bool Complete, string? Geography = null);
 
 /// <summary>A job's summary (BULK-11): counts by status, totals, and counts by reason code and charge review.</summary>
 public sealed record JobSummary(
@@ -232,7 +233,7 @@ public sealed record JobSummary(
         // A total leaving out an unavailable line is not complete (ENG-09); a line whose payment system is not known
         // could belong to any of them, so it counts against each.
         [.. rows.Totals.Select(t => new SummaryTotal(
-            t.PaymentSystem, t.DateBasis, t.ReferenceDate, ResultWriter.Money(t.Allowed), t.Included, t.Excluded + rows.Unplaced, t.Excluded + rows.Unplaced == 0, t.Geography))],
+            t.PaymentSystem, t.DateBasis, t.ReferenceDate, t.Allowed is { } allowed ? ResultWriter.Money(allowed) : null, t.Included, t.Excluded + rows.Unplaced, t.Excluded + rows.Unplaced == 0, t.Geography))],
         rows.Reasons,
         rows.ChargeReviews);
 }

@@ -910,6 +910,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
     [Fact]
     [Trait("Req", "EDI-02")]
     [Trait("Req", "PS-06")]
+    [Trait("Req", "ENG-09")]
     public async Task An_837I_line_without_a_matched_ccn_is_never_priced_by_its_zip_codes_area()
     {
         var snapshots = api.Services.GetRequiredService<Snapshots>();
@@ -935,6 +936,13 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
 
             // The row gives the reason its shown estimate has no allowed amount, so the reason counts find it.
             Assert.Equal("missing_input", result.GetProperty("reason").GetProperty("reason").GetString());
+
+            // Its total has no amount, never $0.00 (ENG-09, BULK-11).
+            var total = Assert.Single((await (await client.Get(location + "/summary")).JsonAsync()).GetProperty("totals").EnumerateArray());
+            Assert.Equal(("opps", JsonValueKind.Null), (total.GetProperty("paymentSystem").GetString(), total.GetProperty("allowed").ValueKind));
+            Assert.Equal((0, 1, false), (total.GetProperty("included").GetInt32(), total.GetProperty("excluded").GetInt32(), total.GetProperty("complete").GetBoolean()));
+            var summary = await (await client.Get(location + "/summary.csv")).Content.ReadAsStringAsync(Cancel);
+            Assert.EndsWith(",dollars,,0,1,no", Assert.Single(summary.Split("\r\n"), r => r.StartsWith("Allowed total,", StringComparison.Ordinal)), StringComparison.Ordinal);
             var kept = await (await client.Get(location + "/results.json?trace=true")).Content.ReadAsStringAsync(Cancel);
             Assert.DoesNotContain(ReasonCodes.CbsaFromZip, kept, StringComparison.Ordinal);
             Assert.DoesNotContain(ReasonCodes.AreaWageIndex, kept, StringComparison.Ordinal);

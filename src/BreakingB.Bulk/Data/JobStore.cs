@@ -481,7 +481,7 @@ public static class JobStore
             SELECT reason AS Reason, count(*)::int AS Lines
             FROM job.job_result WHERE job_id = @job AND reason IS NOT NULL GROUP BY reason ORDER BY reason;
             SELECT coalesce(charge_review, '') AS Status, count(*)::int AS Lines FROM job.job_result WHERE job_id = @job GROUP BY charge_review ORDER BY charge_review;
-            SELECT payment_system AS PaymentSystem, date_basis AS DateBasis, reference_date AS ReferenceDate, coalesce(sum(allowed), 0) AS Allowed,
+            SELECT payment_system AS PaymentSystem, date_basis AS DateBasis, reference_date AS ReferenceDate, sum(allowed) AS Allowed,
               count(allowed)::int AS Included, count(*) FILTER (WHERE allowed IS NULL)::int AS Excluded,
               CASE WHEN geography IN ('local', 'national') THEN geography END AS Geography
             FROM job.job_result WHERE job_id = @job AND payment_system IS NOT NULL
@@ -500,7 +500,8 @@ public static class JobStore
 
     // National and local amounts of a payment system stay apart only where it prices lines of both; one that is the same
     // everywhere then stands on its own, and otherwise goes with either. Apart, each subtotal counts every line of its
-    // date basis without an amount, as a request's subtotals list them (ENG-09, WS-01).
+    // date basis without an amount, as a request's subtotals list them (ENG-09, WS-01). A total no line has an amount
+    // for has no amount either, never a zero: a line priced at $0.00 is included and counts.
     public static List<TotalRow> ByPlace(IReadOnlyList<TotalRow> rows) =>
     [
         .. rows.GroupBy(r => r.PaymentSystem).SelectMany(system =>
@@ -508,7 +509,7 @@ public static class JobStore
             var mixed = system.Any(r => r is { Geography: "national", Included: > 0 }) && system.Any(r => r is { Geography: "local", Included: > 0 });
             return system.GroupBy(r => (r.DateBasis, r.ReferenceDate)).SelectMany(d => mixed && d.Any(r => r.Included > 0)
                 ? d.Where(r => r.Included > 0).Select(r => r with { Excluded = d.Sum(o => o.Excluded) })
-                : [new TotalRow(system.Key, d.Key.DateBasis, d.Key.ReferenceDate, d.Sum(r => r.Allowed), d.Sum(r => r.Included), d.Sum(r => r.Excluded))]);
+                : [new TotalRow(system.Key, d.Key.DateBasis, d.Key.ReferenceDate, d.Any(r => r.Included > 0) ? d.Sum(r => r.Allowed ?? 0) : null, d.Sum(r => r.Included), d.Sum(r => r.Excluded))]);
         }),
     ];
 
@@ -567,7 +568,7 @@ public sealed record ChargeReviewCount(string Status, int Lines);
 
 /// <summary>The allowed amounts of a payment system on a date basis; incomplete when some lines have none (ENG-09).</summary>
 /// <param name="Geography">national or local where the payment system has both, which are never added together; otherwise null.</param>
-public sealed record TotalRow(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, decimal Allowed, int Included, int Excluded, string? Geography = null);
+public sealed record TotalRow(string PaymentSystem, string DateBasis, DateOnly? ReferenceDate, decimal? Allowed, int Included, int Excluded, string? Geography = null);
 
 /// <param name="Unplaced">Lines with no allowed amount and no payment system: any total could need them (ENG-09).</param>
 public sealed record SummaryRows(
