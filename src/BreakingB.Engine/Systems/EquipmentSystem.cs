@@ -17,6 +17,7 @@ public sealed class EquipmentSystem : PaymentSystem
     /// <summary>42 CFR 414.226(a)(1): oxygen equipment's rent is paid for at most 36 months of continuous use.</summary>
     internal const string OxygenRental = "dmepos.oxygen-rental";
     internal const string Nutrition = "dmepos.nutrition";
+    internal const string OxygenContents = "dmepos.oxygen-contents";
     internal const string OxygenFlow = "dmepos.oxygen-flow";
     internal const string PortableOxygen = "dmepos.portable-oxygen";
     internal const string RentalHistory = "dmepos.rental-history";
@@ -54,7 +55,7 @@ public sealed class EquipmentSystem : PaymentSystem
     // The fee schedule, and the ZIP code's state.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["dmepos", "hcpcs", "zip-locality"];
 
-    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new PortableOxygenRule(1), new ChargeCap(LesserOf, 2)];
+    public override IReadOnlyList<Adjustment> Adjustments { get; } = [new PortableOxygenRule(1), new OxygenContentsRule(2), new ChargeCap(LesserOf, 3)];
 
     /// <summary>DMEPOS claims go to a DME MAC, which tests them against the DME supplier MUEs (ENG-10).</summary>
     public override EditSetting? EditSetting => Engine.EditSetting.Supplier;

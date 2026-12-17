@@ -47,6 +47,9 @@ public sealed class EquipmentTests
         Item(Portable, "RR QF", "OX", 40),
         .. new[] { "E0424", "E0439", "E1391" }.Select(c => Item(c, "RR", "OX", 80)),
 
+        // Synthetic stationary gaseous contents.
+        Item("E0441", string.Empty, "OX", 70),
+
         // Synthetic: CMS publishes no QG row; this one tests that a published flow amount is not adjusted again.
         Item("E0424", "QG RR", "OX", 125),
         .. Chairs.Select(c => Item(c, "RR", "CR", 150)),
@@ -281,6 +284,35 @@ public sealed class EquipmentTests
     public void Oxygen_equipment_rent_ends_after_thirty_six_months(int month, string fee)
     {
         Assert.Equal(fee, Estimate(Item(Concentrator, "RR") with { RentalMonth = month }).Show()[0]);
+    }
+
+    // A52514, Oxygen contents: "No payment can be made for oxygen contents in a month in which payment is made for
+    // stationary equipment." A rent billed on August 10 covers the month to September 10; its 37th month is not paid.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "dmepos.oxygen-contents")]
+    [InlineData(Concentrator, 0, null, ReasonCodes.MedicareDoesNotPay)]
+    [InlineData("E0424", 30, 36, ReasonCodes.MedicareDoesNotPay)]
+    [InlineData(Concentrator, 31, null, "70.00")]
+    [InlineData(Concentrator, 0, 37, "70.00")]
+    [InlineData(Portable, 0, null, "70.00")]
+    public void Oxygen_contents_are_not_paid_in_a_month_the_stationary_equipment_is_rented(string equipment, int days, int? month, string allowed)
+    {
+        var result = PricingEngine.Standard.Price(Request(Rental("1", equipment, string.Empty, Day) with { RentalMonth = month }, Item("E0441") with { Id = "2", DateOfService = Day.AddDays(days) }), World);
+        Invariants.Hold(result);
+        var contents = result.Requested.Estimate("2");
+        Assert.Equal(["70.00", allowed], contents.Show()[..2]);
+        var check = Check(contents, "dmepos.oxygen-contents");
+        Assert.Equal(allowed == ReasonCodes.MedicareDoesNotPay ? (CheckStatus.Checked, null) : (CheckStatus.Skipped, ReasonCodes.RequiresClaimHistory), (check.Status, check.Reasons.Count > 0 ? check.Reasons[0].Code : null));
+    }
+
+    // Only a rent includes the contents: stationary equipment billed otherwise leaves them to claims history.
+    [Fact]
+    [Trait("Rule", "dmepos.oxygen-contents")]
+    public void Oxygen_contents_beside_stationary_equipment_not_rented_are_priced()
+    {
+        var result = PricingEngine.Standard.Price(Request(Item(Concentrator, "NU"), Item("E0441") with { Id = "2" }), World);
+        Assert.Equal("70.00", result.Requested.Estimate("2").Show()[1]);
     }
 
     // Standard power wheelchairs and groups 1 to 3 in the October 2026 HCPCS file. Group 4 has no amounts in the fee schedule.

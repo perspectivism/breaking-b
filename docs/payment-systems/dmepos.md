@@ -27,6 +27,7 @@ Retrieved 2026-12-08.
 | S5 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) |
 | S6 | [Medicare Learning Network (MLN) Matters MM14697](https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf): calendar year 2027 update |
 | S7 | [42 Code of Federal Regulations (CFR) 414.202](https://www.ecfr.gov/current/title-42/section-414.202), [414.210](https://www.ecfr.gov/current/title-42/section-414.210), [414.226](https://www.ecfr.gov/current/title-42/section-414.226) and [414.229](https://www.ecfr.gov/current/title-42/section-414.229): definitions, general rules, oxygen and capped rental, as of 2026-12-07 |
+| S8 | [Oxygen and Oxygen Equipment, policy article A52514](https://www.cms.gov/medicare-coverage-database/view/article.aspx?articleId=52514) (DME MACs; revision effective 2023-04-01, retrieved 2026-12-17) |
 
 ## Release files
 
@@ -66,6 +67,8 @@ Breaking B looks in this order and takes the first amount it finds for the code 
 Of the modifiers on the line, those that any amount in the release depends on must match a published combination exactly; otherwise there is no price. One with no payment rule here changes nothing, and is reported.
 
 **Oxygen.** Modifiers for less than 1 liter a minute halve the stationary amount, and for more than 4 raise it by half (S5, 130.6). Above 4 liters, Medicare pays that increase or the portable equipment, whichever is higher, never both (S7, 414.226(g)(2)). So QG and QR cannot be used with portable equipment within 30 days; QF and QB, whose published amounts allow for it, go on both lines (S5, 130.6). The October 2026 and January 2027 fee files publish rows for QF and QB but none for the other flow modifiers (checked 2026-12-16); should CMS publish one, Breaking B takes its amount as is and applies no share again. Breaking B gives no amount for lines that contradict this. Since the flow can change from month to month, it compares a QF or QB line with the one nearest in date; of two as near on different days, the one that agrees.
+
+**Oxygen contents.** "No payment can be made for oxygen contents in a month in which payment is made for stationary equipment" (S8): the rent of stationary equipment (E0424, E0439, E1390, E1391) includes stationary and portable contents. Breaking B pays nothing for contents (E0441 to E0444, E0447) dated within the month from the date of a stationary rental (RR) on the same request, in months 1 to 36 or a month not entered. Other contents are priced, and the check says claims history is needed: they are paid apart only after the stationary rent ends, for equipment the patient owns, or with portable equipment alone (S8).
 
 Codes not adjusted with competitive bidding information have amounts only in the non-rural columns (S3), and rural fees do not apply in non-continental areas. So a rural ZIP code uses the rural amount only where one is published.
 
@@ -112,7 +115,7 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 ## Inputs, limits and validation
 
 - **Inputs:** code, date of service, the beneficiary's state and ZIP code, modifiers, units, charge; new, used or rental; rental month.
-- **Needs claim history (PS-05):** months already rented, earlier payments toward a purchase cap, and whether oxygen use was continuous. An oxygen equipment rental (RR) for a rental month after the 36th is paid nothing (S7, 414.226(a)(1)); contents are not limited.
+- **Needs claim history (PS-05):** months already rented, earlier payments toward a purchase cap, and whether oxygen use was continuous. An oxygen equipment rental (RR) for a rental month after the 36th is paid nothing (S7, 414.226(a)(1)); contents are not limited, and are paid apart only in a month with no stationary rent (S8).
 - **History:** S1 lists earlier releases; how far back is not checked.
 - **Rounding:** to the cent after each calculated step; no CMS source states it. Charges are in dollars and cents.
 - **Units:** the amount for one, times the units.

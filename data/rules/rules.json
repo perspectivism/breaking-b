@@ -1,5 +1,10 @@
 {
   "sources": {
+    "a52514": {
+      "title": "Oxygen and Oxygen Equipment, policy article A52514 (DME MACs, revision effective 2023-04-01)",
+      "url": "https://www.cms.gov/medicare-coverage-database/view/article.aspx?articleId=52514",
+      "retrieved": "2026-12-17"
+    },
     "add-on-edits": {
       "title": "Medicare NCCI Add-on Code Edits",
       "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits",
@@ -621,6 +626,20 @@
         {
           "document": "cfr-414-226",
           "section": "(g)"
+        }
+      ]
+    },
+    {
+      "id": "dmepos.oxygen-contents",
+      "system": "dmepos",
+      "name": "Oxygen contents in a month the stationary equipment is rented",
+      "status": "partial",
+      "limits": "Lines priced together: contents (E0441 to E0444, E0447) within a month that a stationary rental (E0424, E0439, E1390 or E1391 with RR, in months 1 to 36 or a month not entered) of the request begins are not paid. Otherwise needs claims history: contents are paid apart only after that rent ends, for equipment the patient owns, or with portable equipment alone.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "a52514",
+          "section": "Oxygen contents"
         }
       ]
     },
