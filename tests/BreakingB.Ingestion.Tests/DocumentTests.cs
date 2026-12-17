@@ -118,6 +118,33 @@ public sealed class DocumentTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "CPT-06")]
+    [Trait("Req", "DOC-02")]
+    public async Task Passages_that_may_hold_Level_I_content_keep_their_words_while_CPT_content_is_kept_and_lose_them_on_removal()
+    {
+        const string Passages = "SELECT concat_ws(' ', section, level_one, text IS NOT NULL) FROM search.document_chunk ORDER BY ordinal";
+        await _bench.ExecuteAsync("INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')");
+        Cms.Pdf(Manual, Pdf(ManualPage, SecondPage));
+        await CheckAsync(ManualList());
+        Assert.Equal(["10.1 absent t", "20 unknown t", "20.1 unknown t", "30 unknown t", "30.1 unknown t"], await _bench.ListAsync<string>(Passages));
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM search.document_chunk WHERE heading IS NULL"));
+
+        // Embedded under the AI use of CPT; the removal takes the words and vectors of all but the passage free of it.
+        await _bench.ExecuteAsync(
+            """
+            INSERT INTO search.embedding_index (id, deployment, model, dimensions, state, created_at)
+            VALUES ('00000000-0000-7000-8000-000000000092', 'synthetic', 'synthetic', 1536, 'active', now());
+            INSERT INTO search.chunk_embedding (index_id, version_id, ordinal, embedding)
+            SELECT '00000000-0000-7000-8000-000000000092', version_id, ordinal, array_fill(0.1::real, ARRAY[1536])::vector FROM search.document_chunk;
+            INSERT INTO ops.cpt_removal (requested_by) VALUES ('admin');
+            """);
+        Assert.True(await _bench.Ingestor.RemoveCptContentAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(["10.1 absent t", "20 unknown f", "20.1 unknown f", "30 unknown f", "30.1 unknown f"], await _bench.ListAsync<string>(Passages));
+        Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM search.document_chunk WHERE heading IS NOT NULL"));
+        Assert.Equal(["10.1"], await _bench.ListAsync<string>("SELECT c.section FROM search.chunk_embedding e JOIN search.document_chunk c USING (version_id, ordinal)"));
+    }
+
+    [Fact]
     [Trait("Req", "DOC-02")]
     public async Task Document_nobody_reviewed_counts_as_holding_licensed_content()
     {
@@ -323,11 +350,15 @@ public sealed class DocumentTests : IAsyncLifetime
         var list = $"#1\n  - id: claims-manual-12\n    title: Chapter 12\n    url: https://www.cms.gov{Manual}\n    sections: true\n";
         await CheckAsync(list);
         Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM release.payment_modifier_reading"));
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM search.document_chunk WHERE text IS NOT NULL"));
 
         await _bench.ExecuteAsync("INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')");
         await CheckAsync(list);
         Assert.Equal(2, Cms.FilesSent);
         Assert.Equal(1, await _bench.QueryAsync<int>("SELECT count(*) FROM release.document_version"));
+
+        // Its passages, which may hold Level I content, now keep their words (DOC-02).
+        Assert.Equal(0, await _bench.QueryAsync<int>("SELECT count(*) FROM search.document_chunk WHERE text IS NULL OR heading IS NULL AND section IS NOT NULL"));
         Assert.Equal(
             [
                 "no-adjustment|QA,QB,QC|20.5|1", "reduced-services|QE|40.2|1", "return-to-operating-room|QF|40.2|1",

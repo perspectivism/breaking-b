@@ -78,6 +78,25 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
     public Task<bool> KeepsCptAsync() =>
         connection.QuerySingleAsync<bool>("SELECT EXISTS (SELECT FROM ops.setting WHERE key = 'cpt' AND value->>'mode' IN ('download','upload'))");
 
+    /// <summary>Whether the version in use has passages kept without their text, as CPT content was not kept then (DOC-02).</summary>
+    public Task<bool> WithholdsTextAsync(string document) =>
+        connection.QuerySingleAsync<bool>(
+            """
+            SELECT EXISTS (SELECT FROM search.document_chunk c JOIN release.document_version v ON v.id = c.version_id
+              WHERE v.document_id = @document AND v.replaced_at IS NULL AND c.text IS NULL)
+            """,
+            new { document });
+
+    /// <summary>Gives the passages of the version in use kept without their text the text read again from the same file.</summary>
+    public Task KeepTextAsync(string document, IReadOnlyList<Chunk> chunks) =>
+        connection.ExecuteAsync(
+            """
+            UPDATE search.document_chunk c SET heading = x.heading, text = x.text
+            FROM release.document_version v, unnest(@ordinals, @headings, @texts) AS x(ordinal, heading, text)
+            WHERE v.id = c.version_id AND v.document_id = @document AND v.replaced_at IS NULL AND c.ordinal = x.ordinal AND c.text IS NULL
+            """,
+            new { document, ordinals = chunks.Select((_, i) => i + 1).ToArray(), headings = chunks.Select(c => c.Heading).ToArray(), texts = chunks.Select(c => c.Text).ToArray() });
+
     /// <summary>Whether the version in use has had its payment modifiers read.</summary>
     public Task<bool> HasReadingsAsync(string document) =>
         connection.QuerySingleAsync<bool>(
@@ -120,9 +139,13 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             """,
             new { dataset });
 
-    /// <summary>Puts a version in use. Of the one before, only the record stays.</summary>
+    /// <summary>
+    /// Puts a version in use. Of the one before, only the record stays. A passage that may hold Level I content keeps its
+    /// text only while CPT content is kept (DOC-02).
+    /// </summary>
     public async Task ReplaceAsync(
-        DocumentDefinition document, DocumentFile file, IReadOnlyList<Chunk> chunks, DocumentList list, IReadOnlyList<PaymentModifierReading> readings)
+        DocumentDefinition document, DocumentFile file, IReadOnlyList<Chunk> chunks, DocumentList list, IReadOnlyList<PaymentModifierReading> readings,
+        bool keepsCpt)
     {
         var free = chunks.Select(c => document.IsFree(c, file.Sha256)).ToArray();
         await using var transaction = await connection.BeginTransactionAsync();
@@ -156,7 +179,7 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
             },
             transaction);
 
-        // What may be licensed leaves only its place.
+        // What may be licensed leaves only its place, unless CPT content is kept.
         await connection.ExecuteAsync(
             """
             INSERT INTO search.document_chunk (version_id, ordinal, section, heading, first_page, last_page, level_one, text)
@@ -167,11 +190,11 @@ internal sealed class DocumentStore(NpgsqlConnection connection)
                 version,
                 ordinal = i + 1,
                 c.Section,
-                heading = free[i] ? c.Heading : null,
+                heading = free[i] || keepsCpt ? c.Heading : null,
                 c.FirstPage,
                 c.LastPage,
                 levelOne = free[i] ? "absent" : "unknown",
-                text = free[i] ? c.Text : null,
+                text = free[i] || keepsCpt ? c.Text : null,
             }),
             transaction);
         await InsertReadingsAsync(version, readings, transaction);

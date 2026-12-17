@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using BreakingB.Admin;
 using Dapper;
 using Npgsql;
 
@@ -43,14 +44,15 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
         }
 
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        await CleanAsync(connection);
+        var levelOne = (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(Destinations.Foundry);
+        await CleanAsync(connection, levelOne);
         var target = await TargetAsync(connection, role);
         var passages = 0;
         var descriptions = 0;
         var probed = false;
         while (true)
         {
-            var (done, problem, moved) = await StepAsync(connection, target, cancellationToken);
+            var (done, problem, moved) = await StepAsync(connection, target, levelOne, cancellationToken);
             passages += done.Passages;
             descriptions += done.Descriptions;
             target = moved ?? target;
@@ -137,21 +139,24 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
             ?? await CreateAsync(connection, role, null);
     }
 
-    /// <summary>Embeds one batch of what the target lacks: passages first, then descriptions.</summary>
-    private async Task<(Counts Done, Unavailable? Problem, IndexRow? Moved)> StepAsync(NpgsqlConnection connection, IndexRow target, CancellationToken cancellationToken)
+    /// <summary>
+    /// Embeds one batch of what the target lacks: passages first, those that may hold Level I content only under the AI use
+    /// of CPT for Foundry (DOC-02), then descriptions.
+    /// </summary>
+    private async Task<(Counts Done, Unavailable? Problem, IndexRow? Moved)> StepAsync(NpgsqlConnection connection, IndexRow target, bool levelOne, CancellationToken cancellationToken)
     {
         var passages = (await connection.QueryAsync<PassageRow>(
             $"""
-            SELECT c.version_id AS VersionId, c.ordinal, c.text
+            SELECT c.version_id AS VersionId, c.ordinal, c.text, c.level_one <> 'absent' AS LevelOne
             FROM search.document_chunk c JOIN release.document_version v ON v.id = c.version_id
-            WHERE v.replaced_at IS NULL AND c.level_one = 'absent' AND c.text IS NOT NULL{DocumentSearch.Dental}
+            WHERE v.replaced_at IS NULL AND {DocumentSearch.Sendable}
               AND NOT EXISTS (SELECT 1 FROM search.chunk_embedding e WHERE e.index_id = @Id AND e.version_id = c.version_id AND e.ordinal = c.ordinal)
             ORDER BY c.version_id, c.ordinal LIMIT @Batch
             """,
-            new { target.Id, Batch })).ToList();
+            new { target.Id, Batch, levelOne })).ToList();
         if (passages.Count > 0)
         {
-            var (vectors, problem, moved) = await EmbedAsync(connection, target, [.. passages.Select(p => p.Text)], cancellationToken);
+            var (vectors, problem, moved) = await EmbedAsync(connection, target, [.. passages.Select(p => p.Text)], cancellationToken, passages.Any(p => p.LevelOne));
             if (vectors is null)
             {
                 return (new Counts(0, 0), problem, moved);
@@ -195,9 +200,9 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
     /// new index for that version, which then becomes the target.
     /// </summary>
     private async Task<(IReadOnlyList<ReadOnlyMemory<float>>? Vectors, Unavailable? Problem, IndexRow? Moved)> EmbedAsync(
-        NpgsqlConnection connection, IndexRow target, IReadOnlyList<string> texts, CancellationToken cancellationToken)
+        NpgsqlConnection connection, IndexRow target, IReadOnlyList<string> texts, CancellationToken cancellationToken, bool levelOne = false)
     {
-        var outcome = await gate.EmbedAsync(new EmbedRequest(Feature, texts) { Deployment = target.Deployment }, cancellationToken);
+        var outcome = await gate.EmbedAsync(new EmbedRequest(Feature, texts) { Deployment = target.Deployment, LevelOne = levelOne }, cancellationToken);
         if (outcome.Result is not { } result)
         {
             return (null, outcome.Problem, null);
@@ -257,13 +262,17 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
         await connection.ExecuteAsync("UPDATE search.embedding_index SET state = 'retired', retired_at = @now WHERE id = @id", new { id, now = clock.GetUtcNow() });
 
     /// <summary>Drops indexes past the rollback window, and vectors of passages whose document was replaced.</summary>
-    private async Task CleanAsync(NpgsqlConnection connection) =>
+    // A passage that may no longer be sent loses its vectors too: one with Level I content once the AI use of CPT no
+    // longer covers Foundry, one with a dental code once the ADA license is withdrawn (DOC-02, CPT-10, CPT-11).
+    private async Task CleanAsync(NpgsqlConnection connection, bool levelOne) =>
         await connection.ExecuteAsync(
-            """
+            $"""
             DELETE FROM search.embedding_index WHERE state = 'retired' AND retired_at <= @since;
             DELETE FROM search.chunk_embedding e USING release.document_version v WHERE v.id = e.version_id AND v.replaced_at IS NOT NULL;
+            DELETE FROM search.chunk_embedding e USING search.document_chunk c
+              WHERE c.version_id = e.version_id AND c.ordinal = e.ordinal AND NOT ({DocumentSearch.Sendable});
             """,
-            new { since = clock.GetUtcNow() - RollbackWindow });
+            new { since = clock.GetUtcNow() - RollbackWindow, levelOne });
 
     /// <summary>The hex SHA-256 of a description, as the database computes it for the lookup.</summary>
     public static string Hash(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -276,7 +285,7 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
 
     public sealed record IndexRow(Guid Id, string Deployment, string Model, string? ModelVersion, string State);
 
-    private sealed record PassageRow(Guid VersionId, int Ordinal, string Text);
+    private sealed record PassageRow(Guid VersionId, int Ordinal, string Text, bool LevelOne);
 
     private sealed record Counts(int Passages, int Descriptions);
 }

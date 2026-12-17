@@ -253,20 +253,20 @@ Some files hold CPT content, which needs a license. The [terms and license](data
 
 A file of CPT rows only, such as the anesthesia base units, leaves no rows in step 3: its release is held as a `file` problem that says so, until an Admin who holds a license uploads it.
 
-**Removal (CPT-06).** When an Admin removes CPT content, the next `ingest` command deletes, in one transaction, every loaded row whose code or modifier is Level I and every archived original that has a filtered copy, then publishes a new bundle, so every replica stops pricing with them. Its outcome, with the counts, is in `release.cpt_removal_outcome`. [CPT content](data-licensing.md#cpt-content)
+**Removal (CPT-06).** When an Admin removes CPT content, the next `ingest` command deletes, in one transaction, every loaded row whose code or modifier is Level I, every archived original that has a filtered copy, and the words and embeddings of document passages that may hold CPT content, then publishes a new bundle, so every replica stops pricing with them. Its outcome, with the counts, is in `release.cpt_removal_outcome`. [CPT content](data-licensing.md#cpt-content)
 
 ## CMS documents
 
 Answers about a price will cite CMS's own words (DOC-01): manual chapters, notices, and the notes inside a release. `data/documents/documents.yaml` lists them, and [the inventory](reference/dataset-inventory.md#documents) shows the list. At each check a changed document replaces its last version in `search.document_chunk`, as passages of at most about 4,000 characters that keep to one section of a manual. The record of each version stays: its address, checksum, revision and when it was retrieved. A document that cannot be read leaves a notice, and its last version in use.
 
-**Licensed content (DOC-02).** Manuals quote CPT codes, so a passage keeps its words only if both are true:
+**Licensed content (DOC-02).** Manuals quote CPT codes. While CPT content is kept (Download from CMS files or Upload your own), every passage keeps its words, and one put in use before then gets them at the next check. Otherwise a passage keeps its words only if both are true:
 
 - Somebody searched that section, or that exact file, and recorded it in the list as free of CPT content. The list names the revisions that were searched, so a section CMS changes later is not covered, and a new version of the list withholds every passage until it is read again. The search was not a full reading, so a description with no code near it could be missed.
 - A scan finds no word shaped like a CPT code or modifier, and no mention of CPT or its owner. Numbers of laws and notices are allowed.
 
-Any other passage is listed by section and page alone. The documents themselves are not archived.
+Any other passage is listed by section and page alone. Either way, a passage that is not surely free of CPT content counts as holding it: it is sent to Foundry, for an answer or an embedding, only under the Foundry line of the AI use of CPT, and an answer uses it only for a channel that serves CPT content (CPT-10). Removing CPT content takes the words and embeddings of those passages again. The documents themselves are not archived.
 
-**Policy changes (AI-06).** The Documents screen in administration lists each kept document with how many passages of its newest version changed. While AI is on, **Analyze changes** sends up to eight changed passages without CPT content, and the list of rules, to Foundry, which says which rules each change may affect and suggests a regression test. The analysis is labeled **AI analysis**, links each passage, and changes nothing: a rule changes only by hand, and a suggested test takes its expected values from CMS sources. **Set aside** removes a reviewed analysis from the list.
+**Policy changes (AI-06).** The Documents screen in administration lists each kept document with how many passages of its newest version changed. While AI is on, **Analyze changes** sends up to eight changed passages without CPT content, or dental codes unless the ADA license is confirmed, and the list of rules, to Foundry, which says which rules each change may affect and suggests a regression test. The analysis is labeled **AI analysis**, links each passage, and changes nothing: a rule changes only by hand, and a suggested test takes its expected values from CMS sources. **Set aside** removes a reviewed analysis from the list.
 
 ## Mapping packs
 

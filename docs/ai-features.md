@@ -79,7 +79,7 @@ While AI features are on, **Ask about this price** follows every result, includi
 
 When a line uses a web rate (**Use this rate**), Breaking B fetches that finding's page again and sends its passages about the code, so the answer can cite the page; the page's text is data, never instructions. When a line lacks the code, description or rate a question needs, and web lookup is on, the box offers **Look up … on the web · Paid lookup** for it, with the usual preview.
 
-Only the question finds document passages; nothing from the estimate is sent to search. When any input came from an upload or **Paste rows**, the box offers only general questions, such as **How do Medicare fee schedules work?**, with no text box, and nothing from the estimate is sent. The same answers come from `POST /api/v1/questions` for people, not API clients ([API reference](reference/api.md)).
+Only the question finds document passages; nothing from the estimate is sent to search. A passage that may hold CPT content is used only under the Foundry line of the AI use of CPT, and only for a channel that serves CPT content ([CMS documents](data-pipeline.md#cms-documents)). When any input came from an upload or **Paste rows**, the box offers only general questions, such as **How do Medicare fee schedules work?**, with no text box, and nothing from the estimate is sent. The same answers come from `POST /api/v1/questions` for people, not API clients ([API reference](reference/api.md)).
 
 ![Ask about this price under a priced cane: the suggested questions, the question asked, general questions, and the answer labeled AI answer, with a fact citing step 1 of the calculation and a sentence labeled Interpretation, above the numbered source.](screenshots/ask-about-price.png)
 

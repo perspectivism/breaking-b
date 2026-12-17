@@ -58,6 +58,36 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "DOC-02")]
+    public async Task A_passage_that_may_hold_Level_I_content_is_embedded_only_under_the_AI_use_of_CPT_and_loses_its_vector_when_that_ends()
+    {
+        // Synthetic, built at run time so no file holds a CPT-shaped string: kept with its words, as while CPT content is kept.
+        var levelOne = new string('9', 5);
+        const string Vectors = "SELECT count(*) FROM search.chunk_embedding WHERE ordinal = 3";
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync("UPDATE search.document_chunk SET text = 'Synthetic passage billed with ' || @levelOne WHERE ordinal = 3", new { levelOne });
+
+        Assert.Null((await Index().RunAsync(TestContext.Current.CancellationToken)).Problem);
+        Assert.Equal(0, await ScalarAsync<int>(Vectors));
+        Assert.DoesNotContain(_foundry.Requests, r => r.Body.Contains(levelOne, StringComparison.Ordinal));
+
+        await Settings.SaveAsync(connection, CptSettings.Key, new CptSettings { Mode = CptSettings.Download }, "test-admin");
+        await connection.ExecuteAsync(
+            """
+            WITH a AS (INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by, purpose) VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'admin', 'download') RETURNING id)
+            INSERT INTO ops.ai_attestation (acceptance_id, destination, statement, accepted_by) SELECT id, 'foundry', 'Synthetic statement.', 'admin' FROM a
+            """);
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await ScalarAsync<int>(Vectors));
+        Assert.Contains(_foundry.Requests, r => r.Body.Contains(levelOne, StringComparison.Ordinal));
+
+        await connection.ExecuteAsync("UPDATE ops.ai_attestation SET withdrawn_at = now(), withdrawn_by = 'admin'");
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, await ScalarAsync<int>(Vectors));
+    }
+
+    [Fact]
     [Trait("Req", "AI-03")]
     [Trait("Req", "CPT-11")]
     public async Task A_passage_with_a_dental_code_is_embedded_and_grounds_answers_only_under_the_ADA_license()
@@ -68,11 +98,11 @@ public sealed class AiSearchTests : IAsyncLifetime
         await connection.ExecuteAsync(
             "INSERT INTO search.document_chunk (version_id, ordinal, first_page, last_page, level_one, text) VALUES ('00000000-0000-7000-8000-000000000091', 4, 4, 4, 'absent', @text)",
             new { text = $"Synthetic passage about periodic cleanings, {dental}" });
-        var search = new DocumentSearch(_database.Source, Gate(_foundry.Connect()));
+        var search = new DocumentSearch(_database.Source, Gate(_foundry.Connect()), _clock);
 
         await Index().RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal(0, await ScalarAsync<int>("SELECT count(*) FROM search.chunk_embedding WHERE ordinal = 4"));
-        Assert.DoesNotContain(await search.FindAsync("periodic cleanings", "question", false, TestContext.Current.CancellationToken), p => p.Ordinal == 4);
+        Assert.DoesNotContain(await search.FindAsync("periodic cleanings", "question", false, false, TestContext.Current.CancellationToken), p => p.Ordinal == 4);
         Assert.DoesNotContain(_foundry.Requests, r => r.Body.Contains(dental, StringComparison.Ordinal));
 
         await connection.ExecuteAsync(
@@ -80,7 +110,7 @@ public sealed class AiSearchTests : IAsyncLifetime
             new { BreakingB.Admin.DentalNotice.Sha256 });
         await Index().RunAsync(TestContext.Current.CancellationToken);
         Assert.Equal(1, await ScalarAsync<int>("SELECT count(*) FROM search.chunk_embedding WHERE ordinal = 4"));
-        Assert.Contains(await search.FindAsync("periodic cleanings", "question", false, TestContext.Current.CancellationToken), p => p.Ordinal == 4);
+        Assert.Contains(await search.FindAsync("periodic cleanings", "question", false, false, TestContext.Current.CancellationToken), p => p.Ordinal == 4);
     }
 
     [Fact]

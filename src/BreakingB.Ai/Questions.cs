@@ -260,7 +260,9 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
         }
 
         // Only the question finds passages: nothing from the request is sent to search.
-        data.AddPassages(await documents.FindAsync(question, Feature, levelOne, cancellationToken));
+        var passages = await documents.FindAsync(question, Feature, levelOne, servesLevelOne, cancellationToken);
+        data.AddPassages(passages);
+        levelOne |= passages.Any(p => p.LevelOne);
         var first = await gate.AskAsync(Ask(question, data, levelOne, again: null), cancellationToken);
         if (first.Problem is { } problem)
         {

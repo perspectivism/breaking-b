@@ -9,8 +9,8 @@ namespace BreakingB.Ingestion.Storage;
 /// Carries out an Admin's removal of all CPT content (CPT-06), the part ingestion owns: Level I rows in every reference
 /// table, and the archived originals beside a filtered copy, kept while a license covered them, whose filtered copies and
 /// checksums stay. A new pricing bundle makes every API instance reload its snapshot without them. Uploaded descriptions
-/// were deleted when it was asked.
-/// Document chunks need nothing: one that may hold Level I content is stored without its text.
+/// were deleted when it was asked. Document passages that may hold Level I content, kept with their text while CPT content
+/// was, lose it and their embeddings (DOC-02).
 /// </summary>
 internal static class CptRemoval
 {
@@ -32,6 +32,14 @@ internal static class CptRemoval
         {
             rows += await connection.ExecuteAsync($"DELETE FROM ref.{Quote(table)} WHERE {Quote(column)} ~ '^[0-9]'", transaction: transaction);
         }
+
+        await connection.ExecuteAsync(
+            """
+            DELETE FROM search.chunk_embedding e USING search.document_chunk c
+              WHERE c.version_id = e.version_id AND c.ordinal = e.ordinal AND c.level_one <> 'absent';
+            UPDATE search.document_chunk SET heading = NULL, text = NULL WHERE level_one <> 'absent' AND text IS NOT NULL;
+            """,
+            transaction: transaction);
 
         // Pricing reports the Level I rows of every release filtered from now on.
         await connection.ExecuteAsync("UPDATE release.artifact SET level_one_published = false WHERE level_one_published", transaction: transaction);

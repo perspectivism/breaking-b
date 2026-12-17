@@ -1,9 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using BreakingB.Admin;
 using BreakingB.Ai;
+using BreakingB.Api.Hosting;
 using BreakingB.Identity;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
 
@@ -64,6 +67,49 @@ public sealed class QuestionTests : IAsyncLifetime
     }
 
     private static object Sentence(string text, string kind, params string[] citations) => new { text, kind, citations };
+
+    [Fact]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "DOC-02")]
+    public async Task A_passage_that_may_hold_Level_I_content_grounds_an_answer_only_under_the_AI_use_of_CPT_where_its_channel_serves_it()
+    {
+        // Synthetic, built at run time so no file holds a CPT-shaped string: kept with its words, as while CPT content is kept.
+        var levelOne = new string('9', 5);
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            "UPDATE search.document_chunk SET text = 'Synthetic: the fee schedule amount applies to rented equipment, billed with ' || @levelOne WHERE ordinal = 2",
+            new { levelOne });
+        const string Question = "Which fee schedule amount applies to rented equipment?";
+        async Task<string> AskAsync()
+        {
+            Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+            var r = await _client.Post(Path, new { question = Question, request = new { lines = new[] { CaneLine } } });
+            Assert.True(r.StatusCode == HttpStatusCode.OK, await r.Content.ReadAsStringAsync(Http.Cancel));
+            return Responses.Last();
+        }
+
+        Assert.DoesNotContain(levelOne, await AskAsync(), StringComparison.Ordinal);
+
+        // The license, the web app channel and the Foundry line of the AI use of CPT.
+        using var admin = _api.As("test-admin", Roles.Admin);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
+            VALUES (repeat('1', 64), 'https://www.cms.gov/l', 'Synthetic license text.', now(), now())
+            """);
+        var page = await (await admin.Get("/api/v1/admin/cpt")).JsonAsync();
+        string[] statements = [.. page.GetProperty("statements").GetProperty("download").EnumerateArray().Select(s => s.GetString()!)];
+        Assert.Equal(HttpStatusCode.OK, (await admin.Post("/api/v1/admin/cpt/acceptance", new { mode = "download", textSha256 = new string('1', 64), confirmed = statements })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(new Uri("/api/v1/admin/cpt/channels", UriKind.Relative), new { web = true }, ApiFactory.Json, Http.Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.Post("/api/v1/admin/cpt/ai", new { destination = "foundry", confirmed = page.GetProperty("aiStatements").GetProperty("foundry").GetString() })).StatusCode);
+        await _api.Services.GetRequiredService<InstanceGates>().RefreshAsync(Http.Cancel);
+        Assert.Contains(levelOne, await AskAsync(), StringComparison.Ordinal);
+
+        // A channel that does not serve Level I content gets no answer grounded in it.
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(new Uri("/api/v1/admin/cpt/channels", UriKind.Relative), new { web = false }, ApiFactory.Json, Http.Cancel)).StatusCode);
+        await _api.Services.GetRequiredService<InstanceGates>().RefreshAsync(Http.Cancel);
+        Assert.DoesNotContain(levelOne, await AskAsync(), StringComparison.Ordinal);
+    }
 
     [Fact]
     [Trait("Req", "AI-01")]

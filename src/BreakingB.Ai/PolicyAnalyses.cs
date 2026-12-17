@@ -148,17 +148,18 @@ public sealed partial class PolicyAnalyses(NpgsqlDataSource database, Gate gate,
         }
 
         var changed = (await connection.QueryAsync<ChangedRow>(
-            """
-            SELECT c.ordinal, c.section, c.heading, c.first_page AS FirstPage, c.last_page AS LastPage, v.url, c.text, c.level_one AS LevelOne
+            $"""
+            SELECT c.ordinal, c.section, c.heading, c.first_page AS FirstPage, c.last_page AS LastPage, v.url, c.text, c.level_one AS LevelOne, {DocumentSearch.Sendable} AS Sendable
             FROM search.document_chunk c JOIN release.document_version v ON v.id = c.version_id
             WHERE c.version_id = @current
               AND NOT EXISTS (SELECT FROM search.document_chunk o WHERE o.version_id = @previous AND o.text IS NOT DISTINCT FROM c.text AND c.text IS NOT NULL)
             ORDER BY c.ordinal
             """,
-            new { current = versions.Current, previous })).ToList();
+            new { current = versions.Current, previous, levelOne = false })).ToList();
 
-        // Passages that may hold Level I content have no stored text and are never sent (DOC-02).
-        var sendable = changed.Where(c => c.LevelOne == "absent" && c.Text is not null && DocumentSearch.IsCms(c.Url)).Take(MostPassages).ToList();
+        // Passages that may hold Level I content are not sent: the proposals kept from them have no removal of their own
+        // (DOC-02). Nor are those with a dental code without the ADA license (CPT-11).
+        var sendable = changed.Where(c => c.Sendable && DocumentSearch.IsCms(c.Url)).Take(MostPassages).ToList();
         if (sendable.Count == 0)
         {
             throw new InvalidDataException("No changed passage can be sent: none changed, or each may hold CPT content.");
@@ -267,7 +268,7 @@ public sealed partial class PolicyAnalyses(NpgsqlDataSource database, Gate gate,
 
     private sealed record DocumentRow(string Id, string Title, Guid? VersionId, DateTime? RetrievedAt, bool HasPrevious, int ChangedPassages);
 
-    private sealed record ChangedRow(int Ordinal, string? Section, string? Heading, int FirstPage, int LastPage, string Url, string? Text, string LevelOne);
+    private sealed record ChangedRow(int Ordinal, string? Section, string? Heading, int FirstPage, int LastPage, string Url, string? Text, string LevelOne, bool Sendable);
 
     private sealed record Row(
         Guid Id, string Document, string Title, Guid DocumentVersionId, Guid? PreviousVersionId, DateTime CreatedAt, string CreatedBy, string? Model,
