@@ -7,10 +7,10 @@ using Xunit;
 namespace BreakingB.Accuracy.Tests;
 
 /// <summary>
-/// Local tier (TST-04): the payment modifiers read from the Medicare Claims Processing Manual, chapters 12 (Rev. 13753,
-/// issued 2026-05-07) and 23 (Rev. 13701, issued 2026-06-16), as
-/// https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf and clm104c23.pdf served them
-/// on 2026-12-12, and Transmittal R14071OTN (change request 14517, 2026-12-07) as
+/// Local tier (TST-04): the payment modifiers read from the Medicare Claims Processing Manual, chapters 4 (Rev. 13978,
+/// issued 2026-09-29, served 2026-12-17), 12 (Rev. 13753, issued 2026-05-07) and 23 (Rev. 13701, issued 2026-06-16), as
+/// https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf, clm104c12.pdf and clm104c23.pdf
+/// served them (chapters 12 and 23 on 2026-12-12), and Transmittal R14071OTN (change request 14517, 2026-12-07) as
 /// https://www.cms.gov/files/document/r14071otn.pdf served it on 2026-12-16 (ADR 0021). The chapters quote CPT modifiers, so the copies live in
 /// data/licensed/manuals/ and this is skipped where they are not, as in CI. It reports roles and counts, never a
 /// modifier: an Admin confirms what is read.
@@ -30,18 +30,23 @@ public sealed class PaymentModifierLicensedTests
         ["postoperative-only"] = 1,
         ["preoperative-only"] = 1,
         ["reduced-services"] = 1,
+        ["repeat-by-other-practitioner"] = 1,
+        ["repeat-by-same-practitioner"] = 1,
         ["return-to-operating-room"] = 1,
         ["same-day-visit-codes"] = 9,
         ["same-day-visit-modifier"] = 1,
         ["separate-payment"] = 6,
         ["surgical-care-only"] = 1,
         ["team-surgeons"] = 1,
+        ["terminated-after-anesthesia"] = 1,
+        ["terminated-before-anesthesia"] = 1,
         ["unusual-services"] = 1,
     };
 
     [Theory]
     [Trait("Req", "TST-04")]
     [Trait("Req", "CPT-07")]
+    [InlineData("claims-manual-04", "clm104c04.pdf", true)]
     [InlineData("claims-manual-12", "clm104c12.pdf", true)]
     [InlineData("claims-manual-23", "clm104c23.pdf", true)]
     [InlineData("transmittal-14517", "r14071otn.pdf", false)]

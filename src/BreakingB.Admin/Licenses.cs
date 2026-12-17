@@ -99,8 +99,23 @@ public static class ContractorStatements
     public static IReadOnlyList<string> All { get; } = [Accept, Permitted];
 }
 
-/// <summary>A dataset whose terms page is the license for its Level I rows, from its source definition (CPT-12).</summary>
-public sealed record ContractorTerms(string Dataset, string Title, string Source);
+/// <summary>The confirmations for a license CMS shows on its license page for one dataset's files, other than the AMA's (ING-21).</summary>
+public static class DatasetLicenseStatements
+{
+    public const string Accept = ContractorStatements.Accept;
+
+    public const string Permitted =
+        "I confirm that my use of these files in this Breaking B instance, including the content of others they hold, is permitted under these terms.";
+
+    public static IReadOnlyList<string> All { get; } = [Accept, Permitted];
+}
+
+/// <summary>
+/// A dataset with a license of its own, from its source definition: a contractor's terms page, the license for its Level I
+/// rows (CPT-12), or, with <paramref name="Page"/>, the license CMS's license page shows for its files, which only that
+/// license lets in (ING-21).
+/// </summary>
+public sealed record DatasetLicense(string Dataset, string Title, string Source, bool Page = false);
 
 /// <summary>Who accepted a license's text, and when.</summary>
 public sealed record LicenseHeld(string TextSha256, string AcceptedBy, DateTimeOffset AcceptedAt);
@@ -134,7 +149,7 @@ public sealed record LicenseChoice(string License, string TextSha256, IReadOnlyL
 public static class Licenses
 {
     /// <summary>Every license this instance can accept: the AMA license, the ADA and NUCC notices, then each contractor's terms.</summary>
-    public static async Task<IReadOnlyList<LicenseItem>> ReadAsync(NpgsqlConnection connection, IReadOnlyList<ContractorTerms> contractors, DateOnly today, NpgsqlTransaction? transaction = null)
+    public static async Task<IReadOnlyList<LicenseItem>> ReadAsync(NpgsqlConnection connection, IReadOnlyList<DatasetLicense> contractors, DateOnly today, NpgsqlTransaction? transaction = null)
     {
         var cpt = await CptState.ReadAsync(connection, today, transaction);
         var held = (await connection.QueryAsync<HeldRow>(
@@ -200,6 +215,25 @@ public static class Licenses
         {
             texts.TryGetValue(contractor.Dataset, out var text);
             held.TryGetValue(contractor.Dataset, out var accepted);
+            if (contractor.Page)
+            {
+                items.Add(new LicenseItem(
+                    contractor.Dataset,
+                    $"{contractor.Title}: CMS's license",
+                    "The copyright holders named on CMS's license page",
+                    "The dataset's files, which CMS serves only under this license; their Level I (CPT) rows also need the AMA license",
+                    text?.SourceUrl,
+                    text?.Body,
+                    text?.Sha256,
+                    DatasetLicenseStatements.All,
+                    accepted is null ? null : new LicenseHeld(accepted.TextSha256, accepted.AcceptedBy, Utc(accepted.AcceptedAt)),
+                    accepted is null ? null : Ended(accepted, today)
+                        ?? (text is not null && text.Sha256 != accepted.TextSha256 ? "CMS changed the license text. Read and accept the new text." : null),
+                    null,
+                    text is null ? "Breaking B reads this license when it first checks for these files." : null));
+                continue;
+            }
+
             items.Add(new LicenseItem(
                 contractor.Dataset,
                 $"{contractor.Title}: terms of use",
@@ -226,7 +260,7 @@ public static class Licenses
     /// when that is the mode, and otherwise sets Download from CMS files.
     /// </summary>
     public static async Task AcceptAsync(
-        NpgsqlConnection connection, string actor, IReadOnlyList<LicenseChoice> choices, IReadOnlyList<ContractorTerms> contractors, DateOnly today)
+        NpgsqlConnection connection, string actor, IReadOnlyList<LicenseChoice> choices, IReadOnlyList<DatasetLicense> contractors, DateOnly today)
     {
         if (choices.Count == 0)
         {
@@ -327,8 +361,9 @@ public static class Licenses
 
     /// <summary>
     /// Withdraws one license. The AMA license stops CPT content at once (CPT-10); the ADA notice asks ingestion to remove
-    /// dental content (CPT-11); the NUCC notice asks it to remove the taxonomy crosswalk (EDI-01); a contractor's terms ask
-    /// it to remove the Level I rows of the contractor's files (CPT-12).
+    /// dental content (CPT-11); the NUCC notice asks it to remove the taxonomy crosswalk (EDI-01); a dataset's own license,
+    /// a contractor's terms (CPT-12) or the license CMS shows for its files (ING-21), asks it to remove the Level I rows of
+    /// the dataset's files.
     /// </summary>
     public static async Task WithdrawAsync(NpgsqlConnection connection, string actor, string license, DateOnly today)
     {

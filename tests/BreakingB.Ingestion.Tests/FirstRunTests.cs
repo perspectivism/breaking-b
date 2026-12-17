@@ -21,12 +21,12 @@ public sealed class FirstRunTests
         await using var bench = await Bench.CreateAsync(datasets);
 
         // Every row of the anesthesia base units is Level I: they load only under a license (CPT-09). The laboratory
-        // files, the coding edits and the hospital outpatient addenda wait for an Admin to accept the license text (ING-20,
+        // files, the coding edits, the outpatient code editor's files and the hospital outpatient addenda wait for an Admin to accept the license text (ING-20,
         // ING-21); the edits are listed here twice each, by two pages or as two parts. The ASC wage index, the outpatient
         // rule addenda, the hospital impact file and the inpatient wage index tables have a year on each of two rule pages.
         // The taxonomy crosswalk is not even listed until an Admin confirms the NUCC notice (ADR 0047).
         var expected = datasets.Where(d => d is not ("anesthesia-base-units" or "provider-taxonomy")).SelectMany(d =>
-            d is "clinical-lab" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
+            d is "clinical-lab" or "ioce" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
             : d.StartsWith("ncci-", StringComparison.Ordinal) || d == "opps-rule" ? [$"{d} held license", $"{d} held license"]
             : d is "asc-wage-index" or "ipps-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]
             : new[] { $"{d} published" });
@@ -46,6 +46,8 @@ public sealed class FirstRunTests
         bench.Cms.Links(FakeCms.LabPage, ("26CLABQ4", "/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files/26clabq4"));
         bench.Cms.Links($"{FakeCms.LabPage}/26clabq4", ("26CLABQ4", "/apps/ama/license.asp?file=/files/zip/26clabq4.zip"));
         bench.Cms.Page("https://www.cms.gov/apps/ama/license.asp?file=/files/zip/26clabq4.zip", "<h1>The terms.</h1>");
+        bench.Cms.Page(IoceSourceTests.Page, IoceSourceTests.Links(("October 2026", "V273.R0")));
+        bench.Cms.Page(IoceSourceTests.License("V273.R0"), "<h1>The terms.</h1>");
         Link(PhysicianLoadTests.AnesthesiaPage, "2027 Anesthesia Conversion Factors", "anesthesia.zip", PhysicianLoadTests.AnesthesiaRelease());
         bench.Cms.Page(CodingEditSourceTests.MuePage, CodingEditSourceTests.MueLinks());
         bench.Cms.Page(CodingEditSourceTests.MueArchive, CodingEditSourceTests.MueArchiveLinks);

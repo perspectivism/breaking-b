@@ -165,6 +165,11 @@
       "url": "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas",
       "retrieved": "2026-12-08"
     },
+    "ioce-specification": {
+      "title": "Integrated Outpatient Code Editor specification, version 27.3 (October 2026), in the IOCE quarterly data files",
+      "url": "https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files",
+      "retrieved": "2026-12-17"
+    },
     "ipps-tables-2026": {
       "title": "FY 2026 IPPS final rule: tables 3 and 4A",
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2026-ipps-final-rule-home-page",
@@ -1663,7 +1668,7 @@
       "system": "opps",
       "name": "Packaging across the claim: comprehensive, observation and composite APCs, conditionally packaged services",
       "status": "partial",
-      "limits": "The claim is the lines entered for one hospital. Exclusions from comprehensive APCs that CMS describes by kind (ambulance, screenings, preventive services, self-administered drugs, cell and gene therapies) are not in the files, so a service without a copayment on a comprehensive claim is withheld. An observation claim whose visit could be a Level I code, packaging into critical care or trauma response, a claim with a line it cannot rate or with dates in two quarters, the exceptions that pay services on the date of an inpatient-only procedure (modifier CA, a separate procedure), and services with status indicator A or Y on a claim with a comprehensive service are withheld; the other services on the date of an inpatient-only procedure, those another fee schedule would pay included, are not paid.",
+      "limits": "The claim is the lines entered for one hospital. Exclusions from comprehensive APCs that CMS describes by kind (ambulance, screenings, preventive services, self-administered drugs, cell and gene therapies) are not in the files, so a service without a copayment on a comprehensive claim is withheld. An observation claim whose visit could be a Level I code, packaging into critical care or trauma response, a claim with a line it cannot rate or with dates in two quarters, the exceptions that pay services on the date of an inpatient-only procedure (modifier CA, a separate procedure), services with status indicator A or Y on a claim with a comprehensive service, and a claim whose Q1 or Q2 service paid on its own has a comprehensive APC are withheld; lines the code editor rejects are left out; the other services on the date of an inpatient-only procedure, those another fee schedule would pay included, are not paid.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1677,6 +1682,10 @@
         {
           "document": "opps-rule-files-2026",
           "section": "addenda J and M"
+        },
+        {
+          "document": "ioce-specification",
+          "section": "5.4.1, 5.5, 5.5.5, 5.6.3"
         }
       ]
     },
@@ -1685,12 +1694,23 @@
       "system": "opps",
       "name": "Multiple procedure discount: 100 percent of the highest, 50 percent of the others",
       "status": "partial",
-      "limits": "Status indicator T on one date for one hospital, ranked by the national rate: chapter 4 discounts within an operative session, which a claim does not show, so one date stands for one session. Discontinued procedures, marked by Level I modifiers, are not priced. A discounted procedure needs whole units.",
+      "limits": "T procedures on one date for one hospital, ranked by APC payment, with the code editor's formulas for bilateral, discontinued and repeat procedures, and its edits 17, 37 and 74. A discontinued device-intensive procedure is not priced: its device offset is not loaded. Nor are both sides of a repeat T procedure, which has no formula, an inherently bilateral visit billed twice, which condition code G0 decides, or a discontinued service paid through observation APC 8011. Under edits 37 and 74 the claim's other lines are estimated as if the returned line were corrected. A discounted procedure needs whole units. Without the code editor's files, edit 17 is not made.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-4",
           "section": "10.5"
+        },
+        {
+          "document": "chapter-4",
+          "section": "20.6.4, 20.6.5"
+        },
+        {
+          "document": "ioce-specification",
+          "section": "3.1.1, 5.3, 5.4.1, 5.6.3"
+        },
+        {
+          "document": "opps-pricer-2026"
         }
       ]
     },

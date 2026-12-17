@@ -45,11 +45,30 @@ public static class Discovery
         var exclude = definition.Links.Exclude is { } e ? SourceDefinition.Pattern(e) : null;
         var published = definition.Links.Published is { } p ? SourceDefinition.Pattern(p) : null;
         var effective = definition.Links.Effective is { } f ? SourceDefinition.Pattern(f) : null;
+        var heading = definition.Links.Heading is { } h ? SourceDefinition.Pattern(h) : null;
         var address = definition.Links.Address is { } a ? SourceDefinition.Pattern(a) : null;
         var releasePage = definition.ReleasePage is { } r ? SourceDefinition.Pattern(r) : null;
 
+        // Each link's nearest heading above it, in document order: a heading, or bold words the heading pattern matches, as
+        // a page labels its older periods.
+        var document = new HtmlParser().ParseDocument(html);
+        var headings = new Dictionary<IElement, string>();
+        var above = "";
+        foreach (var element in document.All)
+        {
+            if (element.LocalName is "h1" or "h2" or "h3" or "h4" or "h5" or "h6"
+                || (element.LocalName is "strong" or "b" && heading?.IsMatch(PageText.Clean(element.TextContent)) == true))
+            {
+                above = PageText.Clean(element.TextContent);
+            }
+            else if (element.LocalName == "a")
+            {
+                headings[element] = above;
+            }
+        }
+
         var releases = new List<ListedRelease>();
-        foreach (var anchor in new HtmlParser().ParseDocument(html).QuerySelectorAll("a[href]"))
+        foreach (var anchor in document.QuerySelectorAll("a[href]"))
         {
             var linkText = PageText.Clean(anchor.TextContent);
             var match = text.Match(linkText);
@@ -67,10 +86,12 @@ public static class Discovery
                 continue;
             }
 
-            // The year and month from the link text, or else from the date it takes effect, or else from the address.
+            // The year and month from the link text, or else from the date it takes effect, or else from the heading above
+            // it, or else from the address.
             var inAddress = address?.Match(link.PathAndQuery);
             var dated = match.Groups["year"].Success ? match
                 : effective?.Match(around) is { Success: true } takesEffect ? takesEffect
+                : heading?.Match(headings.GetValueOrDefault(anchor, "")) is { Success: true } underHeading && underHeading.Groups["year"].Success ? underHeading
                 : inAddress is { Success: true } && inAddress.Groups["year"].Success ? inAddress
                 : null;
             if (dated is not { Success: true } || (address is not null && inAddress is not { Success: true }))

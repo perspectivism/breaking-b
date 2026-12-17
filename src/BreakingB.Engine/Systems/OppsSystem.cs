@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace BreakingB.Engine;
 
@@ -28,6 +30,7 @@ public sealed class OppsSystem : PaymentSystem
     internal const string CopaymentCap = "opps-copayment-cap";
     internal const string LaborShare = "opps-labor-share";
     internal const string DiscountShare = "opps-multiple-procedure";
+    internal const string TerminatedShare = "opps-terminated-procedure";
     internal const string OffsetRatio = "opps-remedy-offset";
     internal const string ReportingRatio = "opps-reporting-ratio";
     internal const string RuralFactor = "opps-rural-adjustment";
@@ -93,10 +96,85 @@ public sealed class OppsSystem : PaymentSystem
 
     public override string Id => "opps";
 
+    // The Level I modifiers it reads: those an Admin confirmed for a role the outpatient discount applies (ADR 0021), and
+    // those the code editor excludes from the discount. Any other leaves the line unpriced, as elsewhere.
+    public override bool ReadsLevelOneModifiers => true;
+
+    private static readonly string[] OwnRoles =
+    [
+        PaymentModifierRoles.Bilateral, PaymentModifierRoles.ReducedServices, PaymentModifierRoles.RepeatByOtherPractitioner, PaymentModifierRoles.RepeatBySamePractitioner,
+        PaymentModifierRoles.TerminatedAfterAnesthesia, PaymentModifierRoles.TerminatedBeforeAnesthesia,
+    ];
+
+    /// <summary>A Level I modifier on the line that the system does not read on the day, if any.</summary>
+    internal static string? UnreadLevelOne(Snapshot data, LineRequest line, DateOnly day) =>
+        line.Modifiers.FirstOrDefault(m => CodeShape.IsLevelOneModifier(m)
+            && !OwnRoles.Any(role => data.PaymentModifiers.TryGetValue(role, out var listed) && listed.Contains(m))
+            && data.CodeEditor.On(day)?.Data.Modifier(m, day) is not { NonDiscount: true });
+
+    /// <summary>
+    /// The code editor's files for the line's date, or why the line cannot use them: none are loaded for the date, or they
+    /// were loaded without the Level I rows a Level I code or modifier on the line needs.
+    /// </summary>
+    internal static (CodeEditorData? Data, Reason? Problem) EditorOf(LineContext line)
+    {
+        if (line.Data.CodeEditor.On(line.Day) is not { } editor || editor.Data.Version(line.Day) is null)
+        {
+            return (null, line.Data.Missing(line.Data.CodeEditor, line.Day));
+        }
+
+        return editor.Data.Filtered && (CodeShape.IsLevelOne(line.Line.Code) || line.Line.Modifiers.Any(CodeShape.IsLevelOneModifier))
+            ? (null, new Reason(ReasonCodes.LevelOneRowsFiltered))
+            : (editor.Data, null);
+    }
+
+    /// <summary>
+    /// The status indicator a line paid on its own is paid under: a conditionally packaged service takes its APC's standard
+    /// one (IOCE specification, 5.4.1). Null when addendum A, which gives it, is not loaded for the date or lacks the APC.
+    /// </summary>
+    internal static string? PaidIndicator(LineContext line, OppsRate row) =>
+        row.Indicator is not ("Q1" or "Q2" or "Q3") ? row.Indicator
+        : row.Apc is { } apc ? line.Data.OppsApc.On(line.Day)?.Data.GetValueOrDefault(apc)?.Indicator
+        : null;
+
+    /// <summary>
+    /// Whether the line is a service with status indicator Q1 or Q2 paid on its own, which the code editor pays for one unit
+    /// whatever the units billed (IOCE specification, 5.4.1; payment adjustment flag 11).
+    /// </summary>
+    internal static bool OneUnit(LineContext line) =>
+        line.Units > 1 && RowOf(line)?.Indicator is "Q1" or "Q2" && OppsClaim.Of(line).Outcome(line.Line.Id) is null or OppsClaim.Kept;
+
+    /// <summary>The units the line is paid for.</summary>
+    internal static decimal PaidUnits(LineContext line) => OneUnit(line) ? 1 : line.Units;
+
+    /// <summary>Whether the line is a procedure discontinued before anesthesia, or reduced, by the modifiers confirmed for those roles (IOCE specification, 5.3).</summary>
+    internal static bool Terminated(LineContext line) =>
+        PaymentModifierRoles.Has(line, PaymentModifierRoles.TerminatedBeforeAnesthesia) || PaymentModifierRoles.Has(line, PaymentModifierRoles.ReducedServices);
+
+    /// <summary>Whether the line is a procedure discontinued before or after anesthesia, or reduced.</summary>
+    internal static bool Discontinued(LineContext line) => Terminated(line) || PaymentModifierRoles.Has(line, PaymentModifierRoles.TerminatedAfterAnesthesia);
+
+    /// <summary>
+    /// Whether the line carries the bilateral modifier on a conditionally or independently bilateral code, which is paid for
+    /// both sides; null when the code editor's files cannot tell.
+    /// </summary>
+    internal static bool? BothSides(LineContext line) =>
+        !PaymentModifierRoles.Has(line, PaymentModifierRoles.Bilateral) ? false
+        : EditorOf(line).Data is not { } editor ? null
+        : editor.Code(line.Line.Code, line.Day)?.Bilateral is BilateralKind.Conditional or BilateralKind.Independent;
+
+    /// <summary>
+    /// Whether the code editor rejects the line, an inherently bilateral procedure billed more than once on its date without
+    /// a repeat procedure modifier (edit 17). Packaging and the discount ignore it (IOCE specification, 5.3, 5.4.1, 5.5).
+    /// </summary>
+    internal static bool Rejected(LineContext line) =>
+        EditorOf(line).Data?.Code(line.Line.Code, line.Day) is { Bilateral: BilateralKind.Inherent }
+        && Repeated(line, RowOf(line))?.Code is ReasonCodes.LinesConflict or ReasonCodes.InputInvalid;
+
     // The hospitals, the final rule's addenda and the Provider Specific File are no base: a missing one is reported where needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs", "opps"];
 
-    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "hospital-enrollments", "ipps-wage-index", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "zcta-county"];
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "hospital-enrollments", "ioce", "ipps-wage-index", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "zcta-county"];
 
     // Packaging across the claim first, then the multiple procedure discount on what is still paid (chapter 4, 10.4, 10.5).
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new OppsPackagingRule(1), new OppsMultipleProcedureRule(2)];
@@ -182,8 +260,8 @@ public sealed class OppsSystem : PaymentSystem
         data.Opps.On(day)?.Data.Find(code)?.Indicator == OppsClaim.InpatientOnlyIndicator;
 
     /// <summary>Whether the system finds a rate of the line's own for the row, from the data alone.</summary>
-    internal static bool Prices(LineRequest line, OppsRate? row) =>
-        row is { Rate: not null } && Priced.Contains(row.Indicator) && !line.Modifiers.Any(m => PaymentChanging.Contains(m) || CodeShape.IsLevelOneModifier(m));
+    internal static bool Prices(LineContext context, LineRequest line, OppsRate? row) =>
+        row is { Rate: not null } && Priced.Contains(row.Indicator) && !line.Modifiers.Any(PaymentChanging.Contains) && UnreadLevelOne(context.Data, line, context.Day) is null;
 
     /// <summary>The lines of the line's claim to the same hospital, itself included, in the order entered.</summary>
     internal static IReadOnlyList<LineRequest> ClaimOf(LineContext line) =>
@@ -226,10 +304,28 @@ public sealed class OppsSystem : PaymentSystem
             return null;
         }
 
+        if (UnreadLevelOne(line.Data, line.Line, line.Day) is { } unread)
+        {
+            // Without the code editor's files, whether it exempts the modifier from the discount is not known.
+            draft.Unavailable(EditorOf(line).Problem ?? new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", unread), ("field", "modifiers")));
+            return null;
+        }
+
+        if (Edited(line, row) is { } edited)
+        {
+            draft.Unavailable(edited);
+            return null;
+        }
+
+        foreach (var changed in PaymentModifierRoles.ChangedByAdmin(line))
+        {
+            draft.Label(new Reason(ReasonCodes.ModifierChangedByAdmin, ("modifier", changed)));
+        }
+
         var indicator = new TraceFact("OPPS status indicator", row.Indicator, Source(line, release, row.Row, "indicator"));
 
         // A service with no rate of its own on the date of an inpatient-only procedure: the claim decides it here.
-        if (!Prices(line.Line, row))
+        if (!Prices(line, line.Line, row))
         {
             switch (OppsClaim.Of(line).Outcome(line.Line.Id))
             {
@@ -559,13 +655,80 @@ public sealed class OppsSystem : PaymentSystem
     {
         // Each unit of a discounted procedure is one procedure, as CMS's OPPS Pricer discounts the units after the first
         // (CalculateDiscountRate), so only whole ones can be ranked.
-        if (RowOf(line)?.Indicator == "T" && decimal.Truncate(line.Units) != line.Units)
+        if (RowOf(line) is { } row && (row.Indicator == "T" || (row.Indicator == "Q3" && OppsClaim.Of(line).Outcome(line.Line.Id) is null && PaidIndicator(line, row) == "T"))
+            && decimal.Truncate(line.Units) != line.Units)
         {
             draft.Unavailable(new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "each unit of this procedure is one procedure, so it must be a whole number"), ("field", "units")));
             return;
         }
 
-        draft.Found(draft.Trace.Add(Rate, "OPPS payment amount", Operation.Multiply, [rate, line.UnitsValue], true));
+        var units = OneUnit(line)
+            ? new TraceValue("Units paid: one, as the code editor pays a conditionally packaged service paid on its own", 1, new StatedByRule(Packaging), ValueFormat.Number)
+            : line.UnitsValue;
+        draft.Found(draft.Trace.Add(Rate, "OPPS payment amount", Operation.Multiply, [rate, units], true));
+    }
+
+    // The code editor's edits on a discontinued or bilateral procedure (IOCE specification, 5.3.1; edits 17, 37 and 74):
+    // CMS returns such a claim to the hospital, or rejects the lines, so they have no estimate as billed.
+    internal static Reason? Edited(LineContext line, OppsRate? row)
+    {
+        var terminated = PaymentModifierRoles.On(line, PaymentModifierRoles.TerminatedBeforeAnesthesia) ?? PaymentModifierRoles.On(line, PaymentModifierRoles.ReducedServices);
+        if (terminated is not null && line.Units > 1)
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "a discontinued or reduced procedure is billed as one unit, and CMS returns a claim that bills more (code editor edit 37)"), ("field", "units"));
+        }
+
+        if (EditorOf(line).Data?.Code(line.Line.Code, line.Day) is not { } code)
+        {
+            return null;
+        }
+
+        var bilateral = PaymentModifierRoles.On(line, PaymentModifierRoles.Bilateral);
+        if (bilateral is not null && code.Bilateral is BilateralKind.Conditional or BilateralKind.Independent)
+        {
+            return terminated is not null
+                ? new Reason(ReasonCodes.ModifiersConflict, ("modifiers", $"{bilateral} and {terminated}"), ("field", "modifiers"))
+                : line.Units > 1
+                    ? new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "a bilateral procedure billed with the bilateral modifier is billed as one unit, and CMS returns a claim that bills more (code editor edit 74)"), ("field", "units"))
+                    : null;
+        }
+
+        return code.Bilateral == BilateralKind.Inherent ? Repeated(line, row) : null;
+    }
+
+    // Edit 17: the same inherently bilateral code more than once on a date, by lines or units, rejects every such line,
+    // unless each repeat carries a repeat procedure modifier. For a visit (status indicator V), condition code G0 lifts it.
+    private static Reason? Repeated(LineContext line, OppsRate? row)
+    {
+        var same = ClaimOf(line).Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService).ToList();
+        if (same.Sum(l => l.Units ?? 1) < 2)
+        {
+            return null;
+        }
+
+        var roles = new[] { PaymentModifierRoles.RepeatBySamePractitioner, PaymentModifierRoles.RepeatByOtherPractitioner };
+        bool Repeat(LineRequest l) => roles.Any(r => line.Data.PaymentModifiers.TryGetValue(r, out var listed) && l.Modifiers.Any(listed.Contains));
+        if (same.Select((l, i) => (l, i)).All(x => (x.i == 0 && (x.l.Units ?? 1) <= 1) || Repeat(x.l)))
+        {
+            return null;
+        }
+
+        // A modifier the editor exempts from the discount could be a repeat whose role the Admin has not confirmed.
+        if (!roles.All(line.Data.PaymentModifiers.ContainsKey)
+            && same.SelectMany(l => l.Modifiers).FirstOrDefault(m => line.Data.CodeEditor.On(line.Day)?.Data.Modifier(m, line.Day) is { NonDiscount: true }) is { } unconfirmed)
+        {
+            return new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", unconfirmed), ("field", "modifiers"));
+        }
+
+        if (row?.Indicator == "V")
+        {
+            return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether condition code G0, distinct visits on the same day, was reported, which lifts the code editor's rejection of an inherently bilateral visit billed more than once a day"));
+        }
+
+        const string Why = "an inherently bilateral procedure covers both sides, and CMS rejects it billed more than once on a date without a repeat procedure modifier (code editor edit 17)";
+        return same.Count == 1
+            ? new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", Why), ("field", "units"))
+            : new Reason(ReasonCodes.LinesConflict, ("lines", string.Join(same.Count == 2 ? " and " : ", ", same.Select(l => l.Id))), ("why", Why), ("field", "modifiers"));
     }
 
     // A check an estimate by area skips: without the hospital's CCN, what the check needs is not known.
@@ -612,8 +775,13 @@ public sealed class OppsSystem : PaymentSystem
         // An outlier payment needs the hospital's charges and cost-to-charge ratio (chapter 4, 10.7; PS-06).
         draft.Check(Outliers, CheckStatus.Skipped, new Reason(ReasonCodes.NeedsClaimInformation, ("what", "the hospital's charges and cost-to-charge ratio, which decide an outlier payment")), Draft.AfterFee);
 
-        // The outpatient hospital NCCI tables are not loaded (ENG-10).
-        draft.Check(CodingEdits, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "NCCI edits for outpatient hospital claims")), Draft.AfterFee);
+        // The outpatient hospital NCCI tables are not loaded (ENG-10). Without the code editor's files, nor is its edit on
+        // an inherently bilateral procedure billed more than once a day.
+        var repeated = row is not null && Priced.Contains(row.Indicator) && EditorOf(line).Problem is not null
+            && ClaimOf(line).Where(l => l.Code == line.Line.Code && l.DateOfService == line.Line.DateOfService).Sum(l => l.Units ?? 1) > 1;
+        draft.Check(CodingEdits, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", repeated
+            ? "NCCI edits for outpatient hospital claims, and the code editor's edit on an inherently bilateral procedure billed more than once a day, whose files are not loaded for the date"
+            : "NCCI edits for outpatient hospital claims")), Draft.AfterFee);
 
         if (CostShare(line).Unknown is { } unknownShare)
         {
@@ -642,7 +810,7 @@ public sealed class OppsSystem : PaymentSystem
     {
         var paidAs = OppsClaim.Of(line).Outcome(line.Line.Id) is OppsClaim.PaidAs paid && line.Data.OppsApc.On(line.Day) is not null ? paid.Apc : null;
         var row = line.Data.Opps.On(line.Day)?.Data.Find(line.Line.Code);
-        if (paidAs is null && !Prices(line.Line, row))
+        if (paidAs is null && !Prices(line, line.Line, row))
         {
             return base.CostShare(line);
         }
@@ -691,7 +859,7 @@ public sealed class OppsSystem : PaymentSystem
         // The cap is for each procedure or service (chapter 4, 30.2): CMS's OPPS Pricer caps a line at the inpatient
         // deductible times its units times its discount rate (AdjustMaximumNationalReducedCoinsurance), drugs included.
         // A composite is one service.
-        var services = paidAs is not null ? 1 : line.Units;
+        var services = paidAs is not null ? 1 : PaidUnits(line);
         if (decimal.Truncate(services) != services)
         {
             return new CostShare(true, share, Unknown: new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the copayment cap for part of a procedure or service")));
@@ -716,8 +884,25 @@ public sealed class OppsSystem : PaymentSystem
         { Rule = WageIndex, Indicator = indicator };
     }
 
-    public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
-        base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
+    // A supplied rate replaces the rate, not the rules: a modifier the system does not read, or an edit that returns or
+    // rejects the line, leaves it without an estimate all the same, even where addendum B lists no rate for the code.
+    public override Reason? Refuses(SuppliedRate rate, LineContext line)
+    {
+        if (base.Refuses(rate, line) is { } refused)
+        {
+            return refused;
+        }
+
+        if (!Applies(line))
+        {
+            return new Reason(ReasonCodes.RateMismatch, ("what", "payment system"));
+        }
+
+        var why = UnreadLevelOne(line.Data, line.Line, line.Day) is { } unread
+            ? EditorOf(line).Problem ?? new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", unread), ("field", "modifiers"))
+            : Edited(line, RowOf(line));
+        return why is null ? null : new Reason(ReasonCodes.RateRulesMissing, ("what", why.Text), ("field", why.Details.GetValueOrDefault("field", "suppliedRate")));
+    }
 
     internal static RowSource Source(LineContext line, Served<OppsRelease> release, FileRow row, string field) => line.Data.Opps.Source(release, row, field, line.Day);
 }
@@ -780,7 +965,16 @@ internal sealed class OppsClaim
     /// <summary>The services the claim's estimate depends on that no line estimates, by line.</summary>
     public IReadOnlyList<string> Unseen { get; private set; } = [];
 
-    public static OppsClaim Of(LineContext line)
+    // Each line of a claim asks for the same plan, which depends only on the claim, the data, the date and the hospital.
+    private static readonly ConditionalWeakTable<IReadOnlyList<LineRequest>, ConditionalWeakTable<Snapshot, ConcurrentDictionary<(DateOnly Day, string? Ccn), OppsClaim>>> Plans = new();
+
+    public static OppsClaim Of(LineContext line) =>
+        line.Claim.Count == 0 ? Make(line) : Plans.GetOrCreateValue(line.Claim).GetOrCreateValue(line.Data).GetOrAdd((line.Day, line.Line.Ccn), _ => Make(line));
+
+    /// <summary>The lines of the line's claim the plan considers: the code editor ignores those it rejects.</summary>
+    internal static IReadOnlyList<LineRequest> Considered(LineContext line) => [.. OppsSystem.ClaimOf(line).Where(l => !OppsSystem.Rejected(line with { Line = l }))];
+
+    private static OppsClaim Make(LineContext line)
     {
         var claim = new OppsClaim();
         if (line.Data.Opps.On(line.Day) is not { } release)
@@ -788,9 +982,9 @@ internal sealed class OppsClaim
             return claim;
         }
 
-        var lines = OppsSystem.ClaimOf(line);
+        var lines = Considered(line);
         var rows = lines.ToDictionary(l => l.Id, l => release.Data.Find(l.Code));
-        var priced = lines.Where(l => OppsSystem.Prices(l, rows[l.Id])).ToList();
+        var priced = lines.Where(l => OppsSystem.Prices(line, l, rows[l.Id])).ToList();
 
         // An inpatient-only procedure with no estimate, because its code or a modifier is not valid, decides nothing: every
         // service it could leave unpaid is withheld (EDI-07, MOD-03). Its corrected modifiers could include CA, which
@@ -849,13 +1043,13 @@ internal sealed class OppsClaim
     /// without CPT content, a code no file lists, or a service packaging decides by with a modifier or no rate of its own.
     /// </summary>
     internal static IReadOnlyList<string> Blind(LineContext line) =>
-        line.Data.Opps.On(line.Day) is { } release && OppsSystem.ClaimOf(line) is var lines
+        line.Data.Opps.On(line.Day) is { } release && Considered(line) is var lines
             ? Blind(line, lines, lines.ToDictionary(l => l.Id, l => release.Data.Find(l.Code)))
             : [];
 
     private static List<string> Blind(LineContext line, IReadOnlyList<LineRequest> lines, Dictionary<string, OppsRate?> rows) =>
         [.. lines.Where(l => rows[l.Id] is { } row
-                ? Planned.Contains(row.Indicator) && !OppsSystem.Prices(l, row)
+                ? Planned.Contains(row.Indicator) && !OppsSystem.Prices(line, l, row)
                 : CodeShape.IsLevelOne(l.Code) || line.Data.Codes.On(line.Day)?.Data.Codes.ContainsKey(l.Code) != true)
             .Select(l => l.Id)];
 
@@ -931,7 +1125,9 @@ internal sealed class OppsClaim
     {
         var apcs = line.Data.OppsApc.On(line.Day)?.Data;
         var rule = line.Data.OppsRule.On(line.Day);
-        bool Has(params string[] indicators) => lines.Any(l => rows[l.Id] is { } row && indicators.Contains(row.Indicator));
+        // A composite candidate counts under its APC's status indicator (IOCE specification, 5.4.1).
+        bool Has(params string[] indicators) => lines.Any(l => rows[l.Id] is { } row
+            && (indicators.Contains(row.Indicator) || (row.Indicator == "Q3" && row.Apc is { } own && apcs?.GetValueOrDefault(own)?.Indicator is { } standard && indicators.Contains(standard))));
         string Si(LineRequest l) => rows[l.Id]!.Indicator;
 
         // A J1 service makes the claim one comprehensive service (10.2.3).
@@ -1003,6 +1199,11 @@ internal sealed class OppsClaim
             {
                 _results[other.Id] = Packed($"status indicator {Si(other)}, packaged into the composite APC payment on the claim");
             }
+            else if (apcs is null && Has("Q3"))
+            {
+                // A composite candidate's status indicator, which could package this service, comes from addendum A.
+                _results[other.Id] = new Withheld(line.Data.Missing(line.Data.OppsApc, line.Day));
+            }
             else
             {
                 open.Add(other);
@@ -1010,9 +1211,22 @@ internal sealed class OppsClaim
         }
 
         // Of the rest, only the one with the highest rate is paid; of equal rates, the first entered.
+        if (open.Count == 0)
+        {
+            return;
+        }
+
+        var kept = open.OrderByDescending(l => rows[l.Id]!.Rate).First();
+
+        // Paid on its own, it takes its APC's status indicator (5.4.1): a comprehensive one would package the claim.
+        if (rows[kept.Id]!.Apc is { } paidApc && apcs?.GetValueOrDefault(paidApc)?.Indicator is "J1" or "J2")
+        {
+            Withhold(priced, rows, apcs, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"a conditionally packaged service paid on its own through comprehensive APC {paidApc}, which packages the claim")));
+            return;
+        }
+
         if (open.Count > 1)
         {
-            var kept = open.OrderByDescending(l => rows[l.Id]!.Rate).First();
             _results[kept.Id] = new Kept(new Reason(ReasonCodes.ConditionallyPackagedKept));
             foreach (var other in open.Where(l => l != kept))
             {
@@ -1038,14 +1252,17 @@ internal sealed class OppsClaim
 
         var primary = comprehensive.OrderBy(l => rule.Data.Ranks.GetValueOrDefault(l.Code)?.Rank ?? 0).First();
 
-        // A complexity adjustment: the primary service with another J1 service or an add-on code that addendum J pairs it with.
-        var others = OppsSystem.ClaimOf(line).Where(l => l.Id != primary.Id).Select(l => l.Code);
-        if ((primary.Units ?? 1) > 1)
+        // A complexity adjustment: the primary service with another J1 service or an add-on code that addendum J pairs it with,
+        // or with itself when billed for more than one unit or with the bilateral modifier (IOCE specification, 5.6.3 C). A
+        // discontinued comprehensive procedure leaves the claim without one (5.6.3 E).
+        var others = Considered(line).Where(l => l.Id != primary.Id).Select(l => l.Code);
+        if ((primary.Units ?? 1) > 1 || PaymentModifierRoles.Has(line with { Line = primary }, PaymentModifierRoles.Bilateral))
         {
             others = others.Append(primary.Code);
         }
 
-        var promoted = others.Distinct().Select(code => rule.Data.Complexity.GetValueOrDefault((primary.Code, code))?.Apc).OfType<string>().Distinct().ToList();
+        var discontinued = comprehensive.Any(l => OppsSystem.Discontinued(line with { Line = l }));
+        var promoted = discontinued ? [] : others.Distinct().Select(code => rule.Data.Complexity.GetValueOrDefault((primary.Code, code))?.Apc).OfType<string>().Distinct().ToList();
         if (promoted.Count > 1)
         {
             Withhold(priced, rows, apcs, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "a claim whose services qualify the primary comprehensive service for complexity adjustments to different APCs")));
@@ -1089,10 +1306,12 @@ internal sealed class OppsClaim
         rows[line.Id] is not { } row || OppsSystem.Excluded.Contains(row.Indicator) || line.Code == OppsSystem.UnclassifiedDrug
         || (row.Apc is { } apc && apcs?.GetValueOrDefault(apc)?.NewTechnology == true);
 
-    // Composite APCs on each date (10.2.1; 90 FR 53448, section II.A.2.c). Whether one is paid.
+    // Composite APCs on each date (10.2.1; 90 FR 53448, section II.A.2.c). A procedure discontinued before anesthesia or
+    // reduced is no composite candidate (IOCE specification, 5.5). Whether one is paid.
     private bool Composites(LineContext line, List<LineRequest> priced, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs, Served<OppsRule>? rule)
     {
         var assigned = priced
+            .Where(l => !OppsSystem.Terminated(line with { Line = l }))
             .Select(l => (Line: l, Apcs: rule?.Data.Composites.GetValueOrDefault(l.Code)?.Apcs ?? []))
             .Where(l => l.Apcs.Count > 0)
             .ToList();
@@ -1113,9 +1332,18 @@ internal sealed class OppsClaim
             // More than one imaging procedure of one family on the date: one payment, with contrast if any was.
             foreach (var (without, with) in Imaging)
             {
+                // A conditionally or independently bilateral procedure with the bilateral modifier counts as two units (IOCE specification, 5.5.5 C).
                 var members = day.Where(l => l.Apcs.All(a => a == without || a == with)).ToList();
-                if (members.Sum(l => l.Line.Units ?? 1) <= 1)
+                decimal Counted(LineRequest l, decimal unknown) => OppsSystem.BothSides(line with { Line = l }) switch { true => 2, false => l.Units ?? 1, null => unknown };
+                if (members.Sum(l => Counted(l.Line, 2)) <= 1)
                 {
+                    continue;
+                }
+
+                if (members.Sum(l => Counted(l.Line, 1)) <= 1)
+                {
+                    var unknown = members.First(l => OppsSystem.BothSides(line with { Line = l.Line }) is null).Line;
+                    members.ForEach(l => _results[l.Line.Id] = new Withheld(OppsSystem.EditorOf(line with { Line = unknown }).Problem!));
                     continue;
                 }
 
@@ -1129,7 +1357,7 @@ internal sealed class OppsClaim
             {
                 if (apcs.GetValueOrDefault(MentalHealthCap)?.Rate is not { } cap)
                 {
-                    mental.ForEach(l => _results[l.Id] = new Withheld(new Reason(ReasonCodes.NoRateListed, ("source", line.Data.OppsApc.Title), ("code", $"APC {MentalHealthCap}"), ("date", Reason.Day(line.Day)))));
+                    mental.ForEach(l => _results[l.Id] = new Withheld(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"telling whether mental health services are paid through composite APC {MentalHealth} without APC {MentalHealthCap}'s rate, which addendum A does not list for the date"))));
                 }
                 else if (mental.Sum(l => rows[l.Id]!.Rate!.Value * (l.Units ?? 1)) > cap)
                 {
@@ -1189,7 +1417,7 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
         }
 
         var row = OppsSystem.RowOf(line);
-        if (!OppsSystem.Prices(line.Line, row) || OppsSystem.Excluded.Contains(row!.Indicator) || line.Line.Code == OppsSystem.UnclassifiedDrug)
+        if (!OppsSystem.Prices(line, line.Line, row) || OppsSystem.Excluded.Contains(row!.Indicator) || line.Line.Code == OppsSystem.UnclassifiedDrug)
         {
             return null;
         }
@@ -1207,7 +1435,7 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
 
     // Every service the claim could package, as entered, is taken to be the whole claim.
     public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        OppsSystem.RowOf(line) is { } row && OppsSystem.Prices(line.Line, row) && !OppsSystem.Excluded.Contains(row.Indicator)
+        OppsSystem.RowOf(line) is { } row && OppsSystem.Prices(line, line.Line, row) && !OppsSystem.Excluded.Contains(row.Indicator)
             ? new Reason(ReasonCodes.NeedsClaimInformation, ("what", "the other services on the hospital's claim, which can package this one: the estimate takes the claim to be the lines entered"))
             : null;
 
@@ -1254,10 +1482,17 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
 }
 
 /// <summary>
-/// The multiple procedure discount (chapter 4, 10.5): of the procedures with status indicator T on one date that
-/// packaging leaves paid, the highest rate is paid in full and each other at 50 percent. Units count as procedures, as
-/// CMS's OPPS Pricer discounts them (CalculateDiscountRate, discounting formulas 2 and 5). Ranked by the national rate,
-/// the APC's weight.
+/// The multiple procedure discount and its formulas, as the Integrated Outpatient Code Editor (IOCE) assigns them (IOCE
+/// specification v27.3, sections 3.1.1, 5.3 and 5.4.1; chapter 4, 10.5 and 20.6). On one claim and one calendar day, of
+/// the procedures with status indicator T that packaging leaves paid and that no modifier excludes from the discount, such
+/// as a repeat procedure, the one with the highest payment is paid in full and each other at the discount share; units
+/// count as procedures, as CMS's OPPS Pricer discounts them (CalculateDiscountRate). A conditionally packaged service paid
+/// on its own takes its APC's status indicator. A procedure discontinued before anesthesia, or a reduced service, is paid
+/// at the terminated share of one procedure, whatever its rank or status indicator, and is ranked at that share. A
+/// procedure on a conditional or independent bilateral code with the bilateral modifier is paid for both sides: one and a
+/// half procedures if it ranks highest, twice the discount share if not, and twice the rate on a line with status
+/// indicator S or V. Ranked by the national rate. When any procedure of a day lacks what its formula needs, the others of
+/// that day wait for it.
 /// </summary>
 internal sealed class OppsMultipleProcedureRule(int position) : Adjustment
 {
@@ -1267,44 +1502,199 @@ internal sealed class OppsMultipleProcedureRule(int position) : Adjustment
 
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter)
     {
-        if (!Discounted(line))
+        if (!Paid(line))
         {
             return null;
         }
 
-        var key = $"{line.Line.DateOfService:yyyy-MM-dd}|{line.Line.Ccn}";
-        return line.Units > 1 || encounter.Any(o => o != line && o.Line.DateOfService == line.Line.DateOfService && o.Line.Ccn == line.Line.Ccn && Discounted(o)) ? key : null;
+        // A service whose status indicator is not known is grouped with the day's procedures, which wait for it (Lacks).
+        if (Ranked(line) || Si(line) is null)
+        {
+            var key = $"{line.Line.DateOfService:yyyy-MM-dd}|{line.Line.Ccn}";
+            return Units(line) > 1 || Terminated(line) || Paired(line) || Si(line) is null
+                || encounter.Any(o => o != line && o.Line.DateOfService == line.Line.DateOfService && o.Line.Ccn == line.Line.Ccn && Paid(o) && (Ranked(o) || Si(o) is null))
+                ? key
+                : null;
+        }
+
+        // Any other paid line takes only its own formula (5.3.2).
+        return Terminated(line) || Paired(line) ? $"{line.Line.Id}|alone" : null;
     }
 
-    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        Link(line, encounter) is not null && line.Data.Policy.Find(OppsSystem.DiscountShare, line.Day) is null
-            ? new Reason(ReasonCodes.NoDataForDate, ("source", "OPPS multiple procedure share"), ("date", Reason.Day(line.Day)))
-            : null;
+    public override Reason? Lacks(LineContext line, IReadOnlyList<LineContext> encounter)
+    {
+        if (Link(line, encounter) is not { } key)
+        {
+            return null;
+        }
 
-    private static bool Discounted(LineContext line) =>
-        OppsSystem.RowOf(line) is { Indicator: "T", Rate: not null } && OppsClaim.Of(line).Outcome(line.Line.Id) is null or OppsClaim.Kept;
+        if (Own(line) is { } own)
+        {
+            return own;
+        }
+
+        // A day's procedures are ranked together: without one of them, none can be.
+        var waiting = encounter.Where(o => o != line && Link(o, encounter) == key && Own(o) is not null).Select(o => o.Line.Id).ToList();
+        return waiting.Count > 0 ? OppsClaim.Linked(waiting) : null;
+    }
+
+    // What the line's own formula needs and the data lacks. A line the code editor returns or rejects has no estimate for
+    // that reason, which this one would hide.
+    private static Reason? Own(LineContext line)
+    {
+        var row = OppsSystem.RowOf(line)!;
+        if (OppsSystem.Edited(line, row) is not null)
+        {
+            return null;
+        }
+
+        if (Si(line) is null)
+        {
+            return line.Data.OppsApc.On(line.Day) is null
+                ? line.Data.Missing(line.Data.OppsApc, line.Day)
+                : new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"ranking a service whose APC {row.Apc} addendum A does not list for the date, which gives its status indicator"));
+        }
+
+        if (line.Data.Policy.Find(OppsSystem.DiscountShare, line.Day) is null)
+        {
+            return new Reason(ReasonCodes.NoDataForDate, ("source", "OPPS multiple procedure share"), ("date", Reason.Day(line.Day)));
+        }
+
+        if (Terminated(line) && line.Data.Policy.Find(OppsSystem.TerminatedShare, line.Day) is null)
+        {
+            return new Reason(ReasonCodes.NoDataForDate, ("source", "OPPS terminated procedure share"), ("date", Reason.Day(line.Day)));
+        }
+
+        if (!Terminated(line) && !Paired(line))
+        {
+            return null;
+        }
+
+        if (OppsClaim.Of(line).Outcome(line.Line.Id) is OppsClaim.PaidAs && OppsSystem.RowOf(line)!.Indicator != "J1")
+        {
+            return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the terminated procedure discount on a service paid through an APC other than its own comprehensive APC"));
+        }
+
+        // The code's bilateral kind and whether it is device-intensive come from the code editor's files.
+        if (OppsSystem.EditorOf(line) is { Problem: { } problem })
+        {
+            return problem;
+        }
+
+        if (Terminated(line) && Editor(line) is { TerminatedDevice: true })
+        {
+            return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the device offset CMS takes before discounting a discontinued device-intensive procedure"));
+        }
+
+        // The specification's formulas do not say how a repeat procedure, which is not discounted, is paid for both sides.
+        return !Terminated(line) && Both(line) && Si(line) == "T" && NonDiscount(line)
+            ? new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the payment for both sides of a repeat procedure with status indicator T"))
+            : null;
+    }
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {
-        var parameter = linked[0].Line.Data.Policy.Find(OppsSystem.DiscountShare, linked[0].Line.Day)!;
-        var share = new TraceValue("Share paid for each procedure after the first", parameter.Value, new PolicySource(parameter), ValueFormat.Percent);
-        var first = linked.Select((d, i) => (Draft: d, Index: i)).OrderByDescending(x => OppsSystem.RowOf(x.Draft.Line)!.Rate).ThenBy(x => x.Index).First().Draft;
+        var day = linked[0].Line.Day;
+        var discount = linked[0].Line.Data.Policy.Find(OppsSystem.DiscountShare, day)!;
+        var share = new TraceValue("Share paid for each procedure after the first", discount.Value, new PolicySource(discount), ValueFormat.Percent);
+        var highest = linked.Select((d, i) => (Draft: d, Index: i)).Where(x => Ranked(x.Draft.Line))
+            .OrderByDescending(x => Ranking(x.Draft.Line)).ThenBy(x => x.Index).Select(x => x.Draft).FirstOrDefault();
         foreach (var draft in linked)
         {
-            var units = draft.Line.Units;
-            if (draft != first)
+            var line = draft.Line;
+            var units = Units(line);
+            var paired = Both(line);
+            if (Terminated(line))
             {
-                draft.Change(Rule, "After the multiple procedure discount", Operation.Multiply, share, true);
-                draft.Discount = share;
+                // Formula 3: the terminated share of one procedure.
+                var terminated = line.Data.Policy.Find(OppsSystem.TerminatedShare, day)!;
+                var paid = new TraceValue("Share paid for a procedure discontinued before anesthesia", terminated.Value, new PolicySource(terminated), ValueFormat.Percent);
+                Change(draft, units == 1 ? paid : Computed("Share paid: one procedure at the terminated share", terminated.Value / units));
             }
-            else if (units > 1)
+            else if (!Ranked(line))
             {
-                // CMS's OPPS Pricer, discounting formula 2: (1 + share x (units - 1)) / units, truncated to 8 places.
-                var rate = decimal.Round((1 + (share.Value * (units - 1))) / units, 8, MidpointRounding.ToZero);
-                var paid = new TraceValue("Share paid across the units: the first in full, the others at the discount", rate, new StatedByRule(Rule), ValueFormat.Percent);
-                draft.Change(Rule, "After the multiple procedure discount", Operation.Multiply, paid, true);
-                draft.Discount = paid;
+                // Formula 8: both sides at the full rate; 1 otherwise.
+                if (paired)
+                {
+                    Change(draft, Computed("Share paid: both sides of a bilateral procedure", 2));
+                }
+            }
+            else if (draft == highest)
+            {
+                // Formula 4 for both sides, 2 otherwise: the first procedure in full, the others at the discount.
+                if (paired)
+                {
+                    Change(draft, Computed("Share paid: one side in full and the other at the discount", (1 + share.Value) / units));
+                }
+                else if (units > 1)
+                {
+                    Change(draft, Computed("Share paid across the units: the first in full, the others at the discount", (1 + (share.Value * (units - 1))) / units));
+                }
+            }
+            else
+            {
+                // Formula 9 for both sides, 5 otherwise.
+                Change(draft, paired ? Computed("Share paid: both sides at the discount", 2 * share.Value / units) : share);
             }
         }
     }
+
+    // CMS's OPPS Pricer truncates each fraction to 8 places.
+    private TraceValue Computed(string name, decimal value) =>
+        new(name, decimal.Round(value, 8, MidpointRounding.ToZero), new StatedByRule(Rule), ValueFormat.Percent);
+
+    private void Change(Draft draft, TraceValue share)
+    {
+        draft.Change(Rule, "After the multiple procedure discount", Operation.Multiply, share, true);
+        draft.Discount = share;
+    }
+
+    // A line with a rate that packaging leaves paid, or could: one the claim withholds has no estimate,
+    // so the day's procedures it is ranked with wait for it.
+    // A discontinued comprehensive procedure paid through its APC takes the terminated share too (5.6.3 E). A line the code
+    // editor rejects is ignored (5.3).
+    private static bool Paid(LineContext line) =>
+        OppsSystem.RowOf(line) is { Rate: not null } && !OppsSystem.Rejected(line) && OppsClaim.Of(line).Outcome(line.Line.Id) switch
+        {
+            null or OppsClaim.Kept or OppsClaim.Withheld => true,
+            OppsClaim.PaidAs => Terminated(line),
+            _ => false,
+        };
+
+    // The status indicator the paid line is paid under (5.4.1); null when not known. A service with status indicator Q1 or
+    // Q2 is paid on its own only with no procedure that day to rank it with, since a T procedure or a composite candidate
+    // packages it, so without addendum A it keeps its own.
+    private static string? Si(LineContext line)
+    {
+        var row = OppsSystem.RowOf(line)!;
+        return OppsSystem.PaidIndicator(line, row) ?? (row.Indicator is "Q1" or "Q2" ? row.Indicator : null);
+    }
+
+    private static decimal Units(LineContext line) => OppsSystem.PaidUnits(line);
+
+    // A T procedure subject to the discount: no modifier excludes it, such as a repeat procedure (5.3.1).
+    private static bool Ranked(LineContext line) => Paid(line) && Si(line) == "T" && !NonDiscount(line);
+
+    // The code editor excludes a line with modifiers it flags from the discount, a repeat procedure's among them (5.3.1).
+    private static bool NonDiscount(LineContext line) =>
+        PaymentModifierRoles.Has(line, PaymentModifierRoles.RepeatBySamePractitioner) || PaymentModifierRoles.Has(line, PaymentModifierRoles.RepeatByOtherPractitioner)
+        || line.Line.Modifiers.Any(m => line.Data.CodeEditor.On(line.Day)?.Data.Modifier(m, line.Day) is { NonDiscount: true });
+
+    private static bool Terminated(LineContext line) => OppsSystem.Terminated(line);
+
+    // The bilateral modifier on a line it can be paid for: a procedure with status indicator T, S or V, or a composite
+    // candidate paid on its own under one. On a comprehensive or composite service, or a conditionally packaged one paid
+    // on its own, it is ignored (5.3.1, 5.4.1).
+    private static bool Paired(LineContext line) =>
+        PaymentModifierRoles.Has(line, PaymentModifierRoles.Bilateral)
+        && (OppsSystem.RowOf(line)!.Indicator is "T" or "S" or "V" || (OppsSystem.RowOf(line)!.Indicator == "Q3" && Si(line) is "T" or "S" or "V"));
+
+    // Paired on a conditional or independent bilateral code, which is paid for both sides.
+    private static bool Both(LineContext line) => Paired(line) && Editor(line) is { Bilateral: BilateralKind.Conditional or BilateralKind.Independent };
+
+    private static EditorCode? Editor(LineContext line) => OppsSystem.EditorOf(line).Data?.Code(line.Line.Code, line.Day);
+
+    // The payment that decides the highest: the national rate, at the terminated share where it applies (5.3.1).
+    private static decimal Ranking(LineContext line) =>
+        OppsSystem.RowOf(line)!.Rate!.Value * (Terminated(line) ? line.Data.Policy.Find(OppsSystem.TerminatedShare, line.Day)!.Value : 1);
 }

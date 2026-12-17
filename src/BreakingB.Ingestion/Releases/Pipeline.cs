@@ -343,10 +343,12 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
             : throw new HoldException(ReleaseStatus.Discovered, HeldReason.Link, $"No license page has a form for {release.Link}.");
 
         // The text is kept so an Admin reads exactly what they accept (CPT-04); one acceptance releases every file showing it.
+        // A license of the dataset's own is kept and accepted under the dataset's id (ING-21).
         var license = await ReadTermsAsync(page, HeldReason.License, cancellationToken);
         var sha256 = PageText.Sha256(license);
-        await store.RecordLicenseTextAsync(sha256, page, license);
-        return await store.IsAcceptedAsync(sha256)
+        var id = definition.Terms.OwnLicense ? definition.Dataset : LicenseIds.Ama;
+        await store.RecordLicenseTextAsync(sha256, page, license, id);
+        return await store.IsAcceptedAsync(sha256, id)
             ? await store.KeepsLevelOneAsync()
             : throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted its license.");
     }

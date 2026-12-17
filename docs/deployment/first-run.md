@@ -41,7 +41,7 @@ Sign in to the web app as an Admin; setup opens by itself. Nothing is saved unti
 
 ## Licenses
 
-**Finish setup** opens the Licenses page. It lists the CPT license, the American Dental Association (ADA) license for dental codes, and each Medicare contractor's terms of use, which cover the CPT rows of its fee files. Each shows its text with its statements unticked. Tick every statement of each license you hold, choose where CPT content is served, then **Accept selected and load data**: Breaking B accepts them together and loads the current year, with what the licenses add within about a minute ([data licensing](../data-licensing.md#licenses-page)).
+**Finish setup** opens the Licenses page. It lists the CPT license, the American Dental Association (ADA) license for dental codes, each Medicare contractor's terms of use, which cover the CPT rows of its fee files, and the license CMS shows for its outpatient code editor files. Each shows its text with its statements unticked. Tick every statement of each license you hold, choose where CPT content is served, then **Accept selected and load data**: Breaking B accepts them together and loads the current year, with what the licenses add within about a minute ([data licensing](../data-licensing.md#licenses-page)).
 
 ## What you get
 

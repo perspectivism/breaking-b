@@ -28,6 +28,9 @@ public static partial class PaymentModifierReader
         ["postoperative-only"] = Field("Postoperative Percentage"),
         ["preoperative-only"] = Field("Preoperative Percentage"),
         ["reduced-services"] = Quoted("significantly less than usually required may be billed with the {0} modifier"),
+        // Chapter 4 heads each repeat modifier's definition the same way (section 20.6.5).
+        ["repeat-by-other-practitioner"] = Defined("Repeat procedure by another physician or other qualified health care professional"),
+        ["repeat-by-same-practitioner"] = Defined("Repeat procedure or service by same physician or other qualified health care professional"),
         ["return-to-operating-room"] = Quoted("physicians use CPT modifier {0} for these return trips"),
 
         // Transmittal R14071OTN's summary names the visits as ranges of codes, and the modifier.
@@ -36,6 +39,10 @@ public static partial class PaymentModifierReader
         ["separate-payment"] = new(@"(?<words>Separate payment is allowed for visits and procedures billed with modifier (?<list>[^.]{1,120})\.)", RegexOptions.CultureInvariant),
         ["surgical-care-only"] = Field("Intraoperative Percentage"),
         ["team-surgeons"] = Field("Team Surgeons"),
+
+        // Chapter 4 heads each discontinued procedure modifier's definition with the modifier and a colon (section 20.6.4).
+        ["terminated-after-anesthesia"] = Defined("Discontinued outpatient hospital/ambulatory surgery center (ASC) procedure after administration of anesthesia"),
+        ["terminated-before-anesthesia"] = Defined("Discontinued outpatient hospital/ambulatory surgery center (ASC) procedure prior to the administration of anesthesia"),
         ["unusual-services"] = Quoted("significantly greater than usually required may be billed with the {0} modifier"),
     };
 
@@ -102,6 +109,9 @@ public static partial class PaymentModifierReader
 
     private static Regex Field(string name) =>
         new($@"(?<words>{Regex.Escape(name)} \(Modifiers? (?<list>[^)]{{1,60}})\))", RegexOptions.CultureInvariant);
+
+    private static Regex Defined(string words) =>
+        new($@"(?<words>(?<![0-9A-Za-z])(?<modifier>[0-9A-Z]{{2}}): {Regex.Escape(words)})", RegexOptions.CultureInvariant);
 
     private static Regex Quoted(string words) =>
         new($"(?<words>{Regex.Escape(words).Replace(@"\{0}", @"[“""]-?(?<modifier>[0-9A-Z]{2})[”""]", StringComparison.Ordinal)})", RegexOptions.CultureInvariant);

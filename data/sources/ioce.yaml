@@ -1,0 +1,91 @@
+dataset: ioce
+version: 1
+title: Integrated Outpatient Code Editor data files
+landingPages:
+  - https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files
+links:
+  # Each quarter's files are listed under a heading such as "October 2026"; the data files' link is named like "I/OCE
+  # Quarterly Data Files V273.R0". A later revision of the same version (R1, R2) replaces it (ADR 0048). The software
+  # packages and the Java file are never read.
+  text: 'I/OCE Quarterly Data Files V(?<version>\d+)\.R(?:0|(?<replaces>[1-9]\d*))'
+  heading: '(?<month>January|April|July|October) (?<year>20[2-9]\d)'
+licensePages:
+  - /apps/aha/license.asp?file=<path>
+  - /license/aha?file=<path>
+download: { minimumBytes: 1000000, maximumBytes: 200000000 }
+dependsOn: [hcpcs]
+terms:
+  # Behind CMS's license page for CPT and the National Uniform Billing Committee's UB-04 data specifications.
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-17
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  licenseRequired: true
+  ownLicense: true
+  levelOne: present
+# Layout from the file's own column names, described in its File_Layout.txt. Each table holds every version the release
+# still lists, each row with the first and last version it applies to; the version table gives each version's dates
+# (IOCE specification, section 3.1). The code and modifier tables gain columns most quarters, so only the columns named
+# here are read and any other upper-case name is known and not used; a named column that goes missing fails the load.
+files:
+  - table: ioce_version
+    member: 'Version_Range\.txt'
+    format: csv
+    dates: { linkQuarterOnward: true }
+    fields:
+      version: { column: VERSION, type: number }
+      date_started: { column: DATE_STARTED, type: date }
+      date_ended: { column: DATE_ENDED, type: date }
+      version_id: { column: VERSION_ID, type: text }
+  # Bilateral kinds from the physician fee schedule, and the device-intensive procedures whose termination takes the
+  # device offset first (IOCE specification, section 5.3.1).
+  - table: ioce_code
+    member: 'Data_HCPCS\.txt'
+    format: csv
+    dates: { linkQuarterOnward: true }
+    fields:
+      code: { column: HCPCS, type: code }
+      lo_version: { column: LO_VERSION, type: number }
+      hi_version: { column: HI_VERSION, type: number }
+      bilateral_conditional:
+        {
+          column: BILATERAL_CONDITIONAL,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      bilateral_independent:
+        {
+          column: BILATERAL_INDEPENDENT,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      bilateral_inherent:
+        {
+          column: BILATERAL_INHERENT,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      terminated_device:
+        {
+          column: TERMINATED_DEVICE_PROCEDURE,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+    ignoreLike: ["[A-Z0-9_]+"]
+  # The modifiers that exclude a line from the multiple procedure discount (IOCE specification, section 5.3.1).
+  - table: ioce_modifier
+    member: 'Data_Modifier\.txt'
+    format: csv
+    # The editor's internal entries, such as "#0" for a separately paid service not in its code file.
+    placeholder: "#[0-9A-Z]"
+    dates: { linkQuarterOnward: true }
+    fields:
+      modifier: { column: MODIFIER, type: modifier }
+      lo_version: { column: LO_VERSION, type: number }
+      hi_version: { column: HI_VERSION, type: number }
+      non_discount:
+        { column: NON_DISCOUNT, type: choice, values: { "0": "0", "1": "1" } }
+    ignoreLike: ["[A-Z0-9_]+"]

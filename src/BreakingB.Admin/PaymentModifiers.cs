@@ -58,12 +58,16 @@ public static partial class PaymentModifiers
         new("postoperative-only", "Postoperative management only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
         new("preoperative-only", "Preoperative management only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
         new("reduced-services", "Reduced services", "physician-fee-schedule.modifiers", "claims-manual-12", "40.2"),
+        new("repeat-by-other-practitioner", "Hospital outpatient procedure repeated by another practitioner", "opps.multiple-procedures", "claims-manual-04", "20.6.5"),
+        new("repeat-by-same-practitioner", "Hospital outpatient procedure repeated by the same practitioner", "opps.multiple-procedures", "claims-manual-04", "20.6.5"),
         new("return-to-operating-room", "Return to the operating room for a related procedure", "physician-fee-schedule.global-surgery", "claims-manual-12", "40.2"),
         new("same-day-visit-codes", "Visits reduced with a 0-day surgery on the same day, from 2027 (codes)", "physician-fee-schedule.same-day-reduction", "transmittal-14517", null, Several: true, Codes: true),
         new("same-day-visit-modifier", "Visit billed with a 0-day surgery on the same day, from 2027", "physician-fee-schedule.same-day-reduction", "transmittal-14517", null),
         new("separate-payment", "Paid apart from the global surgical package", "physician-fee-schedule.global-surgery", "claims-manual-12", "40.4", Several: true),
         new("surgical-care-only", "Surgical care only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
         new("team-surgeons", "Team surgery", "physician-fee-schedule.co-surgeons", "claims-manual-23", "50.6"),
+        new("terminated-after-anesthesia", "Hospital outpatient procedure discontinued after anesthesia", "opps.multiple-procedures", "claims-manual-04", "20.6.4"),
+        new("terminated-before-anesthesia", "Hospital outpatient procedure discontinued before anesthesia", "opps.multiple-procedures", "claims-manual-04", "20.6.4"),
         new("unusual-services", "Unusual services", "physician-fee-schedule.modifiers", "claims-manual-12", "40.2"),
     ];
 

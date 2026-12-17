@@ -101,7 +101,7 @@ public sealed class MappedFile
                 continue;
             }
 
-            if (placeholder is not null && Codes(cells).Any(c => c.Type == FieldType.Code && !IsLevelOne(c.Type, c.Text) && !IsLevelTwo(c.Type, c.Text) && placeholder.IsMatch(c.Text)))
+            if (placeholder is not null && Codes(cells).Any(c => c.Type is FieldType.Code or FieldType.Modifier && !IsLevelOne(c.Type, c.Text) && !IsLevelTwo(c.Type, c.Text) && placeholder.IsMatch(c.Text)))
             {
                 continue;
             }

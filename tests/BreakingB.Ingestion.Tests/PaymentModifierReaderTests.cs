@@ -67,6 +67,44 @@ public sealed class PaymentModifierReaderTests
 
     [Fact]
     [Trait("Req", "DOC-01")]
+    public void Chapter_four_heads_each_discontinued_procedure_modifiers_definition_with_it()
+    {
+        // Synthetic: chapter 4, section 20.6.4, with letter-first modifiers and a definition broken across lines.
+        Chunk[] chunks =
+        [
+            new("20.6.4", "Use of Modifiers for Discontinued Services", null, 7, 7, "QM: Discontinued outpatient hospital/ambulatory surgery center (ASC) procedure prior\nto the administration of anesthesia\nQN: Discontinued outpatient hospital/ambulatory surgery center (ASC) procedure after administration of anesthesia"),
+            new("20.6.5", "Elsewhere", null, 8, 8, "QP: Discontinued outpatient hospital/ambulatory surgery center (ASC) procedure prior to the administration of anesthesia"),
+        ];
+
+        var read = PaymentModifierReader.Read("claims-manual-04", chunks).ToDictionary(r => r.Role);
+        Assert.Equal(["QM"], read["terminated-before-anesthesia"].Modifiers);
+        Assert.Equal((7, "20.6.4"), (read["terminated-before-anesthesia"].Page, read["terminated-before-anesthesia"].Section));
+        Assert.Equal(["QN"], read["terminated-after-anesthesia"].Modifiers);
+
+        // Words without the modifier and its colon before them are not a definition.
+        Chunk[] mentioned = [new("20.6.4", "Use of Modifiers for Discontinued Services", null, 7, 7, "modifier QM Discontinued outpatient hospital/ambulatory surgery center (ASC) procedure after administration of anesthesia")];
+        Assert.Empty(PaymentModifierReader.Read("claims-manual-04", mentioned).Single(r => r.Role == "terminated-after-anesthesia").Modifiers);
+    }
+
+    [Fact]
+    [Trait("Req", "DOC-01")]
+    public void Chapter_four_heads_each_repeat_procedure_modifiers_definition_with_it_in_its_own_section()
+    {
+        // Synthetic: chapter 4, section 20.6.5, with letter-first modifiers; the next section repeats the definitions.
+        Chunk[] chunks =
+        [
+            new("20.6.5", "Modifiers for Repeat Procedures/Services", null, 9, 9, "QM: Repeat procedure or service by same physician or other qualified health care\nprofessional\nQN: Repeat procedure by another physician or other qualified health care professional"),
+            new("20.6.6", "Elsewhere", null, 10, 10, "QP: Repeat procedure or service by same physician or other qualified health care professional"),
+        ];
+
+        var read = PaymentModifierReader.Read("claims-manual-04", chunks).ToDictionary(r => r.Role);
+        Assert.Equal(["QM"], read["repeat-by-same-practitioner"].Modifiers);
+        Assert.Equal((9, "20.6.5"), (read["repeat-by-same-practitioner"].Page, read["repeat-by-same-practitioner"].Section));
+        Assert.Equal(["QN"], read["repeat-by-other-practitioner"].Modifiers);
+    }
+
+    [Fact]
+    [Trait("Req", "DOC-01")]
     public void A_document_without_payment_modifiers_is_not_read() =>
         Assert.False(PaymentModifierReader.Reads("claims-manual-15"));
 }

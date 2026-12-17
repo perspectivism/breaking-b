@@ -705,6 +705,22 @@ public sealed class PhysicianTests
         Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Confirming(Surgical(MajorSurgery, "1", modifier, LevelOneShaped)).Amounts[AmountKind.Allowed].Show());
     }
 
+    // ADR 0021: a modifier an Admin confirmed only for a role chapter 4 gives the hospital outpatient system, such as a
+    // discontinued or repeat procedure's, is not a physician payment rule, so the physician line is not priced.
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "physician-fee-schedule.modifiers")]
+    [InlineData("repeat-by-other-practitioner")]
+    [InlineData("repeat-by-same-practitioner")]
+    [InlineData("terminated-after-anesthesia")]
+    [InlineData("terminated-before-anesthesia")]
+    public void A_modifier_confirmed_only_for_the_hospital_outpatient_system_leaves_a_physician_line_unpriced(string role)
+    {
+        var world = World with { PaymentModifiers = new Dictionary<string, IReadOnlyList<string>>(Confirmed) { [role] = [LevelOneShaped] } };
+        var estimate = Assert.IsType<Encounter>(Price(Request(Surgical(MajorSurgery, "1", LevelOneShaped)), world).Requested).Estimate();
+        Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, estimate.Amounts[AmountKind.Allowed].Show());
+    }
+
     // CY 2027 final rule: the visit complexity increase is not applied; the line is priced without it and the check says so.
     [Theory]
     [Trait("Req", "ENG-03")]

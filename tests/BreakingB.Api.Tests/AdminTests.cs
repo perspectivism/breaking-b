@@ -627,6 +627,53 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     }
 
     [Fact]
+    [Trait("Req", "ING-21")]
+    [Trait("Req", "CPT-04")]
+    public async Task A_license_cms_shows_for_one_datasets_files_is_accepted_on_its_own()
+    {
+        const string Dataset = "ioce";
+        using var admin = api.As("admin-page-license", Roles.Admin);
+        JsonElement Item(JsonElement page) => page.GetProperty("licenses").EnumerateArray().Single(l => l.GetProperty("id").GetString() == Dataset);
+
+        // Listed from the definition, waiting until ingestion first reads the text CMS's license page shows.
+        var waiting = Item(await Ok(await admin.Get(Admin + "/licenses")));
+        Assert.Equal("Integrated Outpatient Code Editor data files: CMS's license", waiting.GetProperty("name").GetString());
+        Assert.StartsWith("Breaking B reads this license", waiting.GetProperty("waiting").GetString(), StringComparison.Ordinal);
+
+        const string TextSha = "6666666666666666666666666666666666666666666666666666666666666666";
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at, license)
+                VALUES (@TextSha, 'https://www.cms.gov/license/aha?file=/files/zip/synthetic.zip', 'Synthetic page license.', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', @Dataset)
+                """,
+                new { TextSha, Dataset });
+        }
+
+        // It needs no other license: without the AMA license its files load without their Level I rows.
+        var shown = Item(await Ok(await admin.Get(Admin + "/licenses")));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null, TextSha), (shown.GetProperty("requires").ValueKind, shown.GetProperty("waiting").ValueKind, shown.GetProperty("textSha256").GetString()));
+        var statements = shown.GetProperty("statements").EnumerateArray().Select(s => s.GetString()!).ToArray();
+        Assert.Equal(DatasetLicenseStatements.All, statements);
+        Assert.True(Item(await Ok(await Choose(admin, new Choice(Dataset, TextSha, statements))))!.GetProperty("holds").GetBoolean());
+        Assert.Equal([$"{Dataset} use"], await QueryAsync<string>($"SELECT license || ' ' || purpose FROM ops.license_acceptance WHERE withdrawn_at IS NULL AND license = '{Dataset}'"));
+
+        // A new text from CMS must be accepted again; withdrawing asks ingestion to remove the files' Level I rows.
+        await CountAsync($"UPDATE release.license_text SET last_read_at = '2026-12-01T00:00:00Z' WHERE license = '{Dataset}' RETURNING 1");
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (@sha, 'https://www.cms.gov/license/aha', 'Changed synthetic page license.', @Dataset)",
+                new { sha = new string('7', 64), Dataset });
+        }
+
+        Assert.StartsWith("CMS changed the license text", Item(await Ok(await admin.Get(Admin + "/licenses"))).GetProperty("withdrawn").GetString(), StringComparison.Ordinal);
+        await Ok(await admin.DeleteAsync(new Uri($"{Admin}/licenses/{Dataset}/acceptance", UriKind.Relative), Http.Cancel));
+        Assert.Equal([Dataset], await QueryAsync<string>($"SELECT dataset FROM ops.cpt_removal WHERE scope = 'contractor' AND dataset = '{Dataset}'"));
+    }
+
+    [Fact]
     [Trait("Req", "CPT-11")]
     public async Task Only_the_notice_this_version_shows_turns_dental_content_on()
     {

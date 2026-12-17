@@ -18,6 +18,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [hospital-enrollments](#hospital-enrollments)
 - [hpsa-mental-health](#hpsa-mental-health)
 - [hpsa-primary-care](#hpsa-primary-care)
+- [ioce](#ioce)
 - [ipps-wage-index](#ipps-wage-index)
 - [ncci-add-on](#ncci-add-on)
 - [ncci-mue-dme-supplier](#ncci-mue-dme-supplier)
@@ -414,6 +415,50 @@ Primary care shortage area ZIP codes.
 | --- | --- | --- | --- |
 | `STATE` | `state` | text |  |
 | `ZIP` | `zip` | text |  |
+
+## ioce
+
+Integrated Outpatient Code Editor data files.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files> |
+| Link text | `I/OCE Quarterly Data Files V(?<version>\d+)\.R(?:0\|(?<replaces>[1-9]\d*))` |
+| License pages | `/apps/aha/license.asp?file=<path>`, `/license/aha?file=<path>` |
+| Terms | [Read 2026-12-17](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`Version_Range\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_version`. Service dates: from the quarter that the month its link names starts, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `VERSION` | `version` | number |  |
+| `DATE_STARTED` | `date_started` | date |  |
+| `DATE_ENDED` | `date_ended` | date |  |
+| `VERSION_ID` | `version_id` | text |  |
+
+`Data_HCPCS\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_code`. Service dates: from the quarter that the month its link names starts, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS` | `code` | code |  |
+| `LO_VERSION` | `lo_version` | number |  |
+| `HI_VERSION` | `hi_version` | number |  |
+| `BILATERAL_CONDITIONAL` | `bilateral_conditional` | choice | `0` is 0; `1` is 1 |
+| `BILATERAL_INDEPENDENT` | `bilateral_independent` | choice | `0` is 0; `1` is 1 |
+| `BILATERAL_INHERENT` | `bilateral_inherent` | choice | `0` is 0; `1` is 1 |
+| `TERMINATED_DEVICE_PROCEDURE` | `terminated_device` | choice | `0` is 0; `1` is 1 |
+
+`Data_Modifier\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_modifier`. Service dates: from the quarter that the month its link names starts, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `MODIFIER` | `modifier` | modifier |  |
+| `LO_VERSION` | `lo_version` | number |  |
+| `HI_VERSION` | `hi_version` | number |  |
+| `NON_DISCOUNT` | `non_discount` | choice | `0` is 0; `1` is 1 |
 
 ## ipps-wage-index
 

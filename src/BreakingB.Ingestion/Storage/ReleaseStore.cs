@@ -348,7 +348,7 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
         connection.ExecuteAsync(
             """
             INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (@sha256, @sourceUrl, @body, @license)
-            ON CONFLICT (sha256) DO UPDATE SET last_read_at = now()
+            ON CONFLICT (sha256, license) DO UPDATE SET last_read_at = now()
             """,
             new { sha256, sourceUrl, body, license });
 

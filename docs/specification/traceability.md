@@ -162,7 +162,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | ENG-06 | B4, B6, E1, E2 | Engine | engine, API, MCP | `docs/api.md` |
 | ENG-07 | B4, E1 | Engine | engine | `docs/pricing-explanations.md` |
 | ENG-08 | B4, B6, B12 | Pricing | integration, load | `docs/architecture/overview.md` |
-| ENG-09 | B4, B7, C3, E1, E2 | Engine, Web | engine, API, browser | `docs/pricing-explanations.md` |
+| ENG-09 | B4, B7, C3, E1, E2, F1 | Engine, Ingestion, Web | engine, ingestion, API, browser, licensed tier | `docs/pricing-explanations.md`, `docs/payment-systems/opps.md`, `docs/adr/0049-outpatient-code-editor.md` |
 | ENG-10 | C3, E1 | Engine | engine, licensed tier | `docs/payment-systems/coding-edits.md` |
 | ENG-11 | B4, B6, B7, C3, E1, E2 | Engine, Pricing | engine, API, browser | `docs/pricing-explanations.md` |
 | ENG-12 | B4, B6, B7, B9, E2 | Engine, Pricing | engine, API, MCP, browser | `docs/pricing-explanations.md` |

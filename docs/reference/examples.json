@@ -3914,6 +3914,13 @@
             "releases": []
           },
           {
+            "dataset": "ioce",
+            "title": "Integrated Outpatient Code Editor data files",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
             "dataset": "ipps-wage-index",
             "title": "Synthetic ipps-wage-index data",
             "checkedAt": null,
@@ -6256,6 +6263,13 @@
               "releases": []
             },
             {
+              "dataset": "ioce",
+              "title": "Integrated Outpatient Code Editor data files",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
+            },
+            {
               "dataset": "ipps-wage-index",
               "title": "Synthetic ipps-wage-index data",
               "checkedAt": null,
@@ -7240,6 +7254,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "ioce",
+            "title": "Integrated Outpatient Code Editor data files",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "ipps-wage-index",
             "title": "Inpatient wage index by CBSA",
             "version": 1,
@@ -7611,6 +7637,18 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "ioce",
+            "title": "Integrated Outpatient Code Editor data files",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -11087,6 +11125,13 @@
           {
             "dataset": "hpsa-primary-care",
             "title": "Primary care shortage area ZIP codes",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
+            "dataset": "ioce",
+            "title": "Integrated Outpatient Code Editor data files",
             "checkedAt": null,
             "heldSince": null,
             "releases": []

@@ -53,6 +53,7 @@ public static class PricingData
         return new Snapshot
         {
             AddOnEdits = await releases.EachAsync("ncci-add-on", ReadAddOnEditsAsync),
+            CodeEditor = await releases.EachAsync("ioce", ReadCodeEditorAsync),
             Ambulance = await releases.EachAsync("ambulance", ReadAmbulanceAsync),
             AwaitingLicense = await ReadAwaitingLicenseAsync(connection),
             Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
@@ -145,6 +146,45 @@ public static class PricingData
                 g => g.Key,
                 g => g.Select(r => new AddOnEdit(int.Parse(r.Type, CultureInfo.InvariantCulture), r.Primary, r.Effective, r.Deletion, files.Row(r.Artifact, r.Member, r.Number))).ToArray()),
             await FilteredAsync(connection, release));
+    }
+
+    // Only codes the discount reads a flag of, and only modifiers that exclude a line from it: the rest says nothing.
+    private static async Task<CodeEditorData> ReadCodeEditorAsync(NpgsqlConnection connection, Guid release)
+    {
+        var versions = await connection.QueryAsync<(decimal Version, DateOnly From, DateOnly To, string Name)>(
+            "SELECT version, date_started, date_ended, version_id FROM ref.ioce_version WHERE release_id = @release ORDER BY version",
+            new { release });
+        var codeFiles = new SourceFiles("ioce_code");
+        var codes = await connection.QueryAsync<(string Code, decimal From, decimal To, string Conditional, string Independent, string Inherent, string Device, Guid Artifact, string Member, int Number)>(
+            """
+            SELECT code, lo_version, hi_version, bilateral_conditional, bilateral_independent, bilateral_inherent, terminated_device, artifact_id, source_member, source_row
+            FROM ref.ioce_code
+            WHERE release_id = @release AND (bilateral_conditional = '1' OR bilateral_independent = '1' OR bilateral_inherent = '1' OR terminated_device = '1')
+            """,
+            new { release });
+        var modifierFiles = new SourceFiles("ioce_modifier");
+        var modifiers = await connection.QueryAsync<(string Modifier, decimal From, decimal To, Guid Artifact, string Member, int Number)>(
+            "SELECT modifier, lo_version, hi_version, artifact_id, source_member, source_row FROM ref.ioce_modifier WHERE release_id = @release AND non_discount = '1'",
+            new { release });
+        return new CodeEditorData(
+            [.. versions.Select(v => new EditorVersion((int)v.Version, v.From, v.To, v.Name))],
+            codes.GroupBy(c => c.Code).ToFrozenDictionary(
+                g => g.Key,
+                g => g.Select(c => new EditorCode(
+                    (int)c.From,
+                    (int)c.To,
+                    c.Conditional == "1" ? BilateralKind.Conditional : c.Independent == "1" ? BilateralKind.Independent : c.Inherent == "1" ? BilateralKind.Inherent : BilateralKind.None,
+                    c.Device == "1",
+                    codeFiles.Row(c.Artifact, c.Member, c.Number))).ToArray(),
+                StringComparer.Ordinal),
+            modifiers.GroupBy(m => m.Modifier).ToFrozenDictionary(
+                g => g.Key,
+                g => g.Select(m => new EditorModifier((int)m.From, (int)m.To, true, modifierFiles.Row(m.Artifact, m.Member, m.Number))).ToArray(),
+                StringComparer.Ordinal),
+
+            // The archive keeps a filtered copy beside a licensed original, so what decides is whether Level I rows were loaded.
+            await FilteredAsync(connection, release)
+                && !await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM ref.ioce_code WHERE release_id = @release AND code ~ '^[0-9]')", new { release }));
     }
 
     private static async Task<PhysicianRelease> ReadPhysicianAsync(NpgsqlConnection connection, Guid release)

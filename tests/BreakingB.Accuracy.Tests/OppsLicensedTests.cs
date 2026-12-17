@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using BreakingB.Engine;
+using BreakingB.Ingestion.Documents;
 using BreakingB.Ingestion.Download;
 using BreakingB.Ingestion.Tests;
 using BreakingB.Pricing;
@@ -22,7 +23,9 @@ namespace BreakingB.Accuracy.Tests;
 public sealed class OppsLicensedTests
 {
     private const string Addendum = "October-2026-OPPS-Addendum-B.zip";
+    private const string CodeEditor = "i-oce-quarterly-data-files-v273-r0.zip";
     private const string Page = "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates";
+    private const string EditorPage = "https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files";
     private const string Terms = "Made-up terms.";
     private const string Hospital = "SYN001";
 
@@ -44,17 +47,7 @@ public sealed class OppsLicensedTests
         LicensedFiles.Require(Path.Combine(Folder, Addendum));
         var data = await LoadAsync();
         var rows = data.Opps.Releases.Single().Data.Codes.Where(r => Alone.Contains(r.Value.Indicator) && r.Value.Rate is not null).ToList();
-        data = data with
-        {
-            Codes = Sample.Codes(data.Opps.Releases.Single().Data.Codes.Keys, []),
-            OppsHospitals = Sample.MadeUp("opps-hospitals", new Dictionary<string, OppsHospital> { [Hospital] = new(Hospital, "Made-up hospital", "99", false, 1, false, Sample.MadeUpRow) }.ToFrozenDictionary()),
-            OppsProviders = Sample.MadeUp("opsf", new Dictionary<string, OppsProvider> { [Hospital] = new(Hospital, null, new DateOnly(2020, 1, 1), null, "00", "1", Sample.MadeUpRow) }.ToFrozenDictionary()),
-            OppsRule = Sample.MadeUp("opps-rule", new OppsRule(
-                FrozenDictionary<string, OppsRank>.Empty,
-                FrozenDictionary<(string, string), OppsComplexity>.Empty,
-                FrozenDictionary<string, OppsComposite>.Empty,
-                FrozenDictionary<string, FileRow>.Empty)),
-        };
+        data = AtMadeUpHospital(data);
 
         var mismatched = new List<string>();
         foreach (var (code, row) in rows)
@@ -77,6 +70,142 @@ public sealed class OppsLicensedTests
         Assert.True(dental > 0, "No dental row was compared.");
         Assert.True(rows.Count > 2000, $"{rows.Count} rows compared");
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count} differ, such as {string.Join(", ", mismatched.Take(20))}");
+    }
+
+    /// <summary>
+    /// CMS's Integrated Outpatient Code Editor (IOCE) quarterly data files V273.R0, for October 2026, as
+    /// https://www.cms.gov/files/zip/i-oce-quarterly-data-files-v273-r0.zip served them through the license page of
+    /// https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files on 2026-12-17, loaded
+    /// under an accepted license with Addendum B above, and the modifiers each role names read from the claims manual
+    /// (chapters 4, 12 and 23, as PaymentModifierLicensedTests reads them). Every T, S and V row with a rate, Level I rows
+    /// included, is priced at the made-up hospital as the code editor assigns the discount (open item 93; ADR 0049). The
+    /// expected amount is the row's Addendum B Payment Rate times the share of the formula the IOCE specification v27.3
+    /// assigns (the tables in 5.3.1 and 5.3.2), with the discount D and the terminated share T both 50 percent (chapter 4, 10.5
+    /// and 20.6.4), rounded to the cent: one line with the bilateral modifier, 1 + D for a T procedure on a conditional or
+    /// independent bilateral code (formula 4) and 2 for an S or V service on one (formula 8), otherwise 1; discontinued
+    /// before anesthesia or reduced, T (formula 3), and no estimate for a device-intensive procedure, whose offset is not
+    /// loaded; discontinued after anesthesia, 1 (chapter 4, 20.6.4); a T procedure twice on a date, 1 and D (formulas 2
+    /// and 5), or 1 and 1 with a repeat procedure modifier on the second (5.3.1); an inherently bilateral code twice with
+    /// no repeat procedure modifier, rejected (edit 17); and the bilateral and discontinued modifiers on a conditional or
+    /// independent bilateral code, returned (edit 37). It reports counts and row positions only, never codes or modifiers.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public async Task Every_procedure_prices_by_the_code_editors_formula_for_its_modifiers()
+    {
+        var manuals = Path.Combine(Folder, "manuals");
+        LicensedFiles.Require(Path.Combine(Folder, Addendum), Path.Combine(Folder, CodeEditor), Path.Combine(manuals, "clm104c04.pdf"), Path.Combine(manuals, "clm104c12.pdf"), Path.Combine(manuals, "clm104c23.pdf"));
+        var editor = (await LoadCodeEditorAsync()).CodeEditor;
+        var roles = new[] { ("claims-manual-04", "clm104c04.pdf"), ("claims-manual-12", "clm104c12.pdf"), ("claims-manual-23", "clm104c23.pdf") }
+            .SelectMany(d => PaymentModifierReader.Read(d.Item1, Chunk.Split(DocumentText.Read(File.ReadAllBytes(Path.Combine(manuals, d.Item2)), d.Item2), true)))
+            .Where(r => r.Modifiers.Count > 0)
+            .ToDictionary(r => r.Role, r => (IReadOnlyList<string>)[.. r.Modifiers]);
+        var data = AtMadeUpHospital(await LoadAsync()) with { CodeEditor = editor, PaymentModifiers = roles };
+        var flags = editor.On(Day)!.Data;
+        Assert.False(flags.Filtered);
+        string Role(string role) => roles[role].Single();
+
+        var rows = data.Opps.Releases.Single().Data.Codes.Where(r => r.Value.Indicator is "T" or "S" or "V" && r.Value.Rate is not null).ToList();
+        var mismatched = new List<string>();
+        var (compared, levelOne, bilateral, inherent, devices) = (0, 0, 0, 0, 0);
+        foreach (var (code, row) in rows)
+        {
+            var rate = row.Rate!.Value;
+            var kind = flags.Code(code, Day) is { } flagged ? flagged.Bilateral : BilateralKind.None;
+            var device = flags.Code(code, Day)?.TerminatedDevice == true;
+            var both = kind is BilateralKind.Conditional or BilateralKind.Independent;
+            (levelOne, bilateral, inherent, devices) = (levelOne + (CodeShape.IsLevelOne(code) ? 1 : 0), bilateral + (both ? 1 : 0), inherent + (kind == BilateralKind.Inherent ? 1 : 0), devices + (device ? 1 : 0));
+
+            void Expect(string scenario, IReadOnlyList<object> expected, params LineRequest[] lines)
+            {
+                var estimates = PriceAll(data, lines);
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    compared++;
+                    var allowed = estimates[i].Amounts[AmountKind.Allowed];
+                    var ok = expected[i] is decimal share
+                        ? allowed.Value == decimal.Round(rate * share, 2, MidpointRounding.AwayFromZero)
+                        : allowed.Reason?.Code == (string)expected[i];
+                    if (!ok)
+                    {
+                        // Reason codes and row positions only: a reason's text could quote a code.
+                        mismatched.Add($"row {row.Row.Number}, {scenario}, line {i + 1}: {allowed.Reason?.Code ?? "amount differs"}");
+                    }
+                }
+            }
+
+            LineRequest Line(string id, params string[] modifiers) =>
+                new() { Id = id, Code = code, DateOfService = Day, Units = 1, Setting = OppsSystem.Setting, Ccn = Hospital, Modifiers = modifiers };
+
+            Expect("bilateral", [both ? (row.Indicator == "T" ? 1.5m : 2m) : 1m], Line("1", Role("bilateral")));
+            Expect("discontinued before anesthesia", [device ? ReasonCodes.NotImplementedInRelease : 0.5m], Line("1", Role("terminated-before-anesthesia")));
+            Expect("reduced", [device ? ReasonCodes.NotImplementedInRelease : 0.5m], Line("1", Role("reduced-services")));
+            Expect("discontinued after anesthesia", [1m], Line("1", Role("terminated-after-anesthesia")));
+            if (both)
+            {
+                Expect("bilateral and discontinued", [ReasonCodes.ModifiersConflict], Line("1", Role("bilateral"), Role("terminated-before-anesthesia")));
+            }
+
+            if (row.Indicator == "T")
+            {
+                Expect("twice", kind == BilateralKind.Inherent ? [ReasonCodes.LinesConflict, ReasonCodes.LinesConflict] : [1m, 0.5m], Line("1"), Line("2"));
+                Expect("repeated by the same practitioner", [1m, 1m], Line("1"), Line("2", Role("repeat-by-same-practitioner")));
+                Expect("repeated by another practitioner", [1m, 1m], Line("1"), Line("2", Role("repeat-by-other-practitioner")));
+            }
+        }
+
+        TestContext.Current.SendDiagnosticMessage($"IOCE: {rows.Count} rows, {levelOne} of them Level I, {bilateral} conditionally or independently bilateral, {inherent} inherently bilateral, {devices} device-intensive; {compared} lines compared, {mismatched.Count} differ");
+        Assert.True(levelOne > 1000 && bilateral > 100 && inherent > 10 && devices > 0, $"{levelOne} Level I, {bilateral} bilateral, {inherent} inherent, {devices} device-intensive rows");
+        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {compared} differ, such as {string.Join("; ", mismatched.Take(20))}");
+    }
+
+    // A made-up hospital whose wage index is 1, which met quality reporting and is neither in addendum R nor rural, and
+    // a claim no comprehensive, composite or complexity rule packages.
+    private static Snapshot AtMadeUpHospital(Snapshot data) => data with
+    {
+        Codes = Sample.Codes(data.Opps.Releases.Single().Data.Codes.Keys, []),
+        OppsHospitals = Sample.MadeUp("opps-hospitals", new Dictionary<string, OppsHospital> { [Hospital] = new(Hospital, "Made-up hospital", "99", false, 1, false, Sample.MadeUpRow) }.ToFrozenDictionary()),
+        OppsProviders = Sample.MadeUp("opsf", new Dictionary<string, OppsProvider> { [Hospital] = new(Hospital, null, new DateOnly(2020, 1, 1), null, "00", "1", Sample.MadeUpRow) }.ToFrozenDictionary()),
+        OppsRule = Sample.MadeUp("opps-rule", new OppsRule(
+            FrozenDictionary<string, OppsRank>.Empty,
+            FrozenDictionary<(string, string), OppsComplexity>.Empty,
+            FrozenDictionary<string, OppsComposite>.Empty,
+            FrozenDictionary<string, FileRow>.Empty)),
+    };
+
+    private static LineEstimate[] PriceAll(Snapshot data, params LineRequest[] lines)
+    {
+        var request = new PricingRequest { Lines = lines, Deductibles = new Dictionary<int, Deductible> { [Day.Year] = new(DeductibleStatus.Met) } };
+        var result = PricingEngine.Standard.Price(request, data);
+        Assert.Empty(result.Problems);
+        return [.. result.Requested!.Lines.Select(l => Assert.Single(l.Estimates))];
+    }
+
+    // The code editor's release, behind the license CMS shows for it, accepted as an Admin accepts it (ADR 0049).
+    private static async Task<Snapshot> LoadCodeEditorAsync()
+    {
+        await using var bench = await Bench.CreateAsync("ioce");
+        const string path = "/files/zip/" + CodeEditor;
+        bench.Cms.Page(EditorPage, $"<h2>October 2026</h2><ul><li><a href=\"/apps/aha/license.asp?file={path}\">I/OCE Quarterly Data Files V273.R0</a></li></ul>");
+        bench.Cms.Page("https://www.cms.gov/apps/aha/license.asp?file=" + path, $"<h1>{Terms}</h1><form action=\"{path}\"><button>Accept</button></form>");
+        bench.Cms.File(path, await File.ReadAllBytesAsync(Path.Combine(Folder, CodeEditor), Cancel));
+        await bench.CheckAsync();
+        await bench.ExecuteAsync(
+            """
+            INSERT INTO ops.license_acceptance (license, purpose, text_sha256, source_url, accepted_by) VALUES ('ioce', 'use', @sha, 'x', 'admin');
+            -- Level I rows are kept only with CPT content set to download, which takes the AMA license (CPT-02).
+            INSERT INTO ops.license_acceptance (text_sha256, source_url, accepted_by) VALUES (@ama, 'x', 'admin');
+            INSERT INTO ops.setting (key, value, updated_by) VALUES ('cpt', jsonb_build_object('mode', 'download'), 'admin')
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+            """,
+            new { sha = PageText.Sha256(Terms), ama = PageText.Sha256("The AMA's made-up terms.") });
+        await bench.CheckAsync();
+        var held = await bench.ListAsync<string>("SELECT concat_ws(': ', name, status, held_detail) FROM release.release WHERE status <> 'published' UNION ALL SELECT concat_ws(' ', license, source_url, sha256 = '" + PageText.Sha256(Terms) + "') FROM release.license_text");
+        Assert.True(await bench.StatusAsync("I/OCE Quarterly Data Files V273.R0") == "published", string.Join("; ", held));
+        await using var connection = await bench.Database.Source.OpenConnectionAsync(Cancel);
+        return await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"));
     }
 
     private static async Task<Snapshot> LoadAsync()

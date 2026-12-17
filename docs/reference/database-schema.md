@@ -909,6 +909,77 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length(zip) = 5))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
 
+### ref.ioce_code
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `lo_version` | numeric | yes |  |
+| `hi_version` | numeric | yes |  |
+| `bilateral_conditional` | text | yes |  |
+| `bilateral_independent` | text | yes |  |
+| `bilateral_inherent` | text | yes |  |
+| `terminated_device` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code, lo_version)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((bilateral_conditional = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((bilateral_independent = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((bilateral_inherent = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((hi_version >= lo_version))`
+- `CHECK ((lo_version = trunc(lo_version)))`
+- `CHECK ((terminated_device = ANY (ARRAY['0'::text, '1'::text])))`
+
+### ref.ioce_modifier
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `modifier` | text | yes |  |
+| `lo_version` | numeric | yes |  |
+| `hi_version` | numeric | yes |  |
+| `non_discount` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, modifier, lo_version)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((hi_version >= lo_version))`
+- `CHECK ((lo_version = trunc(lo_version)))`
+- `CHECK ((non_discount = ANY (ARRAY['0'::text, '1'::text])))`
+
+### ref.ioce_version
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `version` | numeric | yes |  |
+| `date_started` | date | yes |  |
+| `date_ended` | date | yes |  |
+| `version_id` | text | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, version)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((date_ended >= date_started))`
+- `CHECK ((version = trunc(version)))`
+
 ### ref.ipps_outmigration
 
 | Column | Type | Required | Default |
@@ -1711,7 +1782,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `last_read_at` | timestamp with time zone | yes | `now()` |
 | `license` | text | yes | `'ama'::text` |
 
-- `PRIMARY KEY (sha256)`
+- `PRIMARY KEY (sha256, license)`
 - `CHECK (((length(body) >= 1) AND (length(body) <= 200000)))`
 - `CHECK ((license ~ '^[a-z0-9][a-z0-9-]{1,63}$'::text))`
 - `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`

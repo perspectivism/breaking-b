@@ -65,6 +65,7 @@ public sealed class OppsTests
     private const string Ancillary = "C9608";
     private const string PaidLab = "G0306";
     private const string Costly = "C9609";
+    private const string Clinic = "C9610";
     private const string SkinSubstitute = "Q4101";
 
     private static readonly Dictionary<string, OppsRate> Rows = new()
@@ -110,6 +111,7 @@ public sealed class OppsTests
         [Ancillary] = Rate("S", "5521", 200),
         [PaidLab] = Rate("A", null, null),
         [Costly] = Rate("T", "5303", 5000) with { Copayment = 2500 },
+        [Clinic] = Rate("V", "5013", 100),
     };
 
     private static readonly Dictionary<string, OppsApc> Groups = new()
@@ -169,6 +171,53 @@ public sealed class OppsTests
             Parameter("opps-multiple-procedure", 0.5m),
         ]),
     }.WithEmptyEdits().WithZips(new Dictionary<string, AscWageIndex> { [Area] = new(Area, "Synthetic Urban", 1.1m, Row("asc_wage_index", 2)) }.ToFrozenDictionary(), Area);
+
+    // Synthetic modifiers in a shape no real modifier has, each confirmed for a role (ADR 0021) or flagged by the code editor.
+    private const string Bilaterally = "9A";
+    private const string BeforeAnesthesia = "9B";
+    private const string AfterAnesthesia = "9C";
+    private const string Reduced = "9D";
+    private const string Repeated = "9E";
+    private const string RepeatedByAnother = "9F";
+    private const string Exempt = "9G";
+    private const string Unread = "9Z";
+
+    // A code editor release: version 104 serves the third quarter of 2026; the rows' versions span it.
+    private static readonly CodeEditorData Editor = new(
+        [new(104, On("2026-07-01"), On("2026-09-30"), "27.2.1")],
+        new Dictionary<string, EditorCode[]>
+        {
+            [Angiography] = [new(90, 104, BilateralKind.Conditional, false, Row("ioce_code", 9))],
+            [Clinic] = [new(90, 104, BilateralKind.Inherent, false, Row("ioce_code", 7))],
+            [Costly] = [new(90, 104, BilateralKind.Inherent, false, Row("ioce_code", 2))],
+            [NewTechnology] = [new(90, 104, BilateralKind.Conditional, true, Row("ioce_code", 3))],
+            [Procedure] = [new(90, 104, BilateralKind.Conditional, false, Row("ioce_code", 4))],
+            [Service] = [new(90, 104, BilateralKind.Conditional, false, Row("ioce_code", 5))],
+            [Smaller] = [new(90, 104, BilateralKind.Independent, false, Row("ioce_code", 6))],
+            [Stv] = [new(90, 104, BilateralKind.Conditional, false, Row("ioce_code", 8))],
+        }.ToFrozenDictionary(),
+        new Dictionary<string, EditorModifier[]>
+        {
+            [Exempt] = [new(90, 104, true, Row("ioce_modifier", 4))],
+            [Repeated] = [new(90, 104, true, Row("ioce_modifier", 2))],
+            [RepeatedByAnother] = [new(90, 104, true, Row("ioce_modifier", 3))],
+        }.ToFrozenDictionary(),
+        false);
+
+    private static readonly Snapshot Editing = World with
+    {
+        PaymentModifiers = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["bilateral"] = [Bilaterally],
+            ["reduced-services"] = [Reduced],
+            ["repeat-by-other-practitioner"] = [RepeatedByAnother],
+            ["repeat-by-same-practitioner"] = [Repeated],
+            ["terminated-after-anesthesia"] = [AfterAnesthesia],
+            ["terminated-before-anesthesia"] = [BeforeAnesthesia],
+        },
+        CodeEditor = Dataset("ioce", Release(Editor)),
+        Policy = new Policy([.. World.Policy.Parameters, Parameter("opps-terminated-procedure", 0.5m)]),
+    };
 
     // Chapter 4, 30.2's examples leave out sequestration, here a rate of 0, and example 2 caps the copayment at $776.
     private static readonly Snapshot Manual = World with
@@ -745,6 +794,8 @@ public sealed class OppsTests
         // Another hospital's claim packages nothing.
         encounter = Encounter(Done(Stv), Done(Procedure, "2", ccn: Plain));
         Assert.Equal("112.00", encounter.Estimate("1").Show()[1]);
+        encounter = Encounter(Done(Stv, "3", ccn: Plain), Done(Stv), Done(Procedure, "2"));
+        Assert.Equal(["100.00", "0.00"], [encounter.Estimate("3").Show()[1], encounter.Estimate("1").Show()[2]]);
     }
 
     // Chapter 4, 10.4.1: of several conditionally packaged services and nothing that packages them, the highest paid
@@ -873,6 +924,318 @@ public sealed class OppsTests
         Assert.Equal("1120.00", encounter.Estimate("2").Show()[1]);
         Assert.Equal("560.00", Encounter(Done(Smaller), Done(Procedure, "2") with { DateOfService = Day.AddDays(1) }).Estimate("1").Show()[1]);
         Assert.Equal("1680.00", Encounter(Done(Procedure) with { Units = 2 }).Estimate().Show()[1]);
+    }
+
+    // IOCE specification v27.3, 5.4.1: a service with status indicator Q1 or Q2 paid on its own is paid for one unit
+    // (payment adjustment flag 11): 100 x 1.12, and of two, the higher, 150 x 1.12. A composite candidate paid on its own
+    // takes its APC's status indicator, here T, so it is ranked with the day's procedures, 400 x 1.12 x 0.5, and packages a
+    // Q1 service; without addendum A, which gives it, neither is priced. A Q1 service alone needs no APC's indicator.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.packaging")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_conditionally_packaged_service_paid_on_its_own_is_paid_as_its_apc()
+    {
+        Assert.Equal("112.00", Encounter(Done(Stv) with { Units = 3 }).Estimate().Show()[1]);
+        Assert.Equal("168.00", Encounter(Done(Stv) with { Units = 2 }, Done(HigherStv, "2") with { Units = 2 }).Estimate("2").Show()[1]);
+        Assert.Equal("89.60", Encounter(Done(TPackaged) with { Units = 2 }, Done(Service, "2")).Estimate("1").Show()[1]);
+        Assert.Equal("448.00", Encounter(Done(Service) with { Units = 2 }).Estimate().Show()[1]);
+
+        var standard = World with
+        {
+            OppsApc = Dataset("opps-apc", Release(AllGroups().Select(g => g.Key is "5572" or "5735" or "5822" ? KeyValuePair.Create(g.Key, g.Value with { Indicator = "T" }) : g).ToFrozenDictionary())),
+        };
+        var ranked = Price(Request(Done(Angiography), Done(Procedure, "2")), standard, new OppsSystem()).Requested;
+        Assert.Equal(["224.00", "1120.00"], [ranked.Estimate("1").Show()[1], ranked.Estimate("2").Show()[1]]);
+        var alone = standard with { OppsRule = Dataset("opps-rule", Release(World.OppsRule.Releases[0].Data with { Composites = FrozenDictionary<string, OppsComposite>.Empty })) };
+        Assert.Equal(ReasonCodes.InputInvalid, Price(Request(Done(Angiography) with { Units = 1.5m }), alone, new OppsSystem()).Requested.Estimate().Show()[0]);
+        Assert.Equal("0.00", Price(Request(Done(Angiography), Done(Stv, "2")), standard, new OppsSystem()).Requested.Estimate("2").Show()[2]);
+        Assert.Equal("112.00", Encounter(Done(Angiography), Done(Stv, "2")).Estimate("2").Show()[1]);
+
+        // Paid for one unit, a Q2 service under a T APC is not discounted across its units: 80 x 1.12.
+        Assert.Equal("89.60", Price(Request(Done(TPackaged) with { Units = 2 }, Done(Service, "2")), standard, new OppsSystem()).Requested.Estimate("1").Show()[1]);
+
+        // On a conditional bilateral code with the bilateral modifier, it is paid for both sides: 448 x (1 + 0.5).
+        var edited = Editing with { OppsApc = alone.OppsApc, OppsRule = alone.OppsRule };
+        Assert.Equal("672.00", Price(Request(Done(Angiography, modifiers: Bilaterally)), edited, new OppsSystem()).Requested.Estimate().Show()[1]);
+
+        // Without its APC's indicator, the day's procedures wait for it; so they do for one the claim withholds, here a
+        // mental health service whose composite cannot be decided without APC 5864's rate.
+        var unlisted = alone with { OppsApc = Dataset("opps-apc", Release(AllGroups().Where(g => g.Key != "5572").ToFrozenDictionary())) };
+        var waiting = Price(Request(Done(Angiography), Done(Procedure, "2")), unlisted, new OppsSystem()).Requested;
+        Assert.Equal([ReasonCodes.NotImplementedInRelease, ReasonCodes.LinkedLineUnavailable], [waiting.Estimate("1").Show()[1], waiting.Estimate("2").Show()[1]]);
+        var uncapped = standard with { OppsApc = Dataset("opps-apc", Release(standard.OppsApc.Releases[0].Data.Where(g => g.Key != "5864").ToFrozenDictionary())) };
+        Assert.Equal(ReasonCodes.LinkedLineUnavailable, Price(Request(Done(Therapy), Done(Procedure, "2")), uncapped, new OppsSystem()).Requested.Estimate("2").Show()[1]);
+
+        var unloaded = World with { OppsApc = Dataset<FrozenDictionary<string, OppsApc>>("opps-apc") };
+        var unknown = Price(Request(Done(Angiography), Done(Stv, "2")), unloaded, new OppsSystem()).Requested;
+        Assert.Equal(ReasonCodes.NoDataForDate, unknown.Estimate("2").Show()[1]);
+        Assert.Equal("112.00", Price(Request(Done(Stv)), unloaded, new OppsSystem()).Requested.Estimate().Show()[1]);
+
+        // One unit is one service under the copayment cap (chapter 4, 30.2): 11200 x 0.5 is capped once, whatever the units.
+        var dear = World with { Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate>(Rows) { [Stv] = Rate("Q1", "5733", 10000) with { Copayment = 5000 } }.ToFrozenDictionary()), Span("2026-01-01", "2028-01-01"))) };
+        Assert.Equal(Price(Request(Done(Stv)), dear, new OppsSystem()).Requested.Estimate().Show()[3], Price(Request(Done(Stv) with { Units = 3 }), dear, new OppsSystem()).Requested.Estimate().Show()[3]);
+    }
+
+    // IOCE specification v27.3, the tables in 5.3.1 and 5.3.2: the bilateral modifier on a conditional or independent bilateral
+    // code pays the highest T procedure at (1 + D) / U (formula 4), another T procedure at 2D / U (formula 9) and an S or
+    // V service at 2 (formula 8); on an inherently bilateral code it changes nothing (formula 2). D is 0.5.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void The_bilateral_modifier_pays_by_the_code_editors_bilateral_kind()
+    {
+        Assert.Equal("1680.00", Edited(Done(Procedure, modifiers: Bilaterally)).Estimate().Show()[1]);
+
+        var both = Edited(Done(Procedure, modifiers: Bilaterally), Done(Smaller, "2", modifiers: Bilaterally));
+        Assert.Equal(["1680.00", "560.00"], [both.Estimate("1").Show()[1], both.Estimate("2").Show()[1]]);
+        Assert.Equal("280.00", Edited(Done(Procedure, modifiers: Bilaterally), Done(Smaller, "2")).Estimate("2").Show()[1]);
+
+        Assert.Equal("448.00", Edited(Done(Service, modifiers: Bilaterally)).Estimate().Show()[1]);
+        Assert.Equal(Edited(Done(Costly)).Estimate().Show()[1], Edited(Done(Costly, modifiers: Bilaterally)).Estimate().Show()[1]);
+
+        // 5.4.1: on a conditionally packaged service paid on its own, the modifier is ignored: 100 x 1.12.
+        Assert.Equal("112.00", Edited(Done(Stv, modifiers: Bilaterally)).Estimate().Show()[1]);
+    }
+
+    // IOCE specification v27.3, 5.3.1 and edits 37 and 74: CMS returns a claim with a discontinued procedure billed for
+    // more than one unit or with the bilateral modifier on a conditional or independent bilateral code, or with that
+    // modifier and more than one unit. On an inherently bilateral code the bilateral modifier changes nothing: T / U.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void The_code_editor_returns_a_discontinued_or_bilateral_procedure_billed_inconsistently()
+    {
+        Assert.Equal(ReasonCodes.InputInvalid, Edited(Done(Procedure, modifiers: BeforeAnesthesia) with { Units = 2 }).Estimate().Show()[0]);
+        Assert.Equal(ReasonCodes.InputInvalid, Edited(Done(Service, modifiers: Reduced) with { Units = 2 }).Estimate().Show()[0]);
+        Assert.Equal(ReasonCodes.ModifiersConflict, Edited(Done(Procedure, modifiers: [Bilaterally, BeforeAnesthesia])).Estimate().Show()[0]);
+        Assert.Equal(ReasonCodes.ModifiersConflict, Edited(Done(NewTechnology, modifiers: [Bilaterally, BeforeAnesthesia])).Estimate().Show()[1]);
+        Assert.Equal(ReasonCodes.InputInvalid, Edited(Done(Smaller, modifiers: Bilaterally) with { Units = 2 }).Estimate().Show()[0]);
+        Assert.Equal("2800.00", Edited(Done(Costly, modifiers: [Bilaterally, BeforeAnesthesia])).Estimate().Show()[1]);
+
+        // The edit is on the claim as billed, so a packaged line is returned too, and a supplied rate cannot stand in.
+        Assert.Equal(ReasonCodes.InputInvalid, Edited(Done(Stv, modifiers: Bilaterally) with { Units = 2 }, Done(Service, "2")).Estimate("1").Show()[0]);
+    }
+
+    // IOCE specification v27.3, 5.3.1 and edit 17: the same inherently bilateral code more than once on a date, by lines
+    // or units, rejects every such line unless each repeat carries a repeat procedure modifier; for a visit (status
+    // indicator V), condition code G0, which Breaking B does not take, lifts the edit. A repeat is not discounted:
+    // 5000 x 1.12 each.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void The_code_editor_rejects_an_inherently_bilateral_procedure_billed_twice_without_a_repeat_modifier()
+    {
+        var twice = Edited(Done(Costly), Done(Costly, "2"));
+        Assert.Equal([ReasonCodes.LinesConflict, ReasonCodes.LinesConflict], [twice.Estimate("1").Show()[0], twice.Estimate("2").Show()[0]]);
+        Assert.Equal(ReasonCodes.InputInvalid, Edited(Done(Costly) with { Units = 2 }).Estimate().Show()[0]);
+        Assert.Equal("5600.00", Edited(Done(Costly), Done(Costly, "2") with { DateOfService = Day.AddDays(1) }).Estimate("2").Show()[1]);
+
+        var repeated = Edited(Done(Costly), Done(Costly, "2", modifiers: Repeated), Done(Costly, "3", modifiers: RepeatedByAnother));
+        Assert.Equal(["5600.00", "5600.00", "5600.00"], [repeated.Estimate("1").Show()[1], repeated.Estimate("2").Show()[1], repeated.Estimate("3").Show()[1]]);
+        Assert.Equal("11200.00", Edited(Done(Costly, modifiers: Repeated) with { Units = 2 }).Estimate().Show()[1]);
+        Assert.Equal(ReasonCodes.LinesConflict, Edited(Done(Costly, modifiers: Repeated), Done(Costly, "2")).Estimate("1").Show()[0]);
+
+        // Until an Admin confirms the repeat procedure modifiers, one the editor exempts from the discount could be either.
+        var unconfirmed = Editing with { PaymentModifiers = Editing.PaymentModifiers.Where(p => !p.Key.StartsWith("repeat", StringComparison.Ordinal)).ToDictionary() };
+        Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Price(Request(Done(Costly), Done(Costly, "2", modifiers: Repeated)), unconfirmed, new OppsSystem()).Requested.Estimate("1").Show()[0]);
+
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Edited(Done(Clinic), Done(Clinic, "2")).Estimate("1").Show()[0]);
+        Assert.Equal("112.00", Edited(Done(Clinic)).Estimate().Show()[1]);
+
+        // Without the editor's files, the edit is not made, and the check says so.
+        var unloaded = Price(Request(Done(Costly) with { Units = 2 }), Editing with { CodeEditor = Dataset<CodeEditorData>("ioce") }, new OppsSystem()).Requested.Estimate();
+        var edits = Assert.Single(unloaded.Checks, c => c.Rule == "opps.coding-edits");
+        Assert.Contains("inherently bilateral", edits.Reasons[0].Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("inherently bilateral", Assert.Single(Edited(Done(Costly)).Estimate().Checks, c => c.Rule == "opps.coding-edits").Reasons[0].Text, StringComparison.Ordinal);
+    }
+
+    // IOCE specification v27.3, 5.5: a procedure discontinued before anesthesia or reduced is no composite candidate, so
+    // it is paid at its own APC at the terminated share, 400 x 1.12 x 0.5, and the other at its own, 300 x 1.12; mental
+    // health services left below APC 5864's rate, 4 x 100 < 418.45, are paid as themselves, 4 x 100 x 1.12. 5.5.5 C: a
+    // conditional bilateral imaging procedure with the bilateral modifier counts as two units, so it alone is paid
+    // through composite APC 8007, 700 x 1.12; without the editor's files, whether it does is not known.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.packaging")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_composite_counts_the_code_editors_bilateral_units_and_leaves_out_discontinued_procedures()
+    {
+        var imaging = Edited(Done(Angiography, modifiers: BeforeAnesthesia), Done(OtherAngiography, "2"));
+        Assert.Equal(["224.00", "336.00"], [imaging.Estimate("1").Show()[1], imaging.Estimate("2").Show()[1]]);
+        var mental = Edited(Done(Therapy, modifiers: Reduced), Done(OtherTherapy, "2") with { Units = 4 });
+        Assert.Equal(["67.20", "448.00"], [mental.Estimate("1").Show()[1], mental.Estimate("2").Show()[1]]);
+
+        Assert.Equal("784.00", Edited(Done(Angiography, modifiers: Bilaterally)).Estimate().Show()[1]);
+        var unloaded = Editing with { CodeEditor = Dataset<CodeEditorData>("ioce") };
+        Assert.Equal(ReasonCodes.NoDataForDate, Price(Request(Done(Angiography, modifiers: Bilaterally)), unloaded, new OppsSystem()).Requested.Estimate().Show()[1]);
+        Assert.Equal("784.00", Price(Request(Done(Angiography, modifiers: Bilaterally), Done(OtherAngiography, "2")), unloaded, new OppsSystem()).Requested.Estimate("1").Show()[1]);
+    }
+
+    // IOCE specification v27.3, 5.6.3 C and E: a discontinued comprehensive procedure leaves the claim without a complexity
+    // adjustment, and one discontinued before anesthesia is paid at the terminated share of its APC, 8000 x 1.12 x 0.5;
+    // the bilateral modifier on the primary service pairs it with itself as a second unit does, 12000 x 1.12. A service
+    // paid through comprehensive observation is not discounted for it, which the specification does not describe.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.packaging")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_comprehensive_service_follows_the_code_editors_modifier_rules()
+    {
+        Assert.Equal("4480.00", Edited(Done(Ranked, modifiers: BeforeAnesthesia), Done(AddOn, "2")).Estimate("1").Show()[1]);
+        Assert.Equal("8960.00", Edited(Done(Ranked, modifiers: AfterAnesthesia), Done(AddOn, "2")).Estimate("1").Show()[1]);
+        Assert.Equal("8960.00", Edited(Done(Ranked), Done(AddOn, "2"), Done(Primary, "3", modifiers: AfterAnesthesia)).Estimate("1").Show()[1]);
+        Assert.Equal("13440.00", Edited(Done(Ranked), Done(AddOn, "2")).Estimate("1").Show()[1]);
+
+        var rule = Editing.OppsRule.Releases[0].Data;
+        var paired = Editing with
+        {
+            OppsRule = Dataset("opps-rule", Release(rule with { Complexity = new Dictionary<(string, string), OppsComplexity>(rule.Complexity) { [(Ranked, Ranked)] = new("5194", Row("opps_complexity", 3)) }.ToFrozenDictionary() })),
+        };
+        Assert.Equal("13440.00", Price(Request(Done(Ranked, modifiers: Bilaterally)), paired, new OppsSystem()).Requested.Estimate().Show()[1]);
+        Assert.Equal("8960.00", Price(Request(Done(Ranked)), paired, new OppsSystem()).Requested.Estimate().Show()[1]);
+
+        var hours = Done(Observation, "1") with { Units = 8 };
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Edited(hours, Done(Visit, "2", modifiers: BeforeAnesthesia)).Estimate("2").Show()[1]);
+    }
+
+    // IOCE specification v27.3, 5.4.1 and 5.5: lines the code editor rejects are ignored, so a Q2 service beside two
+    // rejected T procedures is paid on its own, 80 x 1.12, and a T procedure is not ranked below them. A Q2 service paid on
+    // its own whose APC is comprehensive packages the claim, which this version does not plan.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.packaging")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void Packaging_and_the_discount_ignore_rejected_lines_and_withhold_a_claim_a_q2_service_makes_comprehensive()
+    {
+        Assert.Equal("89.60", Edited(Done(Costly), Done(Costly, "2"), Done(TPackaged, "3")).Estimate("3").Show()[1]);
+        Assert.Equal("89.60", Edited(Done(Costly) with { Units = 2 }, Done(TPackaged, "3")).Estimate("3").Show()[1]);
+        Assert.Equal("1120.00", Edited(Done(Costly), Done(Costly, "2"), Done(Procedure, "3")).Estimate("3").Show()[1]);
+
+        var comprehensive = World with
+        {
+            OppsApc = Dataset("opps-apc", Release(AllGroups().Select(g => g.Key == "5735" ? KeyValuePair.Create(g.Key, g.Value with { Indicator = "J1" }) : g).ToFrozenDictionary())),
+        };
+        var claim = Price(Request(Done(TPackaged), Done(Service, "2")), comprehensive, new OppsSystem()).Requested;
+        Assert.Equal([ReasonCodes.NotImplementedInRelease, ReasonCodes.NotImplementedInRelease], [claim.Estimate("1").Show()[1], claim.Estimate("2").Show()[1]]);
+        Assert.Equal("89.60", Price(Request(Done(TPackaged), Done(Service, "2")), World, new OppsSystem()).Requested.Estimate("1").Show()[1]);
+    }
+
+    // IOCE specification v27.3, 5.3: a procedure discontinued before anesthesia, or with reduced services, is paid at T / U
+    // (formula 3), T being 0.5, whatever its rank; ranking takes the terminated share first. Chapter 4, 20.6.4: one
+    // discontinued after anesthesia is paid in full.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_discontinued_procedure_is_paid_at_the_terminated_share_and_ranked_at_it()
+    {
+        Assert.Equal("560.00", Edited(Done(Procedure, modifiers: BeforeAnesthesia)).Estimate().Show()[1]);
+        Assert.Equal("560.00", Edited(Done(Procedure, modifiers: Reduced)).Estimate().Show()[1]);
+        Assert.Equal("1120.00", Edited(Done(Procedure, modifiers: AfterAnesthesia)).Estimate().Show()[1]);
+
+        // 1000 x 0.5 ranks below 600, so the 600 procedure is paid in full: 600 x (0.6 x 1.2 + 0.4) = 672.
+        var dearer = Price(Request(Done(Procedure, modifiers: BeforeAnesthesia), Done(Smaller, "2")), Editing with
+        {
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate>(Rows) { [Smaller] = Rate("T", "5111", 600) }.ToFrozenDictionary()), Span("2026-01-01", "2028-01-01"))),
+        }, new OppsSystem()).Requested!;
+        Assert.Equal(["560.00", "672.00"], [dearer.Estimate("1").Show()[1], dearer.Estimate("2").Show()[1]]);
+
+        // Ranked first, it still takes only its own share, and the other procedure is discounted.
+        var first = Edited(Done(Costly, modifiers: BeforeAnesthesia), Done(Procedure, "2"));
+        Assert.Equal(["2800.00", "560.00"], [first.Estimate("1").Show()[1], first.Estimate("2").Show()[1]]);
+
+        // 5.3.2: a discontinued service with another status indicator is paid at the terminated share too: 200 x 1.12 x 0.5.
+        Assert.Equal("112.00", Edited(Done(Service, modifiers: BeforeAnesthesia)).Estimate().Show()[1]);
+
+        // Repeated but discontinued, it still takes the terminated share.
+        Assert.Equal("560.00", Edited(Done(Procedure, modifiers: [Repeated, BeforeAnesthesia])).Estimate().Show()[1]);
+    }
+
+    // IOCE specification v27.3, 5.3.1: a modifier the code editor flags as not discounted, such as a repeat procedure's,
+    // keeps the line out of the ranking, so it is paid in full; without the editor's files the modifier is not read.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_line_the_code_editor_does_not_discount_is_paid_in_full()
+    {
+        var repeated = Edited(Done(Procedure), Done(Smaller, "2", modifiers: Repeated));
+        Assert.Equal(["1120.00", "560.00"], [repeated.Estimate("1").Show()[1], repeated.Estimate("2").Show()[1]]);
+        var exempt = Edited(Done(Procedure), Done(Smaller, "2", modifiers: Exempt));
+        Assert.Equal(["1120.00", "560.00"], [exempt.Estimate("1").Show()[1], exempt.Estimate("2").Show()[1]]);
+
+        // A repeat procedure modifier an Admin confirmed is read without the files; another the editor exempts is not.
+        var unloaded = Editing with { CodeEditor = Dataset<CodeEditorData>("ioce") };
+        Assert.Equal("560.00", Price(Request(Done(Procedure), Done(Smaller, "2", modifiers: Repeated)), unloaded, new OppsSystem()).Requested.Estimate("2").Show()[1]);
+        Assert.Equal(ReasonCodes.NoDataForDate, Price(Request(Done(Procedure), Done(Smaller, "2", modifiers: Exempt)), unloaded, new OppsSystem()).Requested.Estimate("2").Show()[0]);
+        var filtered = Editing with { CodeEditor = Dataset("ioce", Release(Editor with { Modifiers = FrozenDictionary<string, EditorModifier[]>.Empty, Filtered = true })) };
+        Assert.Equal(ReasonCodes.LevelOneRowsFiltered, Price(Request(Done(Smaller, modifiers: Exempt)), filtered, new OppsSystem()).Requested.Estimate().Show()[0]);
+        Assert.Equal(ReasonCodes.ModifierRuleUnconfirmed, Edited(Done(Procedure, modifiers: Unread)).Estimate().Show()[0]);
+
+        // The specification gives no formula for both sides of a repeat procedure, which is not discounted.
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Edited(Done(Procedure, modifiers: [Repeated, Bilaterally])).Estimate().Show()[1]);
+
+        // Of two procedures with the same rate, the first entered is paid in full.
+        var tie = Edited(Done(Procedure), Done(Procedure, "2"));
+        Assert.Equal(["1120.00", "560.00"], [tie.Estimate("1").Show()[1], tie.Estimate("2").Show()[1]]);
+    }
+
+    // The bilateral kind and the device-intensive flag come from the code editor's version for the date of service; a line
+    // that needs them has no estimate without it, and a discontinued device-intensive procedure needs an offset not loaded.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_line_the_code_editor_decides_needs_its_files()
+    {
+        var unloaded = Editing with { CodeEditor = Dataset<CodeEditorData>("ioce") };
+        Assert.Equal(ReasonCodes.NoDataForDate, Price(Request(Done(Procedure, modifiers: Bilaterally)), unloaded, new OppsSystem()).Requested.Estimate().Show()[1]);
+        var held = Price(Request(Done(Procedure, modifiers: Bilaterally)), unloaded with { Held = new Dictionary<string, DateOnly> { ["ioce"] = On("2026-07-01") } }, new OppsSystem()).Requested.Estimate();
+        Assert.Equal(ReasonCodes.SourceHeld, held.Show()[1]);
+        Assert.Equal("280.00", Price(Request(Done(Procedure), Done(Smaller, "2")), unloaded, new OppsSystem()).Requested.Estimate("2").Show()[1]);
+
+        // The day's other procedures are ranked with the one that lacks its files, so they wait for it.
+        var waiting = Price(Request(Done(Procedure), Done(Smaller, "2", modifiers: Bilaterally)), unloaded, new OppsSystem()).Requested;
+        Assert.Equal([ReasonCodes.LinkedLineUnavailable, ReasonCodes.NoDataForDate], [waiting.Estimate("1").Show()[1], waiting.Estimate("2").Show()[1]]);
+        var device = Edited(Done(Procedure), Done(NewTechnology, "2", modifiers: BeforeAnesthesia));
+        Assert.Equal([ReasonCodes.LinkedLineUnavailable, ReasonCodes.NotImplementedInRelease], [device.Estimate("1").Show()[1], device.Estimate("2").Show()[1]]);
+        Assert.Equal("1120.00", Edited(Done(Procedure), Done(NewTechnology, "2", modifiers: BeforeAnesthesia) with { DateOfService = Day.AddDays(1) }).Estimate("1").Show()[1]);
+
+        Assert.Equal(ReasonCodes.NoDataForDate, Edited(Done(Procedure, modifiers: Bilaterally) with { DateOfService = On("2026-10-05") }).Estimate().Show()[1]);
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Edited(Done(NewTechnology, modifiers: BeforeAnesthesia)).Estimate().Show()[1]);
+        Assert.Equal(ReasonCodes.NoDataForDate, Price(Request(Done(Procedure, modifiers: BeforeAnesthesia)), Editing with { Policy = World.Policy }, new OppsSystem()).Requested.Estimate().Show()[1]);
+
+        var filtered = Editing with
+        {
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate>(Rows) { [LevelOne] = Rate("T", "5112", 1000) }.ToFrozenDictionary()), Span("2026-01-01", "2028-01-01"))),
+            CodeEditor = Dataset("ioce", Release(Editor with { Filtered = true })),
+        };
+        Assert.Equal(ReasonCodes.LevelOneRowsFiltered, Price(Request(Done(LevelOne, modifiers: Bilaterally)), filtered, new OppsSystem()).Requested.Estimate().Show()[1]);
+    }
+
+    // ENG-13: a supplied rate stands in for a missing rate, not for a rule: a date no addendum B release reaches takes one,
+    // but not with a modifier the system does not read, or billed as the code editor returns it.
+    [Fact]
+    [Trait("Req", "ENG-13")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_supplied_rate_does_not_stand_in_for_a_modifier_rule_or_an_edit()
+    {
+        var ended = Editing with { Opps = Dataset("opps", Release(new OppsRelease(Rows.ToFrozenDictionary()), Span("2026-01-01", "2026-07-01"))) };
+        var rate = new SuppliedRate { Amount = 100, System = "opps" };
+        LineRequest Supplied(params string[] modifiers) => Done(Procedure, modifiers: modifiers) with { SuppliedRate = rate };
+        Assert.Empty(Price(Request(Supplied()), ended, new OppsSystem()).RefusedRates);
+        Assert.Equal(ReasonCodes.RateRulesMissing, Price(Request(Supplied(Unread)), ended, new OppsSystem()).RefusedRates["1"].Code);
+        Assert.Equal(ReasonCodes.RateRulesMissing, Price(Request(Supplied(BeforeAnesthesia) with { Units = 2 }), ended, new OppsSystem()).RefusedRates["1"].Code);
+    }
+
+    // ADR 0021: a modifier whose role an Admin confirmed otherwise than CMS's manual names it is labeled.
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_modifier_an_admin_confirmed_otherwise_than_the_manual_is_labeled_in_the_opps()
+    {
+        var changed = Editing with { PaymentModifiersChanged = new HashSet<string> { "bilateral" } };
+        Assert.Contains(ReasonCodes.ModifierChangedByAdmin, Price(Request(Done(Procedure, modifiers: Bilaterally)), changed, new OppsSystem()).Requested.Estimate().Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.ModifierChangedByAdmin, Edited(Done(Procedure, modifiers: Bilaterally)).Estimate().Facts.Labels.Codes());
     }
 
     // Chapter 4, 10.4: a Q4 test is packaged with a J1, J2, S, T, V, Q1, Q2 or Q3 service on the claim; otherwise the
@@ -1127,6 +1490,8 @@ public sealed class OppsTests
         new() { Id = id, Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1, Setting = Hospital, Ccn = ccn };
 
     private static Encounter Encounter(params LineRequest[] lines) => Price(Request(lines), World, new OppsSystem()).Requested!;
+
+    private static Encounter Edited(params LineRequest[] lines) => Price(Request(lines), Editing, new OppsSystem()).Requested!;
 
     private static LineEstimate Estimate(LineRequest line, DeductibleStatus? deductible = null, Snapshot? data = null)
     {

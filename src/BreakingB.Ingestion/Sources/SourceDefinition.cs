@@ -132,6 +132,9 @@ public sealed class SourceDefinition
     /// <summary>The dataset the NUCC notice covers (EDI-01).</summary>
     internal const string TaxonomyDataset = "provider-taxonomy";
 
+    /// <summary>The code editor's files, which CMS serves under a license of their own (ADR 0047, ADR 0049).</summary>
+    internal const string CodeEditorDataset = "ioce";
+
     private void Check()
     {
         // An empty quote would be found on any page, whatever its terms.
@@ -158,6 +161,12 @@ public sealed class SourceDefinition
             throw new InvalidDataException($"{TaxonomyDataset} needs requiresLicense: nucc, and no other dataset can have requiresLicense.");
         }
 
+        // Without it, the license CMS shows for the code editor's files would be taken for the AMA's.
+        if (Dataset == CodeEditorDataset && !Terms.OwnLicense)
+        {
+            throw new InvalidDataException($"{CodeEditorDataset} needs terms.ownLicense: true, as CMS shows a license of its files' own.");
+        }
+
         if (LandingPages.Count == 0 || !LandingPages.All(p => Uri.IsWellFormedUriString(p, UriKind.Absolute)))
         {
             throw new InvalidDataException("landingPages must list at least one address, and only addresses.");
@@ -165,10 +174,11 @@ public sealed class SourceDefinition
 
         var groups = Pattern(Links.Text).GetGroupNames();
         var effective = Links.Effective is { } e ? Pattern(e).GetGroupNames() : [];
+        var heading = Links.Heading is { } h ? Pattern(h).GetGroupNames() : [];
         var inAddress = Links.Address is { } addressPattern ? Pattern(addressPattern).GetGroupNames() : [];
-        if (!groups.Contains("year") && !effective.Contains("year") && !inAddress.Contains("year"))
+        if (!groups.Contains("year") && !effective.Contains("year") && !heading.Contains("year") && !inAddress.Contains("year"))
         {
-            throw new InvalidDataException("links.text has no (?<year>) group, and neither links.effective nor links.address gives one.");
+            throw new InvalidDataException("links.text has no (?<year>) group, and neither links.effective, links.heading nor links.address gives one.");
         }
 
         if (Links.FileText is not null && ReleasePage is null)
@@ -187,7 +197,7 @@ public sealed class SourceDefinition
         }
 
         // A template may name only groups a pattern has.
-        var known = groups.Concat(effective).Concat(Links.Address is { } a ? Pattern(a).GetGroupNames() : []).Append("quarter").ToHashSet();
+        var known = groups.Concat(effective).Concat(heading).Concat(Links.Address is { } a ? Pattern(a).GetGroupNames() : []).Append("quarter").ToHashSet();
         foreach (var template in new[] { Links.Name, Links.PartOf }.OfType<string>())
         {
             if (LinkRule.Placeholder.Matches(template).Select(m => m.Groups["group"].Value).FirstOrDefault(g => !known.Contains(g)) is { } unknown)
@@ -234,6 +244,12 @@ public sealed class SourceDefinition
             throw new InvalidDataException("terms.license is for a file with Level I content and no license page: not with levelOne absent, licensePages or licenseRequired.");
         }
 
+        // A license of the dataset's own is the one its license page shows, for files that need it (ING-21).
+        if (Terms.OwnLicense && (!Terms.LicenseRequired || LicensePages.Count == 0))
+        {
+            throw new InvalidDataException("terms.ownLicense is for files that need a license page's license: it needs licensePages and licenseRequired.");
+        }
+
         // A catalog lists one plain file for each release, under the release's title.
         if (Catalog == CatalogFormat.Dcat && (ReleasePage is not null || LicensePages.Count > 0 || Download.Format != DownloadFormat.Text || Terms.LicenseRequired))
         {
@@ -275,6 +291,13 @@ public sealed class LinkRule
     /// abbreviation or a number), for links whose text has no year.
     /// </summary>
     public string? Effective { get; init; }
+
+    /// <summary>
+    /// In the nearest heading above the link, the date the release takes effect, as <c>year</c> and <c>month</c> groups, for
+    /// pages that list each period's files under a heading such as "October 2026" and whose link text has no year. Bold
+    /// words the pattern matches count as a heading, as some pages label their older periods.
+    /// </summary>
+    public string? Heading { get; init; }
 
     /// <summary>
     /// In the link's address, more groups for <see cref="Name"/> and <see cref="PartOf"/>, such as a part number, and the
@@ -373,6 +396,13 @@ public sealed class TermsRule
     /// and keeps the Level I rows only while that text is accepted beside the AMA license.
     /// </summary>
     public bool License { get; init; }
+
+    /// <summary>
+    /// Whether the license page shows a license of the dataset's own rather than the AMA's, such as CMS's joint license
+    /// for CPT and the AHA's UB-04 data (ING-21): its text is kept under the dataset's id, for an Admin to accept on the
+    /// license checklist, and only that acceptance lets the files in.
+    /// </summary>
+    public bool OwnLicense { get; init; }
 
     internal bool Permits => VerifiedOn is not null && MayRetrieve && MayStore && MayUse;
 

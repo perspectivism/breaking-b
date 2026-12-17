@@ -14,12 +14,16 @@ internal static class PaymentModifierRoles
     public const string PostoperativeOnly = "postoperative-only";
     public const string PreoperativeOnly = "preoperative-only";
     public const string ReducedServices = "reduced-services";
+    public const string RepeatByOtherPractitioner = "repeat-by-other-practitioner";
+    public const string RepeatBySamePractitioner = "repeat-by-same-practitioner";
     public const string ReturnToOperatingRoom = "return-to-operating-room";
     public const string SameDayVisitCodes = "same-day-visit-codes";
     public const string SameDayVisitModifier = "same-day-visit-modifier";
     public const string SeparatePayment = "separate-payment";
     public const string SurgicalCareOnly = "surgical-care-only";
     public const string TeamSurgeons = "team-surgeons";
+    public const string TerminatedAfterAnesthesia = "terminated-after-anesthesia";
+    public const string TerminatedBeforeAnesthesia = "terminated-before-anesthesia";
     public const string UnusualServices = "unusual-services";
 
     /// <summary>The modifier on the line that an Admin confirmed for the role, if any.</summary>
@@ -36,6 +40,13 @@ internal static class PaymentModifierRoles
     public static IEnumerable<string> ChangedByAdmin(LineContext line) =>
         line.Line.Modifiers.Where(m => line.Data.PaymentModifiersChanged.Any(r => line.Data.PaymentModifiers.TryGetValue(r, out var listed) && listed.Contains(m))).Distinct();
 
-    /// <summary>Whether an Admin confirmed the modifier for any role.</summary>
-    public static bool Confirmed(LineContext line, string modifier) => line.Data.PaymentModifiers.Values.Any(m => m.Contains(modifier));
+    /// <summary>The roles only the hospital outpatient system reads, from chapter 4 of CMS's claims manual.</summary>
+    public static readonly IReadOnlySet<string> HospitalOutpatient = new HashSet<string>(StringComparer.Ordinal)
+    {
+        RepeatByOtherPractitioner, RepeatBySamePractitioner, TerminatedAfterAnesthesia, TerminatedBeforeAnesthesia,
+    };
+
+    /// <summary>Whether an Admin confirmed the modifier for a role the physician fee schedule reads.</summary>
+    public static bool Confirmed(LineContext line, string modifier) =>
+        line.Data.PaymentModifiers.Any(p => !HospitalOutpatient.Contains(p.Key) && p.Value.Contains(modifier));
 }

@@ -55,8 +55,9 @@ public sealed class FileMapping
     public string? Notes { get; init; }
 
     /// <summary>
-    /// Pattern for a stand-in the file lists where a code is not yet assigned, such as a G followed by letters. Rows
-    /// holding one are skipped; a value shaped like a Level I or Level II code is never taken for one.
+    /// Pattern for a stand-in the file lists where a code or modifier is not yet assigned or not real, such as a G
+    /// followed by letters or the code editor's internal "#0". Rows holding one are skipped; a value shaped like a Level I
+    /// or Level II code or modifier is never taken for one.
     /// </summary>
     public string? Placeholder { get; init; }
 
@@ -76,9 +77,9 @@ public sealed class FileMapping
             _ = Sources.SourceDefinition.Pattern(pattern);
         }
 
-        if (Placeholder is not null && !Fields.Values.Any(f => f.Type == FieldType.Code))
+        if (Placeholder is not null && !Fields.Values.Any(f => f.Type is FieldType.Code or FieldType.Modifier))
         {
-            throw new InvalidDataException($"The mapping for {Table} has a placeholder and no code.");
+            throw new InvalidDataException($"The mapping for {Table} has a placeholder and no code or modifier.");
         }
 
         if ((Spread is not null || Notes is not null || IgnoreLike.Count > 0 || IgnoreIfPresent.Count > 0) && Format == MappedFormat.Fixed)

@@ -102,9 +102,10 @@ internal static class CptRemoval
     }
 
     /// <summary>
-    /// Removes a contractor's Level I rows once an Admin withdraws its terms (CPT-12): Level I codes and modifiers in every
+    /// Removes a dataset's Level I rows once an Admin withdraws its own license: a contractor's terms (CPT-12) or the license
+    /// CMS's license page shows for its files (ING-21). Level I codes and modifiers go from every
     /// reference table of the dataset's releases, and the archived originals beside their filtered copies, then publishes a
-    /// new pricing bundle. Accepting the terms again loads the files again, as for any file kept without its Level I rows.
+    /// new pricing bundle. Accepting the license again loads the files again, as for any file kept without its Level I rows.
     /// </summary>
     public static async Task<bool> RunContractorAsync(NpgsqlConnection connection, FileArchive archive, CancellationToken cancellationToken)
     {
@@ -124,7 +125,7 @@ internal static class CptRemoval
                 new { dataset },
                 transaction))
             {
-                await CloseAsync(connection, ids, "The contractor's terms were accepted again; nothing was removed.", transaction);
+                await CloseAsync(connection, ids, "The dataset's license was accepted again; nothing was removed.", transaction);
                 await transaction.CommitAsync(cancellationToken);
                 continue;
             }
@@ -149,7 +150,7 @@ internal static class CptRemoval
 
             // Files go before the commit: if it fails, the next run finds the removal pending and deletes nothing twice.
             var deleted = originals.Count(archive.Delete);
-            await Publisher.AddBundleAsync(connection, transaction, "removed a contractor's Level I rows");
+            await Publisher.AddBundleAsync(connection, transaction, "removed the Level I rows of a dataset whose license was withdrawn");
             await CloseAsync(connection, ids, $"Deleted {rows} Level I rows and {deleted} archived originals.", transaction);
             await transaction.CommitAsync(cancellationToken);
         }

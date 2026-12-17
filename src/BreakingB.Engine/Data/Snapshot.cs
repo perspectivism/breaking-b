@@ -92,6 +92,9 @@ public sealed record Snapshot
 
     public Dataset<AddOnEdits> AddOnEdits { get; init; } = new("ncci-add-on", "Add-on code edits", []);
 
+    /// <summary>The Integrated Outpatient Code Editor's quarterly data files, for the outpatient multiple procedure discount.</summary>
+    public Dataset<CodeEditorData> CodeEditor { get; init; } = new("ioce", "Integrated Outpatient Code Editor data files", []);
+
     /// <summary>The releases loaded without their Level I rows (CPT-09): what they leave out says nothing about Level I codes.</summary>
     public IReadOnlySet<Guid> WithoutLevelOne { get; init; } = FrozenSet<Guid>.Empty;
 
@@ -124,7 +127,7 @@ public sealed record Snapshot
     /// <summary>Every dataset in the bundle, loaded or not, by property name.</summary>
     public IReadOnlyList<LoadedDataset> Datasets =>
     [
-        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, Codes.Loaded, ContractorFees.Loaded,
+        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded,
         Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, IppsWageIndex.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
         OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
         ProviderTaxonomies.Loaded, SupplierUnitLimits.Loaded, ZipCounties.Loaded,

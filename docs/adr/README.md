@@ -54,6 +54,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0046: The CPT rows of directly linked CMS files load under the license CMS shows for them](0046-level-one-rows-of-directly-linked-files.md) | Accepted | CPT-02, CPT-04, CPT-06, CPT-09, ING-20; F1 |
 | [0047: One license checklist for CPT, dental and contractor content](0047-license-checklist.md) | Accepted | ADM-10, CPT-04, CPT-06, CPT-10, CPT-11, CPT-12, EDI-01, PS-09; F1 |
 | [0048: Releases that replace a quarter](0048-releases-that-replace-a-quarter.md) | Accepted | ING-22, PS-PFS, PS-CLFS; F1 |
+| [0049: The outpatient multiple procedure discount from CMS's code editor files](0049-outpatient-code-editor.md) | Accepted | PS-OPPS, ENG-09, ING-20, ING-21, CPT-04, CPT-09; F1 |
 
 ## Related
 

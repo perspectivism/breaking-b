@@ -31,11 +31,14 @@ public sealed record LicensesBody(
             await BreakingB.Admin.Licenses.ReadAsync(connection, await ContractorsAsync(connection), today),
             await BreakingB.Admin.Licenses.DentalRemovalPendingAsync(connection));
 
-    /// <summary>The datasets whose terms are the license for their Level I rows, from the definitions in use (CPT-12).</summary>
-    public static async Task<IReadOnlyList<ContractorTerms>> ContractorsAsync(NpgsqlConnection connection) =>
+    /// <summary>
+    /// The datasets with a license of their own, from the definitions in use: terms that are the license for their Level I
+    /// rows (CPT-12), and a license CMS's license page shows for their files (ING-21).
+    /// </summary>
+    public static async Task<IReadOnlyList<DatasetLicense>> ContractorsAsync(NpgsqlConnection connection) =>
         [.. (await BreakingB.Ingestion.Storage.DefinitionStore.ActiveAsync(connection))
-            .Where(a => a.Definition.Terms.License)
-            .Select(a => new ContractorTerms(a.Definition.Dataset, a.Definition.Title, a.Definition.Terms.Source))];
+            .Where(a => a.Definition.Terms.License || a.Definition.Terms.OwnLicense)
+            .Select(a => new DatasetLicense(a.Definition.Dataset, a.Definition.Title, a.Definition.Terms.Source, a.Definition.Terms.OwnLicense))];
 }
 
 /// <summary>Every role's payment modifiers, confirmed at once (ADR 0021).</summary>
