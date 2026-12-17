@@ -41,11 +41,10 @@ public sealed class KeyboardTests(KeyboardTests.App web) : IClassFixture<Keyboar
         // Price from anywhere with Ctrl+Enter.
         await page.Keyboard.PressAsync("Control+Enter");
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First).ToBeVisibleAsync();
-        var line = page.Locator("app-line-result").First;
-        await Expect(line).ToContainTextAsync("$80.00");
+        await Expect(page.Locator("app-estimate-set .totals")).ToContainTextAsync("$80.00");
 
         // A glossary term opens on keyboard focus and Escape closes it.
-        await TabToAsync(page, line.GetByRole(AriaRole.Button, new() { Name = "Allowed amount", Exact = true }));
+        await TabToAsync(page, page.Locator("app-estimate-set .totals").GetByRole(AriaRole.Button, new() { Name = "Allowed amount", Exact = true }));
         var popover = page.GetByRole(AriaRole.Dialog, new() { Name = "Allowed amount" });
         await Expect(popover).ToBeVisibleAsync();
         await page.Keyboard.PressAsync("Escape");

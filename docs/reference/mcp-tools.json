@@ -3011,6 +3011,13 @@
                               "fills"
                             ]
                           }
+                        },
+                        "checks": {
+                          "description": "The rule IDs of the checks that did not run fully and gave this reason, as in checks; empty when the item is not about a check.",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [

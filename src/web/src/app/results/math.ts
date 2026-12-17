@@ -50,12 +50,24 @@ interface FileRow {
           <li [id]="stepId(step.step)" tabindex="-1">
             <p class="rule">
               <span class="number">{{ step.step }}</span>
-              {{ rules.name(step.rule) }}
+              <!-- A title that is a glossary term opens it; other terms follow the formula, each once. -->
+              @if (glossary.find(rules.name(step.rule))) {
+                <app-term [term]="rules.name(step.rule)">{{ rules.name(step.rule) }}</app-term>
+              } @else {
+                {{ rules.name(step.rule) }}
+              }
               @if (step.case) {
                 <span class="case">{{ scenarioName(step.case) }}</span>
               }
             </p>
-            <p class="formula">{{ step.formula }}</p>
+            <!-- The formula with names, then the same formula with the numbers, each number linked to its evidence
+                 (EXP-01, EXP-10); a step that only takes a value says so on one line. -->
+            <p class="formula">
+              @if (!same(step.result.name, rules.name(step.rule))) {
+                {{ step.result.name }} =
+              }
+              {{ step.operation === 'take' ? step.inputs[0]?.name : step.formula }}
+            </p>
             @if (terms(step); as found) {
               @if (found.length > 0) {
                 <p class="terms">
@@ -66,27 +78,35 @@ interface FileRow {
               }
             }
             <p class="values">
+              <span class="equals" aria-hidden="true">=</span>
+              @if (word(step.operation); as w) {
+                <span class="operator">{{ w }}</span>
+              }
               @for (value of step.inputs; track $index) {
                 @let link = linked(step, 'i', $index);
+                @if (!$first) {
+                  <span class="operator">{{ between(step.operation) }}</span>
+                }
                 <button
                   type="button"
                   class="value"
                   [id]="link.id"
                   [class.selected]="selected() === link.id"
                   [attr.aria-pressed]="selected() === link.id"
+                  [attr.aria-label]="value.name + ' ' + shown(value)"
                   [attr.aria-describedby]="link.id + '-source'"
                   (click)="select(link.id)"
                 >
-                  <span class="name">{{ value.name }}</span> {{ shown(value) }}
+                  {{ shown(value) }}
                 </button>
                 <span hidden [id]="link.id + '-source'">{{ describe(value) }}</span>
               }
-              <!-- One flex item, so "=" never wraps away from the result. -->
-              <span class="outcome"
-                >=&nbsp;<strong class="result"
-                  >{{ step.result.name }} {{ shown(step.result) }}</strong
-                ></span
-              >
+              @if (step.operation !== 'take' || step.roundedToCents || roundedTo(step)) {
+                <!-- One flex item, so "=" never wraps away from the result. -->
+                <span class="outcome"
+                  >=&nbsp;<strong class="result">{{ shown(step.result) }}</strong></span
+                >
+              }
               @if (step.roundedToCents) {
                 <span class="rounded">rounded to cents</span>
               }
@@ -94,7 +114,6 @@ interface FileRow {
                 <span class="rounded">rounded to {{ places }}</span>
               }
             </p>
-            <p class="substituted">{{ step.substituted }} =&nbsp;{{ shown(step.result) }}</p>
             @if (step.facts.length > 0) {
               <p class="facts">
                 Based on
@@ -238,13 +257,32 @@ export class TheMath {
   readonly label = input.required<string>();
 
   protected readonly rules = inject(RuleNames);
-  private readonly glossary = inject(GlossaryService);
+  protected readonly glossary = inject(GlossaryService);
   protected readonly sources = inject(Sources);
   protected readonly selected = signal<string | null>(null);
   protected readonly view = signal<'summary' | 'rows'>('summary');
   protected readonly scenarioName = scenarioName;
   protected readonly roundedTo = roundedTo;
   protected readonly shown = shown;
+
+  /** Whether the result's name only repeats the step's title. */
+  protected same(a: string, b: string): boolean {
+    return a.toLowerCase() === b.toLowerCase();
+  }
+
+  /** The word before the numbers, for an operation written as a phrase. */
+  protected word(operation: string): string | null {
+    return operation === 'lesserOf' ? 'lesser of' : operation === 'greaterOf' ? 'greater of' : null;
+  }
+
+  /** What goes between two numbers, as the engine writes the formula with names (EXP-01). */
+  protected between(operation: string): string {
+    return (
+      ({ add: '+', subtract: '−', multiply: '×', divide: '÷' } as Record<string, string>)[
+        operation
+      ] ?? 'and'
+    );
+  }
   private readonly document = inject(DOCUMENT);
   private readonly evidence = viewChild.required<ElementRef<HTMLElement>>('evidence');
 
@@ -296,7 +334,8 @@ export class TheMath {
       .map((t) => t.term)
       .filter((term) =>
         names.some((n) => n === term.toLowerCase() || n.startsWith(`${term.toLowerCase()} `)),
-      );
+      )
+      .filter((term) => term.toLowerCase() !== this.rules.name(step.rule).toLowerCase());
   }
 
   protected stepId(step: number | string): string {

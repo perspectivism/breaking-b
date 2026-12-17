@@ -42,28 +42,41 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
         await Expect(Total(page, "Allowed amount")).ToContainTextAsync("$80.00");
         await Expect(Total(page, "Allowed amount")).ToContainTextAsync("1 of 1 line");
-        await Expect(Total(page, "Estimated Medicare payment")).ToContainTextAsync("Deductible met $62.72");
-        await Expect(Total(page, "Estimated Medicare payment")).ToContainTextAsync("Deductible not met $0.00");
-        await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible met $16.00");
-        await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible not met $80.00");
+
+        // With the breakdown drawn, the Medicare and patient amounts appear once, in it, not again as totals (DSN-08).
+        await Expect(page.Locator("app-estimate-set .total")).ToHaveCountAsync(1);
+        var whoPays = page.GetByRole(AriaRole.Region, new() { Name = "Who pays the allowed amount" });
+        var met = whoPays.GetByRole(AriaRole.Figure).Filter(new() { HasText = "If the deductible is met" });
+        await Expect(met).ToContainTextAsync("Medicare pays $62.72");
+        await Expect(met).ToContainTextAsync("Reduction to Medicare payment $1.28");
+        await Expect(met).ToContainTextAsync("Patient pays $16.00");
+        var notMet = whoPays.GetByRole(AriaRole.Figure).Filter(new() { HasText = "If none of the deductible is paid" });
+        await Expect(notMet).ToContainTextAsync("Medicare pays $0.00");
+        await Expect(notMet).ToContainTextAsync("Patient pays $80.00");
+        await Expect(notMet).Not.ToContainTextAsync("Reduction to Medicare payment");
+        await Expect(whoPays.GetByRole(AriaRole.Figure)).ToHaveCountAsync(2);
+        await Expect(whoPays).ToContainTextAsync("The patient does not pay it; the provider receives that much less.");
+        await Expect(page.GetByText("$62.72")).ToHaveCountAsync(1);
+
+        // The deductible was not entered: one note above the amounts says why they are shown both ways, once, and
+        // its button goes to the setting (ADJ-07).
+        var note = page.GetByRole(AriaRole.Note).Filter(new() { HasText = "Whether it is met was not entered, so both cases are shown." });
+        await Expect(note).ToContainTextAsync("Medicare pays only after the patient's yearly Part B deductible is met.");
+        await Expect(page.GetByText("Medicare pays only after")).ToHaveCountAsync(1);
+        await note.GetByRole(AriaRole.Button, new() { Name = "Enter the deductible" }).ClickAsync();
+        await Expect(page.Locator("#deductible-2026")).ToBeFocusedAsync();
 
         // Facts beside the amounts: date and date basis, geographic basis and the labeled defaults.
         var facts = page.GetByRole(AriaRole.List, new() { Name = "Facts" });
         await Expect(facts).ToContainTextAsync("Date of service 2026-05-01. Calculated for the requested date.");
-        await Expect(facts).ToContainTextAsync("Local amount");
+        await Expect(facts).ToContainTextAsync("Priced for the location entered");
         await Expect(facts).ToContainTextAsync("Assumes 1 unit.");
 
         // Only rent already paid for the cane could change its amounts (chapter 20, 30.1.1): one attention note says so.
         var attention = page.GetByRole(AriaRole.Complementary).Filter(new() { HasText = "Attention" });
         await Expect(attention).ToContainTextAsync("Attention (1)");
-        await Expect(attention).ToContainTextAsync("It needs earlier claims that Breaking B cannot see.");
+        await Expect(attention).ToContainTextAsync("Line 1 · Limits that depend on earlier rentals: It needs earlier claims that Breaking B cannot see.");
 
-        // One bar per deductible scenario, its segments adding up to the allowed amount, and the same amounts as text.
-        var met = page.GetByRole(AriaRole.Figure).Filter(new() { HasText = "Deductible met" });
-        await Expect(met).ToContainTextAsync("Medicare $62.72");
-        await Expect(met).ToContainTextAsync("Reduction to Medicare payment $1.28");
-        await Expect(met).ToContainTextAsync("Patient $16.00");
-        await Expect(page.GetByRole(AriaRole.Figure)).ToHaveCountAsync(2);
 
         // The line: fee schedule and allowed amounts, the rate's source badge, and charge review.
         var line = page.Locator("app-line-result");
@@ -72,6 +85,10 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(line).ToContainTextAsync("Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30");
         await Expect(line).ToContainTextAsync("Charge review: The charge is below the fee schedule amount.");
         await Expect(line).ToContainTextAsync("No CMS coverage indicator is published for this code.");
+
+        // The only line of its group does not repeat the totals above it.
+        await Expect(line).Not.ToContainTextAsync("Estimated Medicare payment");
+        await Expect(line).Not.ToContainTextAsync("Allowed amount");
 
         await page.GetByText("Checks", new() { Exact = true }).ClickAsync();
         var checks = page.GetByRole(AriaRole.Table, new() { Name = "Checks by line" });
@@ -148,7 +165,9 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
         var published = page.GetByRole(AriaRole.Button, new() { Name = "Published amount $100.00", Exact = true });
         await Expect(published).ToHaveAccessibleDescriptionAsync("Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30, rate_dme.txt row 1");
-        await Expect(page.GetByText("$80.00 × 20% = $16.00").First).ToBeVisibleAsync();
+        // The formula with names, then the same with numbers, each number a link (EXP-01): one line, not three.
+        await Expect(page.Locator("app-math li").Nth(3).Locator("p.values")).ToContainTextAsync("= $80.00 × 20% = $16.00", new() { UseInnerText = true });
+        await Expect(page.Locator("app-math p.formula").Filter(new() { HasText = "Fee schedule amount = Amount for one unit × Units" }).First).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Coinsurance 20%", Exact = true }).First).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sequestration 2%", Exact = true }).First).ToBeVisibleAsync();
         await Expect(page.Locator("app-math").GetByRole(AriaRole.Button, new() { Name = "Coinsurance", Exact = true }).First).ToBeVisibleAsync();
@@ -418,15 +437,15 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
     [Trait("Req", "ADJ-07")]
     public async Task Removing_a_line_marks_the_unedited_line_whose_amount_changed()
     {
-        // Deductible not met: the first cane uses all $100.00 of it, so the second's patient share is 20 percent.
+        // None of the deductible paid: the first cane uses all $100.00 of it, so the second's patient share is 20 percent.
         var page = await PricedAsync(lines: 2);
-        await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible not met $120.00");
+        await Expect(Pays(page, "If none of the deductible is paid")).ToContainTextAsync("Patient pays $120.00");
         await Expect(page.GetByText("amount changed after repricing")).ToBeHiddenAsync();
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
 
-        await Expect(Total(page, "Estimated patient responsibility")).ToContainTextAsync("Deductible not met $100.00");
+        await Expect(Pays(page, "If none of the deductible is paid")).ToContainTextAsync("Patient pays $100.00");
         await Expect(page.GetByText("Line 1: amount changed after repricing")).ToBeVisibleAsync();
     }
 
@@ -460,6 +479,8 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
         return data;
     }
+
+    private static ILocator Pays(IPage page, string scenario) => page.GetByRole(AriaRole.Figure).Filter(new() { HasText = scenario }).First;
 
     private static ILocator Total(IPage page, string amount) => page.Locator("app-estimate-set .total").Filter(new() { HasText = amount }).First;
 

@@ -166,12 +166,18 @@ Desktop, below the worksheet:
 | ! Changes pending - amounts below are the Last priced estimate     [Reprice] |
 +------------------------------------------------------------------------------+
 | Equipment                                                                    |
-| Allowed amount      Estimated Medicare payment   Estimated patient           |
-| $<amount>           $<amount>                    responsibility  $<amount>   |
-| 2 of 2 lines        2 of 2 lines                 2 of 2 lines                |
-| Deductible met      [ Medicare    | reduction to Medicare payment | patient ]|
-| Deductible not met  [ Medicare | reduction to Medicare payment | patient    ]|
-| Calculated for 2026-11-03 - Local rate                                       |
+| | Part B deductible not entered. Medicare starts paying only after the  |    |
+| | patient's yearly deductible is met ...         [Enter the deductible] |    |
+| Allowed amount  Estimated Medicare payment    Estimated patient              |
+|                                               responsibility                 |
+| $<amount>       If the deductible is met <$>  If the deductible is met <$>   |
+|                 If none of it is paid    <$>  If none of it is paid    <$>   |
+| 2 of 2 lines    2 of 2 lines                  2 of 2 lines                   |
+| Who pays the allowed amount                                                  |
+| If the deductible is met          [ Medicare pays | reduction | patient ]    |
+| If none of the deductible is paid [ patient pays                      ]      |
+| Reduction to Medicare payment: the federal across-the-board cut ...          |
+| Calculated for 2026-11-03 - Priced for the location entered                  |
 +--------------------------------------+---------------------------------------+
 | Attention                            | Line 1  E0143                         |
 | ^ Unit limits not checked: affects   | Fee schedule $<amount>   CMS DME26-D  |
@@ -184,7 +190,7 @@ Desktop, below the worksheet:
 +------------------------------------------------------------------------------+
 ```
 
-Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, its total becomes "subtotal, 1 of 2 lines" naming the line and reason, and that bar is not drawn.
+Each number appears once. When the breakdown is drawn, its amounts are the Medicare and patient totals, so the totals show only the allowed amount; a payment system with one line does not repeat the totals on that line; a math step shows its formula with names, then once with the numbers, each number linking to its evidence. Amounts are grouped by payment system, each with its own totals; a setting or participation default shows only where the system uses it. When a line is missing an amount, its total becomes "subtotal, 1 of 2 lines" naming the line and reason, and that bar is not drawn.
 
 The math and its evidence, opened:
 

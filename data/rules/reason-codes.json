@@ -275,7 +275,7 @@
     },
     {
       "code": "default_deductible",
-      "text": "Whether the deductible is met is unknown, so both are shown.",
+      "text": "Medicare pays only after the patient's yearly Part B deductible is met. Whether it is met was not entered, so both cases are shown.",
       "appliesTo": ["label"],
       "nextSteps": ["enterInput"]
     },

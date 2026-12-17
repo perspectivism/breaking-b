@@ -206,7 +206,10 @@ public sealed class ResultWriter(bool Trace, CatalogAdvice? Advice)
         item.Reason.Code,
         item.Reason.Text,
         [.. item.Affects.Select(Kind)],
-        [.. load is not null && item.Reason.Code == ReasonCodes.NoDataForDate ? [load] : Array.Empty<NextStepBody>(), .. item.NextSteps.Select(Step)]);
+        [.. load is not null && item.Reason.Code == ReasonCodes.NoDataForDate ? [load] : Array.Empty<NextStepBody>(), .. item.NextSteps.Select(Step)])
+    {
+        Checks = item.Checks,
+    };
 
     private EncounterBody? Encounter(Encounter? encounter, Dictionary<string, LineBody> inputs) => encounter is null ? null : new EncounterBody(
         [.. encounter.Lines.Select(l => Line(l, inputs[l.Line.Id]))],

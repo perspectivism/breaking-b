@@ -200,7 +200,11 @@ public sealed record RateSourceBody(
     public DateRangeBody? Effective { get; init; }
 }
 
-public sealed record AttentionBody(string Reason, string Text, IReadOnlyList<string> Affects, IReadOnlyList<NextStepBody> NextSteps);
+public sealed record AttentionBody(string Reason, string Text, IReadOnlyList<string> Affects, IReadOnlyList<NextStepBody> NextSteps)
+{
+    [Description("The rule IDs of the checks that did not run fully and gave this reason, as in checks; empty when the item is not about a check.")]
+    public IReadOnlyList<string> Checks { get; init; } = [];
+}
 
 /// <summary>An action the caller can take, in priority order, official data first (RES-04).</summary>
 public sealed record NextStepBody

@@ -64,8 +64,8 @@ export function amountName(kind: string): string {
 }
 
 const scenarioNames: Readonly<Record<string, string>> = {
-  met: 'Deductible met',
-  notMet: 'Deductible not met',
+  met: 'If the deductible is met',
+  notMet: 'If none of the deductible is paid',
 };
 
 export function scenarioName(deductible: string | null): string {
@@ -110,9 +110,9 @@ export function systemName(system: string): string {
 }
 
 const geographyNames: Readonly<Record<string, string>> = {
-  local: 'Local amount',
-  national: 'National amount',
-  uniform: 'Same amount everywhere',
+  local: 'Priced for the location entered',
+  national: 'National amount, because no ZIP code was entered',
+  uniform: 'Same amount in every location',
 };
 
 export function geographyName(basis: string): string {
@@ -249,13 +249,19 @@ export function qpStatusName(status: string): string {
     : 'Not a qualifying Alternative Payment Model participant';
 }
 
-/** The facts beside a group's amounts: date of service and date basis, geographic basis, defaults (RES-06). */
+/**
+ * The facts beside a group's amounts: date of service and date basis, geographic basis, defaults, and the deductible
+ * scenario choice, which is shown above the amounts it splits in two (RES-06, ADJ-07).
+ */
 export interface Facts {
   readonly dates: readonly string[];
   readonly dateBases: readonly string[];
   readonly geography: readonly string[];
   readonly defaults: readonly Schemas['ReasonBody'][];
+  readonly deductible: Schemas['ReasonBody'] | null;
 }
+
+const unknownDeductible = 'default_deductible';
 
 export function facts(group: Group): Facts {
   const unique = <T>(items: T[]) => [...new Set(items)];
@@ -269,7 +275,8 @@ export function facts(group: Group): Facts {
     dates: unique(group.entries.map((e) => e.estimate.facts.dateOfService)).sort(),
     dateBases: unique(group.entries.map((e) => e.estimate.facts.dateBasis.text)),
     geography: unique(group.entries.map((e) => geographyName(e.estimate.facts.geographicBasis))),
-    defaults: [...defaults.values()],
+    defaults: [...defaults.values()].filter((d) => d.reason !== unknownDeductible),
+    deductible: defaults.get(unknownDeductible) ?? null,
   };
 }
 
@@ -280,6 +287,8 @@ export interface Attention {
   readonly affects: readonly string[];
   readonly lines: readonly string[];
   readonly nextSteps: readonly Schemas['NextStepBody'][];
+  /** The rule IDs of the checks it is about, named before its text. */
+  readonly checks: readonly string[];
 }
 
 /** The group's attention items, each listed once with every line it applies to. */
@@ -294,6 +303,7 @@ export function attention(group: Group): Attention[] {
       affects: [...new Set([...(had?.affects ?? []), ...item.affects])],
       lines: had?.lines.includes(line) ? had.lines : [...(had?.lines ?? []), line],
       nextSteps: had?.nextSteps ?? item.nextSteps,
+      checks: [...new Set([...(had?.checks ?? []), ...(item.checks ?? [])])],
     });
   };
   for (const { line, estimate } of group.entries) {
@@ -387,13 +397,40 @@ export function bars(group: Group): Bar[] {
       scenario,
       name: scenarioName(scenario),
       segments: [
-        segment('medicare', 'Medicare', paid),
+        segment('medicare', 'Medicare pays', paid),
         segment('reduction', 'Reduction to Medicare payment', reduced),
-        segment('patient', 'Patient', owed),
+        segment('patient', 'Patient pays', owed),
       ],
     });
   }
   return result;
+}
+
+/** The labels every total of the group carries: shown once, not on each total (RES-06). */
+export function sharedLabels(group: Group): Schemas['ReasonBody'][] {
+  const all = totalKinds.flatMap((k) => group.totals.get(k) ?? []);
+  return (all[0]?.labels ?? []).filter((l) =>
+    all.every((t) => t.labels.some((o) => o.reason === l.reason)),
+  );
+}
+
+/** The labels of the totals named that the group does not already show once. */
+export function ownLabels(group: Group, kinds: readonly string[]): Schemas['ReasonBody'][] {
+  const shown = new Set(sharedLabels(group).map((l) => l.reason));
+  const own = new Map<string, Schemas['ReasonBody']>();
+  for (const kind of kinds) {
+    for (const l of group.totals.get(kind)?.labels ?? []) {
+      if (!shown.has(l.reason)) {
+        own.set(l.reason, l);
+      }
+    }
+  }
+  return [...own.values()];
+}
+
+/** Whether any bar has a reduction to explain. */
+export function reduces(drawn: readonly Bar[]): boolean {
+  return drawn.some((b) => b.segments.some((s) => s.kind === 'reduction' && s.value !== '0.00'));
 }
 
 // The sequestration reduction across the group's lines in one scenario; null without the trace.

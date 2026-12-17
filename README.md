@@ -17,8 +17,8 @@ Price a service, an encounter or a whole claim file uploaded as comma-separated 
 > **Status:** in development. Features below are marked **Available** only when they ship with passing tests; the Quick start commands work from the first release.
 
 <p>
-  <img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the allowed amount of $80.00, the estimated Medicare payment and patient responsibility with and without the deductible met, the breakdown bars, an Attention note, and the first three steps of the math beside the evidence panel." width="72%">
-  <img src="docs/screenshots/results-phone.png" alt="The same estimate at phone width, with the amounts, the breakdown bars, the line and the first steps of the math in one column." width="22%">
+  <img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the first three steps of the math beside the evidence panel." width="72%">
+  <img src="docs/screenshots/results-phone.png" alt="The same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case, the Attention note, the line and the first steps of the math." width="22%">
 </p>
 
 _Screenshots use synthetic test data, not CMS amounts._

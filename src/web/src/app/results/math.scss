@@ -50,7 +50,8 @@ p {
 }
 
 .formula,
-.substituted,
+.operator,
+.equals,
 .hint,
 .rounded,
 .where {
@@ -67,7 +68,6 @@ p {
 }
 
 .result,
-.substituted,
 .value {
   font-variant-numeric: tabular-nums;
 }

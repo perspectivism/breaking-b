@@ -7,11 +7,13 @@ import {
   bars,
   cents,
   dollars,
+  facts,
   groups,
   lineNames,
   linesOf,
   percent,
   rateText,
+  reduces,
   referenceLabel,
   referenceNote,
   roundedTo,
@@ -138,6 +140,18 @@ describe('Amounts as text', () => {
   });
 });
 
+describe('The deductible choice (ADJ-07)', () => {
+  it('is taken out of the facts list, to be explained once above the amounts', () => {
+    const priced = line('1', []);
+    const unknown = { reason: 'default_deductible', text: 'Both ways.' };
+    const unit = { reason: 'default_units', text: 'Assumes 1 unit.' };
+    priced.estimates[0].facts.defaults = [unit, unknown];
+    const shown = facts(groups([priced], [])[0]);
+    expect(shown.deductible).toEqual(unknown);
+    expect(shown.defaults).toEqual([unit]);
+  });
+});
+
 describe('The breakdown bar (DSN-08)', () => {
   const totals = [
     total('allowed', available('80.00')),
@@ -151,12 +165,33 @@ describe('The breakdown bar (DSN-08)', () => {
       totals,
     );
     const drawn = bars(group);
-    expect(drawn.map((b) => b.name)).toEqual(['Deductible met', 'Deductible not met']);
+    expect(drawn.map((b) => b.name)).toEqual([
+      'If the deductible is met',
+      'If none of the deductible is paid',
+    ]);
     expect(drawn[0].segments.map((s) => [s.kind, s.value, s.share])).toEqual([
       ['medicare', '62.72', 78.4],
       ['reduction', '1.28', 1.6],
       ['patient', '16.00', 20],
     ]);
+  });
+
+  it('explains the reduction only when a bar has one', () => {
+    const [group] = groups(
+      [line('1', [reduction('1.28', 'met'), reduction('0.00', 'notMet')])],
+      totals,
+    );
+    expect(reduces(bars(group))).toBe(true);
+    const [none] = groups(
+      [line('1', [reduction('0.00', 'met'), reduction('0.00', 'notMet')])],
+      [
+        total('allowed', available('80.00')),
+        total('medicarePayment', scenarios('64.00', '0.00')),
+        total('patientResponsibility', scenarios('16.00', '80.00')),
+      ],
+    );
+    expect(bars(none)).toHaveLength(2);
+    expect(reduces(bars(none))).toBe(false);
   });
 
   it('draws nothing when the segments do not add up, or without the trace', () => {
@@ -234,7 +269,22 @@ describe('The attention list (RES-06)', () => {
       nextSteps: [],
     };
     const [group] = groups([line('1', [], [item]), line('2', [], [item])], []);
-    expect(attention(group)).toEqual([{ ...item, lines: ['1', '2'] }]);
+    expect(attention(group)).toEqual([{ ...item, lines: ['1', '2'], checks: [] }]);
+  });
+
+  it('keeps the checks an item is about, once each', () => {
+    const item = (checks: string[]) => ({
+      reason: 'requires_claim_history',
+      text: 'Needs earlier claims.',
+      affects: ['allowed'],
+      nextSteps: [],
+      checks,
+    });
+    const [group] = groups(
+      [line('1', [], [item(['a.one'])]), line('2', [], [item(['a.one', 'a.two'])])],
+      [],
+    );
+    expect(attention(group)[0].checks).toEqual(['a.one', 'a.two']);
   });
 });
 

@@ -34,7 +34,7 @@ screenshots:
     state: The cane with NU priced with an $80.00 charge, with the Allowed amount term's popover open.
     viewport: 1280
     theme: light
-    alt: The Allowed amount popover open over a priced line, with its definition and links to the CMS source and the full glossary entry.
+    alt: The Allowed amount popover open over the estimate's totals, with its definition and links to the CMS source and the full glossary entry.
     usedIn:
       - docs/glossary.md
   - file: held-release.png
@@ -82,7 +82,7 @@ screenshots:
     state: The same as results.png, at phone width.
     viewport: 375
     theme: light
-    alt: The same estimate at phone width, with the amounts, the breakdown bars, the line and the first steps of the math in one column.
+    alt: The same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case, the Attention note, the line and the first steps of the math.
     usedIn:
       - README.md
       - docs/pricing-explanations.md
@@ -91,7 +91,7 @@ screenshots:
     state: The cane with NU in state XX on 2026-05-01 with an $80.00 charge, priced, with the math open on its first three steps.
     viewport: 1280
     theme: light
-    alt: An estimate for a synthetic cane with the allowed amount of $80.00, the estimated Medicare payment and patient responsibility with and without the deductible met, the breakdown bars, an Attention note, and the first three steps of the math beside the evidence panel.
+    alt: An estimate for a synthetic cane with a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the first three steps of the math beside the evidence panel.
     usedIn:
       - README.md
       - docs/pricing-explanations.md

@@ -1,7 +1,7 @@
 import Papa from 'papaparse';
 import type { Schemas } from '../api/api';
 import { inputShapes } from '../core/input-shapes';
-import { amountName, scenarioName } from '../results/view';
+import { amountName } from '../results/view';
 import { sourceText } from '../shared/source-text';
 import { type LineDraft, type LineField, holds, matches, money, newLine, normalize } from './model';
 
@@ -268,7 +268,9 @@ export function exportCsv(
   note: string,
   label: string,
 ): string {
+  // Column names are a file layout: they stay fixed when the on-screen labels change.
   const scenarios = ['met', 'notMet'] as const;
+  const column = { met: 'deductible_met', notMet: 'deductible_not_met' } as const;
   const header = [
     'line',
     'code',
@@ -284,9 +286,9 @@ export function exportCsv(
     'fee_schedule_amount',
     'allowed_amount',
     'medicare_payment',
-    ...scenarios.map((s) => `medicare_payment_${snake(scenarioName(s))}`),
+    ...scenarios.map((s) => `medicare_payment_${column[s]}`),
     'patient_responsibility',
-    ...scenarios.map((s) => `patient_responsibility_${snake(scenarioName(s))}`),
+    ...scenarios.map((s) => `patient_responsibility_${column[s]}`),
     'date_basis',
     'unavailable',
     'attention',
@@ -354,8 +356,4 @@ export function exportCsv(
     }
   }
   return `${Papa.unparse({ fields: header, data: rows }, { escapeFormulae: true, newline: '\r\n' })}\r\n`;
-}
-
-function snake(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, '_');
 }

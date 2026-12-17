@@ -228,7 +228,11 @@ public sealed record CheckResult(string Rule, CheckStatus Status, IReadOnlyList<
 public sealed record Finding(Reason Reason, IReadOnlyList<string> Lines, RowSource? Source);
 
 /// <summary>Something the reader should see first.</summary>
-public sealed record AttentionItem(Reason Reason, IReadOnlyList<AmountKind> Affects, IReadOnlyList<NextStep> NextSteps);
+public sealed record AttentionItem(Reason Reason, IReadOnlyList<AmountKind> Affects, IReadOnlyList<NextStep> NextSteps)
+{
+    /// <summary>The rule IDs of the checks that did not run fully and gave this reason, so a reader knows what it is about.</summary>
+    public IReadOnlyList<string> Checks { get; init; } = [];
+}
 
 public enum NextAction
 {

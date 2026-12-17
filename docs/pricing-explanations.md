@@ -48,11 +48,11 @@ One worksheet prices one line or a whole visit. Add lines from [search](search.m
 
 The result reads in the same order every time:
 
-![An estimate for a synthetic cane with the allowed amount of $80.00, the estimated Medicare payment and patient responsibility with and without the deductible met, the breakdown bars, an Attention note, and the first three steps of the math beside the evidence panel.](screenshots/results.png)
+![An estimate for a synthetic cane with a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the first three steps of the math beside the evidence panel.](screenshots/results.png)
 
-1. **Amounts first**, for each payment system; several payment systems sit side by side on a wide screen, and on a phone each opens in turn: the allowed amount, the estimated Medicare payment and the estimated patient responsibility, each with how many lines it includes ([several lines](#several-lines)). Beside them are the date of service and its basis, whether the amount is local or national, and the defaults assumed. The **Attention** list holds only what could change an amount or leave it incomplete, with the amounts it affects and a next step where one exists, such as **Choose another date**.
-2. **The breakdown bar** splits the allowed amount into Medicare, the reduction to Medicare payment (sequestration) and the patient, one bar per deductible case. It is drawn only when the three add up to the allowed amount; the same amounts are always written beside it.
-3. **Each line**, with its fee schedule and allowed amounts, where the rate came from (the dataset's name, release and the dates it is effective for), the coverage indicator, charge review, and any CMS reference amount, labeled _Reference only, excluded from Medicare totals_.
+1. **Amounts first**, for each payment system; several payment systems sit side by side on a wide screen, and on a phone each opens in turn. When the Part B deductible was not entered, a note above the amounts says so once, explains that both cases are shown, and offers **Enter the deductible**. Then the allowed amount, the estimated Medicare payment and the estimated patient responsibility, each with how many lines it includes ([several lines](#several-lines)). Below them are the date of service and its basis, whether the amount is priced for the location entered or national, and the defaults assumed. The **Attention** list holds only what could change an amount or leave it incomplete, naming the check it comes from, the amounts it affects and a next step where one exists, such as **Choose another date**.
+2. **Who pays the allowed amount** splits it into what Medicare pays, the reduction to Medicare payment (sequestration, which the provider absorbs) and what the patient pays, with one bar per deductible case: **If the deductible is met** and **If none of the deductible is paid**. It is drawn only when the three add up to the allowed amount, and then its amounts are the Medicare and patient totals, written once beside the bar instead of again above it; otherwise the totals show them.
+3. **Each line**, with its fee schedule amount and, when the payment system has more than one line, its own allowed, Medicare and patient amounts (with one line they are the totals above), where the rate came from (the dataset's name, release and the dates it is effective for), the coverage indicator, charge review, and any CMS reference amount, labeled _Reference only, excluded from Medicare totals_.
 4. **Show the math** opens the [steps](#step-by-step-math). Selecting a number in a step shows its evidence: **Summary** names the file, row and field as published, with the file's publisher, release, retrieval date, checksum and links; **File rows** shows the fields of each source row the calculation used, with their positions. Selecting the evidence returns to the number. **Download archived copy** appears only where the file's terms permit serving it, and permission is checked again on each download; otherwise the citation says why.
 5. **Copy calculation** copies the line's amounts, labels, steps and citations as plain text. Nothing is stored.
 6. When AI features are on, **Ask about this price** answers a question about the estimate from its steps, its reasons, labels and checks, and Centers for Medicare & Medicaid Services (CMS) documents, also for a line that could not be priced ([AI features](ai-features.md#ask-about-this-price)).
@@ -60,7 +60,7 @@ The result reads in the same order every time:
 
 On a phone, the same result reads in one column:
 
-<img src="screenshots/results-phone.png" alt="The same estimate at phone width, with the amounts, the breakdown bars, the line and the first steps of the math in one column." width="300">
+<img src="screenshots/results-phone.png" alt="The same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case, the Attention note, the line and the first steps of the math." width="300">
 
 When nothing can be priced, the result is **Estimate unavailable**, with the reason, the available pricing dates and only the next steps that exist, such as an [estimate as of an earlier date](#estimates-as-of-an-earlier-date), which appears beside the requested-date amounts until **Show only the requested date**.
 
@@ -73,7 +73,7 @@ When nothing can be priced, the result is **Estimate unavailable**, with the rea
 | Estimated Medicare payment | Medicare's share, after sequestration |
 | Estimated patient responsibility | Deductible and coinsurance |
 
-Each is available, available both ways (deductible met, or not), or unavailable with a [reason code](reference/reason-codes.md). **An unavailable amount is never zero.** A zero is shown only where a verified rule says Medicare pays nothing. An amount marked _before edits_ could still change: the edits it names could not be evaluated.
+Each is available, available both ways (if the deductible is met, and if none of it is paid), or unavailable with a [reason code](reference/reason-codes.md). **An unavailable amount is never zero.** A zero is shown only where a verified rule says Medicare pays nothing. An amount marked _before edits_ could still change: the edits it names could not be evaluated.
 
 These are estimates of published prices, not payments: Medicare decides those from the claim and the patient's history.
 
@@ -96,7 +96,7 @@ When you do not say how much of the deductible is left, both cases are shown. Wh
 
 ## Step-by-step math
 
-Each step shows its formula, the same formula with the numbers, whether the result was rounded, and its rule. Each number leads to its source:
+Each step is titled with its rule, then shows its formula with names and, beneath, the same formula with the numbers and the result, and whether it was rounded. A step that only takes a published value shows it once. Each number leads to its source:
 
 | Source            | Shows                                                 |
 | ----------------- | ----------------------------------------------------- |

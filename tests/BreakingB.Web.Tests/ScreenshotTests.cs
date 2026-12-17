@@ -165,8 +165,8 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
     private async Task<byte[]> GlossaryPopoverAsync()
     {
         var page = await PricedAsync(1280, "80.00");
-        var line = page.Locator("app-line-result").First;
-        await line.GetByRole(AriaRole.Button, new() { Name = "Allowed amount" }).ClickAsync();
+        var line = page.Locator("app-estimate-set .summary").First;
+        await line.GetByRole(AriaRole.Button, new() { Name = "Allowed amount", Exact = true }).ClickAsync();
         var popover = page.Locator("app-term [popover]:popover-open").First;
         await Expect(popover).ToBeVisibleAsync();
         var a = (await line.BoundingBoxAsync())!;

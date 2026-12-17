@@ -209,6 +209,10 @@ public sealed class EquipmentTests
         // Chapter 20, 30.1.1 and its Used Rental Equipment subsection: buying an inexpensive or routinely purchased item, new or used, after renting it
         // is paid with the rent already paid in mind; a supply bought new has no rent behind it.
         Assert.Equal(ReasonCodes.RequiresClaimHistory, Check(bought, "dmepos.rental-history").Reasons[0].Code);
+
+        // The attention item names the check it is about, so it reads as more than "It needs earlier claims" (RES-06).
+        Assert.Equal(["dmepos.rental-history"], Assert.Single(bought.Attention, i => i.Reason.Code == ReasonCodes.RequiresClaimHistory).Checks);
+        Assert.All(bought.Attention.Where(i => i.Reason.Code != ReasonCodes.RequiresClaimHistory), i => Assert.DoesNotContain("dmepos.rental-history", i.Checks));
         Assert.Equal(ReasonCodes.RequiresClaimHistory, Check(Estimate(Item(Cane, "UE")), "dmepos.rental-history").Reasons[0].Code);
         Assert.DoesNotContain(Estimate(Item(Strips, "NU")).Checks, c => c.Rule == "dmepos.rental-history");
         Assert.Equal(CheckStatus.Checked, Check(Estimate(Item(Cane, "NU") with { Charge = 5 }), "dmepos.lesser-of").Status);

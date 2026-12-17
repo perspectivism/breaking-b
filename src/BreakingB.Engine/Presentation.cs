@@ -208,6 +208,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             foreach (var reason in check.Reasons)
             {
                 attention.Add(reason, [.. check.Affects]);
+                attention.From(reason, check.Rule);
             }
         }
 
@@ -223,7 +224,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
         _available.TryGetValue(line.Id, out var found) ? found : _available[line.Id] = dates.Available(line);
 
     private IReadOnlyList<AttentionItem> Finish(Attention attention, EvaluatedLine line, string? system = null) =>
-        [.. attention.Items.Select(i => new AttentionItem(i.Key, [.. i.Value], [.. Steps(i.Key, i.Value, line, system)]))];
+        [.. attention.Items.Select(i => new AttentionItem(i.Key, [.. i.Value], [.. Steps(i.Key, i.Value, line, system)]) { Checks = attention.Checks.GetValueOrDefault(i.Key) ?? [] })];
 
     // Only the steps that are available. The layers above add those they know of: loading data and looking things up.
     private IEnumerable<NextStep> Steps(Reason reason, IReadOnlyCollection<AmountKind> affects, EvaluatedLine line, string? system)
@@ -263,6 +264,22 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
             }
 
             kinds.UnionWith(affects);
+        }
+
+        /// <summary>The checks each reason came from, in the order they ran.</summary>
+        public Dictionary<Reason, List<string>> Checks { get; } = [];
+
+        public void From(Reason reason, string rule)
+        {
+            if (!Checks.TryGetValue(reason, out var rules))
+            {
+                Checks.Add(reason, rules = []);
+            }
+
+            if (!rules.Contains(rule))
+            {
+                rules.Add(rule);
+            }
         }
     }
 }

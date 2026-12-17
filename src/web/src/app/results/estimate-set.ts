@@ -14,10 +14,13 @@ import type { Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
+import { Term } from '../shared/term';
+import { GlossaryService } from '../core/glossary';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { BreakdownBar } from './breakdown-bar';
 import { Coverage } from './coverage';
 import { LineResult } from './line-result';
+import { RuleNames } from './sources';
 import {
   affectsText,
   amountName,
@@ -31,7 +34,10 @@ import {
   groups,
   lineNames,
   linesOf,
+  ownLabels,
   qpStatusName,
+  reduces,
+  sharedLabels,
   scenarioName,
   settingName,
   systemName,
@@ -62,7 +68,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
  */
 @Component({
   selector: 'app-estimate-set',
-  imports: [BreakdownBar, Coverage, LineResult, NgTemplateOutlet, Status],
+  imports: [BreakdownBar, Coverage, LineResult, NgTemplateOutlet, Status, Term],
   styleUrl: './estimate-set.scss',
   template: `
     <!-- Payment systems side by side: columns on a wide screen, an accordion on a phone (RESP-02). -->
@@ -109,13 +115,28 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
     <ng-template #body let-group>
       @let f = facts(group);
       @let items = attention(group);
+      @let drawn = bars(group);
       <div class="first">
         <div class="summary">
+          @if (f.deductible; as d) {
+            <!-- Before the amounts it splits in two, so each "If ..." label is explained where it is read (ADJ-07). -->
+            <div class="deductible" role="note">
+              <p>{{ d.text }}</p>
+              <button type="button" (click)="enterDeductible(f.dates)">Enter the deductible</button>
+            </div>
+          }
           <dl class="totals">
-            @for (kind of totalKinds; track kind) {
+            <!-- With the breakdown drawn, the Medicare and patient amounts are its text: shown there, once (DSN-08). -->
+            @for (kind of drawn.length > 0 ? ['allowed'] : totalKinds; track kind) {
               @if (group.totals.get(kind); as total) {
                 <div class="total">
-                  <dt>{{ amountName(kind) }}</dt>
+                  <dt>
+                    @if (glossary.find(amountName(kind))) {
+                      <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>
+                    } @else {
+                      {{ amountName(kind) }}
+                    }
+                  </dt>
                   <dd>
                     @switch (total.value.status) {
                       @case ('available') {
@@ -145,7 +166,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                     @for (x of total.excluded; track x.line) {
                       <span class="excluded">Line {{ x.line }} not included: {{ x.text }}</span>
                     }
-                    @for (label of total.labels; track label.reason) {
+                    @for (label of ownLabels(group, [kind]); track label.reason) {
                       <app-status kind="info">{{ label.text }}</app-status>
                     }
                   </dd>
@@ -153,8 +174,30 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
             }
           </dl>
-          @for (bar of bars(group); track bar.name) {
-            <app-breakdown-bar [bar]="bar" />
+          @for (label of sharedLabels(group); track label.reason) {
+            <p>
+              <app-status kind="info">{{ label.text }}</app-status>
+            </p>
+          }
+          @if (drawn.length > 0) {
+            <section class="who-pays" [attr.aria-labelledby]="prefix() + group.key + '-who-pays'">
+              <h4 [id]="prefix() + group.key + '-who-pays'">Who pays the allowed amount</h4>
+              @for (bar of drawn; track bar.name) {
+                <app-breakdown-bar [bar]="bar" />
+              }
+              @for (label of ownLabels(group, split); track label.reason) {
+                <p>
+                  <app-status kind="info">{{ label.text }}</app-status>
+                </p>
+              }
+              @if (reduces(drawn)) {
+                <p class="hint">
+                  Reduction to Medicare payment: the federal across-the-board cut (sequestration) to
+                  what Medicare pays. The patient does not pay it; the provider receives that much
+                  less.
+                </p>
+              }
+            </section>
           }
           <ul class="facts" aria-label="Facts">
             <li>Date of service {{ f.dates.join(', ') }}. {{ f.dateBases.join(' ') }}</li>
@@ -173,7 +216,8 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               @for (item of items; track item.reason + item.text) {
                 <li>
                   <p>
-                    <strong>{{ lineNames(item.lines) }}:</strong> {{ item.text }}
+                    <strong>{{ itemHeading(item) }}:</strong>
+                    {{ item.text }}
                     {{ affectsText(item.affects) }}
                   </p>
                   @for (
@@ -205,6 +249,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
             [key]="prefix() + 'line-' + entry.line.id + '-' + group.key"
             [note]="note()"
             [description]="description(entry.line.input.code)"
+            [summarized]="group.entries.length === 1"
           />
         }
       </div>
@@ -259,11 +304,17 @@ export class EstimateSet {
   protected readonly systemName = systemName;
   protected readonly settingName = settingName;
   protected readonly qpStatusName = qpStatusName;
+  protected readonly reduces = reduces;
+  protected readonly ownLabels = ownLabels;
+  protected readonly sharedLabels = sharedLabels;
+  protected readonly split = ['medicarePayment', 'patientResponsibility'] as const;
   protected readonly groups = computed(() => groups(this.lines(), this.totals()));
   protected readonly unpriced = computed(() =>
     this.lines().filter((l) => l.estimates.length === 0),
   );
 
+  protected readonly glossary = inject(GlossaryService);
+  protected readonly rules = inject(RuleNames);
   private readonly store = inject(WorksheetStore);
   private readonly account = inject(AccountService);
   private readonly preference = inject(DescriptionPreference);
@@ -326,6 +377,28 @@ export class EstimateSet {
           : step.action === 'webLookup'
             ? `Look up the ${fillsText(step.fills)} on the web · Paid lookup`
             : `Enter ${(step.parameter && inputNames[step.parameter]) || 'the missing input'}`;
+  }
+
+  /** The lines an attention item is about, and the checks it comes from unless its text already names them. */
+  protected itemHeading(item: {
+    lines: readonly string[];
+    checks: readonly string[];
+    text: string;
+  }): string {
+    const names = item.checks
+      .map((c) => this.rules.name(c))
+      .filter((n) => !item.text.toLowerCase().includes(n.toLowerCase()));
+    return [lineNames(item.lines), ...names].join(' · ');
+  }
+
+  /** Moves focus to the worksheet's deductible setting for the first year priced (ADJ-07). */
+  protected enterDeductible(dates: readonly string[]): void {
+    const year = dates[0]?.slice(0, 4) ?? '';
+    const target =
+      this.document.getElementById(`deductible-${year}`) ??
+      this.document.querySelector<HTMLElement>('fieldset.deductible select');
+    target?.focus();
+    target?.scrollIntoView({ block: 'center' });
   }
 
   /** Moves focus to the worksheet field the step fills. */

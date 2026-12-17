@@ -50,7 +50,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `deductible_too_large` | The remaining deductible for {year} cannot be more than the annual {maximum}. | The remaining deductible is more than the annual deductible. | request | Enter |
 | `default_assignment` | Assumes the supplier or provider accepts assignment. |  | label | Enter |
 | `default_charge` | Fee schedule amount; assumes the charge is at least this amount. |  | label | Enter |
-| `default_deductible` | Whether the deductible is met is unknown, so both are shown. |  | label | Enter |
+| `default_deductible` | Medicare pays only after the patient's yearly Part B deductible is met. Whether it is met was not entered, so both cases are shown. |  | label | Enter |
 | `default_deductible_order` | Assumes Medicare applies the deductible by date of service, then in the order of the lines. |  | label |  |
 | `default_practitioner` | Priced as a physician's service. Enter the practitioner type if someone else provided it. |  | label | Enter |
 | `default_units` | Assumes 1 unit. |  | label | Enter |

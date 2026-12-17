@@ -7731,6 +7731,8 @@ export interface components {
     };
     AttentionBody: {
       affects: string[];
+      /** @description The rule IDs of the checks that did not run fully and gave this reason, as in checks; empty when the item is not about a check. */
+      checks?: string[];
       nextSteps: components['schemas']['NextStepBody'][];
       reason: string;
       text: string;

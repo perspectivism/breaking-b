@@ -15,6 +15,7 @@ import {
   referenceLabel,
   scenarioName,
   systemName,
+  totalKinds,
 } from './view';
 import { sourceText } from '../shared/source-text';
 
@@ -52,38 +53,40 @@ import { sourceText } from '../shared/source-text';
       <dl class="amounts">
         @for (kind of kinds; track kind) {
           @if (e.amounts[kind]; as amount) {
-            <dt>
-              @if (glossary.find(amountName(kind))) {
-                <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>
-              } @else {
-                {{ amountName(kind) }}
-              }
-            </dt>
-            <dd>
-              @switch (amount.status) {
-                @case ('available') {
-                  <span class="amount">{{ dollars(amount.value ?? '') }}</span>
+            @if (!summarized() || !inTotals(kind) || amount.beforeEdits.length > 0) {
+              <dt>
+                @if (glossary.find(amountName(kind))) {
+                  <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>
+                } @else {
+                  {{ amountName(kind) }}
                 }
-                @case ('scenarios') {
-                  @for (s of amount.scenarios ?? []; track s.deductible) {
-                    <span class="scenario">
-                      {{ scenarioName(s.deductible) }}
-                      <span class="amount">{{ dollars(s.value) }}</span>
-                    </span>
+              </dt>
+              <dd>
+                @switch (amount.status) {
+                  @case ('available') {
+                    <span class="amount">{{ dollars(amount.value ?? '') }}</span>
+                  }
+                  @case ('scenarios') {
+                    @for (s of amount.scenarios ?? []; track s.deductible) {
+                      <span class="scenario">
+                        {{ scenarioName(s.deductible) }}
+                        <span class="amount">{{ dollars(s.value) }}</span>
+                      </span>
+                    }
+                  }
+                  @default {
+                    <app-status kind="muted">Unavailable</app-status>
+                    {{ amount.reason?.text }}
                   }
                 }
-                @default {
-                  <app-status kind="muted">Unavailable</app-status>
-                  {{ amount.reason?.text }}
+                @if (kind === 'feeSchedule' && rate()) {
+                  <span class="badge">{{ rate() }}</span>
                 }
-              }
-              @if (kind === 'feeSchedule' && rate()) {
-                <span class="badge">{{ rate() }}</span>
-              }
-              @for (edit of amount.beforeEdits; track edit) {
-                <app-status kind="caution">Before edits: {{ edit }}</app-status>
-              }
-            </dd>
+                @for (edit of amount.beforeEdits; track edit) {
+                  <app-status kind="caution">Before edits: {{ edit }}</app-status>
+                }
+              </dd>
+            }
           }
         }
       </dl>
@@ -153,9 +156,14 @@ export class LineResult {
   readonly key = input.required<string>();
   readonly note = input.required<string>();
   readonly description = input<string | null>(null);
+  /** The only line of its group: its allowed, Medicare and patient amounts are the totals above, not repeated. */
+  readonly summarized = input(false);
 
   protected readonly glossary = inject(GlossaryService);
   protected readonly kinds = amountKinds;
+  protected inTotals(kind: string): boolean {
+    return (totalKinds as readonly string[]).includes(kind);
+  }
   protected readonly amountName = amountName;
   protected readonly dollars = dollars;
   protected readonly referenceLabel = referenceLabel;

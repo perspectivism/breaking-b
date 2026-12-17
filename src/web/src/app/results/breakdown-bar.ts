@@ -19,11 +19,14 @@ import { dollars, type Bar } from './view';
         }
       </div>
       <ul>
+        <!-- A reduction of nothing says nothing; Medicare paying nothing does. -->
         @for (s of bar().segments; track s.kind) {
-          <li>
-            <span [class]="'key ' + s.kind" aria-hidden="true"></span>
-            {{ s.name }} <span class="amount">{{ dollars(s.value) }}</span>
-          </li>
+          @if (s.kind !== 'reduction' || s.value !== '0.00') {
+            <li>
+              <span [class]="'key ' + s.kind" aria-hidden="true"></span>
+              {{ s.name }} <span class="amount">{{ dollars(s.value) }}</span>
+            </li>
+          }
         }
       </ul>
     </figure>
