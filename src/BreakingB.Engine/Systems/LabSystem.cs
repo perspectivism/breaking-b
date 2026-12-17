@@ -9,6 +9,7 @@ public sealed class LabSystem : PaymentSystem
     internal const string LesserOf = "clinical-lab.lesser-of";
     internal const string Modifiers = "clinical-lab.modifiers";
     internal const string Outpatient = "clinical-lab.hospital-outpatient";
+    internal const string Panels = "clinical-lab.panels";
     internal const string Rate = "clinical-lab.rate";
     internal const string SpecimenCollection = "clinical-lab.specimen-collection";
 
@@ -98,6 +99,14 @@ public sealed class LabSystem : PaymentSystem
                 CheckStatus.Skipped,
                 new Reason(ReasonCodes.NeedsClaimInformation, ("what", "whether the patient, the specimen and the encounter qualify for a collection fee")),
                 Draft.AfterFee);
+        }
+
+        // From 2019, a chemistry panel whose parts were all performed is billed by its own code, or the claim is returned;
+        // before, it was paid at the lesser of its rate and its parts' (chapter 16, 90.2, 90.3). The panels and their parts
+        // are Level I codes, and which parts make a panel is not read, so a Level I test says the rule was not applied.
+        if (CodeShape.IsLevelOne(line.Line.Code))
+        {
+            draft.Check(Panels, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the chemistry panel rules, under which a claim billing all of a panel's parts on separate lines is returned")), Draft.AfterFee);
         }
 
         var unknown = line.Line.Modifiers.Where(m => m != Waived).Distinct().ToList();

@@ -18,6 +18,9 @@ public sealed class LabTests
     private const string Unlisted = "G0144";
     private const string Elsewhere = "G0145";
 
+    // A synthetic test with a Level I code's shape; no real code has it.
+    private static readonly string LevelOne = new('9', 5);
+
     private static readonly LabRelease Lab = new(new Dictionary<(string, string), LabRate>
     {
         [(Test, "")] = Rate(12.34m),
@@ -26,6 +29,7 @@ public sealed class LabTests
         [(Local, "")] = new(On("2026-01-01"), "L", 0, Row("rate_clfs", 4)),
         [(Later, "")] = Rate(30) with { Effective = On("2026-09-01") },
         [(Collection, "")] = Rate(9),
+        [(LevelOne, "")] = Rate(15),
     }.ToFrozenDictionary());
 
     private static readonly Snapshot World = new Snapshot
@@ -109,15 +113,24 @@ public sealed class LabTests
     public void Modifiers_other_than_qw_are_not_read(string modifier, CheckStatus expected) =>
         Assert.Equal(expected, Assert.Single(Estimate(Ordered(Waivable, modifier)).Checks, c => c.Rule == "clinical-lab.modifiers").Status);
 
-    // Chapter 16, 90.1.1 to 90.3: the panel edit is not applied; tests on several lines are each priced alone.
+    // Chapter 16, 90.1.1 to 90.3: the panel edit is not applied; tests on several lines are each priced alone. The panels
+    // and their parts are Level I codes, so a Level I test says the rule was skipped, with the amounts it could change; a
+    // Level II test is never part of one.
     [Fact]
     [Trait("Req", "ENG-09")]
+    [Trait("Req", "EXP-08")]
     [Trait("Rule", "clinical-lab.panels")]
-    public void Tests_on_several_lines_are_each_priced_alone()
+    public void Tests_on_several_lines_are_each_priced_alone_and_a_level_one_test_says_panels_were_not_checked()
     {
-        var both = Price(Request(Ordered(Test), Ordered(Waivable) with { Id = "2" }), World, new LabSystem()).Requested;
+        var both = Price(Request(Ordered(Test), Ordered(Waivable) with { Id = "2" }, Ordered(LevelOne) with { Id = "3" }), World, new LabSystem()).Requested;
         Assert.Equal(Estimate(Ordered(Test)).Show(), both.Estimate("1").Show());
         Assert.Equal(Estimate(Ordered(Waivable)).Show(), both.Estimate("2").Show());
+        Assert.Equal("15.00", both.Estimate("3").Amounts[AmountKind.Allowed].Show());
+
+        var panels = Assert.Single(both.Estimate("3").Checks, c => c.Rule == "clinical-lab.panels");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (panels.Status, Assert.Single(panels.Reasons).Code));
+        Assert.Equal([AmountKind.Allowed, AmountKind.MedicarePayment, AmountKind.PatientResponsibility], panels.Affects);
+        Assert.DoesNotContain(both.Estimate("1").Checks, c => c.Rule == "clinical-lab.panels");
     }
 
     // Chapter 16, 30.3: a hospital's test is packaged unless it is the only outpatient service that day.

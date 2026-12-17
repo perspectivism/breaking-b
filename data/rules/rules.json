@@ -1558,7 +1558,7 @@
       "system": "clinical-lab",
       "name": "Panels and automated tests billed on several lines",
       "status": "not_implemented",
-      "limits": "From 2019, when every part of a panel with a code of its own is performed, the panel code must be billed, and a claim billing the parts instead is returned; lines are priced alone, without that edit. Since 2018, panels without a code of their own are not recognized.",
+      "limits": "From 2019, when every part of a panel with a code of its own is performed, the panel code must be billed, and a claim billing the parts instead is returned; lines are priced alone, without that edit, and a Level I test reports it as skipped, since the panels and their parts are Level I codes. Since 2018, panels without a code of their own are not recognized.",
       "evidence": "unverified",
       "sources": [
         {

@@ -57,8 +57,8 @@ Neither the deductible nor the coinsurance applies to tests paid on an assigned 
 - **After the amount:** the lesser of the charge and the rate (S2, 30.3), and sequestration.
 - **Cost sharing.** None: no deductible is drawn and the coinsurance is 0 percent (S2, 30.2), from an effective-dated policy parameter.
 - **Specimen collection.** Collection fees are in the file and priced like tests. For the Level II collection codes (S2, 60.1.2), whether the patient, specimen and encounter qualify is reported as needing claim information (S2, 60.1).
-- **Not implemented,** each reported on the estimate: how a hospital's outpatient test is paid (S2, 30.3), which needs claim information; and payment rules of modifiers other than QW.
-- **Not implemented or reported:** the panel billing rule (S2, 90.2), since each line is priced alone; and the travel allowance (S2, 60.2), a flat rate for 20 eligible miles or less, or a rate per mile from the Internal Revenue Service (IRS) standard mileage rate and the median hourly wage of phlebotomists, each prorated across patients. The file does not list its codes, whose HCPCS pricing indicator is the contractor's, so the estimate says the contractor sets the price.
+- **Not implemented,** each reported on the estimate: how a hospital's outpatient test is paid (S2, 30.3), which needs claim information; payment rules of modifiers other than QW; and, on a Level I test, the panel rules (S2, 90.2, 90.3). From 2019, a claim billing every part of a chemistry panel with a code of its own on separate lines is returned; before, a panel was paid at the lesser of its rate and its parts'. The panels and their parts are Level I codes, and each line is priced alone.
+- **Not implemented or reported:** the travel allowance (S2, 60.2), a flat rate for 20 eligible miles or less, or a rate per mile from the Internal Revenue Service (IRS) standard mileage rate and the median hourly wage of phlebotomists, each prorated across patients. The file does not list its codes, whose HCPCS pricing indicator is the contractor's, so the estimate says the contractor sets the price.
 
 ## Inputs, limits and validation
 
