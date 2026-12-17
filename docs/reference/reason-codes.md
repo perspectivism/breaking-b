@@ -56,6 +56,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_units` | Assumes 1 unit. |  | label | Enter |
 | `dental_content_disabled` | {code} is a dental code, and dental codes are not enabled on this instance. | Dental codes are not enabled on this instance. | result |  |
 | `depends_on_lines` | It depends on the setting or qualifying status of line {lines}, which is not entered. | It depends on another line's setting or qualifying status, which is not entered. | amount, charge, label |  |
+| `discarded_drug_unpaired` | Medicare returns the claim unprocessed: the line for the discarded amount of {code} (modifier JW) needs a line for the amount given, with the same code and without JW or JZ. | A line for a discarded drug amount (modifier JW) needs a line for the amount given, with the same code. | amount, result | Enter |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
 | `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |

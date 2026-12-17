@@ -150,7 +150,7 @@ Combination rules verified so far:
 | Rule | Source |
 | --- | --- |
 | Rental months: KH first, KI second or third, KJ fourth on | [Equipment](../payment-systems/dmepos.md#payment-categories) |
-| JW only on its own line; not when one unit covers dose and waste | [Drugs](../payment-systems/part-b-drugs.md#units-and-discarded-drugs) |
+| JW only on its own line, beside one for the amount given; never with JZ; not when one unit covers dose and waste | [Drugs](../payment-systems/part-b-drugs.md#units-and-discarded-drugs) |
 | Dialysis origin or destination `G` or `J` triggers the reduction | [Ambulance](../payment-systems/ambulance.md#dialysis-reduction) |
 | Every anesthesia line needs a payment modifier | [Anesthesia](../payment-systems/anesthesia.md#who-performs-the-service) |
 | A component modifier needs a code that splits into components | [Physician](../payment-systems/physician-fee-schedule.md#policy-indicators) |

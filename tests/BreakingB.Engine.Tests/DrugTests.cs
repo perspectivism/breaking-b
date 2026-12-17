@@ -294,11 +294,10 @@ public sealed class DrugTests
         Assert.DoesNotContain("modifiers", PricingEngine.Standard.Inputs(Dose(Pump, "JL"), World).Inputs.Select(i => i.Input));
     }
 
-    // Chapter 17, 40: a discarded amount is a line of its own, paid like the rest.
+    // JZ attests that nothing was discarded (JW and JZ FAQ, answer 2); a modifier without a rule is reported.
     [Theory]
     [Trait("Req", "EXP-08")]
     [Trait("Rule", "part-b-drugs.modifiers")]
-    [InlineData("JW", CheckStatus.Checked)]
     [InlineData("JZ", CheckStatus.Checked)]
     [InlineData("KX", CheckStatus.PartiallyChecked)]
     public void Modifiers_without_a_rule_are_reported(string modifier, CheckStatus expected)
@@ -306,6 +305,51 @@ public sealed class DrugTests
         var estimate = Estimate(Dose(Drug, modifier) with { Units = 2 });
         Assert.Equal("20.25", estimate.Show()[1]);
         Assert.Equal(expected, Assert.Single(estimate.Checks, c => c.Rule == "part-b-drugs.modifiers").Status);
+    }
+
+    // Chapter 17, 40, and the JW and JZ FAQ, answers 15 and 16: a discarded amount (JW) is a line of its own, paid like the
+    // rest, beside a line for the amount given with the same code and neither JW nor JZ; 2 units at the synthetic limit are
+    // $20.25. From October 1, 2023, a claim without that line is returned unprocessed (answers 5 and 13), even with a JZ
+    // line for the same drug (answer 16). JW with JZ on one line says both that an amount was discarded and that none
+    // was (answers 1 and 2), so it is never priced.
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "part-b-drugs.modifiers")]
+    public void A_discarded_amount_is_priced_beside_the_amount_given_never_alone_or_with_JZ()
+    {
+        var given = Dose(Drug) with { Units = 2 };
+        var discarded = Dose(Drug, "JW") with { Id = "2", Units = 2 };
+        var paired = Price(given, discarded);
+        Assert.Equal(["20.25", "20.25"], [paired.Estimate("1").Show()[1], paired.Estimate("2").Show()[1]]);
+        Assert.Equal(CheckStatus.Checked, Assert.Single(paired.Estimate("2").Checks, c => c.Rule == "part-b-drugs.modifiers").Status);
+
+        // Another modifier on the line for the amount given still pairs it.
+        Assert.Equal("20.25", Price(Dose(Drug, "KX") with { Units = 2 }, discarded).Estimate("2").Show()[1]);
+
+        foreach (var others in new[] { Array.Empty<LineRequest>(), [Dose(Drug, "JZ") with { Units = 2 }], [Dose(Pump) with { Units = 2 }] })
+        {
+            var alone = Price([.. others, discarded]).Estimate("2").Amounts[AmountKind.Allowed].Reason!;
+            Assert.Equal(ReasonCodes.DiscardedDrugUnpaired, alone.Code);
+            Assert.Contains(Drug, alone.Text, StringComparison.Ordinal);
+        }
+
+        var before = On("2023-09-30");
+        Assert.Equal("20.25", Price(discarded with { DateOfService = before }).Estimate("2").Show()[1]);
+
+        foreach (var day in new[] { Day, before })
+        {
+            var both = Price(given with { DateOfService = day }, Dose(Drug, "JW", "JZ") with { Id = "2", Units = 2, DateOfService = day }).Estimate("2");
+            Assert.Equal(ReasonCodes.ModifiersConflict, both.Show()[1]);
+            Assert.Contains("JW and JZ", both.Amounts[AmountKind.Allowed].Reason!.Text, StringComparison.Ordinal);
+        }
+
+        static Encounter? Price(params LineRequest[] lines)
+        {
+            var result = PricingEngine.Standard.Price(Request(lines), World);
+            Invariants.Hold(result);
+            return result.Requested;
+        }
     }
 
     [Fact]

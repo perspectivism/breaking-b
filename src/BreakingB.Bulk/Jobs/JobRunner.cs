@@ -197,12 +197,13 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             .ToDictionary(l => l.Line);
         var priced = lines.Where(l => !held.ContainsKey(l.Line)).ToList();
         var withheld = await WithheldAsync(lease, held, priced, publishedAsOf);
-        if (withheld.Count > 0 || reported is { Count: > 0 })
+        if (withheld.Count > 0 || reported is { Count: > 0 } || held.Count > 0)
         {
             links = (links ?? new ClaimLinks([], false)) with
             {
                 Withheld = withheld.ToDictionary(w => w.Key, w => w.Value.Engine),
                 Reported = reported ?? new Dictionary<string, ReportedShare>(),
+                HeldOut = [.. held.Values.Select(l => new HeldLine(l.Line.ToString(CultureInfo.InvariantCulture), l.Fields.Code, l.Fields.Modifiers))],
             };
         }
 

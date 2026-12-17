@@ -620,6 +620,31 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.False(total.GetProperty("complete").GetBoolean());
     }
 
+    // JW and JZ FAQ, answers 15 and 16: a discarded amount (JW) needs a line for the amount given on its claim. One held
+    // out of pricing, here for counting minutes, is still on the claim, so the discarded amount is priced: 3 units at the
+    // synthetic $10.00 limit; alone on its claim, it is not.
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Rule", "part-b-drugs.modifiers")]
+    public async Task A_discarded_drug_amount_counts_the_line_given_even_when_that_line_is_held()
+    {
+        var client = api.As("owner-discarded");
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"),
+            .. Synthetic837.Line(1, TestWorld.Drug, unitBasis: "MJ"), .. Synthetic837.Line(2, TestWorld.Drug, modifiers: "JW"),
+            Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug, modifiers: "JW"),
+        ];
+        var location = (await UploadAsync(client, Synthetic837.File(body), "?priceAll=true")).Headers.Location!.ToString();
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var lines = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray()
+            .ToDictionary(l => (l.GetProperty("claim").GetInt32(), l.GetProperty("line").GetInt32()));
+        Assert.Equal("unavailable", lines[(1, 1)].GetProperty("status").GetString());
+        Assert.Equal("30.00", lines[(1, 2)].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
+        Assert.Equal(("unavailable", ReasonCodes.DiscardedDrugUnpaired), (lines[(2, 1)].GetProperty("status").GetString(), lines[(2, 1)].GetProperty("reason").GetProperty("reason").GetString()));
+    }
+
     // ENG-09, WS-01: a visit without a ZIP code is priced at the national amount, every GPCI 1, $60.00; with one, at its
     // locality's, here also $60.00 (synthetic). The two are never added into one total, as a single request's are not.
     [Fact]

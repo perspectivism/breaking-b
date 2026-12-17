@@ -46,7 +46,7 @@ public static class TestWorld
     /// <summary>A made-up ZIP code in state XX.</summary>
     public static readonly string Zip = 10.ToString("D5", CultureInfo.InvariantCulture);
 
-    private static readonly string[] Modifiers = ["NU", "RR"];
+    private static readonly string[] Modifiers = ["JW", "NU", "RR"];
 
     public static readonly OfficialSource Source = new("Synthetic", new Uri("https://example.com/synthetic"), new DateOnly(2026, 1, 1));
 

@@ -25,7 +25,14 @@ public sealed class DrugSystem : PaymentSystem
     private static readonly FrozenSet<string> InsulinCodes = new[] { "J1811", "J1813", "J1817" }.ToFrozenSet();
 
     // JW marks a discarded amount, which pays like the rest, and JZ that nothing was discarded.
-    private static readonly FrozenSet<string> KnownModifiers = new[] { OneMonth, ThreeMonths, "JW", "JZ" }.ToFrozenSet();
+    private const string Discarded = "JW";
+    private const string NoneDiscarded = "JZ";
+
+    private static readonly FrozenSet<string> KnownModifiers = new[] { OneMonth, ThreeMonths, Discarded, NoneDiscarded }.ToFrozenSet();
+
+    // From this date of service, a claim that does not use JW and JZ as CMS describes may be returned unprocessed (JW and
+    // JZ FAQ, answers 5 and 13).
+    private static readonly DateOnly ModifiersEnforced = new(2023, 10, 1);
 
     public override string Id => "part-b-drugs";
 
@@ -172,9 +179,22 @@ public sealed class DrugSystem : PaymentSystem
     private static RowSource Source(LineContext line, Served<DrugRelease> release, FileRow row, string field) => line.Data.Drugs.Source(release, row, field, line.Day);
 
     // Why a line has no price whatever its rate. Units are multiples of the dosage, rounded up (Claims Processing Manual, chapter 17, 10 and 70).
-    private static Reason? NotPriced(LineContext line) => decimal.IsInteger(line.Units)
-        ? null
-        : new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "round it up to a whole unit"), ("field", "units"));
+    // JW reports a discarded amount and JZ attests that none was discarded, so one line cannot have both; a discarded
+    // amount is billed on its own line beside one for the amount given, with the same code and neither modifier, or the
+    // claim is returned unprocessed (JW and JZ FAQ, answers 1, 2, 15 and 16).
+    private static Reason? NotPriced(LineContext line)
+    {
+        var modifiers = line.Line.Modifiers;
+        return !decimal.IsInteger(line.Units) ? new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "round it up to a whole unit"), ("field", "units"))
+            : modifiers.Contains(Discarded) && modifiers.Contains(NoneDiscarded) ? new Reason(ReasonCodes.ModifiersConflict, ("modifiers", $"{Discarded} and {NoneDiscarded}"), ("field", "modifiers"))
+            : modifiers.Contains(Discarded) && line.Line.DateOfService >= ModifiersEnforced
+                && !line.Claim.Any(l => Given(l.Code, l.Modifiers)) && !line.HeldOut.Any(l => Given(l.Code, l.Modifiers))
+                ? new Reason(ReasonCodes.DiscardedDrugUnpaired, ("code", line.Line.Code), ("field", "modifiers"))
+            : null;
+
+        // A line held out of an uploaded claim is still on it (EDI-07).
+        bool Given(string code, IReadOnlyList<string> others) => code == line.Line.Code && !others.Contains(Discarded) && !others.Contains(NoneDiscarded);
+    }
 
     // How many months of insulin a line is for, or what is missing to say; null when its coinsurance has no limit.
     private static (int Months, PolicyParameter Monthly, Reason? Missing)? Supply(LineContext line)

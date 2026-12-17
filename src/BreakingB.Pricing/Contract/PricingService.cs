@@ -41,6 +41,9 @@ public sealed record ClaimLinks(IReadOnlyList<LinkedLine> Lines, bool Unlinked)
     /// <summary>By line, why the job withholds its estimates other than the practitioner's (<see cref="PricingRequest.Withheld"/>).</summary>
     public IReadOnlyDictionary<string, Reason> Withheld { get; init; } = new Dictionary<string, Reason>();
 
+    /// <summary>The claim's lines held out of pricing (<see cref="PricingRequest.HeldOut"/>).</summary>
+    public IReadOnlyList<HeldLine> HeldOut { get; init; } = [];
+
     /// <summary>By line, the deductible and coinsurance a remittance reports, for payment reconciliation (<see cref="PricingRequest.Reported"/>).</summary>
     public IReadOnlyDictionary<string, ReportedShare> Reported { get; init; } = new Dictionary<string, ReportedShare>();
 }
@@ -82,7 +85,7 @@ public sealed class PricingService(Snapshots snapshots)
 
         if (links is not null)
         {
-            request = request with { Linked = links.Lines, Unlinked = links.Unlinked, Withheld = links.Withheld, Reported = links.Reported };
+            request = request with { Linked = links.Lines, Unlinked = links.Unlinked, Withheld = links.Withheld, Reported = links.Reported, HeldOut = links.HeldOut };
         }
 
         var result = Engine.Price(request, data!);

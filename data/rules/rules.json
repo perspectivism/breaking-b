@@ -180,6 +180,11 @@
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2026-ipps-final-rule-home-page",
       "retrieved": "2026-12-13"
     },
+    "jw-jz-faq": {
+      "title": "Discarded Drugs and Biologicals – JW Modifier and JZ Modifier Policy, Frequently Asked Questions",
+      "url": "https://www.cms.gov/Medicare/Medicare-Fee-for-Service-Payment/HospitalOutpatientPPS/Downloads/JW-Modifier-FAQs.pdf",
+      "retrieved": "2026-12-17"
+    },
     "lab-files": {
       "title": "Clinical laboratory fee schedule files",
       "url": "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files",
@@ -850,12 +855,16 @@
       "system": "part-b-drugs",
       "name": "Drug modifiers",
       "status": "partial",
-      "limits": "Others are reported, not evaluated.",
+      "limits": "JW with JZ on one line is refused. From October 1, 2023, a JW line is refused unless the claim has a line with the same code and neither JW nor JZ; the FAQ says that line has no modifier, so one with other modifiers counts. Whether one billing unit already covered the dose and the discarded amount is not seen. Other modifiers are reported, not evaluated.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "chapter-17",
           "section": "40"
+        },
+        {
+          "document": "jw-jz-faq",
+          "section": "answers 1, 2, 5, 11, 13, 15 and 16"
         }
       ]
     },

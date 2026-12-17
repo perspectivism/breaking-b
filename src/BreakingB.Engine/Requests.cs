@@ -22,6 +22,12 @@ public sealed record PricingRequest
     public bool Unlinked { get; init; }
 
     /// <summary>
+    /// In an uploaded file, the claim's lines held out of pricing (EDI-07), such as one without a date of service: on the
+    /// claim, so a rule that asks only whether the claim has such a line counts them, but never priced.
+    /// </summary>
+    public IReadOnlyList<HeldLine> HeldOut { get; init; } = [];
+
+    /// <summary>
     /// In an uploaded file, by line, why the job withholds the line's estimates other than the physician fee
     /// schedule's: a hospital outpatient line that waits for its CCN (EDI-02), or whose estimate a line held out of the
     /// claim could change (EDI-07). They are withheld after the rules across lines and before cost sharing, so the
@@ -39,6 +45,9 @@ public sealed record PricingRequest
 
 /// <summary>The deductible and coinsurance a remittance reports for a line (RCN-02), as group code PR with reason 1 and 2.</summary>
 public sealed record ReportedShare(decimal Deductible, decimal Coinsurance);
+
+/// <summary>A line of the claim held out of pricing, as reported (EDI-07).</summary>
+public sealed record HeldLine(string Id, string Code, IReadOnlyList<string> Modifiers);
 
 /// <summary>A line of another claim in the same uploaded file, as reported (EDI-14).</summary>
 /// <param name="Claim">The claim's number in the file.</param>

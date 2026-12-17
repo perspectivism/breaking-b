@@ -312,6 +312,13 @@
       "nextSteps": []
     },
     {
+      "code": "discarded_drug_unpaired",
+      "text": "Medicare returns the claim unprocessed: the line for the discarded amount of {code} (modifier JW) needs a line for the amount given, with the same code and without JW or JZ.",
+      "summary": "A line for a discarded drug amount (modifier JW) needs a line for the amount given, with the same code.",
+      "appliesTo": ["amount", "result"],
+      "nextSteps": ["enterInput"]
+    },
+    {
       "code": "drug_not_payable",
       "text": "Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement.",
       "appliesTo": ["amount", "charge"],

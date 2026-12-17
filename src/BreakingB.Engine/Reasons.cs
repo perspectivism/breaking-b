@@ -99,6 +99,7 @@ public static class ReasonCodes
     public const string DefaultPractitioner = "default_practitioner";
     public const string DefaultUnits = "default_units";
     public const string DependsOnLines = "depends_on_lines";
+    public const string DiscardedDrugUnpaired = "discarded_drug_unpaired";
     public const string DrugNotPayable = "drug_not_payable";
     public const string EstimateNotComparable = "estimate_not_comparable";
     public const string FirstRentalMonths = "first_rental_months";

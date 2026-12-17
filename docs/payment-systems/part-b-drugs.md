@@ -26,6 +26,7 @@ S1 and S2 retrieved 2026-12-08, the rest 2026-12-09.
 | S4 | [Medicare Claims Processing Manual, chapter 20](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf) |
 | S5 | [COVID-19 monoclonal antibodies](https://www.cms.gov/monoclonal) |
 | S6 | [MLN4443820, Billing Medicare Part B for Insulin with New Limits on Patient Monthly Coinsurance](https://www.cms.gov/files/document/mln4443820-billing-medicare-part-b-insulin-new-limits-patient-monthly-coinsurance.pdf) |
+| S7 | [Discarded Drugs and Biologicals – JW Modifier and JZ Modifier Policy, Frequently Asked Questions](https://www.cms.gov/Medicare/Medicare-Fee-for-Service-Payment/HospitalOutpatientPPS/Downloads/JW-Modifier-FAQs.pdf) |
 
 ## Release files
 
@@ -59,7 +60,12 @@ The limit is for the month, not the claim: with more than one claim in a month, 
 
 One unit is the dosage in the code's descriptor. Units are whole multiples of it, rounded up (S2, 10 and 70), so Breaking B refuses a fraction of a unit, with a supplied rate too.
 
-The amount discarded from a single-dose container is paid on a separate line with modifier JW. Modifier JZ attests that nothing was discarded. JW is not permitted when one billing unit already covers the dose and the discarded amount (S2, 40).
+The amount discarded from a single-dose container is paid on a separate line with modifier JW, beside a line for the amount given with the same code. Modifier JZ attests that nothing was discarded. JW is not permitted when one billing unit already covers the dose and the discarded amount (S2, 40; S7, answers 1, 2, 11, 15 and 16).
+
+- JW with JZ on one line says both that an amount was discarded and that none was, so Breaking B does not price it.
+- From October 1, 2023, a claim that does not use the modifiers as CMS describes may be returned unprocessed (S7, answers 5 and 13), including one whose JW line has no line for the amount given with neither modifier, even beside a JZ line (S7, answer 16). Breaking B then does not price the JW line, and says why. S7 says the line for the amount given has no modifier; Breaking B accepts one with other modifiers, such as a line both carry. Before that date, the JW line is priced.
+- Whether one billing unit already covered the dose and the discarded amount cannot be seen on a claim, so it is not checked.
+- On a hospital outpatient or ambulatory surgical center (ASC) claim, JW and JZ are reported, not evaluated.
 
 ## What the file does not say
 
