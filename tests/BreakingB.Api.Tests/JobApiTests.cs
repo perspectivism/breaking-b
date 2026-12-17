@@ -5,11 +5,14 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using BreakingB.Api.Hosting;
+using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Jobs;
+using BreakingB.Bulk.Reading;
 using BreakingB.Engine;
 using BreakingB.Identity;
 using BreakingB.Pricing;
 using BreakingB.Pricing.Contract;
+using Dapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -419,10 +422,31 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var location = (await UploadAsync(client, $"code,date\n{levelOne},2026-08-01\n")).Headers.Location!.ToString();
         var kept = (await UploadAsync(client, DrugCsv)).Headers.Location!.ToString();
 
+        // An 835 keeps the code Medicare adjudicated and, when it changed them, the code and modifiers submitted: a job
+        // whose remittance holds a Level I one goes too. A HIPPS code (qualifier HP) can start with a digit and stays.
+        var changed = (await UploadAsync(client, DrugCsv)).Headers.Location!.ToString();
+        var modified = (await UploadAsync(client, DrugCsv)).Headers.Location!.ToString();
+        var hipps = (await UploadAsync(client, DrugCsv)).Headers.Location!.ToString();
+        var paid = new RemittanceLine { Number = 1, Qualifier = "HC", Code = TestWorld.Drug, Charge = 45m, Payment = 30m };
+        await AttachAsync(changed, paid with { OriginalQualifier = "HC", OriginalCode = levelOne });
+        await AttachAsync(modified, paid with { OriginalQualifier = "HC", OriginalCode = TestWorld.Drug, OriginalModifiers = [string.Concat("9", "9")] });
+        await AttachAsync(hipps, paid with { Qualifier = "HP", Code = string.Concat("1", "A", "A", "A", "1") });
+
         var removed = await api.As("admin-removal", Roles.Admin).Post("/api/v1/admin/cpt/removal", new { confirmation = "remove all CPT content" });
         Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.Get(kept)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.Get(changed)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.Get(modified)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.Get(hipps)).StatusCode);
+
+        async Task AttachAsync(string job, RemittanceLine line)
+        {
+            var id = Guid.Parse(job[(job.LastIndexOf('/') + 1)..]);
+            await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+            await connection.ExecuteAsync("INSERT INTO job.remittance_file (job_id, file, attached_at, payments, claims_read, claims_skipped) VALUES (@id, 1, now(), '[]', 1, 0)", new { id });
+            await ReconciliationStore.AddClaimsAsync(connection, id, 1, [new RemittanceClaim(1, "1", "TESTCLAIM1", "1", 45m, 30m, null, [], [], [line])], Http.Cancel);
+        }
     }
 
     [Fact]

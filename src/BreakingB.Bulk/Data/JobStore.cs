@@ -267,16 +267,24 @@ public static class JobStore
     public static async Task<int> DeleteAllAsync(NpgsqlConnection connection) => await connection.ExecuteAsync("DELETE FROM job.job");
 
     /// <summary>
-    /// Deletes every job with a Level I code or modifier in a line, as read or as edited (CPT-06): its results may
-    /// quote CPT content. The shapes are <see cref="BreakingB.Engine.CodeShape"/>'s.
+    /// Deletes every job with a Level I code or modifier in a line, as read or as edited, or in an attached 835's service
+    /// line, as adjudicated or as submitted (CPT-06): its results may quote CPT content. A remittance line's code is a
+    /// HCPCS code only with qualifier HC; a HIPPS code can start with a digit too. The shapes are
+    /// <see cref="BreakingB.Engine.CodeShape"/>'s.
     /// </summary>
     public static async Task<int> DeleteLevelOneAsync(NpgsqlConnection connection) =>
         await connection.ExecuteAsync(
             """
             DELETE FROM job.job WHERE id IN (
-              SELECT DISTINCT i.job_id FROM job.job_input i, LATERAL (VALUES (i.fields), (i.original_fields)) AS f(line)
+              SELECT i.job_id FROM job.job_input i, LATERAL (VALUES (i.fields), (i.original_fields)) AS f(line)
               WHERE f.line IS NOT NULL AND (f.line->>'code' ~ '^[0-9].{4}$'
-                OR EXISTS (SELECT FROM jsonb_array_elements_text(f.line->'modifiers') m WHERE m ~ '^[0-9].$')))
+                OR EXISTS (SELECT FROM jsonb_array_elements_text(f.line->'modifiers') m WHERE m ~ '^[0-9].$'))
+              UNION
+              SELECT c.job_id FROM job.remittance_claim c, jsonb_array_elements(c.fields->'lines') l,
+                LATERAL (VALUES (l->>'qualifier', l->>'code', l->'modifiers'),
+                  (coalesce(l->>'originalQualifier', l->>'qualifier'), l->>'originalCode', l->'originalModifiers')) AS s(qualifier, code, modifiers)
+              WHERE c.fields IS NOT NULL AND ((s.qualifier = 'HC' AND s.code ~ '^[0-9].{4}$')
+                OR EXISTS (SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(s.modifiers) = 'array' THEN s.modifiers ELSE '[]' END) m WHERE m ~ '^[0-9].$')))
             """);
 
     /// <summary>Lines in claim order, a page at a time, after a claim; for review and for pricing.</summary>
