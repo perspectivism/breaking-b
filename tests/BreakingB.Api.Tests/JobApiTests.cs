@@ -107,6 +107,48 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
     }
 
     [Fact]
+    [Trait("Req", "EDI-07")]
+    public async Task A_line_that_cannot_be_priced_as_read_stays_unpriced_whatever_review_edits()
+    {
+        var client = api.As("owner-restriction");
+
+        // The second line counts minutes (S1 SV103 MJ), which this version does not price; it waits in review.
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
+            .. Synthetic837.Line(2, TestWorld.Drug, units: "30", unitBasis: "MJ"),
+        ];
+        var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
+        var read = Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines")[1];
+        Assert.Equal("not_implemented_in_release", read.GetProperty("flag").GetProperty("reason").GetString());
+
+        // The review page sends every line of the claim, here with a unit typed on the minutes line.
+        var edit = new
+        {
+            claims = new[]
+            {
+                new
+                {
+                    claim = 1,
+                    lines = new[]
+                    {
+                        new { line = 1, fields = new { code = TestWorld.Drug, units = "3", charge = "50", dateOfService = "2026-08-01" } },
+                        new { line = 2, fields = new { code = TestWorld.Drug, units = "1", charge = "45", dateOfService = "2026-08-01" } },
+                    },
+                },
+            },
+        };
+        Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).StatusCode);
+        var edited = Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines")[1];
+        Assert.Equal("not_implemented_in_release", edited.GetProperty("flag").GetProperty("reason").GetString());
+
+        await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+        await api.RunJobsAsync();
+        var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToList();
+        Assert.Equal(["priced", "unavailable"], results.Select(l => l.GetProperty("status").GetString()));
+    }
+
+    [Fact]
     [Trait("Req", "EDI-12")]
     public async Task An_837_equipment_line_is_priced_at_the_patients_address_never_the_billing_providers()
     {

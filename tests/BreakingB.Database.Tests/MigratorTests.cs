@@ -179,6 +179,34 @@ public sealed class MigratorTests
         Assert.Equal(removals, await after.ExecuteScalarAsync<int>("SELECT count(*) FROM ops.cpt_removal WHERE scope = 'contractor' AND dataset = 'contractor-fees-first-coast'"));
     }
 
+    // Migration 0054: a line of a job in review keeps the flag it was read with as its restriction, and a flag that review
+    // gave it does not become one (EDI-07).
+    [Fact]
+    [Trait("Req", "EDI-07")]
+    public async Task Lines_read_before_restrictions_were_kept_apart_keep_theirs()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var scripts = Migrator.EmbeddedScripts.ToList();
+        var before = scripts.FindIndex(s => s.Name.Contains("0054_", StringComparison.Ordinal));
+        await Migrator.MigrateAsync(database.ConnectionString, scripts[..before], Wait, Cancel);
+        await using (var connection = await database.Source.OpenConnectionAsync(Cancel))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO job.job (id, owner, format, state, created_at, expires_at, upload_key)
+                VALUES ('00000000-0000-0000-0000-000000000001', 'owner', '837p', 'review', now(), now() + interval '1 day', decode(repeat('ab', 32), 'hex'));
+                INSERT INTO job.job_input (job_id, claim, line, fields, flag) VALUES
+                  ('00000000-0000-0000-0000-000000000001', 1, 1, '{}', '{"reason":"not_implemented_in_release","text":"The line counts anesthesia minutes, which this version does not price."}'),
+                  ('00000000-0000-0000-0000-000000000001', 1, 2, '{}', '{"reason":"missing_input","text":"Needs the ZIP code."}'),
+                  ('00000000-0000-0000-0000-000000000001', 1, 3, '{}', NULL);
+                """);
+        }
+
+        await Migrator.MigrateAsync(database.ConnectionString, scripts, Wait, Cancel);
+        await using var after = await database.Source.OpenConnectionAsync(Cancel);
+        Assert.Equal([1], (await after.QueryAsync<int>("SELECT line FROM job.job_input WHERE restriction IS NOT NULL")).ToList());
+    }
+
     private static async Task<int> CountAppliedAsync(TestDatabase database)
     {
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);

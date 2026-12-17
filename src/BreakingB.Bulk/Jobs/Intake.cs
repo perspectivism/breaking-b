@@ -243,7 +243,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
                     var checkedLines = await JobLines.CheckAsync(pricing, claim.Lines, claim.Places, levelOneServed);
                     flagged += checkedLines.Any(l => l.Flag is not null) ? 1 : 0;
                     lines += claim.Lines.Count;
-                    inputs.AddRange(claim.Lines.Select((l, i) => new InputRow(claim.Claim, l.Number, claim.ControlNumber, checkedLines[i].Fields, null, checkedLines[i].Flag, l.Places)));
+                    inputs.AddRange(claim.Lines.Select((l, i) => new InputRow(claim.Claim, l.Number, claim.ControlNumber, checkedLines[i].Fields, null, checkedLines[i].Flag, l.Places, l.Flag)));
                     if (claim.Places is { } at)
                     {
                         var (patient, provider) = linker.Number(claim.Parties);

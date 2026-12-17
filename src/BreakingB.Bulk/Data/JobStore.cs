@@ -37,7 +37,8 @@ public sealed record Lease(Guid Job, int Number, long? BundleId, bool Provisiona
 public sealed record ClaimRow(int Claim, ClaimPlaces Places, int? Patient, int? Provider);
 
 /// <summary>A stored line: its position, inputs, any original values, why it waits for review, and its own 837P addresses' ZIP codes.</summary>
-public sealed record InputRow(int Claim, int Line, string? ControlNumber, LineFields Fields, LineFields? Original, LineFlag? Flag, LinePlaces? Places = null);
+/// <param name="Restriction">Why the line cannot be priced as it was read; kept through every edit.</param>
+public sealed record InputRow(int Claim, int Line, string? ControlNumber, LineFields Fields, LineFields? Original, LineFlag? Flag, LinePlaces? Places = null, LineFlag? Restriction = null);
 
 /// <summary>What a line priced to, ready to store.</summary>
 public sealed record ResultRow(
@@ -75,7 +76,7 @@ public static class JobStore
     public static async Task AddInputsAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<InputRow> rows, CancellationToken cancellationToken)
     {
         await using var copy = await connection.BeginBinaryImportAsync(
-            "COPY job.job_input (job_id, claim, line, control_number, fields, flag, service_zip, pickup_zip) FROM STDIN (FORMAT BINARY)", cancellationToken);
+            "COPY job.job_input (job_id, claim, line, control_number, fields, flag, service_zip, pickup_zip, restriction) FROM STDIN (FORMAT BINARY)", cancellationToken);
         foreach (var row in rows)
         {
             await copy.StartRowAsync(cancellationToken);
@@ -87,6 +88,7 @@ public static class JobStore
             await (row.Flag is null ? copy.WriteNullAsync(cancellationToken) : copy.WriteAsync(JsonSerializer.Serialize(row.Flag, Json), NpgsqlDbType.Jsonb, cancellationToken));
             await (row.Places?.ServiceZip is { } service ? copy.WriteAsync(service, NpgsqlDbType.Text, cancellationToken) : copy.WriteNullAsync(cancellationToken));
             await (row.Places?.PickupZip is { } pickup ? copy.WriteAsync(pickup, NpgsqlDbType.Text, cancellationToken) : copy.WriteNullAsync(cancellationToken));
+            await (row.Restriction is null ? copy.WriteNullAsync(cancellationToken) : copy.WriteAsync(JsonSerializer.Serialize(row.Restriction, Json), NpgsqlDbType.Jsonb, cancellationToken));
         }
 
         await copy.CompleteAsync(cancellationToken);
@@ -168,7 +170,7 @@ public static class JobStore
     /// Where an 837P claim's lines can be priced, with each line's stored inputs and own ZIP codes, for review; null
     /// for a claim with no places kept, such as a CSV's.
     /// </summary>
-    public static async Task<(ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LinePlaces? Places)> Lines)?> PlacesAsync(NpgsqlConnection connection, Guid job, int claim)
+    public static async Task<(ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LinePlaces? Places, LineFlag? Restriction)> Lines)?> PlacesAsync(NpgsqlConnection connection, Guid job, int claim)
     {
         var found = (await connection.QueryAsync<(string? PatientState, string? PatientZip, string? ServiceZip, bool ServiceAtBilling, string? PickupZip)>(
             "SELECT patient_state, patient_zip, service_zip, service_at_billing, pickup_zip FROM job.job_claim WHERE job_id = @job AND claim = @claim",
@@ -178,15 +180,18 @@ public static class JobStore
             return null;
         }
 
-        var lines = await connection.QueryAsync<(int Line, string Fields, string? ServiceZip, string? PickupZip)>(
-            "SELECT line, fields::text, service_zip, pickup_zip FROM job.job_input WHERE job_id = @job AND claim = @claim",
+        var lines = await connection.QueryAsync<(int Line, string Fields, string? ServiceZip, string? PickupZip, string? Restriction)>(
+            "SELECT line, fields::text, service_zip, pickup_zip, restriction::text FROM job.job_input WHERE job_id = @job AND claim = @claim",
             new { job, claim });
         var at = found[0];
         return (
             new ClaimPlaces(at.PatientState, at.PatientZip, at.ServiceZip, at.ServiceAtBilling, at.PickupZip),
             lines.ToDictionary(
                 l => l.Line,
-                l => (JsonSerializer.Deserialize<LineFields>(l.Fields, Json)!, l.ServiceZip is null && l.PickupZip is null ? null : new LinePlaces(l.ServiceZip, l.PickupZip))));
+                l => (
+                    JsonSerializer.Deserialize<LineFields>(l.Fields, Json)!,
+                    l.ServiceZip is null && l.PickupZip is null ? null : new LinePlaces(l.ServiceZip, l.PickupZip),
+                    l.Restriction is null ? null : JsonSerializer.Deserialize<LineFlag>(l.Restriction, Json))));
     }
 
     public static async Task AddSkippedAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<SkippedRow> rows) =>

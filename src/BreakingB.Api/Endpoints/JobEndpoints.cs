@@ -305,7 +305,7 @@ public static class JobEndpoints
             return NotInReview(job.State);
         }
 
-        var stored = new Dictionary<int, (ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LinePlaces? Places)> Lines)?>();
+        var stored = new Dictionary<int, (ClaimPlaces Claim, IReadOnlyDictionary<int, (LineFields Fields, LinePlaces? Places, LineFlag? Restriction)> Lines)?>();
         foreach (var claim in claims.Where(c => job.Format != "csv").DistinctBy(c => c.Claim))
         {
             stored[claim.Claim] = await JobStore.PlacesAsync(connection, id, claim.Claim);
@@ -328,13 +328,15 @@ public static class JobEndpoints
         {
             // An 837 line is located again for its payment system from the ZIP codes kept for its claim (ADR 0027),
             // unless the reviewer typed a ZIP code or state other than the line's. An 837I line keeps its setting, and
-            // takes the CCN the edit gives, as every other field: the one matched, another, or none (EDI-02).
+            // takes the CCN the edit gives, as every other field: the one matched, another, or none (EDI-02). A line that
+            // cannot be priced as it was read stays so, whatever the edit (EDI-07).
             var kept = stored.GetValueOrDefault(claim.Claim);
             var lines = claim.Lines.Select(l => kept?.Lines.TryGetValue(l.Line, out var stored) == true
                 ? new ReadLine(
                     l.Line,
                     l.Fields with { PlaceOfService = stored.Fields.PlaceOfService, ProviderType = stored.Fields.ProviderType, Setting = stored.Fields.Setting, Ccn = stored.Fields.Setting is null ? null : l.Fields.Ccn },
-                    Places: stored.Places)
+                    stored.Restriction,
+                    stored.Places)
                 : new ReadLine(l.Line, l.Fields with { ProviderType = null, Setting = null, Ccn = null })).ToList();
             var entered = kept is { } k
                 ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)

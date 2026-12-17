@@ -90,6 +90,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `flag` | jsonb |  |  |
 | `service_zip` | text |  |  |
 | `pickup_zip` | text |  |  |
+| `restriction` | jsonb |  |  |
 
 - `PRIMARY KEY (job_id, claim, line)`
 - `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
