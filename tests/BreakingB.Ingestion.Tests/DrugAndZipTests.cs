@@ -2,7 +2,9 @@ using System.IO.Compression;
 using BreakingB.Admin;
 using BreakingB.Ingestion.Download;
 using BreakingB.Ingestion.Storage;
+using BreakingB.Pricing;
 using Dapper;
+using Npgsql;
 using Xunit;
 
 namespace BreakingB.Ingestion.Tests;
@@ -44,6 +46,9 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Contains("J0001", text, StringComparison.Ordinal);
         Assert.DoesNotContain(Files.LevelOneShape, text, StringComparison.Ordinal);
         Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
+
+        // Pricing says a Level I code the release lacks was filtered out, not that it has no rate.
+        Assert.Single(await WithoutLevelOneAsync());
     }
 
     [Fact]
@@ -262,6 +267,9 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         var (original, filtered) = await _bench.QueryAsync<(string, string?)>("SELECT sha256, filtered_sha256 FROM release.artifact");
         Assert.NotNull(filtered);
         Assert.Contains(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
+
+        // The filtered copy beside the licensed original does not make pricing take the loaded Level I rows as filtered.
+        Assert.Empty(await WithoutLevelOneAsync());
         var bundles = await _bench.QueryAsync<long>("SELECT count(*) FROM release.bundle");
 
         Assert.False(await _bench.Ingestor.RemoveCptContentAsync(TestContext.Current.CancellationToken));
@@ -273,6 +281,7 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Contains(_bench.Archived, f => f.EndsWith(filtered, StringComparison.Ordinal));
         Assert.Equal(bundles + 1, await _bench.QueryAsync<long>("SELECT count(*) FROM release.bundle"));
         Assert.Equal("Deleted 1 Level I rows and 1 archived original files.", await _bench.QueryAsync<string>("SELECT detail FROM release.cpt_removal_outcome"));
+        Assert.Single(await WithoutLevelOneAsync());
         Assert.False(await _bench.Ingestor.RemoveCptContentAsync(TestContext.Current.CancellationToken));
     }
 
@@ -578,6 +587,14 @@ public sealed class DrugAndZipTests : IAsyncLifetime
 
     private void License(string text, string button = "Accept") =>
         Cms.Page("https://www.cms.gov" + LicenseLink, $"<h1>{text}</h1><form action=\"/files/zip/october.zip\"><button>{button}</button></form>");
+
+    // The releases whose Level I rows pricing lacks, as the pricing role reads them (ENG-08).
+    private async Task<IReadOnlySet<Guid>> WithoutLevelOneAsync()
+    {
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { Options = "-c role=app_reader" });
+        await using var connection = await source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        return (await PricingData.ReadAsync(connection, await Catalog.BundledReleases.PublishedByAsync(connection, DateOnly.MaxValue))).WithoutLevelOne;
+    }
 
     /// <summary>An Admin accepts the text and chooses the CPT content mode (CPT-01 to CPT-04).</summary>
     private Task AcceptAsync(string text, string mode = "download") =>

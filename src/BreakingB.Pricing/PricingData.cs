@@ -78,7 +78,7 @@ public static class PricingData
             OppsRule = await releases.EachAsync("opps-rule", ReadOppsRuleAsync),
             PaymentModifiers = modifiers.ToDictionary(m => m.Role, m => (IReadOnlyList<string>)m.Modifiers, StringComparer.Ordinal),
             PaymentModifiersChanged = modifiers.Where(m => m.Changed).Select(m => m.Role).ToFrozenSet(StringComparer.Ordinal),
-            WithoutLevelOne = (await connection.QueryAsync<Guid>("SELECT DISTINCT release_id FROM release.artifact WHERE filtered_sha256 IS NOT NULL")).ToFrozenSet(),
+            WithoutLevelOne = (await connection.QueryAsync<Guid>($"SELECT DISTINCT release_id FROM release.artifact WHERE {LevelOneLeftOut}")).ToFrozenSet(),
             MentalHealthShortage = reference.MentalHealthShortage,
             Physician = await releases.EachAsync("physician-fee-schedule", ReadPhysicianAsync),
             Places = reference.Places,
@@ -102,9 +102,13 @@ public static class PricingData
           (SELECT max(lower(p.service_dates)) FROM release.release p WHERE p.dataset_id = r.dataset_id AND p.status = 'published'), '-infinity')
         """;
 
-    // Whether the release's archived file left out its Level I rows (CPT-09).
+    // A file whose Level I rows pricing lacks: read from a copy archived without them (CPT-09), or removed since (CPT-06).
+    // The archive keeps such a copy beside a licensed original too, whose Level I rows are loaded.
+    private const string LevelOneLeftOut = "filtered_sha256 IS NOT NULL AND NOT level_one_published";
+
+    // Whether the release's rows left out its Level I rows.
     private static Task<bool> FilteredAsync(NpgsqlConnection connection, Guid release) =>
-        connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM release.artifact WHERE release_id = @release AND filtered_sha256 IS NOT NULL)", new { release });
+        connection.ExecuteScalarAsync<bool>($"SELECT EXISTS (SELECT FROM release.artifact WHERE release_id = @release AND {LevelOneLeftOut})", new { release });
 
     private static async Task<UnitLimits> ReadUnitLimitsAsync(NpgsqlConnection connection, Guid release)
     {
@@ -181,10 +185,7 @@ public static class PricingData
                 g => g.Key,
                 g => g.Select(m => new EditorModifier((int)m.From, (int)m.To, true, modifierFiles.Row(m.Artifact, m.Member, m.Number))).ToArray(),
                 StringComparer.Ordinal),
-
-            // The archive keeps a filtered copy beside a licensed original, so what decides is whether Level I rows were loaded.
-            await FilteredAsync(connection, release)
-                && !await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT FROM ref.ioce_code WHERE release_id = @release AND code ~ '^[0-9]')", new { release }));
+            await FilteredAsync(connection, release));
     }
 
     private static async Task<PhysicianRelease> ReadPhysicianAsync(NpgsqlConnection connection, Guid release)

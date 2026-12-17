@@ -88,8 +88,10 @@ public sealed class ContractorLoadTests : IAsyncLifetime
             "SELECT count(*) FROM ops.cpt_removal r WHERE NOT EXISTS (SELECT FROM release.cpt_removal_outcome o WHERE o.removal_id = r.id)"));
         var original = await _bench.QueryAsync<string>("SELECT sha256 FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @Name ORDER BY a.retrieved_at DESC LIMIT 1", new { Name });
         Assert.Contains(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
+        const string Published = "SELECT a.level_one_published FROM release.artifact a JOIN release.release r ON r.id = a.release_id WHERE r.name = @Name ORDER BY a.retrieved_at DESC LIMIT 1";
+        Assert.True(await _bench.QueryAsync<bool>(Published, new { Name }));
 
-        // Withdrawn: the rows and the original go; the Level II rows stay.
+        // Withdrawn: the rows and the original go; the Level II rows stay, and pricing takes the Level I rows as filtered.
         await _bench.ExecuteAsync(
             """
             UPDATE ops.license_acceptance SET withdrawn_at = now() WHERE license = 'contractor-fees-first-coast';
@@ -99,6 +101,7 @@ public sealed class ContractorLoadTests : IAsyncLifetime
         Assert.Equal(3, await _bench.QueryAsync<long>(InUse));
         Assert.Equal(0, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.rate_contractor WHERE code ~ '^[0-9]'"));
         Assert.DoesNotContain(_bench.Archived, f => f.EndsWith(original, StringComparison.Ordinal));
+        Assert.False(await _bench.QueryAsync<bool>(Published, new { Name }));
         Assert.Equal("Deleted 1 Level I rows and 1 archived originals.", await _bench.QueryAsync<string>(
             "SELECT o.detail FROM release.cpt_removal_outcome o JOIN ops.cpt_removal r ON r.id = o.removal_id WHERE r.scope = 'contractor'"));
     }

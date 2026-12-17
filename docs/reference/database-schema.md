@@ -1647,6 +1647,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `filtered_dental` | boolean | yes | `false` |
 | `dental_published` | boolean | yes | `false` |
 | `unfiltered_licensed` | boolean | yes | `false` |
+| `level_one_published` | boolean | yes | `false` |
 
 - `PRIMARY KEY (id)`
 - `UNIQUE (release_id, sha256)`

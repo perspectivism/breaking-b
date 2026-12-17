@@ -103,6 +103,45 @@ public sealed class MigratorTests
             (await after.QueryAsync<(string, string?, bool)>("SELECT code, amount_type, expires_at <= now() FROM search.lookup_finding ORDER BY code")).ToList());
     }
 
+    // Migration 0052: a file published before it is taken to have had its Level I rows loaded when its release holds a
+    // Level I row, so pricing does not report them filtered because the archive keeps a filtered copy (CPT-04, CPT-09).
+    [Fact]
+    [Trait("Req", "CPT-09")]
+    public async Task Files_published_with_their_level_one_rows_are_marked_so()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var scripts = Migrator.EmbeddedScripts.ToList();
+        var before = scripts.FindIndex(s => s.Name.Contains("0052_", StringComparison.Ordinal));
+        await Migrator.MigrateAsync(database.ConnectionString, scripts[..before], Wait, Cancel);
+        var levelOne = new string('1', 5);
+        await using (var connection = await database.Source.OpenConnectionAsync(Cancel))
+        {
+            foreach (var (id, code) in new[] { ("00000000-0000-7000-8000-000000000001", levelOne), ("00000000-0000-7000-8000-000000000002", "J0001") })
+            {
+                await connection.ExecuteAsync(
+                    """
+                    INSERT INTO release.dataset (id, title, loadable, may_retrieve) VALUES ('part-b-drugs', 'Drugs', true, true) ON CONFLICT DO NOTHING;
+                    WITH terms AS (
+                      INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+                      VALUES ('https://www.cms.gov/a', '2026-12-01', 'test', true, true, true, true, true) RETURNING id),
+                    release AS (
+                      INSERT INTO release.release (dataset_id, name, year, landing_url, link)
+                      VALUES ('part-b-drugs', @id, 2026, 'https://www.cms.gov/a', 'https://www.cms.gov/a.zip') RETURNING id)
+                    INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, filtered_sha256, byte_length, supplied_by, terms_id, retrieved_at)
+                    SELECT @id::uuid, release.id, 'rates.zip', 'https://www.cms.gov/a', 'https://www.cms.gov/a.zip', repeat('a', 64), repeat('b', 64), 10, 'download', terms.id, now()
+                    FROM release, terms;
+                    INSERT INTO ref.rate_drug (release_id, service_dates, code, not_applicable, artifact_id, source_member, source_row)
+                    SELECT release_id, '[2026-10-01,2027-01-01)', @code, '{}', id, 'rates.csv', 2 FROM release.artifact WHERE id = @id::uuid;
+                    """,
+                    new { id, code });
+            }
+        }
+
+        await Migrator.MigrateAsync(database.ConnectionString, scripts, Wait, Cancel);
+        await using var after = await database.Source.OpenConnectionAsync(Cancel);
+        Assert.Equal([true, false], (await after.QueryAsync<bool>("SELECT level_one_published FROM release.artifact ORDER BY id")).ToList());
+    }
+
     private static async Task<int> CountAppliedAsync(TestDatabase database)
     {
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);

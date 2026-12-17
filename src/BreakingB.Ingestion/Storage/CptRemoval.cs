@@ -33,6 +33,9 @@ internal static class CptRemoval
             rows += await connection.ExecuteAsync($"DELETE FROM ref.{Quote(table)} WHERE {Quote(column)} ~ '^[0-9]'", transaction: transaction);
         }
 
+        // Pricing reports the Level I rows of every release filtered from now on.
+        await connection.ExecuteAsync("UPDATE release.artifact SET level_one_published = false WHERE level_one_published", transaction: transaction);
+
         var originals = (await connection.QueryAsync<string>(
             """
             SELECT DISTINCT sha256 FROM release.artifact
@@ -139,6 +142,11 @@ internal static class CptRemoval
                     new { dataset },
                     transaction);
             }
+
+            await connection.ExecuteAsync(
+                "UPDATE release.artifact SET level_one_published = false WHERE level_one_published AND release_id IN (SELECT id FROM release.release WHERE dataset_id = @dataset)",
+                new { dataset },
+                transaction);
 
             var originals = (await connection.QueryAsync<string>(
                 """

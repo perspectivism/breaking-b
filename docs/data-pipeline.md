@@ -249,7 +249,7 @@ Some files hold CPT content, which needs a license. The [terms and license](data
 1. The source's terms are not verified, or the page that states them has changed: held, not downloaded.
 2. CMS links the file through a license page, and no Admin has accepted the text it shows: held, not downloaded.
 3. The file may hold CPT content that no license covers: downloaded, but only rows with Level II codes are read, loaded and archived, and of those no description with a word that looks like a CPT code. One row that is neither kind holds the release, and nothing of it is archived.
-4. Otherwise: read and archived whole. A file that may hold CPT content is also archived as that filtered copy, which serves when the license is withdrawn.
+4. Otherwise: read and archived whole. A file that may hold CPT content is also archived as that filtered copy, which serves when the license is withdrawn. Publishing records that the file's Level I rows were loaded (`release.artifact.level_one_published`), so pricing does not take the filtered copy to mean they are missing.
 
 A file of CPT rows only, such as the anesthesia base units, leaves no rows in step 3: its release is held as a `file` problem that says so, until an Admin who holds a license uploads it.
 
