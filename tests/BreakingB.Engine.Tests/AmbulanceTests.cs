@@ -120,11 +120,12 @@ public sealed class AmbulanceTests
         Assert.Equal(expected, line.Unavailable?.Code ?? line.Estimates[0].Show()[0]);
     }
 
-    // Chapter 15, 30 A: the pair the code set does not list is the trip; GJ is listed.
+    // Chapter 15, 30 A: with an ambulance code, a pair can only say where the trip went from and to, even GJ, which the
+    // code set also lists; so RH with GJ is two trips.
     [Theory]
     [Trait("Req", "MOD-03")]
     [Trait("Rule", "ambulance.modifiers")]
-    [InlineData("400.00", "RH", "GJ")]
+    [InlineData(ReasonCodes.InputInvalid, "RH", "GJ")]
     [InlineData("308.00", "GJ", "GJ")]
     [InlineData("308.00", "GJ")]
     [InlineData(ReasonCodes.InputInvalid, "RH", "HR")]

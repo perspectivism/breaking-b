@@ -78,7 +78,7 @@ Mileage of the same day and kind (ground or air) without QL gets no allowed amou
 
 ## Modifiers
 
-A two-letter modifier says where the trip began and ended: the first letter D, E, G, H, I, J, N, P, R or S, the second one of these or X (S2, 30). The code set does not list these pairs, and a few look like other modifiers; with A0425 to A0436 they mean only the trip. A line is for one trip: of several pairs, one the code set also lists (such as GX) is taken to be that modifier, and a line with two others is refused. A lone pair the code set lists, such as GX, is read as the trip, since nothing says which was meant; two such pairs are refused.
+A two-letter modifier says where the trip began and ended: the first letter D, E, G, H, I, J, N, P, R or S, the second one of these or X (S2, 30). The code set does not list these pairs, and a few look like other modifiers, such as GJ or GX; with A0425 to A0436 they mean only the trip: "While combinations of these items may duplicate other HCPCS modifiers, when billed with an ambulance transportation code, the reported modifiers can only indicate origin/destination" (S2, 30 A). A line is for one trip, so a line with two different pairs is refused, whichever of them the code set also lists.
 
 A transport is always one unit (S2, 30.2); other numbers are refused.
 

@@ -4621,7 +4621,7 @@
             "name": "Origin, destination and other modifiers",
             "status": "partial",
             "evidence": "unverified",
-            "limits": "Others are reported, not evaluated. Of several origin and destination pairs, a pair the code set also lists as a modifier is taken to be that modifier. A lone pair the code set also lists, such as GX, is read as the trip.",
+            "limits": "Others are reported, not evaluated. Every origin and destination pair is read as a trip, even one the code set also lists as a modifier, such as GJ; a line with two different pairs is refused.",
             "sources": [
               {
                 "title": "Medicare Claims Processing Manual, chapter 15",

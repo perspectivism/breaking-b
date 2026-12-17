@@ -189,13 +189,9 @@ public sealed class AmbulanceSystem : PaymentSystem
             : null;
     }
 
-    // Of several pairs, those the code set lists say something else if another can only be the trip.
-    private static List<string> Trips(LineContext line)
-    {
-        var pairs = line.Line.Modifiers.Where(m => IsTrip(line.Line.Code, m)).Distinct().ToList();
-        var unlisted = pairs.Where(p => line.Data.Codes.On(line.Day)?.Data.Modifiers.ContainsKey(p) != true).ToList();
-        return unlisted.Count > 0 ? unlisted : pairs;
-    }
+    // Every pair is a trip, even one the code set also lists as a modifier, such as GJ: "when billed with an ambulance
+    // transportation code, the reported modifiers can only indicate origin/destination" (chapter 15, 30 A).
+    private static List<string> Trips(LineContext line) => [.. line.Line.Modifiers.Where(m => IsTrip(line.Line.Code, m)).Distinct()];
 
     private static bool IsAir(LineContext line) => AirCodes.Contains(line.Line.Code) || AirMileageCodes.Contains(line.Line.Code);
 
