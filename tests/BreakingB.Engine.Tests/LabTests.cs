@@ -15,6 +15,9 @@ public sealed class LabTests
     private const string Local = "G0327";
     private const string Later = "G0567";
     private const string Collection = "G0471";
+    private const string Travel = "P9603";
+    private const string FlatTravel = "P9604";
+    private const string RedCells = "P9016";
     private const string Unlisted = "G0144";
     private const string Elsewhere = "G0145";
 
@@ -34,7 +37,7 @@ public sealed class LabTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet([Code(Test), Code(Waivable), Code(Local), Code(Later), Code(Collection), Code(Unlisted, pricing: "21"), Code(Elsewhere)], new[] { "QW", "KX" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet([Code(Test), Code(Waivable), Code(Local), Code(Later), Code(Collection), Code(Unlisted, pricing: "21"), Code(Elsewhere), Code(Travel, pricing: "22"), Code(FlatTravel, pricing: "22"), Code(RedCells)], new[] { "QW", "KX" }.Select(m => Code(m))))),
         Lab = Dataset("clinical-lab", Release(Lab)),
         Policy = new Policy([.. Policy().Parameters, new PolicyParameter(Engine.Policy.LabCostSharing, On("2013-04-01"), null, null, 0, Source)]),
     }.WithEmptyEdits();
@@ -154,6 +157,35 @@ public sealed class LabTests
         var check = Assert.Single(estimate.Checks, c => c.Rule == "clinical-lab.specimen-collection");
         Assert.Equal((CheckStatus.Skipped, ReasonCodes.NeedsClaimInformation), (check.Status, Assert.Single(check.Reasons).Code));
         Assert.DoesNotContain(Estimate(Ordered(Test)).Checks, c => c.Rule == "clinical-lab.specimen-collection");
+    }
+
+    // Chapter 16, 60.2: CMS sets the allowance, so the contractor does not, whatever the code set's pricing indicator says;
+    // the number of patients that divides it is not on the line.
+    [Theory]
+    [Trait("Req", "PS-03")]
+    [Trait("Req", "PS-05")]
+    [Trait("Rule", "clinical-lab.specimen-collection")]
+    [InlineData(Travel)]
+    [InlineData(FlatTravel)]
+    public void The_travel_allowance_is_not_priced_and_is_not_called_the_contractors(string code)
+    {
+        var estimate = Estimate(Ordered(code));
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, estimate.Show()[0]);
+        Assert.Equal(CheckStatus.Skipped, Assert.Single(estimate.Checks, c => c.Rule == "clinical-lab.specimen-collection").Status);
+    }
+
+    // Chapter 16, 100.3: some Level I tests on a bill with blood products are for matching, and off the fee schedule.
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "clinical-lab.blood-matching")]
+    public void A_level_one_test_beside_a_blood_product_says_the_matching_rule_was_not_applied()
+    {
+        var beside = Price(Request(Ordered(LevelOne), Ordered(Test) with { Id = "2" }, Ordered(RedCells) with { Id = "3" }), World, new LabSystem()).Requested;
+        var check = Assert.Single(beside.Estimate("1").Checks, c => c.Rule == "clinical-lab.blood-matching");
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.NotImplementedInRelease), (check.Status, Assert.Single(check.Reasons).Code));
+        Assert.Contains(AmountKind.FeeSchedule, check.Affects);
+        Assert.DoesNotContain(beside.Estimate("2").Checks, c => c.Rule == "clinical-lab.blood-matching");
+        Assert.DoesNotContain(Estimate(Ordered(LevelOne)).Checks, c => c.Rule == "clinical-lab.blood-matching");
     }
 
     // HCPCS record layout: pricing indicator 21 puts a code on the clinical laboratory fee schedule.

@@ -1649,6 +1649,20 @@
       ]
     },
     {
+      "id": "clinical-lab.blood-matching",
+      "system": "clinical-lab",
+      "name": "Tests that match blood billed with them",
+      "status": "not_implemented",
+      "limits": "Some tests billed with blood products are taken to match the blood, and are not paid on the fee schedule. They are Level I codes, so a Level I test billed with a blood product reports the rule as skipped and keeps its fee schedule rate.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-16",
+          "section": "100.3"
+        }
+      ]
+    },
+    {
       "id": "clinical-lab.hospital-outpatient",
       "system": "clinical-lab",
       "name": "Tests a hospital bills with other outpatient services",
@@ -1667,7 +1681,7 @@
       "system": "clinical-lab",
       "name": "Specimen collection fee and travel allowance",
       "status": "partial",
-      "limits": "Collection fees are priced from the file like tests; for the HCPCS Level II collection codes, whether the patient, specimen and encounter qualify needs claim information. The travel allowance, which the file does not list, is not priced.",
+      "limits": "Collection fees are priced from the file like tests; for the HCPCS Level II collection codes, whether the patient, specimen and encounter qualify needs claim information. The travel allowance, which CMS sets by the mile, is not priced: the laboratory divides it among the patients it collected from, and a line does not say how many.",
       "evidence": "unverified",
       "sources": [
         {

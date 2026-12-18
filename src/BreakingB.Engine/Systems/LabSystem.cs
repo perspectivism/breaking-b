@@ -5,6 +5,7 @@ namespace BreakingB.Engine;
 /// <summary>Clinical laboratory fee schedule (PS-CLFS). See docs/payment-systems/clinical-lab.md.</summary>
 public sealed class LabSystem : PaymentSystem
 {
+    internal const string BloodMatching = "clinical-lab.blood-matching";
     internal const string CostSharing = "clinical-lab.cost-sharing";
     internal const string LesserOf = "clinical-lab.lesser-of";
     internal const string Modifiers = "clinical-lab.modifiers";
@@ -15,6 +16,12 @@ public sealed class LabSystem : PaymentSystem
 
     // The Level II specimen collection codes (chapter 16, 60.1.2), priced from the file like tests.
     private static readonly FrozenSet<string> CollectionCodes = FrozenSet.Create("G0471", "P9612", "P9615");
+
+    // The travel allowance for collecting a specimen, by the mile and at a flat rate (chapter 16, 60.2).
+    private static readonly FrozenSet<string> TravelCodes = FrozenSet.Create("P9603", "P9604");
+
+    // What the codes of whole blood and blood products start with.
+    private const string BloodProduct = "P90";
 
     // A test waived under the Clinical Laboratory Improvement Amendments: the file lists it as a row of its own.
     private const string Waived = "QW";
@@ -34,6 +41,7 @@ public sealed class LabSystem : PaymentSystem
     // In a hospital outpatient department, a test the claim packages is the OPPS's (status indicator Q4).
     public override bool Applies(LineContext line) =>
         !OppsSystem.Pays(line) && !PhysicianSystem.PaysInterpretation(line) && (line.Code?.Pricing == LabSchedule
+        || TravelCodes.Contains(line.Line.Code)
         || (line.Data.Lab.On(line.Day) is { } release ? release.Data.Lists(line.Line.Code) : line.Data.Lab.Releases.Any(r => r.Data.Lists(line.Line.Code))));
 
     // Assignment is mandatory; an unassigned claim is processed as assigned (chapter 16, 30.1).
@@ -41,6 +49,14 @@ public sealed class LabSystem : PaymentSystem
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {
+        // CMS sets a rate per mile each year, which the file does not list. The laboratory divides the allowance among the
+        // patients it collected from, and a line does not say how many (chapter 16, 60.2).
+        if (TravelCodes.Contains(line.Line.Code))
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the travel allowance for collecting a specimen, which Medicare sets by the mile and the laboratory divides among the patients it collected from")));
+            return null;
+        }
+
         if (line.Data.Lab.On(line.Day) is not { } release)
         {
             draft.Unavailable(line.Data.Missing(line.Data.Lab, line.Day));
@@ -91,8 +107,9 @@ public sealed class LabSystem : PaymentSystem
             draft.Check(CostSharing, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "cost sharing for dates before the earliest one its rules record")));
         }
 
-        // A collection fee is paid only for some patients and specimens, and once a type for an encounter (60.1).
-        if (CollectionCodes.Contains(line.Line.Code))
+        // A collection fee is paid only for some patients and specimens, and once a type for an encounter (60.1); the
+        // travel allowance, only with one (60.2).
+        if (CollectionCodes.Contains(line.Line.Code) || TravelCodes.Contains(line.Line.Code))
         {
             draft.Check(
                 SpecimenCollection,
@@ -107,6 +124,13 @@ public sealed class LabSystem : PaymentSystem
         if (CodeShape.IsLevelOne(line.Line.Code))
         {
             draft.Check(Panels, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the chemistry panel rules, under which a claim billing all of a panel's parts on separate lines is returned")), Draft.AfterFee);
+        }
+
+        // Some tests billed with blood products are taken to match the blood, and are not paid on the fee schedule
+        // (chapter 16, 100.3). They are Level I codes, so a Level I test beside a blood product says so.
+        if (CodeShape.IsLevelOne(line.Line.Code) && line.Claim.Any(l => l.Code.StartsWith(BloodProduct, StringComparison.Ordinal)))
+        {
+            draft.Check(BloodMatching, CheckStatus.Skipped, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the rule that some tests billed with blood products are taken to match the blood and are not paid on this fee schedule")), [AmountKind.FeeSchedule, .. Draft.AfterFee]);
         }
 
         var unknown = line.Line.Modifiers.Where(m => m != Waived).Distinct().ToList();
