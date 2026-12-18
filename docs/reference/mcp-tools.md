@@ -399,6 +399,9 @@ Reads only. Repeating a call has no further effect.
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |
 | `lines` | object[] | yes | One patient's lines, at most 50. |
+| `settings` | object | no |  |
+| `publishedAsOf` | string (date) | no | Ask with what CMS had published by this day. |
+| `bundleId` | string | no | Ask with the data a result was priced with: the bundleId it returned. |
 
 | Result field | Type | Description |
 | --- | --- | --- |
@@ -773,10 +776,12 @@ Reads only. Repeating a call has no further effect.
 | --- | --- | --- | --- |
 | `q` | string | yes | A code, part of one, or words; at most 100 characters. |
 | `date` | string (date) | no | The date of service; today when omitted. |
+| `byCode` | boolean | no | Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code from a line or a file (WS-05). |
 
 | Result field | Type | Description |
 | --- | --- | --- |
 | `items` | object[] |  |
+| `load` | string (uuid)[] | For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise. |
 
 Example arguments:
 
@@ -809,7 +814,8 @@ Structured result:
       "matched": "words",
       "notPricedByMedicare": false
     }
-  ]
+  ],
+  "load": null
 }
 ```
 
@@ -827,6 +833,7 @@ Reads only. Repeating a call has no further effect.
 | Result field | Type | Description |
 | --- | --- | --- |
 | `items` | object[] |  |
+| `load` | string (uuid)[] | For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise. |
 
 Example arguments:
 
@@ -859,7 +866,8 @@ Structured result:
       "matched": "words",
       "notPricedByMedicare": false
     }
-  ]
+  ],
+  "load": null
 }
 ```
 

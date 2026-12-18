@@ -65,6 +65,15 @@ public static class LoadEligibility
             missing.Count > 0 && missing.All(o => o.Outcome is LoadOutcome.AskAdmin or LoadOutcome.NotListed));
     }
 
+    /// <summary>
+    /// For code search: when no code set is loaded for the date and the caller may load one that covers it, the releases
+    /// to load (ING-23, SRCH-02); null otherwise. REST and MCP answer the same.
+    /// </summary>
+    public static IReadOnlyList<Guid>? CodeSetToLoad(DataCatalog catalog, DateOnly date, DateOnly today, LoadRights permission) =>
+        Decide(catalog, catalog.Needed(SearchService.CodeDataset), date, today, permission) is { Outcome: LoadOutcome.Load } decision
+            ? [.. decision.Datasets.Where(d => d.Outcome == LoadOutcome.Load).SelectMany(d => d.Releases).Select(r => r.Id).Distinct()]
+            : null;
+
     private static DatasetOutcome Decide(DataCatalog catalog, string dataset, DateOnly date, DateOnly today, LoadRights permission)
     {
         if (catalog.Ready.Any(r => r.Dataset == dataset && r.From <= date && date < r.Until))

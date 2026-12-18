@@ -82,6 +82,65 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
         Assert.NotEmpty(result.GetProperty("lines")[0].GetProperty("edits").EnumerateArray());
     }
 
+    // MCP-01: the tool takes the request REST takes, so an agent can ask what a replayed or cutoff result needed.
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    [Trait("Req", "ING-19")]
+    public async Task Required_inputs_take_the_settings_cutoff_and_bundle_rest_takes()
+    {
+        var lines = new[] { new { id = "1", code = Cane, modifiers = new[] { "NU" }, dateOfService = "2026-05-01" } };
+        string? bundleId;
+        await using (var status = await ConnectAsync("mcp-inputs"))
+        {
+            bundleId = (await CallAsync(status, "get_dataset_status", new { })).GetProperty("bundleId").GetString();
+        }
+
+        object[] requests =
+        [
+            new { lines, publishedAsOf = "2026-01-02" },
+            new { lines, bundleId },
+            new { lines, settings = new { deductible = new Dictionary<string, object> { ["2026"] = new { status = "met" } } } },
+        ];
+        var answers = new List<JsonElement>();
+        foreach (var (request, n) in requests.Select((r, n) => (r, n)))
+        {
+            // Each request as its own identity, below the rate limit.
+            await using var client = await ConnectAsync($"mcp-inputs-{n}");
+            using var rest = api.As($"mcp-inputs-{n}");
+            var expected = await (await rest.Post("/api/v1/required-inputs", request)).JsonAsync();
+            answers.Add(await CallAsync(client, "get_required_inputs", request));
+            Assert.True(JsonElement.DeepEquals(expected, answers[^1]), JsonSerializer.Serialize(request, ApiFactory.Json));
+        }
+
+        // Before anything was published, the line had no data to price it with.
+        Assert.NotEqual(JsonValueKind.Null, answers[0].GetProperty("lines")[0].GetProperty("unavailable").ValueKind);
+
+        // A bundle that was never published, and a setting out of range, are refused as REST refuses them.
+        await using var other = await ConnectAsync("mcp-inputs-refused");
+        using var restOther = api.As("mcp-inputs-refused");
+        object[] refused = [new { lines, bundleId = "999999" }, new { lines, settings = new { mipsPercent = "51" } }];
+        foreach (var request in refused)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await restOther.Post("/api/v1/required-inputs", request)).StatusCode);
+            Assert.True((await other.CallToolAsync("get_required_inputs", Arguments(request), cancellationToken: Http.Cancel)).IsError, JsonSerializer.Serialize(request, ApiFactory.Json));
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "MCP-01")]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "ING-23")]
+    public async Task Code_search_offers_the_code_set_to_load_as_rest_does()
+    {
+        await using var client = await ConnectAsync("mcp-searcher");
+        using var rest = api.As("mcp-searcher");
+        var unloaded = await CallAsync(client, "search_codes", new { q = "E0100", date = "2025-05-01", byCode = true });
+        Assert.Equal([Factory.ListedCodes], unloaded.GetProperty("load").EnumerateArray().Select(r => r.GetGuid()));
+        var expected = await (await rest.Post("/api/v1/codes/search", new { q = "E0100", date = "2025-05-01", byCode = true })).JsonAsync();
+        Assert.True(JsonElement.DeepEquals(expected.GetProperty("load"), unloaded.GetProperty("load")));
+        Assert.Equal(JsonValueKind.Null, (await CallAsync(client, "search_codes", new { q = "E0100", date = "2026-05-01" })).GetProperty("load").ValueKind);
+    }
+
     [Fact]
     [Trait("Req", "CODE-07")]
     [Trait("Req", "CPT-10")]
@@ -393,10 +452,22 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
 
     public sealed class Factory : ApiFactory
     {
+        /// <summary>A synthetic 2025 code set the publisher lists and nobody has loaded.</summary>
+        public static readonly Guid ListedCodes = new("00000000-0000-7000-8000-000000000041");
+
         public override async ValueTask InitializeAsync()
         {
             await base.InitializeAsync();
             await TestCatalog.CodesAsync(Database.Source);
+            await using var connection = await Database.Source.OpenConnectionAsync();
+            await Dapper.SqlMapper.ExecuteAsync(connection, """
+                UPDATE release.dataset SET loadable = true, may_retrieve = true WHERE id = 'hcpcs';
+                INSERT INTO release.release (id, dataset_id, name, year, month, landing_url, link)
+                VALUES (@ListedCodes, 'hcpcs', 'Synthetic codes January 2025', 2025, 1, 'https://www.cms.gov/c', 'https://www.cms.gov/c2025.zip');
+                """, new { ListedCodes });
+
+            // The test world prices; the catalog read from the database offers the listed release.
+            Services.GetRequiredService<BreakingB.Pricing.Snapshots>().Use(TestWorld.Snapshot, await BreakingB.Catalog.DataCatalog.ReadAsync(connection));
         }
 
         protected override IReadOnlyDictionary<string, string?> Settings =>

@@ -1195,6 +1195,102 @@
               }
             }
           }
+        },
+        "settings": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "deductible": {
+              "description": "By calendar year, such as \u00222026\u0022. A year that is not listed is unknown.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "status": {
+                    "description": "unknown, met, notMet or partlyMet.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "remaining": {
+                    "description": "What is left of it, as a decimal string, when partly met.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            },
+            "uploadMarked": {
+              "description": "The settings that came from an upload (WS-05). The web app always sends it.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "providerType": {
+              "description": "Who provided the services, where the payment system pays practitioners differently (ADJ-01): physician (the default), physicianAssistant, nursePractitioner, clinicalNurseSpecialist, certifiedNurseMidwife, clinicalSocialWorker, clinicalPsychologist, marriageAndFamilyTherapist or mentalHealthCounselor.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "participation": {
+              "description": "participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider\u0027s claim that is not assigned (ADJ-02).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qpStatus": {
+              "description": "Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mipsPercent": {
+              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "default": null
+        },
+        "publishedAsOf": {
+          "description": "Ask with what CMS had published by this day.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "default": null
+        },
+        "bundleId": {
+          "description": "Ask with the data a result was priced with: the bundleId it returned.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "required": [
@@ -4941,6 +5037,14 @@
           ],
           "format": "date",
           "default": null
+        },
+        "byCode": {
+          "description": "Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code from a line or a file (WS-05).",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
         }
       },
       "required": [
@@ -5027,6 +5131,17 @@
               "sourceText",
               "matched"
             ]
+          }
+        },
+        "load": {
+          "description": "For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -5146,6 +5261,17 @@
               "sourceText",
               "matched"
             ]
+          }
+        },
+        "load": {
+          "description": "For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

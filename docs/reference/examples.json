@@ -9468,7 +9468,8 @@
             "matched": "words",
             "notPricedByMedicare": false
           }
-        ]
+        ],
+        "load": null
       }
     }
   },
@@ -9502,7 +9503,8 @@
             "matched": "words",
             "notPricedByMedicare": false
           }
-        ]
+        ],
+        "load": null
       }
     }
   },

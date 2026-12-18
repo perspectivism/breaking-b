@@ -30,7 +30,11 @@ public sealed record McpSearchItem(
     public bool NotPricedByMedicare { get; init; }
 }
 
-public sealed record McpSearchResult(IReadOnlyList<McpSearchItem> Items);
+public sealed record McpSearchResult(IReadOnlyList<McpSearchItem> Items)
+{
+    [Description("For search_codes, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to request_load (ING-23, SRCH-02). Null otherwise.")]
+    public IReadOnlyList<Guid>? Load { get; init; }
+}
 
 /// <summary>A price tool result: an estimate, or why there is none and what to do next (RES-04).</summary>
 /// <summary>A web lookup an agent asked for: the approval its person gives in the web app, then the outcomes (MCP-01, AI-04).</summary>
@@ -77,10 +81,18 @@ public sealed class Tools(
 {
     [McpServerTool(Name = "search_codes", Title = "Search codes", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Find codes loaded for a date of service, by code, part of one, words from the description or, when AI is available, their meaning. Returns up to 20.")]
-    public Task<McpSearchResult> SearchCodesAsync(
+    public async Task<McpSearchResult> SearchCodesAsync(
+        RequestContext<CallToolRequestParams> context,
         [Description("A code, part of one, or words; at most 100 characters.")] string q,
         [Description("The date of service; today when omitted.")] DateOnly? date = null,
-        CancellationToken cancellationToken = default) => SearchAsync(q, date, async (text, day) => pricing.MarkNotPriced(await semantic.CodesAsync(text, day, cancellationToken), day), cancellationToken);
+        [Description("Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code from a line or a file (WS-05).")] bool? byCode = null,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await SearchAsync(q, date, async (text, day) => pricing.MarkNotPriced(await semantic.CodesAsync(text, day, cancellationToken, byCode == true), day), cancellationToken);
+        return snapshots.Catalog is { } catalog && LoadEligibility.CodeSetToLoad(catalog, date ?? Today, Today, rights(CallerOf(context))) is { } load
+            ? found with { Load = load }
+            : found;
+    }
 
     [McpServerTool(Name = "search_modifiers", Title = "Search modifiers", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description("Find modifiers loaded for a date of service, by modifier or words from the description. Returns up to 20.")]
@@ -93,10 +105,13 @@ public sealed class Tools(
     [Description("Which inputs each line needs to be priced, and why, before calling price.")]
     public async Task<RequiredInputsResponse> RequiredInputsAsync(
         [Description("One patient's lines, at most 50.")] IReadOnlyList<LineBody> lines,
+        SettingsBody? settings = null,
+        [Description("Ask with what CMS had published by this day.")] DateOnly? publishedAsOf = null,
+        [Description("Ask with the data a result was priced with: the bundleId it returned.")] string? bundleId = null,
         CancellationToken cancellationToken = default)
     {
         await RefuseLevelOneAsync(lines, cancellationToken);
-        var (result, errors) = await pricing.InputsAsync(new PriceRequestBody { Lines = lines });
+        var (result, errors) = await pricing.InputsAsync(Body(lines, settings, null, publishedAsOf, null, bundleId));
         if (result is null)
         {
             throw Invalid(errors);

@@ -57,8 +57,8 @@ A client discovers where to sign in from the challenge on a `401`, which names t
 
 | Tool | Use it to |
 | --- | --- |
-| `search_codes`, `search_modifiers` | Find a code or modifier loaded for a date of service |
-| `get_required_inputs` | Learn which inputs lines need before pricing |
+| `search_codes`, `search_modifiers` | Find a code or modifier loaded for a date of service; with no code set loaded for the date, `search_codes` lists in `load` the releases the caller may send to `request_load` |
+| `get_required_inputs` | Learn which inputs lines need before pricing, with the same `settings`, `publishedAsOf` and `bundleId` as `price` |
 | `price` | Estimate up to 50 lines of one patient |
 | `explain_price` | Get the step-by-step math of a price result |
 | `get_glossary` | Define a billing term, with its source |
@@ -112,7 +112,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | Web app | REST | MCP |
 | --- | --- | --- |
 | **Price**, **Reprice** | `POST /api/v1/price` | `price` |
-| Search for a code or a service | `POST /api/v1/codes/search` | `search_codes` |
+| Search for a code or a service | `POST /api/v1/codes/search`, `byCode`, `load` | `search_codes`, `byCode`, `load` |
 | Modifiers | `POST /api/v1/modifiers/search` | `search_modifiers` |
 | Why am I being asked this? | `POST /api/v1/required-inputs`, `reason`, `rule`, `indicator` | `get_required_inputs`, `reason`, `rule`, `indicator` |
 | Available pricing dates | `availablePricingDates` | `availablePricingDates` |

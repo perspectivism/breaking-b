@@ -191,11 +191,7 @@ public static class ApiEndpoints
             return found;
         }
 
-        var decision = LoadEligibility.Decide(catalog, catalog.Needed(SearchService.CodeDataset), body.Date ?? today, today, Rights(context));
-        return decision.Outcome != LoadOutcome.Load ? found : TypedResults.Ok(response with
-        {
-            Load = [.. decision.Datasets.Where(d => d.Outcome == LoadOutcome.Load).SelectMany(d => d.Releases).Select(r => r.Id).Distinct()],
-        });
+        return LoadEligibility.CodeSetToLoad(catalog, body.Date ?? today, today, Rights(context)) is { } load ? TypedResults.Ok(response with { Load = load }) : found;
     }
 
     private static async Task<Results<Ok<SearchResponse>, ProblemHttpResult>> SearchAsync(
