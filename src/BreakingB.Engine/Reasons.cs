@@ -214,6 +214,7 @@ public static class ReasonCodes
     public const string SuppliedRate = "supplied_rate";
     public const string SuppliedRateTotal = "supplied_rate_total";
     public const string SurgeonsFirstClaim = "surgeons_first_claim";
+    public const string UnitsDiffer = "units_differ";
     public const string Unmatched = "unmatched";
     public const string UnusualServices = "unusual_services";
     public const string UnverifiedOnDate = "unverified_on_date";

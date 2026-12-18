@@ -216,9 +216,9 @@ The envelope (`ISA` to `IEA`, `GS`, `GE`, `ST`, `SE`) is checked as for an 837 f
 | `SVC01-2` to `SVC01-6` | The code paid and up to four modifiers, in their positions | S19; S21 section 50.4 |
 | `SVC02` | The line charge, which the priced line's charge must equal to match it | S19; S21 section 50.4 |
 | `SVC03` | The line's payment to the provider, compared with the estimated Medicare payment | S19; S21 section 50.4 |
-| `SVC05` | The units paid | S19; S21 section 50.4 |
+| `SVC05` | The units paid. With no `SVC07`, they are the units billed, so other units than the priced line's mean the line needs review | S19; S21 sections 40.5.2 and 50.4 |
 | `SVC06` | The code and modifiers submitted, which Medicare reports when it changed them: they match the priced line, and the line needs review | S19; S21 sections 40.5.2 and 50.4 |
-| `SVC07` | The units submitted, which Medicare reports when it paid a different number: the line needs review | S19; S21 section 40.5.2 |
+| `SVC07` | The units submitted, which Medicare reports when it paid a different number: the line needs review, and other units than the priced line's are said too | S19; S21 section 40.5.2 |
 | `DTM01` `472`, `150`, `151`; `DTM02` | The line's date of service, or the first and last days of its service period, as `CCYYMMDD`. A priced line matches when its date falls within | S19; S21 section 50.4 |
 | `AMT01` `B6`, `AMT02` | The line's allowed amount, compared with the estimated allowed amount. Other amounts are not used | S18; S22 requirement 8297.1 |
 | `LQ01` `HE`, `LQ02` | A line's remark code, shown as reported | S18; S20 section 60.3 |
@@ -291,7 +291,7 @@ Payment reconciliation compares what Medicare reported paying in an 835 remittan
 | _Matches estimate_ | Both amounts compared are within one cent of the estimate, for every estimate the line has |
 | _Potential underpayment_ | The reported amounts are lower than every estimate |
 | _Potential overpayment_ | The reported amounts are higher than every estimate |
-| _Needs review_ | A comparison cannot be relied on, and the reason says why: the match is uncertain; an amount is negative; no allowed amount is reported; the line's adjustments do not add up to its charge less its payment; Medicare changed the code, modifiers or units; the claim has claim-level adjustments; adjustments other than the deductible, coinsurance and sequestration reduce the payment; the amounts differ in opposite directions; or the verdict depends on the setting or qualifying APM participant status |
+| _Needs review_ | A comparison cannot be relied on, and the reason says why: the match is uncertain; an amount is negative; no allowed amount is reported; the line's adjustments do not add up to its charge less its payment; Medicare changed the code, modifiers or units; the remittance reports other units billed than the priced line's; the claim has claim-level adjustments; adjustments other than the deductible, coinsurance and sequestration reduce the payment; the amounts differ in opposite directions; or the verdict depends on the setting or qualifying APM participant status |
 | _No comparable estimate_ | The estimate's amounts are unavailable, with their reason, or are national amounts not comparable to what a contractor paid |
 | _Unmatched_ | A priced line or remittance line that answers nothing, or a remittance claim that could not be read |
 

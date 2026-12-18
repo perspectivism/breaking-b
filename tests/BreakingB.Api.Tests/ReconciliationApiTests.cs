@@ -438,6 +438,35 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.Contains("The job failed before it was priced", summary.GetProperty("failure").GetString(), StringComparison.Ordinal);
     }
 
+    // RCN-02: Medicare reports the units submitted (SVC07) only when it paid a different number, so otherwise the units
+    // paid (SVC05) are the units billed (CMS Claims Processing Manual, chapter 22, section 40.5.2). Billed units other
+    // than the claim line's are a discrepancy, whatever the amounts.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    public async Task A_remittance_reporting_other_units_than_the_claim_line_needs_review()
+    {
+        var client = api.As("owner-reconcile-units");
+        var location = await PricedJobAsync(client, Enumerable.Range(1, 3).SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim($"TESTCLAIM{n}"), .. Synthetic837.Line(1, TestWorld.Drug)]));
+        Assert.Equal(HttpStatusCode.Accepted, (await AttachAsync(client, location, Synthetic835.File(
+            70.56m,
+            [
+                .. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated, units: "3"),
+                .. Synthetic835.Claim("TESTCLAIM2", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated, units: "1"),
+                .. Synthetic835.Claim("TESTCLAIM3", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated, units: "3", originalUnits: "2"),
+            ]))).StatusCode);
+        await api.RunJobsAsync();
+
+        var rows = await RowsAsync(client, location);
+        Assert.Equal("matches_estimate", Status(Row(rows, "TESTCLAIM1")));
+        var paid = Row(rows, "TESTCLAIM2");
+        Assert.Equal("needs_review", Status(paid));
+        Assert.Equal(["units_differ"], Reasons(paid));
+        Assert.Contains("reports 1 unit billed, and the claim's line has 3", paid.GetProperty("reasons")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+        var submitted = Row(rows, "TESTCLAIM3");
+        Assert.Equal("needs_review", Status(submitted));
+        Assert.Equal(["changed_in_adjudication", "units_differ"], Reasons(submitted));
+    }
+
     // BULK-10: deleting a reconciliation ends every hold on it. A worker still comparing it, or a reader still reading
     // one of its files, writes nothing into the reconciliation and files attached after it.
     [Fact]

@@ -171,6 +171,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `supplied_rate` | Estimate using your supplied rate. |  | label |  |
 | `supplied_rate_total` | Includes supplied rates. |  | label |  |
 | `surgeons_first_claim` | CMS does not pay two surgeons or a team for this procedure: Medicare pays the first surgeon's claim in full and denies the others. |  | label |  |
+| `units_differ` | The remittance reports {billed} billed, and the claim's line has {claimed}. The estimate prices the claim's. | The remittance reports other units than the claim's line. | reconciliation |  |
 | `unmatched` | Unmatched: listed for review, with no comparison. |  | reconciliation |  |
 | `unusual_services` | With modifier {modifier}, your Medicare contractor may pay more after reviewing the documentation; without it, the fee schedule amount applies. | The contractor may pay more after reviewing the documentation. | label |  |
 | `unverified_on_date` | Breaking B has no code set for the date of service, so whether the code and modifiers were valid then is unverified. |  | label |  |

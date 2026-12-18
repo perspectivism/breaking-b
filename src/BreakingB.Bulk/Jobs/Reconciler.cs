@@ -451,6 +451,14 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             reasons.Add(Body(ReasonCodes.ChangedInAdjudication, ("what", string.Join(" and ", changed))));
         }
 
+        // Medicare reports the units submitted only when it paid a different number, so otherwise the units paid are the
+        // units billed (S21 section 40.5.2): either way, other units than the line's mean the two do not agree.
+        if ((remittance.OriginalUnits ?? remittance.UnitsPaid) is { } billed
+            && decimal.TryParse(line.Fields.Units, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var claimed) && billed != claimed)
+        {
+            reasons.Add(Body(ReasonCodes.UnitsDiffer, ("billed", UnitCount(billed)), ("claimed", UnitCount(claimed))));
+        }
+
         if (claim.Adjustments.Any(a => a.Amount != 0))
         {
             var claimLevel = Body(ReasonCodes.ClaimAdjustmentsNotAllocated, ("codes", Codes(claim.Adjustments)));
@@ -624,6 +632,8 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
     internal static string? Money(decimal? value) => value is { } amount ? ResultWriter.Money(amount) : null;
 
     internal static string? Quantity(decimal? value) => value?.ToString("0.###", CultureInfo.InvariantCulture);
+
+    private static string UnitCount(decimal units) => $"{Quantity(units)} unit{(units == 1 ? string.Empty : "s")}";
 
     /// <summary>
     /// What an adjustment means, only where a CMS source documents the code (RCN-03): group PR with reason 1 or 2 is the
