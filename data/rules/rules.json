@@ -314,7 +314,7 @@
       "system": "common",
       "name": "Medically unlikely edits",
       "status": "partial",
-      "limits": "The practitioner and DME supplier tables, the latter for equipment and for insulin for a pump; outpatient hospital MUEs are not applied. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's units are denied, since the rendering provider is not read. Claims Breaking B cannot see are not counted.",
+      "limits": "The practitioner and DME supplier tables, the latter for equipment and for insulin for a pump; other drugs are taken as billed to an A/B MAC, and where the DME supplier table would decide the units otherwise, the check says so. Outpatient hospital MUEs are not applied. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's units are denied, since the rendering provider is not read. Claims Breaking B cannot see are not counted.",
       "evidence": "unverified",
       "sources": [
         {

@@ -52,6 +52,9 @@ public sealed class DrugSystem : PaymentSystem
 
     public override EditSetting? EditSettingOf(LineContext line) => InsulinCodes.Contains(line.Line.Code) ? Engine.EditSetting.Supplier : EditSetting;
 
+    // A supplier can bill other drugs to a DME MAC as well, such as immune globulin given at home (MLN3191598).
+    public override EditSetting? OtherEditSetting(LineContext line) => InsulinCodes.Contains(line.Line.Code) ? null : Engine.EditSetting.Supplier;
+
     public override bool Applies(LineContext line)
     {
         // In an ASC, a drug on its lists is paid to the ASC with the procedure (chapter 14, 40), not as a Part B drug.

@@ -143,6 +143,7 @@ public static class ReasonCodes
     public const string MueLimitDayClinical = "mue_limit_day_clinical";
     public const string MueLimitLine = "mue_limit_line";
     public const string MueLineDenied = "mue_line_denied";
+    public const string MueTableAssumed = "mue_table_assumed";
     public const string MueNotPublished = "mue_not_published";
     public const string NationalAmount = "national_amount";
     public const string NearestPriorRelease = "nearest_prior_release";

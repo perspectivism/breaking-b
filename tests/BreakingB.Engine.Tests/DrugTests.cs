@@ -434,8 +434,21 @@ public sealed class DrugTests
 
         var drug = result.Requested.Estimate("1");
         Assert.Equal("0.00", drug.Amounts[AmountKind.Allowed].Show());
-        Assert.Equal(ReasonCodes.MueLineDenied, Assert.Single(Assert.Single(drug.Checks, c => c.Rule == "common.mue").Findings).Reason.Code);
+        var mue = Assert.Single(drug.Checks, c => c.Rule == "common.mue");
+        Assert.Equal(ReasonCodes.MueLineDenied, Assert.Single(mue.Findings).Reason.Code);
         Assert.Contains("ncci-mue-dme-supplier", PricingEngine.Standard.Datasets["part-b-drugs"]);
+
+        // A supplier can bill other drugs to a DME MAC too, such as immune globulin given at home (MLN3191598), whose
+        // claims the supplier table tests. The request does not say which contractor is billed, so where the tables
+        // differ, the check says which it took.
+        Assert.Equal(CheckStatus.PartiallyChecked, mue.Status);
+        Assert.Equal(
+            "Checked against the practitioner table, as for a claim to an A/B MAC. A supplier's claim to a DME MAC, such as one for a drug given at home, is checked against the DME supplier table, which would allow these units.",
+            Assert.Single(mue.Reasons, r => r.Code == ReasonCodes.MueTableAssumed).Text);
+
+        // Where both tables decide alike, it is checked.
+        var alike = PricingEngine.Standard.Price(Request(Dose(Drug)), data).Requested.Estimate();
+        Assert.Equal(CheckStatus.Checked, Assert.Single(alike.Checks, c => c.Rule == "common.mue").Status);
     }
 
     [Fact]

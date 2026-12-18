@@ -73,6 +73,11 @@ internal static class CodingEdits
                 Outcome[] outcomes = setting == EditSetting.Practitioner
                     ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data), AddOnOutcome(context, sameDay, data)]
                     : [UnitOutcome(setting, context, sameDay, request, data)];
+                if (drafts[0].System.OtherEditSetting(context) is { } other && other != setting)
+                {
+                    var units = Array.FindIndex(outcomes, o => o.Rule == Units);
+                    outcomes[units] = Assumed(outcomes[units], UnitOutcome(other, context, sameDay, request, data));
+                }
                 foreach (var draft in drafts)
                 {
                     foreach (var outcome in outcomes)
@@ -83,6 +88,16 @@ internal static class CodingEdits
             }
         }
     }
+
+    // Where the line's contractor is not known and the other setting's MUE would decide its units otherwise, the check
+    // says which table it took.
+    private static Outcome Assumed(Outcome taken, Outcome other) =>
+        taken.Unevaluated || other.Unevaluated || (taken.Denial is null) == (other.Denial is null) ? taken
+        : taken with
+        {
+            Status = taken.Status == CheckStatus.Checked ? CheckStatus.PartiallyChecked : taken.Status,
+            Reasons = [.. taken.Reasons, new Reason(ReasonCodes.MueTableAssumed, ("outcome", other.Denial is null ? "allow" : "deny"))],
+        };
 
     private static void Record(Draft draft, Outcome outcome)
     {

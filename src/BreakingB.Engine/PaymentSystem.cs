@@ -42,6 +42,12 @@ public abstract class PaymentSystem
     public virtual EditSetting? EditSettingOf(LineContext line) => EditSetting;
 
     /// <summary>
+    /// The setting whose MUEs the line is held to if it is billed to another contractor than the one EditSettingOf takes,
+    /// which the request does not say; null when there is none.
+    /// </summary>
+    public virtual EditSetting? OtherEditSetting(LineContext line) => null;
+
+    /// <summary>
     /// The datasets beyond its base amount inputs and edit tables that some of its lines read (ENG-11 tiers 2 and 3),
     /// such as a hospital's wage index or a shortage area's bonus.
     /// </summary>

@@ -101,6 +101,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `mue_limit_line` | Up to {limit} {units} of {code} on each claim line (adjudication indicator 1). CMS's rationale: {rationale}. | A medically unlikely edit per claim line. | fact |  |
 | `mue_line_denied` | Medically unlikely edit: {units} units of {code} on one line are more than the {limit} allowed. Medicare denies all units on the line, and the patient cannot be billed for them ({release}). | Units above a medically unlikely edit on a line: denied. | charge, finding, label |  |
 | `mue_not_published` | No published MUE was found for this code; CMS keeps some MUE values confidential. |  | check, fact |  |
+| `mue_table_assumed` | Checked against the practitioner table, as for a claim to an A/B MAC. A supplier's claim to a DME MAC, such as one for a drug given at home, is checked against the DME supplier table, which would {outcome} these units. | Checked against the practitioner MUE table; a supplier's claim to a DME MAC is checked against the DME supplier table, which decides these units otherwise. | check |  |
 | `national_amount` | National fee schedule amount. Add a service location for a local estimate. |  | label | Enter |
 | `nearest_prior_release` | The estimate uses data from before the date of service, as you asked. |  | check |  |
 | `needs_claim_information` | It depends on {what}, which the line does not say. | It depends on claim information the line does not give. | check |  |

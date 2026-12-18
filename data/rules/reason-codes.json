@@ -614,6 +614,13 @@
       "nextSteps": []
     },
     {
+      "code": "mue_table_assumed",
+      "text": "Checked against the practitioner table, as for a claim to an A/B MAC. A supplier's claim to a DME MAC, such as one for a drug given at home, is checked against the DME supplier table, which would {outcome} these units.",
+      "summary": "Checked against the practitioner MUE table; a supplier's claim to a DME MAC is checked against the DME supplier table, which decides these units otherwise.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
       "code": "national_amount",
       "text": "National fee schedule amount. Add a service location for a local estimate.",
       "appliesTo": ["label"],
