@@ -19,10 +19,16 @@
 
 Price a service, an encounter or a whole claim file uploaded as comma-separated values (CSV) or electronic data interchange (EDI), in the web app or through the Representational State Transfer (REST) application programming interface (API). Artificial intelligence (AI) agents can price services and encounters through the Model Context Protocol (MCP) server. Optional AI improves everyday-language search and answers questions about the estimates you enter, citing the calculation and CMS documents. AI explains; it never calculates.
 
-<p>
-  <img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the first three steps of the math beside the evidence panel." width="72%">
-  <img src="docs/screenshots/results-phone.png" alt="The same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case, the Attention note, the line and the first steps of the math." width="22%">
-</p>
+<table>
+  <tr>
+    <th>Desktop</th>
+    <th>Mobile</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the first three steps of the math beside the evidence panel." width="530"></td>
+    <td><img src="docs/screenshots/results-phone-top.png" alt="The top of the same estimate at phone width in one column, with the deductible note, the allowed amount, who pays in each deductible case and the Attention note." width="205"></td>
+  </tr>
+</table>
 
 _Screenshots use synthetic test data, not CMS amounts._
 
@@ -106,12 +112,6 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 | Data catalog: load any year CMS lists, then reprice | Available | [docs/data-pipeline.md](docs/data-pipeline.md) |
 | Entra ID sign-in with Admin and User roles | Available | [docs/security/access-control.md](docs/security/access-control.md) |
 | Accessibility: built to Web Content Accessibility Guidelines (WCAG) 2.2 AA | Planned | [docs/accessibility.md](docs/accessibility.md) |
-
-<!-- Features gain their screenshots when they move to Available (docs/screenshots/manifest.yaml). Level II codes only. -->
-
-![The search box with "synthetic" typed and three ranked codes below it, each with its description.](docs/screenshots/search.png)
-
-![Ask about this price under a priced cane: the suggested questions, the question asked, general questions, and the answer labeled AI answer, with a fact citing step 1 of the calculation and a sentence labeled Interpretation, above the numbered source.](docs/screenshots/ask-about-price.png)
 
 ## Quick start
 

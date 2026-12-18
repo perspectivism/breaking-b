@@ -435,7 +435,7 @@ Angular + TypeScript. Modern and functional ([DSN-01..09]), responsive ([RESP-01
   - **Admin screens:** fully usable on tablet; usable on a phone, where large layout diffs may scroll within their container.
 - **[RESP-03] Touch:** tap targets at least 24×24 CSS px (WCAG 2.5.8); glossary popovers, field explanations and suggested-question chips open by tap; nothing depends on hover.
 - **[RESP-04] Testing:** Playwright functional tests and axe accessibility tests run at phone (375 px and 320 px), tablet and desktop widths; CI fails on horizontal page overflow at any tested width.
-- **[RESP-05] Screenshots:** the primary README screenshot (results with math and breakdown) has a phone version in the screenshot manifest ([DOCS-06]).
+- **[RESP-05] Screenshots:** the primary README screenshot (results with math and breakdown) has a phone version beside it, labeled **Desktop** and **Mobile** and ending at the Attention note so both are the same height; the whole phone version is in `docs/pricing-explanations.md`. Both are in the screenshot manifest ([DOCS-06]).
 
 **Accessibility** **[A11Y-01]**: target **WCAG 2.2 AA**; automated axe checks in CI on every screen; keyboard-only flows tested; documented in `docs/accessibility.md`. Automated checks are evidence toward conformance, not proof. The README may say "built to WCAG 2.2 AA" only once these tests pass and `docs/accessibility.md` records a manual review against the WCAG 2.2 AA success criteria; never claim conformance or certification.
 
@@ -807,7 +807,7 @@ Pricing accuracy is the most important non-functional requirement.
 | Reference (generated) | `docs/reference/api.md`, `mcp-tools.md`, `deploy-flags.md`, `settings.md`, `database-schema.md`, `reason-codes.md`, `rule-coverage.md` |
 
 **[DOCS-02] README requirements**
-- Order: title and badges; one-line value statement; the primary screenshot once it is built ([DOCS-06]); non-affiliation statement; contents; **Why Breaking B** (problem, why large language models (LLMs) alone cannot price accurately, how Breaking B works with LLMs, who it is for, what makes it different); **How it works** (the pricing-request Mermaid diagram covering search with the optional web lookup, CSV and EDI upload, worksheet, engine, results, *Ask about this price*, bulk download, 835 reconciliation, versioned data, with a one-line scope statement linking to the full entry-point inventory); **Features** table with **Available / Planned** status and doc links (a feature becomes Available only when shipped with passing tests); screenshots added as features ship (HCPCS Level II only); **Quick start**: the quickest path to running Breaking B, nothing more (Deploy to Azure one-liner; Run locally; optional AI features via `ai-setup.sh`; each with a one-line **Needs:** and a link to details); Using the MCP server; Scaling (measured numbers only); Remove Breaking B; Code set licensing; Documentation links; Development (the dev container on your machine, link to `docs/development.md`); Contributing (CONTRIBUTING.md and the CLA); License (one line naming `AGPL-3.0-only` and linking `LICENSE`, plus a pointer to the commercial contact once [LIC-02] has one; the no-warranty statement lives in `LICENSE` and on the About page, [LIC-07]).
+- Order: title and badges; one-line value statement; the primary screenshot, desktop beside mobile ([DOCS-06], [RESP-05]); non-affiliation statement; contents; **Why Breaking B** (problem, why large language models (LLMs) alone cannot price accurately, how Breaking B works with LLMs, who it is for, what makes it different); **How it works** (the pricing-request Mermaid diagram covering search with the optional web lookup, CSV and EDI upload, worksheet, engine, results, *Ask about this price*, bulk download, 835 reconciliation, versioned data, with a one-line scope statement linking to the full entry-point inventory); **Features** table with **Available / Planned** status and doc links (a feature becomes Available only when shipped with passing tests), without screenshots: the linked docs show them; **Quick start**: the quickest path to running Breaking B, nothing more (Deploy to Azure one-liner; Run locally; optional AI features via `ai-setup.sh`; each with a one-line **Needs:** and a link to details); Using the MCP server; Scaling (measured numbers only); Remove Breaking B; Code set licensing; Documentation links; Development (the dev container on your machine, link to `docs/development.md`); Contributing (CONTRIBUTING.md and the CLA); License (one line naming `AGPL-3.0-only` and linking `LICENSE`, plus a pointer to the commercial contact once [LIC-02] has one; the no-warranty statement lives in `LICENSE` and on the About page, [LIC-07]).
 - Accurate, welcoming wording is allowed ("Free and open source", "No Medicare fee schedule expertise required", "built to WCAG 2.2 AA" once tested). **Describe Breaking B by its own capabilities; do not name or compare other products.** No superlatives, no unmeasured numbers, no mention of AI-assisted development (AGENTS.md and `specs/` make that evident; CONTRIBUTING.md points AI-assisted contributors to AGENTS.md).
 - Cost and time placeholders stay placeholders until measured.
 
@@ -833,11 +833,12 @@ Pricing accuracy is the most important non-functional requirement.
   | Screenshot | Used in |
   |---|---|
   | Results with step-by-step math and the Medicare/patient breakdown (primary image) | README, `pricing-explanations.md` |
-  | The same results at phone width | README, `pricing-explanations.md` |
-  | Search with ranked results | README Features, `search.md` |
+  | The same results at phone width | `pricing-explanations.md` |
+  | The same, as far as the Attention note | README |
+  | Search with ranked results | `search.md` |
   | Worksheet with code-dependent fields | `pricing-explanations.md` |
   | Glossary popover open | `glossary.md` |
-  | *Ask about this price* with a cited answer (recorded response) | README Features, `ai-features.md` |
+  | *Ask about this price* with a cited answer (recorded response) | `ai-features.md` |
   | Bulk job summary with flagged claims first | `bulk-and-edi.md` |
   | Web lookup finding with its source and **Use this rate** | `ai-features.md` |
   | First-run setup: CPT content step | `deployment/first-run.md` |
@@ -847,7 +848,7 @@ Pricing accuracy is the most important non-functional requirement.
 - **Two-way check in CI:** every screenshot is referenced by at least one doc, and every image a doc references is in the manifest.
 - **Drift check in CI:** regenerate screenshots and compare with the committed ones within a small tolerance; fail if the UI changed without updated screenshots.
 - **Review:** the review subagent inspects every changed screenshot for correctness and for CPT content.
-- README features gain their screenshot when they move to Available.
+- The README shows only the primary image, on desktop and mobile; the docs show the rest.
 - Doc screenshots are not UI test coverage: every screen is covered by Playwright functional tests and axe accessibility tests; pixel comparison is limited to the manifest set.
 
 **[DOCS-07] Diagrams stay current.** Diagrams that can be generated (the database ER diagram from the migrated schema, the ADR index, deployment resource lists) are generated and drift-checked. Hand-written diagrams (architecture, data flows, threat model, how-it-works) are checked by the review subagent at every gate against the code and the canonical entry-point list.
