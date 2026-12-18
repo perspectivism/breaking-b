@@ -155,7 +155,8 @@ Starting points until P3 measures them.
 |  | Small | Standard | Large |
 | --- | --- | --- | --- |
 | Control plane tier | Free | Standard | Standard |
-| Nodes to start with | 2 of 2 vCPU, 8 GiB | 3 of 4 vCPU, 16 GiB | 5 of 4 vCPU, 16 GiB |
+| System nodes, for AKS's own pods | 2 to 3 of 4 vCPU, 16 GiB | Same | Same |
+| App nodes to start with | 1 of 2 vCPU, 8 GiB | 2 of 4 vCPU, 16 GiB | 4 of 4 vCPU, 16 GiB |
 | `api` pods | 1 to 3 | 2 to 6 | 3 to 12 |
 | `worker` pods | 0 to 2 | 0 to 5 | 0 to 10 |
 | PostgreSQL | B2s, 32 GiB | D2ds_v5, 64 GiB | D4ds_v5, 128 GiB |

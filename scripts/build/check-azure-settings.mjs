@@ -46,14 +46,14 @@ export const RULES = [
   ],
   // Backups kept 7 days, the bound docs/specification/operations.md gives for removed content.
   ["Microsoft.DBforPostgreSQL/flexibleServers", "properties.backup.backupRetentionDays", 7],
-  // SCL-03: the cluster autoscaler on both pools; a small system pool always runs.
+  // SCL-03: the cluster autoscaler on both pools; a system pool of at least two nodes, as AKS requires, always runs.
   ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.0.mode", "System"],
   [
     "Microsoft.ContainerService/managedClusters",
     "properties.agentPoolProfiles.0.enableAutoScaling",
     true,
   ],
-  ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.0.minCount", 1],
+  ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.0.minCount", 2],
   // A user-assigned control-plane identity, given Network Contributor on the node subnet before the cluster exists.
   ["Microsoft.ContainerService/managedClusters", "identity.type", "UserAssigned"],
   ["Microsoft.ContainerService/managedClusters", "properties.agentPoolProfiles.1.mode", "User"],

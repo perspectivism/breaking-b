@@ -23,7 +23,7 @@ flowchart LR
   keda -->|from zero| worker[worker: 0 to 10 pods by preset]
   api --> nodes{Cluster autoscaler}
   worker --> nodes
-  nodes --> pool[User node pool grows and shrinks; a small system pool always runs]
+  nodes --> pool[User node pool grows and shrinks; a system pool of two to three nodes always runs]
   api --> pg[(PostgreSQL: scales up, not out)]
   worker --> pg
   ingest[ingest: one writer per dataset] --> pg
@@ -42,7 +42,8 @@ Starting points until Phase P measures them on Azure (SCL-07). Estimated costs a
 
 |  | Small | Standard | Large |
 | --- | --- | --- | --- |
-| Nodes to start with | 2 of 2 vCPU, 8 GiB | 3 of 4 vCPU, 16 GiB | 5 of 4 vCPU, 16 GiB |
+| System nodes, for AKS's own pods | 2 to 3 of 4 vCPU, 16 GiB | Same | Same |
+| App nodes to start with | 1 of 2 vCPU, 8 GiB | 2 of 4 vCPU, 16 GiB | 4 of 4 vCPU, 16 GiB |
 | `api` pods | 1 to 3 | 2 to 6 | 3 to 12 |
 | `worker` pods | 0 to 2 | 0 to 5 | 0 to 10 |
 | PostgreSQL | B2s | D2ds_v5 | D4ds_v5 |

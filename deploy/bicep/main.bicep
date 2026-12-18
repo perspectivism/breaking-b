@@ -81,11 +81,17 @@ var namespace = 'breaking-b'
 var release = 'breaking-b'
 var tags = { app: 'breaking-b', 'breaking-b-deployment': deploymentId }
 
+// AKS system pools need at least two nodes and a size with at least 4 vCPUs and 4 GB of memory
+// (https://learn.microsoft.com/azure/aks/use-system-pools#system-and-user-node-pools, retrieved 2026-12-18), so every
+// preset's system pool is two to three of these; the app runs on the preset's own size in the user pool.
+var systemVmSize = 'Standard_D4as_v5'
+
 // Size presets (INF-05, SCL-07): starting points until P3 measures them; the chart's replica ranges come from its
 // own preset files, so both read the same numbers.
 var presets = {
   small: {
     tier: 'Free'
+    systemVmSize: systemVmSize
     vmSize: 'Standard_D2as_v5'
     userMin: 1
     userMax: 3
@@ -96,6 +102,7 @@ var presets = {
   }
   standard: {
     tier: 'Standard'
+    systemVmSize: systemVmSize
     vmSize: 'Standard_D4as_v5'
     userMin: 2
     userMax: 5
@@ -106,6 +113,7 @@ var presets = {
   }
   large: {
     tier: 'Standard'
+    systemVmSize: systemVmSize
     vmSize: 'Standard_D4as_v5'
     userMin: 4
     userMax: 9
@@ -132,7 +140,7 @@ module cluster 'modules/cluster.bicep' = {
     location: location
     tags: tags
     tier: preset.tier
-    systemVmSize: preset.vmSize
+    systemVmSize: preset.systemVmSize
     userVmSize: preset.vmSize
     userMinCount: preset.userMin
     userMaxCount: preset.userMax

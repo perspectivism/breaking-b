@@ -96,10 +96,11 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
         name: 'system'
         mode: 'System'
         vmSize: systemVmSize
-        count: 1
+        // At least two nodes (main.bicep, systemVmSize); deploy.sh's SYSTEM_MIN_NODES and SYSTEM_MAX_NODES match.
+        count: 2
         enableAutoScaling: true
-        minCount: 1
-        maxCount: 2
+        minCount: 2
+        maxCount: 3
         osType: 'Linux'
         osSKU: 'AzureLinux'
         vnetSubnetID: subnet.id

@@ -36,9 +36,9 @@ export SUB RG_ID ME PIPELINE
 
 # A synthetic compiled template: deploy.sh reads only the size presets.
 jq -n '{variables: {presets: {
-  small: {tier: "Free", vmSize: "Standard_Synthetic2", userMin: 1, userMax: 3, dbSku: "Standard_SyntheticDb", dbTier: "Burstable", dbGiB: 32},
-  standard: {tier: "Standard", vmSize: "Standard_Synthetic4", userMin: 2, userMax: 5, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 64},
-  large: {tier: "Standard", vmSize: "Standard_Synthetic4", userMin: 4, userMax: 9, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 128}}}}' \
+  small: {tier: "Free", systemVmSize: "Standard_Synthetic4", vmSize: "Standard_Synthetic2", userMin: 1, userMax: 3, dbSku: "Standard_SyntheticDb", dbTier: "Burstable", dbGiB: 32},
+  standard: {tier: "Standard", systemVmSize: "Standard_Synthetic4", vmSize: "Standard_Synthetic4", userMin: 2, userMax: 5, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 64},
+  large: {tier: "Standard", systemVmSize: "Standard_Synthetic4", vmSize: "Standard_Synthetic4", userMin: 4, userMax: 9, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 128}}}}' \
   >"$WORK/main.json"
 export BB_TEMPLATE_FILE=$WORK/main.json
 
@@ -125,7 +125,9 @@ case "$*" in
   "aks show "*"--query id -o tsv") echo "$RG_ID/providers/Microsoft.ContainerService/managedClusters/aks-synthetic" ;;
   "aks show "*"authorizedIpRanges"*) [[ -f $FAKE/ranges-unreadable && -f $FAKE/pod.yaml ]] && exit 1; cat "$FAKE/ranges.json" ;;
   "aks show "*"provisioningState"*) echo Succeeded ;;
-  "aks show "*"agentPoolProfiles[].count"*) cat "$FAKE/pools.json" 2>/dev/null || echo '[1, 1]' ;;
+  "aks show "*"agentPoolProfiles[].{name: name, vmSize: vmSize, count: count}"*)
+    cat "$FAKE/pools.json" 2>/dev/null ||
+      echo '[{"name": "system", "vmSize": "Standard_Synthetic4", "count": 2}, {"name": "user", "vmSize": "Standard_Synthetic2", "count": 1}]' ;;
   "aks update "*) value=${args##*--api-server-authorized-ip-ranges }; value=${value%% *}
     jq -Rc 'split(",")' <<<"$value" >"$FAKE/ranges.json"; echo "$value" >>"$FAKE/range-history"
     if [[ -f $FAKE/update-fails-once ]]; then rm "$FAKE/update-fails-once"; exit 1; fi ;;
@@ -234,7 +236,7 @@ t1() {
     grep -q "^group create -n rg-synthetic -l eastus2 --tags app=breaking-b breaking-b-deployment=breakingbsyn breaking-b-created-by=breakingbsyn " "$FAKE/az.log" &&
     [[ $(param createdResourceGroup) == true && $(param size) == '"small"' && $(param aiEnabled) == false ]] &&
     [[ $(param admins) == "[{\"objectId\":\"$ME\",\"type\":\"User\"}]" && $(param grantConsent) == true ]] &&
-    [[ $(param budgetAmount) == 300 && $(param budgetEmails) == '["jane@example.com"]' ]] &&
+    [[ $(param budgetAmount) == 500 && $(param budgetEmails) == '["jane@example.com"]' ]] &&
     grep -q "^role assignment create --scope .*/managedClusters/aks-synthetic/namespaces/breaking-b --assignee-object-id $ME .*--role Azure Kubernetes Service RBAC Writer --description breaking-b-deployment=breakingbsyn" "$FAKE/az.log" &&
     grep -q "Resource group: rg-synthetic" "$FAKE/out" && grep -q "teardown.sh --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out" &&
     grep -q "Name prefix: breakingbsyn (deploy.sh --name" "$FAKE/out" &&
@@ -276,13 +278,29 @@ check "--no-deployer-admin without other Admins refuses before anything is creat
 
 world
 jq '.[0].currentValue = 98' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
-t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "needs 4 standardSyntheticFamily vCPU quota in eastus2 to start; 2 are free. Request more" "$FAKE/out"; }
+# Small starts two 4-vCPU system nodes and one 2-vCPU app node: 10 vCPUs.
+t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "needs 10 standardSyntheticFamily vCPU quota in eastus2 to start; 2 are free. Request more" "$FAKE/out"; }
 check "too little vCPU quota stops before anything is created, saying how to fix it (DEP-04, DS-05)" t4
 
 world
-jq '.[0].currentValue = 92' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
-t5() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"Autoscaling can reach 10 vCPUs; 8 of the standardSyntheticFamily vCPU quota"* ]]; }
+jq '.[0].currentValue = 88' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
+# Its maximum is three system nodes and three app nodes: 18 vCPUs.
+t5() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"Autoscaling can reach 18 vCPUs; 12 of the standardSyntheticFamily vCPU quota"* ]]; }
 check "quota for the start but not the autoscaling maximum deploys and records the shortfall for the summary" t5
+
+world
+jq 'map(select(.name != "Standard_Synthetic4"))' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
+t5b() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Standard_Synthetic4 is not offered in eastus2" "$FAKE/out"; }
+check "the system pool's size is checked in the region too, before anything is created (DEP-04, INF-01)" t5b
+
+world
+t5c() {
+  deploy --yes --name breakingbsyn || return 1
+  echo '[{"name": "system", "vmSize": "Standard_Synthetic2", "count": 1}, {"name": "user", "vmSize": "Standard_Synthetic2", "count": 1}]' >"$FAKE/pools.json"
+  ! deploy --yes --name breakingbsyn && [[ $(grep -c "^deployment group create " "$FAKE/az.log") == 1 ]] &&
+    grep -q "The cluster's system node pool runs Standard_Synthetic2; this release needs Standard_Synthetic4" "$FAKE/out"
+}
+check "an update stops before deploying when the cluster's system pool has another size, which AKS cannot change in place (INF-01)" t5c
 
 world
 echo kv-breakingbsyn >"$FAKE/taken"
@@ -474,9 +492,9 @@ check "the summary names the release Flux runs and the deployment's own region (
 
 world
 t15h() {
-  # 100 vCPUs, all in use, 2 of them by this deployment's two 2-vCPU nodes... and 96 by others.
+  # 100 vCPUs, all in use, 10 of them by this deployment's two 4-vCPU and one 2-vCPU nodes.
   deploy --yes --name breakingbsyn || return 1
-  jq '.[0].currentValue = 98 | .[1].currentValue = 98' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
+  jq '.[0].currentValue = 100 | .[1].currentValue = 100' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
   deploy --yes --name breakingbsyn && grep -q "Updating the existing deployment breakingbsyn" "$FAKE/out"
 }
 check "an update counts the nodes the deployment already runs as free quota for it (DEP-04)" t15h
@@ -563,6 +581,15 @@ t19() {
   done
 }
 check "the cost deploy.sh prints for each size matches the Costs page (DEP-05)" t19
+
+t19b() {
+  local pool min max
+  pool=$(awk "/name: 'system'/{p=1} p&&/^      }/{exit} p" "$ROOT/deploy/bicep/modules/cluster.bicep")
+  min=$(grep -Eo 'minCount: [0-9]+' <<<"$pool" | grep -Eo '[0-9]+')
+  max=$(grep -Eo 'maxCount: [0-9]+' <<<"$pool" | grep -Eo '[0-9]+')
+  [[ -n $min && $min -ge 2 ]] && grep -q "^readonly SYSTEM_MIN_NODES=$min SYSTEM_MAX_NODES=$max$" "$DEPLOY"
+}
+check "deploy.sh's system pool size matches the template's, at least the two nodes AKS requires (INF-01, DEP-04)" t19b
 
 world
 t27() {

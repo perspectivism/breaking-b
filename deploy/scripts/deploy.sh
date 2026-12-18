@@ -103,11 +103,12 @@ STAMPED_RELEASE=""
 STAMPED_RELEASE_COMMIT=""
 STAMPED_IMAGE_DIGEST=""
 STAMPED_REPOSITORY=""
-# The system node pool's largest size, from deploy/bicep/modules/cluster.bicep.
-readonly SYSTEM_MAX_NODES=2
+# The system node pool's smallest and largest size, from
+# deploy/bicep/modules/cluster.bicep.
+readonly SYSTEM_MIN_NODES=2 SYSTEM_MAX_NODES=3
 # Monthly estimates in US dollars from docs/specification/costs.md (East US 2,
 # pay as you go, starting node counts, before AI usage).
-cost() { case $1 in small) echo 220 ;; standard) echo 640 ;; large) echo 1050 ;; esac; }
+cost() { case $1 in small) echo 420 ;; standard) echo 770 ;; large) echo 1180 ;; esac; }
 readonly NAMESPACE=breaking-b
 readonly CERTIFICATE=breaking-b
 readonly PROVIDERS=(Microsoft.Consumption Microsoft.ContainerService Microsoft.DBforPostgreSQL Microsoft.KeyVault
@@ -581,35 +582,55 @@ if [[ $TEMPLATE == *.bicep ]]; then
 fi
 PRESET=$(jq -c --arg size "$SIZE" '.variables.presets[$size] | del(.chart)' "$TEMPLATE")
 VM_SIZE=$(jq -r .vmSize <<<"$PRESET")
-SKU=$(az vm list-skus -l "$LOCATION" --size "$VM_SIZE" --resource-type virtualMachines -o json |
-  jq -c --arg size "$VM_SIZE" '[.[] | select(.name == $size)] | first // empty')
-[[ -n $SKU ]] || bb_die "$VM_SIZE is not offered in $LOCATION. Choose another --location."
-jq -e '[.restrictions[]? | select(.type == "Location")] | length == 0' <<<"$SKU" >/dev/null ||
-  bb_die "$VM_SIZE is restricted for this subscription in $LOCATION. Choose another --location, or ask Azure support to lift the restriction."
-if on "$ZONES"; then
-  jq -e '[.locationInfo[]?.zones[]?] | length >= 3' <<<"$SKU" >/dev/null ||
-    bb_die "$VM_SIZE has fewer than three zones in $LOCATION. Choose another --location, or --zone-redundant off."
-fi
-VCPUS=$(jq -r '[.capabilities[]? | select(.name == "vCPUs") | .value] | first' <<<"$SKU")
-FAMILY=$(jq -r .family <<<"$SKU")
-START_VCPUS=$(((1 + $(jq -r .userMin <<<"$PRESET")) * VCPUS))
-MAX_VCPUS=$(((SYSTEM_MAX_NODES + $(jq -r .userMax <<<"$PRESET")) * VCPUS))
+SYSTEM_VM_SIZE=$(jq -r .systemVmSize <<<"$PRESET")
+SKUS=$(for size in $(printf '%s\n' "$SYSTEM_VM_SIZE" "$VM_SIZE" | sort -u); do
+  az vm list-skus -l "$LOCATION" --size "$size" --resource-type virtualMachines -o json
+done | jq -cs --arg user "$VM_SIZE" --arg system "$SYSTEM_VM_SIZE" 'add | map(select(.name == $user or .name == $system))')
+# Each pool's size must be offered, unrestricted and, with zones, in three.
+for size in "$SYSTEM_VM_SIZE" "$VM_SIZE"; do
+  sku=$(jq -c --arg size "$size" 'map(select(.name == $size)) | first // empty' <<<"$SKUS")
+  [[ -n $sku ]] || bb_die "$size is not offered in $LOCATION. Choose another --location."
+  jq -e '[.restrictions[]? | select(.type == "Location")] | length == 0' <<<"$sku" >/dev/null ||
+    bb_die "$size is restricted for this subscription in $LOCATION. Choose another --location, or ask Azure support to lift the restriction."
+  if on "$ZONES"; then
+    jq -e '[.locationInfo[]?.zones[]?] | length >= 3' <<<"$sku" >/dev/null ||
+      bb_die "$size has fewer than three zones in $LOCATION. Choose another --location, or --zone-redundant off."
+  fi
+done
+vcpus() { jq -r --arg size "$1" 'map(select(.name == $size)) | first | [.capabilities[]? | select(.name == "vCPUs") | .value] | first // 0' <<<"$SKUS"; }
+family() { jq -r --arg size "$1" 'map(select(.name == $size)) | first | .family' <<<"$SKUS"; }
+SYSTEM_VCPUS=$(vcpus "$SYSTEM_VM_SIZE")
+VCPUS=$(vcpus "$VM_SIZE")
 USAGE=$(az vm list-usage -l "$LOCATION" -o json)
 # An update already holds its nodes, which the usage counts: they are free
-# for it (DEP-04).
-HELD_VCPUS=0
+# for it (DEP-04). A node pool's size cannot change in place, so an update
+# stops before deploying when the system pool has another size.
+POOLS='[]'
 if ((REDEPLOY)); then
-  HELD_VCPUS=$(az aks show -g "$GROUP" -n "aks-$NAME" --query 'agentPoolProfiles[].count' -o json 2>/dev/null | jq 'add // 0')
-  HELD_VCPUS=$((HELD_VCPUS * VCPUS))
+  POOLS=$(az aks show -g "$GROUP" -n "aks-$NAME" --query 'agentPoolProfiles[].{name: name, vmSize: vmSize, count: count}' -o json 2>/dev/null) || POOLS='[]'
+  held=$(jq -r --arg name system '[.[] | select(.name == $name) | .vmSize] | first // empty' <<<"$POOLS")
+  [[ -z $held || $held == "$SYSTEM_VM_SIZE" ]] ||
+    bb_die "The cluster's system node pool runs $held; this release needs $SYSTEM_VM_SIZE (AKS system pools need at least 4 vCPUs, and a node pool's size cannot change in place). Tear the deployment down and deploy again, or keep the earlier release."
 fi
-for quota in "$FAMILY" cores; do
+# Quota in each family the pools use, and in total.
+for quota in $(printf '%s\n' "$(family "$SYSTEM_VM_SIZE")" "$(family "$VM_SIZE")" | sort -u) cores; do
+  start=0 max=0 held=0
+  if [[ $quota == cores || $quota == "$(family "$SYSTEM_VM_SIZE")" ]]; then
+    start=$((start + SYSTEM_MIN_NODES * SYSTEM_VCPUS)) max=$((max + SYSTEM_MAX_NODES * SYSTEM_VCPUS))
+  fi
+  if [[ $quota == cores || $quota == "$(family "$VM_SIZE")" ]]; then
+    start=$((start + $(jq -r .userMin <<<"$PRESET") * VCPUS)) max=$((max + $(jq -r .userMax <<<"$PRESET") * VCPUS))
+  fi
+  for pool in $(jq -r '.[] | "\(.vmSize)=\(.count)"' <<<"$POOLS"); do
+    [[ $quota == cores || $quota == "$(family "${pool%=*}")" ]] && held=$((held + ${pool#*=} * $(vcpus "${pool%=*}")))
+  done
   free=$(jq -r --arg name "$quota" '[.[] | select(.name.value == $name) | ((.limit | tonumber) - (.currentValue | tonumber))] | first // 0' <<<"$USAGE")
-  free=$((free + HELD_VCPUS))
-  label=$([[ $quota == cores ]] && echo "total regional vCPU" || echo "$FAMILY vCPU")
-  ((free >= START_VCPUS)) ||
-    bb_die "The $SIZE size needs $START_VCPUS $label quota in $LOCATION to start; $free are free. Request more in the Azure portal, Quotas, or choose another --location or --size."
-  ((free >= MAX_VCPUS)) ||
-    attend "Autoscaling can reach $MAX_VCPUS vCPUs; $free of the $label quota in $LOCATION are free, so it stops below its maximum. Request more in the Azure portal, Quotas."
+  free=$((free + held))
+  label=$([[ $quota == cores ]] && echo "total regional vCPU" || echo "$quota vCPU")
+  ((free >= start)) ||
+    bb_die "The $SIZE size needs $start $label quota in $LOCATION to start; $free are free. Request more in the Azure portal, Quotas, or choose another --location or --size."
+  ((free >= max)) ||
+    attend "Autoscaling can reach $max vCPUs; $free of the $label quota in $LOCATION are free, so it stops below its maximum. Request more in the Azure portal, Quotas."
 done
 
 # PostgreSQL 18 and the preset's compute in the region.
@@ -835,7 +856,7 @@ Resource group: $GROUP ($([[ $GROUP_EXISTS == true ]] && echo "existing; reused,
 Region:         $LOCATION
 Name prefix:    $NAME (--name; give it again to update or retry this deployment)
 Deployment ID:  $ID
-Size:           $SIZE: AKS ($(jq -r .tier <<<"$PRESET") tier), $VM_SIZE nodes, $(jq -r .userMin <<<"$PRESET") to $(jq -r .userMax <<<"$PRESET") for the app plus 1 to $SYSTEM_MAX_NODES for the system; PostgreSQL 18 $DB_SKU, $(jq -r .dbGiB <<<"$PRESET") GiB$(on "$ZONES" && echo "; zone-redundant")
+Size:           $SIZE: AKS ($(jq -r .tier <<<"$PRESET") tier), $(jq -r .userMin <<<"$PRESET") to $(jq -r .userMax <<<"$PRESET") $VM_SIZE nodes for the app plus $SYSTEM_MIN_NODES to $SYSTEM_MAX_NODES $SYSTEM_VM_SIZE for the system; PostgreSQL 18 $DB_SKU, $(jq -r .dbGiB <<<"$PRESET") GiB$(on "$ZONES" && echo "; zone-redundant")
 Address:        https://$HOST/ ($([[ -n $DNS_ZONE ]] && echo "record managed in the DNS zone" || echo "you add the DNS record"))
 Release:        $RELEASE ($DIGEST)
 Creates:        virtual network, AKS cluster with Flux, PostgreSQL server, storage account, Key Vault for the certificate,
