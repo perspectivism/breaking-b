@@ -22,6 +22,7 @@ test: ## Run every test
 	scripts/test-ai-setup.sh
 	scripts/test-compose-credentials.sh
 	scripts/test-deploy.sh
+	scripts/test-host-test.sh
 	scripts/build/test-build-metadata.sh
 	scripts/build/test-release.sh
 	scripts/dev/with-test-db.sh scripts/test-rate-limit.sh

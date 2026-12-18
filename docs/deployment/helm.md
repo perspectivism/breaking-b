@@ -120,7 +120,9 @@ The archive's storage is kept (`helm.sh/resource-policy: keep`), so a reinstall 
 
 ## Host test
 
-`scripts/dev/host-test.sh` checks the Compose stack and the chart together on a machine with Docker, before each release and in continuous integration (CI) (K8S-03). It changes nothing of yours: it works from a temporary `git worktree` of the commit under test, under its own Compose project name with throwaway volumes and no published ports, and in a `kind` cluster named after the commit with a temporary kubeconfig, passed to `kind`, `helm` and `kubectl` explicitly. Everything it creates is removed afterwards, also after a failure.
+`scripts/dev/host-test.sh` checks the Compose stack and the chart together on a machine with Docker, before each release and in continuous integration (CI) (K8S-03). It changes nothing of yours: it works from a temporary `git worktree` of the commit under test, under its own Compose project name with throwaway volumes and no published ports, and in a `kind` cluster with a temporary kubeconfig, passed to `kind`, `helm` and `kubectl` explicitly. The project, cluster and image names carry the commit and a random suffix, so two runs never share one. Everything it creates is removed afterwards, also after a failure, and only what it created; a removal that fails fails the run.
+
+Before it starts, it lists the host-run files (the dev container configuration, Dockerfiles, Compose files, `scripts/dev/` and the scripts it runs on the host) changed since the commit of the last run in `.tmp/host-test-result.json`, or all of them the first time, and in a terminal asks whether you reviewed them.
 
 ```bash
 scripts/dev/host-test.sh                      # HEAD, first-release path
@@ -131,8 +133,8 @@ It needs Docker with Compose 2.24 or later, and `kind`, `kubectl`, `helm` and `y
 
 **Steps.**
 
-1. Render everything it will apply: the effective Compose configuration (never printed; it must publish no ports), the `kind` configuration, its own manifests, and the packaged chart for install and for upgrade. `scripts/guards/check-host-config.sh` must pass on all of them.
-2. Compose: build the image from the worktree, tagged `host-test-<commit>`, start the stack, and run the smoke client as a container on the project's network. The image must report a local build: no commit in its build metadata or labels (LIC-07).
+1. Render everything it will apply: the effective Compose configuration (never printed; it must publish no ports), the `kind` configuration, its own manifests, the packaged chart for install and for upgrade, and with `--previous` the previous release's chart, pulled once and installed from that same file. `scripts/guards/check-host-config.sh` must pass on all of them.
+2. Compose: build the image from the worktree, tagged `host-test-<commit>-<suffix>`, start the stack, and run the smoke client as a container on the project's network. The image must report a local build: no commit in its build metadata or labels (LIC-07).
 3. Image: rebuild it from an exported snapshot of the commit with `scripts/build/image.sh`; its build metadata and its revision label must name the commit, with the license and version labels set (LIC-07, K8S-04).
 4. `kind`: create the cluster, load that image, create a namespace that enforces Restricted Pod Security (hook pods included), start a disposable PostgreSQL, install the packaged chart (its hook runs the migrations), run the smoke test, and check that `GET /api/about` names the commit.
 5. Rate limit across pods (SCL-11): within one minute, 60 requests from one identity over two api pods, all accepted; the api scales to three; 130 more over the three, of which exactly 60 are accepted. Every pod adds to one counter in PostgreSQL, so the tolerance is zero. A run that does not fit inside one minute is repeated, at most three times.

@@ -27,7 +27,7 @@
 #   3. Image: rebuilds the image from an exported snapshot of the
 #      candidate (scripts/build/image.sh) and checks its build metadata
 #      and Open Container Initiative (OCI) labels (LIC-07, K8S-04).
-#   4. kind: a cluster named after the candidate, with a temporary
+#   4. kind: a cluster named after the candidate and the run, with a temporary
 #      kubeconfig passed explicitly to kind, helm and kubectl; a test
 #      namespace enforcing Restricted Pod Security (hook pods included);
 #      a disposable PostgreSQL; helm install of the packaged chart, whose
@@ -36,11 +36,16 @@
 #      across pods while the api scales from two to three (SCL-11).
 #      With --previous: the previous release first, then upgrade, smoke,
 #      rollback with the migrated database kept, smoke.
+# Before step 1 it lists the host-run files changed since the commit of
+# the last run (all of them the first time) and, in a terminal, asks
+# whether you reviewed them. Names carry the commit and a random suffix,
+# so two runs never share a cluster, project or image.
 # A failed step first prints its containers or pods, events and last log
 # lines. Afterwards, also after a failure or an interrupt, it removes the
 # cluster, the kubeconfig, the Compose project with its volumes, the
-# test images and the worktree. Your running stack, its volumes and
-# your Kubernetes configuration are never touched.
+# test images and the worktree: only those this run created. A cleanup
+# that fails fails the run. Your running stack, its volumes and your
+# Kubernetes configuration are never touched.
 #
 # Writes .tmp/host-test-result.json: candidate commit, tool versions,
 # timings and pass or fail per step; no credentials.
@@ -78,9 +83,26 @@ short="${commit:0:12}"
 [ -z "$(git -C "$repo" status --porcelain --untracked-files=no)" ] \
   || echo "host-test: note: uncommitted changes are not tested; the candidate is $short."
 
-tag="host-test-$short"
-project="breaking-b-host-test-$short"
-cluster="bb-host-test-$short"
+# The host-run files: what runs on the host, outside every container
+# (K8S-03, AGENTS.md).
+host_paths=(.devcontainer Dockerfile Dockerfile.dockerignore compose.yaml deploy/compose scripts/build/image.sh scripts/dev scripts/guards/check-host-config.sh)
+last="$(jq -r '.commit // empty' "$repo/.tmp/host-test-result.json" 2>/dev/null || true)"
+if [ -n "$last" ] && git -C "$repo" cat-file -e "$last^{commit}" 2>/dev/null; then
+  say "Host-run files changed since the last run (${last:0:12}); full diff: git diff ${last:0:12} $short -- ${host_paths[*]}"
+  git -C "$repo" diff --stat "$last" "$commit" -- "${host_paths[@]}"
+else
+  say "First run: every host-run file"
+  git -C "$repo" ls-tree -r --name-only "$commit" -- "${host_paths[@]}"
+fi
+if [ -t 0 ] && [ -z "${CI:-}" ]; then
+  read -r -p "Have you reviewed these? [y/N] " answer
+  [ "$answer" = y ] || [ "$answer" = yes ] || die "not reviewed; nothing was run."
+fi
+
+run_id="$short-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
+tag="host-test-$run_id"
+project="breaking-b-host-test-$run_id"
+cluster="bb-host-test-$run_id"
 namespace=breaking-b-test
 release=breaking-b
 oci_chart=oci://ghcr.io/perspectivism/charts/breaking-b
@@ -98,8 +120,13 @@ started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 steps_file="$work/steps.jsonl"
 : >"$steps_file"
 failed=0
-compose_up=0
-cluster_up=0
+previous_values=(-f "$work/values-previous.yaml" -f "$tree/scripts/dev/host-test/values.yaml"
+  --set image.repository=ghcr.io/perspectivism/breaking-b --set "image.tag=$previous" --set image.pullPolicy=IfNotPresent)
+
+# Steps run in subshells, so what a run has created is marked with files:
+# cleanup removes only what is marked.
+acquire() { : >"$work/acquired-$1"; }
+acquired() { [ -f "$work/acquired-$1" ]; }
 
 k() { kubectl --kubeconfig "$kubeconfig" -n "$namespace" "$@"; }
 h() { helm --kubeconfig "$kubeconfig" -n "$namespace" "$@"; }
@@ -189,15 +216,21 @@ cleanup() {
   [ "$rc" -eq 0 ] || failed=1
   trap - EXIT INT TERM
   say "Cleaning up"
-  if [ "$compose_up" -eq 1 ]; then
-    dc --profile host-test down --volumes --remove-orphans --timeout 30 >/dev/null 2>&1 || echo "host-test: could not remove Compose project $project." >&2
+  if acquired compose && ! dc --profile host-test down --volumes --remove-orphans --timeout 30 >/dev/null 2>&1; then
+    echo "host-test: could not remove Compose project $project." >&2
+    failed=1
   fi
-  if [ "$cluster_up" -eq 1 ]; then
-    kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig" >/dev/null 2>&1 || echo "host-test: could not delete kind cluster $cluster." >&2
+  if acquired cluster && ! kind delete cluster --name "$cluster" --kubeconfig "$kubeconfig" >/dev/null 2>&1; then
+    echo "host-test: could not delete kind cluster $cluster." >&2
+    failed=1
   fi
-  docker image rm "breaking-b:$tag" >/dev/null 2>&1 || true
-  if [ -d "$tree" ]; then
-    git -C "$repo" worktree remove --force "$tree" >/dev/null 2>&1 || echo "host-test: could not remove worktree $tree." >&2
+  if acquired image && docker image inspect "breaking-b:$tag" >/dev/null 2>&1 && ! docker image rm "breaking-b:$tag" >/dev/null 2>&1; then
+    echo "host-test: could not remove image breaking-b:$tag." >&2
+    failed=1
+  fi
+  if [ -d "$tree" ] && ! git -C "$repo" worktree remove --force "$tree" >/dev/null 2>&1; then
+    echo "host-test: could not remove worktree $tree." >&2
+    failed=1
   fi
   write_result || echo "host-test: could not write .tmp/host-test-result.json." >&2
   rm -rf -- "${work:?}"
@@ -234,12 +267,22 @@ render() {
     helm template "$release" "$work"/breaking-b-*.tgz -n "$namespace" --is-upgrade="$upgrade" \
       --kube-version "$version" "${values[@]}" >"$work/chart-upgrade-$upgrade.yaml"
   done
+  manifests=(--manifests "$tree/scripts/dev/host-test/manifests.yaml"
+    --manifests "$work/chart-upgrade-false.yaml" --manifests "$work/chart-upgrade-true.yaml")
+  # The previous release's chart, pulled once: the file checked here is the
+  # file installed later.
+  if [ -n "$previous" ]; then
+    git -C "$repo" show "v$previous:deploy/helm/breaking-b/tests/values-kind.yaml" >"$work/values-previous.yaml" \
+      || { echo "host-test: no tag v$previous with a kind values file." >&2; return 1; }
+    mkdir -p "$work/previous"
+    helm pull "$oci_chart" --version "$previous" --destination "$work/previous" >/dev/null
+    helm template "$release" "$work"/previous/breaking-b-*.tgz -n "$namespace" \
+      --kube-version "$version" "${previous_values[@]}" >"$work/chart-previous.yaml"
+    manifests+=(--manifests "$work/chart-previous.yaml")
+  fi
   (cd "$tree" && scripts/guards/check-host-config.sh --repo-root "$tree" \
     --compose-json "$work/compose.json" \
-    --kind "$tree/scripts/dev/host-test/kind.yaml" \
-    --manifests "$tree/scripts/dev/host-test/manifests.yaml" \
-    --manifests "$work/chart-upgrade-false.yaml" \
-    --manifests "$work/chart-upgrade-true.yaml")
+    --kind "$tree/scripts/dev/host-test/kind.yaml" "${manifests[@]}")
 }
 
 # ---------------------------------------------------------------------
@@ -248,6 +291,18 @@ render() {
 compose_test() {
   # The synthetic configuration: everything but ingestion, which would
   # download from CMS, and the address printer, which has nothing to show.
+  # Names are this run's own; one already in use stops the run before it
+  # creates anything.
+  if docker image inspect "breaking-b:$tag" >/dev/null 2>&1; then
+    echo "host-test: image breaking-b:$tag already exists." >&2
+    return 1
+  fi
+  if [ -n "$(docker compose ls --all --quiet --filter "name=$project")" ]; then
+    echo "host-test: Compose project $project already exists." >&2
+    return 1
+  fi
+  acquire compose
+  acquire image
   dc up --build --detach app jobs prometheus grafana
   dc --profile host-test run --rm smoke
   dc --profile host-test run --rm smoke sh /smoke/smoke.sh build http://app:8080 local
@@ -285,12 +340,18 @@ snapshot_image() {
 
 compose_down() {
   dc --profile host-test down --volumes --remove-orphans --timeout 30
+  rm -f -- "$work/acquired-compose"
 }
 
 # ---------------------------------------------------------------------
 # 4. kind
 # ---------------------------------------------------------------------
 cluster() {
+  if kind get clusters 2>/dev/null | grep -qxF "$cluster"; then
+    echo "host-test: kind cluster $cluster already exists." >&2
+    return 1
+  fi
+  acquire cluster
   kind create cluster --name "$cluster" --kubeconfig "$kubeconfig" \
     --config "$tree/scripts/dev/host-test/kind.yaml" --wait 180s
   kind load docker-image "breaking-b:$tag" --name "$cluster"
@@ -319,13 +380,7 @@ database() {
 }
 
 install_previous() {
-  local old="$work/values-previous.yaml"
-  git -C "$repo" show "v$previous:deploy/helm/breaking-b/tests/values-kind.yaml" >"$old" \
-    || { echo "host-test: no tag v$previous with a kind values file." >&2; return 1; }
-  h install "$release" "$oci_chart" --version "$previous" -f "$old" \
-    -f "$tree/scripts/dev/host-test/values.yaml" \
-    --set image.repository=ghcr.io/perspectivism/breaking-b --set "image.tag=$previous" \
-    --set image.pullPolicy=IfNotPresent --wait --timeout 15m
+  h install "$release" "$work"/previous/breaking-b-*.tgz "${previous_values[@]}" --wait --timeout 15m
 }
 
 install_candidate() {
@@ -399,12 +454,9 @@ rollback() {
 
 step "Worktree of $short" worktree
 step "Render and check host-run configuration" render
-compose_up=1
 step "Compose: build, start and smoke test" compose_test
 step "Compose: remove the test project" compose_down
-compose_up=0
 step "Image: build from an exported snapshot (LIC-07, K8S-04)" snapshot_image
-cluster_up=1
 step "kind: cluster $cluster" cluster
 step "kind: disposable PostgreSQL and smoke client" database
 if [ -n "$previous" ]; then
