@@ -8427,6 +8427,7 @@ export interface components {
       /** Format: int32 */
       line: number | string;
       original: null | components['schemas']['LineFields'];
+      restriction: null | components['schemas']['LineFlag'];
     };
     JobLineEdit: {
       fields: components['schemas']['LineFields'];
@@ -9357,6 +9358,8 @@ export interface components {
       value: string;
     };
     SearchBody: {
+      /** @description Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code typed into a line or read from a file (WS-05). Code search only. */
+      byCode?: null | boolean;
       /**
        * Format: date
        * @description The date of service; today when omitted.

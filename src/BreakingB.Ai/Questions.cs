@@ -342,16 +342,23 @@ public sealed partial class Questions(Gate gate, DocumentSearch documents, Prici
 
     private async Task<WhatIfBody> PriceAgainAsync(PriceRequestBody request, Reply.Change change, LoadRights rights)
     {
-        var changes = new WhatIfChanges(change.Units, change.Modifiers, change.Setting, change.RentalMonth);
+        // Model text may hold anything, Level I content included: only a known line and values the engine
+        // can take go back to the model and the page (CPT-05).
+        var line = request.Lines.Any(l => l.Id == change.Line) ? change.Line : string.Empty;
+        var changes = new WhatIfChanges(
+            decimal.TryParse(change.Units, NumberStyles.Number, CultureInfo.InvariantCulture, out _) ? change.Units : null,
+            change.Modifiers?.Where(CodeShape.IsLevelTwoModifier).ToList(),
+            change.Setting is "facility" or "nonFacility" or AscSystem.Setting or OppsSystem.Setting ? change.Setting : null,
+            change.RentalMonth);
         if (Changed(request, change) is not { } changed)
         {
-            return new WhatIfBody(change.Line, changes, null, "The changes asked for are not ones Breaking B can price.");
+            return new WhatIfBody(line, changes, null, "The changes asked for are not ones Breaking B can price.");
         }
 
         var outcome = await pricing.PriceAsync(changed with { Include = [] }, rights, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), Channels.Ai);
         return outcome.Result is { } result
-            ? new WhatIfBody(change.Line, changes, result, null)
-            : new WhatIfBody(change.Line, changes, null, outcome.Unpriced?.Detail ?? string.Join(" ", outcome.Errors.Select(e => e.Message)));
+            ? new WhatIfBody(line, changes, result, null)
+            : new WhatIfBody(line, changes, null, outcome.Unpriced?.Detail ?? string.Join(" ", outcome.Errors.Select(e => e.Message)));
     }
 
     /// <summary>The request with one line changed, or null when the change names no line or is not a valid one.</summary>

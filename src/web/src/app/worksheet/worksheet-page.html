@@ -27,6 +27,7 @@
 <app-paste-rows
   #paste
   [date]="store.searchDate()"
+  [dateMarked]="store.searchDateMarked()"
   [existing]="filledLines()"
   (added)="store.addRows($event)"
 />

@@ -136,8 +136,12 @@ export class Api {
     });
   }
 
-  searchCodes(q: string, date: string): Observable<Schemas['SearchResponse']> {
-    return this.http.post<Schemas['SearchResponse']>('/api/v1/codes/search', { q, date });
+  /** With byCode, the text is looked up as a code only, never by meaning (WS-05). */
+  searchCodes(q: string, date: string, byCode = false): Observable<Schemas['SearchResponse']> {
+    return this.http.post<Schemas['SearchResponse']>(
+      '/api/v1/codes/search',
+      byCode ? { q, date, byCode } : { q, date },
+    );
   }
 
   /** Modifiers in effect on a date, by code or description (MOD-02). */

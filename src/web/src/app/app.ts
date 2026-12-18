@@ -6,6 +6,7 @@ import { SetupWizard } from './admin/setup-wizard';
 import { Api, type Schemas } from './api/api';
 import { AccountService } from './core/account';
 import { PhraseLookup } from './lookup/phrase-lookup';
+import { today } from './worksheet/model';
 import { Status } from './shared/status';
 import { HelpPanel } from './shell/help-panel';
 import { typing } from './shell/shortcuts';
@@ -105,7 +106,9 @@ export class App {
 
   /** Search with Foundry, chosen in search: the phrase, editable, then the preview (AI-04). */
   protected lookUp(phrase: string, items: readonly Schemas['SearchItem'][]): void {
-    this.lookupStart.set({ phrase, date: this.worksheet.searchDate(), items });
+    // A date from an upload is never sent to web search, so the lookup then asks for today (BULK-08).
+    const date = this.worksheet.searchDateMarked() ? today() : this.worksheet.searchDate();
+    this.lookupStart.set({ phrase, date, items });
   }
 
   /** Load data for the date, chosen in search: the worksheet says how the load goes (SRCH-02). */

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Jobs;
+using BreakingB.Bulk.Pricing;
 using BreakingB.Bulk.Reading;
 using BreakingB.Engine;
 using BreakingB.Pricing.Contract;
@@ -81,6 +82,31 @@ public static class ReconciliationFiles
     ];
 
     public static ReconciliationResult Read(string json) => JsonSerializer.Deserialize<ReconciliationResult>(json, JobStore.Json)!;
+
+    /// <summary>
+    /// A stored row as it may be served now (CPT-10): while exports do not serve CPT content, a row that compared a line
+    /// priced with a Level I code or modifier has no comparable estimate, as if the line had been held. The codes and
+    /// amounts from the files stay: they are the caller's own.
+    /// </summary>
+    public static ReconciliationResult Served(ReconciliationResult row, bool levelOne) =>
+        levelOne || row is not { Kind: "matched", Priced: { } priced } || !(CodeShape.IsLevelOne(priced.Code) || priced.Modifiers.Any(CodeShape.IsLevelOneModifier))
+            ? row
+            : row with
+            {
+                Status = ResultWriter.Reason(new Reason(ReasonCodes.NoComparableEstimate)),
+                Reasons = [new ReasonBody(JobLines.LevelOneOff.Reason, JobLines.LevelOneOff.Text)],
+                Comparisons = [],
+                BundleId = null,
+            };
+
+    /// <summary>Stored rows as JSON, as they may be served now.</summary>
+    public static async IAsyncEnumerable<string> Served(IAsyncEnumerable<string> rows, bool levelOne)
+    {
+        await foreach (var json in rows)
+        {
+            yield return levelOne ? json : JsonSerializer.Serialize(Served(Read(json), levelOne), JobStore.Json);
+        }
+    }
 
     /// <summary>A row without the estimate's steps, as pages and downloads show it unless asked for.</summary>
     public static ReconciliationResult WithoutTraces(ReconciliationResult row) =>

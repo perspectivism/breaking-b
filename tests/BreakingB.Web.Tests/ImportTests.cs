@@ -124,6 +124,54 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         return header.Zip(row).ToDictionary(p => p.First, p => p.Second);
     }
 
+    [Fact]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "DESC-01")]
+    public async Task A_pasted_code_is_described_by_a_lookup_that_never_reaches_AI()
+    {
+        var page = await OpenAsync();
+        var sent = Bodies(page);
+        await PasteAsync(page, $"HCPCS\tMod\tDOS\n{Cane}\tNU\t{Day}\n", "Add 1 of 1 line");
+        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Cane);
+
+        // The description lookup for the line's code asks for a lookup by code only (WS-05).
+        await Expect(page.GetByText("Synthetic cane").First).ToBeVisibleAsync();
+        var lookups = sent().Where(b => b.Contains("/codes/search", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(lookups);
+        Assert.All(lookups, b => Assert.Contains("\"byCode\":true", b, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "WS-07")]
+    public async Task A_date_taken_from_pasted_rows_stays_marked_on_the_lines_that_take_it()
+    {
+        var page = await OpenAsync();
+
+        // A row with a date, then a row without one, which takes the worksheet's date: the pasted one.
+        await PasteAsync(page, $"HCPCS\tMod\tDOS\n{Cane}\tNU\t{Day}\n", "Add 1 of 1 line");
+        await PasteAsync(page, $"HCPCS\tMod\n{Cane}\tNU\n", "Add 1 of 1 line");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+        await page.GetByLabel("Line 3 code").FillAsync(Cane);
+
+        // With the pasted lines gone, the typed line still has the pasted date, so it is still never saved (WS-05).
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Cane);
+        await Expect(page.GetByLabel("Line 2 code")).ToHaveCountAsync(0);
+        await page.WaitForTimeoutAsync(500);
+        Assert.Null(await Draft(page));
+    }
+
+    private static async Task PasteAsync(IPage page, string rows, string add)
+    {
+        await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
+        await dialog.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync(rows);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = add }).ClickAsync();
+        await Expect(dialog).ToBeHiddenAsync();
+    }
+
     private async Task<IPage> OpenAsync(int width = 1280)
     {
         var page = await web.OpenAsync(width, identity: $"import-{Guid.NewGuid():N}");

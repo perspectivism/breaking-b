@@ -482,6 +482,53 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
 
     [Fact]
     [Trait("Req", "AI-04")]
+    [Trait("Req", "BULK-08")]
+    public async Task A_search_with_Foundry_never_sends_a_date_the_worksheet_took_from_pasted_rows()
+    {
+        // A synthetic pasted date, other than the browser's today.
+        const string Pasted = "2025-02-03";
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var page = await web.OpenAsync(1280, identity: $"user-{Guid.NewGuid():N}");
+            await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+            var sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            page.Request += (_, request) =>
+            {
+                if (request.Url.Contains("/api/", StringComparison.Ordinal) && request.Url.Contains("lookup", StringComparison.OrdinalIgnoreCase))
+                {
+                    sent.Enqueue(request.PostData ?? string.Empty);
+                }
+            };
+            await page.GotoAsync("/");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows" }).ClickAsync();
+            var paste = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
+            await paste.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync($"HCPCS\tDOS\n{TestWorld.Cane}\t{Pasted}\n");
+            await paste.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 line" }).ClickAsync();
+            await Expect(page.GetByLabel("Line 1 date of service")).ToHaveValueAsync(Pasted);
+
+            await page.GetByLabel("Search for a code or a service").FillAsync("cane any material");
+            var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
+            await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
+            await options.Last.ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Preview what is sent" }).ClickAsync();
+            await Expect(dialog.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" })).ToBeVisibleAsync();
+
+            // The lookup asks for today, never the pasted date or its year (BULK-08).
+            var bodies = sent.ToList();
+            Assert.NotEmpty(bodies);
+            Assert.All(bodies, b => Assert.DoesNotContain(Pasted, b, StringComparison.Ordinal));
+            Assert.Contains(bodies, b => b.Contains("2026-05-01", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "AI-04")]
     [Trait("Req", "ENG-13")]
     [Trait("Req", "EXP-09")]
     public async Task A_missing_rate_is_looked_up_from_the_result_and_used_only_when_chosen()

@@ -26,6 +26,7 @@ import {
   claimWorksheet,
   countOf,
   mixedProviderTypes,
+  restrictedLines,
   formatName,
   resultRow,
   stateKind,
@@ -370,6 +371,14 @@ export class JobPage implements OnInit {
     }
     const page = await firstValueFrom(this.api.claims(this.id(), claim - 1, false, 1));
     const found = page.claims.find((c) => Number(c.claim) === claim);
+    const restricted = found ? restrictedLines(found) : null;
+    if (found?.lines.every((l) => l.restriction)) {
+      this.notice.set(restricted);
+      return;
+    }
+    if (restricted && !this.document.defaultView?.confirm(`${restricted} Open the rest?`)) {
+      return;
+    }
     const mixed = found ? mixedProviderTypes(found) : null;
     if (mixed && !this.document.defaultView?.confirm(`${mixed} Open it anyway?`)) {
       return;

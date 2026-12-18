@@ -5245,7 +5245,8 @@ Response `200`:
             "reason": "missing_input",
             "text": "Needs modifiers: CMS publishes a separate amount for each of these.",
             "input": "modifiers"
-          }
+          },
+          "restriction": null
         }
       ]
     }
@@ -7128,6 +7129,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `fields` | [LineFields](#linefields) | yes |  |
 | `original` | [LineFields](#linefields) | yes |  |
 | `flag` | [LineFlag](#lineflag) | yes |  |
+| `restriction` | [LineFlag](#lineflag) | yes |  |
 
 ### JobLineEdit
 
@@ -8045,6 +8047,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | --- | --- | --- | --- |
 | `q` | string |  | A code, part of one, or words from its description; at most 100 characters. |
 | `date` | string (date) |  | The date of service; today when omitted. |
+| `byCode` | boolean |  | Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code typed into a line or read from a file (WS-05). Code search only. |
 
 ### SearchItem
 

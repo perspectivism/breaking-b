@@ -128,6 +128,10 @@ export class WorksheetStore {
   readonly found = signal<ReadonlyMap<string, Schemas['SearchItem']>>(new Map());
   /** The date search looks codes up for: the first line's date of service, or today. */
   readonly searchDate = computed(() => this.worksheet().lines[0]?.dateOfService || today());
+  /** Whether that date came from an upload: it is then never sent to AI or web search (WS-05, BULK-08). */
+  readonly searchDateMarked = computed(
+    () => this.worksheet().lines[0]?.uploadMarked.includes('dateOfService') ?? false,
+  );
 
   readonly markers = computed(() => markers(this.worksheet(), this.priced()?.worksheet ?? null));
   readonly problems = computed(() => problems(this.worksheet()));
@@ -551,7 +555,8 @@ export class WorksheetStore {
       untracked(() => {
         this.found.update((f) => new Map(f).set(code, pending));
       });
-      this.api.searchCodes(code, line.dateOfService || today()).subscribe({
+      // As a code only: a line's code may come from a file, so it is never sent to an AI model (WS-05).
+      this.api.searchCodes(code, line.dateOfService || today(), true).subscribe({
         next: (r) => {
           const item = r.items.find((i) => i.code === code);
           if (item) {

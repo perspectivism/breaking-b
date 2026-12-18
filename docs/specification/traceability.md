@@ -106,7 +106,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | CPT-07 | B2, B11 | all modules | integration, CI check | `docs/data-licensing.md` |
 | CPT-08 | B2 | Ingestion | gate review | `docs/data-licensing.md` |
 | CPT-09 | B2, B3, B8, C3, C4, E1, E2 | Ingestion, Admin | ingestion, API | `docs/data-licensing.md` |
-| CPT-10 | B8, B9, B10 | Admin, Catalog | integration, API | `docs/data-licensing.md` |
+| CPT-10 | B8, B9, B10 | Admin, Bulk, Catalog | integration, API, bulk | `docs/data-licensing.md` |
 | CPT-11 | F1 | Admin, Ingestion, Engine, Catalog, AI | unit, ingestion, API, web, licensed | `docs/data-licensing.md` |
 | CPT-12 | F1 | Admin, Engine, Ingestion, Pricing | unit, ingestion, database, API, licensed | `docs/data-licensing.md`, `docs/payment-systems/contractor-fees.md`, `docs/adr/0050-contractor-terms-before-use.md` |
 | MOD-01 | B3 | Catalog | catalog | `docs/reference/dataset-inventory.md` |

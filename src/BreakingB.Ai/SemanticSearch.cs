@@ -28,11 +28,13 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
     // The usual constant of reciprocal rank fusion: a lower rank still counts, without one list dominating.
     private const int FusionK = 60;
 
-    public async Task<SearchResponse> CodesAsync(string q, DateOnly date, CancellationToken cancellationToken)
+    public async Task<SearchResponse> CodesAsync(string q, DateOnly date, CancellationToken cancellationToken, bool byCode = false)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var found = await text.CodesAsync(q, date);
-        if (!HasWords(q))
+
+        // A code looked up as one, such as a value read from a file, may hold anything: it never goes to Foundry (WS-05).
+        if (byCode || !HasWords(q))
         {
             return found;
         }

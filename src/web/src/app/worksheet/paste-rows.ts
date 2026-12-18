@@ -108,6 +108,8 @@ import { columnSummary, mostLines, parseRows } from './rows';
 export class PasteRows {
   /** The date of service for rows without one. */
   readonly date = input.required<string>();
+  /** Whether that date came from an upload, so rows that take it are marked too (WS-05). */
+  readonly dateMarked = input(false);
   /** How many lines the worksheet already has. */
   readonly existing = input.required<number>();
   readonly added = output<LineDraft[]>();
@@ -120,7 +122,7 @@ export class PasteRows {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
   protected readonly parsed = computed(() =>
-    this.text().trim() === '' ? null : parseRows(this.text(), this.date()),
+    this.text().trim() === '' ? null : parseRows(this.text(), this.date(), this.dateMarked()),
   );
   protected readonly keptColumns = computed(() =>
     (this.parsed()?.columns ?? []).filter((c) => c.kept),

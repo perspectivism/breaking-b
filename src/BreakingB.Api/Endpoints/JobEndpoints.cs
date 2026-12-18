@@ -423,7 +423,7 @@ public static class JobEndpoints
         var size = count ?? MostClaimsPerPage;
         var rows = await JobStore.InputsAsync(connection, id, Math.Max(after ?? 0, 0), size, flagged == true);
         var claims = rows.GroupBy(r => r.Claim).Select(g => new JobClaimBody(
-            g.Key, g.First().ControlNumber, [.. g.Select(r => new JobInputLine(r.Line, r.Fields, r.Original, r.Flag))])).ToList();
+            g.Key, g.First().ControlNumber, [.. g.Select(r => new JobInputLine(r.Line, r.Fields, r.Original, r.Flag, r.Restriction))])).ToList();
         return TypedResults.Ok(new JobClaimsBody(claims, claims.Count == size ? claims[^1].Claim : null));
     }
 
@@ -483,7 +483,7 @@ public static class JobEndpoints
     {
         await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
         return await JobStore.FindAsync(connection, id, Caller.From(context.User).Id, clock.GetUtcNow()) is { } job
-            ? TypedResults.Ok(JobSummary.Of(job, await JobStore.SummaryAsync(connection, id)))
+            ? TypedResults.Ok(JobSummary.Of(job, await JobStore.SummaryAsync(connection, id, await ExportsServeLevelOneAsync(connection, clock))))
             : TypedResults.NotFound();
     }
 
@@ -526,9 +526,10 @@ public static class JobEndpoints
         }
 
         var size = count ?? 100;
-        var rows = await JobStore.ResultsAsync(connection, id, cursor, size, status, flagged, reason, flaggedFirst: true);
+        var levelOne = await ExportsServeLevelOneAsync(connection, clock);
+        var rows = await JobStore.ResultsAsync(connection, id, cursor, size, status, flagged, reason, flaggedFirst: true, levelOne);
         var next = rows.Count == size ? $"{(rows[^1].Flagged ? 1 : 0)}.{rows[^1].Claim}.{rows[^1].Line}" : null;
-        return TypedResults.Ok(new JobResultsBody([.. rows.Select(r => ResultFiles.WithoutTraces(ResultFiles.Read(r.Result)))], next));
+        return TypedResults.Ok(new JobResultsBody([.. rows.Select(r => ResultFiles.WithoutTraces(ResultFiles.Served(ResultFiles.Read(r.Result), levelOne)))], next));
     }
 
     private static async Task<IResult> SummaryCsvAsync(Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock)
@@ -544,7 +545,7 @@ public static class JobEndpoints
             return NotComplete(job.State);
         }
 
-        var csv = ResultFiles.SummaryCsv(JobSummary.Of(job, await JobStore.SummaryAsync(connection, id)));
+        var csv = ResultFiles.SummaryCsv(JobSummary.Of(job, await JobStore.SummaryAsync(connection, id, await ExportsServeLevelOneAsync(connection, clock))));
         return TypedResults.File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"job-{id}-summary.csv");
     }
 
@@ -555,6 +556,7 @@ public static class JobEndpoints
     {
         var owner = Caller.From(context.User).Id;
         JobSummary summary;
+        bool levelOne;
         await using (var connection = await database.OpenConnectionAsync(context.RequestAborted))
         {
             if (await JobStore.FindAsync(connection, id, owner, clock.GetUtcNow()) is not { } job)
@@ -567,18 +569,26 @@ public static class JobEndpoints
                 return NotComplete(job.State);
             }
 
-            summary = JobSummary.Of(job, await JobStore.SummaryAsync(connection, id));
+            levelOne = await ExportsServeLevelOneAsync(connection, clock);
+            summary = JobSummary.Of(job, await JobStore.SummaryAsync(connection, id, levelOne));
         }
 
         return TypedResults.Stream(
             async output =>
             {
                 await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
-                await write(JobStore.AllResultsAsync(connection, id), summary, output, context.RequestAborted);
+                await write(ResultFiles.Served(JobStore.AllResultsAsync(connection, id), levelOne), summary, output, context.RequestAborted);
             },
             contentType,
             $"job-{id}-{name}");
     }
+
+    /// <summary>
+    /// Whether exports serve CPT content now, read when results are served and not only when the job was priced, so
+    /// turning exports off withholds Level I lines already priced (CPT-10).
+    /// </summary>
+    internal static async Task<bool> ExportsServeLevelOneAsync(NpgsqlConnection connection, TimeProvider clock) =>
+        (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).Serving.Exports;
 
     internal static ProblemHttpResult NotComplete(string state) => TypedResults.Problem(
         title: "Not complete", detail: $"Downloads are ready when the job is complete; this one is {state}.",
@@ -674,7 +684,8 @@ public sealed record JobInputLine(
     int Line,
     LineFields Fields,
     [property: Description("The values first read, when a review edit changed them.")] LineFields? Original,
-    [property: Description("Why the line needs review, or null.")] LineFlag? Flag);
+    [property: Description("Why the line needs review, or null.")] LineFlag? Flag,
+    [property: Description("Why the line cannot be priced as it was read, whatever review edits, or null (EDI-07). The worksheet leaves such a line out.")] LineFlag? Restriction);
 
 public sealed record JobResultsBody(
     IReadOnlyList<JobLineResult> Lines,

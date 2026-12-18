@@ -184,6 +184,31 @@ public static class ResultFiles
 
     public static JobLineResult Read(string json) => JsonSerializer.Deserialize<JobLineResult>(json, JobStore.Json)!;
 
+    /// <summary>
+    /// A stored line as it may be served now (CPT-10): while exports do not serve CPT content, a line priced with a Level I
+    /// code or modifier is unavailable, without its estimates and traces, as if it had been held when the job was priced.
+    /// Its input stays: it is the caller's own.
+    /// </summary>
+    public static JobLineResult Served(JobLineResult line, bool levelOne) =>
+        levelOne || !JobLines.IsLevelOne(line.Input) ? line : line with
+        {
+            Flag = line.Flag ?? JobLines.LevelOneOff,
+            Status = "unavailable",
+            Reason = new ReasonBody(JobLines.LevelOneOff.Reason, JobLines.LevelOneOff.Text),
+            Requested = null,
+            Provisional = null,
+            BundleId = null,
+        };
+
+    /// <summary>Stored lines as JSON, as they may be served now.</summary>
+    public static async IAsyncEnumerable<string> Served(IAsyncEnumerable<string> results, bool levelOne)
+    {
+        await foreach (var json in results)
+        {
+            yield return levelOne ? json : JsonSerializer.Serialize(Served(Read(json), levelOne), JobStore.Json);
+        }
+    }
+
     /// <summary>A line without its traces, as pages and downloads show it unless traces are asked for.</summary>
     public static JobLineResult WithoutTraces(JobLineResult line) => line with
     {

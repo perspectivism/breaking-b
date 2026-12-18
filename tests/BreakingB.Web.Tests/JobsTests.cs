@@ -78,6 +78,40 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     }
 
     [Fact]
+    [Trait("Req", "EDI-07")]
+    [Trait("Req", "WS-05")]
+    public async Task A_line_the_job_cannot_price_as_read_stays_out_of_the_worksheet_and_the_page_says_so()
+    {
+        var page = await OpenAsync($"user-{Guid.NewGuid():N}");
+        await page.GotoAsync("/jobs");
+
+        // The second line counts minutes (SV103 MJ), which this version does not price, whatever review edits.
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
+            .. Synthetic837.Line(2, TestWorld.Drug, units: "30", unitBasis: "MJ"),
+        ];
+        await AddAsync(page, Synthetic837.File(body), "claims.txt");
+        await Expect(page.GetByText("Ready for review")).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync();
+        await web.RunJobsAsync();
+        await page.ReloadAsync();
+
+        string? told = null;
+        page.Dialog += (_, dialog) =>
+        {
+            told = dialog.Message;
+            _ = dialog.AcceptAsync();
+        };
+        await page.GetByRole(AriaRole.Button, new() { Name = "Open claim 1 in the worksheet" }).ClickAsync();
+        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(TestWorld.Drug);
+        await Expect(page.GetByLabel("Line 2 code")).ToHaveCountAsync(0);
+        Assert.Equal(
+            "Line 2 of claim 1 stays out of the worksheet: the line counts anesthesia minutes, which this version does not price. Open the rest?",
+            told);
+    }
+
+    [Fact]
     [Trait("Req", "BULK-01")]
     [Trait("Req", "BULK-05")]
     [Trait("Req", "ENG-12")]

@@ -142,6 +142,11 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var edited = Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines")[1];
         Assert.Equal("not_implemented_in_release", edited.GetProperty("flag").GetProperty("reason").GetString());
 
+        // The page is told, so opening the claim in the worksheet leaves the line out (WS-05).
+        Assert.Equal("not_implemented_in_release", edited.GetProperty("restriction").GetProperty("reason").GetString());
+        var first = Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines")[0];
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("restriction").ValueKind);
+
         await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
         await api.RunJobsAsync();
         var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToList();
@@ -564,6 +569,39 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
 
         static string Allowed(List<JsonElement> lines, int claim) =>
             lines.Single(l => l.GetProperty("claim").GetInt32() == claim).GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()!;
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-10")]
+    public async Task A_Level_I_line_priced_while_exports_were_on_is_withheld_once_they_are_off()
+    {
+        var client = api.As("owner-exports-off");
+        var location = (await UploadAsync(client, DrugCsv, "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+
+        // Stands for a line priced while an Admin served CPT content in exports, which is now off: the stored result
+        // keeps its estimate and trace. A CPT-shaped code, built here so no file holds one; synthetic.
+        var levelOne = string.Concat("9", "9", "9", "9", "9");
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Cancel))
+        {
+            await connection.ExecuteAsync(
+                "UPDATE job.job_result SET result = jsonb_set(result, '{input,code}', to_jsonb(@levelOne::text)) WHERE job_id = @job",
+                new { levelOne, job = Guid.Parse(location.Split('/')[^1]) });
+        }
+
+        var line = Assert.Single((await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        Assert.Equal("unavailable", line.GetProperty("status").GetString());
+        Assert.Equal(ReasonCodes.CptContentDisabled, line.GetProperty("reason").GetProperty("reason").GetString());
+        Assert.Equal(JsonValueKind.Null, line.GetProperty("requested").ValueKind);
+        Assert.Empty((await (await client.Get(location + "/summary")).JsonAsync()).GetProperty("totals").EnumerateArray());
+
+        foreach (var file in new[] { "results.csv", "results.json?trace=true", "results.ndjson?trace=true" })
+        {
+            var text = await (await client.Get($"{location}/{file}")).Content.ReadAsStringAsync(Cancel);
+            Assert.Contains(ReasonCodes.CptContentDisabled, text, StringComparison.Ordinal);
+            Assert.DoesNotContain("30.00", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"steps\"", text, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

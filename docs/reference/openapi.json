@@ -10583,7 +10583,8 @@
           "line",
           "fields",
           "original",
-          "flag"
+          "flag",
+          "restriction"
         ],
         "type": "object",
         "properties": {
@@ -10616,6 +10617,17 @@
               },
               {
                 "description": "Why the line needs review, or null.",
+                "$ref": "#/components/schemas/LineFlag"
+              }
+            ]
+          },
+          "restriction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Why the line cannot be priced as it was read, whatever review edits, or null (EDI-07). The worksheet leaves such a line out.",
                 "$ref": "#/components/schemas/LineFlag"
               }
             ]
@@ -14165,6 +14177,13 @@
             ],
             "description": "The date of service; today when omitted.",
             "format": "date"
+          },
+          "byCode": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code typed into a line or read from a file (WS-05). Code search only."
           }
         }
       },

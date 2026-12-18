@@ -228,7 +228,9 @@ public sealed class QuestionTests : IAsyncLifetime
     [Trait("Req", "AI-01")]
     public async Task A_change_the_engine_cannot_price_is_said_and_never_sent_as_Level_I()
     {
-        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line = "1", units = (string?)null, modifiers = new[] { 25.ToString("D2", System.Globalization.CultureInfo.InvariantCulture) }, setting = (string?)null, rentalMonth = (int?)null } });
+        // A Level I modifier in the shape of one, built at run time; the model proposes it.
+        var levelOne = 25.ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line = "1", units = (string?)null, modifiers = new[] { levelOne }, setting = (string?)null, rentalMonth = (int?)null } });
         Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
 
         var answer = await (await _client.Post(Path, new { question = "What if a modifier changed?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
@@ -237,6 +239,11 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.NotNull(answer.GetProperty("priceAgain").GetProperty("problem").GetString());
         Assert.True(answer.GetProperty("noSource").GetBoolean());
         Assert.Equal(Questions.NoSourceText, answer.GetProperty("answer")[0].GetProperty("text").GetString());
+
+        // The rejected modifier goes neither back to the model nor to the page (CPT-05, CPT-10).
+        Assert.Equal(2, Responses.Count());
+        Assert.DoesNotContain($"\"{levelOne}\"", Responses.Last(), StringComparison.Ordinal);
+        Assert.DoesNotContain(answer.GetProperty("priceAgain").GetProperty("changes").GetProperty("modifiers").EnumerateArray(), m => m.GetString() == levelOne);
     }
 
     [Fact]

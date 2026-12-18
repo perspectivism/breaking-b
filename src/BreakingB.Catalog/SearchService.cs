@@ -12,6 +12,9 @@ public sealed record SearchBody
 
     [Description("The date of service; today when omitted.")]
     public DateOnly? Date { get; init; }
+
+    [Description("Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code typed into a line or read from a file (WS-05). Code search only.")]
+    public bool? ByCode { get; init; }
 }
 
 public sealed record SearchResponse(IReadOnlyList<SearchItem> Items, [property: Description("Always null in this version: the first 20 are all there is.")] string? Next)

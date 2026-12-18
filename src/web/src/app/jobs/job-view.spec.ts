@@ -5,6 +5,7 @@ import {
   claimWorksheet,
   countOf,
   mixedProviderTypes,
+  restrictedLines,
   resultRow,
   shownEstimate,
   stateKind,
@@ -83,7 +84,7 @@ describe('job view', () => {
     const claim = {
       claim: 3,
       controlNumber: null,
-      lines: [{ line: 1, fields: cane, flag: null, original: null }],
+      lines: [{ line: 1, fields: cane, flag: null, original: null, restriction: null }],
     } satisfies Schemas['JobClaimBody'];
     const worksheet = claimWorksheet(claim);
     expect(worksheet.state).toBe('ZZ');
@@ -111,6 +112,7 @@ describe('job view', () => {
           fields: { ...cane, providerType },
           flag: null,
           original: null,
+          restriction: null,
         })),
       });
     const agreed = claim('nursePractitioner', 'nursePractitioner');
@@ -134,6 +136,7 @@ describe('job view', () => {
         fields: { ...cane, providerType },
         flag: null,
         original: null,
+        restriction: null,
       })),
     });
     expect(mixedProviderTypes(claim('nursePractitioner', 'nursePractitioner'))).toBeNull();
@@ -148,6 +151,7 @@ describe('job view', () => {
         fields: { ...cane, setting },
         flag: null,
         original: null,
+        restriction: null,
       })),
     };
     expect(mixedProviderTypes(places)).toBe(
@@ -156,20 +160,59 @@ describe('job view', () => {
     expect(claimWorksheet(places).setting).toBe('');
   });
 
+  it('leaves out of the worksheet a line the job cannot price as it was read [EDI-07, WS-05]', () => {
+    const minutes = {
+      reason: 'not_implemented_in_release',
+      text: 'The line counts anesthesia minutes, which this version does not price.',
+    };
+    const claim = {
+      claim: 6,
+      controlNumber: null,
+      lines: [
+        { line: 1, fields: cane, flag: null, original: null, restriction: null },
+        // Edited in review to one unit: the restriction stays, so the worksheet must not price it as one.
+        {
+          line: 2,
+          fields: { ...cane, units: '1' },
+          flag: minutes,
+          original: { ...cane, units: '30' },
+          restriction: minutes,
+        },
+      ],
+    } satisfies Schemas['JobClaimBody'];
+    expect(claimWorksheet(claim).lines).toHaveLength(1);
+    expect(restrictedLines(claim)).toBe(
+      'Line 2 of claim 6 stays out of the worksheet: the line counts anesthesia minutes, which this version does not price.',
+    );
+    expect(restrictedLines({ ...claim, lines: [claim.lines[0]] })).toBeNull();
+  });
+
   it('asks review for a rental month or patients only where a line needs or has one [BULK-01]', () => {
     const bed = { ...cane, code: 'E0260', modifiers: ['RR'] };
     const claim = (lines: Schemas['JobClaimBody']['lines']) =>
       ({ claim: 1, controlNumber: null, lines }) satisfies Schemas['JobClaimBody'];
     const needs = (input: string) => ({ reason: 'missing_input', text: 'Needs it.', input });
-    expect(choices(claim([{ line: 1, fields: cane, flag: null, original: null }]))).toEqual([]);
     expect(
-      choices(claim([{ line: 1, fields: bed, flag: needs('rentalMonth'), original: null }])),
+      choices(claim([{ line: 1, fields: cane, flag: null, original: null, restriction: null }])),
+    ).toEqual([]);
+    expect(
+      choices(
+        claim([
+          { line: 1, fields: bed, flag: needs('rentalMonth'), original: null, restriction: null },
+        ]),
+      ),
     ).toEqual(['rentalMonth']);
     expect(
       choices(
         claim([
-          { line: 1, fields: { ...cane, patients: 2 }, flag: null, original: null },
-          { line: 2, fields: bed, flag: needs('rentalMonth'), original: null },
+          {
+            line: 1,
+            fields: { ...cane, patients: 2 },
+            flag: null,
+            original: null,
+            restriction: null,
+          },
+          { line: 2, fields: bed, flag: needs('rentalMonth'), original: null, restriction: null },
         ]),
       ),
     ).toEqual(['rentalMonth', 'patients']);
@@ -179,7 +222,15 @@ describe('job view', () => {
     const claim = {
       claim: 1,
       controlNumber: null,
-      lines: [{ line: 1, fields: { ...cane, rentalMonth: 2 }, flag: null, original: null }],
+      lines: [
+        {
+          line: 1,
+          fields: { ...cane, rentalMonth: 2 },
+          flag: null,
+          original: null,
+          restriction: null,
+        },
+      ],
     } satisfies Schemas['JobClaimBody'];
     const first = claimWorksheet(claim).lines[0];
     expect(first.rentalMonth).toBe('2');

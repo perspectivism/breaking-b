@@ -203,12 +203,37 @@ function shared(
   return values.size === 1 ? [...values][0] : '';
 }
 
+/** The claim with only the lines the worksheet may price: not those the job cannot price as read (EDI-07). */
+function priceable(claim: Schemas['JobClaimBody']): Schemas['JobClaimBody'] {
+  return { ...claim, lines: claim.lines.filter((l) => !l.restriction) };
+}
+
+/**
+ * What to tell before a claim opens in the worksheet when some of its lines cannot be priced as they were read, such as
+ * minutes or days (EDI-07): those stay out, whatever review edited, so the worksheet never prices them as units. Null
+ * when there are none.
+ */
+export function restrictedLines(claim: Schemas['JobClaimBody']): string | null {
+  const told = claim.lines
+    .filter((l) => l.restriction)
+    .map(
+      (l) =>
+        `Line ${String(l.line)} of claim ${String(claim.claim)} stays out of the worksheet: ${lowerFirst(l.restriction?.text ?? '')}`,
+    );
+  return told.length === 0 ? null : told.join(' ');
+}
+
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 /**
  * What to tell before a claim opens in the worksheet when the job priced its lines as more than one provider type
  * (EDI-01) or at more than one physician fee schedule rate (ADJ-01): the worksheet has one of each, so its estimate
  * can differ from the job's. Null when the lines agree.
  */
-export function mixedProviderTypes(claim: Schemas['JobClaimBody']): string | null {
+export function mixedProviderTypes(read: Schemas['JobClaimBody']): string | null {
+  const claim = priceable(read);
   const types = new Set(claim.lines.map((l) => l.fields.providerType ?? ''));
   const settings = new Set(claim.lines.map((l) => l.fields.setting ?? ''));
   if (types.size < 2 && settings.size < 2) {
@@ -238,7 +263,8 @@ export function mixedProviderTypes(claim: Schemas['JobClaimBody']): string | nul
  * A claim as a worksheet (BULK-01, WS-05): a separate estimate, kept in page memory, with every value that came from
  * the upload marked, so it is never saved in the browser and Ask offers only general questions.
  */
-export function claimWorksheet(claim: Schemas['JobClaimBody']): Worksheet {
+export function claimWorksheet(read: Schemas['JobClaimBody']): Worksheet {
+  const claim = priceable(read);
   const lines: LineDraft[] = claim.lines.map(({ fields }) => {
     const values: Partial<Record<LineField, string>> = {
       code: fields.code ?? '',

@@ -198,9 +198,10 @@ public static class ReconciliationEndpoints
         }
 
         var size = count ?? 100;
-        var rows = await ReconciliationStore.LinesAsync(connection, id, Math.Max(after ?? 0, 0), size, status, kind);
+        var levelOne = await JobEndpoints.ExportsServeLevelOneAsync(connection, clock);
+        var rows = await ReconciliationStore.LinesAsync(connection, id, Math.Max(after ?? 0, 0), size, status, kind, levelOne);
         return TypedResults.Ok(new ReconciliationLinesBody(
-            [.. rows.Select(r => ReconciliationFiles.WithoutTraces(ReconciliationFiles.Read(r.Result)))], rows.Count == size ? rows[^1].Row : null));
+            [.. rows.Select(r => ReconciliationFiles.WithoutTraces(ReconciliationFiles.Served(ReconciliationFiles.Read(r.Result), levelOne)))], rows.Count == size ? rows[^1].Row : null));
     }
 
     // Downloads stream from the database a page at a time, and never change or delete anything (BULK-05).
@@ -209,6 +210,7 @@ public static class ReconciliationEndpoints
         Func<IAsyncEnumerable<string>, ReconciliationSummary, Stream, CancellationToken, Task> write)
     {
         ReconciliationSummary summary;
+        bool levelOne;
         await using (var connection = await database.OpenConnectionAsync(context.RequestAborted))
         {
             if (await SummaryAsync(connection, id, Caller.From(context.User).Id, clock) is not { } found)
@@ -222,13 +224,14 @@ public static class ReconciliationEndpoints
             }
 
             summary = found;
+            levelOne = await JobEndpoints.ExportsServeLevelOneAsync(connection, clock);
         }
 
         return TypedResults.Stream(
             async output =>
             {
                 await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
-                await write(ReconciliationStore.AllLinesAsync(connection, id), summary, output, context.RequestAborted);
+                await write(ReconciliationFiles.Served(ReconciliationStore.AllLinesAsync(connection, id, levelOne), levelOne), summary, output, context.RequestAborted);
             },
             contentType,
             $"job-{id}-{name}");
@@ -236,7 +239,7 @@ public static class ReconciliationEndpoints
 
     private static async Task<ReconciliationSummary?> SummaryAsync(NpgsqlConnection connection, Guid id, string owner, TimeProvider clock) =>
         await ReconciliationStore.FindAsync(connection, id, owner, clock.GetUtcNow()) is var (row, files)
-            ? ReconciliationSummary.Of(row, files, await ReconciliationStore.CountsAsync(connection, id))
+            ? ReconciliationSummary.Of(row, files, await ReconciliationStore.CountsAsync(connection, id, await JobEndpoints.ExportsServeLevelOneAsync(connection, clock)))
             : null;
 
     private static ProblemHttpResult NotComplete(string state) => TypedResults.Problem(

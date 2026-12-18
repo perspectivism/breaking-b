@@ -6053,7 +6053,8 @@
                   "reason": "missing_input",
                   "text": "Needs modifiers: CMS publishes a separate amount for each of these.",
                   "input": "modifiers"
-                }
+                },
+                "restriction": null
               }
             ]
           }

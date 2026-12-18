@@ -4,7 +4,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using BreakingB.Engine;
 using BreakingB.Pricing;
+using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -341,6 +343,45 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         await api.RunJobsAsync();
         Assert.Equal("complete", (await (await client.Get(location)).JsonAsync()).GetProperty("state").GetString());
         return location;
+    }
+
+    [Fact]
+    [Trait("Req", "CPT-10")]
+    public async Task A_row_compared_with_a_Level_I_line_has_no_estimate_once_exports_no_longer_serve_it()
+    {
+        var client = api.As("owner-reconcile-exports-off");
+        var location = (await UploadAsync(client, Synthetic837.File(Synthetic837.OneDrugClaim()), "?priceAll=true")).Headers.Location!.ToString();
+        var remittance = Synthetic835.File(23.52m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, AsEstimated)]);
+        await AttachAsync(client, location, remittance);
+        await api.RunJobsAsync();
+        Assert.Equal("matches_estimate", Status(Assert.Single(await RowsAsync(client, location))));
+
+        // Stands for a row compared while an Admin served CPT content in exports, which is now off. A CPT-shaped code,
+        // built here so no file holds one; synthetic.
+        var levelOne = string.Concat("9", "9", "9", "9", "9");
+        await using (var connection = await api.Database.Source.OpenConnectionAsync(Cancel))
+        {
+            await connection.ExecuteAsync(
+                "UPDATE job.reconciliation_line SET result = jsonb_set(result, '{priced,code}', to_jsonb(@levelOne::text)) WHERE job_id = @job",
+                new { levelOne, job = Guid.Parse(location.Split('/')[^1]) });
+        }
+
+        var row = Assert.Single(await RowsAsync(client, location));
+        Assert.Equal(ReasonCodes.NoComparableEstimate, Status(row));
+        Assert.Equal(ReasonCodes.CptContentDisabled, Assert.Single(row.GetProperty("reasons").EnumerateArray()).GetProperty("reason").GetString());
+        Assert.Empty(row.GetProperty("comparisons").EnumerateArray());
+        Assert.Single((await (await client.Get(location + "/reconciliation/lines?status=" + ReasonCodes.NoComparableEstimate)).JsonAsync()).GetProperty("lines").EnumerateArray());
+        Assert.Empty((await (await client.Get(location + "/reconciliation/lines?status=matches_estimate")).JsonAsync()).GetProperty("lines").EnumerateArray());
+        var count = Assert.Single((await (await client.Get(location + "/reconciliation")).JsonAsync()).GetProperty("counts").EnumerateArray());
+        Assert.Equal(ReasonCodes.NoComparableEstimate, count.GetProperty("status").GetString());
+
+        foreach (var file in new[] { "reconciliation.csv", "reconciliation.json?trace=true", "reconciliation.ndjson?trace=true" })
+        {
+            var text = await (await client.Get($"{location}/{file}")).Content.ReadAsStringAsync(Cancel);
+            Assert.Contains(BreakingB.Bulk.Pricing.JobLines.LevelOneOff.Text, text, StringComparison.Ordinal);
+            Assert.DoesNotContain("matches_estimate", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"steps\"", text, StringComparison.Ordinal);
+        }
     }
 
     // RCN-01: a reconciliation waiting for a job whose pricing failed fails with it, rather than waiting for ever.

@@ -180,6 +180,22 @@ public sealed class AiSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Req", "AI-02")]
+    [Trait("Req", "WS-05")]
+    public async Task A_code_looked_up_as_a_code_is_never_sent_to_the_model()
+    {
+        // The worksheet looks up the description of each code a line holds, typed or read from a file (DESC-01); a value
+        // from a file may hold anything, so that lookup never reaches Foundry, however many letters it has.
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        var embedded = _foundry.Embeddings;
+
+        var found = await Search().CodesAsync("TESTX", Date, TestContext.Current.CancellationToken, byCode: true);
+
+        Assert.Empty(found.Items);
+        Assert.Equal(embedded, _foundry.Embeddings);
+    }
+
+    [Fact]
     [Trait("Req", "AI-13")]
     [Trait("Req", "SRCH-05")]
     public async Task Search_falls_back_to_text_without_AI_without_an_index_or_when_the_model_version_changes()

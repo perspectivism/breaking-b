@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BreakingB.Bulk.Reading;
+using BreakingB.Engine;
 using Dapper;
 using Npgsql;
 using NpgsqlTypes;
@@ -328,30 +329,49 @@ public static class ReconciliationStore
             new { job, file = after.File, claim = after.Claim, count })).Select(Stored)];
 
     /// <summary>Report rows in order, filtered by status and kind, a page at a time after a row number.</summary>
-    public static async Task<IReadOnlyList<(int Row, string Result)>> LinesAsync(NpgsqlConnection connection, Guid job, int after, int count, string? status, string? kind) =>
-        [.. await connection.QueryAsync<(int, string)>(LinesSql, new { job, after, count, status, kind })];
+    public static async Task<IReadOnlyList<(int Row, string Result)>> LinesAsync(NpgsqlConnection connection, Guid job, int after, int count, string? status, string? kind, bool levelOne) =>
+        [.. await connection.QueryAsync<(int, string)>(LinesSql, new { job, after, count, status, kind, levelOne })];
 
-    /// <summary>A page of report rows, filtered by status or kind through their indexes (DB-03, ReconciliationPlanTests).</summary>
+    /// <summary>
+    /// Whether a stored row compared a line priced with a Level I code or modifier: while exports do not serve CPT
+    /// content (<c>@levelOne</c> false), it is served with no comparable estimate, as if the line had been held (CPT-10).
+    /// </summary>
+    private const string Hidden = """
+        (NOT @levelOne AND kind = 'matched' AND (result->'priced'->>'code' ~ '^[0-9].{4}$'
+          OR EXISTS (SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(result->'priced'->'modifiers') = 'array' THEN result->'priced'->'modifiers' ELSE '[]' END) m
+            WHERE m ~ '^[0-9].$')))
+        """;
+
+    /// <summary>
+    /// A page of report rows, filtered by status or kind through their indexes (DB-03, ReconciliationPlanTests). The
+    /// status a row is served with decides: a hidden row matches only no_comparable_estimate. PostgreSQL plans each
+    /// query with its values, so while exports serve Level I content the hidden test drops out of the plan.
+    /// </summary>
     public const string LinesSql =
-        """
+        $"""
         SELECT row_number, result::text FROM job.reconciliation_line
-        WHERE job_id = @job AND row_number > @after AND (@status::text IS NULL OR status = @status) AND (@kind::text IS NULL OR kind = @kind)
+        WHERE job_id = @job AND row_number > @after AND (@kind::text IS NULL OR kind = @kind)
+          AND (@status::text IS NULL OR (status = @status AND NOT {Hidden})
+            OR (NOT @levelOne AND @status = '{ReasonCodes.NoComparableEstimate}' AND {Hidden}))
         ORDER BY row_number LIMIT @count
         """;
 
     /// <summary>Counts of report rows by kind and status.</summary>
-    public static async Task<IReadOnlyList<ReconciliationCount>> CountsAsync(NpgsqlConnection connection, Guid job) =>
+    public static async Task<IReadOnlyList<ReconciliationCount>> CountsAsync(NpgsqlConnection connection, Guid job, bool levelOne) =>
         [.. await connection.QueryAsync<ReconciliationCount>(
-            "SELECT kind AS Kind, status AS Status, count(*)::int AS Lines FROM job.reconciliation_line WHERE job_id = @job GROUP BY kind, status ORDER BY kind, status",
-            new { job })];
+            $"""
+            SELECT kind AS Kind, CASE WHEN {Hidden} THEN '{ReasonCodes.NoComparableEstimate}' ELSE status END AS Status, count(*)::int AS Lines
+            FROM job.reconciliation_line WHERE job_id = @job GROUP BY 1, 2 ORDER BY 1, 2
+            """,
+            new { job, levelOne })];
 
     /// <summary>Every report row in order, for downloads; streamed a page at a time.</summary>
-    public static async IAsyncEnumerable<string> AllLinesAsync(NpgsqlConnection connection, Guid job)
+    public static async IAsyncEnumerable<string> AllLinesAsync(NpgsqlConnection connection, Guid job, bool levelOne)
     {
         var after = 0;
         while (true)
         {
-            var page = await LinesAsync(connection, job, after, 500, null, null);
+            var page = await LinesAsync(connection, job, after, 500, null, null, levelOne);
             foreach (var row in page)
             {
                 yield return row.Result;

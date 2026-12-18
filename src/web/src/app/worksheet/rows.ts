@@ -98,9 +98,9 @@ export function letter(position: number): string {
 /**
  * Reads rows copied from a spreadsheet (tab-separated) or a CSV file. The first row must name the columns. Every
  * cell is read as text, so leading zeros stay; only recognized pricing columns are kept, each checked by the field
- * rules the server applies (DSN-09).
+ * rules the server applies (DSN-09). A row without a date takes `date`, and its upload mark when `dateMarked` (WS-05).
  */
-export function parseRows(text: string, date: string): Parsed {
+export function parseRows(text: string, date: string, dateMarked = false): Parsed {
   if (text.length > mostCharacters) {
     return {
       columns: [],
@@ -134,7 +134,7 @@ export function parseRows(text: string, date: string): Parsed {
         'No code column was found. The first row must name the columns, such as code, modifiers, units, date of service, ZIP code and charge.',
     };
   }
-  const rows = body.map((cells, i) => row(i + 2, cells, columns, date));
+  const rows = body.map((cells, i) => row(i + 2, cells, columns, date, dateMarked));
   return {
     columns,
     rows,
@@ -147,6 +147,7 @@ function row(
   values: readonly string[],
   columns: readonly Column[],
   date: string,
+  dateMarked: boolean,
 ): Row {
   const cells: Cell[] = [];
   const fields: { -readonly [K in Kept]?: string } & { modifiers?: string } = {};
@@ -177,8 +178,12 @@ function row(
   if (cells.some((c) => c.error)) {
     return { number, cells, line: null };
   }
+  // A date taken from the worksheet keeps the mark it has there: a pasted date is still one (WS-05).
   const marked = [
-    ...new Set(cells.filter((c) => c.text.trim() !== '').map((c) => c.kept)),
+    ...new Set([
+      ...cells.filter((c) => c.text.trim() !== '').map((c) => c.kept),
+      ...(fields.dateOfService === undefined && dateMarked ? (['dateOfService'] as const) : []),
+    ]),
   ] as LineField[];
   return {
     number,

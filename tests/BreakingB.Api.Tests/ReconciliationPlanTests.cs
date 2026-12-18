@@ -39,14 +39,17 @@ public sealed class ReconciliationPlanTests : IAsyncLifetime
 
     public ValueTask DisposeAsync() => _database.DisposeAsync();
 
+    // Whether exports serve Level I content changes the filter (CPT-10), never the index it reads.
     [Theory]
-    [InlineData("potential_underpayment", null, "reconciliation_line_status")]
-    [InlineData(null, "remittance", "reconciliation_line_kind")]
-    public async Task A_page_filtered_by_a_rare_status_or_kind_reads_its_index(string? status, string? kind, string index)
+    [InlineData("potential_underpayment", null, "reconciliation_line_status", true)]
+    [InlineData("potential_underpayment", null, "reconciliation_line_status", false)]
+    [InlineData(null, "remittance", "reconciliation_line_kind", true)]
+    [InlineData(null, "remittance", "reconciliation_line_kind", false)]
+    public async Task A_page_filtered_by_a_rare_status_or_kind_reads_its_index(string? status, string? kind, string index, bool levelOne)
     {
         await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
         var plan = string.Join('\n', await connection.QueryAsync<string>(
-            "EXPLAIN (ANALYZE) " + ReconciliationStore.LinesSql, new { job = _job, after = 0, count = 100, status, kind }));
+            "EXPLAIN (ANALYZE) " + ReconciliationStore.LinesSql, new { job = _job, after = 0, count = 100, status, kind, levelOne }));
         Assert.True(plan.Contains(index, StringComparison.Ordinal), plan);
         Assert.DoesNotContain("Seq Scan", plan, StringComparison.Ordinal);
     }

@@ -185,7 +185,7 @@ public static class ApiEndpoints
         SearchBody body, BreakingB.Ai.SemanticSearch search, PricingService pricing, Snapshots snapshots, TimeProvider clock, HttpContext context)
     {
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var found = await SearchAsync(body, clock, async (q, date) => pricing.MarkNotPriced(await search.CodesAsync(q, date, context.RequestAborted), date));
+        var found = await SearchAsync(body, clock, async (q, date) => pricing.MarkNotPriced(await search.CodesAsync(q, date, context.RequestAborted, body.ByCode == true), date));
         if (found.Result is not Ok<SearchResponse> { Value: { } response } || snapshots.Catalog is not { } catalog)
         {
             return found;

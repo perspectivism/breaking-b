@@ -299,9 +299,9 @@ public static class JobStore
 
     /// <summary>Lines in claim order, a page at a time, after a claim; for review and for pricing.</summary>
     public static async Task<IReadOnlyList<InputRow>> InputsAsync(NpgsqlConnection connection, Guid job, int afterClaim, int claims, bool flaggedOnly = false) =>
-        [.. (await connection.QueryAsync<(int Claim, int Line, string? ControlNumber, string Fields, string? Original, string? Flag)>(
+        [.. (await connection.QueryAsync<(int Claim, int Line, string? ControlNumber, string Fields, string? Original, string? Flag, string? Restriction)>(
             $"""
-            SELECT claim, line, control_number, fields::text, original_fields::text, flag::text FROM job.job_input
+            SELECT claim, line, control_number, fields::text, original_fields::text, flag::text, restriction::text FROM job.job_input
             WHERE job_id = @job AND claim IN (
               SELECT DISTINCT claim FROM job.job_input WHERE job_id = @job AND claim > @afterClaim {(flaggedOnly ? "AND flag IS NOT NULL" : string.Empty)}
               ORDER BY claim LIMIT @claims)
@@ -454,7 +454,7 @@ public static class JobStore
 
     /// <summary>Results in claim and line order, flagged claims first when asked, a page at a time after a cursor.</summary>
     public static async Task<IReadOnlyList<(int Claim, int Line, bool Flagged, string Result)>> ResultsAsync(
-        NpgsqlConnection connection, Guid job, (bool Flagged, int Claim, int Line)? after, int count, string? status, bool? flagged, string? reason, bool flaggedFirst)
+        NpgsqlConnection connection, Guid job, (bool Flagged, int Claim, int Line)? after, int count, string? status, bool? flagged, string? reason, bool flaggedFirst, bool levelOne)
     {
         var order = flaggedFirst ? "NOT r.claim_flagged, r.claim, r.line" : "r.claim, r.line";
         var cursor = after is null ? "true"
@@ -462,33 +462,64 @@ public static class JobStore
             : "(r.claim, r.line) > (@afterClaim, @afterLine)";
         return [.. await connection.QueryAsync<(int, int, bool, string)>(
             $"""
-            SELECT r.claim, r.line, r.claim_flagged, r.result::text FROM job.job_result r
-            WHERE r.job_id = @job AND {cursor} AND (@status::text IS NULL OR r.status = @status) AND (@flagged::boolean IS NULL OR r.flagged = @flagged)
+            {Served}
+            SELECT r.claim, r.line, r.claim_flagged, r.result::text FROM r
+            WHERE {cursor} AND (@status::text IS NULL OR r.status = @status) AND (@flagged::boolean IS NULL OR r.flagged = @flagged)
               AND (@reason::text IS NULL OR r.reason = @reason)
             ORDER BY {order} LIMIT @count
             """,
-            new { job, afterFlagged = after?.Flagged ?? false, afterClaim = after?.Claim ?? 0, afterLine = after?.Line ?? 0, count, status, flagged, reason })];
+            new { job, levelOne, afterFlagged = after?.Flagged ?? false, afterClaim = after?.Claim ?? 0, afterLine = after?.Line ?? 0, count, status, flagged, reason })];
     }
 
+    /// <summary>
+    /// A job's stored results as they may be served now (CPT-10), as <c>r</c>: while exports do not serve CPT content, a
+    /// line priced with a Level I code or modifier is unavailable, as if it had been held when the job was priced, so the
+    /// filters, counts and totals leave its amounts out. Takes <c>@job</c> and <c>@levelOne</c>, whether exports serve it.
+    /// </summary>
+    private const string Served = $$"""
+        WITH r AS (
+          SELECT claim, line, claim_flagged, result,
+            CASE WHEN hidden THEN 'unavailable' ELSE status END AS status,
+            flagged OR hidden AS flagged,
+            CASE WHEN hidden THEN '{{ReasonCodes.CptContentDisabled}}' ELSE reason END AS reason,
+            CASE WHEN hidden THEN NULL ELSE payment_system END AS payment_system,
+            CASE WHEN hidden THEN NULL ELSE charge_review END AS charge_review,
+            CASE WHEN hidden THEN 'requestedDate' ELSE date_basis END AS date_basis,
+            CASE WHEN hidden THEN NULL ELSE reference_date END AS reference_date,
+            CASE WHEN hidden THEN NULL ELSE allowed END AS allowed,
+            CASE WHEN hidden THEN NULL ELSE geography END AS geography
+          FROM (
+            SELECT *, NOT @levelOne AND (result->'input'->>'code' ~ '^[0-9].{4}$'
+              OR EXISTS (SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(result->'input'->'modifiers') = 'array' THEN result->'input'->'modifiers' ELSE '[]' END) m
+                WHERE m ~ '^[0-9].$')) AS hidden
+            FROM job.job_result WHERE job_id = @job) stored)
+        """;
+
     /// <summary>The counts and totals a job's summary shows (BULK-11), computed from the stored results.</summary>
-    public static async Task<SummaryRows> SummaryAsync(NpgsqlConnection connection, Guid job)
+    public static async Task<SummaryRows> SummaryAsync(NpgsqlConnection connection, Guid job, bool levelOne)
     {
         using var grid = await connection.QueryMultipleAsync(
-            """
+            $"""
+            {Served}
             SELECT status AS Status, flagged AS Flagged, count(*)::int AS Lines, count(DISTINCT claim)::int AS Claims
-            FROM job.job_result WHERE job_id = @job GROUP BY status, flagged ORDER BY status, flagged;
-            SELECT count(DISTINCT claim)::int FROM job.job_result WHERE job_id = @job AND flagged;
+            FROM r GROUP BY status, flagged ORDER BY status, flagged;
+            {Served}
+            SELECT count(DISTINCT claim)::int FROM r WHERE flagged;
+            {Served}
             SELECT reason AS Reason, count(*)::int AS Lines
-            FROM job.job_result WHERE job_id = @job AND reason IS NOT NULL GROUP BY reason ORDER BY reason;
-            SELECT coalesce(charge_review, '') AS Status, count(*)::int AS Lines FROM job.job_result WHERE job_id = @job GROUP BY charge_review ORDER BY charge_review;
+            FROM r WHERE reason IS NOT NULL GROUP BY reason ORDER BY reason;
+            {Served}
+            SELECT coalesce(charge_review, '') AS Status, count(*)::int AS Lines FROM r GROUP BY charge_review ORDER BY charge_review;
+            {Served}
             SELECT payment_system AS PaymentSystem, date_basis AS DateBasis, reference_date AS ReferenceDate, sum(allowed) AS Allowed,
               count(allowed)::int AS Included, count(*) FILTER (WHERE allowed IS NULL)::int AS Excluded,
               CASE WHEN geography IN ('local', 'national') THEN geography END AS Geography
-            FROM job.job_result WHERE job_id = @job AND payment_system IS NOT NULL
+            FROM r WHERE payment_system IS NOT NULL
             GROUP BY 1, 2, 3, 7 ORDER BY 1, 2, 3, 7;
-            SELECT count(*)::int FROM job.job_result WHERE job_id = @job AND payment_system IS NULL AND allowed IS NULL;
+            {Served}
+            SELECT count(*)::int FROM r WHERE payment_system IS NULL AND allowed IS NULL;
             """,
-            new { job });
+            new { job, levelOne });
         return new SummaryRows(
             [.. await grid.ReadAsync<StatusCount>()],
             await grid.ReadSingleAsync<int>(),
@@ -548,13 +579,14 @@ public static class JobStore
             new { lease.Job, lease.Number, now },
             transaction);
 
-    private static InputRow Input((int Claim, int Line, string? ControlNumber, string Fields, string? Original, string? Flag) row) => new(
+    private static InputRow Input((int Claim, int Line, string? ControlNumber, string Fields, string? Original, string? Flag, string? Restriction) row) => new(
         row.Claim,
         row.Line,
         row.ControlNumber,
         JsonSerializer.Deserialize<LineFields>(row.Fields, Json)!,
         row.Original is null ? null : JsonSerializer.Deserialize<LineFields>(row.Original, Json),
-        row.Flag is null ? null : JsonSerializer.Deserialize<LineFlag>(row.Flag, Json));
+        row.Flag is null ? null : JsonSerializer.Deserialize<LineFlag>(row.Flag, Json),
+        Restriction: row.Restriction is null ? null : JsonSerializer.Deserialize<LineFlag>(row.Restriction, Json));
 }
 
 public sealed record StatusCount(string Status, bool Flagged, int Lines, int Claims);
