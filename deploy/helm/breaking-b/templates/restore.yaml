@@ -38,6 +38,8 @@ spec:
           env:
             {{- include "bb.commonEnv" . | nindent 12 }}
             {{- include "bb.databaseEnv" (dict "root" . "login" "api" "pool" 2) | nindent 12 }}
+          resources:
+            {{- toYaml .Values.restore.resources | nindent 12 }}
           securityContext:
             {{- include "bb.containerSecurity" . | nindent 12 }}
           volumeMounts:

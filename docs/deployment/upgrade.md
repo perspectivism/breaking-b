@@ -32,10 +32,10 @@ It starts from the settings the deployment last ran with, such as its size, host
 
 ```bash
 helm upgrade breaking-b oci://ghcr.io/perspectivism/charts/breaking-b --version <version> \
-  -n breaking-b -f my-values.yaml --wait --timeout 30m
+  -n breaking-b -f values-small.yaml -f my-values.yaml --wait --timeout 30m
 ```
 
-[Helm](helm.md) describes the values.
+Pass the size preset you installed with, taken from the new chart (`helm pull --untar`); without it, the upgrade falls back to the chart's defaults. [Helm](helm.md) describes the values.
 
 ## Docker Compose
 

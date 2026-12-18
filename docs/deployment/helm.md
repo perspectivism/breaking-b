@@ -74,6 +74,9 @@ Every pod meets the Restricted Pod Security Standard: no root, no privilege esca
        migrate: 00000000-0000-0000-0000-000000000000
    networkPolicy:
      databaseCidrs: [10.1.0.0/24]
+     # With an ingress controller of your own (gateway.enabled false):
+     # its namespace, the only one that may reach api and Grafana.
+     gatewayNamespace: ingress-nginx
    ```
 
 2. Install, with a size preset from the chart:
@@ -83,7 +86,9 @@ Every pod meets the Restricted Pod Security Standard: no root, no privilege esca
      -n breaking-b -f values-small.yaml -f my-values.yaml --wait --timeout 30m
    ```
 
-   To use a preset, take `values-small.yaml`, `values-standard.yaml` or `values-large.yaml` from the chart (`helm pull --untar`). The chart refuses at render time a combination it cannot run safely, such as development sign-in in Production.
+   To use a preset, take `values-small.yaml`, `values-standard.yaml` or `values-large.yaml` from the chart (`helm pull --untar`), and pass the same preset to every later `helm upgrade`: without it, an upgrade falls back to the chart's defaults. The chart refuses at render time a combination it cannot run safely, such as development sign-in in Production.
+
+   The network policies let traffic reach `api` and Grafana only from the Gateway's namespace, or from `networkPolicy.gatewayNamespace`; with `gateway.enabled: false` and no `gatewayNamespace`, nothing reaches them. The archive claim is `ReadWriteOnce`, so `api` and `ingest` share one node; on several nodes, set `archive.storageClass` to a class that offers `ReadWriteMany` and `archive.accessMode: ReadWriteMany`.
 
 3. Finish [first-run setup](first-run.md).
 
@@ -100,8 +105,8 @@ Every pod meets the Restricted Pod Security Standard: no root, no privilege esca
 | `workloadIdentity` | Each unit's identity |
 | `foundry` | Endpoint, model deployments and first-install usage limits for AI features |
 | `api`, `worker`, `ingest`, `migrate` | Replicas, autoscaling, schedules and resources; `ingest.suspend` stops every ingest schedule |
-| `keda`, `archive`, `gateway` | Autoscaling, the archive's storage, and the Gateway API listener with its certificate |
-| `networkPolicy` | Where the database, Domain Name System (DNS), API server and kubelets are |
+| `keda`, `archive`, `gateway` | Autoscaling, the archive's storage and access mode, and the Gateway API listener with its certificate |
+| `networkPolicy` | Where the database, Domain Name System (DNS), API server, kubelets and an ingress controller of your own are |
 | `prometheus`, `kubeStateMetrics`, `grafana` | Monitoring; Grafana sign-in through Entra |
 
 The size presets keep each preset's database connections within the budget in the [database design](../specification/database.md#connections) (SCL-12); `make lint` checks them.

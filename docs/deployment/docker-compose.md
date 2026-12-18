@@ -47,7 +47,7 @@ To use other ports, put any of these in `.env` beside `compose.yaml`: `BREAKINGB
 | `grafana` | The chart's dashboards; anyone who can reach `127.0.0.1` may view | `http://127.0.0.1:3000/grafana/` |
 | `credentials`, `migrate`, `urls` | One-shot: passwords, schema and logins, the address list | None |
 
-Every published port listens on `127.0.0.1` only. The database and Prometheus sit on internal networks that only the services using them join.
+Every published port listens on `127.0.0.1` only. The database and Prometheus sit on internal networks that only the services using them join. PostgreSQL and Grafana each publish their port from a network of their own, so neither can reach the other.
 
 Development sign-in signs every request in without Microsoft Entra ID. The app refuses to start with it in Production, and refuses password-file database authentication there too (LOC-03).
 

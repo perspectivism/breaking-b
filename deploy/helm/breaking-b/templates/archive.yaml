@@ -64,8 +64,9 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 spec:
-  # One writer at a time; on a cluster with several nodes, choose a class that offers ReadWriteMany.
-  accessModes: [ReadWriteOnce]
+  # api and ingest pods mount it together: ReadWriteOnce keeps them on one node; on a cluster with several nodes,
+  # choose a class that offers ReadWriteMany and set archive.accessMode.
+  accessModes: [{{ .Values.archive.accessMode }}]
   {{- with .Values.archive.storageClass }}
   storageClassName: {{ . }}
   {{- end }}

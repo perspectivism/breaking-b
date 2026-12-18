@@ -45,7 +45,7 @@ Sign in to the web app as an Admin; setup opens by itself. Nothing is saved unti
 
 ## What you get
 
-The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06). Its AI section shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity.
+The Status page, under **Administration** in the footer, lists the instance's addresses, what needs attention, the dates of service each payment system can price, and when each dataset is checked next (ADM-06). Its AI section shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity. It shows Grafana at `<publicUrl>/grafana/` on Azure and with Helm; it lists only `https://` addresses, so with Docker Compose Grafana is left out and stays at the `http://127.0.0.1` address in [Docker Compose](docker-compose.md).
 
 ![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
 

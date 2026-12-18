@@ -43,6 +43,11 @@ metadata:
   name: {{ include "bb.name" . }}-ingest-requests
   labels:
     {{- include "bb.labels" $sel | nindent 4 }}
+  {{- if .Values.ingest.suspend }}
+  {{- /* ingest.suspend stops every ingest schedule, this one included (KEDA ScaledJob pause). */}}
+  annotations:
+    autoscaling.keda.sh/paused: "true"
+  {{- end }}
 spec:
   pollingInterval: {{ .Values.keda.pollingSeconds }}
   maxReplicaCount: {{ .Values.ingest.maxRequestJobs }}

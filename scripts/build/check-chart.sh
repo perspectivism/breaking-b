@@ -21,3 +21,4 @@ for preset in small standard large; do
 done
 node scripts/build/check-connection-budget.mjs
 node scripts/build/check-scaling.mjs
+node scripts/build/check-chart-render.mjs

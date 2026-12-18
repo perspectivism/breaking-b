@@ -57,6 +57,11 @@ spec:
             - name: Mcp__Resource
               value: {{ . | quote }}
             {{- end }}
+            {{- if and .Values.grafana.enabled .Values.prometheus.enabled .Values.publicUrl }}
+            {{- /* Grafana is served at /grafana under the public address, through the chart's gateway or the operator's (ADM-06). */}}
+            - name: Status__GrafanaUrl
+              value: {{ printf "%s/grafana/" (trimSuffix "/" .Values.publicUrl) | quote }}
+            {{- end }}
             {{- if .Values.prometheus.enabled }}
             - name: Prometheus__Url
               value: {{ printf "http://%s-prometheus:9090" (include "bb.name" .) | quote }}

@@ -1,0 +1,97 @@
+// Checks what the Helm chart renders for the portable installation and for restore (K8S-01, K8S-02, SEC-08, ADM-06,
+// OBS-06): an ingress of the operator's own reaches api and Grafana when its namespace is named; the archive claim
+// takes the access mode given; ingest.suspend stops every ingest schedule; the restore Job has resources; api is
+// given Grafana's address under the public one.
+//
+// Usage: node scripts/build/check-chart-render.mjs   (needs helm)
+// Exit 1 on a finding.
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(new URL("../../src/web/package.json", import.meta.url));
+const { loadAll } = require("js-yaml");
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const chart = "deploy/helm/breaking-b";
+
+/** The chart's objects with the Azure test values and the given --set pairs. */
+export function render(sets, upgrade = false) {
+  const args = ["template", "breaking-b", chart, "-f", `${chart}/tests/values-azure.yaml`];
+  if (upgrade) args.push("--is-upgrade");
+  for (const s of sets) args.push("--set", s);
+  const text = execFileSync("helm", args, {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  return loadAll(text).filter((o) => o && typeof o === "object");
+}
+
+const find = (objects, kind, name) =>
+  objects.find((o) => o.kind === kind && o.metadata?.name === name);
+const env = (container, name) => container?.env?.find((e) => e.name === name)?.value;
+
+export function findings() {
+  const out = [];
+  const portable = ["gateway.enabled=false", "keda.enabled=false", "archive.type=pvc"];
+
+  // SEC-08: with gateway.enabled false and an ingress namespace named, api and Grafana take traffic from it alone.
+  const own = render([...portable, "networkPolicy.gatewayNamespace=ingress-nginx"]);
+  for (const unit of ["api", "grafana"]) {
+    const from = find(own, "NetworkPolicy", `breaking-b-${unit}`)?.spec?.ingress?.[0]?.from?.[0];
+    if (from?.namespaceSelector?.matchLabels?.["kubernetes.io/metadata.name"] !== "ingress-nginx")
+      out.push(`${unit}: an ingress namespace named with the gateway off is not let in`);
+  }
+  const closed = render(portable);
+  for (const unit of ["api", "grafana"]) {
+    if ((find(closed, "NetworkPolicy", `breaking-b-${unit}`)?.spec?.ingress ?? []).length !== 0)
+      out.push(`${unit}: with no gateway and no ingress namespace, traffic is let in`);
+  }
+
+  // K8S-02: the archive claim's access mode.
+  const many = render([...portable, "archive.accessMode=ReadWriteMany"]);
+  if (
+    find(many, "PersistentVolumeClaim", "breaking-b-archive")?.spec?.accessModes?.[0] !==
+    "ReadWriteMany"
+  )
+    out.push("archive: archive.accessMode is not applied to the claim");
+
+  // OBS-06: ingest.suspend stops every schedule, KEDA's included.
+  const withFoundry = "foundry.endpoint=https://ai-example.openai.azure.com/";
+  const stopped = [
+    ...render([...portable, withFoundry, "ingest.suspend=true"]),
+    ...render(["keda.enabled=true", "ingest.suspend=true"]),
+  ];
+  const cronJobs = stopped.filter((o) => o.kind === "CronJob");
+  if (cronJobs.length < 3 || cronJobs.some((c) => c.spec.suspend !== true))
+    out.push("ingest.suspend: a CronJob keeps its schedule");
+  if (
+    stopped.find((o) => o.kind === "ScaledJob")?.metadata?.annotations?.[
+      "autoscaling.keda.sh/paused"
+    ] !== "true"
+  )
+    out.push("ingest.suspend: the ScaledJob is not paused");
+
+  // K8S-01: the restore Job states its resources.
+  const restore = find(render(["restore.prepare=true"], true), "Job", "breaking-b-restore-prepare");
+  const resources = restore?.spec?.template?.spec?.containers?.[0]?.resources;
+  if (!resources?.requests?.memory || !resources?.limits?.memory)
+    out.push("restore: the Job has no memory request and limit");
+
+  // ADM-06: the Status page's Grafana address.
+  const api = find(render([]), "Deployment", "breaking-b-api")?.spec?.template?.spec
+    ?.containers?.[0];
+  const url = env(api, "Status__GrafanaUrl");
+  if (!url?.startsWith("https://") || !url.endsWith("/grafana/"))
+    out.push(`api: Status__GrafanaUrl is ${url}`);
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const out = findings();
+  for (const f of out) console.error(f);
+  if (out.length) process.exit(1);
+  console.log(
+    "check-chart-render: ingress, archive, ingest suspension, restore and Status settings render as documented",
+  );
+}

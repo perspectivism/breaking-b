@@ -62,7 +62,8 @@ spec:
     matchLabels:
       {{- include "bb.selector" (dict "root" $root "component" $unit) | nindent 6 }}
   policyTypes: [Ingress, Egress]
-  {{- if and (eq $unit "api") $root.Values.gateway.enabled }}
+  {{- /* From the chart's gateway, or from the namespace of an ingress of the operator's own. */}}
+  {{- if and (eq $unit "api") (or $root.Values.gateway.enabled $np.gatewayNamespace) }}
   ingress:
     - from:
         {{- toYaml $fromGateway | nindent 8 }}
@@ -202,7 +203,7 @@ spec:
     matchLabels:
       {{- include "bb.selector" (dict "root" . "component" "grafana") | nindent 6 }}
   policyTypes: [Ingress, Egress]
-  {{- if .Values.gateway.enabled }}
+  {{- if or .Values.gateway.enabled $np.gatewayNamespace }}
   ingress:
     - from:
         {{- toYaml $fromGateway | nindent 8 }}

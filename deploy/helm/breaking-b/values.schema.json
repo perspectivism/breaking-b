@@ -370,6 +370,9 @@
       "properties": {
         "prepare": {
           "type": "boolean"
+        },
+        "resources": {
+          "type": "object"
         }
       }
     },
@@ -411,6 +414,10 @@
         },
         "storageClass": {
           "type": "string"
+        },
+        "accessMode": {
+          "type": "string",
+          "enum": ["ReadWriteOnce", "ReadWriteMany"]
         },
         "azureBlob": {
           "type": "object",

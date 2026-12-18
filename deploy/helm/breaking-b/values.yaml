@@ -123,8 +123,9 @@ ingest:
   # Embeds new passages after loads, when Foundry is connected (AI-02).
   embedSchedule: "47 * * * *"
   maxRequestJobs: 1
-  # Stops every ingest schedule, as the host test's synthetic configuration
-  # does (K8S-03): no download from CMS.
+  # Stops every ingest schedule, the CronJobs and the KEDA ScaledJob, as
+  # the host test's synthetic configuration does (K8S-03): no download
+  # from CMS. The restore runbook uses it too. Jobs already started run on.
   suspend: false
   resources:
     requests: { cpu: 250m, memory: 1Gi }
@@ -139,6 +140,9 @@ migrate:
 # prepare` after `migrate`, before anything else (docs/runbooks/restore.md).
 restore:
   prepare: false
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
 
 # KEDA (SCL-01, SCL-02): workers from zero, request jobs, and api on
 # requests per second. Off where KEDA is not installed.
@@ -161,6 +165,10 @@ archive:
   type: pvc
   size: 20Gi
   storageClass: ""
+  # The pvc claim's access mode. api and ingest mount it at once, so with
+  # ReadWriteOnce they must run on one node; on several nodes, use a
+  # storageClass that offers ReadWriteMany and set it here.
+  accessMode: ReadWriteOnce
   azureBlob:
     storageAccount: ""
     container: archive
@@ -207,8 +215,10 @@ networkPolicy:
   # true adds a CiliumNetworkPolicy for Prometheus to reach the kubelets,
   # in place of nodeCidrs.
   cilium: false
-  # The gateway's proxies run beside the Gateway; a gateway elsewhere
-  # names its namespace here.
+  # The gateway's proxies run beside the Gateway; a gateway elsewhere, or
+  # an ingress controller of your own with gateway.enabled false, names
+  # its namespace here: api and Grafana then take traffic from it alone.
+  # Empty with gateway.enabled false: nothing reaches them.
   gatewayNamespace: ""
 
 prometheus:

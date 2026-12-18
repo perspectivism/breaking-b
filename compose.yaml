@@ -86,7 +86,7 @@ services:
       test: [CMD, pg_isready, -U, postgres, -d, breakingb]
       interval: 2s
       retries: 30
-    networks: [data, published]
+    networks: [data, published-postgres]
     ports:
       - "127.0.0.1:${BREAKINGB_POSTGRES_PORT:-5432}:5432"
     restart: unless-stopped
@@ -216,7 +216,7 @@ services:
       GF_SECURITY_COOKIE_SECURE: "false"
       GF_SERVER_ROOT_URL: http://127.0.0.1:${BREAKINGB_GRAFANA_PORT:-3000}/grafana/
       PROMETHEUS_URL: http://prometheus:9090
-    networks: [published, telemetry]
+    networks: [published-grafana, telemetry]
     ports:
       - "127.0.0.1:${BREAKINGB_GRAFANA_PORT:-3000}:3000"
     restart: unless-stopped
@@ -250,11 +250,14 @@ networks:
   # The database and the metrics receiver are reachable only from the
   # services that use them; outside is for downloads and web lookups.
   # Docker publishes no port from an internal network, so PostgreSQL and
-  # Grafana also join published, still bound to 127.0.0.1.
+  # Grafana each also join a network of their own for their port, still
+  # bound to 127.0.0.1: one shared network would let Grafana reach the
+  # database.
   data:
     internal: true
   outside: {}
-  published: {}
+  published-grafana: {}
+  published-postgres: {}
   telemetry:
     internal: true
 
