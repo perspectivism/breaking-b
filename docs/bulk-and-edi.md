@@ -168,7 +168,7 @@ The reader is Breaking B's own, as [architecture decision record (ADR) 0010](adr
 | `SV101-3` to `SV101-6` | Up to four modifiers, in their positions | S1 Table 35; S2 Figure 3 |
 | `SV102` | The line charge, at most 99,999.99, with at most two decimal places. S1 requires more than 0; a zero charge is read anyway, so its charge review flags it | S1 Table 35 and section 7.2 |
 | `SV103` | `UN` units or `MJ` anesthesia minutes | S1 Table 35 |
-| `SV104` | The units or minutes, at most 9,999.9 | S1 Table 35 |
+| `SV104` | The units or minutes, at most 9,999.9. Ambulance mileage (A0425, A0435, A0436) without units is read as 0.1, as contractors default it | S1 Table 35; S5 section 30.1.2 |
 | `SV105` | The line's place of service, which takes precedence over the claim's | S1, the note before Table 21; S11 edit 2400.SV105; S12 item 24B; S13 |
 | `DTP01` `472`, `DTP02` `D8`, `DTP03` | The line's date of service, as `CCYYMMDD` | S1 Table 40; S2 Figure 3; S11 |
 | `DTP02` `RD8`, `DTP03` | A range, as `CCYYMMDD-CCYYMMDD`, whose first date is not after the second. Priced on the first date, which Medicare takes as the line's date of service, with `SV104` counting the services in it | S11 edits 2400.DTP03; S8 section 70.1; S6 section 210; S12 item 24A |

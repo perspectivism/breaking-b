@@ -390,6 +390,25 @@ public sealed class BulkReaderTests
         Assert.Null(lines[1].Fields.Units);
     }
 
+    // Claims Processing Manual, chapter 15, 30.1.2: "For mileage HCPCS billed on the ASC X12 837 professional transaction
+    // ... contractors shall automatically default to “0.1” units when the total mileage units are missing." Other lines
+    // without units stay without them.
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    [Trait("Rule", "ambulance.mileage")]
+    public async Task Ambulance_mileage_without_units_is_read_as_a_tenth_of_a_mile()
+    {
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1", "41"),
+            .. Synthetic837.Line(1, TestWorld.Ambulance, units: string.Empty, modifiers: "RH"),
+            .. Synthetic837.Line(2, "A0425", units: string.Empty, modifiers: "RH"),
+            .. Synthetic837.Line(3, "A0435", units: "12.5", modifiers: "RH"),
+        ];
+        var lines = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines;
+        Assert.Equal([null, "0.1", "12.5"], lines.Select(l => l.Fields.Units));
+    }
+
     [Fact]
     [Trait("Req", "EDI-12")]
     public async Task A_patient_level_never_lends_its_claims_the_subscribers_address()

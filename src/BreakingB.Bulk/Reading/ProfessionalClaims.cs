@@ -326,6 +326,14 @@ public static partial class ProfessionalClaims
 
             line.Minutes = sv1[3] == "MJ";
 
+            // "For mileage HCPCS billed on the ASC X12 837 professional transaction ... contractors shall automatically
+            // default to “0.1” units when the total mileage units are missing" (Claims Processing Manual, chapter 15,
+            // 30.1.2).
+            if (units is null && !line.Minutes && AmbulanceSystem.IsMileage(code))
+            {
+                units = "0.1";
+            }
+
             // A place of service is given for each service (S12 item 24B), in SV105 for the line or CLM05-1 for the
             // claim (S11, S13): the line's, else the claim's.
             var place = sv1[5].Length > 0 ? sv1[5] : clm.Part(5, 1);

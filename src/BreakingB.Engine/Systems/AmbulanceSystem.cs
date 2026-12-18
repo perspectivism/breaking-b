@@ -51,7 +51,8 @@ public sealed class AmbulanceSystem : PaymentSystem
     // Chapter 15, 30.
     private static bool IsAmbulance(string code) => code.Length == 5 && string.CompareOrdinal("A0425", code) <= 0 && string.CompareOrdinal(code, "A0436") <= 0;
 
-    internal static bool IsMileage(string code) => MileageCodes.Contains(code);
+    /// <summary>Whether the code is ground or air ambulance mileage.</summary>
+    public static bool IsMileage(string code) => MileageCodes.Contains(code);
 
     internal static bool Died(LineContext line) => line.Line.Modifiers.Contains(PronouncedDead);
 

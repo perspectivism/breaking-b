@@ -54,7 +54,7 @@ Contractors treat a new ZIP code that is not in the file as urban unless they de
 | Ground, rural or super-rural pickup, miles 18 and over | Rural mileage rate |
 | Air | Urban or rural air mileage rate |
 
-Only loaded miles count (S2, 20.2). Up to 100 miles, suppliers round up to a tenth of a mile; from 100 miles, to a whole mile (S2, 30.1.2). Other numbers of miles are refused.
+Only loaded miles count (S2, 20.2). Up to 100 miles, suppliers round up to a tenth of a mile; from 100 miles, to a whole mile (S2, 30.1.2). Other numbers of miles are refused. On an 837P, contractors default missing mileage units to 0.1 (S2, 30.1.2), and so does a [bulk job](../bulk-and-edi.md#field-rules); a line entered without units still asks for them.
 
 ## Several patients
 
