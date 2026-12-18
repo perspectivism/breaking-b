@@ -28,6 +28,12 @@ public sealed record Snapshot
 
     public Dataset<DrugRelease> Drugs { get; init; } = new("part-b-drugs", "Part B drug payment limits", []);
 
+    /// <summary>
+    /// Influenza and COVID-19 vaccine limits for a season that starts in August, which <see cref="Drugs"/> has only from
+    /// October.
+    /// </summary>
+    public Dataset<DrugRelease> SeasonalVaccines { get; init; } = new("seasonal-vaccines", "Seasonal vaccine payment limits", []);
+
     public Dataset<LabRelease> Lab { get; init; } = new("clinical-lab", "Clinical laboratory fee schedule", []);
 
     public Dataset<EquipmentRelease> Equipment { get; init; } = new("dmepos", "Equipment fee schedule", []);
@@ -145,7 +151,7 @@ public sealed record Snapshot
         AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscRule.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded,
         Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, IppsWageIndex.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
         OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
-        ProviderTaxonomies.Loaded, SupplierUnitLimits.Loaded, ZipCounties.Loaded,
+        ProviderTaxonomies.Loaded, SeasonalVaccines.Loaded, SupplierUnitLimits.Loaded, ZipCounties.Loaded,
     ];
 
     /// <summary>The dates of service a dataset prices; nothing for an unknown ID.</summary>
@@ -171,11 +177,12 @@ public sealed record Snapshot
         return [.. Changes.Concat(own).Concat(RowStarts(codes)).Where(d => d > from && d <= to).Append(from).Distinct().Order()];
     }
 
-    /// <summary>The first days of service of the rows these codes have, where a row starts within its release (a laboratory test's effective date).</summary>
+    /// <summary>The first days of service of the rows these codes have, where a row starts within its release: a laboratory test's effective date, or a seasonal vaccine's.</summary>
     internal IEnumerable<DateOnly> RowStarts(IEnumerable<string> codes)
     {
         var wanted = codes.ToHashSet(StringComparer.Ordinal);
-        return Lab.Releases.SelectMany(r => r.Data.Rates.Where(kv => wanted.Contains(kv.Key.Code)).Select(kv => kv.Value.Effective));
+        return Lab.Releases.SelectMany(r => r.Data.Rates.Where(kv => wanted.Contains(kv.Key.Code)).Select(kv => kv.Value.Effective))
+            .Concat(SeasonalVaccines.Releases.SelectMany(r => r.Data.Limits.Where(kv => wanted.Contains(kv.Key)).Select(kv => kv.Value.Starts(r.Serves.Min(s => s.From))).OfType<DateOnly>()));
     }
 
     /// <summary>The place a five-digit ZIP code decides on a day, or why there is none (GEO-04). Nothing nearby is used instead.</summary>

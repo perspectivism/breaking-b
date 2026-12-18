@@ -89,8 +89,8 @@ public abstract class PaymentSystem
     /// <summary>Whether a line's units are minutes.</summary>
     public virtual bool CountsMinutes => false;
 
-    /// <summary>Whether every claim is paid as assigned, so assignment is no assumption.</summary>
-    public virtual bool AssignmentRequired => false;
+    /// <summary>Whether every claim for the line is paid as assigned, so assignment is no assumption.</summary>
+    public virtual bool AssignmentRequired(LineContext line) => false;
 
     /// <summary>Why it cannot say whether it pays for the code, if it cannot.</summary>
     public virtual Reason? NoData(LineContext line) => null;

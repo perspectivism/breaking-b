@@ -518,6 +518,171 @@ public sealed class DrugTests
         Assert.DoesNotContain(ReasonCodes.DefaultAssignment, Estimate(Dose(Drug) with { Participation = Participation.NonAssigned }).Facts.Labels.Codes());
     }
 
+    // CMS's 2026-2027 seasonal vaccine file: limits from August 1, 2026 "Unless Otherwise Noted in Notes Column", where a
+    // row has "Effective 08/27/2026". The July file has the last season's, with a note to see the seasonal page; October's
+    // has the new ones. The codes are made-up strings in the Level I shape; so are the amounts.
+    private const string InfluenzaNote = "see the Seasonal Influenza Vaccines Pricing webpage for current payment limits and effective dates";
+    private const string CovidNote = "See COVID-19 vaccine pricing webpage for payment effective dates";
+
+    private static readonly string Influenza = LevelOne('1');
+    private static readonly string LateInfluenza = LevelOne('2');
+    private static readonly string Covid = LevelOne('3');
+    private static readonly string NewInfluenza = LevelOne('4');
+    private static readonly string Dropped = LevelOne('5');
+    private const string Antibody = "Q0224";
+
+    private static string LevelOne(char last) => new string('0', 4) + last;
+
+    private static Snapshot Season(bool seasonal = true)
+    {
+        static DrugLimit Vaccine(decimal limit, string? note) => Limit(limit, 0) with { Notes = note };
+        var july = new Dictionary<string, DrugLimit>
+        {
+            [Antibody] = Vaccine(500, CovidNote),
+            [Covid] = Vaccine(100, CovidNote),
+            [Dropped] = Vaccine(15, InfluenzaNote),
+            [Influenza] = Vaccine(20, InfluenzaNote),
+            [LateInfluenza] = Vaccine(30, InfluenzaNote),
+        };
+        var october = new Dictionary<string, DrugLimit>
+        {
+            [Covid] = Vaccine(111, CovidNote),
+            [Influenza] = Vaccine(23, InfluenzaNote),
+            [LateInfluenza] = Vaccine(34, InfluenzaNote),
+            [NewInfluenza] = Vaccine(45, InfluenzaNote),
+        };
+        var season = new Dictionary<string, DrugLimit>
+        {
+            [Covid] = Vaccine(110, "Effective 08/27/2026"),
+            [Influenza] = Vaccine(22, null),
+            [LateInfluenza] = Vaccine(33, "Effective 08/24/2026"),
+            [NewInfluenza] = Vaccine(44, "Effective 08/05/2026"),
+        };
+        DrugRelease Of(Dictionary<string, DrugLimit> limits) => Drugs with { Limits = limits.ToFrozenDictionary() };
+        return World with
+        {
+            CptContent = true,
+            Codes = Dataset("hcpcs", Release(new CodeSet([.. july.Keys.Append(NewInfluenza).Select(c => Code(c))], []), Years)),
+            Drugs = Dataset("part-b-drugs", Release(Of(july), Span("2026-07-01", "2026-10-01")), Release(Of(october), Span("2026-10-01", "2027-01-01"))),
+            SeasonalVaccines = seasonal ? Dataset("seasonal-vaccines", Release(Of(season), Span("2026-08-01", "2027-08-01"))) : World.SeasonalVaccines,
+        };
+    }
+
+    [Theory]
+    [Trait("Req", "PS-08")]
+    [Trait("Req", "ENG-08")]
+    [Trait("Rule", "part-b-drugs.seasonal-vaccines")]
+    [InlineData('1', "2026-07-31", "20.00", "part-b-drugs")]
+    [InlineData('1', "2026-08-01", "22.00", "seasonal-vaccines")]
+    [InlineData('1', "2026-09-30", "22.00", "seasonal-vaccines")]
+    [InlineData('1', "2026-10-01", "23.00", "part-b-drugs")]
+    [InlineData('2', "2026-07-31", "30.00", "part-b-drugs")]
+    [InlineData('2', "2026-08-23", ReasonCodes.CodeNotYet, null)]
+    [InlineData('2', "2026-08-24", "33.00", "seasonal-vaccines")]
+    [InlineData('3', "2026-08-26", "100.00", "part-b-drugs")]
+    [InlineData('3', "2026-08-27", "110.00", "seasonal-vaccines")]
+    [InlineData('3', "2026-10-01", "111.00", "part-b-drugs")]
+    [InlineData('4', "2026-08-04", ReasonCodes.CodeNotYet, null)]
+    [InlineData('4', "2026-08-05", "44.00", "seasonal-vaccines")]
+    [InlineData('5', "2026-07-31", "15.00", "part-b-drugs")]
+    [InlineData('5', "2026-08-01", ReasonCodes.NoRateListed, null)]
+    public void A_seasons_vaccines_are_priced_from_the_day_their_limits_start(char code, string day, string expected, string? dataset)
+    {
+        var estimate = Estimate(Dose(LevelOne(code)) with { DateOfService = On(day) }, Season(), DeductibleStatus.NotMet);
+        Assert.Equal((expected, dataset), (estimate.Show()[1], estimate.Facts.RateSource?.Dataset));
+        if (dataset is not null)
+        {
+            // Preventive, so the patient pays nothing, from the same row as the limit.
+            Assert.Equal("0.00", estimate.Show()[3]);
+            Assert.Equal((dataset, dataset == "part-b-drugs" ? "part-b-drugs.limit" : "part-b-drugs.seasonal-vaccines"), (Assert.IsType<RowSource>(estimate.Trace[0].Inputs[0].Source).Dataset, estimate.Trace[0].Rule));
+        }
+    }
+
+    // Without the seasonal file, the July file's limit for a vaccine may be out of date, so it is not used (ENG-11). An
+    // antibody with the same note has no seasonal limit.
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "part-b-drugs.seasonal-vaccines")]
+    public void Without_the_seasonal_file_last_seasons_limit_is_not_used()
+    {
+        var data = Season(seasonal: false);
+        string[] Show(string code, string day) => Estimate(Dose(code) with { DateOfService = On(day) }, data, DeductibleStatus.Met).Show();
+        Assert.Equal(["20.00", "111.00", "500.00"], [Show(Influenza, "2026-07-31")[1], Show(Covid, "2026-10-01")[1], Show(Antibody, "2026-08-01")[1]]);
+        foreach (var code in new[] { Influenza, Covid })
+        {
+            var gap = Estimate(Dose(code) with { DateOfService = On("2026-08-01") }, data).Amounts[AmountKind.Allowed].Reason!;
+            Assert.Equal(ReasonCodes.NoDataForDate, gap.Code);
+            Assert.Contains("easonal vaccine", gap.Text, StringComparison.Ordinal);
+        }
+
+        // With the file, an antibody keeps its quarterly limit, and comparing dates finds the day each limit starts.
+        Assert.Equal("500.00", Estimate(Dose(Antibody) with { DateOfService = On("2026-09-01") }, Season()).Show()[1]);
+        Assert.Contains(On("2026-08-27"), Season().ChangesFor([Covid], [], On("2026-07-01"), On("2026-12-31")));
+    }
+
+    // Claims Processing Manual, chapter 17, 80.7, effective January 1, 2006: the fees CMS states. 20 percent of each is the
+    // patient's, and Medicare pays the rest less 2 percent.
+    [Theory]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "part-b-drugs.pharmacy-fees")]
+    [InlineData("G0333", 1, "57.00", "44.69", "11.40")]
+    [InlineData("Q0510", 1, "50.00", "39.20", "10.00")]
+    [InlineData("Q0511", 1, "24.00", "18.82", "4.80")]
+    [InlineData("Q0512", 2, "32.00", "25.09", "6.40")]
+    [InlineData("Q0513", 1, "33.00", "25.87", "6.60")]
+    [InlineData("Q0514", 1, "66.00", "51.74", "13.20")]
+    public void A_pharmacys_fee_is_the_one_cms_sets(string code, int units, string allowed, string medicare, string patient)
+    {
+        var estimate = Estimate(Dose(code) with { Units = units }, Pharmacy, DeductibleStatus.Met);
+        Assert.Equal([allowed, allowed, medicare, patient], estimate.Show());
+        Assert.Equal($"pharmacy-fee-{code.ToLowerInvariant()}", Assert.IsType<PolicySource>(estimate.Trace[0].Inputs[0].Source).Parameter.Name);
+        Assert.Null(estimate.Facts.RateSource);
+        // The manual requires assignment for drugs, not for these fees.
+        Assert.Contains(estimate.Facts.Labels, l => l.Code == ReasonCodes.DefaultAssignment);
+
+        var history = Assert.Single(estimate.Checks, c => c.Rule == "part-b-drugs.pharmacy-fees");
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.RequiresClaimHistory), (history.Status, Assert.Single(history.Reasons).Code));
+    }
+
+    // 80.7: one first prescription, and one fee for inhalation drugs, for the same 30 or 90 days, with a refill's paid from
+    // 7 days before their end; and one fee after a transplant.
+    [Theory]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "part-b-drugs.pharmacy-fees")]
+    [InlineData("Q0511", "Q0511", 22, ReasonCodes.InputInvalid)]
+    [InlineData("Q0511", "Q0511", 23, "24.00")]
+    [InlineData("Q0511", "Q0511", -22, ReasonCodes.InputInvalid)]
+    [InlineData("Q0511", "Q0512", 0, "16.00")]
+    [InlineData("G0333", "Q0513", 22, ReasonCodes.InputInvalid)]
+    [InlineData("G0333", "Q0513", 23, "33.00")]
+    [InlineData("Q0514", "Q0513", 82, ReasonCodes.InputInvalid)]
+    [InlineData("Q0514", "Q0513", 83, "33.00")]
+    [InlineData("Q0514", "Q0513", -23, "33.00")]
+    [InlineData("Q0510", "Q0510", 300, ReasonCodes.InputInvalid)]
+    [InlineData("Q0510", "Q0511", 0, "24.00")]
+    public void A_second_fee_for_the_same_days_is_refused(string first, string second, int days, string expected)
+    {
+        var result = PricingEngine.Standard.Price(Request(Dose(first), Dose(second) with { Id = "2", DateOfService = Day.AddDays(days) }), Pharmacy);
+        Invariants.Hold(result);
+        Assert.Equal(expected, result.Requested.Estimate("2").Show()[1]);
+    }
+
+    [Theory]
+    [Trait("Req", "ENG-07")]
+    [Trait("Rule", "part-b-drugs.pharmacy-fees")]
+    [InlineData("Q0513", "The number of units is not valid: Medicare pays Q0513 once for each 30 days.")]
+    [InlineData("Q0510", "The number of units is not valid: Medicare pays Q0510 once.")]
+    public void A_fee_is_one_unit(string code, string expected) =>
+        Assert.Equal(expected, Estimate(Dose(code) with { Units = 2 }, Pharmacy).Amounts[AmountKind.Allowed].Reason!.Text);
+
+    private static readonly string[] PharmacyFees = ["G0333", "Q0510", "Q0511", "Q0512", "Q0513", "Q0514"];
+
+    private static Snapshot Pharmacy => World with
+    {
+        Codes = Dataset("hcpcs", Release(new CodeSet([.. PharmacyFees.Select(c => Code(c, pricing: "46"))], []), Years)),
+        Policy = Engine.Policy.BuiltIn,
+    };
+
     private static DrugLimit Limit(decimal? limit, decimal? coinsurance) => new("10 MG", limit, coinsurance, Row("rate_drug", 1));
 
     private static LineRequest Dose(string code, params string[] modifiers) => new() { Id = "1", Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1 };

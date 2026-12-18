@@ -1,0 +1,45 @@
+dataset: seasonal-vaccines
+version: 1
+title: Seasonal vaccine payment limits
+# Influenza and COVID-19 vaccines, for a season from August 1 to July 31. The quarterly drug file says to see these: in
+# August and September it still has the last season's limits. Seasons before 2026-2027 are posted only as PDF files.
+landingPages:
+  - https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files
+links:
+  text: '(?<year>\d{4})-\d{4} Seasonal Vaccine Price File( \(ZIP\))?'
+  name: "{year} season vaccine price file"
+licensePages:
+  - /license/ama?file=<path>
+  - /apps/ama/license.asp?file=<path>
+download: { minimumBytes: 1000, maximumBytes: 5000000 }
+dependsOn: [hcpcs]
+terms:
+  # Every row is Level I: without an accepted license none is kept (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-18
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+files:
+  - table: rate_drug
+    member: '.*Seasonal Vaccine Price File.*\.csv'
+    format: csv
+    dates:
+      text: 'Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4}) Unless Otherwise Noted in Notes Column'
+    fields:
+      code: { column: HCPCS Code, type: code }
+      dosage: { column: HCPCS Code Dosage, type: text, blankIsMissing: true }
+      payment_limit: { column: Payment Limit, type: money }
+      coinsurance_percent: { column: Co-insurance Percentage, type: number }
+      # A row's own first day, such as "Effective 08/27/2026".
+      notes: { column: Notes, type: text, blankIsMissing: true }
+    ignore:
+      - Blood AWP%
+      - Blood limit
+      - Clotting Factor
+      - Short Description
+      - Vaccine AWP%
+      - Vaccine Limit

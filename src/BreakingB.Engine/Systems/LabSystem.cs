@@ -45,7 +45,7 @@ public sealed class LabSystem : PaymentSystem
         || (line.Data.Lab.On(line.Day) is { } release ? release.Data.Lists(line.Line.Code) : line.Data.Lab.Releases.Any(r => r.Data.Lists(line.Line.Code))));
 
     // Assignment is mandatory; an unassigned claim is processed as assigned (chapter 16, 30.1).
-    public override bool AssignmentRequired => true;
+    public override bool AssignmentRequired(LineContext line) => true;
 
     public override TraceValue? FindRate(LineContext line, Draft draft)
     {

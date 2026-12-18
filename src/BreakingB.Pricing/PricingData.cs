@@ -94,6 +94,7 @@ public static class PricingData
             PractitionerUnitLimits = await releases.EachAsync("ncci-mue-practitioner", ReadUnitLimitsAsync),
             PrimaryCareShortage = reference.PrimaryCareShortage,
             ProviderTaxonomies = await releases.EachAsync("provider-taxonomy", ReadProviderTaxonomiesAsync),
+            SeasonalVaccines = await releases.EachAsync("seasonal-vaccines", ReadDrugsAsync),
             SupplierUnitLimits = await releases.EachAsync("ncci-mue-dme-supplier", ReadUnitLimitsAsync),
             ZipCounties = await releases.EachAsync("zcta-county", ReadZipCountiesAsync),
         };

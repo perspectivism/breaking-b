@@ -1,6 +1,6 @@
 # The licensed tier's files (TST-04): path under data/licensed/, address, SHA-256. scripts/dev/fetch-licensed.sh
 # downloads them and refuses any whose hash differs. Each address was read from its CMS or First Coast page and its
-# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17). When a publisher replaces a file, review the new one, then change its line here,
+# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the seasonal vaccine file on 2026-12-18). When a publisher replaces a file, review the new one, then change its line here,
 # the test that reads it, and the licensed artifacts table in docs/specification/dataset-inventory.md together.
 2010anesbase.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2010anesbase.zip	19bd4115f854e04b3bbc9f2fa59ea70f623e78762e93bd4996896d8536e5817b
 2011anesbasefin.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2011anesbasefin.zip	4d94a38083e2e40096ca9e04c20628dc688cd1a0da13c3afc96e0c59b0b6aeb9
@@ -9,6 +9,7 @@
 2014-anesthesia-baseunits-cpt.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/physicianfeesched/downloads/2014-anesthesia-baseunits-cpt.zip	67651ec3b982745a7920afeacb6c4f3e8daa30974ff543d4e1c73282407a36ab
 2018-anesthesia-baseunits-cpt.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/physicianfeesched/downloads/2018-anesthesia-baseunits-cpt.zip	d4aaeb4822174e78870a7daf837f98f7d31294981fa28e9cd246cc33499babb6
 2022-anesthesia-base-units-cpt-code.zip	https://www.cms.gov/files/zip/2022-anesthesia-base-units-cpt-code.zip	3fbb43abb6ef2f4ba7680995c94572d7cc69f503a1c123264565223b2e2502d1
+2026-2027-seasonal-vaccine-price-file.zip	https://www.cms.gov/files/zip/2026-2027-seasonal-vaccine-price-file.zip	11a3dad6fe626a644d4b0f8d8fe33265afa3d1b52aa141a09df25beacb35fcb6
 2026-asc-wage-index.zip	https://www.cms.gov/files/zip/fy-2026-pre-reclass-wage-index-use-calculating-payments-effective-services-furnished-beginning.zip-0	9ac99fd19aa6deaaf8d51ee3d0069c03b04ee3a4bf035b5b85ba9a12e5da7564
 2026-nfrm-opps-addenda.zip	https://www.cms.gov/files/zip/2026-nfrm-opps-addenda.zip	602a0d556468ce036f1d2f0bce8872ec8610c526504893ba0fa0fb414212cff0
 2026-nfrm-opps-facility-specific-impacts.zip	https://www.cms.gov/files/zip/2026-nfrm-opps-facility-specific-impacts.zip	cb66b1678423c06f97bc3995fa5fcf2182f7771bb77e4a3820f7c7ac68f65377

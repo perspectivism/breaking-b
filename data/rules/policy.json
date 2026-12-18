@@ -56,6 +56,11 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf",
       "retrieved": "2026-12-12"
     },
+    "chapter-17": {
+      "title": "Medicare Claims Processing Manual, chapter 17, 80.7",
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c17.pdf",
+      "retrieved": "2026-12-18"
+    },
     "chapter-4": {
       "title": "Medicare Claims Processing Manual, chapter 4, 10.5, 10.6.1 and 30.2",
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf",
@@ -451,6 +456,42 @@
       "from": "2026-01-01",
       "value": 0.5,
       "source": "rvu-layout"
+    },
+    {
+      "name": "pharmacy-fee-g0333",
+      "from": "2006-01-01",
+      "value": 57,
+      "source": "chapter-17"
+    },
+    {
+      "name": "pharmacy-fee-q0510",
+      "from": "2006-01-01",
+      "value": 50,
+      "source": "chapter-17"
+    },
+    {
+      "name": "pharmacy-fee-q0511",
+      "from": "2006-01-01",
+      "value": 24,
+      "source": "chapter-17"
+    },
+    {
+      "name": "pharmacy-fee-q0512",
+      "from": "2006-01-01",
+      "value": 16,
+      "source": "chapter-17"
+    },
+    {
+      "name": "pharmacy-fee-q0513",
+      "from": "2006-01-01",
+      "value": 33,
+      "source": "chapter-17"
+    },
+    {
+      "name": "pharmacy-fee-q0514",
+      "from": "2006-01-01",
+      "value": 66,
+      "source": "chapter-17"
     },
     {
       "name": "preventive-coinsurance",

@@ -143,7 +143,7 @@ internal sealed class Presentation(Snapshot data, ReferenceDates dates, Referenc
 
         // An entered participation replaces the assumption only where the payment system reads it; elsewhere the line
         // is still priced as assigned (ENG-07).
-        if (draft.Running is not null && !draft.System.AssignmentRequired && (line.Request.Participation is null || !draft.System.Inputs(draft.Line).Any(i => i.Input == "participation")))
+        if (draft.Running is not null && !draft.System.AssignmentRequired(draft.Line) && (line.Request.Participation is null || !draft.System.Inputs(draft.Line).Any(i => i.Input == "participation")))
         {
             labels.Add(new Reason(ReasonCodes.DefaultAssignment));
         }

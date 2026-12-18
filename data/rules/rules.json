@@ -865,6 +865,34 @@
       ]
     },
     {
+      "id": "part-b-drugs.seasonal-vaccines",
+      "system": "part-b-drugs",
+      "name": "Influenza and COVID-19 vaccines from the start of a season",
+      "status": "implemented",
+      "limits": "The quarterly file has a season's limits only from October. From August 1 the seasonal file's are used, each from the date its notes give. Before its new limit starts, a COVID-19 vaccine keeps the quarterly file's; an influenza vaccine, whose last season ended on July 31, has none. Without the seasonal file, neither is priced in August or September: CMS posts those of seasons before 2026-2027 only as PDF files, which are not loaded.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "drug-files",
+          "section": "2026-2027 Seasonal Vaccine Price File, and the notes of the quarterly files"
+        }
+      ]
+    },
+    {
+      "id": "part-b-drugs.pharmacy-fees",
+      "system": "part-b-drugs",
+      "name": "Pharmacy supplying and dispensing fees",
+      "status": "partial",
+      "limits": "The fixed fees of G0333 and Q0510 to Q0514. Only Q0512 is paid more than once a line; a second fee for the same days among the lines entered is refused, with the 7 days allowed for a refill. Fees paid on earlier claims, the limit of 12 a year and whether the drug is on the same claim are not checked.",
+      "evidence": "unverified",
+      "sources": [
+        {
+          "document": "chapter-17",
+          "section": "80.7"
+        }
+      ]
+    },
+    {
       "id": "part-b-drugs.lesser-of",
       "system": "part-b-drugs",
       "name": "Lesser of the charge and the payment limit",
@@ -1911,7 +1939,7 @@
       "system": "opps",
       "name": "Payment modifiers",
       "status": "partial",
-      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; JG, TB and ND are read from 2027 (opps.drug-340b); other Level II modifiers are reported as partly checked. JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
+      "limits": "A line with a modifier that changes OPPS payment (CT, FB, FC, FX, FY, PN or PO) is not priced, nor anything on the claim that depends on it; JG, TB and ND are read from 2027 (opps.drug-340b); other Level II modifiers are reported as partly checked, among them BL, on blood the hospital charges for itself, of which the patient pays the first three units of a year (chapter 4, 231.2). JW and JZ are checked on drugs with status indicator G or K, as for Part B drugs, and need none on packaged drugs (N).",
       "evidence": "unverified",
       "sources": [
         {

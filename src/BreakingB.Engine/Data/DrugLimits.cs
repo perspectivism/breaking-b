@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace BreakingB.Engine;
 
@@ -10,6 +11,15 @@ public sealed record DrugLimit(string? Dosage, decimal? Limit, decimal? Coinsura
 {
     /// <summary>How CMS set the limit, where its notes say, such as "8% of reference add-on applied" for a biosimilar.</summary>
     public string? Notes { get; init; }
+
+    /// <summary>
+    /// The first day of a seasonal vaccine's limit: its season's, unless its notes give another, such as "Effective
+    /// 08/27/2026". Null when its notes say something else, so that it prices nothing.
+    /// </summary>
+    public DateOnly? Starts(DateOnly season) =>
+        Notes is null ? season
+        : DateOnly.TryParseExact(Notes, "'Effective 'MM/dd/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day
+        : null;
 }
 
 /// <summary>One quarter's drugs.</summary>

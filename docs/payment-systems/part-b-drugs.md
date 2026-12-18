@@ -7,6 +7,8 @@ How Medicare Part B pays for drugs priced from the average sales price (ASP), an
 - [Sources](#sources)
 - [Release files](#release-files)
 - [Payment formula](#payment-formula)
+- [Influenza and COVID-19 vaccines](#influenza-and-covid-19-vaccines)
+- [Pharmacy fees](#pharmacy-fees)
 - [Insulin for a pump](#insulin-for-a-pump)
 - [Units and discarded drugs](#units-and-discarded-drugs)
 - [What the file does not say](#what-the-file-does-not-say)
@@ -16,7 +18,7 @@ How Medicare Part B pays for drugs priced from the average sales price (ASP), an
 
 ## Sources
 
-S1 and S2 retrieved 2026-12-08, the rest 2026-12-09.
+S1 and S2 retrieved 2026-12-08, and again with S9 on 2026-12-18; the rest 2026-12-09.
 
 | Ref | Source |
 | --- | --- |
@@ -28,6 +30,7 @@ S1 and S2 retrieved 2026-12-08, the rest 2026-12-09.
 | S6 | [MLN4443820, Billing Medicare Part B for Insulin with New Limits on Patient Monthly Coinsurance](https://www.cms.gov/files/document/mln4443820-billing-medicare-part-b-insulin-new-limits-patient-monthly-coinsurance.pdf) |
 | S7 | [Discarded Drugs and Biologicals – JW Modifier and JZ Modifier Policy, Frequently Asked Questions](https://www.cms.gov/Medicare/Medicare-Fee-for-Service-Payment/HospitalOutpatientPPS/Downloads/JW-Modifier-FAQs.pdf) |
 | S8 | [Transmittal 12013, Change Request (CR) 13014](https://www.cms.gov/files/document/r12013cp.pdf) |
+| S9 | [Vaccine Pricing](https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing) |
 
 ## Release files
 
@@ -36,6 +39,7 @@ CMS publishes a payment limit file and a crosswalk from National Drug Codes (NDC
 - **Revisions are normal.** The January, April and July 2026 payment limit files were all revised on 2026-12-07 (ING-22).
 - **Preliminary files** are not loaded; the final one that replaces them is. On 2026-12-08 the January 2027 files were preliminary.
 - **Titles:** "Medicare Part B Payment Limit Files" in 2026, "ASP Pricing File" before. Separate "NOC Pricing File" links, for drugs without their own code, are not loaded.
+- **Seasonal vaccines:** S1 also links each season's influenza and COVID-19 limits, a separate dataset (`seasonal-vaccines`) with the same columns ([below](#influenza-and-covid-19-vaccines)).
 - **Terms:** files since 2021 have direct links. Those for 2020 go through a license page, and those for 2005 to 2019 through one whose file path ING-21 does not accept, so an Admin would import them. The terms are [recorded](../reference/dataset-inventory.md#part-b-drugs) (ING-20).
 - **Licensed codes:** the October 2026 payment limit file has 886 rows with the HCPCS Level II shape and 32 with the Level I (Current Procedural Terminology, CPT) shape. Level I rows are dropped at parse time without an accepted license (CPT-09).
 
@@ -49,7 +53,35 @@ Since April 2026 the archive also lists drugs not payable under Part B because t
 2. **Coinsurance:** the file's percentage of the Medicare payment amount. It is 20 percent unless inflation-adjusted coinsurance applies (S2, 10.1); the October 2026 file has values below 20. Before April 2023 the files do not have it, and it was 20 percent. From then, without the file for the date of service, a supplied rate gives the allowed amount only: neither the coinsurance nor whether the deductible applies is known, so later lines show the deductible they draw only where that makes no difference.
 3. **Medicare payment:** the rest, subject to the deductible and sequestration (S2, 10.1). Drugs listed at zero coinsurance are preventive: COVID-19 vaccines and monoclonal antibody products, and drugs that prevent human immunodeficiency virus (HIV) infection. They have no deductible either (S3, 410.160(b); S5).
 
-The payment limit is generally 106 percent of ASP (S2, 20.1.2), already included in the published limit. It is national. Suppliers must accept assignment, so no balance billing applies (S2, 50), and the estimate does not label assignment as an assumption.
+The payment limit is generally 106 percent of ASP (S2, 20.1.2), already included in the published limit. It is national. Suppliers must accept assignment for drugs, so no balance billing applies (S2, 50), and the estimate does not label assignment as an assumption.
+
+## Influenza and COVID-19 vaccines
+
+CMS sets these vaccines' limits for a season, from August 1 to July 31, in its Seasonal Vaccine Price File. The July quarterly file still has the last season's limits, with a note to see the vaccine pricing page; October's has the new ones. For 2026-2027, all 15 rows equal those in the October 2026 and January 2027 files.
+
+- A limit that starts after its quarter does replaces the quarterly one from its first day: August 1, or the date in the row's notes, such as August 27, 2026, for COVID-19 vaccines.
+- Before that day, a COVID-19 vaccine keeps the quarterly limit. An influenza vaccine has none: last season's ended on July 31.
+- Without the season's file, neither is priced in August or September. CMS posts the seasons before 2026-2027 only as PDF files (S9), which are not loaded.
+
+Every row is a Level I code, so the file loads only under an accepted license (CPT-09). COVID-19 antibodies carry the same note but have no seasonal limit, and keep the quarterly one.
+
+## Pharmacy fees
+
+Medicare pays a pharmacy a fixed fee for supplying some drugs, beside the drug itself (S2, 80.7, effective 2006-01-01). The files do not have them; the amounts are in `data/rules/policy.json`.
+
+| Code | For | Fee |
+| --- | --- | --- |
+| Q0510 | The first immunosuppressive prescription after a transplant, once | $50 |
+| Q0511 | The first immunosuppressive, oral anti-cancer or oral anti-emetic prescription in 30 days | $24 |
+| Q0512 | Each later one in the 30 days | $16 |
+| G0333 | The first 30 days of inhalation drugs, once | $57 |
+| Q0513 | Inhalation drugs for 30 days | $33 |
+| Q0514 | Inhalation drugs for 90 days | $66 |
+
+- The usual deductible and coinsurance apply. S2 requires assignment for drugs, not for these fees, so the estimate labels assignment as an assumption.
+- Only Q0512 is paid for more than one unit. Among the lines entered, a second fee for the same days is refused, with the 7 days S2 allows before a refill.
+- Every estimate says that earlier claims were not seen. Not checked: fees another pharmacy was paid, the limit of 12 a year, and that the drug is billed on the same claim.
+- The claims go to a DME MAC, so units are checked against the DME supplier medically unlikely edits.
 
 ## Insulin for a pump
 
@@ -83,6 +115,7 @@ A code's presence or absence does not indicate coverage (S1, S2). A drug not in 
 
 1. Whether the durable medical equipment contractors use other limits for drugs that are in the file: S2 (20.1) says these drugs are priced locally, and also that every contractor must accept the file. Breaking B uses the file.
 2. A row with no payment limit, such as A9606 in October 2026: treated as priced by the contractor.
+3. Giving a vaccine (G0008, G0009, G0010 and M0201), blood products other than albumin, and the services of immune globulin at home (Q2052) have no estimate ([open item 99](../open-items.md#decisions)).
 
 ## Related
 

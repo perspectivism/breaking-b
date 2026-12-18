@@ -35,6 +35,7 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [part-b-drugs](#part-b-drugs)
 - [physician-fee-schedule](#physician-fee-schedule)
 - [provider-taxonomy](#provider-taxonomy)
+- [seasonal-vaccines](#seasonal-vaccines)
 - [zcta-county](#zcta-county)
 - [zip-locality](#zip-locality)
 - [Documents](#documents)
@@ -1080,6 +1081,32 @@ Medicare provider taxonomy crosswalk.
 | `MEDICARE SPECIALTY CODE` | `specialty` | text | blank is missing |
 | `MEDICARE PROVIDER/SUPPLIER TYPE DESCRIPTION` | `provider_type` | text | blank is missing |
 | `PROVIDER TAXONOMY CODE` | `taxonomy` | text | blank is missing |
+
+## seasonal-vaccines
+
+Seasonal vaccine payment limits.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files> |
+| Link text | `(?<year>\d{4})-\d{4} Seasonal Vaccine Price File( \(ZIP\))?` |
+| License pages | `/license/ama?file=<path>`, `/apps/ama/license.asp?file=<path>` |
+| Terms | [Read 2026-12-18](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`.*Seasonal Vaccine Price File.*\.csv`, separated by commas, tabs or `|`, fills `ref.rate_drug`. Service dates: stated in the file (`Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4}) Unless Otherwise Noted in Notes Column`).
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS Code` | `code` | code |  |
+| `HCPCS Code Dosage` | `dosage` | text | blank is missing |
+| `Payment Limit` | `payment_limit` | money |  |
+| `Co-insurance Percentage` | `coinsurance_percent` | number |  |
+| `Notes` | `notes` | text | blank is missing |
+
+Not used: `Blood AWP%`, `Blood limit`, `Clotting Factor`, `Short Description`, `Vaccine AWP%`, `Vaccine Limit`.
 
 ## zcta-county
 

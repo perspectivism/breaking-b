@@ -46,6 +46,7 @@ Layout notes:
 | Durable medical equipment, prosthetics, orthotics and supplies ([rules](../payment-systems/dmepos.md)) | [Fee schedule](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule) | Quarterly; 2027 not listed | Direct | No |
 | Ambulance ([rules](../payment-systems/ambulance.md)) | [Public use files](https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files) | Yearly | Direct | No |
 | Part B drugs ([rules](../payment-systems/part-b-drugs.md)) | [Pricing files](https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files) | Quarterly, with corrections to earlier quarters | Direct since 2021; license page for 2005 to 2020 | Some: 32 of 918 rows in October 2026 |
+| Seasonal vaccines ([rules](../payment-systems/part-b-drugs.md#influenza-and-covid-19-vaccines)) | The same page | Yearly, from August; seasons before 2026-2027 only as PDF files | Direct | All |
 
 ## Release R2
 
@@ -86,6 +87,7 @@ File types are those in the archives opened; "unopened" means no file was read.
 | Durable medical equipment | csv, pdf, txt, xlsx; layouts included | The quarter; each release is a complete replacement |
 | Ambulance | csv, xlsx | The calendar year |
 | Part B drugs | csv, xls | The quarter, in its latest revision |
+| Seasonal vaccines | csv, xlsx | August 1 to July 31; a row's notes can give it a later first day |
 | Anesthesia factors | csv, xlsx | The calendar year |
 | Shortage areas | xlsx | The calendar year |
 | Clinical laboratory | csv, pdf, txt, and xls or xlsx; layout included | The quarter; within it, each row carries its own effective date |
@@ -129,7 +131,7 @@ The CGS guides say they are for conducting Medicare business only. Breaking B ci
 
 ## Licensed artifacts
 
-The licensed tier needs two sets of terms accepted before its files are downloaded: the [CMS license page](https://www.cms.gov/license/ama) text with the copyright line 1995 to 2025, and those of First Coast. `scripts/dev/fetch-licensed.sh --terms-accepted` downloads every file the licensed tier reads into the local `data/licensed/` folder, which git ignores, and keeps a file only if its SHA-256 matches [`scripts/dev/licensed-files.tsv`](../../scripts/dev/licensed-files.tsv). That list records each file's path, address and hash; every address was read from its publisher's page and matched on 2026-12-16, or for chapter 4 and the code editor files on 2026-12-17. The files are the physician relative value and national payment amount files of 2026 and 2027, the 2010 to 2022 anesthesia base units, the 2026 clinical laboratory quarters, the October 2026 and January 2027 coding edit tables, the 2026 and 2027 outpatient and ambulatory surgical center (ASC) addenda and wage indexes, a Provider Specific File, First Coast's 2026 Florida fees, chapters 4, 12 and 23 of the Medicare Claims Processing Manual, and the October 2026 Integrated Outpatient Code Editor data files. Chapter 4 and the code editor files also need CMS's joint license for CPT and UB-04 data accepted.
+The licensed tier needs two sets of terms accepted before its files are downloaded: the [CMS license page](https://www.cms.gov/license/ama) text with the copyright line 1995 to 2025, and those of First Coast. `scripts/dev/fetch-licensed.sh --terms-accepted` downloads every file the licensed tier reads into the local `data/licensed/` folder, which git ignores, and keeps a file only if its SHA-256 matches [`scripts/dev/licensed-files.tsv`](../../scripts/dev/licensed-files.tsv). That list records each file's path, address and hash; every address was read from its publisher's page and matched on 2026-12-16, or for chapter 4 and the code editor files on 2026-12-17 and the seasonal vaccine file on 2026-12-18. The files are the physician relative value and national payment amount files of 2026 and 2027, the 2010 to 2022 anesthesia base units, the 2026-2027 seasonal vaccine limits, the 2026 clinical laboratory quarters, the October 2026 and January 2027 coding edit tables, the 2026 and 2027 outpatient and ambulatory surgical center (ASC) addenda and wage indexes, a Provider Specific File, First Coast's 2026 Florida fees, chapters 4, 12 and 23 of the Medicare Claims Processing Manual, and the October 2026 Integrated Outpatient Code Editor data files. Chapter 4 and the code editor files also need CMS's joint license for CPT and UB-04 data accepted.
 
 ## Gaps
 
