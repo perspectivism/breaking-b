@@ -161,7 +161,7 @@ Which services reduce each other, and which one is paid in full:
 | Physician assisting at surgery | 16 percent of the surgical amount (S2, 20.4.3) |
 | Physician assistant, nurse practitioner or clinical nurse specialist assisting (AS) | 85 percent of that, so 13.6 percent (S2, 110.2 and 120.1) |
 | Each co-surgeon | 62.5 percent (S2, 40.8) |
-| Surgical team | By report, so not estimated (S2, 40.8) |
+| Surgical team | By report under team surgery indicator 1 or 2, so not estimated; under 0, the first claim in full (S2, 40.8.C) |
 
 The co-surgeon and team indicators decide whether two surgeons or a team may be paid (S2, 40.8.C): under 0, only the first claim is paid, in full; under 1, the payment above needs documentation; under 2, it applies; 9, the concept does not apply. An assistant is not generally paid when two surgeons or a team are (S2, 40.9).
 
