@@ -23,6 +23,36 @@ export function resources(template) {
 
 const get = (o, path) => path.split(".").reduce((v, k) => v?.[k], o);
 
+/** The preset values deploy.sh's preflight reads from the compiled template, and what each must be. */
+const PRESET = {
+  tier: /^(Free|Standard)$/,
+  systemVmSize: /^Standard_\w+$/,
+  vmSize: /^Standard_\w+$/,
+  userMin: 0,
+  userMax: 0,
+  dbSku: /^Standard_\w+$/,
+  dbTier: /^\w+$/,
+  dbGiB: 0,
+};
+
+/** Problems with the size presets: deploy.sh reads them as they stand, so a template expression would reach Azure as a size name. */
+export function presetProblems(template) {
+  const out = [];
+  for (const size of ["small", "standard", "large"]) {
+    const preset = template.variables?.presets?.[size];
+    for (const [key, want] of Object.entries(PRESET)) {
+      const value = preset?.[key];
+      const literal =
+        want instanceof RegExp
+          ? typeof value === "string" && want.test(value)
+          : Number.isInteger(value);
+      if (!literal)
+        out.push(`size preset ${size} ${key} is ${JSON.stringify(value)}, not a literal value`);
+    }
+  }
+  return out;
+}
+
 /** Each rule: a resource type, a property path and the literal it must hold. */
 export const RULES = [
   ["Microsoft.ContainerService/managedClusters", "properties.disableLocalAccounts", true],
@@ -119,6 +149,12 @@ export function problems(template) {
     if (typeof ranges !== "string" || !ranges.includes("0.0.0.0/32"))
       out.push("the API server's allowed addresses lack the placeholder for an empty list");
   }
+  // INF-02: what carries no Azure tags says whose it is another way, which deploy.sh and teardown.sh read.
+  for (const r of all.filter((r) => r.type === "Microsoft.Consumption/budgets"))
+    if (
+      !Object.keys(r.properties?.notifications ?? {}).every((k) => k.includes("variables('mark')"))
+    )
+      out.push("a budget notification does not name the deployment");
   return out;
 }
 
@@ -128,7 +164,8 @@ function main() {
     console.error("Usage: node scripts/build/check-azure-settings.mjs <main.json>");
     process.exit(2);
   }
-  const found = problems(JSON.parse(readFileSync(file, "utf8")));
+  const template = JSON.parse(readFileSync(file, "utf8"));
+  const found = [...problems(template), ...presetProblems(template)];
   if (found.length) {
     console.error(found.join("\n"));
     process.exit(1);

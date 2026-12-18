@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { problems, resources } from "./check-azure-settings.mjs";
+import { presetProblems, problems, resources } from "./check-azure-settings.mjs";
 import { budget, count, poolOf } from "./check-connection-budget.mjs";
 import { missingRoleSettings, placeholder, substituted, used } from "./check-flux.mjs";
 import { problems as scalingProblems } from "./check-scaling.mjs";
@@ -130,6 +130,38 @@ test("Azure settings are found in nested deployments and must be literal", () =>
   assert.ok(
     problems({ resources: [] }).some((p) => p.startsWith("no Microsoft.Storage/storageAccounts")),
   );
+});
+
+test("[DEP-04] every size preset deploy.sh reads must be a literal value", () => {
+  const preset = {
+    tier: "Free",
+    systemVmSize: "Standard_D4as_v5",
+    vmSize: "Standard_D2as_v5",
+    userMin: 1,
+    userMax: 3,
+    dbSku: "Standard_B2s",
+    dbTier: "Burstable",
+    dbGiB: 32,
+    chart: "[variables('chart')]",
+  };
+  const presets = { small: preset, standard: preset, large: preset };
+  assert.deepEqual(presetProblems({ variables: { presets } }), []);
+  const expression = { ...preset, systemVmSize: "[variables('systemVmSize')]" };
+  assert.deepEqual(presetProblems({ variables: { presets: { ...presets, large: expression } } }), [
+    "size preset large systemVmSize is \"[variables('systemVmSize')]\", not a literal value",
+  ]);
+  assert.equal(presetProblems({ variables: {} }).length, 24);
+});
+
+test("[INF-02] a budget's notifications must name the deployment", () => {
+  const budget = (key) => ({
+    resources: [
+      { type: "Microsoft.Consumption/budgets", properties: { notifications: { [key]: {} } } },
+    ],
+  });
+  const about = (t) => problems(t).filter((p) => p.includes("budget"));
+  assert.deepEqual(about(budget("[format('actual80_{0}', variables('mark'))]")), []);
+  assert.equal(about(budget("actual80")).length, 1);
 });
 
 test("api scales on processor use and requests, the worker from zero on its queue", () => {

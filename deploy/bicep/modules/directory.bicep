@@ -7,6 +7,8 @@ extension 'br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0'
 @description('A name unique in the tenant, from the deployment ID.')
 param uniqueName string
 param displayName string
+@description('Which deployment, in which resource group, the applications belong to (INF-02).')
+param tags array
 param hostname string
 @description('Whether the hostname is on a domain verified in the tenant, where Entra accepts an https identifier.')
 param hostnameVerified bool
@@ -37,6 +39,7 @@ var identifier = hostnameVerified ? 'https://${hostname}/mcp' : 'api://${tenant(
 resource app 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: uniqueName
   displayName: displayName
+  tags: tags
   signInAudience: 'AzureADMyOrg'
   identifierUris: [identifier]
   appRoles: [
@@ -110,6 +113,7 @@ resource userAssignments 'Microsoft.Graph/appRoleAssignedTo@v1.0' = [
 resource mcpClient 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: '${uniqueName}-mcp'
   displayName: '${displayName} MCP clients'
+  tags: tags
   signInAudience: 'AzureADMyOrg'
   isFallbackPublicClient: true
   publicClient: { redirectUris: ['http://localhost', 'http://127.0.0.1'] }

@@ -231,6 +231,65 @@ bb_version_at_least() {
 # bb_az_json ARGS...: an az command's JSON output, or stop with its error.
 bb_az_json() { az "$@" -o json || bb_die "az $1 $2 failed; see the message above."; }
 
+# bb_az_read ARGS...: what an az command that reads one thing, or lists
+# things, answers as JSON; nothing when Azure or Microsoft Graph says it does
+# not exist. Fails, after showing the error, when it could not be read: that
+# is never the same as not existing (TDN-03). An az show command exits 3 for a
+# missing resource (https://learn.microsoft.com/cli/azure/release-notes-azure-cli,
+# 2.0.42); az rest and list commands only say so in the error.
+bb_az_read() {
+  local errors answer status=0 message
+  errors=$(mktemp)
+  answer=$(az "$@" -o json 2>"$errors") || status=$?
+  message=$(cat "$errors")
+  rm -f -- "$errors"
+  if ((status == 0)); then
+    printf '%s' "$answer"
+  elif ((status != 3)) && ! grep -qE 'Not Found\(|\(((Parent)?Resource(Group)?)?NotFound\)' <<<"$message"; then
+    printf '%s\n' "$message" >&2
+    return 1
+  fi
+}
+
+# What says that an app registration or a budget belongs to one deployment
+# (INF-02): neither shows up in a resource group with Azure tags, and their
+# names repeat in another subscription or resource group of the same tenant.
+# main.bicep writes both marks.
+# bb_app_owner APP_JSON SCOPE ID RECORDED: "ours" when the app's tags name
+# this deployment and its resource group (SCOPE, a resource ID), or when it
+# names no resource group and the deployment's record, a JSON array of object
+# IDs, lists it; "other" when its tags name another; else "unknown".
+bb_app_owner() {
+  jq -r --arg scope "breaking-b-scope=$2" --arg id "breaking-b-deployment=$3" --argjson recorded "$4" '
+    (.tags // []) as $tags | .id as $object
+    | if any($tags[]; startswith("breaking-b-scope=")) then
+        (if ($tags | map(ascii_downcase) | index($scope | ascii_downcase)) and ($tags | index($id)) then "ours" else "other" end)
+      elif $recorded | index($object) then "ours" else "unknown" end' <<<"$1"
+}
+# bb_budgets SCOPE ID: the budgets on the resource group SCOPE, as
+# [{id, ours}]; ours when a notification's name carries deployment ID.
+bb_budgets() {
+  local answer
+  answer=$(bb_az_read rest --method get --url "https://management.azure.com$1/providers/Microsoft.Consumption/budgets?api-version=2024-08-01") || return 1
+  jq -c --arg scope "$1" --arg id "$(tr '-' '_' <<<"$2")" '
+    [.value[]? | select((.id // "") | ascii_downcase | contains("/resourcegroups/" + ($scope | split("/") | last | ascii_downcase) + "/"))
+      | {id: (($scope + "/providers/Microsoft.Consumption/budgets/" + .name) | ascii_downcase),
+         ours: ((.properties.notifications // {}) | has("actual80_" + $id))}]' <<<"${answer:-"{}"}"
+}
+
+# bb_id_ok ID: whether ID can be a deployment ID: it is part of tags, names,
+# addresses and queries.
+bb_id_ok() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9-]{1,38}[A-Za-z0-9]$ ]]; }
+
+# bb_preset TEMPLATE SIZE: the size preset in a compiled main.bicep, whose
+# values are literals; fails when one is missing or a template expression,
+# which would reach Azure as the name of a size.
+bb_preset() {
+  jq -ce --arg size "$2" '.variables.presets[$size] | del(.chart)
+    | select(all(.tier, .systemVmSize, .vmSize, .dbSku, .dbTier; type == "string" and test("^[A-Za-z0-9_]+$"))
+        and all(.userMin, .userMax, .dbGiB; type == "number"))' "$1"
+}
+
 # bb_may SCOPE ACTION: whether the signed-in account may perform ACTION at
 # SCOPE (a resource ID such as /subscriptions/ID/resourceGroups/NAME),
 # from the Permissions API. A preflight: deny assignments and role
@@ -280,13 +339,16 @@ bb_find_deployment() {
 
 # bb_deployment_name GROUP ID: the name of deployment ID's Azure deployment
 # in GROUP: breaking-b-ID from deploy.sh, or, from the Azure Developer CLI,
-# the latest whose outputs name ID. Nothing when there is none.
+# the latest whose outputs name ID. Nothing when there is none; fails when
+# the deployments could not be read.
 bb_deployment_name() {
-  if az deployment group show -g "$1" -n "breaking-b-$2" --query name -o tsv >/dev/null 2>&1; then
+  local found
+  found=$(bb_az_read deployment group show -g "$1" -n "breaking-b-$2" --query name) || return 1
+  if [[ -n $found ]]; then
     printf 'breaking-b-%s' "$2"
   else
-    az deployment group list -g "$1" -o json 2>/dev/null |
-      jq -r --arg id "$2" '[.[] | select(.properties.outputs.deploymentId.value == $id)]
-        | sort_by(.properties.timestamp) | last | .name // empty'
+    found=$(bb_az_read deployment group list -g "$1") || return 1
+    jq -r --arg id "$2" '[.[] | select(.properties.outputs.deploymentId.value == $id)]
+      | sort_by(.properties.timestamp) | last | .name // empty' <<<"${found:-[]}"
   fi
 }

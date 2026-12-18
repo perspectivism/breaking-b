@@ -83,15 +83,15 @@ var tags = { app: 'breaking-b', 'breaking-b-deployment': deploymentId }
 
 // AKS system pools need at least two nodes and a size with at least 4 vCPUs and 4 GB of memory
 // (https://learn.microsoft.com/azure/aks/use-system-pools#system-and-user-node-pools, retrieved 2026-12-18), so every
-// preset's system pool is two to three of these; the app runs on the preset's own size in the user pool.
-var systemVmSize = 'Standard_D4as_v5'
+// preset's system pool is two to three nodes of such a size; the app runs on the preset's own size in the user pool.
 
 // Size presets (INF-05, SCL-07): starting points until P3 measures them; the chart's replica ranges come from its
-// own preset files, so both read the same numbers.
+// own preset files, so both read the same numbers. deploy.sh reads every other value from the compiled template, so each
+// is a literal, never a variable (check-azure-settings.mjs checks).
 var presets = {
   small: {
     tier: 'Free'
-    systemVmSize: systemVmSize
+    systemVmSize: 'Standard_D4as_v5'
     vmSize: 'Standard_D2as_v5'
     userMin: 1
     userMax: 3
@@ -102,7 +102,7 @@ var presets = {
   }
   standard: {
     tier: 'Standard'
-    systemVmSize: systemVmSize
+    systemVmSize: 'Standard_D4as_v5'
     vmSize: 'Standard_D4as_v5'
     userMin: 2
     userMax: 5
@@ -113,7 +113,7 @@ var presets = {
   }
   large: {
     tier: 'Standard'
-    systemVmSize: systemVmSize
+    systemVmSize: 'Standard_D4as_v5'
     vmSize: 'Standard_D4as_v5'
     userMin: 4
     userMax: 9
@@ -238,6 +238,8 @@ module directory 'modules/directory.bicep' = {
   params: {
     uniqueName: 'breaking-b-${deploymentId}'
     displayName: 'Breaking B (${deploymentId})'
+    // The unique name repeats in another subscription or resource group of the tenant; these do not (INF-02).
+    tags: ['breaking-b-deployment=${deploymentId}', 'breaking-b-scope=${toLower(resourceGroup().id)}']
     hostname: hostname
     hostnameVerified: hostnameVerified
     oidcIssuer: cluster.outputs.oidcIssuer
@@ -252,6 +254,7 @@ module budget 'modules/budget.bicep' = {
   name: 'budget-${deploymentId}'
   params: {
     name: name
+    deploymentId: deploymentId
     amount: budgetAmount
     contactEmails: budgetEmails
     startDate: budgetStartDate

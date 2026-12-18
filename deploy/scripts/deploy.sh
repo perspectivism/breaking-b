@@ -452,8 +452,13 @@ previous=""
 PREVIOUS='{}'
 if [[ $(az group exists -n "$GROUP") == true ]]; then
   previous=$(bb_optional DEPLOYMENT_ID)
-  previous=$(bb_deployment_name "$GROUP" "${previous:-$NAME}")
-  [[ -z $previous ]] || PREVIOUS=$(az deployment group show -g "$GROUP" -n "$previous" --query properties.parameters -o json 2>/dev/null || echo '{}')
+  # Failing to read them must not look like a first deployment, which would
+  # put every setting back to its default.
+  previous=$(bb_deployment_name "$GROUP" "${previous:-$NAME}") ||
+    bb_die "Could not read the deployments in $GROUP; nothing was changed."
+  [[ -z $previous ]] || PREVIOUS=$(bb_az_read deployment group show -g "$GROUP" -n "$previous" --query properties.parameters) ||
+    bb_die "Could not read the settings $previous last ran with; nothing was changed."
+  [[ -n $PREVIOUS && $PREVIOUS != null ]] || PREVIOUS='{}'
   [[ $PREVIOUS == '{}' ]] || bb_info "Updating: the defaults are the settings of $previous."
 fi
 # was KEY DEFAULT: the setting the deployment last ran with, as asked for.
@@ -516,6 +521,7 @@ BUDGET=$(opt BUDGET "$BUDGET")
 BUDGET_EMAIL=$(opt BUDGET_EMAIL "$(was budgetEmails "$(az account show --query user.name -o tsv)")")
 CIDRS=$(opt API_SERVER_CIDRS "$(was apiServerAllowedCidrs "")")
 ID=$(bb_optional DEPLOYMENT_ID)
+[[ -z $ID ]] || bb_id_ok "$ID" || bb_die "A deployment ID is 3 to 40 letters, digits and hyphens, not starting or ending with a hyphen: $ID"
 ATTENTION=()
 # attend NOTE: something left for the operator, shown now and in the summary.
 attend() { ATTENTION+=("$1"); bb_warn "$1"; }
@@ -569,6 +575,11 @@ if [[ $(az group exists -n "$GROUP") == true ]]; then
   [[ -z $CLASHES ]] ||
     bb_die "These resources in $GROUP have names this deployment uses but do not belong to deployment $OWN_ID; nothing was changed. Choose another --name or resource group:
 $CLASHES"
+  # A budget takes no tags: its notifications name its deployment (INF-02).
+  BUDGETS=$(bb_budgets "/subscriptions/$SUBSCRIPTION/resourceGroups/$GROUP" "$OWN_ID") ||
+    bb_die "Could not read the budgets in $GROUP, so a budget of this name that belongs to something else could be overwritten. Nothing was changed."
+  ! jq -e --arg name "/budget-$NAME" 'any(.[]; (.id | endswith($name)) and (.ours | not))' <<<"$BUDGETS" >/dev/null ||
+    bb_die "The budget budget-$NAME in $GROUP does not belong to deployment $OWN_ID; nothing was changed. Choose another --name or resource group."
 fi
 
 # Node size, zones and vCPU quota, from the size preset in the template.
@@ -580,7 +591,7 @@ if [[ $TEMPLATE == *.bicep ]]; then
     bb_die "The template $TEMPLATE does not build."
   TEMPLATE=$WORK/main.json
 fi
-PRESET=$(jq -c --arg size "$SIZE" '.variables.presets[$size] | del(.chart)' "$TEMPLATE")
+PRESET=$(bb_preset "$TEMPLATE" "$SIZE") || bb_die "The template's $SIZE preset is missing or is not literal values; use a release's own deploy.sh."
 VM_SIZE=$(jq -r .vmSize <<<"$PRESET")
 SYSTEM_VM_SIZE=$(jq -r .systemVmSize <<<"$PRESET")
 SKUS=$(for size in $(printf '%s\n' "$SYSTEM_VM_SIZE" "$VM_SIZE" | sort -u); do
@@ -699,6 +710,21 @@ if ! has_role '["Application Administrator","Application Developer","Cloud Appli
     --query defaultUserRolePermissions.allowedToCreateApps -o tsv 2>/dev/null) == true && $DEPLOYER_TYPE == User ]] ||
     bb_die "You may not create app registrations in this tenant. Ask for the Application Developer role, or ask an Application Administrator to run deploy.sh."
 fi
+# An app registration with this deployment's unique name may be another's: the
+# same ID in another subscription or resource group of the tenant. Deploying
+# would change it, so it must be this deployment's own (INF-02).
+RECORDED_APPS='[]'
+if [[ -n $previous ]]; then
+  RECORDED_APPS=$(bb_az_read deployment group show -g "$GROUP" -n "$previous" --query properties.outputs.owned.value.directoryObjects) ||
+    bb_die "Could not read what $previous recorded; nothing was changed."
+  [[ -n $RECORDED_APPS && $RECORDED_APPS != null ]] || RECORDED_APPS='[]'
+fi
+for unique in "breaking-b-$ID" "breaking-b-$ID-mcp"; do
+  app=$(bb_az_read rest --method get --url "https://graph.microsoft.com/v1.0/applications(uniqueName='$unique')?\$select=id,appId,displayName,tags") ||
+    bb_die "Could not look up the app registration $unique in this tenant, which another deployment may own. Nothing was changed."
+  [[ -z $app || $(bb_app_owner "$app" "$GROUP_SCOPE" "$ID" "$RECORDED_APPS") == ours ]] ||
+    bb_die "The app registration $unique already exists in this tenant and does not belong to deployment $ID in $GROUP; nothing was changed. Choose another --name, or delete it in the Entra admin center if nothing uses it."
+done
 CONSENT=true
 if on "$(bb_optional SKIP_CONSENT)"; then
   CONSENT=false

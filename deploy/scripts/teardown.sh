@@ -65,6 +65,12 @@ if [[ -z $GROUP || -z $ID ]]; then
   found=$(bb_find_deployment)
   read -r GROUP ID <<<"$found"
 fi
+bb_id_ok "$ID" || bb_die "Not a deployment ID: $ID"
+lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
+SCOPE=/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$GROUP
+# What could not be deleted or read, reported at the end (TDN-03): something
+# that could not be read is never taken as gone.
+FAILED=()
 
 # ---------------------------------------------------------------------
 # What the deployment owns (INF-02): its recorded outputs, and resources
@@ -75,10 +81,14 @@ GROUP_EXISTS=$(az group exists -n "$GROUP")
 OUTPUTS='{}'
 PARAMS='{}'
 if [[ $GROUP_EXISTS == true ]]; then
-  NAME_OF_DEPLOYMENT=$(bb_deployment_name "$GROUP" "$ID")
+  # Without its record the deployment's role assignments, DNS record and
+  # apps would be missed, so failing to read it stops here.
+  NO_RECORD="Could not read the deployment record in $GROUP, which says what deployment $ID owns; nothing was deleted."
+  NAME_OF_DEPLOYMENT=$(bb_deployment_name "$GROUP" "$ID") || bb_die "$NO_RECORD"
   if [[ -n $NAME_OF_DEPLOYMENT ]]; then
-    OUTPUTS=$(az deployment group show -g "$GROUP" -n "$NAME_OF_DEPLOYMENT" --query properties.outputs -o json 2>/dev/null || echo '{}')
-    PARAMS=$(az deployment group show -g "$GROUP" -n "$NAME_OF_DEPLOYMENT" --query properties.parameters -o json 2>/dev/null || echo '{}')
+    RECORD_JSON=$(bb_az_read deployment group show -g "$GROUP" -n "$NAME_OF_DEPLOYMENT" --query '{outputs: properties.outputs, parameters: properties.parameters}') || bb_die "$NO_RECORD"
+    OUTPUTS=$(jq -c '.outputs // {}' <<<"${RECORD_JSON:-"{}"}")
+    PARAMS=$(jq -c '.parameters // {}' <<<"${RECORD_JSON:-"{}"}")
   fi
 fi
 out() { jq -c --arg k "$1" '.[$k].value // empty' <<<"$OUTPUTS"; }
@@ -100,45 +110,55 @@ if [[ -n $ZONE_ID && -n $HOST ]]; then
   fi
 fi
 dns() { az network dns record-set "$@" --subscription "$ZONE_SUB" -g "$ZONE_GROUP" -z "$ZONE"; }
+# record_ips: the addresses in the A record now, as a JSON array; empty when
+# the record or the zone is gone. Fails when the zone could not be read.
+record_ips() {
+  local sets
+  sets=$(bb_az_read network dns record-set a list --subscription "$ZONE_SUB" -g "$ZONE_GROUP" -z "$ZONE") || return 1
+  jq -c --arg n "$RECORD" '[.[] | select(.name == $n) | (.aRecords // .ARecords // [])[] | .ipv4Address]' <<<"${sets:-[]}"
+}
 
-# Resources tagged with the ID, in the group and elsewhere: Azure copies the
-# tags onto the node resource group's resources, which go with the cluster.
-GROUP_PATH="/resourcegroups/$(tr '[:upper:]' '[:lower:]' <<<"$GROUP")/"
-ALL_TAGGED=$(az resource list --tag "breaking-b-deployment=$ID" --query '[].id' -o json) ||
+# Resources tagged with the ID in this group. Those elsewhere are the node
+# resource group's, where Azure copies the tags and which go with the
+# cluster, or another deployment's that uses the same ID.
+GROUP_PATH="$(lower "$SCOPE")/"
+TAGGED=$(az resource list --tag "breaking-b-deployment=$ID" --query '[].id' -o json |
+  jq -c --arg group "$GROUP_PATH" 'map(select(ascii_downcase | startswith($group)))') ||
   bb_die "Could not list the resources tagged with deployment $ID; nothing was deleted."
-TAGGED=$(jq -c --arg group "$GROUP_PATH" 'map(select(ascii_downcase | contains($group)))' <<<"$ALL_TAGGED")
-# Tagged resources in another group, the node resource group aside: the ID
-# is in use there, so this group may be the wrong one (INF-02).
-ELSEWHERE=$(jq -c --arg group "$GROUP_PATH" --arg nodes "/resourcegroups/$(tr '[:upper:]' '[:lower:]' <<<"$(out nodeResourceGroup | jq -r '. // empty' 2>/dev/null || true)")/" \
-  'map(select(ascii_downcase | (contains($group) or contains($nodes)) | not))' <<<"$ALL_TAGGED")
 
 # What the group holds now, with tags. A recorded resource is deleted only
 # while it still carries this deployment's tag: one deleted since and made
 # again under the same name by something else is not this deployment's
-# (INF-02). A budget carries no tags and is not listed; it goes by record.
+# (INF-02). A budget carries no tags and is not listed; its notifications
+# name its deployment.
 LISTED='[]'
 [[ $GROUP_EXISTS != true ]] || LISTED=$(az resource list -g "$GROUP" -o json | jq -c 'map({id: (.id | ascii_downcase), tag: .tags["breaking-b-deployment"]})') ||
   bb_die "Could not list the resources in $GROUP; nothing was deleted."
+BUDGETS='[]'
+BUDGETS_READ=1
+if [[ $GROUP_EXISTS == true ]]; then
+  BUDGETS=$(bb_budgets "$SCOPE" "$ID") || { BUDGETS_READ=0; BUDGETS='[]'; }
+fi
 OWNED=$( (out owned | jq '.resources // []'; echo "$TAGGED") | jq -sc 'add | map(ascii_downcase) | unique' |
-  jq -c --argjson listed "$LISTED" --arg id "$ID" 'map(. as $r | ($listed | map(select(.id == $r)) | first) as $live
-    | select(if $live == null then ($r | test("/providers/microsoft.consumption/budgets/")) else $live.tag == $id end))')
+  jq -c --argjson listed "$LISTED" --arg id "$ID" --argjson budgets "$BUDGETS" 'map(. as $r | ($listed | map(select(.id == $r)) | first) as $live
+    | select($live.tag == $id)) + ($budgets | map(select(.ours) | .id))')
 ROLE_ASSIGNMENTS=$(out owned | jq -c '.roleAssignments // []')
 [[ -n $ROLE_ASSIGNMENTS ]] || ROLE_ASSIGNMENTS='[]'
 
 # The applications, by their unique names, so they are found even without
-# outputs; deleted only with evidence that they are this deployment's
-# (INF-02): the deployment record lists their object IDs, or, with no
-# record, nothing in another resource group carries the ID.
+# outputs. The same ID in another subscription or resource group of the
+# tenant gives the same names, so they are deleted only with evidence that
+# they are this deployment's (bb_app_owner, INF-02).
 RECORDED_DIRECTORY=$(out owned | jq -c '.directoryObjects // []')
 [[ -n $RECORDED_DIRECTORY ]] || RECORDED_DIRECTORY='[]'
 APPS='[]'
 KEPT_APPS='[]'
 for unique in "breaking-b-$ID" "breaking-b-$ID-mcp"; do
-  app=$(az rest --method get --url "https://graph.microsoft.com/v1.0/applications(uniqueName='$unique')?\$select=id,appId,displayName" -o json 2>/dev/null || true)
-  [[ -n $app ]] || continue
-  if [[ $RECORDED_DIRECTORY != '[]' ]] && jq -e --argjson a "$app" 'index($a.id)' <<<"$RECORDED_DIRECTORY" >/dev/null; then
-    APPS=$(jq -c --argjson a "$app" '. + [$a]' <<<"$APPS")
-  elif [[ $RECORDED_DIRECTORY == '[]' && $ELSEWHERE == '[]' ]]; then
+  if ! app=$(bb_az_read rest --method get --url "https://graph.microsoft.com/v1.0/applications(uniqueName='$unique')?\$select=id,appId,displayName,tags"); then
+    FAILED+=("app registration $unique (could not be read)")
+  elif [[ -z $app ]]; then
+    continue
+  elif [[ $(bb_app_owner "$app" "$SCOPE" "$ID" "$RECORDED_DIRECTORY") == ours ]]; then
     APPS=$(jq -c --argjson a "$app" '. + [$a]' <<<"$APPS")
   else
     KEPT_APPS=$(jq -c --argjson a "$app" '. + [$a]' <<<"$KEPT_APPS")
@@ -146,46 +166,65 @@ for unique in "breaking-b-$ID" "breaking-b-$ID-mcp"; do
 done
 
 # Anything in the group that the deployment does not own, child resources
-# of owned ones aside.
+# of owned ones aside, and another's budgets.
 FOREIGN='[]'
 CREATED=false
 if [[ $GROUP_EXISTS == true ]]; then
-  FOREIGN=$(jq -c --argjson owned "$OWNED" 'map(.id | select(. as $id
-      | ($owned | index($id) | not) and (all($owned[]; ($id | startswith(. + "/")) | not))))' <<<"$LISTED")
+  FOREIGN=$(jq -c --argjson owned "$OWNED" --argjson budgets "$BUDGETS" 'map(.id | select(. as $id
+      | ($owned | index($id) | not) and (all($owned[]; ($id | startswith(. + "/")) | not)))) + ($budgets | map(select(.ours | not) | .id))' <<<"$LISTED")
   [[ $(az group show -n "$GROUP" --query 'tags."breaking-b-created-by"' -o tsv) == "$ID" ]] && CREATED=true
 fi
-NODE_GROUP=$(out nodeResourceGroup | jq -r '. // empty' 2>/dev/null || true)
+WHOLE_GROUP=0
+[[ $CREATED != true || $FOREIGN != '[]' ]] || WHOLE_GROUP=1
 CLUSTER_ID=$(jq -r 'map(select(test("/managedclusters/[^/]+$"))) | first // empty' <<<"$OWNED")
+NODE_GROUP=$(out nodeResourceGroup | jq -r '. // empty' 2>/dev/null || true)
+# A deployment that stopped before recording its outputs still has a cluster.
+if [[ -z $NODE_GROUP && -n $CLUSTER_ID ]]; then
+  NODE_GROUP=$(bb_az_read aks show --ids "$CLUSTER_ID" --query nodeResourceGroup | jq -r '. // empty') ||
+    bb_die "Could not read the cluster $CLUSTER_ID; nothing was deleted."
+fi
+NODES_EXIST=false
+if [[ -n $NODE_GROUP ]]; then
+  NODES_EXIST=$(az group exists -n "$NODE_GROUP") || bb_die "Could not look up the node resource group $NODE_GROUP; nothing was deleted."
+fi
 
 # ---------------------------------------------------------------------
 # Optional purge, with its own confirmation (TDN-02, DS-23). Soft-deleted
-# vaults and Foundry resources keep their tags, so they are found by the
-# deployment ID even after the group and its deployment record are gone.
+# vaults and Foundry resources keep their tags and the resource group they
+# were in, so they are found by both even after the group and its deployment
+# record are gone; the same ID in another group is another deployment's.
 # ---------------------------------------------------------------------
 purge() {
   bb_step "3. Purge"
-  local vaults accounts apps answer name location app
-  vaults=$(az keyvault list-deleted --resource-type vault --query "[?properties.tags.\"breaking-b-deployment\"=='$ID'].[name, properties.location]" -o tsv)
-  accounts=$(az cognitiveservices account list-deleted --query "[?tags.\"breaking-b-deployment\"=='$ID'].[name, location]" -o tsv)
-  # The ones deleted in this run, and any deleted before it, by their unique
-  # names, with the same evidence as deleting them: the record's object IDs,
-  # or no record and the ID in use nowhere else.
+  local vaults="" accounts="" deleted="" apps answer name location original app
+  # Each as name, region and the resource ID it had, tab-separated.
+  vaults=$(bb_az_read keyvault list-deleted --resource-type vault |
+    jq -r --arg id "$ID" --arg group "$GROUP_PATH" '.[]? | select(.properties.tags["breaking-b-deployment"] == $id and (.properties.vaultId // "" | ascii_downcase | startswith($group)))
+      | [.name, .properties.location, .properties.vaultId] | @tsv') || FAILED+=("soft-deleted Key Vaults (could not be listed)")
+  # A deleted Foundry resource's ID is /subscriptions/ID/providers/Microsoft.CognitiveServices/locations/REGION/resourceGroups/GROUP/deletedAccounts/NAME.
+  accounts=$(bb_az_read cognitiveservices account list-deleted |
+    jq -r --arg id "$ID" --arg group "/resourcegroups/$(lower "$GROUP")/" '.[]? | select(.tags["breaking-b-deployment"] == $id and (.id // "" | ascii_downcase | contains($group)))
+      | [.name, .location, .id] | @tsv') || FAILED+=("soft-deleted Foundry resources (could not be listed)")
+  # The ones deleted in this run, and any deleted before it, with the same
+  # evidence as deleting them.
+  if ! deleted=$(bb_az_read rest --method get --url "https://graph.microsoft.com/v1.0/directory/deletedItems/microsoft.graph.application?\$select=id,uniqueName,tags&\$top=999"); then
+    FAILED+=("deleted app registrations (could not be listed)")
+  fi
   apps=$({
     jq -r '.[].id' <<<"$APPS"
-    if [[ $RECORDED_DIRECTORY != '[]' || $ELSEWHERE == '[]' ]]; then
-      az rest --method get --url "https://graph.microsoft.com/v1.0/directory/deletedItems/microsoft.graph.application?\$select=id,uniqueName&\$top=999" \
-        --query "value[?uniqueName=='breaking-b-$ID' || uniqueName=='breaking-b-$ID-mcp'].id" -o tsv 2>/dev/null |
-        { if [[ $RECORDED_DIRECTORY == '[]' ]]; then cat; else grep -Fxf <(jq -r '.[]' <<<"$RECORDED_DIRECTORY") || true; fi; } || true
-    fi
-  } | sed '/^$/d' | sort -u)
+    jq -c --arg n "breaking-b-$ID" '.value[]? | select((.uniqueName == $n or .uniqueName == $n + "-mcp") or ((.tags // []) | index("breaking-b-deployment=" + ($n | ltrimstr("breaking-b-")))))' <<<"${deleted:-"{}"}" |
+      while IFS= read -r app; do
+        [[ $(bb_app_owner "$app" "$SCOPE" "$ID" "$RECORDED_DIRECTORY") != ours ]] || jq -r .id <<<"$app"
+      done
+  } | sort -u)
   if [[ -z $vaults && -z $accounts && -z $apps ]]; then
     bb_info "Nothing to purge: deployment $ID has no soft-deleted Key Vault, Foundry resource or app registration."
     return
   fi
   {
     echo "Purging removes these for good, and their names become free again:"
-    [[ -z $vaults ]] || cut -f1 <<<"$vaults" | sed 's/^/  - Key Vault /'
-    [[ -z $accounts ]] || cut -f1 <<<"$accounts" | sed 's/^/  - Foundry resource /'
+    [[ -z $vaults ]] || awk -F'\t' '{ print "  - Key Vault " $1 ", which was " $3 }' <<<"$vaults"
+    [[ -z $accounts ]] || awk -F'\t' '{ print "  - Foundry resource " $1 ", recorded as " $3 }' <<<"$accounts"
     [[ -z $apps ]] || awk '{ print "  - app registration " $0 }' <<<"$apps"
   } >&2
   answer=$(bb_tty_read "Type purge to continue: ")
@@ -193,11 +232,11 @@ purge() {
     bb_info "Not purged."
     return
   fi
-  while IFS=$'\t' read -r name location; do
-    [[ -z $name ]] || az keyvault purge --name "$name" --location "$location" -o none
+  while IFS=$'\t' read -r name location original; do
+    [[ -z $name ]] || az keyvault purge --name "$name" --location "$location" -o none || FAILED+=("purge of Key Vault $name ($original)")
   done <<<"$vaults"
-  while IFS=$'\t' read -r name location; do
-    [[ -z $name ]] || az cognitiveservices account purge -g "$GROUP" -n "$name" -l "$location" -o none
+  while IFS=$'\t' read -r name location original; do
+    [[ -z $name ]] || az cognitiveservices account purge -g "$GROUP" -n "$name" -l "$location" -o none || FAILED+=("purge of Foundry resource $name ($original)")
   done <<<"$accounts"
   for app in $apps; do
     az rest --method delete --url "https://graph.microsoft.com/v1.0/directory/deletedItems/$app" -o none ||
@@ -206,36 +245,70 @@ purge() {
 }
 
 if [[ $KEPT_APPS != '[]' ]]; then
-  bb_warn "Deployment $ID's ID is also on resources outside $GROUP, and nothing records these app registrations as this deployment's, so they are kept: $(jq -r 'map("\(.displayName) (\(.appId))") | join(", ")' <<<"$KEPT_APPS"). Check --resource-group; resources elsewhere: $(jq -r 'join(", ")' <<<"$ELSEWHERE")"
+  bb_warn "These app registrations have deployment $ID's names, but nothing shows they belong to it in $GROUP, so they are kept: $(jq -r 'map("\(.displayName) (\(.appId)), " + ([(.tags // [])[] | select(startswith("breaking-b-scope=")) | ltrimstr("breaking-b-scope=")] | if length > 0 then "of " + .[0] else "with no resource group named" end)) | join("; ")' <<<"$KEPT_APPS"). Check --subscription and --resource-group."
 fi
 
 # The gateway's addresses, read while its node resource group still exists:
 # only those are removed from the A record, which may also hold addresses
-# someone else added, or point somewhere else entirely (TDN-02).
+# someone else added, or point somewhere else entirely (TDN-02). Once the node
+# group is gone nobody can tell whose a remaining address is, so one that
+# cannot be read while it exists stops here, before anything is deleted.
 GATEWAY_IPS='[]'
-if [[ -n $RECORD && -n $NODE_GROUP ]]; then
-  GATEWAY_IPS=$(az network public-ip list -g "$NODE_GROUP" -o json 2>/dev/null |
-    jq -c --arg svc "$NAMESPACE/$NAMESPACE-approuting-istio" \
-      '[.[] | select((.tags["k8s-azure-service"] // "") | split(",") | index($svc)) | .ipAddress | select(. != null)]' 2>/dev/null || echo '[]')
-fi
 RECORD_IPS='[]'
 if [[ -n $RECORD ]]; then
-  RECORD_IPS=$(dns a show -n "$RECORD" -o json 2>/dev/null | jq -c '[(.aRecords // .ARecords // [])[] | .ipv4Address]' 2>/dev/null || echo '[]')
+  RECORD_IPS=$(record_ips) || bb_die "Could not read the A record $HOST in the DNS zone $ZONE, which may point at this deployment; nothing was deleted."
+  if [[ $NODES_EXIST == true ]]; then
+    PUBLIC_IPS=$(bb_az_read network public-ip list -g "$NODE_GROUP") ||
+      bb_die "Could not read the gateway's address in $NODE_GROUP, so its DNS record could not be cleaned up afterwards; nothing was deleted."
+    GATEWAY_IPS=$(jq -c --arg svc "$NAMESPACE/$NAMESPACE-approuting-istio" \
+      '[.[] | select((.tags["k8s-azure-service"] // "") | split(",") | index($svc)) | .ipAddress | select(. != null)]' <<<"${PUBLIC_IPS:-[]}")
+  elif [[ $RECORD_IPS != '[]' ]]; then
+    FAILED+=("the A record $HOST in the DNS zone $ZONE, which holds $(jq -r 'join(", ")' <<<"$RECORD_IPS"): the cluster is gone, so whether that was its gateway's address cannot be told; delete the record if nothing else uses it")
+  fi
 fi
 OUR_IPS=$(jq -c --argjson g "$GATEWAY_IPS" 'map(select(. as $ip | $g | index($ip)))' <<<"$RECORD_IPS")
+# A recorded role assignment that is already gone needs nothing.
+PRESENT_ASSIGNMENTS='[]'
+while IFS= read -r assignment; do
+  [[ -n $assignment ]] || continue
+  if ! found=$(bb_az_read rest --method get --url "https://management.azure.com$assignment?api-version=2022-04-01"); then
+    FAILED+=("role assignment $assignment (could not be read)")
+  elif [[ -n $found ]]; then
+    PRESENT_ASSIGNMENTS=$(jq -c --arg a "$assignment" '. + [$a]' <<<"$PRESENT_ASSIGNMENTS")
+  fi
+done < <(jq -r '.[]' <<<"$ROLE_ASSIGNMENTS")
+ROLE_ASSIGNMENTS=$PRESENT_ASSIGNMENTS
+if ((!BUDGETS_READ && !WHOLE_GROUP)); then
+  FAILED+=("budgets in $GROUP (could not be read)")
+fi
 
-if [[ $(jq length <<<"$OWNED") == 0 && $(jq length <<<"$APPS") == 0 ]]; then
-  bb_info "Nothing left: no resource or app registration belongs to deployment $ID."
+# report: what is left, and exit 1, or that nothing is (TDN-03).
+report() {
+  local left
+  left=$(printf '%s\n' ${FAILED[@]+"${FAILED[@]}"} | sed '/^$/d' | awk '!seen[$0]++')
+  if [[ -z $left ]]; then
+    bb_info "Nothing left: no resource or app registration of deployment $ID remains."
+    return
+  fi
+  bb_warn "Still present, or not known to be gone:"
+  printf '%s\n' "$left" | sed 's/^/  /' >&2
+  exit 1
+}
+
+if [[ $OWNED == '[]' && $APPS == '[]' && $ROLE_ASSIGNMENTS == '[]' && $OUR_IPS == '[]' && $WHOLE_GROUP == 0 ]]; then
+  bb_info "Nothing to delete: no resource or app registration was found for deployment $ID in $GROUP."
+  [[ $NODES_EXIST != true ]] || FAILED+=("node resource group $NODE_GROUP (Azure removes it with the cluster; run teardown.sh again later to check)")
   if ((PURGE)); then
     purge
   fi
+  report
   exit 0
 fi
 
 {
   echo "Deployment $ID in resource group $GROUP will be deleted:"
-  if [[ $CREATED == true && $(jq length <<<"$FOREIGN") == 0 ]]; then
-    echo "  - the resource group $GROUP, which this deployment created, with everything in it"
+  if ((WHOLE_GROUP)); then
+    echo "  - the resource group $GROUP, which this deployment created, with everything in it$( ((BUDGETS_READ)) || echo " (its budgets could not be read)")"
   else
     jq -r '.[] | "  - " + .' <<<"$OWNED"
     if [[ $GROUP_EXISTS == true ]]; then
@@ -250,7 +323,7 @@ fi
     if [[ $OUR_IPS != '[]' ]]; then
       echo "  - the gateway's address $(jq -r 'join(", ")' <<<"$OUR_IPS") in the A record $HOST in the DNS zone $ZONE"
     else
-      echo "  The A record $HOST in the DNS zone $ZONE is kept: it holds no address of this deployment's gateway$([[ $GATEWAY_IPS == '[]' ]] && echo " (which could not be read)")."
+      echo "  The A record $HOST in the DNS zone $ZONE is kept: $([[ $NODES_EXIST == true || $RECORD_IPS == '[]' ]] && echo "it holds no address of this deployment's gateway" || echo "the cluster is gone, so its gateway's address is not known")."
     fi
   fi
   echo "  - your role assignment on the cluster's $NAMESPACE namespace"
@@ -272,14 +345,13 @@ fi
 # Deletion (TDN-02).
 # ---------------------------------------------------------------------
 bb_step "2. Deleting"
-# Everything that could not be deleted, reported at the end (TDN-03).
-FAILED=()
 # The deployer's namespace access, from deploy.sh; found by its description.
 if [[ -n $CLUSTER_ID ]]; then
+  NAMESPACE_ROLES=$(bb_az_read role assignment list --scope "$CLUSTER_ID/namespaces/$NAMESPACE") ||
+    FAILED+=("your role assignment on $CLUSTER_ID/namespaces/$NAMESPACE (could not be read)")
   while IFS= read -r assignment; do
     [[ -z $assignment ]] || az role assignment delete --ids "$assignment" -o none || FAILED+=("role assignment $assignment")
-  done < <(az role assignment list --scope "$CLUSTER_ID/namespaces/$NAMESPACE" -o json 2>/dev/null |
-    jq -r --arg d "breaking-b-deployment=$ID" '.[] | select(.description == $d) | .id' || true)
+  done < <(jq -r --arg d "breaking-b-deployment=$ID" '.[] | select(.description == $d) | .id' <<<"${NAMESPACE_ROLES:-[]}")
 fi
 # Role assignments outside the group (the DNS zone's) are not removed with it,
 # nor is the record: left behind, it would point at an address Azure may give
@@ -294,9 +366,9 @@ while IFS= read -r ip; do
   dns a remove-record -n "$RECORD" -a "$ip" -o none || FAILED+=("address $ip in the A record $HOST in the DNS zone $ZONE")
 done < <(jq -r '.[]' <<<"$OUR_IPS")
 
-if [[ $CREATED == true && $(jq length <<<"$FOREIGN") == 0 ]]; then
+if ((WHOLE_GROUP)); then
   bb_info "Deleting the resource group $GROUP (about 15 minutes)."
-  az group delete -n "$GROUP" --yes -o none
+  az group delete -n "$GROUP" --yes -o none || FAILED+=("resource group $GROUP")
 else
   # Dependents first; a resource that still has dependents is retried.
   order='["/managedclusters/", "/flexibleservers/", "/accounts/", "/vaults/", "/storageaccounts/",
@@ -327,7 +399,7 @@ done < <(jq -r '.[].id' <<<"$APPS")
 if [[ -n $NODE_GROUP ]]; then
   for _ in $(seq "${BB_NODE_GROUP_WAITS:-40}"); do
     [[ $(az group exists -n "$NODE_GROUP") == false ]] && break
-    sleep 15
+    sleep "${BB_NODE_GROUP_SLEEP:-15}"
   done
 fi
 
@@ -342,40 +414,40 @@ bb_step "4. Recheck"
 # the app registrations, the group, the node resource group, the role
 # assignments outside the group and the gateway's addresses. Something that
 # cannot be read counts as left, not as gone.
-left=$(printf '%s\n' ${FAILED[@]+"${FAILED[@]}"})
-left+=$'\n'$(az resource list --tag "breaking-b-deployment=$ID" --query '[].id' -o tsv 2>/dev/null || echo "resources tagged with $ID (could not be listed)")
-for unique in "breaking-b-$ID" "breaking-b-$ID-mcp"; do
-  az rest --method get --url "https://graph.microsoft.com/v1.0/applications(uniqueName='$unique')?\$select=id" -o none 2>/dev/null &&
-    left+=$'\n'"app registration $unique"
-done
-if [[ $CREATED == true && $(az group exists -n "$GROUP") == true && $(jq length <<<"$FOREIGN") == 0 ]]; then
-  left+=$'\n'"resource group $GROUP"
+if REMAINING=$(az resource list --tag "breaking-b-deployment=$ID" --query '[].id' -o json); then
+  while IFS= read -r resource; do
+    [[ -z $resource ]] || FAILED+=("$resource")
+  done < <(jq -r --arg group "$GROUP_PATH" --arg nodes "/resourcegroups/$(lower "$NODE_GROUP")/" \
+    '.[] | select(ascii_downcase | startswith($group) or contains($nodes))' <<<"$REMAINING")
+else
+  FAILED+=("resources tagged with $ID (could not be listed)")
 fi
-if [[ -n $NODE_GROUP && $(az group exists -n "$NODE_GROUP" 2>/dev/null || echo true) != false ]]; then
-  left+=$'\n'"node resource group $NODE_GROUP (Azure removes it with the cluster; run teardown.sh again later to check)"
+while IFS= read -r app; do
+  [[ -n $app ]] || continue
+  found=$(bb_az_read rest --method get --url "https://graph.microsoft.com/v1.0/applications/$app?\$select=id") || found=unread
+  [[ -z $found ]] || FAILED+=("app registration $app$([[ $found != unread ]] || echo " (could not be read)")")
+done < <(jq -r '.[].id' <<<"$APPS")
+if ((WHOLE_GROUP)) && [[ $(az group exists -n "$GROUP" || echo true) != false ]]; then
+  FAILED+=("resource group $GROUP")
+fi
+if [[ -n $NODE_GROUP && $(az group exists -n "$NODE_GROUP" || echo true) != false ]]; then
+  FAILED+=("node resource group $NODE_GROUP (Azure removes it with the cluster; run teardown.sh again later to check)")
 fi
 while IFS= read -r assignment; do
-  [[ -z $assignment ]] && continue
-  az rest --method get --url "https://management.azure.com$assignment?api-version=2022-04-01" -o none 2>/dev/null &&
-    left+=$'\n'"role assignment $assignment"
+  [[ -n $assignment ]] || continue
+  found=$(bb_az_read rest --method get --url "https://management.azure.com$assignment?api-version=2022-04-01") || found=unread
+  [[ -z $found ]] || FAILED+=("role assignment $assignment")
 done < <(jq -r '.[]' <<<"$ROLE_ASSIGNMENTS")
 if [[ -n $RECORD ]]; then
-  if ! records=$(dns list --query "[?name=='$RECORD' || contains(name, '$RECORD')].{name: name, type: type}" -o json); then
-    left+=$'\n'"the DNS zone $ZONE (could not be read)"
-    records='[]'
+  if now=$(record_ips); then
+    still=$(jq -r --argjson ours "$OUR_IPS" 'map(select(. as $ip | $ours | index($ip))) | join(", ")' <<<"$now")
+    [[ -z $still ]] || FAILED+=("address $still in the A record $HOST in the DNS zone $ZONE")
+  else
+    FAILED+=("the DNS zone $ZONE (could not be read)")
   fi
-  now=$(dns a show -n "$RECORD" -o json 2>/dev/null | jq -c '[(.aRecords // .ARecords // [])[] | .ipv4Address]' 2>/dev/null || echo '[]')
-  still=$(jq -r --argjson ours "$OUR_IPS" 'map(select(. as $ip | $ours | index($ip))) | join(", ")' <<<"$now")
-  [[ -z $still ]] || left+=$'\n'"address $still in the A record $HOST in the DNS zone $ZONE"
-  others=$(jq -r '.[] | select(.type | endswith("/A") | not) | "\(.type | split("/") | last) \(.name)"' <<<"$records")
+  others=$(dns list --query "[?name=='$RECORD' || contains(name, '$RECORD')].{name: name, type: type}" -o json 2>/dev/null |
+    jq -r '.[] | select(.type | endswith("/A") | not) | "\(.type | split("/") | last) \(.name)"' || true)
   [[ -z $others ]] || bb_warn "Other records for $HOST remain in the DNS zone $ZONE, such as external-dns's ownership records; delete them if nothing else uses them: $(tr '\n' ' ' <<<"$others")"
 fi
-left=$(sed '/^$/d' <<<"$left")
-if [[ -z $left ]]; then
-  bb_info "Nothing left: no resource or app registration of deployment $ID remains."
-  ((PURGE)) || bb_info "The Key Vault and Foundry resource stay soft-deleted for their retention period; teardown.sh --purge removes them now."
-else
-  bb_warn "Still present:"
-  printf '  %s\n' "$left" >&2
-  exit 1
-fi
+report
+((PURGE)) || bb_info "The Key Vault and Foundry resource stay soft-deleted for their retention period; teardown.sh --purge removes them now."

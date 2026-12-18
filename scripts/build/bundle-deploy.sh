@@ -38,9 +38,13 @@ done
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || die "--commit takes a full commit SHA."
 [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "--digest takes sha256: and 64 hex digits."
 [[ $repository =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || die "--repository takes OWNER/NAME."
-if ! [ -f "$template" ] || ! jq -e '.variables.presets' "$template" >/dev/null; then
-  die "--template takes the compiled main.json."
-fi
+[ -f "$template" ] || die "--template takes the compiled main.json."
+# shellcheck source=scripts/lib/common.sh
+source "$root/scripts/lib/common.sh"
+# deploy.sh reads the presets as they stand (DEP-04).
+for size in small standard large; do
+  bb_preset "$template" "$size" >/dev/null || die "--template takes the compiled main.json; its $size preset is missing or not literal values."
+done
 [ -d "$out" ] || die "--out takes an existing directory."
 
 readonly END=BREAKINGB_BUNDLED_FILE_END

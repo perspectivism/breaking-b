@@ -13,14 +13,21 @@ Removing an Azure deployment of Breaking B with `teardown.sh`: only what that de
 
 ## What it deletes
 
-`teardown.sh` finds what the deployment owns from the deployment's recorded outputs and from the `breaking-b-deployment` tag in its resource group. A resource counts as the deployment's only while it still carries that tag with the deployment ID. It never deletes anything else.
+`teardown.sh` finds what the deployment owns from the deployment's recorded outputs and from the `breaking-b-deployment` tag in its resource group. Each thing is deleted only while it still shows whose it is:
+
+- **Azure resources** carry the tag with the deployment ID.
+- **App registrations** carry the deployment ID and the resource group's ID in their tags, since another subscription in the tenant may use the same deployment ID.
+- **The budget alert** names the deployment ID in its notifications, since budgets take no tags.
+
+It never deletes anything else. If it cannot read the deployment's record, its DNS record or the gateway's address, it stops before deleting anything.
 
 | What | How |
 | --- | --- |
 | The resource group | Deleted whole only if this deployment created it and nothing it does not own is in it |
 | Otherwise, each owned resource | Deleted one by one, in dependency order, with retries; the group and everything else in it stay |
 | The Azure Kubernetes Service (AKS) node resource group | Azure deletes it with the cluster; `teardown.sh` waits until it is gone |
-| Entra app registrations (sign-in and Model Context Protocol (MCP)) | Deleted when the deployment's record names them, or when there is no record and nothing outside this group carries the deployment ID; otherwise kept and listed |
+| Entra app registrations (sign-in and Model Context Protocol (MCP)) | Deleted when their tags name this deployment and resource group, or when they name no resource group and the deployment's record lists them; otherwise kept and listed |
+| The budget alert | Deleted with the group, or on its own when its notifications name the deployment; another budget, even with the same name, is kept, and so is the group holding it |
 | Role assignments outside the group | Deleted: for example on an Azure Domain Name System (DNS) zone, and the namespace role `deploy.sh` gave the person deploying |
 | The gateway's address in your Azure DNS zone's A record (with `--dns-zone`) | Removed, since the cluster's external-dns leaves it behind; a record that now points somewhere else is kept, and any other record for the host name, such as external-dns's ownership records, is listed for you to remove |
 
@@ -45,7 +52,7 @@ The Key Vault and the Foundry resource stay soft-deleted for their retention per
    With a single deployment in the subscription, the ID is found from the tags.
 
 2. Read the list of what it will delete and what it will keep, then type the deployment ID to confirm. `--yes` skips this confirmation.
-3. At the end it checks again: resources tagged with the deployment ID, the app registrations, the resource group it created, the node resource group, the role assignments and the gateway's address in the A record. It prints **Nothing left**, or lists every deletion that failed and everything still present, and exits with status 1.
+3. At the end it checks again: resources tagged with the deployment ID, the app registrations, the resource group it created, the node resource group, the role assignments and the gateway's address in the A record. It prints **Nothing left**, or lists every deletion that failed, everything still present and everything it could not read, and exits with status 1.
 
 ## Purging soft-deleted resources
 
@@ -53,7 +60,7 @@ The Key Vault and the Foundry resource stay soft-deleted for their retention per
 bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID> --purge
 ```
 
-After the deletion it lists the deployment's soft-deleted Key Vault, Foundry resource and app registrations, asks you to type `purge`, even with `--yes`, then purges them. It finds them by the deployment ID, so it also works after an earlier teardown without `--purge`. This cannot be undone.
+After the deletion it lists the deployment's soft-deleted Key Vault, Foundry resource and app registrations, asks you to type `purge`, even with `--yes`, then purges them. The list shows each one's original resource ID. It finds them by the deployment ID and the resource group they were in, so it also works after an earlier teardown without `--purge`, and leaves another group's deployment with the same ID alone. This cannot be undone.
 
 ## Troubleshooting
 
@@ -61,7 +68,8 @@ After the deletion it lists the deployment's soft-deleted Key Vault, Foundry res
 | --- | --- |
 | "Nothing left" is not printed | A deletion failed or is still running; run `teardown.sh` again, which deletes only what is left. |
 | The resource group stays | It holds something this deployment does not own, or it existed before; the list shows what was kept. |
-| An app registration stays | You are not its owner or an Application Administrator; ask one to delete it in the Entra admin center. Or `teardown.sh` could not show it is this deployment's (the list says so): the group has no deployment record and the deployment ID is in use elsewhere. Check the app's `breaking-b-deployment` tag in the Entra admin center and delete it there. |
+| An app registration stays | You are not its owner or an Application Administrator; ask one to delete it in the Entra admin center. Or `teardown.sh` could not show it is this deployment's (the warning names the resource group it belongs to, if any). Check the tags in the app's **Manifest** in the Entra admin center, and delete it there if nothing uses it. |
+| "the cluster is gone, so whether that was its gateway's address cannot be told" | An earlier teardown deleted the cluster but not its address in your DNS zone. Delete the A record if nothing else uses it. |
 | A new deployment says the name is taken | The soft-deleted Key Vault or Foundry resource still holds it; purge it as above, or choose another `--name`. |
 
 ## Related

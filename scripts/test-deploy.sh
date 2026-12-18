@@ -7,13 +7,33 @@
 # against Azure in P2; these cover what the scripts decide on their own.
 # Every identifier, name, address and answer here is SYNTHETIC.
 #
-# Usage: scripts/test-deploy.sh
+# Usage: scripts/test-deploy.sh [PART]
+#   PART  one of preflight, settings, assets, teardown, ownership, connect; without
+#         one, every part runs, at the same time
 # Exit 1 when a test fails.
 # =====================================================================
 # shellcheck disable=SC2016,SC2329 # fakes written as text; tests run through check
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+PART=${1:-}
+if [[ -z $PART ]]; then
+  logs=$(mktemp -d)
+  trap 'rm -rf -- "${logs:?}"' EXIT
+  failed=0 pids=()
+  parts=(preflight settings assets teardown ownership connect)
+  for each in "${parts[@]}"; do
+    "${BASH_SOURCE[0]}" "$each" >"$logs/$each" 2>&1 &
+    pids+=("$!")
+  done
+  for i in "${!parts[@]}"; do
+    wait "${pids[$i]}" || { failed=1; echo "FAIL part ${parts[$i]}" >>"$logs/${parts[$i]}"; }
+    cat "$logs/${parts[$i]}"
+  done
+  exit "$failed"
+fi
+[[ $PART =~ ^(preflight|settings|assets|teardown|ownership|connect)$ ]] || { echo "No part $PART." >&2; exit 2; }
+part() { [[ $PART == "$1" ]]; }
 DEPLOY=$ROOT/deploy/scripts/deploy.sh
 TEARDOWN=$ROOT/deploy/scripts/teardown.sh
 CONNECT=$ROOT/deploy/scripts/db-connect.sh
@@ -52,6 +72,9 @@ printf '%s\n' "$args" >>"$FAKE/az.log"
 if [[ $1 == resource && $2 == list && " $args " == *" --tag "* && " $args " =~ \ (--resource-type|-g|--resource-group)\  ]]; then
   echo "ERROR: you cannot use '--tag' with '--resource-type'" >&2; exit 2
 fi
+# How az rest reports a thing that does not exist, as against one it could not read.
+missing() { echo 'ERROR: Not Found({"error":{"code":"Request_ResourceNotFound","message":"Synthetic: no such resource"}})' >&2; exit 1; }
+denied() { echo 'ERROR: Forbidden({"error":{"code":"Authorization_RequestDenied","message":"Synthetic: not allowed"}})' >&2; exit 1; }
 case "$*" in
   "version -o json") jq -n --arg v "$(cat "$FAKE/az-version")" '{"azure-cli": $v}' ;;
   "account show") echo '{}' ;;
@@ -92,22 +115,33 @@ case "$*" in
   *"authorizationPolicy"*) echo true ;;
   *"/v1.0/organization?"*) cat "$FAKE/domains.json" 2>/dev/null || exit 1 ;;
   *"applications(uniqueName="*) app=$(grep -Eo "uniqueName='[^']*'" <<<"$*" | cut -d"'" -f2)
-    grep -qx "$app" "$FAKE/apps" 2>/dev/null || exit 3
-    [[ $* == *"-o none"* ]] || jq -n --arg n "$app" '{id: ("app-" + $n), appId: ("client-" + $n), displayName: $n}' ;;
-  *"/directory/deletedItems/microsoft.graph.application?"*) cat "$FAKE/deleted-apps" 2>/dev/null || true ;;
+    [[ ! -f $FAKE/graph-denied ]] || denied
+    grep -qx "$app" "$FAKE/apps" 2>/dev/null || missing
+    jq -n --arg n "$app" --argjson tags "$(cat "$FAKE/app-tags.json" 2>/dev/null || jq -nc --arg s "$RG_ID" '["breaking-b-deployment=breakingbsyn", "breaking-b-scope=" + ($s | ascii_downcase)]')" \
+      '{id: ("app-" + $n), appId: ("client-" + $n), displayName: $n, tags: $tags}' ;;
+  *"/v1.0/applications/app-"*) app=${args#*/applications/app-}
+    [[ ! -f $FAKE/graph-denied ]] || denied
+    grep -qx "${app%%\?*}" "$FAKE/apps" 2>/dev/null || missing
+    echo '{"id": "synthetic"}' ;;
+  *"/directory/deletedItems/microsoft.graph.application?"*) cat "$FAKE/deleted-apps" 2>/dev/null || echo '{"value": []}' ;;
+  *"/Microsoft.Consumption/budgets?"*) [[ ! -f $FAKE/budgets-denied ]] || denied
+    cat "$FAKE/budgets.json" 2>/dev/null || echo '{"value": []}' ;;
   "rest --method delete "*) echo "$*" >>"$FAKE/purged" ;;
-  "keyvault list-deleted "*) cat "$FAKE/deleted-vaults" 2>/dev/null || true ;;
+  "keyvault list-deleted "*"--query "*) ;;
+  "keyvault list-deleted "*) cat "$FAKE/deleted-vaults" 2>/dev/null || echo '[]' ;;
   "keyvault certificate show "*) exit 3 ;;
   "keyvault purge "* | "cognitiveservices account purge "*) ;;
-  "cognitiveservices account list-deleted "*) ;;
+  "cognitiveservices account list-deleted --query "*) ;;
+  "cognitiveservices account list-deleted "*) cat "$FAKE/deleted-accounts" 2>/dev/null || echo '[]' ;;
   "cognitiveservices model list "*) cat "$FAKE/models.json" ;;
   "cognitiveservices usage list "*) cat "$FAKE/ai-usage.json" ;;
   "group exists -n rg-synthetic") cat "$FAKE/group-exists" ;;
+  "group exists -n rg-synthetic-nodes") [[ -f $FAKE/nodes-gone ]] && echo false || echo true ;;
   "group exists -n "*) echo false ;;
   "group show -n rg-synthetic --query location -o tsv") echo eastus2 ;;
   "group show -n rg-synthetic --query tags."*) cat "$FAKE/created-by" 2>/dev/null || true ;;
   "group create "*) echo true >"$FAKE/group-exists" ;;
-  "group delete "*) echo false >"$FAKE/group-exists"; echo '[]' >"$FAKE/resources.json" ;;
+  "group delete "*) touch "$FAKE/nodes-gone"; echo false >"$FAKE/group-exists"; echo '[]' >"$FAKE/resources.json" ;;
   "deployment group create "*) file=${args##*--parameters @}; cp "${file%% *}" "$FAKE/params.json"
     # What a deployment leaves in the group: its Key Vault first, then, unless it fails, its cluster.
     name=$(jq -r .parameters.name.value "$FAKE/params.json"); id=$(jq -r .parameters.deploymentId.value "$FAKE/params.json")
@@ -118,11 +152,15 @@ case "$*" in
     add "Microsoft.ContainerService/managedClusters/aks-$name"
     jq --slurpfile p "$FAKE/params.json" '.attention.value = $p[0].parameters.attention.value' "$FAKE/outputs.json" >"$FAKE/deployed" ;;
   "deployment group what-if "*) ;;
-  "deployment group show "*"--query name -o tsv") [[ -f $FAKE/deployed ]] || exit 3; echo deployed ;;
+  "deployment group show "*"--query name -o json") [[ ! -f $FAKE/record-denied ]] || denied; [[ -f $FAKE/deployed ]] || exit 3; echo '"deployed"' ;;
+  "deployment group show "*"--query {outputs: properties.outputs, parameters: properties.parameters} -o json")
+    jq --slurpfile p "$FAKE/params.json" '{outputs: ., parameters: $p[0].parameters}' "$FAKE/deployed" ;;
+  "deployment group show "*"--query properties.outputs.owned.value.directoryObjects -o json") jq .owned.value.directoryObjects "$FAKE/deployed" ;;
   "deployment group list "*) echo '[]' ;;
   "deployment group show "*"--query properties.outputs -o json") cat "$FAKE/deployed" 2>/dev/null || exit 3 ;;
   "deployment group show "*"--query properties.parameters -o json") jq .parameters "$FAKE/params.json" ;;
   "aks show "*"--query id -o tsv") echo "$RG_ID/providers/Microsoft.ContainerService/managedClusters/aks-synthetic" ;;
+  "aks show --ids "*"--query nodeResourceGroup -o json") echo '"rg-synthetic-nodes"' ;;
   "aks show "*"authorizedIpRanges"*) [[ -f $FAKE/ranges-unreadable && -f $FAKE/pod.yaml ]] && exit 1; cat "$FAKE/ranges.json" ;;
   "aks show "*"provisioningState"*) echo Succeeded ;;
   "aks show "*"agentPoolProfiles[].{name: name, vmSize: vmSize, count: count}"*)
@@ -136,7 +174,9 @@ case "$*" in
   "role assignment list --scope "*) cat "$FAKE/namespace-assignments.json" 2>/dev/null || echo '[]' ;;
   "role assignment create "*) ;;
   "role assignment delete "*) echo "${args#*--ids }" | cut -d' ' -f1 >>"$FAKE/roles-deleted"; [[ ! -f $FAKE/role-delete-fails ]] ;;
-  "rest --method get --url https://management.azure.com/"*"/roleAssignments/"*) [[ -f $FAKE/role-delete-fails ]] ;;
+  "rest --method get --url https://management.azure.com/"*"/roleAssignments/"*) id=${args#*https://management.azure.com}; id=${id%%\?*}
+    if [[ ! -f $FAKE/role-delete-fails ]] && grep -qxF "$id" "$FAKE/roles-deleted" 2>/dev/null; then missing; fi
+    echo '{"id": "synthetic"}' ;;
   "deployment group show "*"--query properties.outputs.owned.value.roleAssignments -o json") jq .owned.value.roleAssignments "$FAKE/deployed" ;;
   "resource show --ids "*"/fluxConfigurations/"*) echo Compliant ;;
   "resource list --resource-type Microsoft.ContainerService/managedClusters -o json") cat "$FAKE/clusters.json" ;;
@@ -146,18 +186,22 @@ case "$*" in
       if [[ $* == *"-o tsv"* ]]; then jq -r '.[]'; else cat; fi; } ;;
   "resource list -g rg-synthetic --query [].id -o json") jq -c 'map(.id)' "$FAKE/resources.json" ;;
   "resource delete --ids "*) id=$4; echo "$id" >>"$FAKE/deleted"
+    [[ $id != *managedclusters* ]] || touch "$FAKE/nodes-gone"
     jq -c --arg id "$id" 'map(select((.id | ascii_downcase) != ($id | ascii_downcase)))' "$FAKE/resources.json" >"$FAKE/r" && mv "$FAKE/r" "$FAKE/resources.json" ;;
   "resource show --ids "*"/dnszones/"*"--query name -o tsv") n=${args#*/dnszones/}; echo "${n%% *}" ;;
   "resource show --api-version "*"isConfigPendingRestart"*) cat "$FAKE/pending" 2>/dev/null || echo false ;;
   "postgres flexible-server restart "*) ;;
   "network dns record-set a delete "*) n=${args#*-n }; n=${n%% *}; jq -c --arg n "$n" 'map(select(.name != $n or (.type | endswith("/A") | not)))' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json" ;;
+  "network dns record-set a list "*) [[ ! -f $FAKE/zone-denied ]] || denied
+    jq '[.[] | select(.type | endswith("/A")) | {name, aRecords: [(.ips // [])[] | {ipv4Address: .}]}]' "$FAKE/records.json" 2>/dev/null || echo '[]' ;;
   "network dns record-set list "*) cat "$FAKE/records.json" 2>/dev/null || echo '[]' ;;
   "network dns record-set a show "*) n=${args#*-n }; n=${n%% *}
     jq -e --arg n "$n" 'first(.[] | select(.name == $n and (.type | endswith("/A"))) | {aRecords: [(.ips // [])[] | {ipv4Address: .}]})' "$FAKE/records.json" 2>/dev/null || exit 3 ;;
   "network dns record-set a remove-record "*) n=${args#*-n }; n=${n%% *}; ip=${args#*-a }; ip=${ip%% *}
     jq -c --arg n "$n" --arg ip "$ip" 'map(if .name == $n and (.type | endswith("/A")) then .ips -= [$ip] else . end)
       | map(select((.name == $n and (.type | endswith("/A")) and (.ips | length) == 0) | not))' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json" ;;
-  "network public-ip list "*) jq -n '[{ipAddress: "203.0.113.10", tags: {"k8s-azure-service": "breaking-b/breaking-b-approuting-istio"}}]' ;;
+  "network public-ip list "*) [[ ! -f $FAKE/gateway-denied ]] || denied
+    jq -n '[{ipAddress: "203.0.113.10", tags: {"k8s-azure-service": "breaking-b/breaking-b-approuting-istio"}}]' ;;
   *) echo "fake az: unexpected call: $*" >&2; exit 9 ;;
 esac
 EOF
@@ -228,7 +272,38 @@ pass() { printf 'ok   %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; sed 's/^/     /' "$FAKE/out"; FAILED=1; }
 check() { if "${@:2}"; then pass "$1"; else fail "$1"; fi; }
 
+mkdir "$WORK/bundle"
+RELEASE_COMMIT=$(printf 'c%.0s' {1..40})
+"$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository synthetic-owner/breaking-b.fork \
+  --template "$WORK/main.json" --out "$WORK/bundle" >/dev/null
+
+# An app registration with this deployment's name, from another subscription.
+other_app() {
+  printf 'breaking-b-breakingbsyn\nbreaking-b-breakingbsyn-mcp\n' >"$FAKE/apps"
+  jq -nc --arg s "$OTHER_SUB" '["breaking-b-deployment=breakingbsyn", "breaking-b-scope=/subscriptions/" + $s + "/resourcegroups/rg-synthetic"]' >"$FAKE/app-tags.json"
+}
+
+# budgets OURS: one budget of this name in the group.
+budgets() {
+  jq -n --arg rg "$RG_ID" --arg key "$1" '{value: [{id: ($rg + "/providers/Microsoft.Consumption/budgets/budget-breakingbsyn"), name: "budget-breakingbsyn", properties: {notifications: {($key): {}}}}]}' >"$FAKE/budgets.json"
+}
+
+owned_world() {
+  world
+  echo true >"$FAKE/group-exists"
+  deploy --yes --name breakingbsyn >/dev/null
+  printf 'breaking-b-breakingbsyn\nbreaking-b-breakingbsyn-mcp\n' >"$FAKE/apps"
+  jq -n --arg rg "$RG_ID" '[
+    {id: ($rg + "/providers/Microsoft.ContainerService/managedClusters/aks-synthetic"), tagged: true},
+    {id: ($rg + "/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-synthetic"), tagged: true},
+    {id: ($rg + "/providers/Microsoft.KeyVault/vaults/kv-breakingbsyn"), tagged: true}]' >"$FAKE/resources.json"
+  rm -f "$FAKE/az.log"
+}
+teardown() { (cd "$FAKE" && BB_NODE_GROUP_WAITS=1 BB_NODE_GROUP_SLEEP=0 PATH="$WORK/bin:$PATH" "$TEARDOWN" --resource-group rg-synthetic --deployment-id breakingbsyn "$@") >"$FAKE/out" 2>&1; }
+zone=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.com
+
 # --- deploy.sh -----------------------------------------------------
+if part preflight; then
 
 world
 t1() {
@@ -427,6 +502,8 @@ echo '["Application Developer"]' >"$FAKE/roles.json"
 t13() { deploy --yes --name breakingbsyn && [[ $(param grantConsent) == false ]] && grep -q "Sign-in consent was not granted for your organization, and nobody can sign in until it is" "$FAKE/out" && ! grep -q "consent at first sign-in" "$FAKE/out"; }
 check "without a role that may grant consent, consent is skipped and listed as blocking sign-in until an administrator grants it (IAM-03)" t13
 
+fi
+if part settings; then
 world
 t14() {
   deploy --yes --name breakingbsyn --ai on --daily-requests 40 &&
@@ -613,13 +690,11 @@ t28() {
 }
 check "every setting in deploy.env.example is one deploy.sh documents (DEP-03)" t28
 
+fi
+if part assets; then
 # The release assets (CI-04, DEP-01): bundled, then run piped through bash
 # from a directory with no repository, with the test's own template and
 # model file out of the environment.
-mkdir "$WORK/bundle"
-RELEASE_COMMIT=$(printf 'c%.0s' {1..40})
-"$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository synthetic-owner/breaking-b.fork \
-  --template "$WORK/main.json" --out "$WORK/bundle" >/dev/null
 world
 t29() {
   mkdir "$FAKE/tmp"
@@ -677,21 +752,55 @@ t29g() {
 }
 check "a checkout deploys the default repository's release unless --repository names another, and refuses one that is not OWNER/NAME (CI-04)" t29g
 
+world
+jq '.variables.presets[].systemVmSize = "[variables(\u0027systemVmSize\u0027)]"' "$WORK/main.json" >"$WORK/expression.json"
+t29h() {
+  ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository a/b --template "$WORK/expression.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
+    grep -q "its small preset is missing or not literal values" "$FAKE/out" &&
+    ! BB_TEMPLATE_FILE=$WORK/expression.json deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "The template's small preset is missing or is not literal values" "$FAKE/out"
+}
+check "a template whose size presets hold expressions is refused by the bundler, and by deploy.sh before anything is created (CI-04, DEP-04)" t29h
+
+world
+t30() {
+  other_app
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "app registration breaking-b-breakingbsyn already exists in this tenant and does not belong to deployment breakingbsyn in rg-synthetic" "$FAKE/out" || return 1
+  rm "$FAKE/app-tags.json"
+  deploy --yes --name breakingbsyn
+}
+check "deploy changes nothing when another subscription's deployment has the app registration's name, and updates its own (INF-02)" t30
+
+world
+t30b() { touch "$FAKE/graph-denied"; ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Could not look up the app registration" "$FAKE/out"; }
+check "deploy changes nothing when it cannot tell whether the app registration's name is taken (INF-02)" t30b
+
+world
+t30c() {
+  echo true >"$FAKE/group-exists"
+  jq -n --arg rg "$RG_ID" '{value: [{id: ($rg + "/providers/Microsoft.Consumption/budgets/budget-breakingbsyn"), name: "budget-breakingbsyn", properties: {notifications: {actual_GreaterThan_80_Percent: {}}}}]}' >"$FAKE/budgets.json"
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "The budget budget-breakingbsyn in rg-synthetic does not belong to deployment breakingbsyn" "$FAKE/out" || return 1
+  touch "$FAKE/budgets-denied"
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Could not read the budgets in rg-synthetic" "$FAKE/out" || return 1
+  rm "$FAKE/budgets-denied"
+  jq '.value[0].properties.notifications = {actual80_breakingbsyn: {}, forecast100_breakingbsyn: {}}' "$FAKE/budgets.json" >"$FAKE/b" && mv "$FAKE/b" "$FAKE/budgets.json"
+  deploy --yes --name breakingbsyn
+}
+check "deploy never overwrites a budget of its name that another made, and updates its own (INF-02)" t30c
+
+world
+t30d() {
+  deploy --yes --name breakingbsyn --size large || return 1
+  touch "$FAKE/record-denied"
+  : >"$FAKE/az.log"
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Could not read the deployments in rg-synthetic" "$FAKE/out"
+}
+check "an update whose earlier settings cannot be read stops instead of going back to the defaults (DEP-02)" t30d
+
+fi
 
 # --- teardown.sh ---------------------------------------------------
+if part teardown; then
 
-owned_world() {
-  world
-  echo true >"$FAKE/group-exists"
-  deploy --yes --name breakingbsyn >/dev/null
-  printf 'breaking-b-breakingbsyn\nbreaking-b-breakingbsyn-mcp\n' >"$FAKE/apps"
-  jq -n --arg rg "$RG_ID" '[
-    {id: ($rg + "/providers/Microsoft.ContainerService/managedClusters/aks-synthetic"), tagged: true},
-    {id: ($rg + "/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-synthetic"), tagged: true},
-    {id: ($rg + "/providers/Microsoft.KeyVault/vaults/kv-breakingbsyn"), tagged: true}]' >"$FAKE/resources.json"
-  rm -f "$FAKE/az.log"
-}
-teardown() { (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$TEARDOWN" --resource-group rg-synthetic --deployment-id breakingbsyn "$@") >"$FAKE/out" 2>&1; }
 
 owned_world
 echo breakingbsyn >"$FAKE/created-by"
@@ -720,7 +829,6 @@ check "the bundled teardown.sh runs piped and removes the deployment (CI-04, TDN
 
 owned_world
 echo breakingbsyn >"$FAKE/created-by"
-zone=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.com
 deploy --yes --name breakingbsyn --dns-zone "$zone" >/dev/null
 jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}, {name: "a-bb", type: "Microsoft.Network/dnszones/TXT"},
   {name: "bb-staging", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}]' >"$FAKE/records.json"
@@ -746,22 +854,104 @@ t20c() {
 check "teardown keeps an A record that points somewhere else now, such as a replacement service (TDN-02)" t20c
 
 owned_world
+deploy --yes --name breakingbsyn --dns-zone "$zone" >/dev/null
+jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}]' >"$FAKE/records.json"
+rm -f "$FAKE/az.log"
+t20m() {
+  touch "$FAKE/gateway-denied"
+  ! teardown --yes && grep -q "Could not read the gateway's address in rg-synthetic-nodes" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
+  rm "$FAKE/gateway-denied"
+  touch "$FAKE/zone-denied"
+  ! teardown --yes && grep -q "Could not read the A record bb.example.com" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
+  rm "$FAKE/zone-denied"
+  # The deployment stopped before recording its outputs: the node group comes from the cluster.
+  echo '{}' >"$FAKE/deployed"
+  teardown --yes && grep -q "^network dns record-set a remove-record -n bb -a 203.0.113.10 " "$FAKE/az.log"
+}
+check "teardown deletes nothing while the gateway's address or its DNS record cannot be read, and finds the address from the cluster when nothing recorded it (TDN-02)" t20m
+
+owned_world
+deploy --yes --name breakingbsyn --dns-zone "$zone" >/dev/null
+t20n() {
+  jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}]' >"$FAKE/records.json"
+  touch "$FAKE/nodes-gone"
+  ! teardown --yes && grep -q "the A record bb.example.com in the DNS zone example.com, which holds 203.0.113.10: the cluster is gone" "$FAKE/out" &&
+    ! grep -q "record-set a remove-record" "$FAKE/az.log" && ! grep -q "Nothing left" "$FAKE/out"
+}
+check "a record whose address can no longer be told from the gateway's, the cluster being gone, is reported as left (TDN-03)" t20n
+
+owned_world
 echo breakingbsyn >"$FAKE/created-by"
 touch "$FAKE/role-delete-fails"
 t20d() {
-  ! teardown --yes && grep -q "Still present:" "$FAKE/out" && grep -q "role assignment /subscriptions/synthetic-dns/" "$FAKE/out"
+  ! teardown --yes && grep -q "Still present, or not known to be gone:" "$FAKE/out" && grep -q "role assignment /subscriptions/synthetic-dns/" "$FAKE/out"
 }
 check "a role assignment teardown could not delete is reported as still present, and teardown fails (TDN-03)" t20d
 
 world
 echo true >"$FAKE/group-exists"
-printf 'breaking-b-breakingbsyn\nbreaking-b-breakingbsyn-mcp\n' >"$FAKE/apps"
+other_app
 jq -n '[{id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-live/providers/Microsoft.ContainerService/managedClusters/aks-breakingbsyn", tagged: true}]' >"$FAKE/resources.json"
 t20e() {
-  teardown --yes && grep -q "are kept: breaking-b-breakingbsyn" "$FAKE/out" && grep -q "rg-live" "$FAKE/out" &&
-    ! grep -q "^ad app delete " "$FAKE/az.log"
+  teardown --yes && grep -q "are kept: breaking-b-breakingbsyn .*, of /subscriptions/$OTHER_SUB/resourcegroups/rg-synthetic" "$FAKE/out" &&
+    ! grep -q "^ad app delete \|^resource delete " "$FAKE/az.log"
 }
-check "with no deployment record in the group named and the ID in use in another group, teardown keeps the app registrations (INF-02, TDN-01)" t20e
+check "teardown keeps app registrations and resources of a deployment with the same ID in another subscription or group, recorded or not (INF-02, TDN-01)" t20e
+
+fi
+if part ownership; then
+owned_world
+t20h() {
+  # Recorded, but since taken over by another deployment; then neither tagged nor recorded.
+  other_app
+  jq '.owned.value.directoryObjects = ["app-breaking-b-breakingbsyn"]' "$FAKE/deployed" >"$FAKE/d" && mv "$FAKE/d" "$FAKE/deployed"
+  teardown --yes && ! grep -q "^ad app delete " "$FAKE/az.log" || return 1
+  owned_world
+  echo '[]' >"$FAKE/app-tags.json"
+  teardown --yes && grep -q "with no resource group named" "$FAKE/out" && ! grep -q "^ad app delete " "$FAKE/az.log" || return 1
+  owned_world
+  echo '[]' >"$FAKE/app-tags.json"
+  jq '.owned.value.directoryObjects = ["app-breaking-b-breakingbsyn"]' "$FAKE/deployed" >"$FAKE/d" && mv "$FAKE/d" "$FAKE/deployed"
+  teardown --yes && [[ $(grep "^ad app delete " "$FAKE/az.log") == "ad app delete --id app-breaking-b-breakingbsyn" ]]
+}
+check "an app registration tagged for another deployment is kept even when recorded; an untagged one goes only when recorded (INF-02)" t20h
+
+owned_world
+t20i() {
+  touch "$FAKE/graph-denied"
+  ! teardown --yes && grep -q "app registration breaking-b-breakingbsyn (could not be read)" "$FAKE/out" && ! grep -q "Nothing left" "$FAKE/out" || return 1
+  echo '[]' >"$FAKE/resources.json"
+  ! teardown --yes && grep -q "app registration breaking-b-breakingbsyn (could not be read)" "$FAKE/out" && ! grep -q "Nothing left" "$FAKE/out"
+}
+check "an app registration that cannot be read is reported, never taken as gone, with or without resources left (TDN-03)" t20i
+
+owned_world
+t20j() {
+  echo '[]' >"$FAKE/resources.json"
+  rm "$FAKE/apps"
+  touch "$FAKE/nodes-gone"
+  teardown --yes && grep -q "^role assignment delete --ids /subscriptions/synthetic-dns/" "$FAKE/az.log" && grep -q "Nothing left" "$FAKE/out"
+}
+check "a later teardown removes a role assignment an earlier one left, though no resource is left (TDN-03)" t20j
+
+owned_world
+t20k() {
+  touch "$FAKE/record-denied"
+  ! teardown --yes && grep -q "Could not read the deployment record in rg-synthetic" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log"
+}
+check "teardown deletes nothing when the deployment record cannot be read (TDN-01)" t20k
+
+owned_world
+t20l() {
+  echo breakingbsyn >"$FAKE/created-by"
+  budgets someone_elses
+  jq --arg rg "$RG_ID" '.owned.value.resources += [$rg + "/providers/Microsoft.Consumption/budgets/budget-breakingbsyn"]' "$FAKE/deployed" >"$FAKE/d" && mv "$FAKE/d" "$FAKE/deployed"
+  teardown --yes && grep -qi "kept: .*/budgets/budget-breakingbsyn" "$FAKE/out" && ! grep -qi "budgets/" "$FAKE/deleted" && ! grep -q "^group delete" "$FAKE/az.log" || return 1
+  owned_world
+  budgets actual80_breakingbsyn
+  teardown --yes && grep -qi "budgets/budget-breakingbsyn" "$FAKE/deleted"
+}
+check "teardown deletes the budget whose notifications name the deployment, recorded or not, and keeps another with its name and the group (INF-02)" t20l
 
 owned_world
 jq 'map(if (.id | test("flexibleServers")) then .tagged = false else . end)' "$FAKE/resources.json" >"$FAKE/r" && mv "$FAKE/r" "$FAKE/resources.json"
@@ -800,15 +990,20 @@ t22() {
 }
 check "in a reused group with an unrelated resource, teardown deletes only what the deployment owns and keeps the group (INF-02, TDN-02, DS-24)" t22
 
+# deleted_vault SUBSCRIPTION GROUP: a soft-deleted vault tagged with the ID, from that group.
+deleted_vault() {
+  jq -n --arg s "$1" --arg g "$2" '[{name: "kv-breakingbsyn", properties: {location: "eastus2", tags: {"breaking-b-deployment": "breakingbsyn"},
+    vaultId: ("/subscriptions/" + $s + "/resourceGroups/" + $g + "/providers/Microsoft.KeyVault/vaults/kv-breakingbsyn")}}]' >"$FAKE/deleted-vaults"
+}
 owned_world
 echo breakingbsyn >"$FAKE/created-by"
-printf 'kv-breakingbsyn\teastus2\n' >"$FAKE/deleted-vaults"
+deleted_vault "$SUB" rg-synthetic
 t23() {
   echo nope >"$FAKE/answers"
   BB_TTY=$FAKE/answers teardown --yes --purge && ! grep -q "^keyvault purge" "$FAKE/az.log" && grep -q "Not purged" "$FAKE/out" || return 1
   owned_world
   echo breakingbsyn >"$FAKE/created-by"
-  printf 'kv-breakingbsyn\teastus2\n' >"$FAKE/deleted-vaults"
+  deleted_vault "$SUB" rg-synthetic
   echo purge >"$FAKE/answers"
   BB_TTY=$FAKE/answers teardown --yes --purge && grep -q "^keyvault purge --name kv-breakingbsyn --location eastus2" "$FAKE/az.log"
 }
@@ -817,17 +1012,37 @@ check "purging soft-deleted resources needs its own confirmation, even with --ye
 world
 echo false >"$FAKE/group-exists"
 echo "[]" >"$FAKE/resources.json"
-printf 'kv-breakingbsyn\teastus2\n' >"$FAKE/deleted-vaults"
-echo app-old >"$FAKE/deleted-apps"
+deleted_vault "$SUB" rg-synthetic
+# Only the first is this deployment's; the second has its name in another group.
+jq -n --arg s "$(tr '[:upper:]' '[:lower:]' <<<"$RG_ID")" '{value: [
+  {id: "app-old", uniqueName: "breaking-b-breakingbsyn", tags: ["breaking-b-deployment=breakingbsyn", "breaking-b-scope=" + $s]},
+  {id: "app-other", uniqueName: "breaking-b-breakingbsyn-mcp", tags: ["breaking-b-deployment=breakingbsyn", "breaking-b-scope=" + $s + "-other"]}]}' >"$FAKE/deleted-apps"
 t23b() {
   echo purge >"$FAKE/answers"
   BB_TTY=$FAKE/answers teardown --purge && grep -q "Nothing left" "$FAKE/out" &&
-    grep -q "^keyvault purge --name kv-breakingbsyn --location eastus2" "$FAKE/az.log" && grep -q "deletedItems/app-old" "$FAKE/purged"
+    grep -q "^keyvault purge --name kv-breakingbsyn --location eastus2" "$FAKE/az.log" && grep -q "deletedItems/app-old" "$FAKE/purged" && ! grep -q "app-other" "$FAKE/purged" &&
+    grep -q "Key Vault kv-breakingbsyn, which was $RG_ID/providers/Microsoft.KeyVault/vaults/kv-breakingbsyn" "$FAKE/out"
 }
 check "a later teardown --purge finds what an earlier teardown left soft-deleted, by the deployment tag (TDN-02, DS-23)" t23b
-rm -f "$FAKE/deleted-apps"
+
+world
+echo false >"$FAKE/group-exists"
+echo "[]" >"$FAKE/resources.json"
+deleted_vault "$SUB" rg-other
+jq -n --arg s "$SUB" '[{name: "ai-breakingbsyn", location: "eastus2", tags: {"breaking-b-deployment": "breakingbsyn"},
+  id: ("/subscriptions/" + $s + "/providers/Microsoft.CognitiveServices/locations/eastus2/resourceGroups/rg-other/deletedAccounts/ai-breakingbsyn")}]' >"$FAKE/deleted-accounts"
+t23c() {
+  echo purge >"$FAKE/answers"
+  BB_TTY=$FAKE/answers teardown --purge && grep -q "Nothing to purge" "$FAKE/out" && ! grep -q " purge " "$FAKE/az.log" || return 1
+  sed -i 's/rg-other/rg-synthetic/' "$FAKE/deleted-accounts"
+  BB_TTY=$FAKE/answers teardown --purge && grep -q "^cognitiveservices account purge -g rg-synthetic -n ai-breakingbsyn -l eastus2" "$FAKE/az.log" && ! grep -q "^keyvault purge" "$FAKE/az.log"
+}
+check "--purge leaves a Key Vault and a Foundry resource another group's deployment with the same ID left soft-deleted (INF-02, TDN-02)" t23c
+
+fi
 
 # --- db-connect.sh -------------------------------------------------
+if part connect; then
 
 connect_world() {
   world
@@ -884,5 +1099,7 @@ connect_world
 echo 3 >"$FAKE/get-fails"
 t26d() { connect -- -c "select 1" && [[ $(cat "$FAKE/get-tries") == 4 ]]; }
 check "db-connect retries the first cluster read while the new address propagates" t26d
+
+fi
 
 exit "$FAILED"

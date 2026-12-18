@@ -112,7 +112,10 @@ bb_require jq "Install jq."
 # What this script created, one entry a line in the config file, so
 # --remove deletes those and nothing else. Each entry names its
 # subscription: group=SUB/GROUP, account=SUB/GROUP/NAME,
-# deployment=SUB/GROUP/NAME/DEPLOYMENT, role-assignment=ID (DS-18).
+# deployment=SUB/GROUP/NAME/DEPLOYMENT@CREATED, role-assignment=ID (DS-18).
+# A deployment's name says nothing about who made it, and someone may delete
+# it and make another with the same name, so its entry also holds when Azure
+# says it was created (systemData.createdAt), which an update keeps.
 created() {
   {
     bb_config_get "$BB_CONFIG" BREAKINGB_AI_CREATED
@@ -121,8 +124,18 @@ created() {
 }
 record() {
   local list
-  list=$(created; printf '%s\n' "$1")
+  # A deployment made again replaces its entry, whose time no longer holds.
+  list=$(created | awk -v prefix="${1%@*}@" -v one="$1" 'index(one, "deployment=") != 1 || index($0, prefix) != 1'; printf '%s\n' "$1")
   bb_config_set "$BB_CONFIG" BREAKINGB_AI_CREATED "$(printf '%s' "$list" | sort -u | paste -sd ';' -)"
+}
+
+# deployment_created SUB GROUP NAME DEPLOYMENT: when Azure says the model
+# deployment was created; "unknown" when it does not say, nothing when there
+# is no such deployment. Fails when it could not be read.
+deployment_created() {
+  local json
+  json=$(bb_az_read cognitiveservices account deployment show --subscription "$1" -g "$2" -n "$3" --deployment-name "$4") || return 1
+  [[ -z $json ]] || jq -r '.systemData.createdAt // "unknown"' <<<"$json"
 }
 
 # Compose reads the same variables file this script writes.
@@ -142,10 +155,12 @@ tool_tag() { jq -r '.tags["breakingb-tool"] // empty' <<<"$1"; }
 
 # remove_entry KIND VALUE: deletes one recorded entry, in the subscription
 # it was created in. Fails when the entry should stay recorded: a failed
-# deletion, or an entry without its subscription. Something no longer
-# there, or no longer this script's, leaves the record with a warning.
+# deletion, something that could not be looked up or shown to be this
+# script's, something that still holds what others made, or an entry without
+# its subscription. Only what Azure says is gone, or is marked as no longer
+# this script's, leaves the record, with a warning.
 remove_entry() {
-  local kind=$1 value=$2 sub group name deployment json
+  local kind=$1 value=$2 sub group name deployment json recorded="" now
   if [[ $kind == role-assignment ]]; then
     az role assignment delete --ids "$value" >/dev/null
     return
@@ -157,13 +172,30 @@ remove_entry() {
   fi
   case $kind in
     deployment)
-      if ! az cognitiveservices account deployment show --subscription "$sub" -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null 2>&1; then
+      [[ $deployment != *@* ]] || { recorded=${deployment#*@}; deployment=${deployment%%@*}; }
+      if ! now=$(deployment_created "$sub" "$group" "$name" "$deployment"); then
+        bb_warn "Could not look up the deployment $deployment on $name; it was kept."
+        return 1
+      fi
+      if [[ -z $now ]]; then
         bb_warn "Deployment $deployment on $name was not found; nothing to delete."
+        return 0
+      fi
+      if [[ $now == unknown || -z $recorded || $recorded == unknown ]]; then
+        bb_warn "Nothing shows that the deployment $deployment on $name is the one this script created; it was kept. Delete it in the Foundry portal if nothing uses it."
+        return 1
+      fi
+      if [[ $now != "$recorded" ]]; then
+        bb_warn "The deployment $deployment on $name was created at $now, not by this script at $recorded; it was kept."
         return 0
       fi
       az cognitiveservices account deployment delete --subscription "$sub" -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null ;;
     account)
-      if ! json=$(az cognitiveservices account show --subscription "$sub" -g "$group" -n "$name" -o json 2>/dev/null); then
+      if ! json=$(bb_az_read cognitiveservices account show --subscription "$sub" -g "$group" -n "$name"); then
+        bb_warn "Could not look up the Foundry resource $name in $group; it was kept."
+        return 1
+      fi
+      if [[ -z $json ]]; then
         bb_warn "Foundry resource $name in $group was not found; nothing to delete."
         return 0
       fi
@@ -171,17 +203,34 @@ remove_entry() {
         bb_warn "Foundry resource $name in $group no longer carries this script's tag; it was kept."
         return 0
       fi
+      # Deleting it deletes its deployments too. This script's are gone by now.
+      if ! json=$(bb_az_read cognitiveservices account deployment list --subscription "$sub" -g "$group" -n "$name"); then
+        bb_warn "Could not list the deployments on $name; it was kept."
+        return 1
+      fi
+      if [[ $(jq length <<<"${json:-[]}") != 0 ]]; then
+        bb_warn "Foundry resource $name still has deployments: $(jq -r 'map(.name) | join(", ")' <<<"$json"); it was kept."
+        return 1
+      fi
       az cognitiveservices account delete --subscription "$sub" -g "$group" -n "$name" >/dev/null ;;
     group)
-      if [[ $(az group exists --subscription "$sub" -n "$group") != true ]]; then
+      if ! now=$(az group exists --subscription "$sub" -n "$group"); then
+        bb_warn "Could not look up the resource group $group; it was kept."
+        return 1
+      fi
+      if [[ $now != true ]]; then
         bb_warn "Resource group $group was not found; nothing to delete."
         return 0
       fi
       json=$(az group show --subscription "$sub" -n "$group" -o json) || return 1
       if [[ $(tool_tag "$json") != "$TOOL" ]]; then
         bb_warn "Resource group $group no longer carries this script's tag; it was kept."
-      elif [[ $(az resource list --subscription "$sub" -g "$group" --query 'length(@)' -o tsv) != 0 ]]; then
-        bb_warn "Resource group $group now holds resources this script did not create; it was kept."
+      elif ! now=$(az resource list --subscription "$sub" -g "$group" --query 'length(@)' -o tsv); then
+        bb_warn "Could not list what is in the resource group $group; it was kept."
+        return 1
+      elif [[ $now != 0 ]]; then
+        bb_warn "Resource group $group still holds resources; it was kept."
+        return 1
       else
         az group delete --subscription "$sub" -n "$group" --yes >/dev/null
       fi ;;
@@ -292,7 +341,8 @@ if [[ $GROUP_EXISTS == true ]]; then
 fi
 ACCOUNT_JSON=""
 if [[ $GROUP_EXISTS == true ]]; then
-  ACCOUNT_JSON=$(az cognitiveservices account show -g "$GROUP" -n "$RESOURCE" -o json 2>/dev/null || true)
+  ACCOUNT_JSON=$(bb_az_read cognitiveservices account show -g "$GROUP" -n "$RESOURCE") ||
+    bb_die "Could not look up the Foundry resource $RESOURCE in $GROUP. Nothing was changed."
 fi
 if [[ -n $ACCOUNT_JSON ]]; then
   LOCATION=$(jq -r .location <<<"$ACCOUNT_JSON")
@@ -352,9 +402,12 @@ for role in "${ROLES[@]}"; do
   # is compatible once the check in step 7 passes.
   # The name this run would deploy as: one that exists and that no earlier
   # run of this script created is not taken over (DS-18).
-  if [[ -n $ACCOUNT_JSON ]] && ! grep -qxF "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/$role-$model" <(created) &&
-    az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$role-$model" >/dev/null 2>&1; then
-    bb_die "$role: $RESOURCE already has a deployment named $role-$model that this script did not create. Use it with --$role-deployment $role-$model, or choose another model. Nothing was changed."
+  if [[ -n $ACCOUNT_JSON ]]; then
+    now=$(deployment_created "$SUBSCRIPTION" "$GROUP" "$RESOURCE" "$role-$model") ||
+      bb_die "$role: could not look up the deployment $role-$model on $RESOURCE. Nothing was changed."
+    if [[ -n $now ]] && { [[ $now == unknown ]] || ! grep -qxF "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/$role-$model@$now" <(created); }; then
+      bb_die "$role: $RESOURCE already has a deployment named $role-$model that this script did not create. Use it with --$role-deployment $role-$model, or choose another model. Nothing was changed."
+    fi
   fi
   if [[ $wanted == "$(bb_model_default "$role" model)" ]]; then
     status=$(bb_model_default "$role" status)
@@ -418,7 +471,10 @@ for role in "${ROLES[@]}"; do
   deployment_var="DEPLOYMENT_$ROLE_KEY"
   az cognitiveservices account deployment create -g "$GROUP" -n "$RESOURCE" --deployment-name "${!deployment_var}" \
     --model-name "$model" --model-version "$version" --model-format "$format" --sku-name "$SKU" --sku-capacity "$CAPACITY" >/dev/null
-  record "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/${!deployment_var}"
+  now=$(deployment_created "$SUBSCRIPTION" "$GROUP" "$RESOURCE" "${!deployment_var}") || now=unknown
+  [[ ${now:-unknown} != unknown ]] ||
+    bb_warn "Azure did not say when ${!deployment_var} was created, so --remove will keep it; delete it in the Foundry portal when you no longer need it."
+  record "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/${!deployment_var}@${now:-unknown}"
 done
 
 # 5. Only the model-calling role, for the runtime identity, on this resource.

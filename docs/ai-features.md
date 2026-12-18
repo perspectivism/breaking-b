@@ -48,7 +48,7 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 | `--<role>-model ID[@VERSION]` | Deploy another model for the role; it shows as _compatible_ until evaluated |
 | `--client-id`, `--tenant-id` | Sign in through a public client your tenant registered, if it blocks the default one |
 | `--max-output-tokens`, `--batch-requests`, `--daily-requests`, `--batch-searches`, `--daily-searches` | First-install usage limits; kept only if no Admin has saved AI settings |
-| `--remove` | Delete what earlier runs created, in the subscription each was created in and only while it still carries the script's tag; the sign-in and its volume; and the `.env` settings. Anything it could not delete stays recorded, and the run fails |
+| `--remove` | Delete what earlier runs created, in the subscription each was created in: the group and resource only while they carry the script's tag and hold nothing else, and a model deployment only while its creation time is the recorded one, so one made again under the same name is kept; the sign-in and its volume; and the `.env` settings. Anything it could not delete or look up stays recorded, and the run fails |
 | `--skip-check` | Stop after step 6 and print the commands to run later |
 | `--yes` | Ask nothing; use defaults |
 

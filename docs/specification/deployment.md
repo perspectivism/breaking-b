@@ -89,7 +89,7 @@ In `deploy/bicep/`, using Azure Verified Modules where they fit.
 | `gitops` | Flux extension and configuration | Applies `deploy/flux` from the release tag, with this deployment's values substituted; verifies the chart's signature |
 | `budget` | Budget alert | Amount is a parameter |
 
-Every resource carries the tags `app` and `breaking-b-deployment`. Outputs record endpoints, identifiers and what the deployment owns, including whether it created the resource group. A `what-if` preview [does not support the Graph resources](https://learn.microsoft.com/graph/templates/bicep/limitations), so `deploy.sh` lists those itself.
+Every resource carries the tags `app` and `breaking-b-deployment`. The app registrations carry the deployment ID and the resource group's ID in their own tags, and the budget, which takes no tags, names the deployment ID in its notifications; `deploy.sh` refuses to change one with the same name that belongs to something else. Outputs record endpoints, identifiers and what the deployment owns, including whether it created the resource group. A `what-if` preview [does not support the Graph resources](https://learn.microsoft.com/graph/templates/bicep/limitations), so `deploy.sh` lists those itself.
 
 ## Identities
 

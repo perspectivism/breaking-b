@@ -34,15 +34,20 @@ case "$*" in
   "ad signed-in-user show --query id -o tsv") cat "$FAKE/provisioner" ;;
   "group exists "*) cat "$FAKE/group-exists" ;;
   "group show "*) cat "$FAKE/group.json" ;;
-  "cognitiveservices account show "*) [[ -f $FAKE/account ]] || exit 3; cat "$FAKE/account" ;;
+  "cognitiveservices account show "*) [[ ! -f $FAKE/reads-fail ]] || { echo "ERROR: (InternalServerError) Synthetic" >&2; exit 1; }
+    [[ -f $FAKE/account ]] || exit 3; cat "$FAKE/account" ;;
+  "cognitiveservices account deployment list "*) jq -Rn '[inputs | {name: split(" ")[0]}]' "$FAKE/deployments" 2>/dev/null || echo '[]' ;;
   "cognitiveservices account deployment show "*)
     args="$*"; name=${args##*--deployment-name }; name=${name%% *}
+    [[ ! -f $FAKE/reads-fail ]] || { echo "ERROR: (InternalServerError) Synthetic" >&2; exit 1; }
     grep -q "^$name " "$FAKE/deployments" 2>/dev/null || exit 3
-    if [[ $* == *"--query properties.model.name -o tsv" ]]; then sed -n "s/^$name //p" "$FAKE/deployments"; fi ;;
+    if [[ $* == *"--query properties.model.name -o tsv" ]]; then sed -n "s/^$name //p" "$FAKE/deployments"
+    else jq -n --arg n "$name" --arg at "$(cat "$FAKE/created-at")" '{name: $n} + (if $at == "" then {} else {systemData: {createdAt: $at}} end)'; fi ;;
   "cognitiveservices account deployment create "*)
     args="$*"; name=${args##*--deployment-name }; name=${name%% *}; model=${args##*--model-name }; model=${model%% *}
-    echo "$name $model" >>"$FAKE/deployments" ;;
-  "cognitiveservices account deployment delete "*) [[ ! -f $FAKE/delete-fails ]] ;;
+    grep -q "^$name " "$FAKE/deployments" 2>/dev/null || echo "$name $model" >>"$FAKE/deployments" ;;
+  "cognitiveservices account deployment delete "*) [[ ! -f $FAKE/delete-fails ]] || exit 1
+    args="$*"; name=${args##*--deployment-name }; sed -i "/^${name%% *} /d" "$FAKE/deployments" ;;
   "cognitiveservices model list "* | "cognitiveservices account list-models "*) cat "$FAKE/models.json" ;;
   "cognitiveservices usage list "*) cat "$FAKE/usage.json" ;;
   "group create "*) echo true >"$FAKE/group-exists" ;;
@@ -50,8 +55,9 @@ case "$*" in
   "rest --method get "*) cat "$FAKE/permissions.json" ;;
   "role assignment list "*) ;;
   "role assignment create "*) echo "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleAssignments/synthetic" ;;
-  "role assignment delete "* | "cognitiveservices account delete "* | "group delete "*) ;;
-  "resource list "*) echo 0 ;;
+  "cognitiveservices account delete "*) rm -f "$FAKE/account" ;;
+  "role assignment delete "* | "group delete "*) ;;
+  "resource list "*) if [[ -f $FAKE/account ]]; then echo 1; else echo 0; fi ;;
   *) echo "fake az: unexpected call: $*" >&2; exit 9 ;;
 esac
 EOF
@@ -77,6 +83,7 @@ world() {
   echo "$PROVISIONER" >"$FAKE/provisioner"
   echo "$SUB" >"$FAKE/subscription"
   echo false >"$FAKE/group-exists"
+  echo 2026-01-02T03:04:05.678Z >"$FAKE/created-at"
   echo '{"tags": {"breakingb-tool": "ai-setup"}}' >"$FAKE/group.json"
   jq -n --arg id "$ACCOUNT_ID" '{id: $id, location: "synthetic-region", tags: {"breakingb-tool": "ai-setup"},
     properties: {endpoint: "https://synthetic-ai.cognitiveservices.azure.com/",
@@ -247,8 +254,9 @@ echo '{"tags": {"breakingb-tool": "something-else"}}' >"$FAKE/group.json"
 touch "$FAKE/delete-fails"
 : >"$FAKE/az.log"
 if ! run --remove && ! grep -q "^group delete" "$FAKE/az.log" && grep -q "no longer carries this script's tag" "$FAKE/out" &&
-  [[ $(grep -o "deployment=$SUB/rg-synthetic/synthetic-ai/[a-z0-9.-]*" "$CONFIG" | wc -l) == 3 ]] &&
-  ! grep -q "group=\|account=\|role-assignment=" "$CONFIG"; then
+  [[ $(grep -o "deployment=$SUB/rg-synthetic/synthetic-ai/[a-z0-9.-]*@2026-01-02T03:04:05.678Z" "$CONFIG" | wc -l) == 3 ]] &&
+  grep -q "Foundry resource synthetic-ai still has deployments" "$FAKE/out" && grep -q "account=$SUB/rg-synthetic/synthetic-ai" "$CONFIG" &&
+  ! grep -q "group=\|role-assignment=" "$CONFIG"; then
   pass "--remove keeps a group no longer tagged as this script's, and a deletion that fails stays recorded and fails the run"
 else
   fail "--remove keeps a group no longer tagged as this script's, and a deletion that fails stays recorded and fails the run"
@@ -321,5 +329,50 @@ if run --remove && [[ $(grep -c "^cognitiveservices account deployment delete " 
 else
   fail "--remove keeps a resource group and Foundry resource that existed before"
 fi
+
+replaced() {
+  world
+  run --runtime-object-id "$RUNTIME" || return 1
+  # Someone deleted every deployment and made others with the same names.
+  echo 2026-06-07T08:09:10.111Z >"$FAKE/created-at"
+  : >"$FAKE/az.log"
+  ! run --remove && ! grep -q " deployment delete \|^cognitiveservices account delete \|^group delete " "$FAKE/az.log" &&
+    grep -q "explanations-gpt-6-luna on synthetic-ai was created at 2026-06-07T08:09:10.111Z, not by this script" "$FAKE/out" &&
+    grep -q "Foundry resource synthetic-ai still has deployments" "$FAKE/out" && grep -q "account=$SUB/rg-synthetic/synthetic-ai" "$CONFIG"
+}
+name="--remove keeps a deployment someone made again under a recorded name, and the resource holding it (DS-18)"
+if replaced; then pass "$name"; else fail "$name"; fi
+
+replaced_rerun() {
+  world
+  run --runtime-object-id "$RUNTIME" || return 1
+  echo 2026-06-07T08:09:10.111Z >"$FAKE/created-at"
+  : >"$FAKE/az.log"
+  ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "already has a deployment named .* that this script did not create" "$FAKE/out"
+}
+name="a run again does not take over a deployment someone made again under a recorded name (DS-18)"
+if replaced_rerun; then pass "$name"; else fail "$name"; fi
+
+unread() {
+  world
+  run --runtime-object-id "$RUNTIME" || return 1
+  touch "$FAKE/reads-fail"
+  : >"$FAKE/az.log"
+  ! run --remove && ! grep -q " deployment delete \|^cognitiveservices account delete " "$FAKE/az.log" &&
+    [[ $(grep -o "deployment=$SUB/" "$CONFIG" | wc -l) == 3 ]] && grep -q "account=$SUB/" "$CONFIG" || return 1
+  ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "Could not look up the Foundry resource synthetic-ai" "$FAKE/out"
+}
+name="what cannot be looked up stays recorded and is never taken as gone, and a run stops before changing anything (DS-18)"
+if unread; then pass "$name"; else fail "$name"; fi
+
+undated() {
+  world
+  : >"$FAKE/created-at"
+  run --runtime-object-id "$RUNTIME" && grep -q "so --remove will keep it" "$FAKE/out" || return 1
+  : >"$FAKE/az.log"
+  ! run --remove && ! grep -q " deployment delete " "$FAKE/az.log" && grep -q "Nothing shows that the deployment" "$FAKE/out"
+}
+name="a deployment Azure gives no creation time for is kept by --remove, as the run that made it said (DS-18)"
+if undated; then pass "$name"; else fail "$name"; fi
 
 exit "$FAILED"
