@@ -88,6 +88,7 @@ Send an `Idempotency-Key` header (1 to 255 characters) to retry safely, as the [
 
 - the same request with the same key returns the same load, with `200`;
 - while the first is still running, `409` with `Retry-After`;
+- a request that ran past its 5-minute reservation, while a retry took the key, `409`: send it again to get the retry's load;
 - the key with a different request, `422`.
 
 A key belongs to the identity that sent it and is kept for a day.

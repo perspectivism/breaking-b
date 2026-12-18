@@ -210,6 +210,57 @@ public sealed class CatalogApiTests(CatalogApiTests.Factory api) : IClassFixture
     }
 
     [Fact]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "ING-23")]
+    public async Task A_stalled_load_request_whose_key_a_retry_took_gets_409_and_the_retry_keeps_the_key()
+    {
+        var key = Guid.NewGuid().ToString();
+        var release = await api.ReleaseAsync("Taken over", 2016);
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+
+        // The first request stalls after claiming the key, until its reservation lapses and a retry takes the key.
+        string? attempt;
+        Task<HttpResponseMessage> first, retry;
+        await using (var hold = await connection.BeginTransactionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync("LOCK TABLE ops.load_request IN ACCESS EXCLUSIVE MODE", transaction: hold);
+            first = PostWithKeyAsync(api.As("staller"), key, release);
+            attempt = await KeyAttemptAsync(key, null);
+            await using (var other = await api.Database.Source.OpenConnectionAsync(Http.Cancel))
+            {
+                await other.ExecuteAsync("UPDATE ops.idempotency_key SET lease_until = now() - interval '1 second' WHERE identity = 'staller' AND key = @key", new { key });
+            }
+
+            retry = PostWithKeyAsync(api.As("staller"), key, release);
+            await KeyAttemptAsync(key, attempt);
+        }
+
+        Assert.Equal(HttpStatusCode.Conflict, (await first).StatusCode);
+        var kept = await retry;
+        Assert.Equal(HttpStatusCode.Accepted, kept.StatusCode);
+        var again = await PostWithKeyAsync(api.As("staller"), key, release);
+        Assert.Equal((HttpStatusCode.OK, kept.Headers.Location), (again.StatusCode, again.Headers.Location));
+    }
+
+    /// <summary>Waits until the key is held by an attempt other than <paramref name="other"/>, and returns it.</summary>
+    private async Task<string> KeyAttemptAsync(string key, string? other)
+    {
+        for (var tries = 0; tries < 200; tries++)
+        {
+            await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+            if (await connection.ExecuteScalarAsync<string?>("SELECT attempt::text FROM ops.idempotency_key WHERE identity = 'staller' AND key = @key", new { key }) is { } attempt
+                && attempt != other)
+            {
+                return attempt;
+            }
+
+            await Task.Delay(50, Http.Cancel);
+        }
+
+        throw new TimeoutException("The request never claimed the key.");
+    }
+
+    [Fact]
     [Trait("Req", "EXP-03")]
     public async Task Source_names_its_file_and_checksum()
     {

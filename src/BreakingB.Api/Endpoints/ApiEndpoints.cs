@@ -428,10 +428,14 @@ public static class ApiEndpoints
         }
 
         var location = $"/api/v1/catalog/loads/{status.Id}";
-        if (key is not null)
+
+        // A retry after a lost record joins the loads this request asked for, so no work is done twice (ING-23). One
+        // that took the key after this request's reservation lapsed keeps it: its load request is the one the key returns.
+        if (key is not null && !await keys.CompleteAsync(caller.Id, key, attempt, location, CancellationToken.None))
         {
-            // A retry after a lost record joins the loads this request asked for, so no work is done twice (ING-23).
-            await keys.CompleteAsync(caller.Id, key, attempt, location, CancellationToken.None);
+            return (ProblemHttpResult)Problems.WithRetry(
+                context, TimeSpan.FromSeconds(1), StatusCodes.Status409Conflict, "/problems/request-in-progress", "Request in progress",
+                "Another request with this key took over while this one ran. Send it again to get that request's load.");
         }
 
         context.Response.Headers.RetryAfter = "5";
