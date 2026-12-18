@@ -133,7 +133,7 @@ It needs Docker with Compose 2.24 or later, and `kind`, `kubectl`, `helm` and `y
 
 **Steps.**
 
-1. Render everything it will apply: the effective Compose configuration (never printed; it must publish no ports), the `kind` configuration, its own manifests, the packaged chart for install and for upgrade, and with `--previous` the previous release's chart, pulled once and installed from that same file. `scripts/guards/check-host-config.sh` must pass on all of them.
+1. Render everything it will apply: the effective Compose configuration (never printed; it must publish no ports; the Compose files' `env_file` paths are checked first, since rendering reads those files), the `kind` configuration, its own manifests, the packaged chart for install and for upgrade, and with `--previous` the previous release's chart, pulled once and installed from that same file. `scripts/guards/check-host-config.sh` must pass on all of them.
 2. Compose: build the image from the worktree, tagged `host-test-<commit>-<suffix>`, start the stack, and run the smoke client as a container on the project's network. The image must report a local build: no commit in its build metadata or labels (LIC-07).
 3. Image: rebuild it from an exported snapshot of the commit with `scripts/build/image.sh`; its build metadata and its revision label must name the commit, with the license and version labels set (LIC-07, K8S-04).
 4. `kind`: create the cluster, load that image, create a namespace that enforces Restricted Pod Security (hook pods included), start a disposable PostgreSQL, install the packaged chart (its hook runs the migrations), run the smoke test, and check that `GET /api/about` names the commit.

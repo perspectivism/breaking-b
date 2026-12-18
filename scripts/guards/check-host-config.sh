@@ -34,13 +34,19 @@
 #   check-host-config.sh [options]  check only the given inputs:
 #     --devcontainer FILE   a devcontainer.json (strict JSON, no comments)
 #     --compose FILE        a Compose file, rendered with
-#                           "docker compose config" (never printed)
+#                           "docker compose config" (never printed),
+#                           after its env_file paths are checked
+#     --compose-source FILE a Compose file's env_file paths, read from
+#                           the file without rendering it: Compose
+#                           resolves them and drops the paths
 #     --compose-json FILE   an already rendered effective Compose config
 #     --manifests FILE      rendered Kubernetes manifests (YAML stream)
 #     --helm-values FILE    values file for the --helm-chart options
 #                           that follow (repeatable)
 #     --helm-chart DIR      a chart: template scan, then the install and
-#                           upgrade renderings with hooks included
+#                           upgrade renderings with hooks included;
+#                           discovery renders it once with each of its
+#                           tests/values-*.yaml files
 #     --kind FILE           a kind cluster configuration
 #     --repo-root DIR       repository root for host-path checks
 #                           (default: the git top-level directory)
@@ -69,7 +75,7 @@ helm_values=()
 discover=1
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --devcontainer|--compose|--compose-json|--manifests|--kind)
+    --devcontainer|--compose|--compose-source|--compose-json|--manifests|--kind)
       [ "$#" -ge 2 ] || usage
       inputs+=("${1#--}" "$2"); discover=0; shift 2 ;;
     --helm-chart)
@@ -271,8 +277,30 @@ check_compose_json() {
   report "$label" "$findings"
 }
 
+# The env_file paths a Compose file names, read from the file itself:
+# "docker compose config" reads those files into the environment and
+# drops the paths, so the rendered configuration cannot show them. A
+# relative path is relative to the file's folder.
+check_compose_source() {
+  local file="$1" dir findings
+  if ! dir="$(cd -- "$(dirname -- "$file")" && pwd -P)" || ! yq -o=json -I=0 'explode(.)' "$file" >"$tmp/compose-source.json" 2>/dev/null; then
+    red "BLOCKED (host-run configuration, not valid YAML): $file"
+    return 1
+  fi
+  if ! findings="$(jq -r --arg root "$repo_root" --arg dir "$dir" "$jq_lib"'
+    select(type == "object") | (.services // {}) | to_entries[] | .key as $s
+    | (.value.env_file // []) | (if type == "array" then .[] else . end) | (if type == "object" then .path else . end)
+    | (if type == "string" and (startswith("/") | not) and (test("^[~$]") | not) then $dir + "/" + . else . end)
+    | select((inside($root)) | not) | f("host path outside the repository"; "service " + $s + " env_file")
+  ' "$tmp/compose-source.json")"; then
+    red "ERROR: the check could not run (jq failed): $file"
+    return 1
+  fi
+  report "$file" "$findings"
+}
+
 check_compose() {
-  local file="$1" out="$tmp/compose.json" dir base o
+  local file="$1" out="$tmp/compose.json" dir base o f
   local -a files=(-f "$file")
   need docker "--compose (the effective configuration comes from docker compose config)"
   # Render what "docker compose up" in that folder would run: the file,
@@ -281,6 +309,10 @@ check_compose() {
   base="$(basename -- "$file")"
   for o in "${base%.*}.override.yaml" "${base%.*}.override.yml"; do
     [ -f "$dir/$o" ] && files+=(-f "$dir/$o")
+  done
+  # Their env_file paths first: rendering reads those files.
+  for f in "${files[@]}"; do
+    [ "$f" = -f ] || check_compose_source "$f" || return 1
   done
   # The effective configuration can hold interpolated values; it is
   # written only to a private temporary file and never printed.
@@ -307,6 +339,7 @@ check_manifests() {
       elif (.kind | IN("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "ReplicationController", "Job")) then .spec.template.spec
       elif .kind == "CronJob" then .spec.jobTemplate.spec.template.spec
       elif .kind == "PodTemplate" then .template.spec
+      elif .kind == "ScaledJob" then .spec.jobTargetRef.template.spec
       else null end;
     def safe_sysctls: ["kernel.shm_rmid_forced", "net.ipv4.ip_local_port_range", "net.ipv4.ip_unprivileged_port_start", "net.ipv4.tcp_syncookies", "net.ipv4.ping_group_range", "net.ipv4.ip_local_reserved_ports", "net.ipv4.tcp_keepalive_time", "net.ipv4.tcp_fin_timeout", "net.ipv4.tcp_keepalive_intvl", "net.ipv4.tcp_keepalive_probes", "net.ipv4.tcp_rmem", "net.ipv4.tcp_wmem", "net.ipv4.tcp_slow_start_after_idle", "net.ipv4.tcp_notsent_lowat"];
     def allowed_volume_keys: ["configMap", "csi", "downwardAPI", "emptyDir", "ephemeral", "persistentVolumeClaim", "projected", "secret"];
@@ -505,7 +538,16 @@ if [ "$discover" -eq 1 ]; then
       compose.yaml|compose.yml|docker-compose.yaml|docker-compose.yml|*/compose.yaml|*/compose.yml|*/docker-compose.yaml|*/docker-compose.yml)
         inputs+=(compose "$repo_root/$f") ;;
       */Chart.yaml|Chart.yaml)
-        inputs+=(helm-chart "$repo_root/$(dirname "$f")|") ;;
+        # A chart that needs deployment values is rendered with each of the
+        # values files it keeps for its tests (tests/values-*.yaml).
+        chart="$repo_root/$(dirname "$f")"
+        found=0
+        for v in "$chart"/tests/values-*.yaml; do
+          [ -f "$v" ] || continue
+          inputs+=(helm-chart "$chart|$v")
+          found=1
+        done
+        [ "$found" -eq 1 ] || inputs+=(helm-chart "$chart|") ;;
       *.yaml|*.yml)
         # A kind configuration names its kind and API group; the kind
         # check then parses it (an unparsable one blocks there).
@@ -534,6 +576,7 @@ while [ "$#" -gt 0 ]; do
   case "$kind" in
     devcontainer) check_devcontainer "$arg" || failed=1 ;;
     compose)      check_compose "$arg" || failed=1 ;;
+    compose-source) check_compose_source "$arg" || failed=1 ;;
     compose-json) check_compose_json "$arg" "$arg" || failed=1 ;;
     manifests)    check_manifests "$arg" "$arg" || failed=1 ;;
     helm-chart)   check_helm_chart "$arg" || failed=1 ;;

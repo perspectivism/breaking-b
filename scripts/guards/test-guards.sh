@@ -833,6 +833,23 @@ EOF
   else
     echo "FAIL host-config: --compose renders every profile"
   fi
+  # Compose reads env_file files while rendering and drops their paths,
+  # so the paths are checked in the source first, and nothing renders.
+  mkdir -p "$FX/cmp-env"
+  printf 'services:\n  app:\n    image: x\n    env_file: /etc/app.env\n' > "$FX/cmp-env/compose.yaml"
+  rm -f "$W/compose.log"
+  MUST_SAY="env_file"
+  check "host-config blocked: --compose checks env_file paths before rendering" block env PATH="$W/stub-compose:$PATH" bash "$R/scripts/guards/check-host-config.sh" --repo-root "$FX" --compose "$FX/cmp-env/compose.yaml"
+  if [ ! -e "$W/compose.log" ]; then
+    echo "PASS host-config: an env_file outside the repository stops the check before docker compose config"
+  else
+    echo "FAIL host-config: an env_file outside the repository stops the check before docker compose config"
+  fi
+  printf 'services:\n  app:\n    image: x\n    env_file:\n      - path: ../../../outside.env\n' > "$FX/cmp-env/compose.rel.yaml"
+  MUST_SAY="env_file"
+  check "host-config blocked: --compose-source env_file leaving the repository" block hc --compose-source "$FX/cmp-env/compose.rel.yaml"
+  printf 'services:\n  app:\n    image: x\n    env_file: [app.env, {path: sub/other.env, required: false}]\n' > "$FX/cmp-env/compose.ok.yaml"
+  check "host-config allowed: --compose-source env_file inside the repository" pass hc --compose-source "$FX/cmp-env/compose.ok.yaml"
   # Discovery (no inputs): every host-run file in the repository.
   local D="$W/disc"
   git init -q "$D"; mkdir -p "$D/.devcontainer"
@@ -841,6 +858,17 @@ EOF
   check "host-config discovery finds .devcontainer/devcontainer.json" block bash "$R/scripts/guards/check-host-config.sh" --repo-root "$D"
   printf '{"name": "ok"}\n' > "$D/.devcontainer/devcontainer.json"
   check "host-config discovery passes a clean repository" pass bash "$R/scripts/guards/check-host-config.sh" --repo-root "$D"
+  # A chart that needs deployment values renders with each of its tests'
+  # values files; one of them breaking Restricted blocks.
+  mkdir -p "$D/chart/templates" "$D/chart/tests"
+  printf 'apiVersion: v2\nname: needs-values\nversion: 0.1.0\n' > "$D/chart/Chart.yaml"
+  printf 'apiVersion: v1\nkind: Pod\nmetadata:\n  name: {{ required "name is required" .Values.name }}\nspec:\n  hostNetwork: {{ .Values.hostNetwork | default false }}\n  securityContext:\n    runAsNonRoot: true\n    seccompProfile:\n      type: RuntimeDefault\n  containers:\n    - name: c\n      image: x\n      securityContext:\n        allowPrivilegeEscalation: false\n        capabilities:\n          drop: [ALL]\n' > "$D/chart/templates/pod.yaml"
+  printf 'name: a\n' > "$D/chart/tests/values-a.yaml"
+  check "host-config discovery renders a chart with its tests' values files" pass bash "$R/scripts/guards/check-host-config.sh" --repo-root "$D"
+  printf 'name: b\nhostNetwork: true\n' > "$D/chart/tests/values-b.yaml"
+  MUST_SAY="host networking"
+  check "host-config discovery checks a chart with every tests values file" block bash "$R/scripts/guards/check-host-config.sh" --repo-root "$D"
+  rm -rf "$D/chart"
   mkdir -p "$W/nogit/.devcontainer"
   printf '{"privileged": true}\n' > "$W/nogit/.devcontainer/devcontainer.json"
   MUST_SAY="could not run"
@@ -876,7 +904,8 @@ EOF
   sed 's/^          emptyDir: {}$/          hostPath:\n            path: \/var\/run/' "$FX/k8s-ok.yaml" > "$FX/k8s-hostpath.yaml"
   check "host-config allowed: restricted Deployment" pass hc --manifests "$FX/k8s-ok.yaml"
   check "fail closed: host-config check that cannot run" block env PATH="$W/stub-fail:$PATH" bash "$R/scripts/guards/check-host-config.sh" --repo-root "$FX" --manifests "$FX/k8s-ok.yaml"
-  for f in priv plain hook net hostpath; do
+  printf 'apiVersion: keda.sh/v1alpha1\nkind: ScaledJob\nmetadata:\n  name: requests\nspec:\n  jobTargetRef:\n    template:\n      spec:\n        containers:\n          - name: c\n            image: x\n            securityContext:\n              privileged: true\n' > "$FX/k8s-scaledjob.yaml"
+  for f in priv plain hook net hostpath scaledjob; do
     check "host-config blocked: manifest $f" block hc --manifests "$FX/k8s-$f.yaml"
   done
 

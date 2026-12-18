@@ -254,6 +254,10 @@ worktree() {
 
 render() {
   local chart="$tree/deploy/helm/breaking-b" values=() version upgrade
+  # The Compose files' env_file paths first: rendering reads those files,
+  # and the rendered configuration no longer names them.
+  (cd "$tree" && scripts/guards/check-host-config.sh --repo-root "$tree" \
+    --compose-source "$tree/compose.yaml" --compose-source "$tree/scripts/dev/host-test/compose.host-test.yaml")
   # The effective Compose configuration, every profile; never printed.
   dc --profile '*' config --format json >"$work/compose.json"
   if ! jq -e '[.services[] | (.ports // []) | length] | add == 0' "$work/compose.json" >/dev/null; then
