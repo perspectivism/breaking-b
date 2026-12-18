@@ -123,10 +123,12 @@ case "$*" in
   "deployment group show "*"--query properties.outputs -o json") cat "$FAKE/deployed" 2>/dev/null || exit 3 ;;
   "deployment group show "*"--query properties.parameters -o json") jq .parameters "$FAKE/params.json" ;;
   "aks show "*"--query id -o tsv") echo "$RG_ID/providers/Microsoft.ContainerService/managedClusters/aks-synthetic" ;;
-  "aks show "*"authorizedIpRanges"*) cat "$FAKE/ranges.json" ;;
+  "aks show "*"authorizedIpRanges"*) [[ -f $FAKE/ranges-unreadable && -f $FAKE/pod.yaml ]] && exit 1; cat "$FAKE/ranges.json" ;;
+  "aks show "*"provisioningState"*) echo Succeeded ;;
   "aks show "*"agentPoolProfiles[].count"*) cat "$FAKE/pools.json" 2>/dev/null || echo '[1, 1]' ;;
   "aks update "*) value=${args##*--api-server-authorized-ip-ranges }; value=${value%% *}
-    jq -Rc 'split(",")' <<<"$value" >"$FAKE/ranges.json"; echo "$value" >>"$FAKE/range-history" ;;
+    jq -Rc 'split(",")' <<<"$value" >"$FAKE/ranges.json"; echo "$value" >>"$FAKE/range-history"
+    if [[ -f $FAKE/update-fails-once ]]; then rm "$FAKE/update-fails-once"; exit 1; fi ;;
   "aks get-credentials "*) ;;
   "role assignment list --scope "*"--assignee "*) ;;
   "role assignment list --scope "*) cat "$FAKE/namespace-assignments.json" 2>/dev/null || echo '[]' ;;
@@ -161,7 +163,10 @@ cat >"$WORK/bin/kubectl" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE/kubectl.log"
 case "$*" in
-  *" get deployment breaking-b-api "*) echo "ghcr.io/synthetic/breaking-b@sha256:synthetic" ;;
+  *" get deployment breaking-b-api "*)
+    n=$(($(cat "$FAKE/get-tries" 2>/dev/null || echo 0) + 1)); echo "$n" >"$FAKE/get-tries"
+    if ((n <= $(cat "$FAKE/get-fails" 2>/dev/null || echo 0))); then echo "Unable to connect to the server: i/o timeout" >&2; exit 1; fi
+    echo "ghcr.io/synthetic/breaking-b@sha256:synthetic" ;;
   *" apply -f -") cat >"$FAKE/pod.yaml" ;;
   *" wait "*) [[ ! -f $FAKE/pod-fails ]] ;;
   *" port-forward "*) echo "Forwarding from 127.0.0.1:15432 -> 5432"; sleep 30 ;;
@@ -790,7 +795,7 @@ connect_world() {
   echo '["0.0.0.0/32"]' >"$FAKE/ranges.json"
   rm -f "$FAKE/az.log"
 }
-connect() { (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$CONNECT" "$@") >"$FAKE/out" 2>&1; }
+connect() { mkdir -p "$FAKE/tmp"; (cd "$FAKE" && TMPDIR=$FAKE/tmp BB_PROPAGATION_SLEEP=0 PATH="$WORK/bin:$PATH" "$CONNECT" "$@") >"$FAKE/out" 2>&1; }
 
 connect_world
 t24() {
@@ -820,5 +825,23 @@ t26() {
     grep -q " delete pod breaking-b-db-tunnel-" "$FAKE/kubectl.log" && [[ $(cat "$FAKE/ranges.json") == '["0.0.0.0/32"]' ]]
 }
 check "db-connect cleans up the pod and the address after a failure too" t26
+
+connect_world
+touch "$FAKE/update-fails-once"
+t26b() { ! connect && [[ $(cat "$FAKE/ranges.json") == '["0.0.0.0/32"]' ]]; }
+check "an address update Azure applied but reported as failed is still removed (DB-09, SEC-12)" t26b
+
+connect_world
+touch "$FAKE/pod-fails" "$FAKE/ranges-unreadable"
+t26c() {
+  ! connect && grep -q "Could not read the cluster's allowed addresses, so 203.0.113.7/32 may still be allowed" "$FAKE/out" &&
+    [[ -z $(ls -A "$FAKE/tmp") ]]
+}
+check "when the allowed addresses cannot be reread, db-connect says the address may remain and still removes its local files" t26c
+
+connect_world
+echo 3 >"$FAKE/get-fails"
+t26d() { connect -- -c "select 1" && [[ $(cat "$FAKE/get-tries") == 4 ]]; }
+check "db-connect retries the first cluster read while the new address propagates" t26d
 
 exit "$FAILED"

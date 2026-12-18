@@ -38,12 +38,12 @@ To give the reader a new password, see [reset one unit's password](docker-compos
 
 The database has private networking and accepts only Microsoft Entra ID sign-in. Nothing outside the cluster's network reaches it, so `deploy/scripts/db-connect.sh` opens a temporary path through the cluster and connects with your own Entra token:
 
-1. Adds your public Internet Protocol version 4 (IPv4) address to the cluster's allowed addresses.
+1. Adds your public Internet Protocol version 4 (IPv4) address to the cluster's allowed addresses. A new address can take up to two minutes to reach the API server, so the first cluster command is retried for that long.
 2. Starts a relay pod in the `breaking-b` namespace from the API's own image, with no service account token and the Restricted Pod Security settings; it relays every connection you open to the database until the script ends, and stops after 8 hours at the latest.
 3. Forwards `127.0.0.1:15432` on your machine to the relay.
 4. Runs psql with an Entra access token as the password and `sslmode=verify-full`.
 
-When psql exits, or the script fails or is interrupted, it removes the relay pod and your address.
+When psql exits, or the script fails or is interrupted, it removes the relay pod and your address, also when it was interrupted while Azure was adding the address. If it cannot reread the allowed addresses, or the cluster is still being updated, it says your address may remain and prints the command to remove it.
 
 **Prerequisites:**
 

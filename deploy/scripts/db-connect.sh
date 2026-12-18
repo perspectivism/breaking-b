@@ -117,10 +117,12 @@ set_ranges() {
 }
 
 # Removes only what this run added; the list is reread first, since another
-# operator may have changed it meanwhile.
+# operator may have changed it meanwhile. An update this run started counts
+# as added even if it was interrupted before Azure answered. A failure here
+# is reported, and the local files go anyway.
 # shellcheck disable=SC2329 # invoked by the EXIT trap
 cleanup() {
-  local status=$? now
+  local status=$? now remove="Remove it: az aks update -g $GROUP -n $CLUSTER --api-server-authorized-ip-ranges <the others>"
   trap - EXIT INT TERM
   [[ -z $FORWARD ]] || kill "$FORWARD" 2>/dev/null || true
   if [[ -n $POD ]]; then
@@ -128,9 +130,15 @@ cleanup() {
       bb_warn "Could not delete the relay pod $POD; it stops by itself within 8 hours."
   fi
   if ((ADDED)); then
-    now=$(ranges | jq -c --arg cidr "$CIDR" 'map(select(. != $cidr))')
-    [[ $(jq length <<<"$now") -gt 0 ]] || now="[\"$PLACEHOLDER\"]"
-    set_ranges "$now" || bb_warn "Could not remove $CIDR from the cluster's allowed addresses. Remove it: az aks update -g $GROUP -n $CLUSTER --api-server-authorized-ip-ranges <the others>"
+    if ! now=$(ranges 2>/dev/null); then
+      bb_warn "Could not read the cluster's allowed addresses, so $CIDR may still be allowed. $remove"
+    elif jq -e --arg cidr "$CIDR" 'index($cidr)' <<<"$now" >/dev/null; then
+      now=$(jq -c --arg cidr "$CIDR" 'map(select(. != $cidr))' <<<"$now")
+      [[ $(jq length <<<"$now") -gt 0 ]] || now="[\"$PLACEHOLDER\"]"
+      set_ranges "$now" 2>/dev/null || bb_warn "Could not remove $CIDR from the cluster's allowed addresses. $remove"
+    elif [[ $(az aks show -g "$GROUP" -n "$CLUSTER" --query provisioningState -o tsv 2>/dev/null) != Succeeded ]]; then
+      bb_warn "The cluster is still being updated, and the update may yet allow $CIDR. Check later: az aks show -g $GROUP -n $CLUSTER --query apiServerAccessProfile.authorizedIpRanges. $remove"
+    fi
   fi
   rm -rf -- "${WORK:?}"
   bb_restore_subscription
@@ -144,8 +152,8 @@ current=$(ranges)
 if ! jq -e --arg cidr "$CIDR" 'index($cidr)' <<<"$current" >/dev/null; then
   for _ in 1 2 3; do
     wanted=$(jq -c --arg cidr "$CIDR" --arg p "$PLACEHOLDER" 'map(select(. != $p)) + [$cidr]' <<<"$current")
-    set_ranges "$wanted"
     ADDED=1
+    set_ranges "$wanted"
     current=$(ranges)
     jq -e --arg cidr "$CIDR" 'index($cidr)' <<<"$current" >/dev/null && break
     bb_info "Another change replaced the list; trying again."
@@ -157,7 +165,15 @@ bb_step "2. Relay pod"
 az aks get-credentials -g "$GROUP" -n "$CLUSTER" --file "$WORK/kubeconfig" -o none
 kubelogin convert-kubeconfig -l azurecli --kubeconfig "$WORK/kubeconfig"
 k() { kubectl --kubeconfig "$WORK/kubeconfig" -n "$NAMESPACE" "$@"; }
-IMAGE=$(k get deployment "$RELEASE-api" -o jsonpath='{.spec.template.spec.containers[0].image}')
+# A new allowed address can take up to two minutes to reach the API
+# server (AKS authorized IP ranges), so the first read is retried every
+# 10 seconds for a little over that.
+tries=13
+for ((try = 1; ; try++)); do
+  IMAGE=$(k get deployment "$RELEASE-api" -o jsonpath='{.spec.template.spec.containers[0].image}' 2>"$WORK/get.err") && break
+  ((try < tries)) || bb_die "Could not reach the cluster's API server from $CIDR: $(tail -n1 "$WORK/get.err")"
+  sleep "${BB_PROPAGATION_SLEEP:-10}"
+done
 POD=$RELEASE-db-tunnel-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c 6 || true)
 # The network policy for this component lets it reach only the database.
 k apply -f - >/dev/null <<EOF
