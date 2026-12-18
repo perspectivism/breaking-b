@@ -159,6 +159,10 @@ Bulk tests never use real protected health information (PHI). `tests/BreakingB.A
 
 The images in `docs/screenshots` are generated, never captured by hand. `tests/BreakingB.Web.Tests/ScreenshotTests.cs` takes each one in a set state on synthetic data with HCPCS Level II codes only, at a fixed viewport, in the light theme, with the Liberation fonts the container and CI install, on 2026-05-01 by the browser clock. In `make test` it compares each with the committed copy and fails when more than 0.1 percent of the pixels differ; after a deliberate UI change, run `npm --prefix src/web run screenshots`, look at every changed image, and commit them with the change. `docs/screenshots/manifest.yaml` lists each image's page, state, viewport, theme, alt text and the docs that show it; `make lint` checks it both ways: every listed image exists and appears with its alt text in each doc named, and every image in the folder or shown by a doc is listed. Add a screenshot only where a doc needs one.
 
+### Icons and social preview
+
+`src/web/public/favicon.svg` is the source of the web app's icons, and `scripts/build/social-preview.html` of the GitHub [social preview](brand/social-preview.png), both in the web app's theme colors. After changing either, run `node scripts/build/brand-images.mjs`, look at what it wrote, and commit it: it renders `favicon.ico` (16, 32 and 48 pixels), `apple-touch-icon.png` (180 pixels) and `docs/brand/social-preview.png` (1280 by 640 pixels) with the headless Chrome of the browser tests.
+
 ### Dependency licenses
 
 Every NuGet and npm package the application ships, direct or transitive, must be available under 0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT or PostgreSQL. `scripts/build/check-licenses.mjs` reads the lock files, the NuGet package metadata and the license file Angular writes for the code it bundles; a missing or unknown license fails. An exception needs the maintainer's approval and a decision record. Test and build tools are not checked, because they are not shipped.
@@ -318,6 +322,7 @@ Once, before the first release, the maintainer sets on GitHub:
 - **Actions may create pull requests** (Settings, Actions, General, Workflow permissions), so release-please can open its pull request. Since the workflow's own token opens and updates it, its CI runs wait for approval: choose **Approve workflows to run** on the pull request ([GitHub](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/triggering-a-workflow)). The merge commit's push runs CI as any push does.
 - **Release tags fixed:** a tag ruleset for `v*` and `mapping-pack-v*` that restricts updates and deletions and blocks force pushes, so a published tag cannot be moved or removed ([available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)).
 - **Packages public:** after the first publish, make the `breaking-b` image and `charts/breaking-b` packages public, so clusters pull them without credentials.
+- **Social preview** (Settings, General, Social preview, **Edit**, **Upload an image**): `docs/brand/social-preview.png`, so links to the repository show it. GitHub takes a PNG, JPG or GIF under 1 MB, at least 640 by 320 pixels and best at 1280 by 640, once the repository is public ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview), retrieved 2026-12-18).
 - **The `azure` environment** with required reviewers, for [deploying from GitHub Actions](deployment/azure.md#deploy-from-github-actions).
 
 ## Azure and Model Context Protocol servers
