@@ -63,6 +63,7 @@ public static class ReasonCodes
     public const string AmountsDifferBothWays = "amounts_differ_both_ways";
     public const string AnesthesiaSupervised = "anesthesia_supervised";
     public const string AreaWageIndex = "area_wage_index";
+    public const string AscFinalRuleRates = "asc_final_rule_rates";
     public const string AssistantDocumentation = "assistant_documentation";
     public const string AssumedAlone = "assumed_alone";
     public const string BeforeEdits = "before_edits";
@@ -99,6 +100,7 @@ public static class ReasonCodes
     public const string DefaultPractitioner = "default_practitioner";
     public const string DefaultUnits = "default_units";
     public const string DependsOnLines = "depends_on_lines";
+    public const string DeviceOffsetNotApplied = "device_offset_not_applied";
     public const string DiagnosticLinkedRankedLower = "diagnostic_linked_ranked_lower";
     public const string DiscardedDrugUnpaired = "discarded_drug_unpaired";
     public const string DrugNotPayable = "drug_not_payable";
@@ -137,6 +139,7 @@ public static class ReasonCodes
     public const string ModifierUnknown = "modifier_unknown";
     public const string ModifiersConflict = "modifiers_conflict";
     public const string ModifiersNotPublished = "modifiers_not_published";
+    public const string MueBothSidesUndetermined = "mue_both_sides_undetermined";
     public const string MueDayDenied = "mue_day_denied";
     public const string MueDayDeniedWithClaims = "mue_day_denied_with_claims";
     public const string MueDayLinked = "mue_day_linked";

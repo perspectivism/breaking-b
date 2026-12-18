@@ -15,12 +15,15 @@ namespace BreakingB.Accuracy.Tests;
 /// never codes. Expected amounts: asc-fl-oct-2026.xlsx, from https://medicare.fcso.com/data/fees/2026/asc-fl-oct-2026.xlsx,
 /// retrieved 2026-12-12 (the Medicare contractor's published ASC amounts, column Price). Inputs: the addenda from
 /// https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda
-/// and the 2026 and 2027 wage indexes from the CY 2026 and CY 2027 final rule pages, all retrieved 2026-12-12.
+/// and the 2026 and 2027 wage indexes from the CY 2026 and CY 2027 final rule pages, all retrieved 2026-12-12. For 2027,
+/// before any contractor's amounts exist, the CY 2027 final rule's addenda are priced against the conversion factor its
+/// text states.
 /// </summary>
 public sealed class AscLicensedTests
 {
     private const string Addenda = "october-2026-asc-approved-hcpcs-code-payment-rates.zip";
     private const string WageIndex = "2026-asc-wage-index.zip";
+    private const string NextAddenda = "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip";
     private const string NextWageIndex = "2027-asc-wage-index.zip";
     private const string Contractor = "asc-fl-oct-2026.xlsx";
     private const string Page = "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda";
@@ -63,15 +66,93 @@ public sealed class AscLicensedTests
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count} differ, such as {string.Join(", ", mismatched.Take(20))}");
     }
 
+    /// <summary>
+    /// Every 2027 row with a relative weight pays the weight times the ASC conversion factor, $57.721 for centers that met
+    /// quality reporting (CY 2027 OPPS/ASC final rule, section XIII, the ASC conversion factor, FR Doc. 2026-22739,
+    /// https://www.federalregister.gov/documents/2026/11/06/2026-22739, retrieved 2026-12-18), half of it wage adjusted
+    /// (42 CFR 416.172(c)). The weights are addenda AA's and BB's own, which Breaking B does not read.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "asc.rate")]
+    public async Task Every_weighted_row_of_the_2027_rule_pays_its_conversion_factor()
+    {
+        const decimal factor = 57.721m;
+        var day = new DateOnly(2027, 1, 15);
+        LicensedFiles.Require(new[] { Addenda, NextAddenda, WageIndex, NextWageIndex }.Select(f => Path.Combine(Folder, f)));
+        var weights = Weights(Path.Combine(Folder, NextAddenda));
+        var data = await LoadAsync(weights.Keys);
+        var rates = data.Asc.On(day)!;
+        Assert.Contains(data.AscRule.Releases, r => r.Release == rates.Release);
+
+        // The area whose index is furthest from 1, so a rate left unadjusted would show.
+        var area = data.AscWageIndex.On(day)!.Data.Areas.Values.MaxBy(a => a.Value)!;
+        var (compared, mismatched) = (0, new List<string>());
+        foreach (var (code, weight) in weights)
+        {
+            var line = new LineRequest { Id = "1", Code = code, DateOfService = day, Units = 1, Setting = AscSystem.Setting, Cbsa = area.Area };
+            var estimate = new PricingEngine([new AscSystem()]).Price(new PricingRequest { Lines = [line] }, data).Requested!.Lines.Single().Estimates.Single();
+            var national = decimal.Round(weight * factor, 2, MidpointRounding.AwayFromZero);
+            var expected = decimal.Round((national * 0.5m * area.Value) + (national * 0.5m), 2, MidpointRounding.AwayFromZero);
+            compared++;
+
+            // The published weight has four decimals, so a rate in the thousands can differ by a few cents.
+            if (estimate.Amounts[AmountKind.FeeSchedule].Value is not { } fee || Math.Abs(fee - expected) > 0.01m + (0.00005m * factor * area.Value))
+            {
+                mismatched.Add($"row {rates.Data.Find(code)?.Row.Number}: {estimate.Amounts[AmountKind.FeeSchedule].Reason?.Code ?? "amount differs"}");
+            }
+        }
+
+        TestContext.Current.SendDiagnosticMessage($"ASC 2027: {compared} weighted rows compared, {mismatched.Count} differ");
+        Assert.True(compared > 4000, $"{compared} rows compared");
+        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {compared} differ, such as {string.Join(", ", mismatched.Take(20))}");
+    }
+
+    // The relative weight of each code in addenda AA and BB, from the archive's comma-separated copies.
+    private static Dictionary<string, decimal> Weights(string path)
+    {
+        var weights = new Dictionary<string, decimal>();
+        using var archive = System.IO.Compression.ZipFile.OpenRead(path);
+        foreach (var entry in archive.Entries.Where(e => e.Name is "2027 FR ASC Addenda AA.csv" or "2027 FR ASC Addenda BB.csv"))
+        {
+            using var reader = new CsvHelper.CsvReader(new StreamReader(entry.Open(), System.Text.Encoding.Latin1), new CsvHelper.Configuration.CsvConfiguration(CultureInfo.InvariantCulture) { HasHeaderRecord = false, BadDataFound = null });
+            var column = -1;
+            while (reader.Read())
+            {
+                var row = reader.Parser.Record!;
+                if (column < 0)
+                {
+                    column = row[0] == "HCPCS Code" ? Array.FindIndex(row, c => c.Contains("Payment Weight", StringComparison.Ordinal)) : -1;
+                }
+                else if (row[0].Length == 5 && decimal.TryParse(row[column], NumberStyles.Number, CultureInfo.InvariantCulture, out var weight))
+                {
+                    weights[row[0]] = weight;
+                }
+            }
+        }
+
+        return weights;
+    }
+
     private static async Task<Snapshot> LoadAsync(IEnumerable<string> codes)
     {
-        await using var bench = await Bench.CreateAsync("asc", "asc-wage-index");
+        // The 2027 rule's rates where the maintainer has them.
+        var next = Path.Combine(Folder, NextAddenda);
+        string[] datasets = File.Exists(next) ? ["asc", "asc-rule", "asc-wage-index"] : ["asc", "asc-wage-index"];
+        await using var bench = await Bench.CreateAsync(datasets);
         var addenda = "/files/zip/" + Addenda;
         bench.Cms.Page(Page, $"<p><a href=\"/license/ama?file={addenda}\">October 2026 ASC Approved HCPCS Code and Payment Rates</a></p>");
         bench.Cms.Page("https://www.cms.gov/license/ama?file=" + addenda, $"<h1>{Terms}</h1><form action=\"{addenda}\"><button>Accept</button></form>");
         bench.Cms.File(addenda, await File.ReadAllBytesAsync(Path.Combine(Folder, Addenda), Cancel));
         bench.Cms.Page(RulePage, "<p><a href=\"/files/zip/fy-2026-pre-reclass-wage-index.zip\">FY 2026 Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, 2026 Under the Revised ASC Payment System</a></p>");
-        bench.Cms.Page(RulePage.Replace("cms-1834-fc", "cms-1850-fc", StringComparison.Ordinal), "<p><a href=\"/files/zip/fy-2027-pre-reclass-wage-index.zip\">FY 2027 Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, 2027 Under the Revised ASC Payment System</a></p>");
+        if (datasets.Contains("asc-rule"))
+        {
+            bench.Cms.Page($"https://www.cms.gov/license/ama?file=/files/zip/{NextAddenda}", $"<h1>{Terms}</h1><form action=\"/files/zip/{NextAddenda}\"><button>Accept</button></form>");
+            bench.Cms.File("/files/zip/" + NextAddenda, await File.ReadAllBytesAsync(next, Cancel));
+        }
+
+        bench.Cms.Page(RulePage.Replace("cms-1834-fc", "cms-1850-fc", StringComparison.Ordinal), $"<p><a href=\"/license/ama?file=/files/zip/{NextAddenda}\">2027 FR Addendum AA,BB, DD1, DD2, EE, and FF - Updated 11/19/2026</a></p>" + "<p><a href=\"/files/zip/fy-2027-pre-reclass-wage-index.zip\">FY 2027 Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, 2027 Under the Revised ASC Payment System</a></p>");
         bench.Cms.File("/files/zip/fy-2027-pre-reclass-wage-index.zip", await File.ReadAllBytesAsync(Path.Combine(Folder, NextWageIndex), Cancel));
         bench.Cms.File("/files/zip/fy-2026-pre-reclass-wage-index.zip", await File.ReadAllBytesAsync(Path.Combine(Folder, WageIndex), Cancel));
         await bench.ExecuteAsync(
@@ -85,7 +166,7 @@ public sealed class AscLicensedTests
             new { sha = PageText.Sha256(Terms), ada = BreakingB.Admin.DentalNotice.Sha256 });
         await bench.CheckAsync();
         var held = await bench.ListAsync<string>("SELECT concat_ws(': ', dataset_id, name, status, held_detail) FROM release.release WHERE status <> 'published' UNION ALL SELECT n::text FROM release.notice n");
-        Assert.True(await bench.QueryAsync<long>("SELECT count(*) FROM release.release WHERE status = 'published'") == 3, string.Join("; ", held));
+        Assert.True(await bench.QueryAsync<long>("SELECT count(*) FROM release.release WHERE status = 'published'") == datasets.Length + 1, string.Join("; ", held));
         await using var connection = await bench.Database.Source.OpenConnectionAsync(Cancel);
         var data = await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"));
         return data with { Codes = Sample.Codes(codes.Distinct(), []) };

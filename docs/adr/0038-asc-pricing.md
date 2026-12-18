@@ -31,7 +31,7 @@ Option 2, with location (a).
 - **Location.** `location.cbsa` takes the CBSA, or a state's two-digit rural code, as the wage index lists them. Without it, a wage-adjusted line is unavailable with `missing_input` and a required input; indicators paid at the national rate need none. Since E2, a ZIP code places the line in a CBSA when no CBSA is entered ([decision 0041](0041-zip-code-areas.md)).
 - **Indicators.** Each payment indicator in addendum DD1 is wage adjusted, paid at the national rate, contractor priced, packaged, unpaid, or not priced, per [the payment system page](../payment-systems/asc.md#payment-indicators). An indicator not on that list is not priced, so a new one is never guessed.
 - **Rules.** Half the rate is wage adjusted, then units, the lesser of the charge, and the multiple procedure discount last, ranked by the running amount, which is the lower of the charge and the amount, as the manual says (chapter 14, 40.5); 42 CFR 416.172(e) ranks by the national rate instead. An ancillary service without a surgical procedure that day in the request is checked as skipped, since one may be on another claim.
-- **Reported, not applied.** NCCI edits (skipped, `not_implemented_in_release`), quality reporting (rates assume it was met), payment rules for other Level II modifiers. Modifiers FB and FC, non-opioid alternatives and indicator L6 leave the line unpriced; modifier PT leaves the patient's share unknown.
+- **Reported, not applied.** Quality reporting (rates assume it was met), payment rules for other Level II modifiers. Modifiers FB and FC, non-opioid alternatives and indicator L6 leave the line unpriced. NCCI edits and modifier PT were added by [decision 0054](0054-asc-2027.md).
 - **Data.** Two datasets: `asc` (addenda AA and BB, quarterly, Level I rows dropped without a license) and `asc-wage-index` (yearly, from the final rule pages). Reading them needed two ingestion features: a member inside a nested ZIP archive, read once where identical copies repeat, and `after`, which places a column without a name beside a named one.
 - **Bulk.** Not priced in bulk jobs: a comma-separated values (CSV) file has no setting column, and an 837P line's place of service is not mapped to the ASC setting (open item 66).
 
@@ -40,7 +40,6 @@ Option 2, with location (a).
 - Good: the ASC payment and the physician's payment for the same procedure appear together, never summed, with the facility rate chosen for the physician by the setting.
 - Good: the licensed tier matches all 416 rows without a modifier of First Coast's October 2026 Florida ASC schedule.
 - Bad: a user must know the ASC's CBSA; bulk jobs cannot price ASC lines.
-- Bad: no coding edits are applied to ASC estimates until a source names the tables (open item 67).
 
 ## Related
 
@@ -48,3 +47,4 @@ Option 2, with location (a).
 - [Physician fee schedule](../payment-systems/physician-fee-schedule.md)
 - [Decision 0021: payment modifiers](0021-payment-modifiers.md)
 - [Decision 0036: coding edits](0036-coding-edits.md)
+- [Decision 0054: ASC payment in 2027](0054-asc-2027.md)

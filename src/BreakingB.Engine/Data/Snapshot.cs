@@ -40,6 +40,12 @@ public sealed record Snapshot
     /// <summary>CMS's ASC lists and their national unadjusted rates (PS-ASC).</summary>
     public Dataset<AscRelease> Asc { get; init; } = new("asc", "ASC payment rates", []);
 
+    /// <summary>
+    /// Each final rule's own ASC lists and rates, for its calendar year. <see cref="Asc"/> has them too, for January to
+    /// March, until CMS posts that quarter's (ADR 0054).
+    /// </summary>
+    public Dataset<AscRelease> AscRule { get; init; } = new("asc-rule", "ASC final rule payment rates", []);
+
     /// <summary>The ASC wage index by area, and each county's area, for a calendar year.</summary>
     public Dataset<AscWageIndexRelease> AscWageIndex { get; init; } = new("asc-wage-index", "ASC wage index", []);
 
@@ -136,7 +142,7 @@ public sealed record Snapshot
     /// <summary>Every dataset in the bundle, loaded or not, by property name.</summary>
     public IReadOnlyList<LoadedDataset> Datasets =>
     [
-        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded,
+        AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscRule.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded,
         Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, IppsWageIndex.Loaded, Lab.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
         OppsRule.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
         ProviderTaxonomies.Loaded, SupplierUnitLimits.Loaded, ZipCounties.Loaded,

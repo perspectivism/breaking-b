@@ -114,6 +114,27 @@ public sealed class AscSourceTests
             listed.Select(r => $"{r.Year}|{r.Month}|{r.NeedsLicense}|{r.File?.AbsoluteUri}"));
     }
 
+    // As the CY 2027 final rule's page and archive had them on 2026-12-18: the columns named for the rule, with a comment
+    // indicator, and characters outside ASCII in the title rows.
+    [Fact]
+    [Trait("Req", "ING-11")]
+    [Trait("Req", "PS-08")]
+    public void A_final_rules_addenda_are_found_on_its_page_and_read()
+    {
+        const string html = """
+            <ul><li><a href=" https://www.cms.gov/license/ama?file=/files/zip/2027-fr-asc.zip">2027 FR Addendum AA,BB, DD1, DD2, EE, and FF - Updated 11/19/2026</a></li>
+            <li><a href=" https://www.cms.gov/license/ama?file=/files/zip/2027-fr-addendum-o.zip">2027 FR Addendum O</a></li></ul>
+            """;
+        var release = Assert.Single(Discovery.Read(Definition("asc-rule"), new Uri("https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc"), html));
+        Assert.Equal((2027, true, "2027 final rule ASC addenda"), (release.Year, release.NeedsLicense, release.Name));
+
+        using var archive = new SourceArchive(new MemoryStream(Files.Zip(
+            ("508 Version 2027 FR ASC Addenda/2027 FR ASC Addenda AA.csv", FinalSurgical("G0105,**,Synthetic,Y,,G2,1.2345,$123.45 ", "C9600,,Synthetic,N,NI,N1,,")),
+            ("508 Version 2027 FR ASC Addenda/2027 FR ASC Addenda BB.csv", FinalAncillary("J1100,,Synthetic,CH,,K2,0.0123,$0.69 ,$0.10 ")))));
+        Assert.Equal(["G0105|preventive|Y|G2|123.45", "C9600|none|N|N1|"], new MappedFile(archive, Definition("asc-rule").Files[0], keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat));
+        Assert.Equal(["J1100|none|K2|0.69|0.10"], new MappedFile(archive, Definition("asc-rule").Files[1], keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat));
+    }
+
     [Fact]
     [Trait("Req", "ING-11")]
     public void A_years_wage_index_is_found_on_its_rule_page_and_read_by_cbsa()
@@ -161,6 +182,12 @@ public sealed class AscSourceTests
         "HCPCS Code,,Short Descriptor,Drug and Device Pass-Through Expiration during Calendar Year,October 2026 Payment Indicator,October 2026 Payment Weight  ,October 2026 Payment Rate ,October 2026 IRA-22 Adjusted Copayment1",
         ",,,,,,,",
         rows);
+
+    internal static byte[] FinalSurgical(params string[] rows) => Encoding.Latin1.GetBytes(string.Join("\r\n",
+        ["Addendum AA -- Final ASC Covered Surgical Procedures for CY 2027,,,,,,,", "Synthetic copyright line.\u00a0,,,,,,,", ",,,,,,,", "HCPCS Code,,Short Descriptor,Subject to Multiple Procedure Discounting,Final CY 2027 Comment Indicator,Final CY 2027  Payment Indicator,Final CY 2027  Payment Weight  ,Final CY 2027 Payment Rate ", .. rows, ",,,,,,,", "NOTE 1:  Synthetic note.,,,,,,,"]) + "\r\n");
+
+    internal static byte[] FinalAncillary(params string[] rows) => Encoding.Latin1.GetBytes(string.Join("\r\n",
+        ["Addendum BB -- Final ASC Covered Ancillary Services for CY 2027,,,,,,,,", "Synthetic copyright line.\u00a0,,,,,,,,", ",,,,,,,,", "HCPCS Code,,Short Descriptor,CY 2027 Comment Indicator,Drug and Device Pass-Through Expiration during Calendar Year,Final CY 2027 Payment Indicator,Final CY 2027 Payment Weight  ,Final CY 2027 Payment Rate ,Final CY 2027 IRA-22 Adjusted Copayment 1", .. rows, ",,,,,,,,", "NOTE 1:  Synthetic note.,,,,,,,,"]) + "\r\n");
 
     private static byte[] Addendum(string title, string header, string blank, string[] rows) => Encoding.UTF8.GetBytes(
         "﻿" + string.Join("\r\n", [title, "Synthetic copyright line.,,,,,,", blank, header, .. rows, blank, "\"NOTE 1: Synthetic note.\",,,,,,", blank]) + "\r\n");

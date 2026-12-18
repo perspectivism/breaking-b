@@ -5,8 +5,14 @@ namespace BreakingB.Engine;
 /// <summary>Which edit tables a claim is tested against (ENG-10): CMS publishes one set for each.</summary>
 public enum EditSetting
 {
-    /// <summary>Claims to an A/B Medicare Administrative Contractor (MAC) from practitioners, suppliers and ambulatory surgical centers.</summary>
+    /// <summary>Claims to an A/B Medicare Administrative Contractor (MAC) from practitioners and suppliers.</summary>
     Practitioner,
+
+    /// <summary>
+    /// Claims from ambulatory surgical centers (ASCs): tested against the practitioner tables (NCCI Policy Manual,
+    /// introduction; How to Use NCCI Tools), but another provider's than the practitioner's for the same procedure.
+    /// </summary>
+    AmbulatorySurgicalCenter,
 
     /// <summary>Claims to a Durable Medical Equipment (DME) MAC.</summary>
     Supplier,

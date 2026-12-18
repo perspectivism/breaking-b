@@ -1,6 +1,6 @@
 # Coding edits (ENG-10)
 
-How the National Correct Coding Initiative (NCCI) edits affect Medicare Part B claims, how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) tables, and what it does with them. **Status: implemented in Spec 2 C3** for practitioner and durable medical equipment (DME) supplier claims; what each family covers is in [rule coverage](../reference/rule-coverage.md#every-payment-system).
+How the National Correct Coding Initiative (NCCI) edits affect Medicare Part B claims, how Breaking B reads the Centers for Medicare & Medicaid Services (CMS) tables, and what it does with them. **Status: implemented in Spec 2 C3** for practitioner, ambulatory surgical center (ASC) and durable medical equipment (DME) supplier claims; what each family covers is in [rule coverage](../reference/rule-coverage.md#every-payment-system).
 
 ## Contents
 
@@ -27,6 +27,8 @@ Retrieved 2026-12-12.
 | S4 | [NCCI Policy Manual for Medicare, 2027, chapter I](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-ch1.pdf) |
 | S5 | [NCCI Policy Manual for Medicare, 2027, introduction](https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-introduction.pdf) |
 | S6 | [Medicare NCCI frequently asked questions](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-faq-library), Medically Unlikely Edits, question 4, retrieved 2026-12-12 |
+| S7 | [How to Use NCCI Tools](https://www.cms.gov/outreach-and-education/medicare-learning-network-mln/mlnproducts/downloads/how-to-use-ncci-tools.pdf), retrieved 2026-12-18 |
+| S8 | [NCCI Policy Manual for Medicare, 2027, all chapters](https://www.cms.gov/files/document/medicare-ncci-2027-full-policy-manual.pdf), retrieved 2026-12-18 |
 
 ## Tables
 
@@ -34,9 +36,9 @@ CMS posts each table quarterly. Every table holds Current Procedural Terminology
 
 | Dataset | Table | Form |
 | --- | --- | --- |
-| `ncci-ptp-practitioner` | PTP edits for practitioners | Four text files a quarter, each a part of one table ([parts](../data-pipeline.md)) |
+| `ncci-ptp-practitioner` | PTP edits for practitioners and ASCs | Four text files a quarter, each a part of one table ([parts](../data-pipeline.md)) |
 | `ncci-ptp-outpatient-hospital` | PTP edits for outpatient hospitals | The same; loaded, not yet used in pricing |
-| `ncci-mue-practitioner` | MUEs for practitioner services | One comma-separated file a quarter |
+| `ncci-mue-practitioner` | MUEs for practitioner and ASC services | One comma-separated file a quarter |
 | `ncci-mue-dme-supplier` | MUEs for DME supplier services | The same |
 | `ncci-mue-outpatient-hospital` | MUEs for outpatient hospital services | The same; loaded, not yet used in pricing |
 | `ncci-add-on` | Add-on code edits | One fixed-width text file, posted only when it changes |
@@ -52,11 +54,12 @@ A PTP row has a column one code, a column two code, effective and deletion dates
 
 ## How Breaking B applies them
 
-- **Which table.** A payment system names the edit setting its claims go to: DME and supplies use the DME supplier MUEs and no PTP or add-on code edits, so their lines list only the MUE check. So does insulin for a pump, whose claims go to a DME MAC ([drugs](part-b-drugs.md#insulin-for-a-pump)), since MUEs apply to claims sent to A/B and DME MACs (S5). Every other line priced today uses the practitioner tables. A supplier can bill other drugs to a DME MAC as well, such as immune globulin given at home ([MLN3191598](https://www.cms.gov/files/document/mln3191598-intravenous-immune-globulin-items-services.pdf)), and the request does not say which contractor is billed: where the DME supplier MUE would decide a drug line's units otherwise, its MUE check is `partially_checked` with `mue_table_assumed`.
+- **Which table.** A payment system names the edit setting its claims go to: DME and supplies use the DME supplier MUEs and no PTP or add-on code edits, so their lines list only the MUE check. So does insulin for a pump, whose claims go to a DME MAC ([drugs](part-b-drugs.md#insulin-for-a-pump)), since MUEs apply to claims sent to A/B and DME MACs (S5). ASC claims use the practitioner tables (S5, S7; S8 calls the MUEs "Practitioner/ASC"). Every other line priced today uses the practitioner tables. A supplier can bill other drugs to a DME MAC as well, such as immune globulin given at home ([MLN3191598](https://www.cms.gov/files/document/mln3191598-intravenous-immune-globulin-items-services.pdf)), and the request does not say which contractor is billed: where the DME supplier MUE would decide a drug line's units otherwise, its MUE check is `partially_checked` with `mue_table_assumed`.
 - **When.** Before the reductions and other rules across lines, as claims processing does: a denied line takes no part in ranking ([ADR 0036](../adr/0036-coding-edits.md)).
-- **Which lines.** The other lines of the request on the same date of service and of the same provider: a line with another practitioner type, or an assistant at surgery's line (AS or a confirmed assistant modifier), is another provider's, as for the reductions across lines. The lines of one 837P claim are one provider's, since its rendering providers are not read. A line without an estimate is still on the claim; a line whose code or modifier is not valid on its date is not. In an uploaded 837P file, a date of service MUE also counts the lines of earlier claims for the same patient and billing provider ([claims linked in a file](../bulk-and-edi.md#claims-linked-in-a-file)).
+- **Which lines.** The other lines of the request on the same date of service and of the same provider: a line with another practitioner type, or an assistant at surgery's line (AS or a confirmed assistant modifier), is another provider's, as for the reductions across lines. An ASC's lines are checked only with the same ASC's: the practitioner who operates there is another provider. The lines of one 837P claim are one provider's, since its rendering providers are not read. A line without an estimate is still on the claim; a line whose code or modifier is not valid on its date is not. In an uploaded 837P file, a date of service MUE also counts the lines of earlier claims for the same patient and billing provider ([claims linked in a file](../bulk-and-edi.md#claims-linked-in-a-file)).
 - **PTP.** For a line in column two of a pair in effect on the day: indicator 0 denies it; indicator 1 denies it unless the line carries a Level II associated modifier; a CPT modifier, or an associated modifier only on the column one line, leaves the edit undetermined. The column one line is paid.
 - **MUE.** By the indicator, per line or per date of service. A denial needs the published limit, the units and the code on the request; nothing else. Units above the limit on the request alone are denied whatever other claims add. With the earlier claims of an uploaded file, units above the limit are denied on the later claim for a supplier's claims, whose billing provider is the supplier; for a practitioner's claims the file's rendering provider is not read, and one billing provider can bill for several clinicians, so the finding is undetermined and the amounts are before edits.
+- **Both sides at an ASC.** Surgical MUEs assume a bilateral procedure is billed as one unit with a CPT modifier; an ASC bills each side as a unit (S8, chapter III). No source read says how the edit then counts them, so an ASC's surgical units above the limit, but no more than twice it, are left undetermined: `contractor_dependent`, with the finding `mue_both_sides_undetermined`, and the amounts are before edits.
 - **Denied.** The fee schedule amount stands. The allowed amount, Medicare's payment and the patient's responsibility are $0, with a trace step that cites the edit's row, a label at the top of the estimate, and the charge not compared.
 - **Add-on codes.** Findings only: no amount changes. A primary code is looked for on the same date.
 - **Findings.** Each check lists what it found: the edit, the lines it concerns, the release and the row ([API reference](../reference/api.md)). A check that ran and found nothing says "No published edit matched the checks performed."

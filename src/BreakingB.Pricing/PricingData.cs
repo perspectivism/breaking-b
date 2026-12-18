@@ -52,6 +52,8 @@ public static class PricingData
         var opps = await releases.EachAsync("opps", ReadOppsAsync);
         var oppsApc = await releases.EachAsync("opps-apc", ReadOppsApcAsync);
         var (finalRule, finalRuleApc) = await ReadFinalRuleRatesAsync(releases, opps);
+        var asc = await releases.EachAsync("asc", ReadAscAsync);
+        var ascRule = await releases.EachAsync("asc-rule", ReadAscAsync);
         var modifiers = (await connection.QueryAsync<(string Role, string[] Modifiers, bool Changed)>("SELECT role, modifiers, changed FROM release.payment_modifier")).ToList();
         return new Snapshot
         {
@@ -61,7 +63,8 @@ public static class PricingData
             AcceptedTerms = await ReadAcceptedTermsAsync(connection),
             AwaitingLicense = await ReadAwaitingLicenseAsync(connection),
             Anesthesia = await releases.EachAsync("anesthesia", ReadAnesthesiaAsync),
-            Asc = await releases.EachAsync("asc", ReadAscAsync),
+            Asc = With(asc, [.. FirstQuarters(ascRule, asc).Select(r => new Served<AscRelease>(r.Rule.Release, r.Rule.Name, r.Quarter, r.Rule.Data))]),
+            AscRule = ascRule,
             AscWageIndex = await releases.EachAsync("asc-wage-index", ReadAscWageIndexAsync),
             BaseUnits = await releases.EachAsync("anesthesia-base-units", ReadBaseUnitsAsync),
             Codes = reference.Codes,
@@ -370,21 +373,24 @@ public static class PricingData
     {
         List<Served<OppsRelease>> codes = [];
         List<Served<FrozenDictionary<string, OppsApc>>> apcs = [];
-        foreach (var rule in (await releases.EachAsync("opps-rule", (_, release) => Task.FromResult(release))).Releases)
+        foreach (var (rule, quarter) in FirstQuarters(await releases.EachAsync("opps-rule", (_, release) => Task.FromResult(release)), quarterly))
         {
-            foreach (var first in rule.Serves.Select(s => s.From).Where(day => day is { Month: 1, Day: 1 } && quarterly.On(day) is null))
+            if (await releases.ReadAsync(rule.Release, ReadOppsAsync) is { Codes.Count: > 0 } rates)
             {
-                IReadOnlyList<DateRange> quarter = [new DateRange(first, first.AddMonths(3))];
-                if (await releases.ReadAsync(rule.Release, ReadOppsAsync) is { Codes.Count: > 0 } rates)
-                {
-                    codes.Add(new(rule.Release, rule.Name, quarter, rates));
-                    apcs.Add(new(rule.Release, rule.Name, quarter, await releases.ReadAsync(rule.Release, ReadOppsApcAsync)));
-                }
+                codes.Add(new(rule.Release, rule.Name, quarter, rates));
+                apcs.Add(new(rule.Release, rule.Name, quarter, await releases.ReadAsync(rule.Release, ReadOppsApcAsync)));
             }
         }
 
         return (codes, apcs);
     }
+
+    // A final rule's releases, each with January to March of its year, where no quarterly release serves January 1.
+    private static IEnumerable<(Served<TRule> Rule, IReadOnlyList<DateRange> Quarter)> FirstQuarters<TRule, T>(Dataset<TRule> rules, Dataset<T> quarterly) =>
+        from rule in rules.Releases
+        from first in rule.Serves.Select(s => s.From)
+        where first is { Month: 1, Day: 1 } && quarterly.On(first) is null
+        select (rule, (IReadOnlyList<DateRange>)[new DateRange(first, first.AddMonths(3))]);
 
     // In order of date, with CMS's own quarterly release first for a date both serve.
     private static Dataset<T> With<T>(Dataset<T> quarterly, IReadOnlyList<Served<T>> finalRule) =>

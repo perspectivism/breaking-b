@@ -1,0 +1,123 @@
+dataset: asc-rule
+version: 1
+title: Ambulatory surgical center payment rule rates
+# Addenda AA and BB as CMS publishes them with each year's OPPS/ASC final rule, on that rule's page, through CMS's
+# license page. They price January to March until CMS posts that quarter's own (ADR 0054). A new year's rule page is
+# added as a landing page (ING-17).
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc
+links:
+  text: '(?<year>20(2[7-9]|[3-9]\d)) (NFRM|FR) Addendum AA, ?BB, DD1, DD2, EE, and FF( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+  name: "{year} final rule ASC addenda"
+licensePages:
+  - /license/ama?file=<path>
+download: { minimumBytes: 100000, maximumBytes: 20000000 }
+dependsOn: [asc]
+terms:
+  # Most rows are Level I; they are dropped without an accepted license (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2026-12-18
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+# The Section 508 copies of the 2027 final rule, read as in asc.yaml: the same columns, each named "Final CY 2027", with a
+# comment indicator besides, which is not read.
+files:
+  - table: rate_asc_surgical
+    member: '\d{4} (NFRM|FR) ASC Addenda AA\.csv'
+    format: csv
+    dates: { linkYear: true }
+    notes: 'NOTE \d+:.*'
+    fields:
+      code: { column: HCPCS Code, type: code }
+      marks:
+        &marks {
+          column: Marks,
+          after: HCPCS Code,
+          type: choice,
+          values:
+            {
+              "": none,
+              "*": office_based_temporary,
+              "**": preventive,
+              "***": non_opioid,
+            },
+        }
+      discounted:
+        {
+          column: Subject to Multiple Procedure Discounting,
+          type: choice,
+          values: { "Y": "Y", "N": "N" },
+        }
+      indicator:
+        &indicator {
+          column: Payment Indicator,
+          pattern: 'Final CY \d{4} +Payment Indicator',
+          type: choice,
+          values:
+            {
+              "A2": "A2",
+              "B5": "B5",
+              "D1": "D1",
+              "D2": "D2",
+              "D5": "D5",
+              "F4": "F4",
+              "G2": "G2",
+              "H2": "H2",
+              "J7": "J7",
+              "J8": "J8",
+              "K2": "K2",
+              "K5": "K5",
+              "K7": "K7",
+              "L1": "L1",
+              "L6": "L6",
+              "N1": "N1",
+              "P2": "P2",
+              "P3": "P3",
+              "R2": "R2",
+              "S2": "S2",
+              "Z2": "Z2",
+              "Z3": "Z3",
+            },
+        }
+      rate:
+        &rate {
+          column: Payment Rate,
+          pattern: 'Final CY \d{4} +Payment Rate',
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore: [Short Descriptor]
+    ignoreLike:
+      ['(Final )?CY \d{4} Comment Indicator', 'Final CY \d{4} +Payment Weight']
+  - table: rate_asc_ancillary
+    member: '\d{4} (NFRM|FR) ASC Addenda BB\.csv'
+    format: csv
+    # The 2027 file lists four rows twice, the same in every column.
+    repeatedRowsOnce: true
+    dates: { linkYear: true }
+    notes: 'NOTE \d+:.*'
+    fields:
+      code: { column: HCPCS Code, type: code }
+      marks: *marks
+      indicator: *indicator
+      rate: *rate
+      # Coinsurance below 20 percent under the Inflation Reduction Act, for the drugs CMS lists (note 1).
+      ira_copayment:
+        {
+          column: IRA-22 Adjusted Copayment,
+          pattern: 'Final CY \d{4} IRA-22 Adjusted Copayment ?\d?',
+          type: money,
+          blankIsMissing: true,
+        }
+    ignore:
+      [
+        Short Descriptor,
+        Drug and Device Pass-Through Expiration during Calendar Year,
+      ]
+    ignoreLike:
+      ['(Final )?CY \d{4} Comment Indicator', 'Final CY \d{4} +Payment Weight']

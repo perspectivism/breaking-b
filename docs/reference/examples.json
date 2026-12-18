@@ -3985,6 +3985,13 @@
             "releases": []
           },
           {
+            "dataset": "asc-rule",
+            "title": "ASC final rule payment rates",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
             "dataset": "asc-wage-index",
             "title": "ASC wage index",
             "checkedAt": null,
@@ -6370,6 +6377,13 @@
               "releases": []
             },
             {
+              "dataset": "asc-rule",
+              "title": "ASC final rule payment rates",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
+            },
+            {
               "dataset": "asc-wage-index",
               "title": "ASC wage index",
               "checkedAt": null,
@@ -7369,6 +7383,18 @@
             "pageProblem": null
           },
           {
+            "dataset": "asc-rule",
+            "title": "Ambulatory surgical center payment rule rates",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
             "dataset": "asc-wage-index",
             "title": "Ambulatory surgical center wage index",
             "version": 2,
@@ -7752,6 +7778,18 @@
             "approvedBy": null,
             "landingPages": [
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null
+          },
+          {
+            "dataset": "asc-rule",
+            "title": "Ambulatory surgical center payment rule rates",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null
@@ -11304,6 +11342,13 @@
           {
             "dataset": "asc",
             "title": "ASC payment rates",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
+            "dataset": "asc-rule",
+            "title": "ASC final rule payment rates",
             "checkedAt": null,
             "heldSince": null,
             "releases": []

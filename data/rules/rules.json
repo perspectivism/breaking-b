@@ -30,6 +30,11 @@
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda",
       "retrieved": "2026-12-12"
     },
+    "asc-code-pairs": {
+      "title": "ASC code pairs",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc-payment/asc-code-pairs",
+      "retrieved": "2026-12-18"
+    },
     "asc-rule-2026": {
       "title": "CY 2026 OPPS/ASC final rule with comment period, 90 FR 53448",
       "url": "https://www.federalregister.gov/documents/2025/11/25/2025-20907/medicare-program-hospital-outpatient-prospective-payment-and-ambulatory-surgical-center-payment",
@@ -220,6 +225,11 @@
       "url": "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues",
       "retrieved": "2026-12-12"
     },
+    "ncci-manual": {
+      "title": "Medicare NCCI Policy Manual, 2027, all chapters",
+      "url": "https://www.cms.gov/files/document/medicare-ncci-2027-full-policy-manual.pdf",
+      "retrieved": "2026-12-18"
+    },
     "ncci-manual-1": {
       "title": "Medicare NCCI Policy Manual, 2027, chapter I",
       "url": "https://www.cms.gov/files/document/medicare-ncci-2027-policy-manual-ch1.pdf",
@@ -319,7 +329,7 @@
       "system": "common",
       "name": "Procedure-to-procedure edits",
       "status": "partial",
-      "limits": "The practitioner edits; outpatient hospital edits are not applied. A Level II NCCI-associated modifier on the column two line bypasses an edit that allows one; a CPT modifier, or one only on the column one line, leaves the edit undetermined. Only the lines of the request are seen.",
+      "limits": "The practitioner edits, for practitioners and ambulatory surgical centers; outpatient hospital edits are not applied. A Level II NCCI-associated modifier on the column two line bypasses an edit that allows one; a CPT modifier, or one only on the column one line, leaves the edit undetermined. Only the lines of the request are seen.",
       "evidence": "unverified",
       "sources": [
         {
@@ -339,11 +349,15 @@
       "system": "common",
       "name": "Medically unlikely edits",
       "status": "partial",
-      "limits": "The practitioner and DME supplier tables, the latter for equipment and for insulin for a pump; other drugs are taken as billed to an A/B MAC, and where the DME supplier table would decide the units otherwise, the check says so. Outpatient hospital MUEs are not applied. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's units are denied, since the rendering provider is not read. Claims Breaking B cannot see are not counted.",
+      "limits": "The practitioner table, for practitioners and ambulatory surgical centers (ASCs), and the DME supplier table, for equipment and for insulin for a pump. Units of an ASC's surgical procedure up to twice the limit may be the two sides, which an ASC bills as two, so they are left undetermined. Other drugs are taken as billed to an A/B MAC, and where the DME supplier table would decide the units otherwise, the check says so. Outpatient hospital MUEs are not applied. Units for a date of service are summed over the lines of the request and, in an uploaded 837P file, of earlier claims for the same patient and billing provider; across claims, only a supplier's units are denied, since the rendering provider is not read. Claims Breaking B cannot see are not counted.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "mue"
+        },
+        {
+          "document": "ncci-manual",
+          "section": "chapter I, V; chapter III"
         },
         {
           "document": "ncci-manual-intro"
@@ -1499,7 +1513,7 @@
       "system": "asc",
       "name": "Deductible and 20 percent coinsurance, none for preventive services, the adjusted copayment for some drugs",
       "status": "partial",
-      "limits": "The cost sharing of a colorectal screening that became diagnostic (modifier PT) is not worked out.",
+      "limits": "A surgical procedure with modifier PT, a colorectal screening that became diagnostic, has no deductible and the year's lower coinsurance; an ancillary service with PT has no estimate of who pays, since CMS does not say whether it has the same coinsurance.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1520,7 +1534,7 @@
       "system": "asc",
       "name": "Payment rules for modifiers",
       "status": "partial",
-      "limits": "Level II modifiers other than FB, FC, JW, JZ and PT are reported as not checked; JW and JZ are checked on drugs with payment indicator K2, as for Part B drugs, and need none on packaged drugs (N1). Level I modifiers leave the line unpriced.",
+      "limits": "Level II modifiers other than FB, FC, JW, JZ, LT, PT and RT are reported as not checked; JW and JZ are checked on drugs with payment indicator K2, as for Part B drugs, and need none on packaged drugs (N1). Level I modifiers leave the line unpriced.",
       "evidence": "unverified",
       "sources": [
         {
@@ -1548,15 +1562,19 @@
       ]
     },
     {
-      "id": "asc.coding-edits",
+      "id": "asc.device-offset",
       "system": "asc",
-      "name": "NCCI edits for an ASC claim",
+      "name": "Cut in a procedure's payment beside a separately paid pass-through device",
       "status": "not_implemented",
-      "limits": "CMS publishes no statement of which NCCI tables apply to an ASC claim on the pages Breaking B reads.",
+      "limits": "Reported on a procedure when the request has a pass-through device (J7) of the same ASC on the same date; CMS's code pair file, which gives the cut, is not read.",
       "evidence": "unverified",
       "sources": [
         {
-          "document": "chapter-14"
+          "document": "asc-code-pairs"
+        },
+        {
+          "document": "chapter-14",
+          "section": "40.7"
         }
       ]
     },

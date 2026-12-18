@@ -65,12 +65,13 @@ internal static class CodingEdits
                 // another provider's, as they are for the reductions across lines.
                 var sameDay = billed
                     .Where(b => b.Context.Line.Id != context.Line.Id && b.Context.Line.DateOfService == context.Line.DateOfService && (b.Settings.Count == 0 || b.Settings.Contains(setting)))
-                    .Where(b => PhysicianLines.SamePractitioner(b.Context, context))
+                    .Where(b => setting == EditSetting.AmbulatorySurgicalCenter ? AscSystem.SameCenter(b.Context, context) : PhysicianLines.SamePractitioner(b.Context, context))
                     .Select(b => b.Context)
                     .ToList();
-                // CMS publishes PTP and add-on code edits for practitioners and outpatient hospitals; DME MACs use only
-                // their MUEs, so for a supplier's line those families do not apply and are not listed (EXP-08).
-                Outcome[] outcomes = setting == EditSetting.Practitioner
+                // CMS publishes PTP and add-on code edits for practitioners, whose tables ASC claims use too, and outpatient
+                // hospitals; DME MACs use only their MUEs, so for a supplier's line those families do not apply and are not
+                // listed (EXP-08).
+                Outcome[] outcomes = setting != EditSetting.Supplier
                     ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes), AddOnOutcome(context, sameDay, data)]
                     : [UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes)];
                 if (drafts[0].System.OtherEditSetting(context) is { } other && other != setting)
@@ -231,11 +232,24 @@ internal static class CodingEdits
         var source = dataset.Source(release, limit.Row, "units", line.Day);
         var edit = new TraceValue("Medically unlikely edit", limit.Units, source, ValueFormat.Number);
         (string, string)[] details = [("code", line.Line.Code), ("limit", Number(limit.Units)), ("release", release.Name)];
+
+        // The limits of surgical procedures assume one unit with the bilateral modifier for both sides, which an ASC does
+        // not report: it bills each side as a unit (NCCI Policy Manual, chapter III; Claims Processing Manual, chapter 14,
+        // 40.5). Up to twice the limit may be the two sides, and CMS does not say how the edit then counts them.
+        Outcome? BothSides(decimal units, IReadOnlyList<LineContext> counted) =>
+            setting == EditSetting.AmbulatorySurgicalCenter && units > limit.Units && units <= 2 * limit.Units && AscSystem.RateOf(line) is { Surgical: true }
+                ? new Outcome(Units, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.ContractorDependent), .. prior], [new Finding(new Reason(ReasonCodes.MueBothSidesUndetermined, [.. details, ("units", Number(units))]), [.. counted.Select(l => l.Line.Id)], source)]) { Unevaluated = true }
+                : null;
         if (!limit.PerDay)
         {
             if (line.Units <= limit.Units)
             {
                 return new Outcome(Units, name, status, prior, [None(line)]);
+            }
+
+            if (BothSides(line.Units, [line]) is { } sides)
+            {
+                return sides;
             }
 
             var finding = new Reason(ReasonCodes.MueLineDenied, [.. details, ("units", Number(line.Units))]);
@@ -256,6 +270,11 @@ internal static class CodingEdits
         (string, string)[] Day(decimal units) => [.. details, ("units", Number(units)), ("lines", string.Join(", ", same.Select(l => l.Line.Id))), ("date", Reason.Day(line.Line.DateOfService))];
         var day = Day(total);
         Reason[] unseen = [new Reason(ReasonCodes.RequiresClaimHistory), .. request.Unlinked ? [new Reason(ReasonCodes.ClaimsNotLinked)] : Array.Empty<Reason>(), .. prior];
+        if (BothSides(own, same) is { } both)
+        {
+            return both;
+        }
+
         if (own > limit.Units)
         {
             // Above the limit on this claim alone, whatever other claims add.
@@ -347,8 +366,9 @@ internal static class CodingEdits
             return [];
         }
 
+        // An ASC's claims use the practitioner tables, so beside a practitioner's they are listed once.
         var facts = new List<EditFact>();
-        foreach (var setting in settings.Distinct().Order())
+        foreach (var setting in settings.Select(s => s == EditSetting.AmbulatorySurgicalCenter ? EditSetting.Practitioner : s).Distinct().Order())
         {
             facts.Add(UnitFact(code, day, setting, data));
             if (setting == EditSetting.Practitioner)

@@ -82,6 +82,13 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "asc_final_rule_rates",
+      "text": "CMS has not posted its quarterly surgical center rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all.",
+      "summary": "Uses the final rule's surgical center rates until CMS's quarterly ones are loaded.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "assistant_documentation",
       "text": "Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary.",
       "appliesTo": ["label"],
@@ -309,6 +316,13 @@
       "text": "It depends on the setting or qualifying status of line {lines}, which is not entered.",
       "summary": "It depends on another line's setting or qualifying status, which is not entered.",
       "appliesTo": ["amount", "charge", "label"],
+      "nextSteps": []
+    },
+    {
+      "code": "device_offset_not_applied",
+      "text": "The device {device} on line {line} is paid on its own, so Medicare may pay less for this procedure. CMS lists the cut for each device and procedure, from none to most of the payment. It is not taken here, so this amount may be too high.",
+      "summary": "A separately paid device may lower the procedure's payment; the cut is not applied.",
+      "appliesTo": ["check"],
       "nextSteps": []
     },
     {
@@ -563,6 +577,13 @@
       "summary": "CMS publishes no amount for the code with these modifiers.",
       "appliesTo": ["amount", "result"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "mue_both_sides_undetermined",
+      "text": "Medically unlikely edit: {units} units of {code} are more than the {limit} allowed, but a surgical center bills each side of the body as a unit and the limit counts both sides as one. CMS does not say how it counts these, so no unit is denied ({release}).",
+      "summary": "Units above a medically unlikely edit may be the two sides of one procedure at a surgical center; not denied.",
+      "appliesTo": ["finding"],
+      "nextSteps": []
     },
     {
       "code": "mue_day_denied",

@@ -45,6 +45,8 @@ public sealed class LicensedSourceTests
         { "july-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_ancillary|asc", 2500 },
         { "october-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_surgical|asc", 4500 },
         { "october-2026-asc-approved-hcpcs-code-payment-rates.zip", "rate_asc_ancillary|asc", 2500 },
+        { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip", "rate_asc_surgical|asc-rule", 4500 },
+        { "2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip", "rate_asc_ancillary|asc-rule", 2500 },
         { "mpfsdb-fl03-c-2026.zip", "rate_contractor", 700 },
         { "january-2026-opps-addendum-b.zip", "rate_opps|opps", 18000 },
         { "cy-2026-april-opps-addendum-b.zip", "rate_opps|opps", 18000 },

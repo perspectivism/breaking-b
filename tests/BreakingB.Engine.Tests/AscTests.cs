@@ -53,13 +53,14 @@ public sealed class AscTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "KX", "PT" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rates.Rates.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "KX", "LT", "PT", "RT" }.Select(m => Code(m))))),
         Asc = Dataset("asc", Release(Rates)),
         Policy = new Policy(
         [
-            .. Policy().Parameters,
+            .. Policy().Parameters.Where(p => p.Name != "screening-became-diagnostic"),
             new PolicyParameter("asc-labor-share", On("2008-01-01"), null, null, 0.5m, Source),
             new PolicyParameter("asc-multiple-procedure", On("2008-01-01"), null, null, 0.5m, Source),
+            new PolicyParameter("screening-became-diagnostic", On("2023-01-01"), On("2027-01-01"), null, 0.15m, Source),
         ]),
     }.WithEmptyEdits().WithZips(Index, Urban);
 
@@ -282,16 +283,95 @@ public sealed class AscTests
     [Trait("Rule", "asc.modifiers")]
     [Trait("Rule", "asc.cost-sharing")]
     [Trait("Rule", "asc.quality-reporting")]
-    [Trait("Rule", "asc.coding-edits")]
     public void What_is_not_worked_out_is_said()
     {
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Surgery, modifiers: "FB")).Show()[0]);
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Surgery, modifiers: "PT"), DeductibleStatus.Met).Amounts[AmountKind.PatientResponsibility].Reason!.Code);
         Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(Estimate(Done(Surgery, modifiers: "KX")).Checks, c => c.Rule == "asc.modifiers").Status);
 
         var checks = Estimate(Done(Surgery)).Checks;
         Assert.Equal(CheckStatus.Skipped, Assert.Single(checks, c => c.Rule == "asc.quality-reporting").Status);
-        Assert.Equal(CheckStatus.Skipped, Assert.Single(checks, c => c.Rule == "asc.coding-edits").Status);
+    }
+
+    // Chapter 14, 30 and 40.2, and 42 CFR 410.152(l)(5): no deductible, and 15 percent coinsurance through 2026, for a
+    // procedure a colorectal screening became: 1100 x 0.15 = 165; Medicare pays 935 less 2 percent sequestration.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "asc.cost-sharing")]
+    public void A_screening_that_became_a_procedure_has_no_deductible_and_the_lower_coinsurance()
+    {
+        Assert.Equal(["1100.00", "1100.00", "916.30", "165.00"], Estimate(Done(Surgery, modifiers: "PT"), DeductibleStatus.NotMet).Show());
+
+        // A drug or device billed with it: CMS does not say which coinsurance it has.
+        Assert.Equal(ReasonCodes.PreventiveSupportUnsettled, Estimate(Done(Drug, modifiers: "PT"), DeductibleStatus.Met).Amounts[AmountKind.PatientResponsibility].Reason!.Code);
+    }
+
+    // NCCI Policy Manual, 2027, introduction: "NCCI PTP edits used for practitioner claims are also used for Ambulatory
+    // Surgical Center (ASC) claims." The practitioner's own estimate and another center's lines are another provider's.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void The_practitioner_edits_apply_to_a_centers_own_lines()
+    {
+        var data = World.WithEdits(Pairs(edits: (Surgery, Smaller, '1')), Limits(), Limits(), AddOns());
+        Assert.Equal("0.00", Price(Request(Done(Surgery), Done(Smaller, "2")), data, new AscSystem()).Requested.Estimate("2").Show()[1]);
+        Assert.Equal("275.00", Price(Request(Done(Surgery), Done(Smaller, "2", "LT")), data, new AscSystem()).Requested.Estimate("2").Show()[1]);
+        Assert.Equal("450.00", Price(Request(Done(Surgery), Done(Smaller, "2") with { Cbsa = Rural }), data, new AscSystem()).Requested.Estimate("2").Show()[1]);
+        Assert.Equal("550.00", Price(Request(Done(Surgery) with { Setting = null }, Done(Smaller, "2")), data, new AscSystem()).Requested.Estimate("2").Show()[1]);
+    }
+
+    // Chapter 14, 40.5, and the NCCI Policy Manual, chapter III: an ASC bills the sides of a bilateral procedure on two
+    // lines, or as two units, while the limit counts them as one unit. 1100 x (1 + 0.5) = 1650 for the two.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.mue")]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Units_that_may_be_the_two_sides_are_not_denied(int indicator)
+    {
+        var data = World.WithEdits(Pairs(), Limits(limits: [(Surgery, 1, indicator), (Drug, 1, indicator)]), Limits(), AddOns());
+        CheckResult Units(LineEstimate estimate) => Assert.Single(estimate.Checks, c => c.Rule == "common.mue");
+
+        var both = Estimate(Done(Surgery) with { Units = 2 }, data: data);
+        Assert.Equal("1650.00", both.Show()[1]);
+        Assert.Equal((CheckStatus.PartiallyChecked, ReasonCodes.MueBothSidesUndetermined), (Units(both).Status, Assert.Single(Units(both).Findings).Reason.Code));
+
+        // More than two sides, and a drug, which has none, are denied as for a practitioner.
+        Assert.Equal("0.00", Estimate(Done(Surgery) with { Units = 3 }, data: data).Show()[1]);
+        Assert.Equal("0.00", Estimate(Done(Drug) with { Units = 2 }, data: data).Show()[1]);
+
+        // One unit on each of two lines: within a limit per line, and the two sides of a limit per day.
+        var sides = Price(Request(Done(Surgery, "1", "LT"), Done(Surgery, "2", "RT")), data, new AscSystem()).Requested;
+        Assert.Equal(["1100.00", "550.00"], [sides.Estimate("1").Show()[1], sides.Estimate("2").Show()[1]]);
+        Assert.Equal(indicator == 1 ? ReasonCodes.NoEditMatched : ReasonCodes.MueBothSidesUndetermined, Assert.Single(Units(sides.Estimate("2")).Findings).Reason.Code);
+        Assert.Equal(CheckStatus.Checked, Assert.Single(sides.Estimate("1").Checks, c => c.Rule == "asc.modifiers").Status);
+    }
+
+    // Chapter 14, 40.7: a pass-through device is paid on its own, and the procedure's payment is cut by CMS's code pair file.
+    [Fact]
+    [Trait("Req", "EXP-08")]
+    [Trait("Rule", "asc.device-offset")]
+    public void A_procedure_beside_a_separately_paid_device_says_its_payment_may_be_cut()
+    {
+        static CheckResult? Cut(LineEstimate estimate) => estimate.Checks.SingleOrDefault(c => c.Rule == "asc.device-offset");
+        var encounter = Price(Request(Done(Surgery), Done(PassThrough, "2"), Done(Drug, "3")), World, new AscSystem()).Requested;
+        var cut = Cut(encounter.Estimate("1"))!;
+        Assert.Equal((CheckStatus.Skipped, ReasonCodes.DeviceOffsetNotApplied), (cut.Status, cut.Reasons[0].Code));
+        Assert.Contains(AmountKind.FeeSchedule, cut.Affects);
+        Assert.Null(Cut(encounter.Estimate("3")));
+        Assert.Null(Cut(Estimate(Done(Surgery))));
+        Assert.Null(Cut(Price(Request(Done(Surgery), Done(PassThrough, "2") with { Cbsa = Rural }), World, new AscSystem()).Requested.Estimate("1")));
+    }
+
+    // ADR 0054: the final rule's rates price January to March until CMS posts that quarter's, and the estimate says so.
+    [Fact]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "asc.rate")]
+    public void The_final_rules_rates_are_labeled()
+    {
+        var interim = World with { AscRule = World.Asc };
+        Assert.Contains(Estimate(Done(Surgery), data: interim).Facts.Labels, l => l.Code == ReasonCodes.AscFinalRuleRates);
+        Assert.DoesNotContain(Estimate(Done(Surgery)).Facts.Labels, l => l.Code == ReasonCodes.AscFinalRuleRates);
     }
 
     [Fact]

@@ -26,7 +26,7 @@ public sealed class FirstRunTests
         // rule addenda, the hospital impact file and the inpatient wage index tables have a year on each of two rule pages.
         // The taxonomy crosswalk is not even listed until an Admin confirms the NUCC notice (ADR 0047).
         var expected = datasets.Where(d => d is not ("anesthesia-base-units" or "provider-taxonomy")).SelectMany(d =>
-            d is "clinical-lab" or "contractor-fees-first-coast" or "ioce" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
+            d is "asc-rule" or "clinical-lab" or "contractor-fees-first-coast" or "ioce" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
             : d.StartsWith("ncci-", StringComparison.Ordinal) || d == "opps-rule" ? [$"{d} held license", $"{d} held license"]
             : d is "asc-wage-index" or "ipps-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]
             : new[] { $"{d} published" });
@@ -60,6 +60,8 @@ public sealed class FirstRunTests
         Link(AscPage, "October 2026 ASC Approved HCPCS Code and Payment Rates", "asc.zip", Files.Zip(
             (AscSourceTests.SurgicalMember, AscSourceTests.Surgical("G0105,**,Synthetic,Y,G2,1,$100.00")),
             (AscSourceTests.AncillaryMember, AscSourceTests.Ancillary("J1100,,Synthetic,,K2,0.01,$0.69 ,")), ("padding", new byte[100_000])));
+        // The 2027 rule's page lists its ASC rates too, through CMS's license page.
+        bench.Cms.Page("https://www.cms.gov/license/ama?file=/files/zip/2027-fr-asc.zip", "<h1>The terms.</h1>");
         foreach (var (rule, year) in new[] { ("cms-1834-fc", "2026"), ("cms-1850-fc", "2027") })
         {
             Link($"{AscRules}/{rule}", $"FY {year} Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, {year} Under the Revised ASC Payment System",
@@ -68,6 +70,10 @@ public sealed class FirstRunTests
                     ($"{year} FR ASC Wage Index County to CBSA Crosswalk- FR {year} ASC Wage Index.csv", ZipCbsaSourceTests.Crosswalk(ZipCbsaSourceTests.County(year))),
                     ("padding", new byte[10_000])));
         }
+
+        bench.Cms.Links($"{AscRules}/cms-1850-fc",
+            ("FY 2027 Pre-reclass Wage Index for Use in Calculating Payments Effective for Services Furnished Beginning January 1, 2027 Under the Revised ASC Payment System", "/files/zip/wi2027.zip"),
+            ("2027 FR Addendum AA,BB, DD1, DD2, EE, and FF - Updated 11/19/2026", "/license/ama?file=/files/zip/2027-fr-asc.zip"));
 
         // The Census Bureau's ZCTAs by county, a plain file in a folder of them.
         bench.Cms.Page(ZipCbsaSourceTests.CensusFolder, $"""<a href="{ZipCbsaSourceTests.CensusFile}">{ZipCbsaSourceTests.CensusFile}</a>""");

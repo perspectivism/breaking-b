@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace BreakingB.Engine;
 
@@ -12,8 +13,8 @@ public sealed class AscSystem : PaymentSystem
     public const string Setting = "asc";
 
     internal const string Ancillary = "asc.ancillary";
-    internal const string CodingEdits = "asc.coding-edits";
     internal const string CostSharing = "asc.cost-sharing";
+    internal const string DeviceOffset = "asc.device-offset";
     internal const string LesserOf = "asc.lesser-of";
     internal const string Modifiers = "asc.modifiers";
     internal const string MultipleProcedures = "asc.multiple-procedures";
@@ -32,7 +33,8 @@ public sealed class AscSystem : PaymentSystem
     private static readonly FrozenSet<string> Unadjusted = FrozenSet.Create("H2", "K2", "S2");
 
     // Priced by the contractor: corneal tissue and the hepatitis B vaccine, pass-through devices, unclassified drugs.
-    private static readonly FrozenSet<string> ByContractor = FrozenSet.Create("F4", "J7", "K7");
+    private const string PassThroughDevice = "J7";
+    private static readonly FrozenSet<string> ByContractor = FrozenSet.Create("F4", PassThroughDevice, "K7");
 
     // Packaged into the procedure they go with: no separate payment.
     private static readonly FrozenSet<string> Packaged = FrozenSet.Create("D1", "L1", "N1");
@@ -44,18 +46,22 @@ public sealed class AscSystem : PaymentSystem
     private static readonly FrozenSet<string> DeviceCredit = FrozenSet.Create("FB", "FC");
     private const string ScreeningBecameDiagnostic = PreventiveServices.BecameDiagnostic;
 
+    // The sides of a bilateral procedure, each billed on its own line and paid as a procedure (chapter 14, 40.5; NCCI
+    // Policy Manual, chapter III).
+    private static readonly FrozenSet<string> Sides = FrozenSet.Create("LT", "RT");
+
     public override string Id => "asc";
 
     // The wage index is no base for the rates paid everywhere alike, so a missing year is reported where it is needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["asc", "hcpcs"];
 
-    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "zcta-county"];
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-rule", "asc-wage-index", "zcta-county"];
 
     // The lesser of the charge and the rate, line by line (chapter 14, 40); the multiple procedure discount last (40.5).
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new ChargeCap(LesserOf, 1, "Lesser of the charge and the ASC payment amount"), new AscMultipleProcedureRule(2), new AscAncillaryRule(3)];
 
-    // CMS's NCCI pages name tables for practitioners, outpatient hospitals and DME suppliers, not for ASCs; see Check.
-    public override EditSetting? EditSetting => null;
+    // The practitioner tables (NCCI Policy Manual, introduction; How to Use NCCI Tools), for the ASC's own lines.
+    public override EditSetting? EditSetting => Engine.EditSetting.AmbulatorySurgicalCenter;
 
     /// <summary>Whether CMS's ASC lists have the code: on the date, or, without a release for it, in any loaded one.</summary>
     public static bool Lists(LineContext line) =>
@@ -123,6 +129,11 @@ public sealed class AscSystem : PaymentSystem
         }
 
         draft.RateSource = line.Data.Asc.Rate(release, line.Day);
+        if (line.Data.AscRule.Releases.Any(r => r.Release == release.Release))
+        {
+            draft.Label(new Reason(ReasonCodes.AscFinalRuleRates, ("year", line.Day.Year.ToString(CultureInfo.InvariantCulture))));
+        }
+
         var national = new TraceValue("National unadjusted ASC rate", amount, Source(line, release, row.Row, "rate"));
         if (Unadjusted.Contains(row.Indicator))
         {
@@ -226,12 +237,13 @@ public sealed class AscSystem : PaymentSystem
             new Reason(ReasonCodes.NeedsClaimInformation, ("what", "whether the ASC met the quality reporting requirements: the rates assume it did")),
             [AmountKind.FeeSchedule, .. Draft.AfterFee]);
 
-        // Which NCCI tables an ASC's claim is tested against is not stated where the tables are published (ENG-10).
-        draft.Check(
-            CodingEdits,
-            CheckStatus.Skipped,
-            new Reason(ReasonCodes.NotImplementedInRelease, ("what", "NCCI edits for an ASC's claim, since CMS's NCCI pages do not say which tables apply to it")),
-            Draft.AfterFee);
+        // A pass-through device is paid on its own, so the procedure's payment is cut by the share CMS's code pair file
+        // gives for the two (chapter 14, 40.7), which is not read.
+        if (RateOf(line) is { Surgical: true } procedure && Paid(procedure)
+            && line.Claim.FirstOrDefault(l => l.DateOfService == line.Line.DateOfService && SameCenter(l, line.Line) && line.Data.Asc.On(line.Day)?.Data.Find(l.Code)?.Indicator == PassThroughDevice) is { } device)
+        {
+            draft.Check(DeviceOffset, CheckStatus.Skipped, new Reason(ReasonCodes.DeviceOffsetNotApplied, ("device", device.Code), ("line", device.Id)), [AmountKind.FeeSchedule, .. Draft.AfterFee]);
+        }
 
         if (CostShare(line).Unknown is { } unknownShare)
         {
@@ -244,7 +256,7 @@ public sealed class AscSystem : PaymentSystem
 
         // Answers 21 and 23: JW and JZ apply to drugs with payment indicator K2, not to packaged ones (N1), and change no rate.
         var drug = RateOf(line)?.Indicator is "K2" or "N1";
-        var unknown = line.Line.Modifiers.Where(m => !DeviceCredit.Contains(m) && m != ScreeningBecameDiagnostic && !CodeShape.IsLevelOneModifier(m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
+        var unknown = line.Line.Modifiers.Where(m => !DeviceCredit.Contains(m) && m != ScreeningBecameDiagnostic && !Sides.Contains(m) && !CodeShape.IsLevelOneModifier(m) && !(drug && DrugSystem.IsWaste(m))).Distinct().ToList();
         if (unknown.Count == 0)
         {
             draft.Check(Modifiers, CheckStatus.Checked);
@@ -255,16 +267,15 @@ public sealed class AscSystem : PaymentSystem
         }
     }
 
-    // After the deductible, 20 percent (chapter 14, 30); none for most preventive services, which the addenda mark;
-    // and for a drug whose coinsurance the Inflation Reduction Act lowers, the copayment the addendum lists.
+    // After the deductible, 20 percent (chapter 14, 30); none for most preventive services, which the addenda mark; for a
+    // colorectal cancer screening that became diagnostic or therapeutic, no deductible and the year's lower coinsurance
+    // (chapter 14, 30 and 40.2); and for a drug whose coinsurance the Inflation Reduction Act lowers, the copayment the
+    // addendum lists.
     public override CostShare CostShare(LineContext line)
     {
         if (line.Line.Modifiers.Contains(ScreeningBecameDiagnostic))
         {
-            return base.CostShare(line) with
-            {
-                Unknown = new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"the cost sharing of a colorectal cancer screening that became diagnostic or therapeutic (modifier {ScreeningBecameDiagnostic})")),
-            };
+            return PreventiveServices.CostShare(line, base.CostShare(line), RateOf(line) is { Surgical: true });
         }
 
         if (line.Data.Asc.On(line.Day) is not { } release || release.Data.Find(line.Line.Code) is not { } row)
@@ -317,6 +328,11 @@ public sealed class AscSystem : PaymentSystem
 
     public override Reason? Refuses(SuppliedRate rate, LineContext line) =>
         base.Refuses(rate, line) ?? (Applies(line) ? null : new Reason(ReasonCodes.RateMismatch, ("what", "payment system")));
+
+    /// <summary>Whether two lines can be one ASC's: both in the ASC setting; those with different CBSAs are not; one without a CBSA can be either's.</summary>
+    internal static bool SameCenter(LineContext a, LineContext b) => SameCenter(a.Line, b.Line);
+
+    private static bool SameCenter(LineRequest a, LineRequest b) => a.Setting == Setting && b.Setting == Setting && (a.Cbsa is null || b.Cbsa is null || a.Cbsa == b.Cbsa);
 
     internal static AscRate? RateOf(LineContext line) => line.Data.Asc.On(line.Day)?.Data.Find(line.Line.Code);
 
@@ -407,5 +423,5 @@ internal sealed class AscAncillaryRule(int position) : Adjustment
 
     private static bool Surgery(LineContext other, LineContext line) =>
         AscSystem.RateOf(other) is { Surgical: true } rate && AscSystem.Paid(rate) && other.Line.DateOfService == line.Line.DateOfService
-        && (other.Line.Cbsa is null || line.Line.Cbsa is null || other.Line.Cbsa == line.Line.Cbsa);
+        && AscSystem.SameCenter(other, line);
 }
