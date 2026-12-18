@@ -20,24 +20,42 @@ CMS is the Centers for Medicare & Medicaid Services.
 
 The server is at `/mcp` on the same address as the web app, over Streamable Hypertext Transfer Protocol (HTTP). It keeps no session between calls, so any instance answers any call. It is built with the MCP C# software development kit (SDK) 2.4.1. [Why stateless](adr/0022-stateless-mcp.md)
 
-Claude Code ([its MCP documentation](https://code.claude.com/docs/en/mcp), retrieved 2026-12-09):
+`<client-id>` is the deployment's client ID for MCP clients, on the MCP endpoint line of the summary (`deploy.sh --show-endpoints` prints it again). A local instance needs none: leave the option out, and skip the sign-in step.
+
+**Claude Code** ([its MCP documentation](https://code.claude.com/docs/en/mcp), retrieved 2026-12-18):
 
 ```bash
-claude mcp add --transport http breaking-b https://<your-host>/mcp
+claude mcp add --transport http --client-id <client-id> breaking-b https://<your-host>/mcp
 ```
 
-Other clients connect to the same Uniform Resource Locator (URL) as a Streamable HTTP server. No client has been tested against a deployment yet; tested clients and versions will be listed here.
+Then run `/mcp` in Claude Code and sign in.
+
+**Codex** ([its MCP documentation](https://learn.chatgpt.com/docs/extend/mcp), retrieved 2026-12-18):
+
+```bash
+codex mcp add breaking-b --url https://<your-host>/mcp --oauth-client-id <client-id>
+codex mcp login breaking-b
+```
+
+The first command prints the callback address Codex will use. The deployment registers `http://127.0.0.1/callback`. Codex adds a suffix, as in `/callback/<suffix>`, when the sign-in service doesn't advertise `authorization_response_iss_parameter_supported`, and Microsoft Entra's metadata doesn't (checked 2026-12-18). Entra accepts only a registered path, so if the address has one:
+
+1. Register a public client of your own in the same tenant, with the printed address in `publicClient.redirectUris` in its manifest, and the Breaking B application's `mcp.access` as a delegated permission. Don't add it to the client the deployment made: running `deploy.sh` again resets that one.
+2. Remove the server from Codex and add it again with your client's ID. If Codex prints a different address, register that one.
+
+**Other clients** connect to the same Uniform Resource Locator (URL) as a Streamable HTTP server, with the same client ID. The deployment registers `http://localhost` and `http://127.0.0.1`, each alone and with `/callback`, on any port.
+
+No client has been tested against a deployment yet; tested clients and versions will be listed here.
 
 ## Sign-in
 
 Every call needs sign-in and the User, Admin or application programming interface (API) client role. A deployment uses Microsoft Entra ID in one of two modes; no mode uses a client secret. A local instance uses development sign-in, which signs every call in as one user. [Sign-in design](adr/0011-sign-in.md)
 
-**A person, through an interactive client** such as Claude Code:
+**A person, through an interactive client** such as Claude Code or Codex:
 
 1. The operator gives the deployment a custom domain verified in the Entra tenant. Without one, Entra refuses the `https://<your-host>/mcp` identifier and this mode is unavailable; the automation mode still works.
-2. The operator registers one public client with loopback redirect addresses, and publishes its client ID to users.
+2. The operator gives people the client ID from the deployment's summary. The deployment registers that public client, with loopback redirect addresses.
 3. A tenant administrator assigns the person the User or Admin role of the Breaking B application in the Entra admin center.
-4. The person adds the server to their client ([Connecting](#connecting)), with the public client ID if the client asks for one.
+4. The person adds the server to their client ([Connecting](#connecting)), with that client ID.
 5. On the first call the server answers `401`. The client reads the metadata it names, opens Microsoft's sign-in page in the browser, and asks for the `https://<your-host>/mcp/mcp.access` scope. The person signs in and consents.
 6. The client sends the token with each call. The server applies the person's role, and nothing in administration is reachable over MCP.
 

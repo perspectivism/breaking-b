@@ -252,7 +252,7 @@ world() {
   jq -n '[("gpt-6-luna", "gpt-6-sol", "text-embedding-3-small") as $m | {name: {value: ("OpenAI.DataZoneStandard." + $m)}, currentValue: 0, limit: 100}]' >"$FAKE/ai-usage.json"
   jq -n --arg rg "$RG_ID" '{
     size: {value: "small"}, clusterName: {value: "aks-synthetic"}, nodeResourceGroup: {value: "rg-synthetic-nodes"},
-    keyVault: {value: "kv-synthetic"}, databaseHost: {value: "psql-synthetic.postgres.database.azure.com"}, databaseName: {value: "breakingb"},
+    keyVault: {value: "kv-synthetic"}, mcpClientId: {value: "mcp-client-synthetic"}, databaseHost: {value: "psql-synthetic.postgres.database.azure.com"}, databaseName: {value: "breakingb"},
     attention: {value: []}, appRoles: {value: {principalId: "sp-synthetic", Admin: "role-admin", User: "role-user"}},
     urls: {value: {app: "https://bb.example.com/", apiDocs: "https://bb.example.com/openapi", mcp: "https://bb.example.com/mcp",
       grafana: "https://bb.example.com/grafana/", health: "https://bb.example.com/health/ready"}},
@@ -325,8 +325,8 @@ t1() {
 check "--yes deploys with defaults: tags the new group, makes the deployer Admin, prints and saves every summary section (DEP-06, DS-01, DS-04)" t1
 
 world
-t1d() { deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == true ]] && ! grep -q "not on a domain verified" "$FAKE/out"; }
-check "a hostname under a domain verified in the tenant gets the https identifier MCP sign-in needs (ADR 0011)" t1d
+t1d() { deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == true ]] && grep -q "client ID for MCP clients: mcp-client-synthetic" "$FAKE/out" && ! grep -q "not on a domain verified" "$FAKE/out"; }
+check "a hostname under a domain verified in the tenant gets the https identifier MCP sign-in needs, and the summary the client ID (ADR 0011, MCP-05)" t1d
 
 world
 echo '["contoso.onmicrosoft.com"]' >"$FAKE/domains.json"

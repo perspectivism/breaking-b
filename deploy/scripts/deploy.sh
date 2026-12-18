@@ -277,7 +277,7 @@ Breaking B is deployed.
 1. Addresses
    App:          $(out urls | jq -r .app)
    API docs:     $(out urls | jq -r .apiDocs)
-   MCP endpoint: $(out urls | jq -r .mcp)
+   MCP endpoint: $(out urls | jq -r .mcp) (client ID for MCP clients: $(out mcpClientId))
    Grafana:      $(out urls | jq -r .grafana)
    Health:       $(out urls | jq -r .health)
 

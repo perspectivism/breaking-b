@@ -116,7 +116,11 @@ resource mcpClient 'Microsoft.Graph/applications@v1.0' = {
   tags: tags
   signInAudience: 'AzureADMyOrg'
   isFallbackPublicClient: true
-  publicClient: { redirectUris: ['http://localhost', 'http://127.0.0.1'] }
+  // Entra ignores a loopback address's port but matches its path, and clients such as Claude Code and Codex use /callback
+  // (https://learn.microsoft.com/entra/identity-platform/reply-url#localhost-exceptions).
+  publicClient: {
+    redirectUris: ['http://localhost', 'http://localhost/callback', 'http://127.0.0.1', 'http://127.0.0.1/callback']
+  }
   requiredResourceAccess: [
     { resourceAppId: app.appId, resourceAccess: [{ id: mcpScopeId, type: 'Scope' }] }
   ]

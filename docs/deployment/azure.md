@@ -66,7 +66,7 @@ bash deploy.sh --yes --hostname breaking-b.example.com --size small --admins jan
 
 The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>.txt`:
 
-1. **Addresses:** the app, API docs (`/openapi`), the MCP endpoint (`/mcp`), Grafana (`/grafana`) and health (`/health/ready`), all at `https://<hostname>`.
+1. **Addresses:** the app, API docs (`/openapi`), the MCP endpoint (`/mcp`) with the client ID people enter in their MCP client ([connecting](../mcp.md#connecting)), Grafana (`/grafana`) and health (`/health/ready`), all at `https://<hostname>`.
 2. **Sign-in:** how many of the Admins and Users you named hold their role, and where to add or remove people (the app registration's **Users and groups** page in the Entra admin center).
 3. **First data load:** in progress; watch it on the **Status** page.
 
