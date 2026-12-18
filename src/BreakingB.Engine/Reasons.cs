@@ -99,6 +99,7 @@ public static class ReasonCodes
     public const string DefaultPractitioner = "default_practitioner";
     public const string DefaultUnits = "default_units";
     public const string DependsOnLines = "depends_on_lines";
+    public const string DiagnosticLinkedRankedLower = "diagnostic_linked_ranked_lower";
     public const string DiscardedDrugUnpaired = "discarded_drug_unpaired";
     public const string DrugNotPayable = "drug_not_payable";
     public const string EstimateNotComparable = "estimate_not_comparable";
@@ -107,6 +108,7 @@ public static class ReasonCodes
     public const string HpsaBonus = "hpsa_bonus";
     public const string HpsaBonusClaimed = "hpsa_bonus_claimed";
     public const string HpsaBonusUndetermined = "hpsa_bonus_undetermined";
+    public const string ImagingLinkedUndetermined = "imaging_linked_undetermined";
     public const string IndividualConsideration = "individual_consideration";
     public const string InformationalAmounts = "informational_amounts";
     public const string InputInvalid = "input_invalid";

@@ -312,6 +312,13 @@
       "nextSteps": []
     },
     {
+      "code": "diagnostic_linked_ranked_lower",
+      "text": "This line ranks above {lines} in this file, on the same day: CMS would reduce the technical component there instead, which was estimated before this claim, in full.",
+      "summary": "A line of an earlier claim the same day ranks below this one, and was estimated in full before it.",
+      "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
       "code": "discarded_drug_unpaired",
       "text": "Medicare returns the claim unprocessed: the line for the discarded amount of {code} (modifier JW) needs a line for the amount given, with the same code and without JW or JZ.",
       "summary": "A line for a discarded drug amount (modifier JW) needs a line for the amount given, with the same code.",
@@ -362,6 +369,13 @@
       "summary": "Shortage area bonus undetermined.",
       "appliesTo": ["bonus"],
       "nextSteps": ["enterInput"]
+    },
+    {
+      "code": "imaging_linked_undetermined",
+      "text": "{lines} in this file also had diagnostic imaging for this patient on this date. CMS ranks imaging only for the same rendering practitioner and session, which the file does not give, so this line is not ranked against earlier claims.",
+      "summary": "Imaging on an earlier claim the same day is not ranked with this line: the rendering practitioner and session are not in the file.",
+      "appliesTo": ["check"],
+      "nextSteps": []
     },
     {
       "code": "individual_consideration",

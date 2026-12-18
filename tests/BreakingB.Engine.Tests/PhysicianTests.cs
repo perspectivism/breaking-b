@@ -69,6 +69,9 @@ public sealed class PhysicianTests
     private const string CardiovascularGlobalOnly = "G0406";
     private const string CardiovascularUnsplit = "G0407";
 
+    // Synthetic: a technical-only cardiovascular row worth twice the others, 2 x 30 = 60.00.
+    private const string CardiovascularLarge = "G0408";
+
     // Synthetic: the shape of a Level I modifier, which no Level II code set has.
     private const string LevelOneShaped = "9Z";
 
@@ -172,6 +175,7 @@ public sealed class PhysicianTests
             (CardiovascularProfessional, "", Rate("A", 0.2m, 0.2m, 0.2m, 0, pctc: "2", multiple: "6")),
             (CardiovascularGlobalOnly, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "4", multiple: "6")),
             (CardiovascularUnsplit, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "6")),
+            (CardiovascularLarge, "", Rate("A", 0, 2, 2, 0, pctc: "3", multiple: "6")),
             (Ophthalmology, "", Rate("A", 0.2m, 1.2m, 1.2m, 0, pctc: "1", multiple: "7")),
             (Ophthalmology, "TC", Rate("A", 0, 1, 1, 0, pctc: "1", multiple: "7")),
             (MajorSurgery, "", Rate("A", 5, 4, 3, 1, multiple: "2", bilateral: "1", assistant: "2", coSurgeons: "2", team: "2", globalDays: "090", shares: new(0.10m, 0.70m, 0.20m))),
@@ -210,7 +214,7 @@ public sealed class PhysicianTests
         // 2025's release has no values for qualifying participants, as CMS's releases before 2026 have none.
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(Rates, [], Indices), Span("2025-01-01", "2026-01-01")), Release(Fees, Span("2026-01-01", "2028-01-01"))),
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, CardiovascularTechnical, CardiovascularProfessional, CardiovascularGlobalOnly, CardiovascularUnsplit, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
+            new[] { Visit, Restricted, Injection, Bundled, ByContractor, ContractorSurgery, NoContractorFee, ContractorImaging, FacilityOnly, ContractorBase, OnContractorBase, LargeOnContractorBase, NotCovered, Excluded, Surgery, SmallSurgery, NoAssistant, Imaging, LargeImaging, Therapy, EndoscopyBase, Endoscopy, LargeEndoscopy, OneSideOnly, BothSidesPriced, EachSide, OddCentSides, LabInterpretation, CardiovascularTechnical, CardiovascularProfessional, CardiovascularGlobalOnly, CardiovascularUnsplit, CardiovascularLarge, Cardiovascular, Ophthalmology, MajorSurgery, DocumentedSurgery, MinorProcedure, LargeMinorProcedure, ZeroDayPair, ContractorZeroDay, RestrictedByContractor }.Select(c => Code(c, pricing: "11")),
             new[] { "AQ", "AS", "B1", "B2", "CQ", "GP", "KX", "LT", "RT", "TC", LevelOneShaped, Bilaterally, Assisting, TwoSurgeons, AsTeam, NoChange, PreoperativeOnly, SurgicalOnly, PostoperativeOnly, Reduced, Returned, Apart, Unusual, Multiple }
                 .Select(m => Code(m))))),
         Places = Dataset("zip-locality", Release(new Places(
@@ -1113,6 +1117,64 @@ public sealed class PhysicianTests
 
         var encounter = Price(Request(Imaged(code, "1"), Imaged(Cardiovascular, "2", "TC"))).Requested;
         Assert.All(encounter!.Lines, l => Assert.Equal(ReasonCodes.NotImplementedInRelease, l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+        Assert.All(encounter.Lines, l => Assert.Equal(CheckStatus.Skipped, Assert.Single(l.Estimates[0].Checks, c => c.Rule == "physician-fee-schedule.multiple-procedures").Status));
+
+        // A professional component alone is not reduced (T1149, 7848.6), so its amount stands: (0.2 + 0.2) x 30 = 12.00.
+        var professional = Price(Request(Imaged(code, "1"), Imaged(CardiovascularProfessional, "2"))).Requested!.Lines[1].Estimates[0];
+        Assert.Equal("12.00", professional.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(CheckStatus.Checked, Assert.Single(professional.Checks, c => c.Rule == "physician-fee-schedule.multiple-procedures").Status);
+    }
+
+    // T1149, 7848.5: the cardiovascular and ophthalmology reductions apply to separate claims for the same beneficiary,
+    // billing provider NPI and date of service; 7848.7 and 7848.7.1 pay the highest technical component in full and 75
+    // percent of each other cardiovascular one. In an uploaded file, earlier claims with the same patient and billing
+    // provider are linked (EDI-14). Both technical components are 1 x 30 = 30.00, and the earlier claim's line, priced
+    // first, keeps the full amount on a tie: this line keeps 75 percent, 22.50, so the two are 52.50.
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Req", "EDI-14")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void A_cardiovascular_technical_component_ranks_with_earlier_claims_for_the_same_patient_and_provider()
+    {
+        LineEstimate Priced(LineRequest line, params LinkedLine[] linked) => Price(Request(line) with { Linked = linked }).Requested!.Lines[0].Estimates[0];
+        var line = Imaged(CardiovascularTechnical, "1");
+        var earlier = new LinkedLine(3, 1, Cardiovascular, line.DateOfService, 1) { Modifiers = ["TC"] };
+
+        var reduced = Priced(line, earlier);
+        Assert.Equal("22.50", reduced.Amounts[AmountKind.Allowed].Show());
+        Assert.Contains(reduced.Trace, s => s.Result.Name == "Technical component for one unit, claim 3 line 1" && s.Result.Value == 30m);
+        Assert.Equal(CheckStatus.Checked, Assert.Single(reduced.Checks, c => c.Rule == "physician-fee-schedule.multiple-procedures").Status);
+
+        // Another day, or a professional component only, is not ranked with it.
+        Assert.Equal("30.00", Priced(line, earlier with { DateOfService = line.DateOfService.AddDays(1) }).Amounts[AmountKind.Allowed].Show());
+        Assert.Equal("30.00", Priced(line, new LinkedLine(3, 1, CardiovascularProfessional, line.DateOfService, 1)).Amounts[AmountKind.Allowed].Show());
+
+        // Ranking first, this line is paid in full; the earlier claim's line, priced before it, would be the one reduced.
+        var first = Priced(Imaged(CardiovascularLarge, "1"), earlier);
+        Assert.Equal("60.00", first.Amounts[AmountKind.Allowed].Show());
+        var check = Assert.Single(first.Checks, c => c.Rule == "physician-fee-schedule.multiple-procedures");
+        Assert.Equal(CheckStatus.PartiallyChecked, check.Status);
+        Assert.Equal(
+            "This line ranks above claim 3 line 1 in this file, on the same day: CMS would reduce the technical component there instead, which was estimated before this claim, in full.",
+            Assert.Single(check.Reasons).Text);
+    }
+
+    // CR 7442 (Transmittal 995): the imaging reduction ranks services of the same rendering physician in the same session.
+    // The file gives neither for an earlier claim, so an imaging line on its date is not ranked with it: said, not guessed.
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Req", "EDI-14")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void Imaging_on_an_earlier_claim_the_same_day_is_said_never_ranked_on_a_guess()
+    {
+        var line = Imaged(Imaging, "1", "TC");
+        var estimate = Price(Request(line) with { Linked = [new LinkedLine(3, 1, LargeImaging, line.DateOfService, 1) { Modifiers = ["TC"] }] }).Requested!.Lines[0].Estimates[0];
+        Assert.Equal("27.90", estimate.Amounts[AmountKind.Allowed].Show());
+        var check = Assert.Single(estimate.Checks, c => c.Rule == "physician-fee-schedule.multiple-procedures");
+        Assert.Equal(CheckStatus.PartiallyChecked, check.Status);
+        Assert.Equal(
+            "Claim 3 line 1 in this file also had diagnostic imaging for this patient on this date. CMS ranks imaging only for the same rendering practitioner and session, which the file does not give, so this line is not ranked against earlier claims.",
+            Assert.Single(check.Reasons).Text);
     }
 
     [Fact]
@@ -1304,6 +1366,25 @@ public sealed class PhysicianTests
         // Different sessions reduce nothing.
         var apart = Price(Request(Imaged(Imaging, "1") with { Session = "a" }, Imaged(LargeImaging, "2") with { Session = "b" })).Requested;
         Assert.Equal(["37.50", "78.00"], apart!.Lines.Select(l => l.Estimates[0].Amounts[AmountKind.Allowed].Show()));
+    }
+
+    // A line refused for its input is still billed: CR 7442 ranks every imaging service of the session, so a line whose
+    // rank depends on it is withheld (ENG-11), as with any linked line that has no amount, rather than priced in full.
+    [Fact]
+    [Trait("Req", "ENG-03")]
+    [Trait("Req", "ENG-11")]
+    [Trait("Rule", "physician-fee-schedule.multiple-procedures")]
+    public void A_line_refused_for_its_input_withholds_the_lines_ranked_with_it()
+    {
+        var encounter = Price(Request(Imaged(LargeImaging, "1", "TC", "ZZ"), Imaged(Imaging, "2", "TC"))).Requested!;
+        Assert.Equal(ReasonCodes.ModifierUnknown, encounter.Lines[0].Unavailable!.Code);
+        var dependent = encounter.Lines[1].Estimates[0].Amounts[AmountKind.Allowed];
+        Assert.Equal(ReasonCodes.LinkedLineUnavailable, dependent.Show());
+        Assert.Equal("It depends on line 1, which is unavailable.", dependent.Reason!.Text);
+
+        // Not ranked with it, as in another session, the line stands: 0.93 x 30 = 27.90.
+        var apart = Price(Request(Imaged(LargeImaging, "1", "TC", "ZZ") with { Session = "a" }, Imaged(Imaging, "2", "TC") with { Session = "b" })).Requested!;
+        Assert.Equal("27.90", apart.Lines[1].Estimates[0].Amounts[AmountKind.Allowed].Show());
     }
 
     [Fact]

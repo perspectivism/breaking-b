@@ -318,7 +318,7 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         }
 
         // A single procedure, with nothing to rank against, is reduced by nothing and needs no share (ENG-11).
-        if (Link(line, encounter) is not { } key || (line.Units <= 1 && !encounter.Any(o => o != line && Link(o, encounter) == key)))
+        if (Link(line, encounter) is not { } key || (line.Units <= 1 && !encounter.Any(o => o != line && Link(o, encounter) == key) && !RanksWithEarlier(line)))
         {
             return null;
         }
@@ -626,20 +626,47 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             _ => (PhysicianLines.Percent(line0, "pfs-ophthalmology-tc", "Ophthalmology technical component share")!, null),
         };
 
+        // The day's lines of earlier claims in an uploaded file (EDI-14). CMS ranks the cardiovascular and ophthalmology
+        // technical components across claims for the same beneficiary, billing provider and date (T1149, 7848.5). Imaging
+        // it ranks for the same rendering physician and session (CR 7442), which the file does not give: said, not ranked.
+        var earlier = Earlier(line0, category);
+        if (category == Imaging)
+        {
+            if (earlier.Count > 0)
+            {
+                var unseen = new Reason(ReasonCodes.ImagingLinkedUndetermined, ("lines", Named(earlier, true)));
+                foreach (var draft in linked)
+                {
+                    draft.Unseen(PhysicianSystem.MultipleProcedures, unseen);
+                }
+            }
+
+            earlier = [];
+        }
+
         // One unit in all has nothing to reduce, whatever its components.
-        if (linked.Sum(d => decimal.Ceiling(d.Line.Units)) <= 1)
+        if (linked.Sum(d => decimal.Ceiling(d.Line.Units)) + earlier.Sum(e => decimal.Ceiling(e.Line.Units)) <= 1)
         {
             return;
         }
 
         var found = linked.ToDictionary(d => d, Components);
-        if (found.Values.Any(p => p is null))
+        var before = earlier.Select(e => (e.Line, Technical: EarlierTechnical(linked[0], e.Context, e.Line))).ToList();
+        if (found.Values.Any(p => p is null) || before.Any(e => e.Technical is null))
         {
             // Every line's rank depends on every other's technical component: none is reduced on a guess.
             var reason = new Reason(ReasonCodes.NotImplementedInRelease, ("what", "splitting a service billed whole into its technical and professional components for the diagnostic reduction when CMS's file gives no technical component row for it, such as a global-only service (PC/TC indicator 4)"));
             foreach (var draft in linked)
             {
+                // A professional component alone is not reduced by the cardiovascular or ophthalmology reduction (T1149,
+                // 7848.6): its amount stands whatever the others' rank.
+                if (professional is null && found[draft] is { Technical.Value: 0 })
+                {
+                    continue;
+                }
+
                 draft.Incomplete(reason);
+                draft.Unseen(PhysicianSystem.MultipleProcedures, reason, CheckStatus.Skipped);
             }
 
             return;
@@ -648,6 +675,21 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
         var parts = found.ToDictionary(p => p.Key, p => p.Value!.Value);
         var units = linked.SelectMany(d => Enumerable.Repeat(d, (int)decimal.Ceiling(d.Line.Units))).ToList();
         var firstTechnical = Rank(units.Where(u => parts[u].Technical.Value > 0), u => parts[u].Technical.Value, u => u).FirstOrDefault();
+
+        // An earlier claim's line, priced first, keeps the full amount on a tie. Ranking below this claim's first, CMS
+        // would reduce it instead; its estimate, made before this claim, is in full, as said on the line ranked first.
+        var ranked = before.Where(e => e.Technical!.Value > 0).ToList();
+        if (ranked.Count > 0)
+        {
+            if (firstTechnical is null || ranked.Max(e => e.Technical!.Value) >= parts[firstTechnical].Technical.Value)
+            {
+                firstTechnical = null;
+            }
+            else
+            {
+                firstTechnical.Unseen(PhysicianSystem.MultipleProcedures, new Reason(ReasonCodes.DiagnosticLinkedRankedLower, ("lines", Named([.. ranked.Select(e => e.Line)], false))));
+            }
+        }
         var firstProfessional = Rank(units.Where(u => parts[u].Professional.Value > 0), u => parts[u].Professional.Value, u => u).FirstOrDefault();
         foreach (var draft in linked)
         {
@@ -681,6 +723,62 @@ internal sealed class MultipleProcedureRule(int position) : Adjustment
             draft.Change(PhysicianSystem.MultipleProcedures, $"After the {name} reduction", Operation.Subtract, draft.Trace.Add(
                 PhysicianSystem.MultipleProcedures, "Reduction", Operation.Multiply, [less, PhysicianLines.Count("Units reduced", reduced, new StatedByRule(PhysicianSystem.MultipleProcedures))]));
         }
+    }
+
+    // The day's lines of earlier claims for the same patient and billing provider in an uploaded file (EDI-14) that rank in
+    // the category, each as this line would be at the same place and setting. An assistant's line is another provider's.
+    private static List<(LinkedLine Line, LineContext Context)> Earlier(LineContext line, string category) =>
+        [.. line.Linked
+            .Where(l => l.DateOfService == line.Line.DateOfService)
+            .Select(l => (Line: l, Context: line with { Line = line.Line with { Id = $"{l.Claim}.{l.Line}", Code = l.Code, Modifiers = l.Modifiers, Units = l.Units, Charge = null, SuppliedRate = null } }))
+            .Where(e => Ranking(e.Context) is { } rate && Category(rate) == category && PhysicianLines.Practitioner(e.Context) == PhysicianLines.Practitioner(line))];
+
+    private static bool RanksWithEarlier(LineContext line) =>
+        Ranking(line) is { } rate && Category(rate) is Cardiovascular or Ophthalmology && Earlier(line, Category(rate)!).Count > 0;
+
+    private static string Named(IReadOnlyList<LinkedLine> lines, bool first)
+    {
+        var named = string.Join(", ", lines.Select(l => $"claim {l.Claim} line {l.Line}"));
+        return first ? char.ToUpperInvariant(named[0]) + named[1..] : named;
+    }
+
+    private static string Named(IReadOnlyList<(LinkedLine Line, LineContext Context)> lines, bool first) => Named([.. lines.Select(l => l.Line)], first);
+
+    // The technical component of one unit of an earlier claim's line, from its rows at this line's place, setting and
+    // factor; none for a professional component. Null when it cannot be told, as for a global-only code (indicator 4), one
+    // the contractor prices, or a global row with no TC row.
+    private static TraceValue? EarlierTechnical(Draft draft, LineContext other, LinkedLine linked)
+    {
+        var (release, rate, modifier, problem) = PhysicianSystem.Find(other);
+        if (problem is not null || release is null || rate is null)
+        {
+            return null;
+        }
+
+        var technicalOnly = modifier == PhysicianSystem.TechnicalComponent || (modifier.Length == 0 && rate.Pctc == "3");
+        if (modifier.Length > 0 ? !technicalOnly : rate.Pctc == "2")
+        {
+            return new TraceValue("None", 0, new StatedByRule(PhysicianSystem.MultipleProcedures));
+        }
+
+        var row = technicalOnly ? rate : rate.Pctc == "1" ? release.Data.Find(other.Line.Code, PhysicianSystem.TechnicalComponent) : null;
+        if (row is null || !PhysicianSystem.Priced.Contains(row.Status) || PhysicianSystem.ConversionFactor(draft.Line, draft, release, row) is not { } factor)
+        {
+            return null;
+        }
+
+        var name = $"claim {linked.Claim} line {linked.Line}";
+        return PhysicianSystem.Amount(
+            draft.Line,
+            draft,
+            PhysicianSystem.Rvu(other, release, row, $"Technical component work RVU, {name}", row.Work, "work"),
+            draft.Setting == PhysicianSystem.Facility
+                ? PhysicianSystem.Rvu(other, release, row, $"Technical component facility practice expense RVU, {name}", row.PeFacility, "pe_facility")
+                : PhysicianSystem.Rvu(other, release, row, $"Technical component non-facility practice expense RVU, {name}", row.PeNonfacility, "pe_nonfacility"),
+            PhysicianSystem.Rvu(other, release, row, $"Technical component malpractice RVU, {name}", row.Malpractice, "malpractice"),
+            factor,
+            $"Technical component for one unit, {name}",
+            []);
     }
 
     // The technical and professional components of one unit, by modifier, else by PC/TC indicator. A service billed whole

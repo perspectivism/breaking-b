@@ -162,6 +162,16 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     internal void Check(CheckResult check) => _checks.Add(check);
 
+    private Dictionary<string, (Reason Reason, CheckStatus Status)>? _unseen;
+
+    /// <summary>
+    /// What an adjustment could not see or do for this line, such as a line of another claim it could not rank: its check
+    /// then has this reason and status, partially checked unless said, instead of checked.
+    /// </summary>
+    internal void Unseen(string rule, Reason reason, CheckStatus status = CheckStatus.PartiallyChecked) => (_unseen ??= [])[rule] = (reason, status);
+
+    internal (Reason Reason, CheckStatus Status)? UnseenBy(string rule) => _unseen?.TryGetValue(rule, out var unseen) == true ? unseen : null;
+
     /// <summary>
     /// A coding edit denies the line (ENG-10): Medicare allows nothing for it, and the patient cannot be billed for it
     /// (Medicare NCCI Policy Manual, introduction). The fee schedule amount stands.

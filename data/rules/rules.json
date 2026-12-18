@@ -955,7 +955,7 @@
       "system": "physician-fee-schedule",
       "name": "Multiple procedure reductions",
       "status": "implemented",
-      "limits": "Sees only the lines entered, as one practitioner's services. Surgeries on one day rank together in any session; a return to the operating room for complications is left out of the ranking, as the complications rule alone prices it. A diagnostic test with more than one unit in its family that CMS's file does not split into components, a global-only service (PC/TC indicator 4) or a global row with no TC row, leaves the family's allowed amounts unestimated, as its technical component is not published.",
+      "limits": "Sees only the lines entered, as one practitioner's services. Surgeries on one day rank together in any session; a return to the operating room for complications is left out of the ranking, as the complications rule alone prices it. A diagnostic test with more than one unit in its family that CMS's file does not split into components, a global-only service (PC/TC indicator 4) or a global row with no TC row, leaves the family's allowed amounts unestimated, as its technical component is not published; a professional-only line under indicators 6 and 7 is paid in full and still estimated. In a bulk file, a cardiovascular or ophthalmology technical component ranks with earlier linked claims on its date; one that outranks them is estimated in full, as the earlier claims were estimated before it. Imaging on earlier linked claims is reported, not ranked, since the file does not give the session. A line refused for a modifier leaves the lines it would rank with unestimated.",
       "evidence": "unverified",
       "sources": [
         {
@@ -968,7 +968,7 @@
         },
         {
           "document": "transmittal-1149",
-          "section": "requirements 7848.13 and 7848.13.1"
+          "section": "requirements 7848.5, 7848.6, 7848.13 and 7848.13.1"
         }
       ]
     },

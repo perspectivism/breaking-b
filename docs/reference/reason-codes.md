@@ -56,6 +56,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `default_units` | Assumes 1 unit. |  | label | Enter |
 | `dental_content_disabled` | {code} is a dental code, and dental codes are not enabled on this instance. | Dental codes are not enabled on this instance. | result |  |
 | `depends_on_lines` | It depends on the setting or qualifying status of line {lines}, which is not entered. | It depends on another line's setting or qualifying status, which is not entered. | amount, charge, label |  |
+| `diagnostic_linked_ranked_lower` | This line ranks above {lines} in this file, on the same day: CMS would reduce the technical component there instead, which was estimated before this claim, in full. | A line of an earlier claim the same day ranks below this one, and was estimated in full before it. | check |  |
 | `discarded_drug_unpaired` | Medicare returns the claim unprocessed: the line for the discarded amount of {code} (modifier JW) needs a line for the amount given, with the same code and without JW or JZ. | A line for a discarded drug amount (modifier JW) needs a line for the amount given, with the same code. | amount, result | Enter |
 | `drug_not_payable` | Medicare Part B does not pay for this drug: CMS lists its manufacturer as having no Medicaid National Drug Rebate Agreement. |  | amount, charge |  |
 | `estimate_not_comparable` | The estimate is {why}, which is not compared with what Medicare paid. | The estimate is not comparable with the reported amount. | reconciliation |  |
@@ -64,6 +65,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
 | `hpsa_bonus_claimed` | Shortage area bonus claimed by modifier AQ, not verified: CMS does not list ZIP code {zip}. Medicare pays it quarterly, not on the claim. It is not in the totals. | Shortage area bonus claimed by modifier, not verified. | bonus |  |
 | `hpsa_bonus_undetermined` | Shortage area bonus undetermined: {why}. | Shortage area bonus undetermined. | bonus | Enter |
+| `imaging_linked_undetermined` | {lines} in this file also had diagnostic imaging for this patient on this date. CMS ranks imaging only for the same rendering practitioner and session, which the file does not give, so this line is not ranked against earlier claims. | Imaging on an earlier claim the same day is not ranked with this line: the rendering practitioner and session are not in the file. | check |  |
 | `individual_consideration` | The Medicare contractor lists no fee for this service here: it prices each claim from the medical record. |  | amount, charge, offer, result | Supply a rate |
 | `informational_amounts` | CMS publishes these amounts for information. The Medicare contractor's own can differ slightly. |  | label |  |
 | `input_invalid` | {input} is not valid: {problem}. | An input is not valid. | amount, request | Enter |

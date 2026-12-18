@@ -76,9 +76,10 @@ internal sealed class Evaluation
 
         // Claims processing applies the coding edits before pricing across lines: a denied line is in no other rule.
         CodingEdits.Apply(evaluation.Lines, data, request);
+        var refused = evaluation.Refused();
         foreach (var system in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null).GroupBy(d => d.System))
         {
-            Adjust([.. system], evaluation.Encounter(system.Key));
+            Adjust([.. system], evaluation.Encounter(system.Key), [.. refused.Where(system.Key.Applies)]);
         }
 
         foreach (var draft in evaluation.Lines.SelectMany(l => l.Drafts).Where(d => d.Denied is null && d.System is not PhysicianSystem))
@@ -165,7 +166,7 @@ internal sealed class Evaluation
     // the totals show (Alternatives) is worked out from start to finish over every line's estimate that it counts: an
     // estimate on itself in its own combination, on a copy taken before any rule in each other one. Where a copy ends
     // different, the estimate depends on the setting or status of a linked line that was not entered.
-    private static void Adjust(IReadOnlyList<Draft> drafts, IReadOnlyList<LineContext> all)
+    private static void Adjust(IReadOnlyList<Draft> drafts, IReadOnlyList<LineContext> all, IReadOnlyList<LineContext> refused)
     {
         var lines = drafts.GroupBy(d => d.Line.Line.Id).ToList();
         var settings = Alternatives.Settings(lines, d => d.Setting);
@@ -186,7 +187,7 @@ internal sealed class Evaluation
         {
             foreach (var adjustment in adjustments)
             {
-                Adjust(adjustment, [.. run.Select(r => r.Run)], all, order);
+                Adjust(adjustment, [.. run.Select(r => r.Run)], all, order, refused);
             }
         }
 
@@ -224,7 +225,7 @@ internal sealed class Evaluation
 
     // One rule over one alternative's estimates. Linked estimates are taken in the order the lines were entered, which
     // breaks the rules' remaining ties the same way in every alternative.
-    private static void Adjust(Adjustment adjustment, IReadOnlyList<Draft> group, IReadOnlyList<LineContext> all, Dictionary<string, int> order)
+    private static void Adjust(Adjustment adjustment, IReadOnlyList<Draft> group, IReadOnlyList<LineContext> all, Dictionary<string, int> order, IReadOnlyList<LineContext> refused)
     {
         var links = new List<(Draft Draft, string Key)>();
         foreach (var draft in group.Where(d => adjustment.Dates.Contains(d.Line.Day)).OrderBy(d => order[d.Line.Line.Id]))
@@ -246,27 +247,32 @@ internal sealed class Evaluation
 
         foreach (var linked in links.GroupBy(l => l.Key, l => l.Draft))
         {
-            Apply(adjustment, [.. linked]);
+            Apply(adjustment, [.. linked], [.. refused.Where(r => adjustment.Link(r, all) == linked.Key).Select(r => r.Line.Id)]);
         }
     }
 
-    private static void Apply(Adjustment adjustment, List<Draft> linked)
+    private static void Apply(Adjustment adjustment, List<Draft> linked, List<string> refused)
     {
         var missing = linked.Where(d => d.Running is null && d.PaysNothing is null).ToList();
         if (linked.Select(d => d.Line.Basis.ReferenceDate).Distinct().Count() > 1)
         {
             Withhold(linked, new Reason(ReasonCodes.NoCommonDate));
         }
-        else if (missing.Count > 0)
+        else if (missing.Count > 0 || refused.Count > 0)
         {
-            var ids = string.Join(", ", missing.Select(d => d.Line.Line.Id));
+            var ids = string.Join(", ", missing.Select(d => d.Line.Line.Id).Concat(refused));
             Withhold(linked.Except(missing), new Reason(ReasonCodes.LinkedLineUnavailable, ("lines", ids)));
         }
         else
         {
             adjustment.Apply([.. linked.Where(d => d.Running is not null)]);
-            var unseen = adjustment.Unseen;
-            linked.ForEach(d => d.Check(adjustment.Rule, unseen is null ? CheckStatus.Checked : CheckStatus.PartiallyChecked, unseen, unseen is null ? [] : Draft.AfterFee));
+            foreach (var draft in linked)
+            {
+                var (unseen, status) = draft.UnseenBy(adjustment.Rule) is { } own
+                    ? (own.Reason, own.Status)
+                    : (adjustment.Unseen, adjustment.Unseen is null ? CheckStatus.Checked : CheckStatus.PartiallyChecked);
+                draft.Check(adjustment.Rule, status, unseen, unseen is null ? [] : Draft.AfterFee);
+            }
         }
 
         void Withhold(IEnumerable<Draft> drafts, Reason reason)
@@ -278,6 +284,13 @@ internal sealed class Evaluation
             }
         }
     }
+
+    // Lines refused for a modifier that is not valid on the date: still billed with their code, so a rule that links one
+    // with priced lines leaves those without an amount rather than priced as if it were not there (ENG-11).
+    private List<LineContext> Refused() =>
+        [.. Lines
+            .Where(l => l.Gap?.Code is ReasonCodes.ModifierUnknown or ReasonCodes.ModifierNotYet or ReasonCodes.ModifierEnded && l.Drafts.Count == 0)
+            .Select(l => new LineContext(l.Request, l.Basis, _data) { Claim = _claim, Linked = _linked, HeldOut = _heldOut })];
 
     // Every line one payment system prices, once each, that no coding edit denies.
     private List<LineContext> Encounter(PaymentSystem system) =>
