@@ -281,8 +281,9 @@ Breaking B is deployed.
    Health:       $(out urls | jq -r .health)
 
 2. Sign-in
-   Admins: $(($(par admins | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx Admin))) assigned. Users: $(($(par users | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx User))) assigned.
-   To add people: Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Users and groups.
+   Admins: $(($(par admins | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx Admin))) of those named assigned. Users: $(($(par users | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx User))) of those named assigned.
+   deploy.sh adds access and never removes it; earlier assignments stay.
+   To add or remove people: Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Users and groups.
 
 3. First data load
    The first data load starts by itself. Watch it on the Status page: $(out urls | jq -r .app)admin/status
@@ -839,8 +840,9 @@ Address:        https://$HOST/ ($([[ -n $DNS_ZONE ]] && echo "record managed in 
 Release:        $RELEASE ($DIGEST)
 Creates:        virtual network, AKS cluster with Flux, PostgreSQL server, storage account, Key Vault for the certificate,
                 managed identities, Microsoft Entra app registrations "Breaking B ($ID)", budget alert at \$$BUDGET a month$(on "$AI" && echo ", Microsoft Foundry resource")
-Admins:         $(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")
-Users:          $(jq -r 'if length == 0 then "none yet" else map(.name) | join(", ") end' <<<"$USERS")
+Admins to add:  $(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")
+Users to add:   $(jq -r 'if length == 0 then "none" else map(.name) | join(", ") end' <<<"$USERS")
+                deploy.sh adds access and never removes it; earlier Admins, Users and readers keep theirs.
 Sign-in consent: $([[ $CONSENT == true ]] && echo "granted for the organization" || echo "not granted; nobody can sign in until an administrator grants it")
 Security:       Defender for the database $(on "$DEFENDER" && echo "on (billed separately; see the Costs page)" || echo off); audit logs $(on "$AUDIT_LOGS" && echo "on (restarts the database server once)" || echo off)
 EOF

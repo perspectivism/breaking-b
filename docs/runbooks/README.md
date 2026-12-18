@@ -25,7 +25,7 @@ Abbreviations: artificial intelligence (AI).
 | Certificate | Critical | [certificate.md](certificate.md) |
 | Budget | Warning | [budget.md](budget.md) |
 
-Alerts appear in Grafana, at `/grafana` for Admins, and as notices on the **Status** screen in administration; each is sent to the registered webhooks when it starts.
+Alerts appear in Grafana, at `/grafana` for Admins, and as notices on the **Status** screen in administration; each is sent to the registered webhooks when it starts. The Budget alert is the exception: Azure emails it to the budget's addresses (`--budget-email`, by default the deploying account), and it appears nowhere else.
 
 ## Procedures
 

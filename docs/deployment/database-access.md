@@ -50,7 +50,7 @@ When psql exits, or the script fails or is interrupted, it removes the relay pod
 - The Azure command-line interface (CLI), jq, kubectl, kubelogin (`az aks install-cli` installs both) and psql 16 or later. Azure Cloud Shell has them all.
 - Contributor on the cluster, to change its allowed addresses.
 - The Azure Kubernetes Service RBAC Writer role (RBAC: role-based access control) on the cluster's `breaking-b` namespace. `deploy.sh` gives it to the person who deploys, never to a service principal, such as a pipeline's identity; give it to others in the Azure portal, under the cluster's **Access control (IAM)**, scoped to the namespace. Writer can also run pods as any service account in that namespace, which can reach what those identities reach; give it only to people who operate the deployment.
-- A database login: you, or a group you are in, on the deployment's readers list (`--readers` in [deploy.sh](azure.md), or `BREAKINGB_READERS`). Readers have read-only access.
+- A database login: you, or a group you are in, on the deployment's readers list (`--readers` in [deploy.sh](azure.md), or `BREAKINGB_READERS`). Readers have read-only access. `deploy.sh` never removes a reader; [Run it again](azure.md#run-it-again-or-change-settings) says how.
 
 **Connect:** each release has `db-connect.sh` as an asset, like `deploy.sh`; from a clone it is `deploy/scripts/db-connect.sh`.
 

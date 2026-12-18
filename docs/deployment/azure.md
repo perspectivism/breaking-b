@@ -67,7 +67,7 @@ bash deploy.sh --yes --hostname breaking-b.example.com --size small --admins jan
 The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>.txt`:
 
 1. **Addresses:** the app, API docs (`/openapi`), the MCP endpoint (`/mcp`), Grafana (`/grafana`) and health (`/health/ready`), all at `https://<hostname>`.
-2. **Sign-in:** who holds Admin and User, and how to add people (the app registration's **Users and groups** page in the Entra admin center).
+2. **Sign-in:** how many of the Admins and Users you named hold their role, and where to add or remove people (the app registration's **Users and groups** page in the Entra admin center).
 3. **First data load:** in progress; watch it on the **Status** page.
 
    ![The Status page: what needs attention, the web app, API description, MCP and Grafana addresses, the available pricing dates for each payment system, the data in use with when each dataset was last checked and is checked next, and the AI section: AI features and web lookup off, a Foundry resource connected, and each model role with its deployment, model and status.](../screenshots/admin-status.png)
@@ -85,6 +85,11 @@ Run `deploy.sh --show-endpoints` from any signed-in machine to print it again fr
 ## Run it again or change settings
 
 Running `deploy.sh` again with the same resource group and `--name` updates the deployment in place, starting from the settings it last ran with; the database and its data stay. [Upgrade](upgrade.md) covers moving to a new release.
+
+`deploy.sh` adds access and never removes it: the Admins, Users and readers you name are granted their access, and anyone granted it earlier, by an earlier run or in the Entra admin center, keeps it when a later run leaves them out. To take access away:
+
+- **Admin or User:** remove the assignment on **Enterprise applications → Breaking B (\<deployment ID\>) → Users and groups** in the Entra admin center. Disabling a person's Entra account also ends their sign-in.
+- **Database reader:** add yourself as a Microsoft Entra administrator on the server's **Authentication** page in the Azure portal, connect, run `DROP ROLE "<name>";`, then remove yourself ([drop a Microsoft Entra role](https://learn.microsoft.com/azure/postgresql/security/security-manage-entra-users#drop-a-role-with-a-microsoft-entra-principal-name), retrieved 2026-12-18). Removing someone from a group you named as a reader also ends their access.
 
 The release's `deploy.sh` also names the commit its tag pointed to when it was released, and Flux reads its manifests at that commit, so moving the tag later changes nothing in your cluster. A `deploy.sh` from a checkout, or `--release` naming another release, uses the tag. The chart and the image digest are one release, so naming another release also needs its digest (`--image-digest`, from that release's notes), unless the deployment last ran with that release.
 

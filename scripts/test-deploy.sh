@@ -317,7 +317,10 @@ t9() {
     [[ $(param users) == "[{\"objectId\":\"$ALICE\",\"type\":\"User\"},{\"objectId\":\"$TEAM\",\"type\":\"Group\"}]" ]] &&
     grep -q "Group $TEAM was not given the User role. Group assignment requires Entra ID P1 or P2; assign users individually or upgrade. Microsoft Graph: .*cannot assign groups" "$FAKE/out" &&
     grep -q -- "- Group $TEAM does not hold the User role. Group assignment requires Entra ID P1 or P2" "$FAKE/out" &&
-    grep -q "Users: 1 assigned" "$FAKE/out" &&
+    grep -q "Users: 1 of those named assigned" "$FAKE/out" &&
+    grep -q "Users to add:   alice@example.com, Synthetic team" "$FAKE/out" &&
+    grep -q "deploy.sh adds access and never removes it" "$FAKE/out" &&
+    grep -q "To add or remove people:" "$FAKE/out" &&
     ! grep -q subscribedSkus "$FAKE/az.log"
 }
 check "a group whose assignment fails, as without Entra ID P1 or P2, is reported with IAM-05's message, without license detection; the rest deploys (IAM-02, IAM-05, DS-08, DS-09)" t9
@@ -356,7 +359,7 @@ touch "$FAKE/graph-down"
 t10f() {
   deploy --yes --name breakingbsyn --admins "Synthetic team" &&
     ! grep -q "appRoleAssignedTo.*--body" "$FAKE/az.log" &&
-    grep -q -- "- Could not read whether group $TEAM holds the Admin role" "$FAKE/out" && grep -q "Admins: 1 assigned" "$FAKE/out"
+    grep -q -- "- Could not read whether group $TEAM holds the Admin role" "$FAKE/out" && grep -q "Admins: 1 of those named assigned" "$FAKE/out"
 }
 check "when the role assignments cannot be read, each group is listed as unchecked, not silently passed (IAM-05)" t10f
 

@@ -304,6 +304,7 @@ Repudiation: Azure's activity log.
 | Risk | Why accepted |
 | --- | --- |
 | A compromised `api` can return false results, or approve a wrong release that passes validation | It serves every answer; signing its decisions would not help, since it would hold the key |
+| `deploy.sh` never removes access, so an Admin, User or reader left out of a later run keeps it | It cannot tell an outdated grant from one made in the Entra admin center; its plan and summary say so, and [the Azure guide](../deployment/azure.md#run-it-again-or-change-settings) gives the removal steps. Disabling a person's Entra account ends their sign-in and database access |
 | KEDA signs in to PostgreSQL with its token over a connection that checks no certificate (`sslmode=require`), so an attacker inside the virtual network could take the token | KEDA documents `require` with workload identity; the token is for Azure Database for PostgreSQL only, and its role, `queue_reader`, reads two counts and nothing else; the server is reached privately. `verify-full` is to be tried in P1 (open item 46) |
 | The `Server-Timing` header tells a caller how long the server took | Only a duration, which a caller can measure anyway; it lets load tests judge the server alone (SCL-10) |
 | An operator with database access can read CPT content | The operator runs the instance and its license covers it; `db-connect.sh` documents it |

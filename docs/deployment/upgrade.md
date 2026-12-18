@@ -51,7 +51,7 @@ Your data and credentials stay in their volumes.
 | Situation | Do |
 | --- | --- |
 | The new release misbehaves; the database is fine | Azure: run the previous release's `deploy.sh` the same way. Helm: `helm rollback breaking-b`. Compose: check out the previous tag and `docker compose up --build`. The schema stays as it is. |
-| A database script failed | Nothing changed; the previous release still serves. Wait for a corrected release. |
+| A database script failed | The new pods do not roll out, and the previous release still serves. The scripts before the failed one stay applied, since each commits on its own; they only add, so the previous release runs on them ([ADR 0007](../adr/0007-migrations.md)). The failed script's changes were rolled back, or, for one that runs outside a transaction, are safe to run again. Upgrade to a corrected release, which applies the rest; do not restore for this alone. |
 | A script destroyed data that cannot be reloaded | Restore the database to a point in time before the upgrade ([runbook](../runbooks/restore.md)). |
 
 Prices can be reloaded from the archive, so damage to them alone never needs a restore.
