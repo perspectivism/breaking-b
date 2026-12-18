@@ -16,7 +16,8 @@ namespace BreakingB.Accuracy.Tests;
 /// issued 2026-09-29, served 2026-12-17), 12 (Rev. 13753, issued 2026-05-07) and 23 (Rev. 13701, issued 2026-06-16), as
 /// https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf, clm104c12.pdf and clm104c23.pdf
 /// served them (chapters 12 and 23 on 2026-12-12), and Transmittal R14071OTN (change request 14517, 2026-12-07) as
-/// https://www.cms.gov/files/document/r14071otn.pdf served it on 2026-12-16 (ADR 0021), and seven pages of CMS's preventive services guide (MLN006559, the addresses in
+/// https://www.cms.gov/files/document/r14071otn.pdf served it on 2026-12-16 (ADR 0021), Transmittal R13910OTN (change request 14464, 2026-08-14) as
+/// https://www.cms.gov/files/document/r13910otn.pdf served it on 2026-12-18, and seven pages of CMS's preventive services guide (MLN006559, the addresses in
 /// data/documents/documents.yaml), as served on 2026-12-18 (ADR 0052). The chapters quote CPT modifiers and the pages list CPT codes, so the copies live in
 /// data/licensed/manuals/ and this is skipped where they are not, as in CI. It reports roles and counts, never a
 /// modifier: an Admin confirms what is read.
@@ -37,6 +38,7 @@ public sealed class PaymentModifierLicensedTests
         ["preoperative-only"] = 1,
         ["preventive-aortic-aneurysm"] = 1,
         ["preventive-bone-mass"] = 5,
+        ["preventive-bone-strength"] = 5,
         ["preventive-colorectal"] = 7,
         ["preventive-lung-cancer"] = 1,
         ["preventive-mammography"] = 2,
@@ -62,6 +64,7 @@ public sealed class PaymentModifierLicensedTests
     [InlineData("claims-manual-04", "clm104c04.pdf", true)]
     [InlineData("claims-manual-12", "clm104c12.pdf", true)]
     [InlineData("claims-manual-23", "clm104c23.pdf", true)]
+    [InlineData("transmittal-14464", "r13910otn.pdf", false)]
     [InlineData("transmittal-14517", "r14071otn.pdf", false)]
     [InlineData("preventive-aortic-aneurysm", "preventive-ULTRASOUND.html", false)]
     [InlineData("preventive-bone-mass", "preventive-BONE_MASS.html", false)]
@@ -85,7 +88,7 @@ public sealed class PaymentModifierLicensedTests
     /// <summary>
     /// The built-in and the read lists of preventive services hold every code the physician fee schedule pays that CMS's
     /// outpatient code editor (version 27.3) marks as free of the deductible and coinsurance, an independent CMS source.
-    /// Three contractor-priced codes are the known exception (docs/open-items.md). Reports counts, never a code.
+    /// Reports counts, never a code.
     /// </summary>
     [Fact]
     [Trait("Req", "TST-04")]
@@ -94,12 +97,13 @@ public sealed class PaymentModifierLicensedTests
     public void The_lists_hold_every_paid_code_the_outpatient_code_editor_marks_as_free()
     {
         var (editor, relative) = (Path.Combine(LicensedFiles.Folder, "i-oce-quarterly-data-files-v273-r0.zip"), Path.Combine(LicensedFiles.Folder, "rvu26d-updated-08-26-2026.zip"));
-        var pages = PaymentModifiers.Roles.Where(r => r.Rule == "common.preventive-services").ToDictionary(r => r.Role, r => DocumentList.BuiltIn.Documents.Single(d => d.Id == r.Document).Url!.Split('/')[^1]);
-        LicensedFiles.Require([editor, relative, .. pages.Values.Select(p => Path.Combine(Folder, "preventive-" + p))]);
+        var documents = PaymentModifiers.Roles.Where(r => r.Rule == "common.preventive-services").Select(r => DocumentList.BuiltIn.Documents.Single(d => d.Id == r.Document))
+            .ToDictionary(d => d.Id, d => (d.Part is null ? string.Empty : "preventive-") + d.Url!.Split('/')[^1]);
+        LicensedFiles.Require([editor, relative, .. documents.Values.Select(f => Path.Combine(Folder, f))]);
 
         using var rules = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repository.Root, "data", "rules", "preventive.json")));
         var listed = rules.RootElement.GetProperty("services").EnumerateArray().SelectMany(s => s.GetProperty("codes").EnumerateArray()).Select(c => c.GetString()!)
-            .Concat(pages.SelectMany(p => Read(p.Key, "preventive-" + p.Value, sections: false).Single().Modifiers)).ToHashSet();
+            .Concat(documents.SelectMany(d => Read(d.Key, d.Value, sections: false).Single().Modifiers)).ToHashSet();
 
         // The fee schedule's statuses of codes without a modifier: A, R and T have relative values, C a contractor's price.
         var paid = Records(relative, "PPRRVU2026_Oct_nonQPP.csv").Where(r => r.Length > 3 && r[0].Length == 5 && r[1].Length == 0 && r[3] is "A" or "C" or "R" or "T").ToDictionary(r => r[0], r => r[3]);
@@ -111,8 +115,7 @@ public sealed class PaymentModifierLicensedTests
             .Select(r => r[0]).Where(paid.ContainsKey).ToHashSet();
         Assert.Equal(30, marked.Count);
 
-        var missing = marked.Except(listed).Select(c => paid[c]).ToList();
-        Assert.Equal(["C", "C", "C"], missing);
+        Assert.Empty(marked.Except(listed).Select(c => paid[c]));
     }
 
     private static IReadOnlyList<PaymentModifierReading> Read(string document, string file, bool sections)

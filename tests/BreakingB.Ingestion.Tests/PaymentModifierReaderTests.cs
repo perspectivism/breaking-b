@@ -103,6 +103,27 @@ public sealed class PaymentModifierReaderTests
         Assert.Equal(["QN"], read["repeat-by-other-practitioner"].Modifiers);
     }
 
+    // Synthetic: requirement 2.1 of Transmittal R13910OTN, with codes built at run time that end in a letter CMS's do not.
+    [Theory]
+    [Trait("Req", "ADJ-06")]
+    [InlineData(1, "Q", 3, "Q", 3)]
+    [InlineData(3, "Q", 1, "Q", 0)]
+    [InlineData(1, "Q", 3, "X", 0)]
+    [InlineData(1, "Q", 3, "7", 0)]
+    [InlineData(1, "7", 3, "Q", 0)]
+    public void The_bone_strength_transmittal_gives_every_code_of_its_range(int first, string start, int last, string end, int count)
+    {
+        static string Code(int number, string ending) => new string('9', 3) + number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ending;
+        Chunk[] chunks =
+        [
+            new(null, null, null, 4, 4, $"Contractors shall add codes {Code(8, "Q")} and {Code(9, "Q")} as payable. Contractors shall waive co-\ninsurance and deductible for\nbone (mineral) density\nstudies for CPT codes\n{Code(first, start)} - {Code(last, end)}, effective January 1, 2024."),
+        ];
+
+        var read = Assert.Single(PaymentModifierReader.Read("transmittal-14464", chunks));
+        Assert.Equal("preventive-bone-strength", read.Role);
+        Assert.Equal(Enumerable.Range(first, count).Select(n => Code(n, start)), read.Modifiers);
+    }
+
     // Synthetic: the form of CMS's preventive services pages, whose heading is "CPT Code" or "CPT Codes".
     [Theory]
     [Trait("Req", "DOC-01")]

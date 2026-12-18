@@ -59,6 +59,7 @@ public static partial class PaymentModifiers
         new("preoperative-only", "Preoperative management only", "physician-fee-schedule.global-surgery", "claims-manual-23", "50.6"),
         new("preventive-aortic-aneurysm", "Preventive: abdominal aortic aneurysm screening (codes)", "common.preventive-services", "preventive-aortic-aneurysm", null, Several: true, Codes: true),
         new("preventive-bone-mass", "Preventive: bone mass measurement (codes)", "common.preventive-services", "preventive-bone-mass", null, Several: true, Codes: true),
+        new("preventive-bone-strength", "Preventive: bone strength and fracture risk (codes)", "common.preventive-services", "transmittal-14464", null, Several: true, Codes: true),
         new("preventive-colorectal", "Preventive: colorectal cancer screening (codes)", "common.preventive-services", "preventive-colorectal", null, Several: true, Codes: true),
         new("preventive-lung-cancer", "Preventive: lung cancer screening (codes)", "common.preventive-services", "preventive-lung-cancer", null, Several: true, Codes: true),
         new("preventive-mammography", "Preventive: mammography screening (codes)", "common.preventive-services", "preventive-mammography", null, Several: true, Codes: true),

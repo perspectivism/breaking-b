@@ -22,7 +22,7 @@ public sealed class PreventiveServiceTests
 
     private static readonly string[] Roles =
     [
-        "preventive-aortic-aneurysm", "preventive-bone-mass", "preventive-colorectal", "preventive-lung-cancer",
+        "preventive-aortic-aneurysm", "preventive-bone-mass", "preventive-bone-strength", "preventive-colorectal", "preventive-lung-cancer",
         "preventive-mammography", "preventive-nutrition-therapy", "preventive-tobacco",
     ];
 

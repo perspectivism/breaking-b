@@ -5,7 +5,7 @@ namespace BreakingB.Engine;
 /// <summary>
 /// Preventive services with no deductible, copayment or coinsurance (42 CFR 410.152(l) and 410.160(b); ADR 0052). The
 /// Level II codes are built in from data/rules/preventive.json. CMS's Level I codes are read from its preventive services
-/// pages and confirmed by an Admin (ADR 0021); until they are, the cost sharing of a Level I code is unknown, since it
+/// pages and a transmittal, and confirmed by an Admin (ADR 0021); until they are, the cost sharing of a Level I code is unknown, since it
 /// could be one of them.
 /// </summary>
 internal static class PreventiveServices
@@ -13,12 +13,12 @@ internal static class PreventiveServices
     /// <summary>The modifier of a colorectal cancer screening that became diagnostic or therapeutic.</summary>
     public const string BecameDiagnostic = "PT";
 
-    /// <summary>The roles that hold CMS's Level I codes: one for each of its pages with a code a practitioner's schedule pays.</summary>
+    /// <summary>The roles that hold CMS's Level I codes: one for each of its pages with a code a practitioner's schedule pays, and one for the transmittal that adds codes no page lists.</summary>
     public static readonly IReadOnlyList<string> Roles =
     [
-        PaymentModifierRoles.PreventiveAorticAneurysm, PaymentModifierRoles.PreventiveBoneMass, PaymentModifierRoles.PreventiveColorectal,
-        PaymentModifierRoles.PreventiveLungCancer, PaymentModifierRoles.PreventiveMammography, PaymentModifierRoles.PreventiveNutritionTherapy,
-        PaymentModifierRoles.PreventiveTobacco,
+        PaymentModifierRoles.PreventiveAorticAneurysm, PaymentModifierRoles.PreventiveBoneMass, PaymentModifierRoles.PreventiveBoneStrength,
+        PaymentModifierRoles.PreventiveColorectal, PaymentModifierRoles.PreventiveLungCancer, PaymentModifierRoles.PreventiveMammography,
+        PaymentModifierRoles.PreventiveNutritionTherapy, PaymentModifierRoles.PreventiveTobacco,
     ];
 
     private static readonly FrozenSet<string> LevelTwo =

@@ -29,6 +29,8 @@ public static partial class PaymentModifierReader
         ["preoperative-only"] = Field("Preoperative Percentage"),
         ["preventive-aortic-aneurysm"] = CodesWithoutCostSharing(),
         ["preventive-bone-mass"] = CodesWithoutCostSharing(),
+        // Transmittal R13910OTN, requirement 2.1 for NCD 150.3, names the codes as a range.
+        ["preventive-bone-strength"] = new(@"(?<words>Contractors shall waive co- ?insurance and deductible for bone \(mineral\) density studies for CPT codes (?<ranges>[0-9]{4}[0-9A-Z] ?[-–] ?[0-9]{4}[0-9A-Z])(?![0-9A-Za-z]))", RegexOptions.CultureInvariant),
         ["preventive-colorectal"] = CodesWithoutCostSharing(),
         ["preventive-lung-cancer"] = CodesWithoutCostSharing(),
         ["preventive-mammography"] = CodesWithoutCostSharing(),
@@ -92,20 +94,28 @@ public static partial class PaymentModifierReader
         : match.Groups["modifier"].Success ? [match.Groups["modifier"].Value]
         : [.. Token().Matches(match.Groups["list"].Value).Select(m => m.Groups["modifier"].Value).Distinct()];
 
-    // Every code of each range, in order; nothing when a range runs backwards or past 100 codes, which no list of visits
+    // Every code of each range, in order; nothing when a range runs backwards, mixes endings or passes 100 codes, which no list of visits
     // does, so a misread is reported as not found.
     private static List<string> Expand(string ranges)
     {
         var codes = new List<string>();
         foreach (Match range in Range().Matches(ranges))
         {
-            var (first, last) = (int.Parse(range.Groups["first"].Value, CultureInfo.InvariantCulture), int.Parse(range.Groups["last"].Value, CultureInfo.InvariantCulture));
+            // Some codes end in a letter, which both ends of a range share.
+            var (from, to) = (range.Groups["first"].Value, range.Groups["last"].Value);
+            var letter = char.IsAsciiLetter(from[^1]) ? from[^1..] : string.Empty;
+            if (char.IsAsciiLetter(to[^1]) ? !to.EndsWith(letter, StringComparison.Ordinal) || letter.Length == 0 : letter.Length > 0)
+            {
+                return [];
+            }
+
+            var (first, last) = (int.Parse(from[..^letter.Length], CultureInfo.InvariantCulture), int.Parse(to[..^letter.Length], CultureInfo.InvariantCulture));
             if (last < first || last - first >= 100)
             {
                 return [];
             }
 
-            codes.AddRange(Enumerable.Range(first, last - first + 1).Select(c => c.ToString("D5", CultureInfo.InvariantCulture)));
+            codes.AddRange(Enumerable.Range(first, last - first + 1).Select(c => c.ToString(letter.Length > 0 ? "D4" : "D5", CultureInfo.InvariantCulture) + letter));
         }
 
         return [.. codes.Distinct()];
@@ -130,7 +140,7 @@ public static partial class PaymentModifierReader
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Spaces();
 
-    [GeneratedRegex("(?<first>[0-9]{5}) ?[-–] ?(?<last>[0-9]{5})", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("(?<first>[0-9]{4}[0-9A-Z]) ?[-–] ?(?<last>[0-9]{4}[0-9A-Z])", RegexOptions.CultureInvariant)]
     private static partial Regex Range();
 
     // A preventive services page lists its CPT codes under a heading of their own, before the diagnosis codes, and counts

@@ -15,6 +15,7 @@ internal static class PaymentModifierRoles
     public const string PreoperativeOnly = "preoperative-only";
     public const string PreventiveAorticAneurysm = "preventive-aortic-aneurysm";
     public const string PreventiveBoneMass = "preventive-bone-mass";
+    public const string PreventiveBoneStrength = "preventive-bone-strength";
     public const string PreventiveColorectal = "preventive-colorectal";
     public const string PreventiveLungCancer = "preventive-lung-cancer";
     public const string PreventiveMammography = "preventive-mammography";

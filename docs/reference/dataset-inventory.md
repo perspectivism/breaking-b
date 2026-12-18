@@ -1127,6 +1127,7 @@ What answers can cite, and where each is [treated as holding](../data-pipeline.m
 | [Medicare Preventive Services (MLN006559): Mammography Screening](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/MAMMO.html) | Not reviewed, so treated as yes |
 | [Medicare Preventive Services (MLN006559): Medical Nutrition Therapy (MNT)](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/MNT.html) | Not reviewed, so treated as yes |
 | [Medicare Preventive Services (MLN006559): Counseling to Prevent Tobacco Use](https://www.cms.gov/medicare/prevention/prevntiongeninfo/medicare-preventive-services/services/TOBACCO.html) | Not reviewed, so treated as yes |
+| [CMS Transmittal R13910OTN, change request 14464, coding revisions to national coverage determinations](https://www.cms.gov/files/document/r13910otn.pdf) | Not reviewed, so treated as yes |
 | [CMS Transmittal R14071OTN, change request 14517, same-day visit reduction](https://www.cms.gov/files/document/r14071otn.pdf) | Not reviewed, so treated as yes |
 | Record layout of the ZIP code file: `ZIP5lyout\.txt` in zip-locality | Unless the file is the one reviewed on 2026-12-08 |
 | Record layout of the ZIP+4 file: `ZIP9lyout\.txt` in zip-locality | Unless the file is the one reviewed on 2026-12-08 |

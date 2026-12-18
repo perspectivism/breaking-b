@@ -28,7 +28,7 @@ Roles are app roles in Entra (IAM-02), assigned in the Entra admin center; Break
 | User | `User` | A person | Search, price, explain, read the catalog; load from it if allowed |
 | Admin | `Admin` | A person | The same, and administration in the web app |
 | API client | `ApiClient` | A program | Search, price, explain, read the catalog; load if an Admin allows it |
-| Batch client | `BatchClient` | A program | Batch jobs, once they exist |
+| Batch client | `BatchClient` | A program | [Batch jobs](../bulk-and-edi.md), its own only; no search or pricing |
 
 The app registration defines these four values; the deployment creates them with it (B12). Access is denied by default (IAM-03): the deployment turns on **Assignment required** on the enterprise application (B12), so Entra issues no token to anyone without a role, and the API refuses a token that carries none of these roles.
 
