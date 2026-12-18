@@ -56,7 +56,10 @@ For nonphysician anesthetists, the usual Part B deductible and coinsurance apply
 
 ## Formula check
 
-Each file's second sheet gives the work, practice expense and malpractice shares: 0.787, 0.147 and 0.066 in 2026; 0.784, 0.152 and 0.064 in 2027. The national factor times the sum of share times GPCI, rounded to the cent, reproduces both published factors on all 109 rows in both years. Neither S2 nor 42 Code of Federal Regulations (CFR) 414.46 (2024 edition, read 2026-12-18) states how the factor is adjusted for a locality, so this is what the files show rather than a stated rule. Breaking B prices from the published locality factors, and the step that takes one says so in words ([Step-by-step math](../pricing-explanations.md#step-by-step-math)). Before using a release, it checks that every row's factors fit one national factor under that release's shares; a release where some do not waits for an Admin ([Checks](../data-pipeline.md#checks)). A release without its own shares sheet, such as 2026's, whose shares are only in the workbook, is not recomputed, since each year's shares differ.
+Each file's second sheet gives the work, practice expense and malpractice shares: 0.787, 0.147 and 0.066 in 2026; 0.784, 0.152 and 0.064 in 2027. The national factor times the sum of share times GPCI, rounded to the cent, reproduces both published factors on all 109 rows in both years. Neither S2 nor 42 Code of Federal Regulations (CFR) 414.46 (2024 edition, read 2026-12-18) states how the factor is adjusted for a locality, so this is what the files show rather than a stated rule. Breaking B prices from the published locality factors, and the step that takes one says so in words ([Step-by-step math](../pricing-explanations.md#step-by-step-math)). Before using a release, it checks two things, and a release that fails either waits for an Admin ([Checks](../data-pipeline.md#checks)):
+
+- **Columns.** Each column's name states its national factor, such as 20.5811 and 20.6853 in 2027. One locality adjustment must give both of a row's factors from those two, within rounding, which swapped columns do not: all 109 rows pass in 2026 and 2027, and none would with the columns swapped.
+- **Formula.** Every row must fit one national factor under that release's shares, the one its column's name states. A release without its own shares sheet, such as 2026's, whose shares are only in the workbook, is not recomputed, since each year's shares differ, and the check's result says so.
 
 No 2026 row has a work GPCI below 1.0; 49 rows in 2027 do. A later change in law could make CMS republish the 2027 file.
 
@@ -64,10 +67,11 @@ No 2026 row has a work GPCI below 1.0; 49 rows in 2027 do. A later change in law
 
 - **Which codes.** Those in the base unit file, or with physician fee schedule (PFS) status J.
 - **Amount.** `(base units + time units) x the locality's conversion factor`, rounded to the cent once; S2 does not state the rounding. The units of a line are its minutes; the time units are minutes divided by 15, rounded to one decimal, which the trace shows as its own step.
+- **In an 837P file.** A line is priced only when it says it counts minutes ([bulk jobs](../bulk-and-edi.md#837p-files)).
 - **Location.** A ZIP code is required: the factors are by locality, and CMS publishes no national one in these files.
 - **QP status.** From 2026, when unknown, both estimates, as for the [physician fee schedule](physician-fee-schedule.md#how-breaking-b-prices-it).
 - **Modifiers.** One payment modifier is required. AA and QZ pay the full amount; QK, QY and QX 50 percent; AD three base units without time units, labeled that the contractor may allow one more for presence at induction. QS, G8, G9 and GC change nothing; AQ claims the shortage area bonus. Of the CPT modifiers, only those an Admin confirmed as changing no amount ([decision 0021](../adr/0021-payment-modifiers.md); S2, 20.5) are taken; any other leaves the line unpriced with the reason.
-- **Not implemented,** each unpriced with its reason or labeled: payment to a nonparticipating provider; several procedures in one case, which are billed as one line (S2, 50.E), so each line is priced as entered; and the code S2 (50.G) gives no time units, which public software cannot name, so its minutes count like any other's.
+- **Not implemented,** each unpriced with its reason or labeled: payment to a nonparticipating provider; several procedures in one case, which are billed as one line (S2, 50.E), so each line is priced as entered; and the code S2 (50.G) gives no time units, which public software cannot name, so its minutes count like any other's. A published medically unlikely edit (MUE) limits units of service, so it is not compared with minutes, and the amounts are marked as before that edit.
 - **Not used.** The practitioner type: the payment modifier says who furnished the service. A supplied rate: it is per unit, and an anesthesia line's units are minutes.
 - **After the amount:** the lesser of the charge, the deductible and coinsurance, an entered Merit-based Incentive Payment System (MIPS) adjustment and sequestration, as for the physician fee schedule.
 - **Shortage area bonus.** A physician's anesthesia (AA, AD, QK or QY) in a primary care Health Professional Shortage Area (HPSA) earns the [physician fee schedule's bonus](physician-fee-schedule.md#how-breaking-b-prices-it), shown apart from the totals (S2, 90.4.5.B). QX and QZ, an anesthetist's, earn none.
@@ -77,7 +81,7 @@ No 2026 row has a work GPCI below 1.0; 49 rows in 2027 do. A later change in law
 - **Inputs:** base units (from the code), minutes, date of service, ZIP code, payment modifier, QP status, charge, MIPS adjustment.
 - **Needs claim information (PS-05):** concurrent procedures, when no modifier states them.
 - **History:** one conversion factor file per year; only 2026 and 2027 were opened.
-- **Validation:** the formula check above, on each new release, covers the factors only. No published amounts per service were found.
+- **Validation:** the [checks above](#formula-check) cover the factors only. No published amounts per service were found.
 
 ## Open questions
 

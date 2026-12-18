@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
+using BreakingB.Engine;
 using BreakingB.Ingestion.Reading;
 using Dapper;
 using Npgsql;
@@ -10,7 +12,7 @@ namespace BreakingB.Ingestion.Storage;
 /// from the published amounts; a row the formula does not reproduce points to a misread column, a damaged file or a
 /// change in CMS's method, which a person should look at before the release is used.
 /// </summary>
-internal static class FormulaChecks
+internal static partial class FormulaChecks
 {
     public static async Task<IReadOnlyList<CheckResult>> RunAsync(NpgsqlConnection connection, string dataset, IReadOnlyList<StagingTable> tables, DateSpan dates)
     {
@@ -37,7 +39,7 @@ internal static class FormulaChecks
             var shares = tables.FirstOrDefault(t => t.Target.Table == "anesthesia_share") is { } sheet
                 ? [.. await connection.QueryAsync<AnesthesiaShares>($"SELECT work, pe, mp FROM {sheet.Name}")]
                 : new List<AnesthesiaShares>();
-            return [Anesthesia([.. rows], shares)];
+            return [Anesthesia([.. rows], shares, National(factors, "conversion_factor"), National(factors, "qp_conversion_factor"))];
         }
 
         return [];
@@ -45,39 +47,88 @@ internal static class FormulaChecks
 
     /// <summary>
     /// The locality anesthesia conversion factors: the national factor times the sum of each share times its GPCI, rounded
-    /// to the cent, as the file's second sheet states and as the 2026 and 2027 files bear out on all 109 rows. The national
-    /// factor is in a column's name, which is not loaded; instead every row must fit one national factor within its
-    /// rounding, which a misread column, a wrong share or a row computed another way does not.
+    /// to the cent, as the file's second sheet states and as the 2026 and 2027 files bear out on all 109 rows. Every row
+    /// must fit one national factor within its rounding, which a misread column, a wrong share or a row computed another
+    /// way does not, and that factor must be the one the column's name states. Without the shares, the two factors of a
+    /// row must still be one adjustment apart from the two national ones, which swapped columns are not.
     /// </summary>
-    public static CheckResult Anesthesia(IReadOnlyList<AnesthesiaRow> rows, IReadOnlyList<AnesthesiaShares> shares)
+    /// <param name="standard">The national factor the first column's name states.</param>
+    /// <param name="qualifying">The one the name of the column for qualifying APM participants states.</param>
+    public static CheckResult Anesthesia(IReadOnlyList<AnesthesiaRow> rows, IReadOnlyList<AnesthesiaShares> shares, decimal? standard, decimal? qualifying)
     {
         const string Name = "anesthesia_conversion: formula";
+        if (standard is not { } first || qualifying is not { } second)
+        {
+            return new CheckResult(Name, false, "A factor column's name states no national factor, so nothing shows that the two columns are not swapped.");
+        }
+
+        var apart = rows.Where(r => !SameAdjustment(r, first, second)).ToList();
+        if (apart.Count > 0)
+        {
+            return new CheckResult(Name, false, string.Create(CultureInfo.InvariantCulture,
+                $"{apart.Count} of {rows.Count} localities have factors that do not follow the national factors in their columns' names, {first} and {second} for qualifying APM participants, such as {string.Join("; ", apart.Take(3).Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.Contractor} {r.Locality}: {r.ConversionFactor:0.00} and {r.QpConversionFactor:0.00}")))}."));
+        }
+
+        const string Follow = "The factors follow the national factors in their columns' names.";
         if (shares is not [var share])
         {
             return new CheckResult(Name, true, shares.Count == 0
-                ? "The release has no shares sheet of its own, so the factors were not recomputed."
-                : $"The shares sheet has {shares.Count} rows, so the factors were not recomputed.");
+                ? $"{Follow} The release has no shares sheet of its own, so they were not recomputed."
+                : $"{Follow} The shares sheet has {shares.Count} rows, so they were not recomputed.");
         }
 
         if (rows.Count == 0 || rows.Any(r => r.WorkGpci is null || r.PeGpci is null || r.MpGpci is null))
         {
-            return new CheckResult(Name, true, "Some localities have no GPCIs, so the factors were not recomputed.");
+            return new CheckResult(Name, true, $"{Follow} Some localities have no GPCIs, so they were not recomputed.");
         }
 
-        var standard = Fit(rows, share, r => r.ConversionFactor);
-        var qualifying = Fit(rows, share, r => r.QpConversionFactor);
-        var failed = new[] { ("factors", standard), ("factors for qualifying APM participants", qualifying) }.Where(f => f.Item2.Outliers.Count > 0).ToList();
-        return failed.Count == 0
-            ? new CheckResult(Name, true, string.Create(CultureInfo.InvariantCulture,
-                $"All {rows.Count} localities fit one national factor each: between {standard.Low:0.0000} and {standard.High:0.0000}, and between {qualifying.Low:0.0000} and {qualifying.High:0.0000} for qualifying APM participants."))
-            : new CheckResult(Name, false, string.Join(" ", failed.Select(f => string.Create(CultureInfo.InvariantCulture,
-                $"{f.Item2.Outliers.Count} of {rows.Count} {f.Item1} do not fit the national factor of about {f.Item2.National:0.0000} that the others share, such as {string.Join("; ", f.Item2.Outliers.Take(3))}."))));
+        var columns = new[]
+        {
+            (Label: "factors", Stated: first, Fit: Fit(rows, share, r => r.ConversionFactor)),
+            (Label: "factors for qualifying APM participants", Stated: second, Fit: Fit(rows, share, r => r.QpConversionFactor)),
+        };
+        if (columns.Where(c => c.Fit.Outliers.Count > 0).ToList() is { Count: > 0 } failed)
+        {
+            return new CheckResult(Name, false, string.Join(" ", failed.Select(f => string.Create(CultureInfo.InvariantCulture,
+                $"{f.Fit.Outliers.Count} of {rows.Count} {f.Label} do not fit the national factor of about {f.Fit.National:0.0000} that the others share, such as {string.Join("; ", f.Fit.Outliers.Take(3))}."))));
+        }
+
+        if (columns.Where(c => c.Stated < c.Fit.Low - StatedRounding || c.Stated > c.Fit.High + StatedRounding).ToList() is { Count: > 0 } other)
+        {
+            return new CheckResult(Name, false, string.Join(" ", other.Select(c => string.Create(CultureInfo.InvariantCulture,
+                $"The {c.Label} fit a national factor between {c.Fit.Low:0.0000} and {c.Fit.High:0.0000}, not the {c.Stated} their column's name states."))));
+        }
+
+        var (standardFit, qualifyingFit) = (columns[0].Fit, columns[1].Fit);
+        return new CheckResult(Name, true, string.Create(CultureInfo.InvariantCulture,
+            $"All {rows.Count} localities fit the national factors in their columns' names: {first}, between {standardFit.Low:0.0000} and {standardFit.High:0.0000}, and {second}, between {qualifyingFit.Low:0.0000} and {qualifyingFit.High:0.0000}, for qualifying APM participants."));
+    }
+
+    // The names give the national factor to at least four decimals.
+    private const decimal StatedRounding = 0.00005m;
+
+    private static decimal? National(StagingTable factors, string field) =>
+        factors.PublishedName(field) is { } name && Stated().Match(name) is { Success: true } match ? decimal.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+
+    [GeneratedRegex(@" of (\d{1,4}\.\d{4,8})\s*$")]
+    private static partial Regex Stated();
+
+    // Whether one locality adjustment gives both factors from the national ones, each rounded to the cent.
+    private static bool SameAdjustment(AnesthesiaRow row, decimal standard, decimal qualifying)
+    {
+        var (low, high) = Allowed(row.ConversionFactor, standard);
+        var (qualifyingLow, qualifyingHigh) = Allowed(row.QpConversionFactor, qualifying);
+        return Math.Max(low, qualifyingLow) < Math.Min(high, qualifyingHigh);
+
+        static (decimal, decimal) Allowed(decimal factor, decimal national) =>
+            ((factor - 0.005m) / (national + StatedRounding), (factor + 0.005m) / (national - StatedRounding));
     }
 
     /// <summary>
     /// The national factor the rows share, and the rows that do not fit it. A factor published to the cent allows any
-    /// national factor within half a cent of it, divided by the locality's adjustment; when the rows allow none in common,
-    /// the median row's is taken, and the rows that do not allow it are named.
+    /// national factor within half a cent of it, divided by the locality's adjustment. Half a cent up is the next cent's, so
+    /// two rows whose ranges only touch share none. When the rows allow none in common, the median row's is taken, and the
+    /// rows that do not allow it are named.
     /// </summary>
     private static (decimal National, decimal Low, decimal High, List<string> Outliers) Fit(IReadOnlyList<AnesthesiaRow> rows, AnesthesiaShares share, Func<AnesthesiaRow, decimal> factor)
     {
@@ -88,8 +139,8 @@ internal static class FormulaChecks
         }).ToList();
         var low = spans.Max(s => s.Low);
         var high = spans.Min(s => s.High);
-        var national = low <= high ? (low + high) / 2 : spans.Select(s => (s.Low + s.High) / 2).Order().ElementAt(spans.Count / 2);
-        var outliers = spans.Where(s => national < s.Low || national > s.High)
+        var national = low < high ? (low + high) / 2 : spans.Select(s => (s.Low + s.High) / 2).Order().ElementAt(spans.Count / 2);
+        var outliers = spans.Where(s => national < s.Low || national >= s.High)
             .Select(s => string.Create(CultureInfo.InvariantCulture,
                 $"{s.Row.Contractor} {s.Row.Locality}: {factor(s.Row):0.00}, formula {Math.Round(national * s.Adjustment, 2, MidpointRounding.AwayFromZero):0.00}"))
             .ToList();
@@ -102,6 +153,8 @@ internal static class FormulaChecks
     /// 50 percent adjusted. Mileage is not adjusted. The temporary increases of 2 percent (urban) and 3 percent (rural) for
     /// ground services, and 22.6 percent on the rural ground base rate in the lowest quartile, are in the published
     /// amounts; rural ground miles 1 to 17 are 1.5 times the rural mileage, and a rural air transport 1.5 times urban.
+    /// Only a ground base rate has an amount for the lowest quartile, and only ground mileage one for miles 1 to 17, which
+    /// the files repeat as the rural amount on air rows; any other amount in those columns fails the check.
     /// CMS does not state its intermediate rounding: the 2018 to 2027 files match to within $0.02 on base rates and to the
     /// cent elsewhere, the tolerances used. The increases end with 2027 unless the law extends them again, as it has before,
     /// so a later year may match either way, and the result says which.
@@ -142,6 +195,12 @@ internal static class FormulaChecks
                     misses.Add(string.Create(CultureInfo.InvariantCulture, $"{row.Contractor} {row.Locality} {row.Code} {field}: {published:0.00}, formula {formula:0.00}"));
                 }
             }
+
+            foreach (var (field, published) in Unexpected(row))
+            {
+                count++;
+                misses.Add(string.Create(CultureInfo.InvariantCulture, $"{row.Contractor} {row.Locality} {row.Code} {field}: {published:0.00}, where the fee schedule has no amount"));
+            }
         }
 
         return (count, misses);
@@ -155,6 +214,20 @@ internal static class FormulaChecks
     private static readonly DateOnly IncreasesEnd = new(2027, 12, 31);
     private const decimal RuralMiles = 1.5m, RuralAir = 1.5m;
     private const decimal BaseTolerance = 0.02m, Tolerance = 0.01m;
+
+    // Amounts in columns that do not apply to the row's kind of service, and every amount of a code the formula does not cover.
+    private static IEnumerable<(string Field, decimal Published)> Unexpected(AmbulanceRow row)
+    {
+        var kind = Kind(row.Code);
+        (string, decimal?)[] fields =
+        [
+            ("urban", kind == AmbulanceKind.Other ? row.Urban : null),
+            ("rural", kind == AmbulanceKind.Other ? row.Rural : null),
+            ("super rural", AmbulanceSystem.HasSuperRuralRate(row.Code) && row.Rural is not null ? null : row.SuperRural),
+            ("rural miles 1 to 17", kind is AmbulanceKind.Other or AmbulanceKind.GroundBase || row.Rural is null ? row.FirstMiles : null),
+        ];
+        return fields.Where(f => f.Item2 is not null).Select(f => (f.Item1, f.Item2!.Value));
+    }
 
     private static IEnumerable<(string Field, decimal Formula, decimal Published, decimal Tolerance)> Expected(AmbulanceRow row, Adjustments adjustments)
     {
@@ -209,6 +282,10 @@ internal static class FormulaChecks
                 if (row.Rural is { } ruralAir)
                 {
                     yield return ("rural", air * RuralAir, ruralAir, BaseTolerance);
+                    if (row.FirstMiles is { } repeated)
+                    {
+                        yield return ("rural miles 1 to 17", air * RuralAir, repeated, BaseTolerance);
+                    }
                 }
 
                 break;
@@ -221,6 +298,10 @@ internal static class FormulaChecks
                 if (row.Rural is { } ruralAirMile)
                 {
                     yield return ("rural", rate * RuralAir, ruralAirMile, Tolerance);
+                    if (row.FirstMiles is { } repeatedMile)
+                    {
+                        yield return ("rural miles 1 to 17", rate * RuralAir, repeatedMile, Tolerance);
+                    }
                 }
 
                 break;

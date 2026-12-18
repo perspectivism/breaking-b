@@ -80,6 +80,22 @@ public sealed class AmbulanceTests
         Assert.Contains(ReasonCodes.InformationalAmounts, estimate.Facts.Labels.Codes());
     }
 
+    // Only ground base rates rise in a super rural area (chapter 15, 20.1.4 A.7), so an amount a file gives there for
+    // mileage or an air transport never prices one. Made up: 777 in that column.
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "ambulance.location")]
+    [InlineData(Miles, 18, "265.00")]
+    [InlineData(AirMiles, 1, "45.05")]
+    [InlineData(Helicopter, 1, "7500.00")]
+    public void A_super_rural_amount_for_mileage_or_air_is_never_used(string code, int units, string expected)
+    {
+        // Ground miles: 17 x 15 + 1 x 10 = 265.00.
+        var world = World with { Ambulance = Dataset("ambulance", Release(new AmbulanceRates([Rate(Miles, 9, 10, 777, 15), Rate(AirMiles, 30.05m, 45.05m, 777, 45.05m), Rate(Helicopter, 5000, 7500, 777, 7500)]))) };
+        var estimate = PricingEngine.Standard.Price(Request(Trip(code) with { Zip = SuperRural, Units = units }), world).Requested.Line().Estimates.Single();
+        Assert.Equal(expected, estimate.Amounts[AmountKind.FeeSchedule].Show());
+    }
+
     // The note on how CMS sets each kind of amount (claims manual chapter 15, 20.1.4); the price still uses the amount.
     [Theory]
     [Trait("Req", "EXP-01")]

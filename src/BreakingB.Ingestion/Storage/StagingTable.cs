@@ -26,6 +26,11 @@ internal sealed class StagingTable
 
     public string Name { get; }
 
+    private IReadOnlyList<FieldPosition> _positions = [];
+
+    /// <summary>The name the copied file gives the column a field was read from, for a check that reads it.</summary>
+    public string? PublishedName(string field) => _positions.FirstOrDefault(p => p.Field == field)?.PublishedName;
+
     private string Columns =>
         $"release_id, service_dates, {string.Join(", ", Target.Columns.Select(c => c.Name))}, not_applicable, artifact_id, source_member, source_row";
 
@@ -43,6 +48,7 @@ internal sealed class StagingTable
     /// <summary>Copies the file's records in, and returns how many.</summary>
     public async Task<long> CopyAsync(MappedFile file, Guid artifact, DateSpan dates, CancellationToken cancellationToken)
     {
+        _positions = file.Positions;
         var range = new NpgsqlRange<DateOnly>(dates.From, true, dates.Until, false);
         try
         {

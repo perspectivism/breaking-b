@@ -77,6 +77,7 @@ public static class JobLines
         Modifiers = fields.Modifiers,
         DateOfService = fields.DateOfService,
         Units = fields.Units is { } units && decimal.TryParse(units, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var count) ? count : null,
+        CountsMinutes = fields.CountsMinutes,
         Location = fields.Zip is null && fields.State is null && fields.Ccn is null ? null : new LocationBody { Zip = fields.Zip, State = fields.Zip is null ? fields.State : null, Ccn = fields.Ccn },
         Setting = fields.Setting,
         Charge = fields.Charge,
@@ -89,6 +90,27 @@ public static class JobLines
     /// <summary>Whether a line holds a Level I code or modifier, which is priced only where bulk results may show it (CPT-10).</summary>
     public static bool IsLevelOne(LineFields fields) =>
         CodeShape.IsLevelOne(fields.Code) || fields.Modifiers.Any(CodeShape.IsLevelOneModifier);
+
+    private const string UnitBasis = "unitBasis";
+
+    /// <summary>
+    /// Why a line whose count is not what its code is paid by waits for review (EDI-12), or null: minutes for a code only
+    /// other payment systems price, or a count that is not minutes for an anesthesia code.
+    /// </summary>
+    private static LineFlag? BasisFlag(LineFields fields, IReadOnlyList<string> systems) => fields.CountsMinutes switch
+    {
+        true when systems.Count > 0 && !systems.Contains(Anesthesia) => new(ReasonCodes.InputInvalid, "The line counts minutes, and Medicare pays only anesthesia by the minute.", UnitBasis),
+        false when systems.Count > 0 && systems.All(s => s == Anesthesia) => new(ReasonCodes.InputInvalid, "The line does not count minutes, and Medicare pays anesthesia by the minute.", UnitBasis),
+        _ => null,
+    };
+
+    private const string Anesthesia = "anesthesia";
+
+    /// <summary>
+    /// Whether a flag keeps its line out of pricing and of a worksheet opened from its claim, whatever else review edits: a
+    /// line this version cannot price as it was read, or whose count its code is not paid by.
+    /// </summary>
+    public static bool KeepsOut(LineFlag? flag) => flag?.Reason is ReasonCodes.NotImplementedInRelease || flag?.Input is UnitBasis;
 
     public static readonly LineFlag LevelOneOff = new(ReasonCodes.CptContentDisabled, "CPT codes and modifiers are not enabled for bulk results. An Admin can enable them on the CPT content page.");
 
@@ -130,6 +152,11 @@ public static class JobLines
             if (!byLine.TryGetValue(Key(line.Number), out var needs))
             {
                 return (fields, new LineFlag(ReasonCodes.InputInvalid, "The line could not be checked."));
+            }
+
+            if (BasisFlag(fields, needs.PaymentSystems) is { } basis)
+            {
+                return (fields, basis);
             }
 
             if (needs.Unavailable is { } unavailable && ReviewReasons.Contains(unavailable.Reason))

@@ -71,12 +71,12 @@ internal static class CodingEdits
                 // CMS publishes PTP and add-on code edits for practitioners and outpatient hospitals; DME MACs use only
                 // their MUEs, so for a supplier's line those families do not apply and are not listed (EXP-08).
                 Outcome[] outcomes = setting == EditSetting.Practitioner
-                    ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data), AddOnOutcome(context, sameDay, data)]
-                    : [UnitOutcome(setting, context, sameDay, request, data)];
+                    ? [PairOutcome(context, sameDay, data), UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes), AddOnOutcome(context, sameDay, data)]
+                    : [UnitOutcome(setting, context, sameDay, request, data, drafts[0].System.CountsMinutes)];
                 if (drafts[0].System.OtherEditSetting(context) is { } other && other != setting)
                 {
                     var units = Array.FindIndex(outcomes, o => o.Rule == Units);
-                    outcomes[units] = Assumed(outcomes[units], UnitOutcome(other, context, sameDay, request, data));
+                    outcomes[units] = Assumed(outcomes[units], UnitOutcome(other, context, sameDay, request, data, drafts[0].System.CountsMinutes));
                 }
                 foreach (var draft in drafts)
                 {
@@ -203,7 +203,7 @@ internal static class CodingEdits
         return null;
     }
 
-    private static Outcome UnitOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, PricingRequest request, Snapshot data)
+    private static Outcome UnitOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, PricingRequest request, Snapshot data, bool countsMinutes)
     {
         const string name = UnitsName;
         var dataset = setting == EditSetting.Supplier ? data.SupplierUnitLimits : data.PractitionerUnitLimits;
@@ -220,6 +220,12 @@ internal static class CodingEdits
             return release.Data.Filtered && CodeShape.IsLevelOne(line.Line.Code)
                 ? new Outcome(Units, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.LevelOneRowsFiltered), .. prior], []) { Unevaluated = true }
                 : new Outcome(Units, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.NotPublishedByCms), new Reason(ReasonCodes.MueNotPublished), .. prior], []);
+        }
+
+        if (countsMinutes)
+        {
+            // A published limit is on units of service, which an anesthesia line's minutes are not.
+            return new Outcome(Units, name, CheckStatus.Skipped, [new Reason(ReasonCodes.NotImplementedInRelease, ("what", "comparing anesthesia minutes with a limit on units")), .. prior], []) { Unevaluated = true };
         }
 
         var source = dataset.Source(release, limit.Row, "units", line.Day);

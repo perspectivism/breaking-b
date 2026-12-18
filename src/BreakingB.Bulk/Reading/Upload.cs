@@ -13,6 +13,12 @@ public sealed record LineFields
     /// <summary>Units as written, a decimal; null when the file has none.</summary>
     public string? Units { get; init; }
 
+    /// <summary>
+    /// For an 837P line, whether SV103 says the units are anesthesia minutes (EDI-12); null for any other file, which does
+    /// not say. An edit keeps it.
+    /// </summary>
+    public bool? CountsMinutes { get; init; }
+
     public DateOnly? DateOfService { get; init; }
 
     /// <summary>The ZIP code that prices the line, five or nine digits.</summary>
@@ -54,7 +60,7 @@ public sealed record LineFields
 }
 
 /// <summary>Why a line waits for review before pricing (EDI-07): its reason code and plain text, never a value from the file.</summary>
-/// <param name="Input">The pricing input the line still needs, such as rentalMonth or patients, when that is the reason.</param>
+/// <param name="Input">The pricing input the line still needs, such as rentalMonth or patients, when that is the reason; unitBasis when the line counts minutes and its code is not paid by them, or the reverse.</param>
 public sealed record LineFlag(string Reason, string Text, string? Input = null);
 
 /// <summary>A service line as read, before any check against the catalogs.</summary>

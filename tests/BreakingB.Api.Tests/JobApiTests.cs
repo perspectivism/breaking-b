@@ -108,11 +108,11 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
 
     [Fact]
     [Trait("Req", "EDI-07")]
-    public async Task A_line_that_cannot_be_priced_as_read_stays_unpriced_whatever_review_edits()
+    public async Task A_line_counting_minutes_for_a_code_not_paid_by_them_stays_unpriced_whatever_count_review_types()
     {
         var client = api.As("owner-restriction");
 
-        // The second line counts minutes (S1 SV103 MJ), which this version does not price; it waits in review.
+        // The second line counts minutes (S1 SV103 MJ) for a drug, which is paid by the unit; it waits in review.
         var body = (IEnumerable<string>)
         [
             .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
@@ -120,7 +120,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         ];
         var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
         var read = Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines")[1];
-        Assert.Equal("not_implemented_in_release", read.GetProperty("flag").GetProperty("reason").GetString());
+        Assert.Equal("input_invalid", read.GetProperty("flag").GetProperty("reason").GetString());
 
         // The review page sends every line of the claim, here with a unit typed on the minutes line.
         var edit = new
@@ -140,10 +140,10 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         };
         Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).StatusCode);
         var edited = Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines")[1];
-        Assert.Equal("not_implemented_in_release", edited.GetProperty("flag").GetProperty("reason").GetString());
+        Assert.Equal("input_invalid", edited.GetProperty("flag").GetProperty("reason").GetString());
 
         // The page is told, so opening the claim in the worksheet leaves the line out (WS-05).
-        Assert.Equal("not_implemented_in_release", edited.GetProperty("restriction").GetProperty("reason").GetString());
+        Assert.Equal("input_invalid", edited.GetProperty("restriction").GetProperty("reason").GetString());
         var first = Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines")[0];
         Assert.Equal(JsonValueKind.Null, first.GetProperty("restriction").ValueKind);
 
@@ -703,6 +703,53 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal("30.00", total.GetProperty("allowed").GetString());
         Assert.Equal(1, total.GetProperty("excluded").GetInt32());
         Assert.False(total.GetProperty("complete").GetBoolean());
+    }
+
+    // SV103 is MJ on a line with an anesthesia modifier and UN on any other (S1 Table 35). Anesthesia is priced from its
+    // minutes: 5 base units + 30 / 15 = 7 units x $20.00 = $140.00 (synthetic). A line that does not count minutes is
+    // never priced as if it did, nor minutes as a drug's units, until review changes the code to one its count fits.
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    [Trait("Rule", "anesthesia.time-units")]
+    public async Task Anesthesia_minutes_are_priced_and_a_count_the_code_is_not_paid_by_is_not()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForAnesthesia);
+        try
+        {
+            var client = api.As("owner-anesthesia");
+            var body = (IEnumerable<string>)
+            [
+                .. Synthetic837.Parties(billingZip: TestWorld.Zip), Synthetic837.Claim("TESTCLAIM1"),
+                .. Synthetic837.Line(1, TestWorld.Timed, units: "30", charge: "900", modifiers: "AA", unitBasis: "MJ"),
+                .. Synthetic837.Line(2, TestWorld.Timed, units: "2", charge: "900", modifiers: "AA"),
+                .. Synthetic837.Line(3, TestWorld.Drug, units: "30", charge: "900", unitBasis: "MJ"),
+            ];
+            var location = (await UploadAsync(client, Synthetic837.File(body))).Headers.Location!.ToString();
+            async Task<List<JsonElement>> LinesAsync() =>
+                [.. Assert.Single((await (await client.Get(location + "/claims")).JsonAsync()).GetProperty("claims").EnumerateArray()).GetProperty("lines").EnumerateArray()];
+            var lines = await LinesAsync();
+            Assert.Equal(JsonValueKind.Null, lines[0].GetProperty("flag").ValueKind);
+            Assert.Equal("30", lines[0].GetProperty("fields").GetProperty("units").GetString());
+            Assert.Equal("The line does not count minutes, and Medicare pays anesthesia by the minute.", lines[1].GetProperty("restriction").GetProperty("text").GetString());
+            Assert.Equal("The line counts minutes, and Medicare pays only anesthesia by the minute.", lines[2].GetProperty("restriction").GetProperty("text").GetString());
+
+            // Review finds the third line's code was wrong: its minutes then fit.
+            var edit = new { claims = new[] { new { claim = 1, lines = new[] { new { line = 3, fields = new { code = TestWorld.Timed, modifiers = new[] { "AA" }, units = "30", charge = "900", dateOfService = "2026-08-01", zip = TestWorld.Zip } } } } } };
+            Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), edit, ApiFactory.Json, Cancel)).StatusCode);
+            Assert.Equal(JsonValueKind.Null, (await LinesAsync())[2].GetProperty("restriction").ValueKind);
+
+            await client.PatchAsJsonAsync(new Uri(location, UriKind.Relative), new { priceAll = true }, ApiFactory.Json, Cancel);
+            await api.RunJobsAsync();
+            var results = (await (await client.Get(location + "/results")).JsonAsync()).GetProperty("lines").EnumerateArray().ToDictionary(l => l.GetProperty("line").GetInt32());
+            string? Fee(int line) => results[line].GetProperty("requested").GetProperty("estimates")[0].GetProperty("amounts").GetProperty("feeSchedule").GetProperty("value").GetString();
+            Assert.Equal(("140.00", "140.00"), (Fee(1), Fee(3)));
+            Assert.Equal(("unavailable", ReasonCodes.InputInvalid), (results[2].GetProperty("status").GetString(), results[2].GetProperty("reason").GetProperty("reason").GetString()));
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
     }
 
     // JW and JZ FAQ, answers 15 and 16: a discarded amount (JW) needs a line for the amount given on its claim. One held

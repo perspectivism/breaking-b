@@ -66,6 +66,12 @@ public static class DefinitionStore
             throw new InvalidDataException("An edit cannot add or change a field's constant, its part of the file name, or reading a file without its column names; a mapping pack can.");
         }
 
+        // A release without a table's file would replace a whole one and take the table's rows out of use (ING-19).
+        if (Uncovered(active.Definition, definition) is { Count: > 0 } uncovered)
+        {
+            throw new InvalidDataException($"An edit cannot leave {string.Join(", ", uncovered)} without a file on dates it has one for; a mapping pack can.");
+        }
+
         return await connection.QuerySingleAsync<Guid>(
             """
             WITH saved AS (
@@ -78,6 +84,16 @@ public static class DefinitionStore
             """,
             new { definition.Dataset, definition.Version, yaml, actor, source, detail },
             transaction);
+    }
+
+    // The tables, but for those only a check reads, that some date has a file for in one definition and not in the other.
+    private static List<string> Uncovered(SourceDefinition active, SourceDefinition edit)
+    {
+        var days = active.Files.Concat(edit.Files).SelectMany(f => new[] { f.AbsentBefore, f.AbsentFrom }).OfType<DateOnly>().Append(DateOnly.MinValue).Distinct().ToList();
+        return [.. active.Files.Select(f => f.Table).Distinct().Where(t => !LoadTarget.Find(t).IsOnlyChecked && days.Any(d => Has(active, t, d) && !Has(edit, t, d))).Order(StringComparer.Ordinal)];
+
+        static bool Has(SourceDefinition definition, string table, DateOnly day) =>
+            definition.Files.Any(f => f.Table == table && (f.AbsentBefore ?? DateOnly.MinValue) <= day && day < (f.AbsentFrom ?? DateOnly.MaxValue));
     }
 
     // The fields given a constant or a part of the file name, with the name's pattern, and those of a file without column

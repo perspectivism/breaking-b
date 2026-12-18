@@ -17,7 +17,7 @@ public sealed class FileMapping
 
     /// <summary>
     /// Some releases have the file and some do not, with no date to tell; it is read when there. Only for a table no price
-    /// reads, such as the inputs a check recomputes published amounts from.
+    /// reads, such as the inputs a check recomputes published amounts from; <see cref="Storage.LoadTarget"/> refuses any other.
     /// </summary>
     public bool Optional { get; init; }
 

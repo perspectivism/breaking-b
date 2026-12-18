@@ -8638,6 +8638,7 @@ export interface components {
       ccn?: null | string;
       charge?: null | string;
       code?: string;
+      countsMinutes?: null | boolean;
       /** Format: date */
       dateOfService?: null | string;
       modifiers?: string[];

@@ -127,6 +127,13 @@ public sealed record LineBody
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public ProviderType? ProviderType { get; init; }
+
+    /// <summary>
+    /// For a bulk job's 837P line, whether the file says its units are minutes (EDI-12). Never read from or written to a
+    /// request, where an anesthesia code's units are its minutes and any other code's are not.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? CountsMinutes { get; init; }
 }
 
 public sealed record LocationBody
@@ -483,6 +490,7 @@ public static partial class RequestReader
             Modifiers = [.. line.Modifiers.Select(InputShapes.Modifier.Normalize)],
             DateOfService = line.DateOfService!.Value,
             Units = line.Units,
+            CountsMinutes = line.CountsMinutes,
             Zip = line.Location?.Zip is { } typed ? InputShapes.Zip.Normalize(typed).Replace("-", string.Empty, StringComparison.Ordinal) : null,
             State = line.Location?.State is { } place ? InputShapes.State.Normalize(place) : null,
             Cbsa = line.Location?.Cbsa is { } area ? InputShapes.Cbsa.Normalize(area) : null,

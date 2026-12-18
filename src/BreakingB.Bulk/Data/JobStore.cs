@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BreakingB.Bulk.Pricing;
 using BreakingB.Bulk.Reading;
 using BreakingB.Engine;
 using BreakingB.Pricing.Contract;
@@ -132,7 +133,7 @@ public static class JobStore
     /// <summary>
     /// For each claim after <paramref name="afterClaim"/> up to <paramref name="lastClaim"/>, the lines of earlier claims
     /// with the same patient and billing provider numbers, and whether it could not be linked (EDI-14). Lines as they
-    /// stand, edits included; lines counting minutes, or without a date of service, are left out.
+    /// stand, edits included; lines counting minutes, kept out of pricing, or without a date of service are left out.
     /// </summary>
     public static async Task<IReadOnlyDictionary<int, ClaimLinks>> LinksAsync(NpgsqlConnection connection, Guid job, int afterClaim, int lastClaim)
     {
@@ -155,7 +156,7 @@ public static class JobStore
             """,
             new { job, afterClaim, lastClaim }))
             .Select(r => (r.Current, r.Claim, r.Line, Fields: JsonSerializer.Deserialize<LineFields>(r.Fields, Json)!, Flag: r.Flag is null ? null : JsonSerializer.Deserialize<LineFlag>(r.Flag, Json)))
-            .Where(r => r.Fields.DateOfService is not null && r.Flag?.Reason != ReasonCodes.NotImplementedInRelease)
+            .Where(r => r.Fields.DateOfService is not null && r.Fields.CountsMinutes != true && !JobLines.KeepsOut(r.Flag))
             .ToLookup(r => r.Current);
         return claims.ToDictionary(c => c.Claim, c => new ClaimLinks(
             [.. lines[c.Claim].Select(l => new LinkedLine(l.Claim, l.Line, l.Fields.Code, l.Fields.DateOfService!.Value, Units(l.Fields.Units)) { Modifiers = l.Fields.Modifiers })],

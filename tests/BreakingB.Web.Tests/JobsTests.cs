@@ -80,12 +80,12 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     [Fact]
     [Trait("Req", "EDI-07")]
     [Trait("Req", "WS-05")]
-    public async Task A_line_the_job_cannot_price_as_read_stays_out_of_the_worksheet_and_the_page_says_so()
+    public async Task A_line_kept_out_of_pricing_stays_out_of_the_worksheet_and_the_page_says_so()
     {
         var page = await OpenAsync($"user-{Guid.NewGuid():N}");
         await page.GotoAsync("/jobs");
 
-        // The second line counts minutes (SV103 MJ), which this version does not price, whatever review edits.
+        // The second line counts minutes (SV103 MJ) for a drug, which is paid by the unit.
         var body = (IEnumerable<string>)
         [
             .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
@@ -107,7 +107,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(TestWorld.Drug);
         await Expect(page.GetByLabel("Line 2 code")).ToHaveCountAsync(0);
         Assert.Equal(
-            "Line 2 of claim 1 stays out of the worksheet: the line counts anesthesia minutes, which this version does not price. Open the rest?",
+            "Line 2 of claim 1 stays out of the worksheet: the line counts minutes, and Medicare pays only anesthesia by the minute. Open the rest?",
             told);
     }
 

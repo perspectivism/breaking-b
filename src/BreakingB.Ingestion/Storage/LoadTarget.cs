@@ -32,7 +32,7 @@ public sealed class LoadTarget
             new("mp", ColumnKind.Number),
             new("pe", ColumnKind.Number),
             new("work", ColumnKind.Number),
-        ], isShortList: true),
+        ], isShortList: true, onlyChecked: true),
         new("asc_county_cbsa",
         [
             new("fips", ColumnKind.Text, Key: true),
@@ -394,8 +394,9 @@ public sealed class LoadTarget
         ]),
     }.ToDictionary(t => t.Table);
 
-    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null, bool isShortList = false)
+    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null, bool isShortList = false, bool onlyChecked = false)
     {
+        IsOnlyChecked = onlyChecked;
         IsShortList = isShortList;
         Table = table;
         Columns = columns;
@@ -410,6 +411,12 @@ public sealed class LoadTarget
 
     /// <summary>Whether a release may well replace every row, or have none.</summary>
     public bool IsShortList { get; }
+
+    /// <summary>
+    /// Whether only a check reads it, never a price. Any other table's file must be there: a release without it would
+    /// otherwise replace a whole one and take its rows out of use (ING-19).
+    /// </summary>
+    public bool IsOnlyChecked { get; }
 
     public IEnumerable<string> Keys => Columns.Where(c => c.Key).Select(c => c.Name);
 
@@ -429,6 +436,11 @@ public sealed class LoadTarget
 
     internal void Check(FileMapping mapping)
     {
+        if (mapping.Optional && !IsOnlyChecked)
+        {
+            throw new InvalidDataException($"The mapping for {Table}: only a check's table can have an optional file.");
+        }
+
         foreach (var (name, field) in mapping.Fields.Where(f => f.Value.Type is not (FieldType.Year or FieldType.YearQuarter)))
         {
             var column = Columns.FirstOrDefault(c => c.Name == name)

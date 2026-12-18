@@ -10663,7 +10663,7 @@
                 "type": "null"
               },
               {
-                "description": "Why the line cannot be priced as it was read, whatever review edits, or null (EDI-07). The worksheet leaves such a line out.",
+                "description": "Why the line stays out of pricing, or null (EDI-07): it cannot be priced as it was read, or it counts minutes for a code not paid by them, or the reverse, until review changes the code. The worksheet leaves such a line out.",
                 "$ref": "#/components/schemas/LineFlag"
               }
             ]
@@ -11449,6 +11449,12 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "countsMinutes": {
+            "type": [
+              "null",
+              "boolean"
             ]
           },
           "dateOfService": {

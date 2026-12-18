@@ -72,6 +72,9 @@ public sealed record LineRequest
     /// <summary>1 when the caller gives none.</summary>
     public decimal? Units { get; init; }
 
+    /// <summary>For a line of a file that says what it counts: whether the units are minutes. Null when not said.</summary>
+    public bool? CountsMinutes { get; init; }
+
     /// <summary>Five digits, or nine.</summary>
     public string? Zip { get; init; }
 

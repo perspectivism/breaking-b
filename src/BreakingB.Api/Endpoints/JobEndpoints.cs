@@ -358,6 +358,7 @@ public static class JobEndpoints
                     l.Line,
                     l.Fields with
                     {
+                        CountsMinutes = stored.Fields.CountsMinutes,
                         PlaceOfService = stored.Fields.PlaceOfService,
                         ProviderType = stored.Fields.ProviderType,
                         Setting = JobLines.SettingOf(stored.Fields, l.Fields),
@@ -365,7 +366,7 @@ public static class JobEndpoints
                     },
                     stored.Restriction,
                     stored.Places)
-                : new ReadLine(l.Line, l.Fields with { ProviderType = null, Setting = null, Ccn = null })).ToList();
+                : new ReadLine(l.Line, l.Fields with { CountsMinutes = null, ProviderType = null, Setting = null, Ccn = null })).ToList();
             var entered = kept is { } k
                 ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)
                     && (l.Fields.Zip != stored.Read.Zip || l.Fields.State != stored.Read.State)).Select(l => l.Number).ToHashSet()
@@ -443,7 +444,7 @@ public static class JobEndpoints
         var size = count ?? MostClaimsPerPage;
         var rows = await JobStore.InputsAsync(connection, id, Math.Max(after ?? 0, 0), size, flagged == true);
         var claims = rows.GroupBy(r => r.Claim).Select(g => new JobClaimBody(
-            g.Key, g.First().ControlNumber, [.. g.Select(r => new JobInputLine(r.Line, r.Fields, r.Original, r.Flag, r.Restriction))])).ToList();
+            g.Key, g.First().ControlNumber, [.. g.Select(r => new JobInputLine(r.Line, r.Fields, r.Original, r.Flag, r.Restriction ?? (JobLines.KeepsOut(r.Flag) ? r.Flag : null)))])).ToList();
         return TypedResults.Ok(new JobClaimsBody(claims, claims.Count == size ? claims[^1].Claim : null));
     }
 
@@ -705,7 +706,7 @@ public sealed record JobInputLine(
     LineFields Fields,
     [property: Description("The values first read, when a review edit changed them.")] LineFields? Original,
     [property: Description("Why the line needs review, or null.")] LineFlag? Flag,
-    [property: Description("Why the line cannot be priced as it was read, whatever review edits, or null (EDI-07). The worksheet leaves such a line out.")] LineFlag? Restriction);
+    [property: Description("Why the line stays out of pricing, or null (EDI-07): it cannot be priced as it was read, or it counts minutes for a code not paid by them, or the reverse, until review changes the code. The worksheet leaves such a line out.")] LineFlag? Restriction);
 
 public sealed record JobResultsBody(
     IReadOnlyList<JobLineResult> Lines,

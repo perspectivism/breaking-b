@@ -167,7 +167,7 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
             await bench.ListAsync<string>("SELECT concat_ws('|', contractor, locality, conversion_factor, qp_conversion_factor, service_dates) FROM ref.anesthesia_conversion ORDER BY source_row"));
         Assert.Equal(["0.500|0.300|0.200"], await bench.ListAsync<string>("SELECT concat_ws('|', work, pe, mp) FROM ref.anesthesia_share"));
         Assert.Equal(
-            "All 2 localities fit one national factor each: between 20.0966 and 20.1050, and between 20.2950 and 20.3001 for qualifying APM participants.",
+            "All 2 localities fit the national factors in their columns' names: 20.1000, between 20.0966 and 20.1050, and 20.3000, between 20.2950 and 20.3001, for qualifying APM participants.",
             await bench.QueryAsync<string>("SELECT detail FROM release.validation_result WHERE check_name = 'anesthesia_conversion: formula'"));
 
         // Named for 2022 and read, since it holds until the next; without a license no row is kept, and the Admin is told why.
@@ -329,7 +329,7 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
         bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
         bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal)));
         bench.Cms.Links(AnesthesiaPage, ("2027 Anesthesia Conversion Factors", "/files/zip/2027-anesthesia-conversion-factors.zip"));
-        bench.Cms.File("/files/zip/2027-anesthesia-conversion-factors.zip", AnesthesiaRelease(withShares, PhysicianSourceTests.Anesthesia(2027, "").Replace("19.95", "19.97", StringComparison.Ordinal)));
+        bench.Cms.File("/files/zip/2027-anesthesia-conversion-factors.zip", AnesthesiaRelease(withShares, PhysicianSourceTests.Anesthesia(2027, "").Replace("19.76 ,19.95", "19.78 ,19.97", StringComparison.Ordinal)));
         await bench.CheckAsync();
 
         if (withShares)
@@ -345,9 +345,28 @@ public sealed class PhysicianLoadTests : IAsyncLifetime
             // Without its own shares sheet, as the 2026 file, the factors are not recomputed, and the result says so.
             Assert.Equal("published", await bench.StatusAsync("2027 Anesthesia Conversion Factors"));
             Assert.Equal(
-                "The release has no shares sheet of its own, so the factors were not recomputed.",
+                "The factors follow the national factors in their columns' names. The release has no shares sheet of its own, so they were not recomputed.",
                 await bench.QueryAsync<string>("SELECT detail FROM release.validation_result WHERE check_name = 'anesthesia_conversion: formula'"));
         }
+    }
+
+    // The national factors come from the names of the file's own columns, so swapped columns wait for an Admin even where
+    // the release has no shares to recompute the factors with.
+    [Fact]
+    [Trait("Req", "ING-05")]
+    [Trait("Req", "ADJ-10")]
+    public async Task Swapped_anesthesia_factors_wait_for_an_admin()
+    {
+        await using var bench = await Bench.CreateAsync("anesthesia", "zip-locality");
+        bench.Cms.Links(FakeCms.ZipPage, ("Zip Code to Carrier Locality File - Updated 11/19/2026 (ZIP)", "/files/zip/zip.zip"));
+        bench.Cms.File("/files/zip/zip.zip", Files.Zips(1_000_000, Files.ZipRow(), Files.ZipRow().Replace("ZIPCDCONTR01", "ZIPCECONTR02", StringComparison.Ordinal)));
+        bench.Cms.Links(AnesthesiaPage, ("2027 Anesthesia Conversion Factors", "/files/zip/2027-anesthesia-conversion-factors.zip"));
+        bench.Cms.File("/files/zip/2027-anesthesia-conversion-factors.zip", AnesthesiaRelease(withShares: false, PhysicianSourceTests.Anesthesia(2027, "")
+            .Replace("20.10 ,20.30", "20.30 ,20.10", StringComparison.Ordinal).Replace("19.76 ,19.95", "19.95 ,19.76", StringComparison.Ordinal)));
+        await bench.CheckAsync();
+
+        Assert.Equal("held validation", await bench.StatusAsync("2027 Anesthesia Conversion Factors"));
+        Assert.Contains("2 of 2 localities have factors that do not follow", await bench.QueryAsync<string>("SELECT held_detail FROM release.release WHERE dataset_id = 'anesthesia'"), StringComparison.Ordinal);
     }
 
     internal static byte[] AnesthesiaRelease(bool withShares = true, string? factors = null) => Files.Zip(

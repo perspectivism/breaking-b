@@ -183,8 +183,8 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
     }
 
     /// <summary>
-    /// Prices a claim's lines together. A line whose inputs cannot be priced here (CPT content not enabled, no date,
-    /// minutes) is left out and reported with its flag; every other line is priced, so the engine withholds what
+    /// Prices a claim's lines together. A line whose inputs cannot be priced here (CPT content not enabled, no date, a count
+    /// its code is not paid by) is left out and reported with its flag; every other line is priced, so the engine withholds what
     /// depends on a flagged line and prices the rest (EDI-07). Payment reconciliation prices the same way, with the
     /// releases published by a cutoff in place of the job's bundle (ING-19) and the deductible and coinsurance a
     /// remittance reports (RCN-02).
@@ -193,7 +193,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
         Lease lease, IReadOnlyList<InputRow> lines, bool levelOneServed, ClaimLinks? links, DateOnly? publishedAsOf = null, IReadOnlyDictionary<string, ReportedShare>? reported = null)
     {
         var bundle = publishedAsOf is null ? lease.BundleId?.ToString(CultureInfo.InvariantCulture) : null;
-        var held = lines.Where(l => l.Fields.DateOfService is null || l.Flag?.Reason is ReasonCodes.NotImplementedInRelease || (!levelOneServed && JobLines.IsLevelOne(l.Fields)))
+        var held = lines.Where(l => l.Fields.DateOfService is null || JobLines.KeepsOut(l.Flag) || (!levelOneServed && JobLines.IsLevelOne(l.Fields)))
             .ToDictionary(l => l.Line);
         var priced = lines.Where(l => !held.ContainsKey(l.Line)).ToList();
         var withheld = await WithheldAsync(lease, held, priced, publishedAsOf);

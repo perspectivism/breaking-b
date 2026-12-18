@@ -30,11 +30,12 @@ public sealed class AnesthesiaSystem : PaymentSystem
     // PFS status J: anesthesia services (RVU file layout, attachment A).
     private const string AnesthesiaStatus = "J";
 
-    // What every factor in the 2026 and 2027 files was found to follow; validation checks each new file (ING-05). Neither
+    // What every factor in the 2026 and 2027 files was found to follow. A release's own check (ING-05) may not have
+    // recomputed it, as with a file without its shares, so the note claims no check. Neither
     // 42 CFR 414.46 (2024 edition, read 2026-12-18), which names only "an anesthesia-specific CF", nor chapter 12 states
     // how it is adjusted for a locality, so the note says what the file shows.
     internal const string FactorMethod =
-        "CMS publishes one factor per locality. Each equals one national factor times the locality's work, practice expense and malpractice geographic indexes, weighted by the shares in CMS's file and rounded to the cent; Breaking B checks every new file against this.";
+        "CMS publishes one factor per locality. Each equals one national factor times the locality's work, practice expense and malpractice geographic indexes, weighted by the shares CMS publishes with the factors and rounded to the cent, as Breaking B found in the 2026 and 2027 files.";
 
     private static readonly FrozenSet<string> Payment = new[] { Personal, Supervised, DirectsMany, DirectedAnesthetist, DirectsOne, Undirected }.ToFrozenSet();
 
@@ -53,6 +54,8 @@ public sealed class AnesthesiaSystem : PaymentSystem
     public override bool ReadsLevelOneModifiers => true;
 
     public override IReadOnlyList<string> BaseDatasets { get; } = ["anesthesia", "anesthesia-base-units", "zip-locality"];
+
+    public override bool CountsMinutes => true;
 
     protected override IReadOnlyList<string> OtherDatasets { get; } = ["physician-fee-schedule"];
 

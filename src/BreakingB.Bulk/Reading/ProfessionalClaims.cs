@@ -310,7 +310,9 @@ public static partial class ProfessionalClaims
                 return;
             }
 
-            // SV103 says whether SV104 counts units (UN) or anesthesia minutes (MJ) (S1 Table 35).
+            // SV103 says whether SV104 counts units (UN) or anesthesia minutes (MJ): MJ on a line with an anesthesia
+            // modifier, "Otherwise, must be UN" (S1 Table 35). Whether the code is paid that way is checked with the
+            // catalogs (JobLines).
             var units = sv1[4].Length == 0 ? null : sv1[4];
             if (units is not null && (!decimal.TryParse(units, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var count) || count is <= 0 or > 9_999.9m))
             {
@@ -324,12 +326,12 @@ public static partial class ProfessionalClaims
                 return;
             }
 
-            line.Minutes = sv1[3] == "MJ";
+            var minutes = sv1[3] == "MJ";
 
             // "For mileage HCPCS billed on the ASC X12 837 professional transaction ... contractors shall automatically
             // default to “0.1” units when the total mileage units are missing" (Claims Processing Manual, chapter 15,
             // 30.1.2).
-            if (units is null && !line.Minutes && AmbulanceSystem.IsMileage(code))
+            if (units is null && !minutes && AmbulanceSystem.IsMileage(code))
             {
                 units = "0.1";
             }
@@ -342,6 +344,7 @@ public static partial class ProfessionalClaims
                 Code = code,
                 Modifiers = modifiers,
                 Units = units,
+                CountsMinutes = minutes,
                 Charge = charge,
                 PlaceOfService = place.Length == 0 ? null : place,
             };
@@ -570,8 +573,6 @@ public static partial class ProfessionalClaims
 
         public DateOnly? Day { get; set; }
 
-        public bool Minutes { get; set; }
-
         /// <summary>An 837I line that counts days (S15).</summary>
         public bool Days { get; set; }
 
@@ -594,12 +595,11 @@ public static partial class ProfessionalClaims
         public ReadLine Read(int number, string? claimTaxonomy)
         {
             var fields = Fields! with { DateOfService = Day, Setting = Fields!.Setting ?? PlacesOfService.Setting(Fields.PlaceOfService, Day, Fields.Modifiers) };
-            var flag = Minutes ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts anesthesia minutes, which this version does not price.")
-                : Hipps ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line gives a HIPPS rate code, which this version does not price.")
+            var flag = Hipps ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line gives a HIPPS rate code, which this version does not price.")
                 : Days ? new LineFlag(ReasonCodes.NotImplementedInRelease, "The line counts days, which this version does not price on an outpatient bill.")
                 : null;
             var places = ServiceZip is null && PickupZip is null ? null : new LinePlaces(ServiceZip, PickupZip);
-            return new ReadLine(number, Minutes || Days ? fields with { Units = null } : fields, flag, places) { Taxonomy = Taxonomy ?? claimTaxonomy };
+            return new ReadLine(number, Days ? fields with { Units = null } : fields, flag, places) { Taxonomy = Taxonomy ?? claimTaxonomy };
         }
     }
 }

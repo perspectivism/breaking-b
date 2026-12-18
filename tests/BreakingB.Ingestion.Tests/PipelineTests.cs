@@ -460,6 +460,26 @@ public sealed class PipelineTests : IAsyncLifetime
         Assert.Contains("mapping pack", (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
     }
 
+    // A release that could go without a table prices use would replace a whole one and take the table's rows out of use.
+    [Theory]
+    [Trait("Req", "ING-17")]
+    [Trait("Req", "ING-19")]
+    [InlineData("optional: true", "only a check's table can have an optional file")]
+    [InlineData("absentFrom: 2027-01-01", "An edit cannot leave rate_asc_ancillary without a file")]
+    [InlineData(null, "An edit cannot leave rate_asc_ancillary without a file")]
+    public async Task An_edit_cannot_let_a_release_go_without_a_table_that_prices_use(string? added, string message)
+    {
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        var yaml = Repository.Source("asc");
+        var version = System.Text.RegularExpressions.Regex.Match(yaml, @"(?m)^version: (\d+)$").Groups[1].Value;
+        yaml = yaml.Replace($"version: {version}\n", "version: 99\n", StringComparison.Ordinal);
+        const string File = "  - table: rate_asc_ancillary\n";
+        Assert.Contains(File, yaml, StringComparison.Ordinal);
+        yaml = added is not null ? yaml.Replace(File, $"{File}    {added}\n", StringComparison.Ordinal)
+            : System.Text.RegularExpressions.Regex.Replace(yaml, @"(?ms)^  - table: rate_asc_ancillary\n.*?(?=^  - table: |\z)", string.Empty);
+        Assert.Contains(message, (await Assert.ThrowsAsync<InvalidDataException>(() => DefinitionStore.SaveEditAsync(connection, yaml, "ann"))).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("Req", "ING-17")]
     public async Task Edit_to_an_unofficial_page_is_refused()

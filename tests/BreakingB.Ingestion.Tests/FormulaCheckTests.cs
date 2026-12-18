@@ -36,7 +36,7 @@ public sealed class FormulaCheckTests
     {
         var result = FormulaChecks.Ambulance(Published, Cy2027);
         Assert.True(result.Passed, result.Detail);
-        Assert.Equal("31 amounts match the fee schedule formula.", result.Detail);
+        Assert.Equal("35 amounts match the fee schedule formula.", result.Detail);
     }
 
     [Theory]
@@ -58,7 +58,31 @@ public sealed class FormulaCheckTests
         var result = FormulaChecks.Ambulance(rows, Cy2027);
         Assert.False(result.Passed);
         Assert.Contains($"01112 05 {code} {field}: {amount:0.00}", result.Detail, StringComparison.Ordinal);
-        Assert.StartsWith("1 of 31 amounts differ", result.Detail, StringComparison.Ordinal);
+        Assert.StartsWith("1 of 35 amounts differ", result.Detail, StringComparison.Ordinal);
+    }
+
+    // Chapter 15, 20.1.4 A.7 increases only "the base rate portion of the FS payment for all ground transports", and every
+    // row of the 2018 to 2027 files leaves the column without an amount on mileage and air rows.
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [InlineData("A0425", "super rural")]
+    [InlineData("A0430", "super rural")]
+    [InlineData("A0436", "super rural")]
+    [InlineData("A0428", "rural miles 1 to 17")]
+    public void An_amount_in_a_column_that_does_not_apply_is_named(string code, string field)
+    {
+        var rows = Published.Select(r => r.Code != code ? r : field == "super rural" ? r with { SuperRural = 777m } : r with { FirstMiles = 777m }).ToArray();
+        var result = FormulaChecks.Ambulance(rows, Cy2027);
+        Assert.False(result.Passed);
+        Assert.Contains($"01112 05 {code} {field}: 777.00, where the fee schedule has no amount", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void A_code_the_formula_does_not_cover_fails()
+    {
+        var result = FormulaChecks.Ambulance([.. Published, Row("A0999", 1, 10, 10.20m, 10.30m, null, null)], Cy2027);
+        Assert.StartsWith("2 of 37 amounts differ", result.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,11 +100,11 @@ public sealed class FormulaCheckTests
     {
         var with = FormulaChecks.Ambulance(Published, new DateOnly(2028, 1, 1));
         Assert.True(with.Passed, with.Detail);
-        Assert.StartsWith("31 amounts match the fee schedule formula with the temporary increases", with.Detail, StringComparison.Ordinal);
+        Assert.StartsWith("35 amounts match the fee schedule formula with the temporary increases", with.Detail, StringComparison.Ordinal);
 
         var without = FormulaChecks.Ambulance(WithoutIncreases(), new DateOnly(2028, 1, 1));
         Assert.True(without.Passed, without.Detail);
-        Assert.StartsWith("25 amounts match the fee schedule formula without the temporary increases", without.Detail, StringComparison.Ordinal);
+        Assert.StartsWith("29 amounts match the fee schedule formula without the temporary increases", without.Detail, StringComparison.Ordinal);
 
         Assert.False(FormulaChecks.Ambulance(Published.Select(r => r with { Urban = r.Rural }).ToArray(), new DateOnly(2028, 1, 1)).Passed);
     }
@@ -128,18 +152,62 @@ public sealed class FormulaCheckTests
 
     private static readonly AnesthesiaShares Shares2027 = new(0.784m, 0.152m, 0.064m);
 
+    /// <summary>The national factors the names of that file's two factor columns state.</summary>
+    private const decimal National2027 = 20.5811m, QpNational2027 = 20.6853m;
+
     [Fact]
     [Trait("Req", "ING-05")]
     public void Published_anesthesia_factors_fit_one_national_factor()
     {
-        var result = FormulaChecks.Anesthesia(Factors2027, [Shares2027]);
+        var result = FormulaChecks.Anesthesia(Factors2027, [Shares2027], National2027, QpNational2027);
         Assert.True(result.Passed, result.Detail);
-        // The national factors the file's column names state, 20.5811 and 20.6853, are inside the ranges the rows allow.
-        var match = Regex.Match(result.Detail, @"^All 11 localities fit one national factor each: between ([\d.]+) and ([\d.]+), and between ([\d.]+) and ([\d.]+) for qualifying APM participants\.$");
+        var match = Regex.Match(result.Detail, @"^All 11 localities fit the national factors in their columns' names: 20\.5811, between ([\d.]+) and ([\d.]+), and 20\.6853, between ([\d.]+) and ([\d.]+), for qualifying APM participants\.$");
         Assert.True(match.Success, result.Detail);
         var bounds = match.Groups.Values.Skip(1).Select(g => decimal.Parse(g.Value, CultureInfo.InvariantCulture)).ToArray();
-        Assert.InRange(20.5811m, bounds[0], bounds[1]);
-        Assert.InRange(20.6853m, bounds[2], bounds[3]);
+        Assert.InRange(National2027, bounds[0], bounds[1]);
+        Assert.InRange(QpNational2027, bounds[2], bounds[3]);
+    }
+
+    [Theory]
+    [Trait("Req", "ING-05")]
+    [Trait("Req", "ADJ-10")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Swapped_factor_columns_fail_with_or_without_shares(bool withShares)
+    {
+        var swapped = Factors2027.Select(r => r with { ConversionFactor = r.QpConversionFactor, QpConversionFactor = r.ConversionFactor }).ToArray();
+        var result = FormulaChecks.Anesthesia(swapped, withShares ? [Shares2027] : [], National2027, QpNational2027);
+        Assert.False(result.Passed);
+        Assert.StartsWith("11 of 11 localities have factors that do not follow the national factors in their columns' names, 20.5811 and 20.6853", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void Factors_that_fit_another_national_factor_than_the_named_one_fail()
+    {
+        // Every index 5 percent lower, so both columns fit national factors 5 percent higher (derived from the published rows).
+        var rows = Factors2027.Select(r => r with { WorkGpci = r.WorkGpci / 1.05m, PeGpci = r.PeGpci / 1.05m, MpGpci = r.MpGpci / 1.05m }).ToArray();
+        var result = FormulaChecks.Anesthesia(rows, [Shares2027], National2027, QpNational2027);
+        Assert.False(result.Passed);
+        Assert.Contains("not the 20.5811 their column's name states", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void Column_names_without_a_national_factor_fail()
+    {
+        Assert.False(FormulaChecks.Anesthesia(Factors2027, [Shares2027], National2027, null).Passed);
+    }
+
+    // Two localities with one adjustment cannot have factors a cent apart: no national factor rounds to both (synthetic).
+    [Fact]
+    [Trait("Req", "ING-05")]
+    public void Factors_a_cent_apart_for_one_adjustment_share_no_national_factor()
+    {
+        AnesthesiaRow[] rows = [new("00001", "01", 20.00m, 20.10m, 1, 1, 1), new("00001", "02", 20.01m, 20.10m, 1, 1, 1)];
+        var result = FormulaChecks.Anesthesia(rows, [new(0.5m, 0.3m, 0.2m)], 20.0050m, 20.1000m);
+        Assert.False(result.Passed);
+        Assert.StartsWith("1 of 2 factors do not fit", result.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,7 +215,7 @@ public sealed class FormulaCheckTests
     public void A_factor_off_by_a_cent_is_named()
     {
         var rows = Factors2027.Select(r => r.Locality == "58" ? r with { QpConversionFactor = 20.70m } : r).ToArray();
-        var result = FormulaChecks.Anesthesia(rows, [Shares2027]);
+        var result = FormulaChecks.Anesthesia(rows, [Shares2027], National2027, QpNational2027);
         Assert.False(result.Passed);
         Assert.StartsWith("1 of 11 factors for qualifying APM participants do not fit", result.Detail, StringComparison.Ordinal);
         Assert.Contains("01112 58: 20.70, formula 20.69", result.Detail, StringComparison.Ordinal);
@@ -158,16 +226,16 @@ public sealed class FormulaCheckTests
     public void Another_years_shares_or_swapped_gpcis_do_not_fit()
     {
         // The CY 2026 shares, from the 2026 file's workbook.
-        Assert.False(FormulaChecks.Anesthesia(Factors2027, [new(0.787m, 0.147m, 0.066m)]).Passed);
-        Assert.False(FormulaChecks.Anesthesia([.. Factors2027.Select(r => r with { PeGpci = r.MpGpci, MpGpci = r.PeGpci })], [Shares2027]).Passed);
+        Assert.False(FormulaChecks.Anesthesia(Factors2027, [new(0.787m, 0.147m, 0.066m)], National2027, QpNational2027).Passed);
+        Assert.False(FormulaChecks.Anesthesia([.. Factors2027.Select(r => r with { PeGpci = r.MpGpci, MpGpci = r.PeGpci })], [Shares2027], National2027, QpNational2027).Passed);
     }
 
     [Fact]
     [Trait("Req", "ING-05")]
     public void Without_shares_the_check_says_it_did_not_recompute()
     {
-        var result = FormulaChecks.Anesthesia(Factors2027, []);
+        var result = FormulaChecks.Anesthesia(Factors2027, [], National2027, QpNational2027);
         Assert.True(result.Passed);
-        Assert.Equal("The release has no shares sheet of its own, so the factors were not recomputed.", result.Detail);
+        Assert.Equal("The factors follow the national factors in their columns' names. The release has no shares sheet of its own, so they were not recomputed.", result.Detail);
     }
 }

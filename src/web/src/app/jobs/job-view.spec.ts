@@ -160,10 +160,10 @@ describe('job view', () => {
     expect(claimWorksheet(places).setting).toBe('');
   });
 
-  it('leaves out of the worksheet a line the job cannot price as it was read [EDI-07, WS-05]', () => {
+  it('leaves out of the worksheet a line the job keeps out of pricing [EDI-07, WS-05]', () => {
     const minutes = {
-      reason: 'not_implemented_in_release',
-      text: 'The line counts anesthesia minutes, which this version does not price.',
+      reason: 'input_invalid',
+      text: 'The line counts minutes, and Medicare pays only anesthesia by the minute.',
     };
     const claim = {
       claim: 6,
@@ -182,7 +182,7 @@ describe('job view', () => {
     } satisfies Schemas['JobClaimBody'];
     expect(claimWorksheet(claim).lines).toHaveLength(1);
     expect(restrictedLines(claim)).toBe(
-      'Line 2 of claim 6 stays out of the worksheet: the line counts anesthesia minutes, which this version does not price.',
+      'Line 2 of claim 6 stays out of the worksheet: the line counts minutes, and Medicare pays only anesthesia by the minute.',
     );
     expect(restrictedLines({ ...claim, lines: [claim.lines[0]] })).toBeNull();
   });

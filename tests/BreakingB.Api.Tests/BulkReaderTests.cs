@@ -374,7 +374,7 @@ public sealed class BulkReaderTests
     [Fact]
     [Trait("Req", "EDI-01")]
     [Trait("Req", "EDI-12")]
-    public async Task A_date_range_is_priced_on_its_first_date_and_anesthesia_minutes_are_flagged()
+    public async Task A_date_range_is_priced_on_its_first_date_and_a_line_keeps_whether_it_counts_minutes()
     {
         // RD8 gives two dates, CCYYMMDD-CCYYMMDD (S11); Medicare takes a range's first date as the line's (S8 section 70.1).
         var body = (IEnumerable<string>)
@@ -386,8 +386,9 @@ public sealed class BulkReaderTests
         var lines = Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines;
         Assert.Null(lines[0].Flag);
         Assert.Equal((new DateOnly(2026, 8, 1), "3"), (lines[0].Fields.DateOfService, lines[0].Fields.Units));
-        Assert.Equal("not_implemented_in_release", lines[1].Flag?.Reason);
-        Assert.Null(lines[1].Fields.Units);
+        Assert.Equal((false, true), (lines[0].Fields.CountsMinutes, lines[1].Fields.CountsMinutes));
+        Assert.Null(lines[1].Flag);
+        Assert.Equal("3", lines[1].Fields.Units);
     }
 
     // Claims Processing Manual, chapter 15, 30.1.2: "For mileage HCPCS billed on the ASC X12 837 professional transaction

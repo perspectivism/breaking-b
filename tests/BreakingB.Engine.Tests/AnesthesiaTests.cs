@@ -71,7 +71,35 @@ public sealed class AnesthesiaTests
     {
         var estimate = Single(Case(60, "AA") with { Qualifying = qualifying });
         var factor = Assert.Single(estimate.Trace.SelectMany(s => s.Inputs), v => v.Name.StartsWith("Anesthesia conversion factor", StringComparison.Ordinal));
-        Assert.Contains("work, practice expense and malpractice geographic indexes, weighted by the shares in CMS's file", Assert.IsType<RowSource>(factor.Source).Method, StringComparison.Ordinal);
+        Assert.Contains("work, practice expense and malpractice geographic indexes, weighted by the shares CMS publishes with the factors", Assert.IsType<RowSource>(factor.Source).Method, StringComparison.Ordinal);
+    }
+
+    // A bulk file says what a line counts (S1 Table 35 of docs/bulk-and-edi.md); a worksheet's units are minutes.
+    [Theory]
+    [Trait("Req", "EDI-12")]
+    [Trait("Rule", "anesthesia.time-units")]
+    [InlineData(true, "180.00")]
+    [InlineData(null, "180.00")]
+    [InlineData(false, ReasonCodes.InputInvalid)]
+    public void A_count_that_is_not_minutes_is_never_priced_as_minutes(bool? minutes, string expected)
+    {
+        var fee = Single(Case(60, "AA") with { CountsMinutes = minutes }).Amounts[AmountKind.FeeSchedule];
+        Assert.Equal(expected, fee.Reason?.Code ?? fee.Show());
+        Assert.True(minutes != false || fee.Reason!.Text.Contains("not in minutes", StringComparison.Ordinal), fee.Reason?.Text);
+    }
+
+    // A medically unlikely edit limits units of service, so minutes are not held to it (synthetic limit of 1 a day).
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    public void Minutes_are_not_compared_with_a_limit_on_units()
+    {
+        var world = World with
+        {
+            PractitionerUnitLimits = Dataset("ncci-mue-practitioner", Release(new UnitLimits(new Dictionary<string, UnitLimit> { [Anesthesia] = new(1, 2, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false))),
+        };
+        var estimate = PricingEngine.Standard.Price(Request(Case(60, "AA")), world).Requested.Line().Estimates.Single();
+        Assert.Equal("180.00", estimate.Amounts[AmountKind.FeeSchedule].Show());
+        Assert.Contains(estimate.Checks, c => c.Status == CheckStatus.Skipped && c.Reasons.Any(r => r.Text.Contains("anesthesia minutes", StringComparison.Ordinal)));
     }
 
     [Theory]

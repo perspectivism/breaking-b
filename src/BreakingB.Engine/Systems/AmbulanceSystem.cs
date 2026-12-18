@@ -57,6 +57,12 @@ public sealed class AmbulanceSystem : PaymentSystem
     /// <summary>Whether the code is ground or air ambulance mileage.</summary>
     public static bool IsMileage(string code) => MileageCodes.Contains(code);
 
+    /// <summary>
+    /// Whether the code can have an amount of its own in a super rural area: ground base rates alone, since the increase
+    /// is of "the base rate portion of the FS payment for all ground transports" (chapter 15, 20.1.4 A.7).
+    /// </summary>
+    public static bool HasSuperRuralRate(string code) => IsAmbulance(code) && !IsMileage(code) && !AirCodes.Contains(code);
+
     internal static bool Died(LineContext line) => line.Line.Modifiers.Contains(PronouncedDead);
 
     /// <summary>Where the ambulance went from and to; null when the line does not say.</summary>
@@ -109,7 +115,7 @@ public sealed class AmbulanceSystem : PaymentSystem
 
         var (amount, field) = Died(line) || place.Area == "urban" ? (rate.Urban, "urban")
             : IsRuralGroundMileage(line, place) && line.Units <= FirstMiles ? (rate.FirstMiles, "rural_miles_1_to_17")
-            : place.Area == "super_rural" && rate.SuperRural is not null ? (rate.SuperRural, "super_rural")
+            : place.Area == "super_rural" && HasSuperRuralRate(line.Line.Code) && rate.SuperRural is not null ? (rate.SuperRural, "super_rural")
             : (rate.Rural, "rural");
         if (amount is null || (IsRuralGroundMileage(line, place) && rate.FirstMiles is null))
         {

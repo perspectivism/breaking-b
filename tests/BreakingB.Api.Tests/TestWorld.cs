@@ -207,6 +207,24 @@ public static class TestWorld
             [("0", "0", new Gpci(1, 1, 1, Row("pfs_gpci", 1)))]), Always),
     };
 
+    /// <summary>
+    /// A Level II code listed with anesthesia base units (synthetic assignment: every real anesthesia code is Level I):
+    /// 5 base units at a conversion factor of $20.00.
+    /// </summary>
+    public const string Timed = "G0500";
+
+    /// <summary><see cref="Snapshot"/> with <see cref="Timed"/> as an anesthesia code; on bundle 4, which jobs can pin.</summary>
+    public static readonly Snapshot ForAnesthesia = Snapshot with
+    {
+        Bundle = 4,
+        Codes = Dataset("hcpcs", new CodeSet(
+            [Code(Drug, pricing: "51", added: "2026-07-01", coverage: DrugCoverage), Code(Cane, pricing: "32"), Code(Unpriced, pricing: "32", coverage: NotCoveredLabel), Code(Visit), Code(Timed)],
+            Modifiers.Append("AA").Select(m => Code(m))), Always),
+        Anesthesia = Dataset("anesthesia", new AnesthesiaFactors([("0", "0", new AnesthesiaFactor(20, null, Row("anesthesia_conversion", 1)))]), Always),
+        BaseUnits = Dataset("anesthesia-base-units", new BaseUnits([(Timed, 5m, Row("anesthesia_base_units", 1))]), Always),
+        Policy = new Policy([.. Snapshot.Policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => p.Name.StartsWith("anesthesia-", StringComparison.Ordinal))]),
+    };
+
     /// <summary>A hospital bed, rented under the capped rental rules: $50.00 a month in state XX (synthetic).</summary>
     public const string Bed = "E0260";
 
