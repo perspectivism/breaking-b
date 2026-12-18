@@ -131,6 +131,9 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await Expect(attention).ToContainTextAsync("Affects the allowed amount, estimated Medicare payment and estimated patient responsibility.");
             await Expect(page.Locator("app-line-result")).Not.ToContainTextAsync("Charge review:");
 
+            // One line: its amounts are the totals, said once there, with the edits named once for the result (DSN-08).
+            await Expect(page.Locator("app-line-result dt").Filter(new() { HasText = "Allowed amount" })).ToHaveCountAsync(0);
+
             await page.GetByText("Checks", new() { Exact = true }).ClickAsync();
             var checks = page.GetByRole(AriaRole.Table, new() { Name = "Checks by line" });
             await Expect(checks.GetByRole(AriaRole.Row).Filter(new() { HasText = "Medically unlikely edits" })).ToContainTextAsync("Skipped");
@@ -447,6 +450,25 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
         await Expect(Pays(page, "If none of the deductible is paid")).ToContainTextAsync("Patient pays $100.00");
         await Expect(page.GetByText("Line 1: amount changed after repricing")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Req", "DSN-08")]
+    public async Task An_entered_deductible_balance_is_said_above_the_amounts_it_reduces()
+    {
+        // $20.00 left: the patient pays it and 20 percent of the other $60.00, $32.00; Medicare $48.00 less 2 percent.
+        var page = await PricedAsync(charge: "80");
+        await page.Locator("#deductible-2026").SelectOptionAsync("partlyMet");
+        await page.Locator("#remaining-2026").FillAsync("20");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reprice" }).First.ClickAsync();
+
+        var note = page.GetByRole(AriaRole.Note).Filter(new() { HasText = "Part B deductible for 2026" });
+        await Expect(note).ToContainTextAsync("Part B deductible for 2026: $20.00 left, as entered. The lines pay it first, in date order.");
+        await Expect(note.GetByRole(AriaRole.Button, new() { Name = "Enter the deductible" })).ToHaveCountAsync(0);
+        var pays = page.GetByRole(AriaRole.Region, new() { Name = "Who pays the allowed amount" });
+        await Expect(pays).ToContainTextAsync("Medicare pays $47.04");
+        await Expect(pays).ToContainTextAsync("Patient pays $32.00");
     }
 
     [Theory]

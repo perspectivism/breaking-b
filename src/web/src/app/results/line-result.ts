@@ -53,7 +53,8 @@ import { sourceText } from '../shared/source-text';
       <dl class="amounts">
         @for (kind of kinds; track kind) {
           @if (e.amounts[kind]; as amount) {
-            @if (!summarized() || !inTotals(kind) || amount.beforeEdits.length > 0) {
+            <!-- With one line, an amount in the totals is said there once; the result names its edits once too. -->
+            @if (!summarized() || !inTotals(kind)) {
               <dt>
                 @if (glossary.find(amountName(kind))) {
                   <app-term [term]="amountName(kind)">{{ amountName(kind) }}</app-term>

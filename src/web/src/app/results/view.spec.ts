@@ -7,6 +7,7 @@ import {
   bars,
   cents,
   dollars,
+  enteredDeductibles,
   facts,
   groups,
   lineNames,
@@ -18,6 +19,7 @@ import {
   referenceNote,
   roundedTo,
   shown,
+  unknownDeductibleYear,
 } from './view';
 
 // Amounts are synthetic and arithmetic (labeled synthetic): no CMS value is asserted here.
@@ -149,6 +151,42 @@ describe('The deductible choice (ADJ-07)', () => {
     const shown = facts(groups([priced], [])[0]);
     expect(shown.deductible).toEqual(unknown);
     expect(shown.defaults).toEqual([unit]);
+  });
+});
+
+describe('An entered deductible (ADJ-07)', () => {
+  const dates = ['2025-12-30', '2026-01-02', '2026-03-01'];
+
+  it('is said for each year it was entered, with what is left', () => {
+    expect(
+      enteredDeductibles(dates, {
+        '2025': { status: 'partlyMet', remaining: '20' },
+        '2026': { status: 'unknown', remaining: '' },
+      }),
+    ).toEqual([
+      'Part B deductible for 2025: $20.00 left, as entered. The lines pay it first, in date order.',
+    ]);
+    expect(
+      enteredDeductibles(dates, {
+        '2025': { status: 'met', remaining: '' },
+        '2026': { status: 'notMet', remaining: '' },
+      }),
+    ).toEqual([
+      'Part B deductible for 2025: met, as entered.',
+      'Part B deductible for 2026: none of it paid, as entered. The lines pay it first, in date order.',
+    ]);
+    expect(enteredDeductibles(dates, {})).toEqual([]);
+  });
+
+  it('leads Enter the deductible to the first year not entered', () => {
+    expect(unknownDeductibleYear(dates, { '2025': { status: 'met', remaining: '' } })).toBe('2026');
+    expect(unknownDeductibleYear(dates, {})).toBe('2025');
+    expect(
+      unknownDeductibleYear(dates, {
+        '2025': { status: 'met', remaining: '' },
+        '2026': { status: 'partlyMet', remaining: '5' },
+      }),
+    ).toBeNull();
   });
 });
 

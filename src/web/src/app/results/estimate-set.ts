@@ -29,6 +29,7 @@ import {
   bars,
   dataText,
   dollars,
+  enteredDeductibles,
   facts,
   fillsText,
   groups,
@@ -42,6 +43,7 @@ import {
   settingName,
   systemName,
   totalKinds,
+  unknownDeductibleYear,
 } from './view';
 
 const inputNames: Readonly<Partial<Record<string, string>>> = {
@@ -118,11 +120,20 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
       @let drawn = bars(group);
       <div class="first">
         <div class="summary">
-          @if (f.deductible; as d) {
-            <!-- Before the amounts it splits in two, so each "If ..." label is explained where it is read (ADJ-07). -->
+          @let entered = enteredDeductibles(f.dates, deductibles());
+          @if (f.deductible || entered.length > 0) {
+            <!-- Before the amounts it splits in two, so each "If ..." label is explained where it is read; an entered
+              deductible is said there too, so the amounts it reduces are explained (ADJ-07). -->
             <div class="deductible" role="note">
-              <p>{{ d.text }}</p>
-              <button type="button" (click)="enterDeductible(f.dates)">Enter the deductible</button>
+              @for (text of entered; track text) {
+                <p>{{ text }}</p>
+              }
+              @if (f.deductible; as d) {
+                <p>{{ d.text }}</p>
+                <button type="button" (click)="enterDeductible(f.dates)">
+                  Enter the deductible
+                </button>
+              }
             </div>
           }
           <dl class="totals">
@@ -297,6 +308,7 @@ export class EstimateSet {
   protected readonly attention = attention;
   protected readonly bars = bars;
   protected readonly facts = facts;
+  protected readonly enteredDeductibles = enteredDeductibles;
   protected readonly lineNames = lineNames;
   protected readonly linesOf = linesOf;
   protected readonly dollars = dollars;
@@ -391,9 +403,12 @@ export class EstimateSet {
     return [lineNames(item.lines), ...names].join(' · ');
   }
 
-  /** Moves focus to the worksheet's deductible setting for the first year priced (ADJ-07). */
+  /** The Part B deductible as entered for the estimate on screen, by year. */
+  protected readonly deductibles = computed(() => this.store.priced()?.worksheet.deductible ?? {});
+
+  /** Moves focus to the worksheet's deductible setting for the first year priced and not entered (ADJ-07). */
   protected enterDeductible(dates: readonly string[]): void {
-    const year = dates[0]?.slice(0, 4) ?? '';
+    const year = unknownDeductibleYear(dates, this.deductibles()) ?? '';
     const target =
       this.document.getElementById(`deductible-${year}`) ??
       this.document.querySelector<HTMLElement>('fieldset.deductible select');

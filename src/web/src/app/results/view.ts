@@ -1,5 +1,6 @@
 import type { Schemas } from '../api/api';
 import { releaseText, sourceText } from '../shared/source-text';
+import type { Deductible } from '../worksheet/model';
 
 type Line = Schemas['LineBodyResult'];
 type Estimate = Schemas['EstimateBody'];
@@ -67,6 +68,48 @@ const scenarioNames: Readonly<Record<string, string>> = {
   met: 'If the deductible is met',
   notMet: 'If none of the deductible is paid',
 };
+
+const years = (dates: readonly string[]) => [...new Set(dates.map((d) => d.slice(0, 4)))].sort();
+
+/**
+ * What was entered for the Part B deductible of each year the dates fall in, said once above the amounts as the
+ * unknown deductible is (ADJ-07). An entered balance is drawn by the lines in date order (ENG-09).
+ */
+export function enteredDeductibles(
+  dates: readonly string[],
+  entered: Readonly<Record<string, Deductible>>,
+): string[] {
+  const order = 'The lines pay it first, in date order.';
+  return years(dates).flatMap((year) => {
+    const d = entered[year] as Deductible | undefined;
+    switch (d?.status) {
+      case 'met':
+        return [`Part B deductible for ${year}: met, as entered.`];
+      case 'notMet':
+        return [`Part B deductible for ${year}: none of it paid, as entered. ${order}`];
+      case 'partlyMet':
+        return [
+          `Part B deductible for ${year}: ${dollars(d.remaining)} left, as entered. ${order}`,
+        ];
+      default:
+        return [];
+    }
+  });
+}
+
+/** The first year the dates fall in whose deductible was not entered, for Enter the deductible; null when none. */
+export function unknownDeductibleYear(
+  dates: readonly string[],
+  entered: Readonly<Record<string, Deductible>>,
+): string | null {
+  return (
+    years(dates).find(
+      (year) =>
+        (entered[year] as Deductible | undefined)?.status === undefined ||
+        entered[year].status === 'unknown',
+    ) ?? null
+  );
+}
 
 export function scenarioName(deductible: string | null): string {
   return deductible === null ? 'As entered' : (scenarioNames[deductible] ?? deductible);
