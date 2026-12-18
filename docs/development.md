@@ -246,14 +246,16 @@ The workflows in `.github/workflows/` run the same scripts as the hooks and `mak
 | Workflow | Runs on | Checks |
 | --- | --- | --- |
 | `guards.yml` | push, pull request; weekly and manual for the checks that don't need new commits | Every commit the push or pull request introduces: forbidden files, CPT content, personal information, commit messages and gitleaks (`scripts/ci/scan-commits.sh`); the host-run configuration; `shellcheck` on all scripts and hooks; `scripts/guards/test-guards.sh` and `scripts/ci/test-select-commits.sh`, on a push or pull request only when something they test or use changed |
-| `ci.yml` | push, pull request | `make setup`, `build`, `test`, `budgets`, `lint`, `licenses` and `infra` ([Build, test and lint](#build-test-and-lint)); the [host test](#kubernetes-tests-from-the-host); the image built as a release builds it and scanned with Grype, failing on a fixable vulnerability of high or critical severity (CI-10) |
-| `accuracy.yml` | push, pull request | The golden-master tests against amounts CMS published, and that the [accuracy report](accuracy.md) matches them (CI-02); the licensed tier needs files that never reach GitHub |
+| `ci.yml` | push to `main`, pull request | `make setup`, `build`, `test`, `budgets`, `lint`, `licenses` and `infra` ([Build, test and lint](#build-test-and-lint)); the [host test](#kubernetes-tests-from-the-host); the image built as a release builds it and scanned with Grype, failing on a fixable vulnerability of high or critical severity (CI-10) |
+| `accuracy.yml` | push to `main`, pull request | The golden-master tests against amounts CMS published, and that the [accuracy report](accuracy.md) matches them (CI-02); the licensed tier needs files that never reach GitHub |
 | `codeql.yml` | push and pull request to `main`, weekly | CodeQL code scanning of the C# and TypeScript code (CI-03) |
 | `scorecard.yml` | push to `main`, weekly | OpenSSF Scorecard, with the results published for the README badge (CI-03) |
 | `release.yml` | push to `main`, manual | The release pull request, and publishing each release ([Releases](#releases), CI-04) |
 | `deploy.yml` | manual | Deploys a release to Azure ([Deploy from GitHub Actions](deployment/azure.md#deploy-from-github-actions), CI-05) |
-| `docs.yml` | push, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli, and rejects a Mermaid fence written other than ` ```mermaid `, which mermaid-cli would skip unchecked |
+| `docs.yml` | push to `main`, pull request | Relative links and anchors in all Markdown (lychee, offline); renders every Mermaid block with mermaid-cli, and rejects a Mermaid fence written other than ` ```mermaid `, which mermaid-cli would skip unchecked |
 | `docs-external-links.yml` | weekly, manual | External links (lychee with network access); a failure is reported in that run and blocks nothing |
+
+`ci.yml`, `accuracy.yml` and `docs.yml` run on a push only to `main`, so a pull request's branch is checked once, by its pull request; a push to a branch without a pull request runs only `guards.yml`. A newer push to a pull request cancels its older runs of those three. Each commit on `main` gets runs of its own, never cancelled, since publishing a release waits for its commit's `ci.yml` run. `guards.yml` is never cancelled: each run checks only the commits after the previous push, so a cancelled run would leave commits unchecked.
 
 `.github/dependabot.yml` opens weekly updates, one grouped pull request per ecosystem: the actions, the dev container features, the Dockerfile's base images, and the NuGet and npm packages (CI-06). `.github/pull_request_template.md` asks for the docs and the Current Procedural Terminology (CPT) and secrets checks (CI-08).
 

@@ -9,9 +9,16 @@ name: Accuracy (HCPCS Level II)
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions: {}
+
+# A newer push to a pull request cancels its older run; each commit on main
+# gets a run of its own, never cancelled, which the release workflow waits for.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
