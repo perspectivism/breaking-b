@@ -49,6 +49,8 @@ public sealed class EquipmentTests
 
         // Synthetic stationary gaseous contents.
         Item("E0441", string.Empty, "OX", 70),
+        Item("E0442", string.Empty, "OX", 75),
+        Item("E0443", string.Empty, "OX", 30),
 
         // Synthetic: CMS publishes no QG row; this one tests that a published flow amount is not adjusted again.
         Item("E0424", "QG RR", "OX", 125),
@@ -311,8 +313,46 @@ public sealed class EquipmentTests
         Invariants.Hold(result);
         var contents = result.Requested.Estimate("2");
         Assert.Equal(["70.00", allowed], contents.Show()[..2]);
+        var alone = PricingEngine.Standard.Price(Request(Rental("1", equipment, string.Empty, Day) with { RentalMonth = month }), World);
+        Assert.Equal(alone.Requested.Estimate("1").Show()[1], result.Requested.Estimate("1").Show()[1]);
         var check = Check(contents, "dmepos.oxygen-contents");
         Assert.Equal(allowed == ReasonCodes.MedicareDoesNotPay ? (CheckStatus.Checked, null) : (CheckStatus.Skipped, ReasonCodes.RequiresClaimHistory), (check.Status, check.Reasons.Count > 0 ? check.Reasons[0].Code : null));
+    }
+
+    // A52514 withholds the contents only "in a month in which payment is made for stationary equipment": a rent that
+    // cannot be estimated, for conflicting modifiers or a missing ZIP code, says nothing either way.
+    [Theory]
+    [Trait("Req", "EDI-07")]
+    [Trait("Rule", "dmepos.oxygen-contents")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Oxygen_contents_beside_a_rent_that_cannot_be_estimated_are_withheld(bool conflict)
+    {
+        var rental = conflict ? Item(Concentrator, "RR", "NU") : Item(Concentrator, "RR") with { Zip = null };
+        var result = PricingEngine.Standard.Price(Request(rental, Item("E0441") with { Id = "2" }), World);
+        Invariants.Hold(result);
+        Assert.DoesNotContain(result.Requested.Line("1").Estimates, e => decimal.TryParse(e.Show()[1], out _));
+        var contents = result.Requested.Estimate("2");
+        Assert.Equal(ReasonCodes.LinkedLineUnavailable, contents.Show()[1]);
+        Assert.DoesNotContain(contents.Checks, c => c.Rule == "dmepos.oxygen-contents" && c.Status == CheckStatus.Checked);
+    }
+
+    // A52514, Oxygen contents: "No more than 1 unit of service (UOS) for stationary contents and/or 1 UOS for portable
+    // contents per month are billable." A unit is a month's supply, billed on the equipment's anniversary date.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "dmepos.oxygen-contents")]
+    public void Oxygen_contents_are_billed_one_unit_a_month_of_each_kind()
+    {
+        var two = Estimate(Item("E0441") with { Units = 2 });
+        Assert.Equal(ReasonCodes.InputInvalid, two.Show()[0]);
+        Assert.Equal("The number of units is not valid: Medicare pays for 1 unit of stationary oxygen contents a month.", two.Amounts[AmountKind.Allowed].Reason!.Text);
+
+        // Gaseous and liquid stationary contents are one kind; portable contents another.
+        var result = PricingEngine.Standard.Price(Request(Item("E0441"), Item("E0442") with { Id = "2", DateOfService = Day.AddDays(20) }, Item("E0443") with { Id = "3" }, Item("E0442") with { Id = "4", DateOfService = Day.AddDays(20).AddMonths(1) }), World);
+        Invariants.Hold(result);
+        Assert.Equal(["70.00", ReasonCodes.InputInvalid, "30.00", "75.00"], [.. result.Requested!.Lines.Select(l => l.Estimates[0].Show()[0])]);
+        Assert.Equal("This line is not valid: line 1 bills stationary oxygen contents for a month this line falls in, and Medicare pays for 1 unit a month.", result.Requested.Estimate("2").Amounts[AmountKind.Allowed].Reason!.Text);
     }
 
     // Only a rent includes the contents: stationary equipment billed otherwise leaves them to claims history.

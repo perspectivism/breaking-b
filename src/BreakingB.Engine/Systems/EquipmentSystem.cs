@@ -147,6 +147,12 @@ public sealed class EquipmentSystem : PaymentSystem
             return;
         }
 
+        if (ContentsProblem(line) is { } contents)
+        {
+            draft.Unavailable(contents);
+            return;
+        }
+
         var flows = line.Line.Modifiers.Where(FlowModifiers.Contains).Distinct().ToList();
         if (flows.Count > 1)
         {
@@ -270,6 +276,36 @@ public sealed class EquipmentSystem : PaymentSystem
         // Rules that the category decides need the category.
         return IsCappedRental(line) is null ? new Reason(ReasonCodes.RateRulesMissing, ("what", "whether the rental is capped is unknown.")) : null;
     }
+
+    // A52514, Oxygen contents: "No more than 1 unit of service (UOS) for stationary contents and/or 1 UOS for portable
+    // contents per month are billable." A unit is a month's supply from its date of service, so a line of the same kind
+    // entered before this one, whose month this line's date falls in or which falls in this line's, bills it already.
+    private static Reason? ContentsProblem(LineContext line)
+    {
+        var kind = ContentsKind(line.Line.Code);
+        if (kind is null)
+        {
+            return null;
+        }
+
+        if (line.Line.Units > 1)
+        {
+            return new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", $"Medicare pays for 1 unit of {kind} a month"), ("field", "units"));
+        }
+
+        var day = line.Line.DateOfService;
+        var earlier = line.Claim.TakeWhile(o => o.Id != line.Line.Id).FirstOrDefault(o =>
+            ContentsKind(o.Code) == kind && o.DateOfService < day.AddMonths(1) && day < o.DateOfService.AddMonths(1));
+        return earlier is null ? null
+            : new Reason(ReasonCodes.InputInvalid, ("input", "This line"), ("problem", $"line {earlier.Id} bills {kind} for a month this line falls in, and Medicare pays for 1 unit a month"), ("field", "dateOfService"));
+    }
+
+    private static string? ContentsKind(string code) => code switch
+    {
+        "E0441" or "E0442" => "stationary oxygen contents",
+        "E0443" or "E0444" or "E0447" => "portable oxygen contents",
+        _ => null,
+    };
 
     private static Reason Missing(string input, string field) => new(ReasonCodes.MissingInput, ("input", input), ("field", field));
 

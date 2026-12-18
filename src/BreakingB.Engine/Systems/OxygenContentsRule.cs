@@ -19,16 +19,18 @@ internal sealed class OxygenContentsRule(int position) : Adjustment
 
     public override int Position => position;
 
-    // A line for contents, with the stationary equipment rented for the month it is in, if the request has one.
+    // A line for contents, with the stationary equipment rented for the month it is in, if the request has one, and that
+    // rent: the contents are withheld only where it is paid, so a rent that cannot be estimated leaves them unestimated.
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        Contents.Contains(line.Line.Code) && RentedFor(line, encounter) is { } rental ? $"rented: {rental.Line.Id}" : null;
+        Contents.Contains(line.Line.Code) ? RentedFor(line, encounter) is { } rental ? $"rented: {rental.Line.Id}" : null
+        : encounter.Any(c => Contents.Contains(c.Line.Code) && RentedFor(c, encounter) == line) ? $"rented: {line.Line.Id}" : null;
 
     public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
         Contents.Contains(line.Line.Code) ? new Reason(ReasonCodes.RequiresClaimHistory) : null;
 
     public override void Apply(IReadOnlyList<Draft> linked)
     {
-        foreach (var draft in linked)
+        foreach (var draft in linked.Where(d => Contents.Contains(d.Line.Line.Code)))
         {
             draft.Change(Rule, "Not paid: contents are paid with the stationary equipment's rent", Operation.Multiply, new TraceValue("Share paid", 0, new StatedByRule(Rule), ValueFormat.Percent));
             draft.NotPaid(new Reason(ReasonCodes.MedicareDoesNotPay, ("status", "oxygen contents are paid with the stationary equipment rented for the same month")));

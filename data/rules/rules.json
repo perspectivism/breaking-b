@@ -649,7 +649,7 @@
       "system": "dmepos",
       "name": "Oxygen contents in a month the stationary equipment is rented",
       "status": "partial",
-      "limits": "Lines priced together: contents (E0441 to E0444, E0447) within a month that a stationary rental (E0424, E0439, E1390 or E1391 with RR, in months 1 to 36 or a month not entered) of the request begins are not paid. Otherwise needs claims history: contents are paid apart only after that rent ends, for equipment the patient owns, or with portable equipment alone.",
+      "limits": "Lines priced together: contents (E0441 to E0444, E0447) within a month that a stationary rental (E0424, E0439, E1390 or E1391 with RR, in months 1 to 36 or a month not entered) of the request begins are not paid. A rental that cannot be estimated leaves its month's contents unestimated. A contents line of more than 1 unit, or a second line of the same kind (stationary or portable) in an overlapping month, is refused. Otherwise needs claims history: contents are paid apart only after that rent ends, for equipment the patient owns, or with portable equipment alone.",
       "evidence": "unverified",
       "sources": [
         {
